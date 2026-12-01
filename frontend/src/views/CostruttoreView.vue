@@ -2,7 +2,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { get, post, type NetworkSpec, type Page, type Source, type SourceVersion } from '../api'
+import { STATIC, get, post, type NetworkSpec, type Page, type Source, type SourceVersion } from '../api'
 
 const router = useRouter()
 const sources = ref<Map<number, string>>(new Map())
@@ -20,7 +20,7 @@ onMounted(async () => {
     sources.value = new Map(s.results.map(x => [x.id, x.title]))
     versions.value = v.results.filter(x => x.outcome !== 'rifiutato')
     specs.value = sp.results
-  } catch (e) { error.value = String(e) }
+  } catch (e) { error.value = (e as Error).message }
 })
 
 async function run() {
@@ -31,7 +31,7 @@ async function run() {
     const res = await post<{ task: string; run?: number }>(`specifiche-rete/${id}/calcola/`, { versions: chosen.value })
     if (res.run) router.push({ name: 'analisi', params: { id: res.run } })
     else status.value = `Calcolo accodato (lavoro ${res.task}). Il risultato comparirà nella vista Analisi.`
-  } catch (e) { error.value = String(e); status.value = '' }
+  } catch (e) { error.value = (e as Error).message; status.value = '' }
 }
 </script>
 
@@ -66,7 +66,8 @@ async function run() {
     </section>
   </div>
   <p class="row">
-    <button :disabled="!chosen.length || (specId === '' && !spec.name)" @click="run">Calcola la rete</button>
+    <button :disabled="STATIC || !chosen.length || (specId === '' && !spec.name)" @click="run">Calcola la rete</button>
+    <span v-if="STATIC" class="muted">Disattivato nella versione dimostrativa: la rete già calcolata è nella vista <RouterLink to="/analisi">Analisi</RouterLink>.</span>
     <span>{{ status }}</span>
   </p>
   <p v-if="error" class="error">{{ error }}</p>

@@ -67,6 +67,10 @@ Sviluppo senza Docker: `backend/` (Python 3.12, `pip install -r requirements.txt
 | Coda di revisione | Anomalie della validazione e decisioni con motivazione obbligatoria |
 | Amministrazione | Attribuzione, moduli installati, accesso al pannello Django per soglie ed esiti |
 
+## Collaudo
+
+Ogni requisito del [catalogo](docs/requisiti.yml) che è presente nel codice è verificato da almeno un test, e ogni test dichiara i requisiti che verifica. Il collaudo su GitHub esegue test unitari e di integrazione del backend, test dei componenti dell'interfaccia e l'avvio dello stack Docker, poi produce il rapporto di tracciabilità requisiti → test. La copertura del codice ha una soglia minima del 70% e un traguardo del 95%. Dettagli in [docs/collaudo.md](docs/collaudo.md).
+
 ## Licenze
 
 - **Codice**: GNU Affero General Public License v3.0 o successiva (vedi [LICENSE](LICENSE)). Chi offre in rete una versione modificata del portale deve renderne disponibile il codice.

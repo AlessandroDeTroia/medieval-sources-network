@@ -77,6 +77,10 @@ class Document(models.Model):
     date_not_after = models.DateField(null=True, blank=True)
     date_cert = models.CharField(max_length=10, blank=True)
 
+    def clean(self):
+        from apps.factoids.models import check_interval
+        check_interval(self.date_not_before, self.date_not_after, prefix="date_")
+
     def __str__(self):
         return self.title or self.xml_id
 

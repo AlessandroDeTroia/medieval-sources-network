@@ -13,14 +13,14 @@ async function load(url?: string) {
   error.value = ''
   try {
     page.value = url ? await (await fetch(url, { credentials: 'same-origin' })).json() : await get<Page<Anomaly>>('anomalie/', filters)
-  } catch (e) { error.value = String(e) }
+  } catch (e) { error.value = (e as Error).message }
 }
 function open(a: Anomaly) { editing.value = a.id; form.decision = a.decision; form.reason = '' }
 async function save(a: Anomaly) {
   try {
     Object.assign(a, await post<Anomaly>(`anomalie/${a.id}/decide/`, form))
     editing.value = null
-  } catch (e) { error.value = String(e) }
+  } catch (e) { error.value = (e as Error).message }
 }
 onMounted(() => load())
 </script>

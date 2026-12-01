@@ -31,3 +31,8 @@ npm-debug.log*
 .vscode/
 .idea/
 .DS_Store
+/frontend/dist-demo/
+/backend/reports/
+/frontend/coverage/
+/frontend/reports/
+/reports/

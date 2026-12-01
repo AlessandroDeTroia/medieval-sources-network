@@ -13,7 +13,7 @@ async function search(url?: string) {
     page.value = url
       ? await (await fetch(url, { credentials: 'same-origin' })).json()
       : await get<Page<Entity>>('entita/', { q: q.value, kind: kind.value })
-  } catch (e) { error.value = String(e) }
+  } catch (e) { error.value = (e as Error).message }
 }
 onMounted(() => search())
 </script>
@@ -40,7 +40,7 @@ onMounted(() => search())
           <td>
             <span v-if="e.merged_into" class="tag">ricondotta</span>
             <span v-if="e.attrs?.escluso_dalle_reti" class="tag attenzione">esclusa dalle reti</span>
-            <span v-if="e.provisional" class="tag">provvisoria</span>
+            <span v-if="e.provisional" class="tag" title="Creata da un'importazione e non ancora rivista">non rivista</span>
           </td>
         </tr>
       </tbody>

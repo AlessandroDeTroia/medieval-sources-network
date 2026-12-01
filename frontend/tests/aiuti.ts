@@ -1,0 +1,36 @@
+// Montaggio delle viste con router in memoria e API simulata.
+import { flushPromises, mount } from '@vue/test-utils'
+import { createMemoryHistory, createRouter } from 'vue-router'
+import type { Component } from 'vue'
+import { vi } from 'vitest'
+
+export const routes = [
+  { path: '/', name: 'fonti', component: { template: '<div/>' } },
+  { path: '/lettore/:version', name: 'lettore', component: { template: '<div/>' } },
+  { path: '/schede', name: 'schede', component: { template: '<div/>' } },
+  { path: '/schede/:id', name: 'scheda', component: { template: '<div/>' } },
+  { path: '/costruttore', name: 'costruttore', component: { template: '<div/>' } },
+  { path: '/analisi/:id?', name: 'analisi', component: { template: '<div/>' } },
+  { path: '/revisione', name: 'revisione', component: { template: '<div/>' } },
+  { path: '/amministrazione', name: 'amministrazione', component: { template: '<div/>' } },
+]
+
+/** Risposte dell'API simulata: percorso → valore o funzione dei parametri. */
+export type Risposte = Record<string, unknown>
+
+export function simulaApi(api: { get: ReturnType<typeof vi.fn> }, risposte: Risposte) {
+  api.get.mockImplementation(async (path: string, params?: Record<string, unknown>) => {
+    if (!(path in risposte)) throw new Error(`404 – ${path}`)
+    const r = risposte[path]
+    return typeof r === 'function' ? r(params ?? {}) : structuredClone(r)
+  })
+}
+
+export async function monta(component: Component, props: Record<string, unknown> = {}, path = '/') {
+  const router = createRouter({ history: createMemoryHistory(), routes })
+  await router.push(path)
+  await router.isReady()
+  const wrapper = mount(component, { props, global: { plugins: [router], stubs: { GraphCanvas: true, PlacesMap: true } } })
+  await flushPromises()
+  return { wrapper, router }
+}

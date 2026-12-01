@@ -1,11 +1,11 @@
 <!-- Amministrazione: attribuzione, moduli installati e accesso al pannello Django. -->
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
-import { get, type Project } from '../api'
+import { STATIC, get, type Project } from '../api'
 
 const project = ref<Project | null>(null)
 const error = ref('')
-onMounted(async () => { try { project.value = await get<Project>('progetto/') } catch (e) { error.value = String(e) } })
+onMounted(async () => { try { project.value = await get<Project>('progetto/') } catch (e) { error.value = (e as Error).message } })
 </script>
 
 <template>
@@ -20,7 +20,8 @@ onMounted(async () => { try { project.value = await get<Project>('progetto/') } 
     <h2>Pannello di amministrazione</h2>
     <p>Soglie degli indicatori, esiti dei corpus, regole di corrispondenza e utenti si gestiscono nel pannello Django.
       Ogni modifica di soglia viene registrata con autore, data e motivazione.</p>
-    <a href="/admin/"><button>Apri il pannello</button></a>
+    <a v-if="!STATIC" href="/admin/"><button>Apri il pannello</button></a>
+    <p v-else class="muted">Il pannello non è disponibile nella versione dimostrativa.</p>
   </section>
   <section v-if="project" class="card">
     <h2>Moduli installati</h2>

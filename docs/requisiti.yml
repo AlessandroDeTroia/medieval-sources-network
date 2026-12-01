@@ -1,0 +1,157 @@
+# Catalogo dei requisiti di Medieval Sources Network
+#
+# Ricavato dal documento «Portale per l'analisi delle reti sociali nelle fonti medievali – Requisiti».
+# Ogni requisito ha un identificativo stabile: i test dichiarano quali requisiti verificano
+# (backend: @pytest.mark.req("REQ-..."); interfaccia: l'identificativo nel nome del test),
+# e il rapporto di tracciabilità (scripts/tracciabilita.py) incrocia catalogo e test.
+#
+# stato:  implementato  – presente nel codice; deve avere almeno un test che lo verifica
+#         parziale      – presente in parte; deve avere almeno un test per la parte presente
+#         previsto      – non ancora sviluppato
+#
+# Medieval Sources Network – opera di Alessandro De Troia
+# (alessandrodetroia@gmail.com, ORCID 0009-0004-0661-6516). AGPL-3.0-or-later.
+
+sezioni:
+
+  - id: CON
+    titolo: Connettori e diagnosi della marcatura
+    requisiti:
+      - {id: REQ-CON-01, stato: implementato, titolo: "Acquisizione con versione, DOI, data e impronta SHA-256 del contenuto"}
+      - {id: REQ-CON-02, stato: implementato, titolo: "Interpretazione della marcatura tramite mappatura dichiarativa in un file di configurazione"}
+      - {id: REQ-CON-03, stato: parziale, titolo: "Importazione della provenienza e della certezza della fonte nelle categorie del portale"}
+      - {id: REQ-CON-04, stato: implementato, titolo: "Rispetto della fonte: testo mai modificato, puntatori stabili a documento e passo"}
+      - {id: REQ-CON-05, stato: implementato, titolo: "Diagnosi: profilo di copertura per edizione con stato di ogni elemento"}
+      - {id: REQ-CON-06, stato: parziale, titolo: "Connettori per Textor, Mezzogiorno medievale, openMGH, Regesta Imperii"}
+
+  - id: ARR
+    titolo: Moduli di arricchimento
+    requisiti:
+      - {id: REQ-ARR-01, stato: implementato, titolo: "Ogni risultato di un modulo è un'annotazione separata (stand-off) che punta al passo"}
+      - {id: REQ-ARR-02, stato: implementato, titolo: "Ogni annotazione dichiara modulo e versione, metodo, certezza"}
+      - {id: REQ-ARR-03, stato: implementato, titolo: "Ciò che produce un modulo resta un'inferenza finché uno studioso non lo convalida"}
+      - {id: REQ-ARR-04, stato: implementato, titolo: "Moduli sostituibili, registrati come plugin"}
+      - {id: REQ-ARR-05, stato: parziale, titolo: "Moduli rieseguibili senza duplicare né perdere le convalide umane"}
+      - {id: REQ-ARR-06, stato: previsto, titolo: "Esportazione delle correzioni per i curatori della fonte"}
+      - {id: REQ-ARR-10, stato: parziale, titolo: "Riconoscimento e coreferenza delle entità non marcate"}
+      - {id: REQ-ARR-11, stato: previsto, titolo: "Identificazione e disambiguazione delle menzioni con grado di certezza"}
+      - {id: REQ-ARR-12, stato: previsto, titolo: "Ruoli delle persone nel documento"}
+      - {id: REQ-ARR-13, stato: previsto, titolo: "Relazioni con direzione e segno"}
+      - {id: REQ-ARR-14, stato: previsto, titolo: "Eventi con più partecipanti"}
+      - {id: REQ-ARR-15, stato: previsto, titolo: "Datazione: normalizzazione, stili regionali, intervalli e certezza"}
+      - {id: REQ-ARR-16, stato: previsto, titolo: "Geolocalizzazione dei luoghi da GeoNames e Wikidata"}
+
+  - id: AGG
+    titolo: Aggiornamento continuo
+    requisiti:
+      - {id: REQ-AGG-01, stato: previsto, titolo: "Controllo pianificato dei cambiamenti delle fonti"}
+      - {id: REQ-AGG-02, stato: parziale, titolo: "Confronto tra versioni: una versione identica non si reimporta"}
+      - {id: REQ-AGG-03, stato: previsto, titolo: "Riancoraggio delle annotazioni ai passi modificati"}
+      - {id: REQ-AGG-04, stato: previsto, titolo: "Rielaborazione mirata dei soli documenti cambiati"}
+      - {id: REQ-AGG-05, stato: previsto, titolo: "Risoluzione dei conflitti tra fonte aggiornata e convalide"}
+      - {id: REQ-AGG-06, stato: implementato, titolo: "Ogni rete registra le versioni delle fonti usate"}
+      - {id: REQ-AGG-07, stato: previsto, titolo: "Cruscotto dei cambiamenti e delle reti toccate"}
+
+  - id: VAL
+    titolo: Validazione e controllo delle anomalie
+    requisiti:
+      - {id: REQ-VAL-11, stato: previsto, titolo: "Validità rispetto allo schema dichiarato dalla fonte"}
+      - {id: REQ-VAL-12, stato: implementato, titolo: "Integrità dei riferimenti e voci orfane"}
+      - {id: REQ-VAL-13, stato: implementato, titolo: "Identificativi esterni duplicati o contraddittori"}
+      - {id: REQ-VAL-14, stato: parziale, titolo: "Marcature di tipo sbagliato e figure non storiche (per ora solo le figure non storiche)"}
+      - {id: REQ-VAL-15, stato: parziale, titolo: "Metadati mancanti (licenza, DOI, versione, data)"}
+      - {id: REQ-VAL-16, stato: previsto, titolo: "Regressioni rispetto alla versione precedente"}
+      - {id: REQ-VAL-21, stato: previsto, titolo: "Validazione dei dati estratti: date, tempo, spazio, relazioni"}
+      - {id: REQ-VAL-31, stato: implementato, titolo: "Riconciliazione delle persone tra fonti per identificativo esterno: un solo nodo"}
+      - {id: REQ-VAL-32, stato: previsto, titolo: "Abbinamento dei documenti tra portali e tavole di concordanza"}
+      - {id: REQ-VAL-41, stato: implementato, titolo: "Confronto con i dati già presenti tramite regole di mappatura"}
+      - {id: REQ-VAL-D1, stato: parziale, titolo: "Cinque decisioni con il loro effetto sui dati (applicato all'importazione; il cambio di decisione dello studioso non si propaga ancora)"}
+      - {id: REQ-VAL-D2, stato: implementato, titolo: "Decisioni predefinite all'importazione, marcate «automatica, non rivista»"}
+      - {id: REQ-VAL-D3, stato: implementato, titolo: "L'importazione non si blocca mai per un'anomalia"}
+      - {id: REQ-VAL-D4, stato: implementato, titolo: "Ogni decisione registra autore, data e motivo obbligatorio"}
+      - {id: REQ-VAL-D5, stato: implementato, titolo: "Decisioni in blocco"}
+      - {id: REQ-VAL-D6, stato: implementato, titolo: "Coda di revisione sempre disponibile, con filtri"}
+      - {id: REQ-VAL-D7, stato: parziale, titolo: "Rinviare e rifiutare tengono il dato fuori dalle reti (per le decisioni predefinite)"}
+      - {id: REQ-VAL-D8, stato: previsto, titolo: "Anteprima dell'impatto e priorità per impatto"}
+      - {id: REQ-VAL-D9, stato: previsto, titolo: "Cambio di politica riapplicato alle sole decisioni automatiche"}
+      - {id: REQ-VAL-51, stato: previsto, titolo: "Validazione globale della base di dati e delle reti, robustezza e modelli nulli"}
+
+  - id: QUA
+    titolo: Gestione della qualità dei dati e indicatori
+    requisiti:
+      - {id: REQ-QUA-01, stato: implementato, titolo: "Indicatori da 0 a 1 con formula dichiarata, misurati a ogni importazione"}
+      - {id: REQ-QUA-02, stato: implementato, titolo: "Soglie predefinite di attenzione e critiche, modificabili dagli amministratori"}
+      - {id: REQ-QUA-03, stato: implementato, titolo: "Esito del corpus: accettato, con riserva, in quarantena; rifiuto solo per decisione motivata"}
+      - {id: REQ-QUA-04, stato: implementato, titolo: "Deroghe per corpus con motivazione"}
+      - {id: REQ-QUA-05, stato: implementato, titolo: "Storico delle modifiche delle soglie con autore e valore precedente"}
+      - {id: REQ-QUA-06, stato: implementato, titolo: "Indicatori informativi e solo per la pubblicazione non cambiano l'esito"}
+      - {id: REQ-QUA-07, stato: parziale, titolo: "Profili d'uso esplorazione e pubblicazione"}
+      - {id: REQ-QUA-08, stato: previsto, titolo: "Indicatori dell'intero portale e aggregati dei corpus"}
+      - {id: REQ-QUA-09, stato: previsto, titolo: "Schede di qualità di corpus e reti (datasheets, FAIR)"}
+
+  - id: MOD
+    titolo: Modello dei dati
+    requisiti:
+      - {id: REQ-MOD-01, stato: implementato, titolo: "Indice prosopografico unico con identificativi esterni"}
+      - {id: REQ-MOD-02, stato: implementato, titolo: "Varianti e identificazioni ricondotte alla stessa entità, reversibili"}
+      - {id: REQ-MOD-03, stato: parziale, titolo: "Factoid con provenienza, certezza e stato di verifica"}
+      - {id: REQ-MOD-04, stato: previsto, titolo: "Gruppi, appartenenze ed eventi con più partecipanti"}
+      - {id: REQ-MOD-05, stato: parziale, titolo: "Vocabolario gerarchico dei tipi di relazione"}
+      - {id: REQ-MOD-06, stato: parziale, titolo: "Tre date distinte con intervalli notBefore/notAfter e certezza"}
+      - {id: REQ-MOD-07, stato: implementato, titolo: "Corpora come unità di lavoro"}
+
+  - id: RET
+    titolo: Costruzione e filtro delle reti
+    requisiti:
+      - {id: REQ-RET-01, stato: parziale, titolo: "Co-occorrenza per frase e per paragrafo (documento previsto)"}
+      - {id: REQ-RET-02, stato: previsto, titolo: "Strati per tipo di relazione: rete multiplex"}
+      - {id: REQ-RET-03, stato: parziale, titolo: "Filtri: tipo di nodo e inclusione delle inferenze (altri previsti)"}
+      - {id: REQ-RET-04, stato: parziale, titolo: "Peso per numero di attestazioni (fonti indipendenti previsto)"}
+      - {id: REQ-RET-05, stato: parziale, titolo: "Nodi persone e luoghi (reti bimodali previste)"}
+      - {id: REQ-RET-06, stato: implementato, titolo: "Riproducibilità: parametri, versioni e impronta del risultato"}
+      - {id: REQ-RET-07, stato: parziale, titolo: "Confronto tra reti con parametri diversi"}
+      - {id: REQ-RET-08, stato: implementato, titolo: "Esclusione delle figure non storiche e delle entità rinviate"}
+
+  - id: ANA
+    titolo: Analisi e visualizzazione
+    requisiti:
+      - {id: REQ-ANA-01, stato: implementato, titolo: "Misure strutturali: grado, forza, betweenness, closeness, eigenvector, comunità, densità, componenti"}
+      - {id: REQ-ANA-02, stato: implementato, titolo: "Grafo interattivo in WebGL e classifiche delle misure"}
+      - {id: REQ-ANA-03, stato: previsto, titolo: "Analisi multistrato e con segno"}
+      - {id: REQ-ANA-04, stato: parziale, titolo: "Analisi spaziale: mappa dei luoghi (reti persona–luogo e luogo–luogo previste)"}
+      - {id: REQ-ANA-05, stato: previsto, titolo: "Analisi temporale: finestre, assegnazione aoristica, serie temporali"}
+      - {id: REQ-ANA-06, stato: parziale, titolo: "Prosopografia: scheda della persona con le menzioni (rete ego e cronologia previste)"}
+      - {id: REQ-ANA-07, stato: previsto, titolo: "Prosopografia dei gruppi: indice E-I, brokerage, ruoli strutturali"}
+      - {id: REQ-ANA-08, stato: implementato, titolo: "Ogni nodo rimanda ai passi delle fonti con provenienza"}
+
+  - id: ESP
+    titolo: Esportazione e pubblicazione
+    requisiti:
+      - {id: REQ-ESP-01, stato: parziale, titolo: "Reti in GraphML, GEXF e CSV (formati multistrato previsti)"}
+      - {id: REQ-ESP-02, stato: implementato, titolo: "Risultati delle misure in JSON tramite API"}
+      - {id: REQ-ESP-03, stato: previsto, titolo: "RDF in Turtle e JSON-LD generato dall'archivio"}
+      - {id: REQ-ESP-04, stato: previsto, titolo: "Annotazioni in TEI stand-off"}
+      - {id: REQ-ESP-05, stato: implementato, titolo: "Versione pubblica statica in sola lettura"}
+
+  - id: UI
+    titolo: Interfaccia
+    requisiti:
+      - {id: REQ-UI-01, stato: implementato, titolo: "Vista Fonti e corpus con esito e indicatori"}
+      - {id: REQ-UI-02, stato: implementato, titolo: "Lettore del testo con annotazioni e provenienza"}
+      - {id: REQ-UI-03, stato: implementato, titolo: "Schede di persona e luogo"}
+      - {id: REQ-UI-04, stato: implementato, titolo: "Costruttore di reti"}
+      - {id: REQ-UI-05, stato: implementato, titolo: "Vista di analisi"}
+      - {id: REQ-UI-06, stato: implementato, titolo: "Coda di revisione con decisione motivata"}
+      - {id: REQ-UI-07, stato: implementato, titolo: "Amministrazione: moduli installati e pannello delle soglie"}
+      - {id: REQ-UI-08, stato: previsto, titolo: "Quattro ruoli: lettore, studioso, referente di corpus, amministratore"}
+
+  - id: NF
+    titolo: Requisiti non funzionali
+    requisiti:
+      - {id: REQ-NF-01, stato: implementato, titolo: "Attribuzione dell'opera ad Alessandro De Troia in ogni pagina, nell'API e nei metadati"}
+      - {id: REQ-NF-02, stato: implementato, titolo: "Fondamento scientifico: ogni plugin dichiara i riferimenti bibliografici"}
+      - {id: REQ-NF-03, stato: implementato, titolo: "Tracciabilità: ogni dato risale a fonte, versione e autore"}
+      - {id: REQ-NF-04, stato: implementato, titolo: "Lettura pubblica, scrittura solo per utenti autenticati"}
+      - {id: REQ-NF-05, stato: implementato, titolo: "Software libero e licenza AGPL-3.0-or-later"}
+      - {id: REQ-NF-06, stato: previsto, titolo: "Prestazioni per centinaia di migliaia di nodi"}
+      - {id: REQ-NF-07, stato: implementato, titolo: "Distribuzione con Docker Compose identica in tutte le fasi"}

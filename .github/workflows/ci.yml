@@ -46,7 +46,17 @@ jobs:
       - name: Migrazioni allineate ai modelli
         run: python manage.py makemigrations --check --dry-run
       - run: python manage.py check
-      - run: pytest -q
+      - name: Test unitari e di integrazione con copertura (soglia in .coveragerc)
+        run: pytest -q --cov --cov-report=xml --cov-report=term
+      - name: Conserva i rapporti
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rapporti-backend
+          path: |
+            backend/reports/tracciabilita-backend.json
+            backend/reports/copertura.xml
+          if-no-files-found: warn
 
   frontend:
     name: Interfaccia (Vue, TypeScript)
@@ -67,7 +77,54 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci --no-audit --no-fund
+      - name: Test dei componenti con copertura (soglia in vitest.config.ts)
+        run: npm run test:coverage
       - run: npm run build
+      - name: Versione dimostrativa statica
+        run: npm run build:demo
+      - name: Conserva i rapporti
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rapporti-interfaccia
+          path: |
+            frontend/reports/vitest.json
+            frontend/coverage/coverage-summary.json
+          if-no-files-found: warn
+
+  tracciabilita:
+    name: Tracciabilità requisiti → test
+    runs-on: ubuntu-latest
+    needs: [backend, frontend]
+    steps:
+      # Il repository usa oggetti SHA-256, che actions/checkout non gestisce: si usa git clone.
+      - name: Scarica il codice
+        env:
+          BRANCH: ${{ github.head_ref || github.ref_name }}
+        run: git clone --depth 1 --branch "$BRANCH" "https://github.com/${{ github.repository }}.git" .
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install "pyyaml>=6,<7"
+      - uses: actions/download-artifact@v4
+        with:
+          name: rapporti-backend
+          path: backend/reports
+      - uses: actions/download-artifact@v4
+        with:
+          name: rapporti-interfaccia
+          path: frontend
+      - name: Ogni requisito presente nel codice ha almeno un test superato
+        run: python scripts/tracciabilita.py
+      - name: Rapporto nel riepilogo dell'esecuzione
+        if: always()
+        run: test -f reports/tracciabilita.md && cat reports/tracciabilita.md >> "$GITHUB_STEP_SUMMARY" || true
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tracciabilita
+          path: reports/tracciabilita.md
+          if-no-files-found: ignore
 
   docker:
     name: Immagini Docker
@@ -76,7 +133,6 @@ jobs:
     steps:
       # Il repository usa oggetti SHA-256, che actions/checkout non gestisce: si usa git clone.
       - name: Scarica il codice
-        working-directory: .
         env:
           BRANCH: ${{ github.head_ref || github.ref_name }}
         run: git clone --depth 1 --branch "$BRANCH" "https://github.com/${{ github.repository }}.git" .

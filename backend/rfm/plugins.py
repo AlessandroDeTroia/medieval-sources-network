@@ -54,3 +54,15 @@ register(PluginInfo(
     description="Edizioni TEI di Textor (CESURA): indice in standOff, menzioni con @ref e @sameAs",
     references=["Bradley e Short 2005", "Pasin e Bradley 2015"],
 ))
+
+
+def _coreference():
+    from apps.sources.enrichment import apply_coreference_rule   # import tardivo: rfm non dipende da Django
+    return apply_coreference_rule
+
+
+register(PluginInfo(
+    kind="enricher", name="coreferenza-regole", version="0.1.0", factory=_coreference,
+    description="Menzioni inferite da regole dichiarative (es. «princeps» → Manfredi), separate da quelle della fonte",
+    references=["Lee et al. 2013"],
+))
