@@ -1,60 +1,179 @@
 {
   "description": "Politica predefinita delle decisioni: si applica all'importazione, marcata 'automatica, non rivista'",
   "rules": {
-    "identificativo_condiviso_persone": {"severity": "alta", "decision": "rinviare",
-      "note": "L'identificativo esterno non si usa finché uno studioso non decide; le persone restano distinte"},
-    "identificativo_condiviso_luoghi_variante": {"severity": "bassa", "decision": "adattare",
-      "note": "Una voce è variante dell'altra (es. 'oggi'): si riconducono allo stesso luogo"},
-    "identificativo_condiviso_luoghi": {"severity": "media", "decision": "rinviare",
-      "note": "Luoghi diversi con lo stesso identificativo: non si fondono"},
-    "voce_di_rinvio": {"severity": "media", "decision": "adattare",
-      "note": "Voce 'vd.': si riconduce alla voce indicata"},
-    "figura_non_storica": {"severity": "alta", "decision": "rinviare",
-      "note": "Figura biblica o simile: esclusa dalle reti finché non rivista"},
-    "menzione_senza_sameAs": {"severity": "bassa", "decision": "adattare",
-      "note": "Si usa l'identificativo dell'indice"},
-    "riferimento_rotto": {"severity": "alta", "decision": "rifiutare",
-      "note": "La menzione punta a una voce inesistente"},
-    "entita_senza_menzioni": {"severity": "info", "decision": "tenere entrambi",
-      "note": "La voce resta nell'indice"},
-    "tipi_sezione_incoerenti": {"severity": "bassa", "decision": "accettare", "note": "Solo segnalazione"},
-    "metadati_mancanti": {"severity": "media", "decision": "accettare",
-      "note": "Si usa l'impronta del file come versione"},
-    "marcatura_tipo_sospetto": {"severity": "media", "decision": "rinviare",
-      "note": "Persona marcata con il nome di un luogo del gazetteer (es. «Napoli» come persName): fuori dalle reti finché non rivista"},
-    "luogo_senza_riferimento": {"severity": "bassa", "decision": "rinviare",
-      "note": "Toponimo marcato senza @ref: non si sa quale luogo sia; fuori dalle reti finché non identificato"},
-    "riferimento_luogo_locale": {"severity": "bassa", "decision": "adattare",
-      "note": "@ref=\"#pl_…\" senza file: si risolve sul gazetteer luoghi.xml"},
-    "riferimento_persona_sconosciuto": {"severity": "media", "decision": "rinviare",
-      "note": "@ref verso una voce assente da persone.xml: la persona resta legata al solo documento"},
-    "uri_segnaposto": {"severity": "bassa", "decision": "adattare",
-      "note": "Gli URI su un dominio segnaposto (.example) non sono identificatori: non si importano"},
-    "coordinate_non_valide": {"severity": "media", "decision": "adattare",
-      "note": "Il luogo resta senza coordinate"},
-    "provenienza_non_dichiarata": {"severity": "bassa", "decision": "accettare",
-      "note": "Si eredita la provenienza dell'elemento che contiene la menzione, come prevede la mappatura"},
-    "tipologia_discordante": {"severity": "bassa", "decision": "accettare",
-      "note": "Si usa la tipologia dell'intestazione (textClass)"},
-    "data_non_normalizzabile": {"severity": "media", "decision": "accettare",
-      "note": "Il documento resta senza intervallo di date"},
-    "clausola_discordante": {"severity": "media", "decision": "rinviare",
-      "note": "La data dell'intestazione non concorda con quella della clausola: resta fuori dalle analisi temporali finché non rivista"},
-    "indizione_discordante": {"severity": "media", "decision": "rinviare",
-      "note": "L'indizione citata nella clausola non corrisponde alla data normalizzata (stile di datazione o errore di conversione): la data resta fuori dalle analisi temporali finché non rivista"},
-    "intervallo_date_invertito": {"severity": "alta", "decision": "rifiutare",
-      "note": "Intervallo impossibile: la data resta fuori dalle analisi temporali"},
-    "data_implausibile": {"severity": "media", "decision": "rinviare",
-      "note": "Anno fuori dall'intervallo plausibile del portale: la data resta fuori dalle analisi finché non rivista"},
-    "data_fuori_arco_edizione": {"severity": "bassa", "decision": "accettare",
-      "note": "Data fuori dall'arco dichiarato dal volume: solo segnalazione (documenti inseriti, riprese, errori di normalizzazione)"},
-    "documenti_senza_data": {"severity": "info", "decision": "accettare",
-      "note": "Documenti senza data normalizzata: restano nelle reti, fuori dalle analisi temporali"}
+    "identificativo_condiviso_persone": {
+      "severity": "alta",
+      "decision": "rinviare",
+      "note": "L'identificativo esterno non si usa finché uno studioso non decide; le persone restano distinte"
+    },
+    "identificativo_condiviso_luoghi_variante": {
+      "severity": "bassa",
+      "decision": "adattare",
+      "note": "Una voce è variante dell'altra (es. 'oggi'): si riconducono allo stesso luogo"
+    },
+    "identificativo_condiviso_luoghi": {
+      "severity": "media",
+      "decision": "rinviare",
+      "note": "Luoghi diversi con lo stesso identificativo: non si fondono"
+    },
+    "voce_di_rinvio": {
+      "severity": "media",
+      "decision": "adattare",
+      "note": "Voce 'vd.': si riconduce alla voce indicata"
+    },
+    "figura_non_storica": {
+      "severity": "alta",
+      "decision": "rinviare",
+      "note": "Figura biblica o simile: esclusa dalle reti finché non rivista"
+    },
+    "menzione_senza_sameAs": {
+      "severity": "bassa",
+      "decision": "adattare",
+      "note": "Si usa l'identificativo dell'indice"
+    },
+    "riferimento_rotto": {
+      "severity": "alta",
+      "decision": "rifiutare",
+      "note": "La menzione punta a una voce inesistente"
+    },
+    "entita_senza_menzioni": {
+      "severity": "info",
+      "decision": "tenere entrambi",
+      "note": "La voce resta nell'indice"
+    },
+    "tipi_sezione_incoerenti": {
+      "severity": "bassa",
+      "decision": "accettare",
+      "note": "Solo segnalazione"
+    },
+    "metadati_mancanti": {
+      "severity": "media",
+      "decision": "accettare",
+      "note": "Si usa l'impronta del file come versione"
+    },
+    "marcatura_tipo_sospetto": {
+      "severity": "media",
+      "decision": "rinviare",
+      "note": "Persona marcata con il nome di un luogo del gazetteer (es. «Napoli» come persName): fuori dalle reti finché non rivista"
+    },
+    "luogo_senza_riferimento": {
+      "severity": "bassa",
+      "decision": "rinviare",
+      "note": "Toponimo marcato senza @ref: non si sa quale luogo sia; fuori dalle reti finché non identificato"
+    },
+    "riferimento_luogo_locale": {
+      "severity": "bassa",
+      "decision": "adattare",
+      "note": "@ref=\"#pl_…\" senza file: si risolve sul gazetteer luoghi.xml"
+    },
+    "riferimento_persona_sconosciuto": {
+      "severity": "media",
+      "decision": "rinviare",
+      "note": "@ref verso una voce assente da persone.xml: la persona resta legata al solo documento"
+    },
+    "uri_segnaposto": {
+      "severity": "bassa",
+      "decision": "adattare",
+      "note": "Gli URI su un dominio segnaposto (.example) non sono identificatori: non si importano"
+    },
+    "coordinate_non_valide": {
+      "severity": "media",
+      "decision": "adattare",
+      "note": "Il luogo resta senza coordinate"
+    },
+    "provenienza_non_dichiarata": {
+      "severity": "bassa",
+      "decision": "accettare",
+      "note": "Si eredita la provenienza dell'elemento che contiene la menzione, come prevede la mappatura"
+    },
+    "tipologia_discordante": {
+      "severity": "bassa",
+      "decision": "accettare",
+      "note": "Si usa la tipologia dell'intestazione (textClass)"
+    },
+    "data_non_normalizzabile": {
+      "severity": "media",
+      "decision": "accettare",
+      "note": "Il documento resta senza intervallo di date"
+    },
+    "clausola_discordante": {
+      "severity": "media",
+      "decision": "rinviare",
+      "note": "La data dell'intestazione non concorda con quella della clausola: resta fuori dalle analisi temporali finché non rivista"
+    },
+    "indizione_discordante": {
+      "severity": "media",
+      "decision": "rinviare",
+      "note": "L'indizione citata nella clausola non corrisponde alla data normalizzata (stile di datazione o errore di conversione): la data resta fuori dalle analisi temporali finché non rivista"
+    },
+    "intervallo_date_invertito": {
+      "severity": "alta",
+      "decision": "rifiutare",
+      "note": "Intervallo impossibile: la data resta fuori dalle analisi temporali"
+    },
+    "data_implausibile": {
+      "severity": "media",
+      "decision": "rinviare",
+      "note": "Anno fuori dall'intervallo plausibile del portale: la data resta fuori dalle analisi finché non rivista"
+    },
+    "data_fuori_arco_edizione": {
+      "severity": "bassa",
+      "decision": "accettare",
+      "note": "Data fuori dall'arco dichiarato dal volume: solo segnalazione (documenti inseriti, riprese, errori di normalizzazione)"
+    },
+    "documenti_senza_data": {
+      "severity": "info",
+      "decision": "accettare",
+      "note": "Documenti senza data normalizzata: restano nelle reti, fuori dalle analisi temporali"
+    },
+    "duplicato_candidato": {
+      "severity": "bassa",
+      "decision": "tenere entrambi",
+      "note": "Abbinamento incerto: le entità restano distinte, il possibile duplicato è segnalato (Fellegi e Sunter 1969; Winkler 1990)"
+    },
+    "identificativo_condiviso_portale": {
+      "severity": "alta",
+      "decision": "rinviare",
+      "note": "Lo stesso identificativo esterno su entità distinte del portale: non si fondono finché uno studioso non decide"
+    },
+    "riconduzione_ciclica": {
+      "severity": "alta",
+      "decision": "rinviare",
+      "note": "Riconduzioni in cerchio: nessuna forma canonica; da sciogliere a mano"
+    },
+    "riconduzione_a_catena": {
+      "severity": "bassa",
+      "decision": "adattare",
+      "note": "Si usa la forma canonica in fondo alla catena"
+    },
+    "entita_senza_menzioni_portale": {
+      "severity": "info",
+      "decision": "tenere entrambi",
+      "note": "La voce resta nell'indice anche se nessun testo la cita"
+    },
+    "rete_su_versione_superata": {
+      "severity": "media",
+      "decision": "accettare",
+      "note": "La rete resta riproducibile sulle versioni usate; va ricalcolata per i dati correnti"
+    }
   },
-  "date_bounds": {"min_year": 500, "max_year": 1600,
-    "note": "Anni plausibili per le fonti del portale (alto medioevo – prima età moderna); modificabili per altre aree"},
+  "date_bounds": {
+    "min_year": 500,
+    "max_year": 1600,
+    "note": "Anni plausibili per le fonti del portale (alto medioevo – prima età moderna); modificabili per altre aree"
+  },
   "non_historical": {
     "description": "Figure non storiche da escludere dalle reti di attori",
-    "external_ids": ["https://www.wikidata.org/wiki/Q41370", "https://www.wikidata.org/wiki/Q37085"]
+    "external_ids": [
+      "https://www.wikidata.org/wiki/Q41370",
+      "https://www.wikidata.org/wiki/Q37085"
+    ]
+  },
+  "parametri": {
+    "duplicati": {
+      "soglia_jaro_winkler": 0.92,
+      "blocco": 3,
+      "note": "Soglia di somiglianza e lunghezza della chiave di blocco per i duplicati candidati (Winkler 1990; Christen 2012)"
+    }
   }
 }

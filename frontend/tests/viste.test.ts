@@ -256,10 +256,10 @@ describe('Analisi', () => {
 
 describe('Coda di revisione', () => {
   it('REQ-UI-06 REQ-VAL-D4 decide con motivazione obbligatoria', async () => {
-    simulaApi(api as never, { 'anomalie/': d.page(d.anomalie) })
+    simulaApi(api as never, { 'anomalie/': d.page(d.anomalie), 'controlli/': d.page(d.controlli) })
     post.mockResolvedValue({ ...d.anomalie[0], decision: 'rifiutare', decision_status: 'rivista' })
     const { wrapper } = await monta(RevisioneView)
-    expect(get).toHaveBeenCalledWith('anomalie/', expect.objectContaining({ decision_status: 'automatica, non rivista' }))
+    expect(get).toHaveBeenCalledWith('anomalie/', expect.objectContaining({ decision_status: 'automatica, non rivista', attiva: 'true' }))
     expect(wrapper.text()).toContain('1 anomalie')
     await wrapper.findAll('button').find(b => b.text() === 'Decidi')!.trigger('click')
     expect(wrapper.find('input[required]').exists()).toBe(true)
@@ -273,7 +273,7 @@ describe('Coda di revisione', () => {
   })
 
   it('REQ-VAL-D6 filtra la coda e annulla una decisione', async () => {
-    simulaApi(api as never, { 'anomalie/': d.page(d.anomalie, '/api/anomalie/?page=2') })
+    simulaApi(api as never, { 'anomalie/': d.page(d.anomalie, '/api/anomalie/?page=2'), 'controlli/': d.page(d.controlli) })
     globalThis.fetch = vi.fn().mockResolvedValue({ json: async () => d.page([]) }) as never
     const { wrapper } = await monta(RevisioneView)
     await wrapper.findAll('select')[0].setValue('alta')
@@ -289,7 +289,7 @@ describe('Coda di revisione', () => {
   })
 
   it('mostra l\'errore della decisione', async () => {
-    simulaApi(api as never, { 'anomalie/': d.page(d.anomalie) })
+    simulaApi(api as never, { 'anomalie/': d.page(d.anomalie), 'controlli/': d.page(d.controlli) })
     post.mockRejectedValue(new Error('la motivazione è obbligatoria'))
     const { wrapper } = await monta(RevisioneView)
     await wrapper.findAll('button').find(b => b.text() === 'Decidi')!.trigger('click')

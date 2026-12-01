@@ -8,6 +8,7 @@ Tutti i valori sensibili arrivano da variabili d'ambiente (vedi .env.example).
 from pathlib import Path
 
 import environ
+from celery.schedules import crontab
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 env = environ.Env(
@@ -96,6 +97,15 @@ CELERY_BROKER_URL = env("CELERY_BROKER_URL", default="redis://localhost:6379/0")
 CELERY_RESULT_BACKEND = env("CELERY_RESULT_BACKEND", default=CELERY_BROKER_URL)
 CELERY_TASK_ALWAYS_EAGER = env.bool("CELERY_TASK_ALWAYS_EAGER", default=False)
 CELERY_TIMEZONE = TIME_ZONE
+# Controlli pianificati: ogni notte su versioni e intera base di dati (ora configurabile)
+CONTROLS_HOUR = env.int("MSN_CONTROLLI_ORA", default=3)
+CELERY_BEAT_SCHEDULE = {
+    "controlli-notturni": {
+        "task": "apps.quality.tasks.run_checks",
+        "schedule": crontab(hour=CONTROLS_HOUR, minute=17),
+        "kwargs": {"trigger": "pianificata"},
+    },
+}
 
 # Attribuzione mostrata dall'API e dal frontend
 MSN_PROJECT = {

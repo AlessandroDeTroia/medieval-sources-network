@@ -11,7 +11,8 @@ from apps.networks.services import export_run
 from apps.networks.tasks import compute_network, verify_network
 from apps.factoids.models import Mention
 from apps.prosopography.models import Entity, ExternalId
-from apps.quality.models import Anomaly
+from apps.quality.models import Anomaly, ValidationRun
+from apps.quality.tasks import run_checks
 from apps.sources.models import Corpus, Source, SourceVersion
 from rfm import plugins
 
@@ -53,11 +54,25 @@ class EntitySerializer(serializers.ModelSerializer):
 
 
 class AnomalySerializer(serializers.ModelSerializer):
+    ambito = serializers.SerializerMethodField()
+    attiva = serializers.BooleanField(source="active", read_only=True)
+
     class Meta:
         model = Anomaly
-        fields = ["id", "version", "code", "level", "rule", "severity", "target", "message", "evidence",
-                  "decision", "decision_status", "decided_by", "decided_at", "reason"]
+        fields = ["id", "version", "ambito", "code", "level", "rule", "severity", "target", "message", "evidence",
+                  "decision", "decision_status", "decided_by", "decided_at", "reason",
+                  "attiva", "first_run", "last_run", "resolved_at"]
         read_only_fields = [f for f in fields if f not in ("decision", "reason")]
+
+    def get_ambito(self, obj) -> str:
+        return "versione" if obj.version_id else "portale"
+
+
+class ValidationRunSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = ValidationRun
+        fields = ["id", "scope", "version", "trigger", "requested_by", "policy_sha256", "started_at", "finished_at",
+                  "stats", "error"]
 
 
 class NetworkSpecSerializer(serializers.ModelSerializer):
@@ -157,9 +172,14 @@ class AnomalyViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.
 
     def get_queryset(self):
         qs = Anomaly.objects.order_by("version", "code")
-        for param in ("severity", "decision_status", "rule", "version"):
-            if value := self.request.query_params.get(param):
+        q = self.request.query_params
+        for param in ("severity", "decision_status", "rule", "version", "level"):
+            if value := q.get(param):
                 qs = qs.filter(**{param: value})
+        if ambito := q.get("ambito"):
+            qs = qs.filter(version__isnull=ambito == "portale")
+        if (attiva := q.get("attiva")) in ("true", "false"):
+            qs = qs.filter(active=attiva == "true")
         return qs
 
     @action(detail=True, methods=["post"], permission_classes=[permissions.IsAuthenticated])
@@ -178,6 +198,25 @@ class AnomalyViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.
         anomaly.decided_at = timezone.now()
         anomaly.save()
         return Response(AnomalySerializer(anomaly).data)
+
+
+class ValidationRunViewSet(viewsets.ReadOnlyModelViewSet):
+    """Registro dei controlli; POST avvia una nuova esecuzione (ambito: tutto, versioni, portale)."""
+    queryset = ValidationRun.objects.all()
+    serializer_class = ValidationRunSerializer
+
+    def create(self, request):
+        if not request.user.is_authenticated:
+            return Response({"errore": "serve l'accesso come studioso"}, status=403)
+        ambito = request.data.get("ambito", "tutto")
+        if ambito not in ("tutto", "versioni", "portale"):
+            return Response({"errore": f"ambito non previsto: {ambito}"}, status=400)
+        result = run_checks.delay(ValidationRun.Trigger.REQUEST, request.user.pk,
+                                  versions=ambito != "portale", portal=ambito != "versioni")
+        payload = {"task": result.id}
+        if result.ready():
+            payload["controlli"] = result.get()
+        return Response(payload, status=202)
 
 
 class NetworkSpecViewSet(viewsets.ModelViewSet):
@@ -243,5 +282,6 @@ router.register("fonti", SourceViewSet)
 router.register("versioni", SourceVersionViewSet)
 router.register("entita", EntityViewSet, basename="entita")
 router.register("anomalie", AnomalyViewSet, basename="anomalie")
+router.register("controlli", ValidationRunViewSet)
 router.register("specifiche-rete", NetworkSpecViewSet)
 router.register("reti", NetworkRunViewSet)

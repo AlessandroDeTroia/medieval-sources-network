@@ -1,6 +1,8 @@
 """Importa un file di una fonte: python manage.py importa_fonte <slug> <file> [--titolo ...]."""
 from django.core.management.base import BaseCommand
 
+from apps.quality.controls import validate_portal
+from apps.quality.models import ValidationRun
 from apps.sources.models import Corpus, Source
 from apps.sources.services import import_version
 
@@ -23,4 +25,7 @@ class Command(BaseCommand):
             "title": o["titolo"] or o["slug"], "portal": o["portale"], "connector": o["connettore"], "kind": o["tipo"]})
         source.corpora.add(corpus)
         v = import_version(source, o["file"])
+        portal = validate_portal(ValidationRun.Trigger.IMPORT)       # controlli sull'intera base dopo l'importazione
         self.stdout.write(self.style.SUCCESS(f"Versione {v.pk}: esito «{v.outcome}», {v.anomalies.count()} anomalie"))
+        self.stdout.write(f"Controlli sull'intera base: {portal.stats.get('totale', 0)} anomalie, "
+                          f"{portal.stats.get('nuove', 0)} nuove")

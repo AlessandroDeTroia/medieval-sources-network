@@ -74,7 +74,10 @@ sezioni:
       - {id: REQ-VAL-D7, stato: parziale, titolo: "Rinviare e rifiutare tengono il dato fuori dalle reti (per le decisioni predefinite)"}
       - {id: REQ-VAL-D8, stato: previsto, titolo: "Anteprima dell'impatto e priorità per impatto"}
       - {id: REQ-VAL-D9, stato: previsto, titolo: "Cambio di politica riapplicato alle sole decisioni automatiche"}
-      - {id: REQ-VAL-51, stato: parziale, titolo: "Validazione globale delle reti: robustezza delle misure e modelli nulli (validazione globale della base di dati prevista)"}
+      - {id: REQ-VAL-51, stato: parziale, titolo: "Validazione globale della base di dati e delle reti: duplicati candidati tra fonti, identificativi condivisi, riconduzioni a catena o cicliche, entità senza menzioni, reti su versioni superate; robustezza delle misure e modelli nulli (altri controlli previsti)"}
+      - {id: REQ-VAL-G1, stato: implementato, titolo: "Controlli rieseguibili dopo ogni importazione e su richiesta, con registro delle esecuzioni e della politica usata"}
+      - {id: REQ-VAL-G2, stato: implementato, titolo: "Riesecuzione senza doppioni: le anomalie non più rilevate si chiudono, quelle già note conservano le decisioni dello studioso"}
+      - {id: REQ-VAL-G3, stato: implementato, titolo: "Controlli pianificati ogni notte su versioni e intera base di dati"}
 
   - id: QUA
     titolo: Gestione della qualità dei dati e indicatori

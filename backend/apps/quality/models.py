@@ -6,6 +6,35 @@ from django.db import models
 from apps.sources.models import Corpus, SourceVersion
 
 
+class ValidationRun(models.Model):
+    """Un'esecuzione dei controlli: su una versione di una fonte o sull'intera base di dati e le reti."""
+    class Scope(models.TextChoices):
+        VERSION = "versione"
+        PORTAL = "portale"
+
+    class Trigger(models.TextChoices):
+        IMPORT = "importazione"
+        REQUEST = "richiesta"
+        SCHEDULED = "pianificata"
+
+    scope = models.CharField(max_length=10, choices=Scope.choices)
+    version = models.ForeignKey(SourceVersion, null=True, blank=True, on_delete=models.CASCADE, related_name="runs")
+    trigger = models.CharField(max_length=15, choices=Trigger.choices)
+    requested_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL)
+    policy_sha256 = models.CharField(max_length=64, help_text="Impronta della politica e dei parametri usati")
+    started_at = models.DateTimeField(auto_now_add=True)
+    finished_at = models.DateTimeField(null=True, blank=True)
+    stats = models.JSONField(default=dict, help_text="nuove, ancora presenti, non più rilevate, per regola")
+    error = models.TextField(blank=True)
+
+    class Meta:
+        ordering = ["-started_at", "-pk"]
+
+    def __str__(self):
+        target = f"versione {self.version_id}" if self.version_id else "portale"
+        return f"controlli {self.trigger} – {target}"
+
+
 class Anomaly(models.Model):
     class Decision(models.TextChoices):
         ACCEPT = "accettare"
@@ -18,8 +47,14 @@ class Anomaly(models.Model):
         AUTO = "automatica, non rivista"
         REVIEWED = "rivista"
 
-    version = models.ForeignKey(SourceVersion, on_delete=models.CASCADE, related_name="anomalies")
+    version = models.ForeignKey(SourceVersion, null=True, blank=True, on_delete=models.CASCADE, related_name="anomalies",
+                                help_text="Vuoto = anomalia dell'intera base di dati o delle reti")
     code = models.CharField(max_length=20)
+    key = models.CharField(max_length=500, blank=True, help_text="Regola e oggetto: identifica l'anomalia tra un controllo e l'altro")
+    active = models.BooleanField(default=True, help_text="Falso quando l'ultimo controllo non la rileva più")
+    first_run = models.ForeignKey(ValidationRun, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    last_run = models.ForeignKey(ValidationRun, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    resolved_at = models.DateTimeField(null=True, blank=True, help_text="Quando un controllo non l'ha più rilevata")
     level = models.CharField(max_length=30)
     rule = models.CharField(max_length=100)
     severity = models.CharField(max_length=10)
@@ -34,7 +69,12 @@ class Anomaly(models.Model):
 
     class Meta:
         verbose_name_plural = "anomalies"
-        indexes = [models.Index(fields=["severity", "decision_status"])]
+        indexes = [models.Index(fields=["severity", "decision_status"]), models.Index(fields=["version", "key"]),
+                   models.Index(fields=["active"])]
+
+    @staticmethod
+    def make_key(rule: str, target: str) -> str:
+        return f"{rule}|{target}"[:500]
 
 
 class ThresholdProfile(models.Model):
