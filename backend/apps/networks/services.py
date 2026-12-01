@@ -14,6 +14,7 @@ import itertools
 import json
 from collections import defaultdict
 from dataclasses import dataclass, field
+from datetime import date
 
 import networkx as nx
 
@@ -41,12 +42,17 @@ class Units:
     kinds: dict[int, str] = field(default_factory=dict)
     counts: dict[int, int] = field(default_factory=lambda: defaultdict(int))
     inferred: dict[int, int] = field(default_factory=lambda: defaultdict(int))
+    weight: dict[str, float] = field(default_factory=dict)       # unità → peso aoristico (1 senza periodo)
+    document: dict[str, int] = field(default_factory=dict)       # unità → documento
+    excluded: dict[str, set[int]] = field(default_factory=lambda: {"non_datati": set(), "fuori_periodo": set()})
 
     def without(self, group: dict[str, object], value: object) -> "Units":
         """Le stesse unità senza quelle di una sezione o di una fonte."""
         keep = {k for k in self.units if group[k] != value}
         kept = Units(section={k: v for k, v in self.section.items() if k in keep},
                      source={k: v for k, v in self.source.items() if k in keep},
+                     weight={k: v for k, v in self.weight.items() if k in keep},
+                     document={k: v for k, v in self.document.items() if k in keep},
                      labels=self.labels, kinds=self.kinds)
         kept.units = defaultdict(set, {k: v for k, v in self.units.items() if k in keep})
         nodes = {e for members in kept.units.values() for e in members}
@@ -60,16 +66,59 @@ class Units:
         return self.without(self.source, version_id)
 
 
-def collect_units(versions, kinds: list[str], unit: str = "sentence", include_inferred: bool = False) -> Units:
-    """Legge le menzioni e le raggruppa per unità (frase o paragrafo), con le entità canoniche."""
+def period_bounds(filters: dict | None) -> tuple[date, date] | None:
+    """Periodo dei filtri (anni «dal» e «al», inclusi), o None se non è indicato."""
+    filters = filters or {}
+    if filters.get("dal") is None and filters.get("al") is None:
+        return None
+    start = int(filters.get("dal") or 1)
+    end = int(filters.get("al") or 9999)
+    return date(min(start, end), 1, 1), date(max(start, end), 12, 31)
+
+
+def aoristic_weight(not_before: date | None, not_after: date | None, period: tuple[date, date]) -> float | None:
+    """Quota dell'intervallo di datazione che cade nel periodo (Ratcliffe 2000); None se il documento non è datato.
+
+    Ogni giorno dell'intervallo ha lo stesso peso: un atto datato «1269-1270» pesa 0,5 nel 1270.
+    """
+    if not_before is None and not_after is None:
+        return None
+    a, b = not_before or not_after, not_after or not_before
+    if a > b:
+        a, b = b, a
+    overlap = (min(b, period[1]) - max(a, period[0])).days + 1
+    return max(overlap, 0) / ((b - a).days + 1)
+
+
+def collect_units(versions, kinds: list[str], unit: str = "sentence", include_inferred: bool = False,
+                  filters: dict | None = None) -> Units:
+    """Legge le menzioni e le raggruppa per unità (frase, paragrafo o documento), con le entità canoniche.
+
+    Con un periodo nei filtri ogni unità pesa quanto la parte della datazione del suo documento che cade
+    nel periodo (peso aoristico); i documenti non datati e quelli fuori periodo restano fuori e si contano.
+    """
     qs = (Mention.objects.filter(segment__document__version__in=versions, entity__kind__in=kinds or ["person"])
           .select_related("entity", "entity__merged_into", "segment", "segment__document"))
     if not include_inferred:
         qs = qs.exclude(provenance=Provenance.INFERENCE)
+    period = period_bounds(filters)
     u = Units()
+    doc_weight: dict[int, float | None] = {}
     for m in qs.iterator(chunk_size=5000):
         if m.entity.attrs.get("escluso_dalle_reti"):
             continue
+        doc = m.segment.document
+        w = 1
+        if period:
+            if doc.pk not in doc_weight:
+                doc_weight[doc.pk] = aoristic_weight(doc.date_not_before, doc.date_not_after, period)
+            w = doc_weight[doc.pk]
+            if w is None:
+                u.excluded["non_datati"].add(doc.pk)
+                continue
+            if w == 0:
+                u.excluded["fuori_periodo"].add(doc.pk)
+                continue
         eid = _canonical(m.entity)
         if unit == "document":                          # fonti documentarie: co-presenza nello stesso atto
             key = f"d{m.segment.document_id}"
@@ -78,6 +127,8 @@ def collect_units(versions, kinds: list[str], unit: str = "sentence", include_in
         else:
             key = f"{m.segment.document_id}|{m.segment.paragraph}"
         u.units[key].add(eid)
+        u.weight[key] = w
+        u.document[key] = doc.pk
         u.section[key] = m.segment.document.xml_id
         u.source[key] = m.segment.document.version_id
         u.counts[eid] += 1
@@ -92,35 +143,64 @@ def graph_from_units(u: Units) -> nx.Graph:
     for eid in sorted(u.counts):                            # ordine fisso: risultati riproducibili
         g.add_node(eid, label=u.labels[eid], tipo=u.kinds[eid], menzioni=u.counts[eid],
                    menzioni_inferite=u.inferred.get(eid, 0))
-    for members in u.units.values():
+    for key, members in u.units.items():
+        w = u.weight.get(key, 1)
         for a, b in itertools.combinations(sorted(members), 2):
             if g.has_edge(a, b):
-                g[a][b]["weight"] += 1
+                g[a][b]["weight"] += w
             else:
-                g.add_edge(a, b, weight=1)
+                g.add_edge(a, b, weight=w)
     for _, _, d in g.edges(data=True):
+        if isinstance(d["weight"], float):
+            d["weight"] = round(d["weight"], 4)
         d["distanza"] = 1.0 / d["weight"]
     return g
 
 
-def build_graph(spec: NetworkSpec, versions) -> nx.Graph:
-    return graph_from_units(collect_units(versions, spec.kinds, spec.unit, spec.include_inferred))
+def ego_filter(g: nx.Graph, center: int | None, radius: int = 1) -> nx.Graph:
+    """Rete ego: la persona, chi è a distanza «raggio» e i legami tra loro (Crossley et al. 2015)."""
+    if center is None:
+        return g
+    if center not in g:
+        return nx.Graph()
+    ego = nx.ego_graph(g, center, radius=max(1, min(int(radius), 2))).copy()
+    ego.graph.update(g.graph)
+    return ego
 
 
-def compute(spec: NetworkSpec, version_ids: list[int]) -> NetworkRun:
-    versions = list(SourceVersion.objects.filter(pk__in=version_ids))
-    g = build_graph(spec, versions)
+def build_graph(spec: NetworkSpec, versions, units: Units | None = None) -> nx.Graph:
+    filters = spec.filters or {}
+    if units is None:
+        units = collect_units(versions, spec.kinds, spec.unit, spec.include_inferred, filters)
+    g = graph_from_units(units)
+    persona = filters.get("persona")
+    return ego_filter(g, int(persona) if persona else None, int(filters.get("raggio") or 1))
+
+
+def analyse(spec: NetworkSpec, versions: list[SourceVersion], units: Units | None = None) -> dict:
+    """Costruisce la rete e ne calcola misure, parametri e impronta, senza salvarla.
+
+    ``units`` evita di rileggere le menzioni quando chi chiama le ha già raccolte con la stessa specifica.
+    """
+    g = build_graph(spec, versions, units)
     m = measures(g) if g.number_of_edges() else {}
     stats = {k: v for k, v in g.graph.items() if isinstance(v, (int, float))}
+    stats.setdefault("nodi", g.number_of_nodes())
+    stats.setdefault("archi", g.number_of_edges())
     params = {"metodo": spec.method, "unita": spec.unit, "tipi": spec.kinds, "include_inferenze": spec.include_inferred,
               "filtri": spec.filters, "versioni": {v.pk: v.sha256 for v in versions},
               "profilo": str(spec.profile) if spec.profile else None}
     edges = sorted([a, b, d["weight"]] for a, b, d in g.edges(data=True))
     nodes = [[n, d["label"], d["menzioni"], d["tipo"], d["menzioni_inferite"]] for n, d in g.nodes(data=True)]
     payload = json.dumps({"params": params, "edges": edges}, sort_keys=True)
-    run = NetworkRun.objects.create(spec=spec, params=params, stats=stats, nodes=nodes, edges=edges,
-                                    measures={str(k): v for k, v in m.items()},
-                                    sha256=hashlib.sha256(payload.encode()).hexdigest())
+    return {"params": params, "stats": stats, "nodes": nodes, "edges": edges,
+            "measures": {str(k): v for k, v in m.items()}, "sha256": hashlib.sha256(payload.encode()).hexdigest()}
+
+
+def compute(spec: NetworkSpec, version_ids: list[int]) -> NetworkRun:
+    versions = list(SourceVersion.objects.filter(pk__in=version_ids))
+    result = analyse(spec, versions)
+    run = NetworkRun.objects.create(spec=spec, **result)
     run.versions.set(versions)
     return run
 

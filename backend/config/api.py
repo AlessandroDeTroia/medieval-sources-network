@@ -7,6 +7,7 @@ from rest_framework.decorators import action, api_view, permission_classes
 from rest_framework.response import Response
 
 from apps.networks.models import NetworkCheck, NetworkRun, NetworkSpec
+from apps.networks import explore as exploration
 from apps.networks.services import export_run
 from apps.networks.tasks import compute_network, verify_network
 from apps.factoids.models import Mention
@@ -274,6 +275,43 @@ def project(request):
     return Response({**settings.MSN_PROJECT, "plugins": [
         {"tipo": p.kind, "nome": p.name, "versione": p.version, "descrizione": p.description,
          "riferimenti": p.references} for p in plugins.available()]})
+
+
+# ----------------------------------------------------------------- esplorazione (REQ-ANA-09, 10, 11)
+@api_view(["GET"])
+@permission_classes([permissions.AllowAny])
+def explore_scope(request):
+    """Portali, tipi di fonte, edizioni e raccolte tra cui scegliere l'ambito dell'analisi."""
+    return Response(exploration.scope_options())
+
+
+@api_view(["GET"])
+@permission_classes([permissions.AllowAny])
+def explore(request):
+    """Rete, misure, filtri disponibili, linea del tempo e luoghi per ambito e filtri, calcolati al volo.
+
+    Ambito: ``fonti`` (id separati da virgole), ``portale``, ``tipo_fonte``, ``raccolta``.
+    Filtri: ``tipi``, ``unita``, ``inferenze``, ``dal``, ``al`` (peso aoristico), ``persona`` e ``raggio`` (rete ego).
+    """
+    try:
+        return Response(exploration.explore(request.query_params))
+    except exploration.ScopeError as exc:
+        return Response({"errore": str(exc)}, status=400)
+
+
+@api_view(["POST"])
+@permission_classes([permissions.IsAuthenticated])
+def explore_save(request):
+    """Salva la combinazione come rete riproducibile e la calcola in coda."""
+    try:
+        spec, ids = exploration.save(request.data, str(request.data.get("nome", "")))
+    except exploration.ScopeError as exc:
+        return Response({"errore": str(exc)}, status=400)
+    result = compute_network.delay(spec.pk, ids)
+    payload = {"task": result.id, "specifica": spec.pk}
+    if result.ready():
+        payload["run"] = result.get()
+    return Response(payload, status=202)
 
 
 router = routers.DefaultRouter()
