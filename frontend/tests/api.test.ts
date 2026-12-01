@@ -118,11 +118,12 @@ describe('Versione dimostrativa statica', () => {
     const { api, fetch } = await statica()
     file['esplora-ambito.json'] = d.ambito
     file['esplora-indice.json'] = [{ k: 'portale=Textor', l: 'Textor' }]
-    file[`${api.fnv1a('portale=Textor')}.json`] = d.esplorazione()
+    const h = api.fnv1a('portale=Textor')
+    file[`${h[0]}.json`] = { [h]: d.esplorazione() }
     expect(await api.get('esplora/ambito/')).toEqual(d.ambito)
     expect((await api.get<{ k: string }[]>('esplora/indice/'))[0].k).toBe('portale=Textor')
     expect((await api.get<{ sha256: string }>('esplora/', { portale: 'Textor' })).sha256).toBe('e'.repeat(64))
-    expect(fetch).toHaveBeenCalledWith(expect.stringContaining(`demo/esplora/${api.fnv1a('portale=Textor')}.json`))
+    expect(fetch).toHaveBeenCalledWith(expect.stringContaining(`demo/esplora/${h[0]}.json`))
     await expect(api.get('esplora/', { portale: 'Mezzogiorno medievale' })).rejects.toBeInstanceOf(api.NotPrecomputed)
   })
 
@@ -144,7 +145,7 @@ describe('Versione dimostrativa statica', () => {
     const app = mount(App, { global: { plugins: [router], stubs: { RouterView: true } } })
     expect(app.find('.demo').text()).toContain('sola lettura')
     file['versioni.json'] = d.versioni; file['esplora-ambito.json'] = d.ambito
-    file['esplora-indice.json'] = [{ k: '', l: 'Tutto il portale' }]; file[`${api.fnv1a('')}.json`] = d.esplorazione()
+    file['esplora-indice.json'] = [{ k: '', l: 'Tutto il portale' }]; file[`${api.fnv1a('')[0]}.json`] = { [api.fnv1a('')]: d.esplorazione() }
     const c = mount(Esplora, { global: { plugins: [router], stubs: { GraphCanvas: true, PlacesMap: true } } })
     const { flushPromises } = await import('@vue/test-utils')
     await flushPromises()

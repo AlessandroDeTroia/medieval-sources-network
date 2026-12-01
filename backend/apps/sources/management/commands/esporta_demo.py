@@ -109,7 +109,8 @@ class Command(BaseCommand):
 
         Per ogni ambito (tutto, ogni portale, ogni tipo di fonte, ogni edizione, ogni raccolta): le unità, con e
         senza inferenze, persone sole o con i luoghi; le reti ego delle persone più citate a 1 e 2 passi; i
-        decenni e, se sono pochi, gli anni con documenti datati. I file si chiamano con l'hash FNV-1a della chiave canonica dei parametri.
+        decenni e, se sono pochi, gli anni con documenti datati. Ogni risposta sta sotto l'hash FNV-1a della chiave
+        canonica dei parametri, in uno di 16 file scelto dalla prima cifra dell'hash.
         """
         folder = out / "esplora"
         folder.mkdir(exist_ok=True)
@@ -122,6 +123,7 @@ class Command(BaseCommand):
         scopes += [({"fonti": e["id"]}, e["titolo"]) for p in options["portali"] for e in p["edizioni"]]
         scopes += [({"raccolta": r["slug"]}, f"raccolta {r['nome']}") for r in options["raccolte"]]
         index: dict[str, str] = {}
+        shards: dict[str, dict] = defaultdict(dict)   # 16 file, per prima cifra dell'hash: pochi file da ospitare
 
         def save(params: dict, label: str):
             params = canonical(params)
@@ -129,8 +131,8 @@ class Command(BaseCommand):
             if key in index:
                 return None
             data = fetch(f"/api/esplora/?{urlencode(params)}")
-            (folder / f"{fnv1a(key)}.json").write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")),
-                                                     encoding="utf-8")
+            h = fnv1a(key)
+            shards[h[0]][h] = data
             index[key] = label
             return data
 
@@ -156,6 +158,9 @@ class Command(BaseCommand):
                 if len(years) <= 30:                 # il clic su un anno della linea del tempo
                     for y in years:
                         save({**scope, "inferenze": inferred, "dal": y, "al": y}, f"{name} · {y}{extra}")
+        for first, items in shards.items():
+            (folder / f"{first}.json").write_text(json.dumps(items, ensure_ascii=False, separators=(",", ":")),
+                                                 encoding="utf-8")
         (out / "esplora-indice.json").write_text(
             json.dumps([{"k": k, "l": v} for k, v in index.items()], ensure_ascii=False, separators=(",", ":")),
             encoding="utf-8")

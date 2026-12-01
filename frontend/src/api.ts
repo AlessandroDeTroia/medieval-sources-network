@@ -195,7 +195,8 @@ async function staticGet(path: string, params: Record<string, string | number | 
     const key = exploreKey(Object.fromEntries(filters.map(([k, v]) => [k, String(v)])))
     const index = await load<{ k: string; l: string }[]>('esplora-indice.json')
     if (!index.some(e => e.k === key)) throw new NotPrecomputed(key)
-    return load(`esplora/${fnv1a(key)}.json`)
+    const hash = fnv1a(key)                               // 16 file, per prima cifra dell'hash
+    return (await load<Record<string, unknown>>(`esplora/${hash[0]}.json`))[hash]
   }
   if (res === 'versioni' && sub === 'testo') return load(`testo-${id}.json`)
   if (res === 'reti' && id) return load(`rete-${id}.json`)

@@ -54,8 +54,10 @@ def test_esportazione_per_la_versione_dimostrativa(versione, settings, tmp_path)
     chiavi = {e["k"] for e in indice}
     assert "" in chiavi and f"portale=Textor" in chiavi and f"fonti={versione.source_id}&unita=document" in chiavi
     assert any("persona=" in k and "raggio=2" in k for k in chiavi)
-    assert {p.name for p in (tmp_path / "demo" / "esplora").iterdir()} == {f"{fnv1a(k)}.json" for k in chiavi}
-    tutto = json.loads((tmp_path / "demo" / "esplora" / f"{fnv1a('')}.json").read_text())
+    assert {p.name for p in (tmp_path / "demo" / "esplora").iterdir()} == {f"{fnv1a(k)[0]}.json" for k in chiavi}
+    shard = lambda k: json.loads((tmp_path / "demo" / "esplora" / f"{fnv1a(k)[0]}.json").read_text())
+    assert all(fnv1a(k) in shard(k) for k in chiavi)
+    tutto = shard("")[fnv1a("")]
     assert tutto["disponibili"]["edizioni"][0]["id"] == versione.source_id
     assert canonical({"tipi": "person", "unita": "sentence", "inferenze": True, "raggio": 2, "dal": 1250}) == {"dal": "1250", "inferenze": "1"}
     assert key_of({"b": "2", "a": "1"}) == "a=1&b=2"
