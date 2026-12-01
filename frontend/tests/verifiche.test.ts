@@ -23,6 +23,15 @@ describe('Verifiche della rete', () => {
     expect(w.find('.sezioni').text()).toContain('book 8')
   })
 
+  it('REQ-VAL-51 togliendo una fonte alla volta', () => {
+    const fonti = { ...d.verifiche[0], result: { ...d.verifiche[0].result, tolta: 'fonte' as const, fonti: 2,
+      senza_una_sezione: [{ ...d.verifiche[0].result.senza_una_sezione[0], sezione: 'Registri angioini XXXVIII' }],
+      sezione_piu_influente: 'Registri angioini XXXVIII' } }
+    const w = mount(NetworkChecks, { props: { run: { ...d.rete, checks: [fonti] } } })
+    expect(w.find('.sezioni').text()).toContain('una fonte alla volta')
+    expect(w.find('.sezioni').text()).toContain('la fonte che pesa di più è Registri angioini XXXVIII')
+  })
+
   it('REQ-VAL-51 confronta le statistiche con il modello nullo e segnala i nodi fuori dal caso', () => {
     const w = mount(NetworkChecks, { props: { run: { ...d.rete, checks: d.verifiche } } })
     const nullo = w.findAll('table').at(1)!
@@ -59,6 +68,9 @@ describe('Verifiche della rete', () => {
     const soloRobustezza = { ...d.verifiche[0], result: { ...d.verifiche[0].result, senza_una_sezione: [] } }
     const solo = mount(NetworkChecks, { props: { run: { ...d.rete, checks: [soloRobustezza] } } })
     expect(solo.find('.sezioni').exists()).toBe(false)
+    const troppe = { ...d.verifiche[0], result: { ...d.verifiche[0].result, senza_una_sezione: [], sezioni: 961, fonti: 1 } }
+    const registro = mount(NetworkChecks, { props: { run: { ...d.rete, checks: [troppe] } } })
+    expect(registro.find('.sezioni').text()).toContain('961 sezioni')
     const nulloVuoto = { ...d.verifiche[1], result: { ...d.verifiche[1].result, per_nodo: {} } }
     const vuoto = mount(NetworkChecks, { props: { run: { ...d.rete, checks: [nulloVuoto] } } })
     expect(vuoto.findAll('p').filter(p => p.text() === 'Nessuno.')).toHaveLength(2)

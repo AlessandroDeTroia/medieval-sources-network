@@ -12,7 +12,9 @@ from apps.networks.services import Units, collect_units, graph_from_units
 from rfm.network import measures
 from rfm.robustness import REFERENCES, compare, null_model
 
-UNIT_LABEL = {"sentence": "frase", "paragraph": "paragrafo"}
+UNIT_LABEL = {"sentence": "frase", "paragraph": "paragrafo", "document": "documento"}
+ALTERNATIVE = {"sentence": "paragraph", "paragraph": "sentence", "document": "paragraph"}
+MAX_SECTIONS = 30          # oltre, togliere una sezione alla volta costa troppo: si toglie una fonte alla volta
 
 
 def _params(run: NetworkRun) -> tuple[list[str], str, bool]:
@@ -27,7 +29,7 @@ def _measures(u: Units) -> dict:
 
 def robustness(run: NetworkRun, k: int = 10) -> NetworkCheck:
     """Ricalcola la rete cambiando una scelta alla volta e confronta le classifiche con quella di partenza."""
-    versions = list(run.versions.all())
+    versions = list(run.versions.select_related("source"))
     kinds, unit, inferred = _params(run)
     base = {int(n): m for n, m in run.measures.items()}
     variants = []
@@ -36,19 +38,27 @@ def robustness(run: NetworkRun, k: int = 10) -> NetworkCheck:
     if sum(other.inferred.values()) or inferred:                 # esistono menzioni inferite da togliere o aggiungere
         variants.append({"variante": "senza le menzioni inferite" if inferred else "con le menzioni inferite",
                          **compare(base, _measures(other), k=k)})
-    alt = "paragraph" if unit == "sentence" else "sentence"
+    alt = ALTERNATIVE[unit]
     variants.append({"variante": f"unità {UNIT_LABEL[alt]} invece di {UNIT_LABEL[unit]}",
                      **compare(base, _measures(collect_units(versions, kinds, alt, inferred)), k=k)})
 
     current = collect_units(versions, kinds, unit, inferred)
+    sources = sorted(set(current.source.values()))
     sections = sorted(set(current.section.values()))
-    leave_one_out = []
-    if len(sections) > 1:
+    leave_one_out, removed = [], "sezione"
+    if len(sources) > 1:                    # più fonti: si toglie una fonte alla volta (sbilanciamenti tra fonti)
+        removed = "fonte"
+        names = {v.pk: f"{v.source.title} {v.label}".strip() for v in versions}
+        for vid in sources:
+            leave_one_out.append({"sezione": names.get(vid, str(vid)),
+                                  **compare(base, _measures(current.without_source(vid)), k=k)})
+    elif 1 < len(sections) <= MAX_SECTIONS:
         for s in sections:
             leave_one_out.append({"sezione": s, **compare(base, _measures(current.without_section(s)), k=k)})
     worst = min(leave_one_out, key=lambda r: r["betweenness"]["tau"] if r["betweenness"]["tau"] is not None else 1,
                 default=None)
-    result = {"varianti": variants, "senza_una_sezione": leave_one_out,
+    result = {"varianti": variants, "senza_una_sezione": leave_one_out, "tolta": removed,
+              "sezioni": len(sections), "fonti": len(sources),
               "sezione_piu_influente": worst["sezione"] if worst else None,
               "primi_k": k, "riferimenti": REFERENCES[:2]}
     return NetworkCheck.objects.create(run=run, kind=NetworkCheck.Kind.ROBUSTNESS, params={"k": k}, result=result)

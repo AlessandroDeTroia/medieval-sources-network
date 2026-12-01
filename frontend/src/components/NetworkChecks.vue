@@ -59,9 +59,15 @@ async function calcola() {
           </tbody>
         </table>
         <p v-if="sezioni" class="sezioni">
-          Togliendo una sezione alla volta ({{ sezioni.n }} sezioni), il τ della betweenness resta tra
-          <strong>{{ f(sezioni.min, 2) }}</strong> e <strong>{{ f(sezioni.max, 2) }}</strong>; la sezione che pesa di più è
+          Togliendo {{ robust.tolta === 'fonte' ? 'una fonte' : 'una sezione' }} alla volta
+          ({{ sezioni.n }} {{ robust.tolta === 'fonte' ? 'fonti' : 'sezioni' }}), il τ della betweenness resta tra
+          <strong>{{ f(sezioni.min, 2) }}</strong> e <strong>{{ f(sezioni.max, 2) }}</strong>;
+          {{ robust.tolta === 'fonte' ? 'la fonte' : 'la sezione' }} che pesa di più è
           <strong>{{ robust.sezione_piu_influente }}</strong>.
+        </p>
+        <p v-else-if="(robust.sezioni ?? 0) > 1" class="sezioni muted">
+          Una sola fonte con {{ robust.sezioni }} sezioni: il confronto togliendo una sezione alla volta non si calcola
+          oltre 30 sezioni.
         </p>
       </template>
 

@@ -53,3 +53,14 @@ def test_rete_minima_di_due_nodi():
     m = measures(pesato([("a", "b", 2)]))
     assert m["a"]["eigenvector"] == pytest.approx(2 ** -0.5) == m["b"]["eigenvector"]
     assert m["a"]["forza"] == 2 and m["a"]["comunita"] == m["b"]["comunita"]
+
+
+@pytest.mark.req("REQ-ANA-01")
+def test_misure_con_componente_principale_di_due_nodi():
+    """Reti piccole (es. luoghi marcati dall'editore in poche carte): l'autovettore resta definito."""
+    g = nx.Graph()
+    g.add_edge("Napoli", "Montoro", weight=1, distanza=1.0)
+    g.add_nodes_from(["Salerno", "Bari"])
+    m = measures(g)
+    assert m["Napoli"]["eigenvector"] == pytest.approx(2 ** -0.5) == m["Montoro"]["eigenvector"]
+    assert m["Salerno"]["eigenvector"] == 0.0 and g.graph["componenti"] == 3

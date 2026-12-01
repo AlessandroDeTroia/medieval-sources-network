@@ -73,3 +73,28 @@ def test_comando_verifica_rete(rete):
     out = buf.getvalue()
     assert "modularità" in out and "sezioni confrontate" in out
     assert rete.checks.get(kind="modello nullo").params["seme"] == 3
+
+
+@pytest.mark.req("REQ-VAL-51", "REQ-RET-01")
+def test_unita_documento_e_una_fonte_alla_volta(versione, fonte, tmp_path, settings):
+    from apps.sources.models import Source
+    from apps.sources.services import import_version
+    from tests.conftest import FIXTURES
+    copia = tmp_path / "seconda.xml"
+    copia.write_text((FIXTURES / "textor_minimo.xml").read_text(encoding="utf-8") + "\n<!-- seconda -->\n", encoding="utf-8")
+    altra = Source.objects.create(slug="seconda", title="Seconda cronaca", portal="Textor", connector="textor",
+                                  kind=Source.Kind.NARRATIVA)
+    seconda = import_version(altra, copia)
+    run = compute(NetworkSpec.objects.create(name="Atti", kinds=["person"], unit="document"), [versione.pk, seconda.pk])
+    r = robustness(run).result
+    assert r["varianti"][-1]["variante"] == "unità paragrafo invece di documento"
+    assert r["tolta"] == "fonte" and r["fonti"] == 2
+    assert {s["sezione"] for s in r["senza_una_sezione"]} == {"Cronaca di prova 1.0.94", "Seconda cronaca 1.0.94"}
+
+
+@pytest.mark.req("REQ-VAL-51")
+def test_troppe_sezioni_nessun_confronto_sezione_per_sezione(rete, monkeypatch):
+    import apps.networks.checks as checks
+    monkeypatch.setattr(checks, "MAX_SECTIONS", 1)
+    r = robustness(rete).result
+    assert r["senza_una_sezione"] == [] and r["sezioni"] == 2 and r["sezione_piu_influente"] is None

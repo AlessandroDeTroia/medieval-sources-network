@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Authority file sintetico per i test: struttura di persone.xml di «Mezzogiorno medievale»; identificativi fittizi. -->
+<TEI xmlns="http://www.tei-c.org/ns/1.0">
+  <teiHeader><fileDesc><titleStmt><title>Persone — authority file di prova</title></titleStmt>
+    <publicationStmt><p>Fixture di test.</p></publicationStmt><sourceDesc><p>Inventato.</p></sourceDesc></fileDesc></teiHeader>
+  <standOff>
+    <listPerson>
+      <person xml:id="p_carlo2"><persName xml:lang="it">Carlo II d'Angiò</persName><persName xml:lang="la" type="forma_attestata">Karolus secundus</persName><idno type="wikidata">http://www.wikidata.org/entity/Q9000020</idno><idno type="URI">https://cancelleria-angioina.example/id/p_carlo2</idno></person>
+    </listPerson>
+  </standOff>
+</TEI>

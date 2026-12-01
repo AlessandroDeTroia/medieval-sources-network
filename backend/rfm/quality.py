@@ -44,7 +44,7 @@ def compute_indicators(corpus, validator, profile_rows: list[dict]) -> dict:
                 dup_entities.add(a.evidence["rinvio"])
     hi_med = [a for a in validator.anomalies if a.severity in ("alta", "media")]
     meta = corpus.meta
-    fair = sum(1 for k in ("doi", "licence", "textor_version") if meta.get(k)) / 3
+    fair = sum(1 for k in ("doi", "licence") if meta.get(k)) / 3 + (1 / 3 if meta.get("version") or meta.get("textor_version") else 0)
     delay = None
     if meta.get("generated_on") and meta.get("imported_on"):
         delay = (date.fromisoformat(meta["imported_on"]) - date.fromisoformat(meta["generated_on"])).days

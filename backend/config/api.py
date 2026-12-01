@@ -115,7 +115,9 @@ class SourceVersionViewSet(viewsets.ReadOnlyModelViewSet):
             docs = docs.filter(pk=doc)
         out = []
         for d in docs.prefetch_related("segments__mentions__entity")[:20]:
-            out.append({"id": d.pk, "xml_id": d.xml_id, "title": d.title, "segments": [
+            out.append({"id": d.pk, "xml_id": d.xml_id, "title": d.title, "doc_type": d.doc_type,
+                        "date_not_before": d.date_not_before, "date_not_after": d.date_not_after,
+                        "date_cert": d.date_cert, "attrs": d.attrs, "segments": [
                 {"id": s.pk, "index": s.index, "paragraph": s.paragraph, "text": s.text, "mentions": [
                     {"start": m.start, "end": m.end, "surface": m.surface, "entity": m.entity_id,
                      "kind": m.entity.kind, "label": m.entity.label, "provenance": m.provenance, "cert": m.cert}

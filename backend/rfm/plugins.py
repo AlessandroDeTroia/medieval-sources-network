@@ -56,6 +56,32 @@ register(PluginInfo(
 ))
 
 
+def _mezzogiorno():
+    """Il gazetteer luoghi.xml e persone.xml si cercano nella cartella indicata da MSN_MEZZOGIORNO_AUTORITA
+    (nelle impostazioni Django: MEZZOGIORNO_AUTHORITY_DIR) o accanto all'archivio della fonte."""
+    import os
+    from rfm.connectors.mezzogiorno import ENV_AUTHORITY, MezzogiornoConnector
+    authority = os.environ.get(ENV_AUTHORITY)
+    if not authority:
+        try:                                        # import tardivo: rfm non dipende da Django
+            from django.conf import settings
+            authority = getattr(settings, "MEZZOGIORNO_AUTHORITY_DIR", None)
+        except Exception:  # pragma: no cover - Django assente o non configurato
+            authority = None
+    return MezzogiornoConnector(CONFIG_DIR / "mezzogiorno-medievale.json", authority)
+
+
+register(PluginInfo(
+    kind="connector", name="mezzogiorno-medievale", version="0.1.0", factory=_mezzogiorno,
+    description="Edizioni TEI P5 di Mezzogiorno medievale: un file per documento, provenienza prov-* (@ana, @resp, "
+                "@cert), persone per @key, luoghi da luoghi.xml (Wikidata, GeoNames, coordinate), data come intervallo "
+                "e clausola, tipologia, tradizione",
+    references=["TEI Consortium, P5 Guidelines, cap. 13 e 21", "Bradley e Short 2005", "Winchester 1970",
+                "Grossner, Janowicz e Keßler 2016", "Simon et al. 2016", "Brunner 1880", "Bresslau 1912-1931",
+                "Pratesi 1979", "Cappelli 1930", "Stotz 1996-2004", "Ratcliffe 2000", "Library of Congress, EDTF 2019"],
+))
+
+
 def _coreference():
     from apps.sources.enrichment import apply_coreference_rule   # import tardivo: rfm non dipende da Django
     return apply_coreference_rule

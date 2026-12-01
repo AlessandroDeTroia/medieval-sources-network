@@ -2,7 +2,8 @@
 
 Riferimenti per i parametri: Newman 2001 e Opsahl et al. 2010 (pesi e distanze),
 Freeman 1978/79 e Brandes 2001 (betweenness), Bonacich 1987 (eigenvector),
-Blondel et al. 2008 (comunità).
+Blondel et al. 2008 (comunità). Co-occorrenza per documento: proiezione a una modalità della
+rete di affiliazione attori–documenti (Breiger 1974; Wasserman e Faust 1994, cap. 8).
 """
 from __future__ import annotations
 
@@ -35,18 +36,28 @@ class Units:
     """Rete bimodale unità di testo × entità, da cui si proietta la rete di co-occorrenza."""
     units: dict[str, set[int]] = field(default_factory=lambda: defaultdict(set))
     section: dict[str, str] = field(default_factory=dict)        # unità → sezione della fonte (xml:id)
+    source: dict[str, int] = field(default_factory=dict)         # unità → versione della fonte
     labels: dict[int, str] = field(default_factory=dict)
     kinds: dict[int, str] = field(default_factory=dict)
     counts: dict[int, int] = field(default_factory=lambda: defaultdict(int))
     inferred: dict[int, int] = field(default_factory=lambda: defaultdict(int))
 
-    def without_section(self, section: str) -> "Units":
-        kept = Units(section={k: v for k, v in self.section.items() if v != section},
+    def without(self, group: dict[str, object], value: object) -> "Units":
+        """Le stesse unità senza quelle di una sezione o di una fonte."""
+        keep = {k for k in self.units if group[k] != value}
+        kept = Units(section={k: v for k, v in self.section.items() if k in keep},
+                     source={k: v for k, v in self.source.items() if k in keep},
                      labels=self.labels, kinds=self.kinds)
-        kept.units = defaultdict(set, {k: v for k, v in self.units.items() if self.section[k] != section})
+        kept.units = defaultdict(set, {k: v for k, v in self.units.items() if k in keep})
         nodes = {e for members in kept.units.values() for e in members}
         kept.counts = defaultdict(int, {e: c for e, c in self.counts.items() if e in nodes})
         return kept
+
+    def without_section(self, section: str) -> "Units":
+        return self.without(self.section, section)
+
+    def without_source(self, version_id: int) -> "Units":
+        return self.without(self.source, version_id)
 
 
 def collect_units(versions, kinds: list[str], unit: str = "sentence", include_inferred: bool = False) -> Units:
@@ -60,9 +71,15 @@ def collect_units(versions, kinds: list[str], unit: str = "sentence", include_in
         if m.entity.attrs.get("escluso_dalle_reti"):
             continue
         eid = _canonical(m.entity)
-        key = str(m.segment_id) if unit == "sentence" else f"{m.segment.document_id}|{m.segment.paragraph}"
+        if unit == "document":                          # fonti documentarie: co-presenza nello stesso atto
+            key = f"d{m.segment.document_id}"
+        elif unit == "sentence":
+            key = str(m.segment_id)
+        else:
+            key = f"{m.segment.document_id}|{m.segment.paragraph}"
         u.units[key].add(eid)
         u.section[key] = m.segment.document.xml_id
+        u.source[key] = m.segment.document.version_id
         u.counts[eid] += 1
         u.inferred[eid] += m.provenance == Provenance.INFERENCE
         u.labels.setdefault(eid, m.entity.label if eid == m.entity.pk else m.entity.merged_into.label)

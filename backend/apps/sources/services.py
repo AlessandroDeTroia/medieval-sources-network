@@ -10,6 +10,7 @@ from __future__ import annotations
 import hashlib
 import shutil
 from collections import defaultdict
+from datetime import date
 from pathlib import Path
 
 from django.conf import settings
@@ -25,12 +26,30 @@ from rfm.quality import compute_indicators, evaluate, load_thresholds
 from rfm.validation import Validator
 
 
-def _sha256(path: Path) -> str:
+def _file_sha256(path: Path) -> str:
     h = hashlib.sha256()
     with open(path, "rb") as f:
         for chunk in iter(lambda: f.read(1 << 20), b""):
             h.update(chunk)
     return h.hexdigest()
+
+
+def _sha256(path: Path) -> str:
+    """Impronta di un file così come distribuito; per una cartella, dell'elenco ordinato dei suoi file."""
+    if path.is_file():
+        return _file_sha256(path)
+    h = hashlib.sha256()
+    for f in sorted(p for p in path.rglob("*") if p.is_file()):
+        h.update(f"{f.relative_to(path).as_posix()}\0{_file_sha256(f)}\n".encode())
+    return h.hexdigest()
+
+
+SCHEMES = (("wikidata.org", "wikidata"), ("geonames.org", "geonames"), ("pleiades.stoa.org", "pleiades"),
+           ("viaf.org", "viaf"), ("d-nb.info/gnd", "gnd"))
+
+
+def _scheme(value: str) -> str:
+    return next((name for pattern, name in SCHEMES if pattern in value), "uri")
 
 
 def _wikidata(ids: list[str]) -> list[str]:
@@ -78,19 +97,27 @@ def import_version(source: Source, path: str | Path) -> SourceVersion:
 
     store = Path(settings.SOURCE_STORE) / source.slug
     store.mkdir(parents=True, exist_ok=True)
-    stored = store / f"{sha}{path.suffix or '.xml'}"
-    if not stored.exists():
-        shutil.copyfile(path, stored)
+    if path.is_dir():
+        stored = store / sha
+        if not stored.exists():
+            shutil.copytree(path, stored)
+    else:
+        stored = store / f"{sha}{path.suffix or '.xml'}"
+        if not stored.exists():
+            shutil.copyfile(path, stored)
 
     connector = plugins.get("connector", source.connector).factory()
     corpus = connector.load(stored, source.slug)
-    profile_rows = diagnose(corpus, str(stored))
+    corpus.meta["file"] = path.name
+    # diagnosi propria del connettore se c'è (fonti documentarie, archivi zip), altrimenti quella generale
+    profile_rows = connector.diagnose(corpus, stored) if hasattr(connector, "diagnose") else diagnose(corpus, str(stored))
     validator = Validator(settings.RFM_CONFIG_DIR / "policy.json").run(corpus)
     indicators = compute_indicators(corpus, validator, profile_rows)
     evaluation = evaluate(indicators, current_thresholds(list(source.corpora.values_list("id", flat=True))))
 
     version = SourceVersion.objects.create(
-        source=source, label=corpus.meta.get("textor_version") or "", doi=corpus.meta.get("doi") or "",
+        source=source, label=corpus.meta.get("version") or corpus.meta.get("textor_version") or "",
+        doi=corpus.meta.get("doi") or "",
         sha256=sha, file_path=str(stored), meta=corpus.meta, diagnosis=profile_rows,
         indicators=indicators, evaluation=evaluation, outcome=evaluation["esito"],
     )
@@ -105,11 +132,13 @@ def import_version(source: Source, path: str | Path) -> SourceVersion:
         obj, created = _resolve_entity(e, source.connector, existing_by_source, existing_by_wikidata, ignored)
         if e.id in validator.excluded:
             obj.attrs["escluso_dalle_reti"] = True
+        if obj.latitude is None and e.attrs.get("lat") is not None:
+            obj.latitude, obj.longitude = e.attrs["lat"], e.attrs["lon"]
         obj.save()
         entity_map[e.id] = obj
         ExternalId.objects.get_or_create(entity=obj, scheme="source", value=e.id)
         for x in e.external_ids:
-            scheme = "wikidata" if "wikidata.org" in x else "uri"
+            scheme = _scheme(x)
             ext, _ = ExternalId.objects.get_or_create(entity=obj, scheme=scheme, value=x)
             if x in ignored and not ext.ignored:
                 ext.ignored = True
@@ -120,16 +149,33 @@ def import_version(source: Source, path: str | Path) -> SourceVersion:
             a.merged_into = b
             a.save(update_fields=["merged_into"])
 
-    # documenti e segmenti: una cronaca diventa un documento per sezione
+    # documenti e segmenti: una cronaca diventa un documento per sezione; una fonte documentaria
+    # porta le sue unità (carte, lettere, registrazioni) con tipologia, date e attributi
     docs: dict[str, Document] = {}
     seg_map: dict[str, Segment] = {}
     segments_by_div = defaultdict(list)
     for s in corpus.segments:
         segments_by_div[s.div].append(s)
+    for div, d in corpus.documents.items():
+        attrs = dict(d.get("attrs", {}))
+        if attrs.get("luogo") in entity_map:
+            attrs["luogo"] = entity_map[attrs["luogo"]].pk
+        held = div in validator.dates_held
+        if held:
+            attrs["data_esclusa"] = "decisione della validazione"
+        docs[div] = Document.objects.create(
+            version=version, xml_id=d.get("xml_id") or div, title=(d.get("title") or div)[:500],
+            doc_type=(d.get("doc_type") or "")[:50], attrs=attrs,
+            date_not_before=None if held or not d.get("not_before") else date.fromisoformat(d["not_before"]),
+            date_not_after=None if held or not d.get("not_after") else date.fromisoformat(d["not_after"]),
+            date_cert=(d.get("date_cert") or "")[:10] if not held else "")
     for div, segs in segments_by_div.items():
-        doc = Document.objects.create(version=version, xml_id=div, title=f"{corpus.meta.get('title', '')} – {div}",
-                                      doc_type="cronaca" if source.kind == Source.Kind.NARRATIVA else "")
-        docs[div] = doc
+        doc = docs.get(div)
+        if doc is None:
+            doc = Document.objects.create(version=version, xml_id=div,
+                                          title=f"{corpus.meta.get('title', '')} – {div}",
+                                          doc_type="cronaca" if source.kind == Source.Kind.NARRATIVA else "")
+            docs[div] = doc
         created = Segment.objects.bulk_create([
             Segment(document=doc, level=s.level, division=div, paragraph=s.paragraph, index=s.index, text=s.text)
             for s in segs])

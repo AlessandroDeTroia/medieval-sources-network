@@ -11,7 +11,7 @@ x-backend: &backend
   environment:
     DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
     CELERY_BROKER_URL: redis://valkey:6379/0
-    SOURCE_STORE: /data/fonti
+    MSN_SOURCE_STORE: /data/fonti
   volumes:
     - fonti:/data/fonti
   depends_on:

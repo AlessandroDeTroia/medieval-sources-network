@@ -19,10 +19,10 @@ sezioni:
     requisiti:
       - {id: REQ-CON-01, stato: implementato, titolo: "Acquisizione con versione, DOI, data e impronta SHA-256 del contenuto"}
       - {id: REQ-CON-02, stato: implementato, titolo: "Interpretazione della marcatura tramite mappatura dichiarativa in un file di configurazione"}
-      - {id: REQ-CON-03, stato: parziale, titolo: "Importazione della provenienza e della certezza della fonte nelle categorie del portale"}
+      - {id: REQ-CON-03, stato: parziale, titolo: "Importazione della provenienza e della certezza della fonte nelle categorie del portale (Mezzogiorno medievale: @ana, @resp, @cert; più categorie in @ana ridotte alla più debole)"}
       - {id: REQ-CON-04, stato: implementato, titolo: "Rispetto della fonte: testo mai modificato, puntatori stabili a documento e passo"}
       - {id: REQ-CON-05, stato: implementato, titolo: "Diagnosi: profilo di copertura per edizione con stato di ogni elemento"}
-      - {id: REQ-CON-06, stato: parziale, titolo: "Connettori per Textor, Mezzogiorno medievale, openMGH, Regesta Imperii"}
+      - {id: REQ-CON-06, stato: parziale, titolo: "Connettori per Textor, Mezzogiorno medievale, openMGH, Regesta Imperii (presenti Textor e Mezzogiorno medievale)"}
 
   - id: ARR
     titolo: Moduli di arricchimento
@@ -38,8 +38,8 @@ sezioni:
       - {id: REQ-ARR-12, stato: previsto, titolo: "Ruoli delle persone nel documento"}
       - {id: REQ-ARR-13, stato: previsto, titolo: "Relazioni con direzione e segno"}
       - {id: REQ-ARR-14, stato: previsto, titolo: "Eventi con più partecipanti"}
-      - {id: REQ-ARR-15, stato: previsto, titolo: "Datazione: normalizzazione, stili regionali, intervalli e certezza"}
-      - {id: REQ-ARR-16, stato: previsto, titolo: "Geolocalizzazione dei luoghi da GeoNames e Wikidata"}
+      - {id: REQ-ARR-15, stato: parziale, titolo: "Datazione: normalizzazione, stili regionali, intervalli e certezza (intervalli, precisione e certezza dalla fonte, controllo dell'indizione; conversione degli stili dell'anno prevista)"}
+      - {id: REQ-ARR-16, stato: parziale, titolo: "Geolocalizzazione dei luoghi da GeoNames e Wikidata (coordinate e identificativi dal gazetteer della fonte; interrogazione diretta prevista)"}
 
   - id: AGG
     titolo: Aggiornamento continuo
@@ -58,10 +58,10 @@ sezioni:
       - {id: REQ-VAL-11, stato: previsto, titolo: "Validità rispetto allo schema dichiarato dalla fonte"}
       - {id: REQ-VAL-12, stato: implementato, titolo: "Integrità dei riferimenti e voci orfane"}
       - {id: REQ-VAL-13, stato: implementato, titolo: "Identificativi esterni duplicati o contraddittori"}
-      - {id: REQ-VAL-14, stato: parziale, titolo: "Marcature di tipo sbagliato e figure non storiche (per ora solo le figure non storiche)"}
+      - {id: REQ-VAL-14, stato: implementato, titolo: "Marcature di tipo sbagliato e figure non storiche"}
       - {id: REQ-VAL-15, stato: parziale, titolo: "Metadati mancanti (licenza, DOI, versione, data)"}
       - {id: REQ-VAL-16, stato: previsto, titolo: "Regressioni rispetto alla versione precedente"}
-      - {id: REQ-VAL-21, stato: previsto, titolo: "Validazione dei dati estratti: date, tempo, spazio, relazioni"}
+      - {id: REQ-VAL-21, stato: parziale, titolo: "Validazione dei dati estratti: date, tempo, spazio, relazioni (date e coordinate; relazioni previste)"}
       - {id: REQ-VAL-31, stato: implementato, titolo: "Riconciliazione delle persone tra fonti per identificativo esterno: un solo nodo"}
       - {id: REQ-VAL-32, stato: previsto, titolo: "Abbinamento dei documenti tra portali e tavole di concordanza"}
       - {id: REQ-VAL-41, stato: implementato, titolo: "Confronto con i dati già presenti tramite regole di mappatura"}
@@ -103,7 +103,7 @@ sezioni:
   - id: RET
     titolo: Costruzione e filtro delle reti
     requisiti:
-      - {id: REQ-RET-01, stato: parziale, titolo: "Co-occorrenza per frase e per paragrafo (documento previsto)"}
+      - {id: REQ-RET-01, stato: implementato, titolo: "Co-occorrenza per frase, per paragrafo e per documento"}
       - {id: REQ-RET-02, stato: previsto, titolo: "Strati per tipo di relazione: rete multiplex"}
       - {id: REQ-RET-03, stato: parziale, titolo: "Filtri: tipo di nodo e inclusione delle inferenze (altri previsti)"}
       - {id: REQ-RET-04, stato: parziale, titolo: "Peso per numero di attestazioni (fonti indipendenti previsto)"}

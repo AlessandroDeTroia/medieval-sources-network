@@ -45,6 +45,9 @@ export interface NetworkCheck {
     varianti?: ({ variante: string } & Confronto)[]
     senza_una_sezione?: ({ sezione: string } & Confronto)[]
     sezione_piu_influente?: string | null
+    tolta?: 'sezione' | 'fonte'
+    sezioni?: number
+    fonti?: number
     campioni?: number
     globali?: Record<string, Sintesi>
     per_nodo?: Record<string, { grado: Sintesi; betweenness: Sintesi }>
