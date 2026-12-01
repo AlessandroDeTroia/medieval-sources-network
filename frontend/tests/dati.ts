@@ -67,3 +67,24 @@ export const progetto: Project = {
   orcid: 'https://orcid.org/0009-0004-0661-6516', license: 'AGPL-3.0-or-later',
   plugins: [{ tipo: 'connector', nome: 'textor', versione: '0.1.0', descrizione: 'Edizioni Textor', riferimenti: ['Bradley e Short 2005'] }],
 }
+
+const sintesi = (osservato: number, media: number, dev: number, z: number | null, p: number) => ({ osservato, media, dev, z, p })
+const confronto = (tau: number, primi: number) => ({ nodi_comuni: 3, nodi_persi: 0, nodi_nuovi: 0,
+  forza: { tau, primi_10: primi }, betweenness: { tau, primi_10: primi } })
+export const verifiche = [
+  { id: 1, kind: 'robustezza' as const, params: { k: 10 }, created_at: '2026-12-01T16:00:00Z', result: {
+    varianti: [{ variante: 'con le menzioni inferite', ...confronto(0.854, 0.8) }, { variante: 'unità paragrafo invece di frase', ...confronto(0.744, 0.8) }],
+    senza_una_sezione: [{ sezione: 'book 1', ...confronto(0.99, 1) }, { sezione: 'book 8', ...confronto(0.887, 0.6) }],
+    sezione_piu_influente: 'book 8', riferimenti: ['Kendall 1938'] } },
+  { id: 2, kind: 'modello nullo' as const, params: { campioni: 100, seme: 42 }, created_at: '2026-12-01T16:00:00Z', result: {
+    campioni: 100,
+    globali: { modularita: sintesi(0.5046, 0.2988, 0.0208, 9.879, 0.0099), comunita: sintesi(33, 34.97, 4.1, -0.479, 0.703),
+               archi: sintesi(243, 285.9, 7.57, -5.665, 0.0099), clustering_medio: sintesi(0.055, 0.067, 0.016, -0.776, 0.4356),
+               nodi_componente_principale: sintesi(93, 95.68, 4.56, -0.588, 0.6139) },
+    per_nodo: {
+      '11': { grado: sintesi(22, 32.03, 3.5, -2.835, 0.0099), betweenness: sintesi(0.169, 0.2, 0.05, -0.6, 0.5) },
+      '12': { grado: sintesi(5, 4, 1, 1, 0.3), betweenness: sintesi(0.26, 0.05, 0.02, 8.708, 0.0099) },
+      '21': { grado: sintesi(1, 1, 0, null, 1), betweenness: sintesi(0, 0, 0, null, 1) },
+      '99': { grado: sintesi(1, 4, 1, -3, 0.01), betweenness: sintesi(0.1, 0.01, 0.01, 9, 0.01) },
+    } } },
+]

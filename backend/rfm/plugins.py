@@ -66,3 +66,17 @@ register(PluginInfo(
     description="Menzioni inferite da regole dichiarative (es. «princeps» → Manfredi), separate da quelle della fonte",
     references=["Lee et al. 2013"],
 ))
+
+
+def _robustness():
+    from rfm import robustness
+    return robustness
+
+
+register(PluginInfo(
+    kind="measure", name="robustezza-e-modello-nullo", version="0.1.0", factory=_robustness,
+    description="Stabilità delle classifiche al variare delle scelte di costruzione e confronto con reti casuali "
+                "che conservano menzioni per persona e persone per unità",
+    references=["Kendall 1938", "Borgatti, Carley e Krackhardt 2006", "Strona et al. 2014",
+                "Neal, Domagalski e Sagan 2021", "Guimerà, Sales-Pardo e Amaral 2004"],
+))

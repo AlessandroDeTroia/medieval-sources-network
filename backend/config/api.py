@@ -6,9 +6,9 @@ from rest_framework import mixins, permissions, routers, serializers, viewsets
 from rest_framework.decorators import action, api_view, permission_classes
 from rest_framework.response import Response
 
-from apps.networks.models import NetworkRun, NetworkSpec
+from apps.networks.models import NetworkCheck, NetworkRun, NetworkSpec
 from apps.networks.services import export_run
-from apps.networks.tasks import compute_network
+from apps.networks.tasks import compute_network, verify_network
 from apps.factoids.models import Mention
 from apps.prosopography.models import Entity, ExternalId
 from apps.quality.models import Anomaly
@@ -66,11 +66,19 @@ class NetworkSpecSerializer(serializers.ModelSerializer):
         fields = ["id", "name", "method", "unit", "kinds", "layers", "filters", "include_inferred", "profile"]
 
 
+class NetworkCheckSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = NetworkCheck
+        fields = ["id", "kind", "params", "result", "created_at"]
+
+
 class NetworkRunSerializer(serializers.ModelSerializer):
     class Meta:
         model = NetworkRun
         fields = ["id", "spec", "spec_name", "versions", "created_at", "params", "stats", "measures", "nodes", "edges",
-                  "sha256"]
+                  "sha256", "checks"]
+
+    checks = NetworkCheckSerializer(many=True, read_only=True)
 
     spec_name = serializers.CharField(source="spec.name", read_only=True)
 
@@ -193,6 +201,18 @@ class NetworkRunViewSet(viewsets.ReadOnlyModelViewSet):
 
     def get_serializer_class(self):
         return NetworkRunListSerializer if self.action == "list" else NetworkRunSerializer
+
+    @action(detail=True, methods=["post"], permission_classes=[permissions.IsAuthenticated])
+    def verifica(self, request, pk=None):
+        """Robustezza e modello nullo, in coda (?campioni=100)."""
+        samples = int(request.data.get("campioni", 100))
+        if not 10 <= samples <= 1000:
+            return Response({"errore": "i campioni del modello nullo vanno da 10 a 1000"}, status=400)
+        result = verify_network.delay(self.get_object().pk, samples)
+        payload = {"task": result.id}
+        if result.ready():
+            payload["verifiche"] = result.get()
+        return Response(payload, status=202)
 
     @action(detail=True)
     def esporta(self, request, pk=None):

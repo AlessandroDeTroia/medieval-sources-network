@@ -51,6 +51,7 @@ docker compose cp iamsilla.xml web:/tmp/iamsilla.xml
 docker compose exec web python manage.py importa_fonte pseudo-iamsilla /tmp/iamsilla.xml \
     --titolo "Pseudo-Iamsilla, Historia" --portale Textor --connettore textor --tipo narrativa --corpus mezzogiorno
 docker compose exec web python manage.py calcola_rete "Persone – Iamsilla" 1
+docker compose exec web python manage.py verifica_rete 1      # robustezza e modello nullo
 ```
 
 Sviluppo senza Docker: `backend/` (Python 3.12, `pip install -r requirements.txt -r requirements-dev.txt`, `pytest`) e `frontend/` (Node 22, `npm ci`, `npm run dev`, con il backend su `localhost:8000`).

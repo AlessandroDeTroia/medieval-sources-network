@@ -36,7 +36,23 @@ export interface NetworkRunSummary {
   id: number; spec: number; spec_name: string; versions: number[]; created_at: string
   params: NetworkParams; stats: Record<string, number>; sha256: string
 }
+export interface Confronto { nodi_comuni: number; nodi_persi: number; nodi_nuovi: number;
+  forza: { tau: number | null; primi_10: number | null }; betweenness: { tau: number | null; primi_10: number | null } }
+export interface Sintesi { osservato: number; media: number; dev: number; z: number | null; p: number }
+export interface NetworkCheck {
+  id: number; kind: 'robustezza' | 'modello nullo'; params: Record<string, unknown>; created_at: string
+  result: {
+    varianti?: ({ variante: string } & Confronto)[]
+    senza_una_sezione?: ({ sezione: string } & Confronto)[]
+    sezione_piu_influente?: string | null
+    campioni?: number
+    globali?: Record<string, Sintesi>
+    per_nodo?: Record<string, { grado: Sintesi; betweenness: Sintesi }>
+    riferimenti?: string[]
+  }
+}
 export interface NetworkRun extends NetworkRunSummary {
+  checks?: NetworkCheck[]
   measures: Record<string, Record<string, number>>
   /** [id, etichetta, menzioni, tipo, menzioni inferite] */
   nodes: [number, string, number, string, number][]

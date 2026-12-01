@@ -33,3 +33,22 @@ class NetworkRun(models.Model):
     nodes = models.JSONField(default=list, help_text="[[id, etichetta, menzioni, tipo, menzioni inferite], ...]")
     edges = models.JSONField(default=list, help_text="[[id_a, id_b, peso], ...]")
     sha256 = models.CharField(max_length=64, blank=True, help_text="Impronta dei risultati, per la riproducibilità")
+
+
+class NetworkCheck(models.Model):
+    """Verifica di una rete calcolata: robustezza delle misure o confronto con un modello nullo."""
+    class Kind(models.TextChoices):
+        ROBUSTNESS = "robustezza"
+        NULL_MODEL = "modello nullo"
+
+    run = models.ForeignKey(NetworkRun, on_delete=models.CASCADE, related_name="checks")
+    kind = models.CharField(max_length=20, choices=Kind.choices)
+    params = models.JSONField(default=dict)
+    result = models.JSONField(default=dict)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["run", "kind", "-created_at"]
+
+    def __str__(self):
+        return f"{self.kind} – rete {self.run_id}"

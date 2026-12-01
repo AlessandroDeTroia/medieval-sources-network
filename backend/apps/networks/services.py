@@ -12,6 +12,7 @@ import io
 import itertools
 import json
 from collections import defaultdict
+from dataclasses import dataclass, field
 
 import networkx as nx
 
@@ -29,31 +30,52 @@ def _canonical(entity) -> int:
     return entity.pk
 
 
-def build_graph(spec: NetworkSpec, versions) -> nx.Graph:
-    qs = (Mention.objects.filter(segment__document__version__in=versions, entity__kind__in=spec.kinds or ["person"])
-          .select_related("entity", "entity__merged_into", "segment"))
-    if not spec.include_inferred:
+@dataclass
+class Units:
+    """Rete bimodale unità di testo × entità, da cui si proietta la rete di co-occorrenza."""
+    units: dict[str, set[int]] = field(default_factory=lambda: defaultdict(set))
+    section: dict[str, str] = field(default_factory=dict)        # unità → sezione della fonte (xml:id)
+    labels: dict[int, str] = field(default_factory=dict)
+    kinds: dict[int, str] = field(default_factory=dict)
+    counts: dict[int, int] = field(default_factory=lambda: defaultdict(int))
+    inferred: dict[int, int] = field(default_factory=lambda: defaultdict(int))
+
+    def without_section(self, section: str) -> "Units":
+        kept = Units(section={k: v for k, v in self.section.items() if v != section},
+                     labels=self.labels, kinds=self.kinds)
+        kept.units = defaultdict(set, {k: v for k, v in self.units.items() if self.section[k] != section})
+        nodes = {e for members in kept.units.values() for e in members}
+        kept.counts = defaultdict(int, {e: c for e, c in self.counts.items() if e in nodes})
+        return kept
+
+
+def collect_units(versions, kinds: list[str], unit: str = "sentence", include_inferred: bool = False) -> Units:
+    """Legge le menzioni e le raggruppa per unità (frase o paragrafo), con le entità canoniche."""
+    qs = (Mention.objects.filter(segment__document__version__in=versions, entity__kind__in=kinds or ["person"])
+          .select_related("entity", "entity__merged_into", "segment", "segment__document"))
+    if not include_inferred:
         qs = qs.exclude(provenance=Provenance.INFERENCE)
-    units: dict[str, set[int]] = defaultdict(set)
-    labels: dict[int, str] = {}
-    kinds: dict[int, str] = {}
-    counts: dict[int, int] = defaultdict(int)
-    inferred: dict[int, int] = defaultdict(int)
+    u = Units()
     for m in qs.iterator(chunk_size=5000):
         if m.entity.attrs.get("escluso_dalle_reti"):
             continue
         eid = _canonical(m.entity)
-        key = str(m.segment_id) if spec.unit == "sentence" else f"{m.segment.document_id}|{m.segment.paragraph}"
-        units[key].add(eid)
-        counts[eid] += 1
-        inferred[eid] += m.provenance == Provenance.INFERENCE
-        labels.setdefault(eid, m.entity.label if eid == m.entity.pk else m.entity.merged_into.label)
-        kinds.setdefault(eid, m.entity.kind)
+        key = str(m.segment_id) if unit == "sentence" else f"{m.segment.document_id}|{m.segment.paragraph}"
+        u.units[key].add(eid)
+        u.section[key] = m.segment.document.xml_id
+        u.counts[eid] += 1
+        u.inferred[eid] += m.provenance == Provenance.INFERENCE
+        u.labels.setdefault(eid, m.entity.label if eid == m.entity.pk else m.entity.merged_into.label)
+        u.kinds.setdefault(eid, m.entity.kind)
+    return u
 
+
+def graph_from_units(u: Units) -> nx.Graph:
     g = nx.Graph()
-    for eid in sorted(counts):                              # ordine fisso: risultati riproducibili
-        g.add_node(eid, label=labels[eid], tipo=kinds[eid], menzioni=counts[eid], menzioni_inferite=inferred[eid])
-    for members in units.values():
+    for eid in sorted(u.counts):                            # ordine fisso: risultati riproducibili
+        g.add_node(eid, label=u.labels[eid], tipo=u.kinds[eid], menzioni=u.counts[eid],
+                   menzioni_inferite=u.inferred.get(eid, 0))
+    for members in u.units.values():
         for a, b in itertools.combinations(sorted(members), 2):
             if g.has_edge(a, b):
                 g[a][b]["weight"] += 1
@@ -62,6 +84,10 @@ def build_graph(spec: NetworkSpec, versions) -> nx.Graph:
     for _, _, d in g.edges(data=True):
         d["distanza"] = 1.0 / d["weight"]
     return g
+
+
+def build_graph(spec: NetworkSpec, versions) -> nx.Graph:
+    return graph_from_units(collect_units(versions, spec.kinds, spec.unit, spec.include_inferred))
 
 
 def compute(spec: NetworkSpec, version_ids: list[int]) -> NetworkRun:
