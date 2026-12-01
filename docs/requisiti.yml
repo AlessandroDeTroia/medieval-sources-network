@@ -126,6 +126,9 @@ sezioni:
       - {id: REQ-ANA-06, stato: parziale, titolo: "Prosopografia: scheda della persona con le menzioni (rete ego e cronologia previste)"}
       - {id: REQ-ANA-07, stato: previsto, titolo: "Prosopografia dei gruppi: indice E-I, brokerage, ruoli strutturali"}
       - {id: REQ-ANA-08, stato: implementato, titolo: "Ogni nodo rimanda ai passi delle fonti con provenienza"}
+      - {id: REQ-ANA-09, stato: parziale, titolo: "Ambito dell'analisi: una o più edizioni (codice diplomatico, cronaca, epistolario), un portale di provenienza (Textor, Mezzogiorno medievale, API), una raccolta o l'intero portale (oggi si scelgono le versioni delle fonti)"}
+      - {id: REQ-ANA-10, stato: previsto, titolo: "Filtri che dipendono dall'ambito scelto: periodo negli anni coperti dai documenti selezionati, persona con la sua rete ego, tipo di nodo"}
+      - {id: REQ-ANA-11, stato: previsto, titolo: "Viste coordinate: grafo, misure, mappa, linea del tempo e schede si aggiornano insieme a ogni cambio di ambito o di filtro"}
 
   - id: ESP
     titolo: Esportazione e pubblicazione
