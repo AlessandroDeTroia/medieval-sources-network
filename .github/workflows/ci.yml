@@ -32,6 +32,9 @@ jobs:
         working-directory: backend
     steps:
       - uses: actions/checkout@v4
+        with:
+          # il repository usa oggetti SHA-256: si scarica per nome di ramo, non per impronta
+          ref: ${{ github.head_ref || github.ref_name }}
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -51,6 +54,9 @@ jobs:
         working-directory: frontend
     steps:
       - uses: actions/checkout@v4
+        with:
+          # il repository usa oggetti SHA-256: si scarica per nome di ramo, non per impronta
+          ref: ${{ github.head_ref || github.ref_name }}
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
@@ -65,6 +71,9 @@ jobs:
     needs: [backend, frontend]
     steps:
       - uses: actions/checkout@v4
+        with:
+          # il repository usa oggetti SHA-256: si scarica per nome di ramo, non per impronta
+          ref: ${{ github.head_ref || github.ref_name }}
       - run: cp .env.example .env
       - run: docker compose config -q
       - run: docker compose build
