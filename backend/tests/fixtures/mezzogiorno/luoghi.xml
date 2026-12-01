@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Authority file sintetico per i test: struttura di luoghi.xml di «Mezzogiorno medievale»; gli identificativi Q90000xx e GeoNames 9900xxx sono fittizi. -->
+<TEI xmlns="http://www.tei-c.org/ns/1.0">
+  <teiHeader><fileDesc><titleStmt><title>Luoghi — authority file di prova</title></titleStmt>
+    <publicationStmt><p>Fixture di test.</p></publicationStmt><sourceDesc><p>Inventato.</p></sourceDesc></fileDesc></teiHeader>
+  <standOff>
+    <listPlace>
+      <place xml:id="pl_napoli"><placeName xml:lang="it">Napoli</placeName><placeName xml:lang="la" type="forma_attestata">Neapoli</placeName><location><geo>40.8358 14.2486</geo></location><idno type="wikidata">http://www.wikidata.org/entity/Q9000010</idno><idno type="geonames">https://sws.geonames.org/9900010/</idno><idno type="URI">https://cancelleria-angioina.example/id/pl_napoli</idno></place>
+      <place xml:id="pl_lucera"><placeName xml:lang="it">Lucera</placeName><placeName xml:lang="la" type="forma_attestata">Luceria</placeName><location><geo>41.5055 15.3339</geo></location><idno type="wikidata">http://www.wikidata.org/entity/Q9000003</idno><idno type="URI">https://cancelleria-angioina.example/id/pl_lucera</idno></place>
+      <place xml:id="pl_forcalquier"><placeName xml:lang="it">Forcalquier</placeName><placeName xml:lang="la" type="forma_attestata">Forcalquerii</placeName><location><geo>43.9597 5.7808</geo></location><idno type="wikidata">http://www.wikidata.org/entity/Q9000011</idno></place>
+      <place xml:id="pl_valle"><placeName xml:lang="it">Valle di Crati</placeName><idno type="wikidata">http://www.wikidata.org/entity/Q9000012</idno></place>
+      <place xml:id="pl_terra"><placeName xml:lang="it">Terra Giordana</placeName><idno type="wikidata">http://www.wikidata.org/entity/Q9000012</idno></place>
+      <place xml:id="pl_storta"><placeName xml:lang="it">Torre storta</placeName><location><geo>nord 15</geo></location></place>
+    </listPlace>
+  </standOff>
+</TEI>

@@ -15,8 +15,8 @@ class Command(BaseCommand):
         parser.add_argument("nome")
         parser.add_argument("versioni", nargs="+", type=int)
         parser.add_argument("--inferenze", action="store_true", help="Includere le menzioni inferite")
-        parser.add_argument("--unita", choices=["sentence", "paragraph"], default="sentence",
-                            help="Unità di co-occorrenza: frase o paragrafo")
+        parser.add_argument("--unita", choices=["sentence", "paragraph", "document"], default="sentence",
+                            help="Unità di co-occorrenza: frase, paragrafo o documento")
         parser.add_argument("--tipi", nargs="+", default=["person"], help="Tipi di nodo, es. person place")
 
     def handle(self, *args, **o):

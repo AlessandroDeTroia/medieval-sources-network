@@ -7,6 +7,8 @@ con seme fisso perché il risultato sia riproducibile.
 """
 from __future__ import annotations
 
+import math
+
 import networkx as nx
 
 
@@ -16,7 +18,11 @@ def measures(g: nx.Graph, seed: int = 42) -> dict[str, dict]:
     btw = nx.betweenness_centrality(g, weight="distanza", normalized=True)
     clo = nx.closeness_centrality(g, distance="distanza")
     giant = g.subgraph(max(nx.connected_components(g), key=len))
-    eig = nx.eigenvector_centrality_numpy(giant, weight="weight")
+    if giant.number_of_nodes() <= 2:
+        # con due nodi il risolutore sparso non si applica; l'autovettore normalizzato è uniforme
+        eig = {n: 1 / math.sqrt(giant.number_of_nodes()) for n in giant}
+    else:
+        eig = nx.eigenvector_centrality_numpy(giant, weight="weight")
     comms = nx.community.louvain_communities(g, weight="weight", seed=seed)
     comm_of = {n: i for i, c in enumerate(sorted(comms, key=len, reverse=True)) for n in c}
     out = {}

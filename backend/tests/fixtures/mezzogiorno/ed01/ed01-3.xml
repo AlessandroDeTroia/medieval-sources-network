@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?xml-model href="../../schema/tei_all.rng" type="application/xml" schematypens="http://relaxng.org/ns/structure/1.0"?>
+<!-- Documento sintetico per i test: struttura dei file TEI di «Mezzogiorno medievale», testo inventato. -->
+<TEI xmlns="http://www.tei-c.org/ns/1.0" xml:id="ed01-3">
+  <teiHeader>
+    <fileDesc>
+      <titleStmt>
+        <title type="main" ana="#prov-inference" resp="#conv">Documento di prova 3</title>
+        <title type="short">Registri di prova V, p. 3, n. 3</title>
+        <title type="sub">Mezzogiorno medievale. Un sistema informativo digitale per la gestione e l’analisi della documentazione superstite</title>
+        <editor role="curatore">Curatore di prova</editor>
+        <respStmt xml:id="rdd"><resp>Direzione</resp><name>Curatore di prova</name></respStmt>
+        <respStmt xml:id="conv"><resp>Conversione automatica</resp><name>Procedura di conversione di prova</name></respStmt>
+        <respStmt xml:id="ed"><resp>Edizione a stampa</resp><name>Editore di prova</name></respStmt>
+      </titleStmt>
+      <editionStmt><edition>Edizione digitale di prova, novembre 2026</edition></editionStmt>
+      <publicationStmt>
+        <publisher>Editore di prova</publisher>
+        <availability><licence target="https://creativecommons.org/licenses/by-nc-sa/4.0/"><p>CC BY-NC-SA 4.0</p></licence></availability>
+        <idno type="DOI">10.0000/prova</idno>
+      </publicationStmt>
+      <sourceDesc>
+        <listBibl>
+          <bibl xml:id="src-regorig" type="originalRegister" ana="#prov-editorial"><title type="printed">REGISTRUM PROBATIONIS</title></bibl>
+          <bibl xml:id="src-reg" type="lostRegister" ana="#prov-edition">Reg. 1, f. 3</bibl>
+          <bibl xml:id="src-ed" type="edition" ana="#prov-edition"><title level="m">Registri di prova</title><biblScope unit="volume" n="5">V (1291-1292)</biblScope><editor>Editore di prova</editor><biblScope unit="page">3</biblScope></bibl>
+          
+        </listBibl>
+      </sourceDesc>
+    </fileDesc>
+    <encodingDesc>
+      <editorialDecl><p>Date normalizzate secondo lo stile dell'indizione bizantina (1° settembre).</p></editorialDecl>
+      <classDecl><taxonomy xml:id="prov"><category xml:id="prov-edition"><catDesc>Testo.</catDesc></category><category xml:id="prov-editorial"><catDesc>Editoriale.</catDesc></category><category xml:id="prov-tradition"><catDesc>Tradizione.</catDesc></category><category xml:id="prov-normalization"><catDesc>Normalizzazione.</catDesc></category><category xml:id="prov-inference"><catDesc>Inferenza.</catDesc></category></taxonomy></classDecl>
+    </encodingDesc>
+    <profileDesc>
+      <creation><date notBefore="1290-01" notAfter="1290-02" cert="medium" ana="#prov-editorial" resp="#ed">gennaio-febbraio 1290</date><placeName ref="../luoghi.xml#pl_forcalquier" ana="#prov-editorial" resp="#ed">Forcalquier</placeName></creation>
+      <textClass><keywords scheme="#tipologia"><term>regestum</term></keywords></textClass>
+    </profileDesc>
+    <revisionDesc status="draft">
+      <change when="2026-11-21" who="#conv">Conversione.</change>
+      <change when="2026-11-23" who="#conv">Marcatura automatica.</change>
+    </revisionDesc>
+  </teiHeader>
+  <text xml:lang="la">
+    <body>
+      <div type="edition" ana="#prov-edition">
+        <div type="document" subtype="regestum" n="3">
+<head ana="#prov-edition">3.</head>
+<p>Ordo de proba, sine nominibus.</p>
+        </div>
+      </div>
+    </body>
+  </text>
+</TEI>
