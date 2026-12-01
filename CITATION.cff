@@ -1,0 +1,21 @@
+cff-version: 1.2.0
+message: "Se usi questo software o i suoi risultati, citalo come indicato qui. If you use this software or its results, please cite it as below."
+title: "Medieval Sources Network"
+abstract: "Portale e suite di strumenti per l'analisi delle reti sociali nelle fonti medievali, narrative e documentarie."
+type: software
+authors:
+  - family-names: "De Troia"
+    given-names: "Alessandro"
+    email: "alessandrodetroia@gmail.com"
+    orcid: "https://orcid.org/0009-0004-0661-6516"
+repository-code: "https://github.com/AlessandroDeTroia/medieval-sources-network"
+license: AGPL-3.0-or-later
+keywords:
+  - digital humanities
+  - social network analysis
+  - TEI
+  - prosopography
+  - medieval history
+  - multilayer networks
+version: "0.0.1"
+date-released: 2026-12-01

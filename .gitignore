@@ -1,0 +1,33 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Django
+*.sqlite3
+/backend/staticfiles/
+/backend/media/
+
+# Node / Vue
+node_modules/
+/frontend/dist/
+npm-debug.log*
+
+# Ambiente e segreti
+.env
+.env.*
+!.env.example
+
+# Dati locali: fonti scaricate e risultati di calcolo non vanno nel repository
+/data/
+/output/
+
+# Editor e sistema
+.vscode/
+.idea/
+.DS_Store
