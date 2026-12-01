@@ -79,8 +79,7 @@ Sviluppo senza Docker: `backend/` (Python 3.12, `pip install -r requirements.txt
 | Fonti e corpus | Edizioni importate, esito del corpus, indicatori di qualità con le soglie |
 | Lettore del testo | Testo segmentato con le menzioni evidenziate e la loro provenienza |
 | Schede | Persone, luoghi e gruppi, con identificatori, varianti ricondotte e menzioni |
-| Costruttore di reti | Scelta delle versioni delle fonti e dei parametri; calcolo in coda |
-| Analisi | Rete (Sigma.js, ForceAtlas2), misure per nodo, statistiche, mappa dei luoghi |
+| Esplora | Ambito (edizione, tipo di fonte, portale di provenienza, raccolta o tutto il portale) e filtri che ne dipendono (periodo con peso aoristico, persona con la sua rete ego, tipi di nodo); rete (Sigma.js, ForceAtlas2), misure, linea del tempo e mappa aggiornate insieme; ogni combinazione si cita dall'indirizzo e si salva come rete riproducibile, con robustezza, modello nullo ed esportazione |
 | Coda di revisione | Anomalie della validazione e decisioni con motivazione obbligatoria |
 | Amministrazione | Attribuzione, moduli installati, accesso al pannello Django per soglie ed esiti |
 

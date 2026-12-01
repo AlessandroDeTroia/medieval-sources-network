@@ -122,13 +122,13 @@ sezioni:
       - {id: REQ-ANA-02, stato: implementato, titolo: "Grafo interattivo in WebGL e classifiche delle misure"}
       - {id: REQ-ANA-03, stato: previsto, titolo: "Analisi multistrato e con segno"}
       - {id: REQ-ANA-04, stato: parziale, titolo: "Analisi spaziale: mappa dei luoghi (reti persona–luogo e luogo–luogo previste)"}
-      - {id: REQ-ANA-05, stato: previsto, titolo: "Analisi temporale: finestre, assegnazione aoristica, serie temporali"}
-      - {id: REQ-ANA-06, stato: parziale, titolo: "Prosopografia: scheda della persona con le menzioni (rete ego e cronologia previste)"}
+      - {id: REQ-ANA-05, stato: parziale, titolo: "Analisi temporale: periodo con assegnazione aoristica e linea del tempo dei documenti e della persona (misure per finestre mobili previste)"}
+      - {id: REQ-ANA-06, stato: implementato, titolo: "Prosopografia: scheda della persona con le menzioni, rete ego e cronologia"}
       - {id: REQ-ANA-07, stato: previsto, titolo: "Prosopografia dei gruppi: indice E-I, brokerage, ruoli strutturali"}
       - {id: REQ-ANA-08, stato: implementato, titolo: "Ogni nodo rimanda ai passi delle fonti con provenienza"}
-      - {id: REQ-ANA-09, stato: parziale, titolo: "Ambito dell'analisi: una o più edizioni (codice diplomatico, cronaca, epistolario), un portale di provenienza (Textor, Mezzogiorno medievale, API), una raccolta o l'intero portale (oggi si scelgono le versioni delle fonti)"}
-      - {id: REQ-ANA-10, stato: previsto, titolo: "Filtri che dipendono dall'ambito scelto: periodo negli anni coperti dai documenti selezionati, persona con la sua rete ego, tipo di nodo"}
-      - {id: REQ-ANA-11, stato: previsto, titolo: "Viste coordinate: grafo, misure, mappa, linea del tempo e schede si aggiornano insieme a ogni cambio di ambito o di filtro"}
+      - {id: REQ-ANA-09, stato: implementato, titolo: "Ambito dell'analisi: una o più edizioni (codice diplomatico, cronaca, epistolario), un tipo di fonte, un portale di provenienza (Textor, Mezzogiorno medievale, API), una raccolta o l'intero portale"}
+      - {id: REQ-ANA-10, stato: implementato, titolo: "Filtri che dipendono dall'ambito scelto: periodo negli anni coperti dai documenti selezionati, persona con la sua rete ego, tipo di nodo"}
+      - {id: REQ-ANA-11, stato: implementato, titolo: "Viste coordinate: grafo, misure, mappa, linea del tempo e schede si aggiornano insieme a ogni cambio di ambito o di filtro"}
 
   - id: ESP
     titolo: Esportazione e pubblicazione
@@ -145,8 +145,8 @@ sezioni:
       - {id: REQ-UI-01, stato: implementato, titolo: "Vista Fonti e corpus con esito e indicatori"}
       - {id: REQ-UI-02, stato: implementato, titolo: "Lettore del testo con annotazioni e provenienza"}
       - {id: REQ-UI-03, stato: implementato, titolo: "Schede di persona e luogo"}
-      - {id: REQ-UI-04, stato: implementato, titolo: "Costruttore di reti"}
-      - {id: REQ-UI-05, stato: implementato, titolo: "Vista di analisi"}
+      - {id: REQ-UI-04, stato: implementato, titolo: "Costruzione delle reti in Esplora: ogni combinazione di ambito e filtri si salva come rete riproducibile"}
+      - {id: REQ-UI-05, stato: implementato, titolo: "Analisi in Esplora: grafo, misure, linea del tempo, mappa e verifiche nella stessa vista"}
       - {id: REQ-UI-06, stato: implementato, titolo: "Coda di revisione con decisione motivata"}
       - {id: REQ-UI-07, stato: implementato, titolo: "Amministrazione: moduli installati e pannello delle soglie"}
       - {id: REQ-UI-08, stato: previsto, titolo: "Quattro ruoli: lettore, studioso, referente di corpus, amministratore"}

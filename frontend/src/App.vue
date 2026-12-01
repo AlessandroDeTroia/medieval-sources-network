@@ -11,15 +11,14 @@ import { STATIC } from './api'
     <nav>
       <RouterLink to="/">Fonti e corpus</RouterLink>
       <RouterLink to="/schede">Schede</RouterLink>
-      <RouterLink to="/costruttore">Costruttore di reti</RouterLink>
-      <RouterLink to="/analisi">Analisi</RouterLink>
+      <RouterLink to="/esplora">Esplora</RouterLink>
       <RouterLink to="/revisione">Revisione</RouterLink>
       <RouterLink to="/amministrazione">Amministrazione</RouterLink>
     </nav>
   </header>
   <div v-if="STATIC" class="demo">
     Versione dimostrativa in sola lettura: un'istantanea dei dati del portale.
-    Le decisioni di revisione, i controlli e il calcolo di nuove reti sono disattivati.
+    Le decisioni di revisione e i controlli sono disattivati; in Esplora si possono aprire le reti salvate e una selezione di combinazioni precalcolate.
   </div>
   <main>
     <RouterView />

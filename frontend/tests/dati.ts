@@ -1,5 +1,5 @@
 // Dati di prova per i test dell'interfaccia (sintetici, sul modello della Pseudo-Iamsilla).
-import type { Anomaly, Corpus, Entity, NetworkRun, Page, Project, Source, SourceVersion, TextDocument } from '../src/api'
+import type { Anomaly, Corpus, Entity, Exploration, NetworkRun, Page, Project, ScopeOptions, Source, SourceVersion, TextDocument } from '../src/api'
 
 export const page = <T>(results: T[], next: string | null = null): Page<T> =>
   ({ count: results.length, next, previous: null, results })
@@ -104,3 +104,32 @@ export const controlli = [
   { id: 1, scope: 'versione' as const, version: 7, trigger: 'importazione', requested_by: null, policy_sha256: 'a'.repeat(64),
     started_at: '2026-11-30T10:00:00Z', finished_at: '2026-11-30T10:00:01Z', error: '', stats: {} },
 ]
+
+// Esplorazione (REQ-ANA-09, 10, 11)
+export const ambito: ScopeOptions = {
+  tipi_fonte: [{ valore: 'documentaria', nome: 'Documentaria', edizioni: 1 }, { valore: 'narrativa', nome: 'Narrativa', edizioni: 1 }],
+  portali: [
+    { nome: 'Mezzogiorno medievale', edizioni: [{ id: 2, titolo: 'Codice diplomatico di prova', tipo: 'documentaria' }] },
+    { nome: 'Textor', edizioni: [{ id: 1, titolo: 'Pseudo-Iamsilla, Historia', tipo: 'narrativa' }] },
+  ],
+  raccolte: [{ slug: 'mezzogiorno', nome: 'Mezzogiorno', edizioni: 2 }],
+}
+export function esplorazione(extra: Partial<Exploration> = {}): Exploration {
+  return {
+    params: { metodo: 'co-occorrenza', unita: 'sentence', tipi: ['person'], include_inferenze: false, versioni: {}, filtri: {} },
+    stats: { nodi: 3, archi: 2, densita: 0.6667 }, sha256: 'e'.repeat(64),
+    nodes: rete.nodes, edges: rete.edges, measures: rete.measures,
+    disponibili: {
+      anni: { min: 1250, max: 1270 }, documenti: { totale: 5, datati: 4, non_datati: 1 },
+      linea_del_tempo: [{ anno: 1250, documenti: 2 }, { anno: 1266, documenti: 1.5 }, { anno: 1270, documenti: 0.5 }],
+      tipi: { person: 60, place: 9 }, menzioni: { totali: 69, inferite: 5 },
+      persone: [{ id: 12, label: 'Galvano Lancia', menzioni: 27 }, { id: 11, label: 'Manfredi di Svevia', menzioni: 40 }],
+      persone_totali: 2,
+      edizioni: [{ id: 1, titolo: 'Pseudo-Iamsilla, Historia', portale: 'Textor', tipo: 'narrativa', versione: 7, etichetta: '' }],
+    },
+    esclusi: { documenti_non_datati: 0, documenti_fuori_periodo: 0, periodo: false },
+    persona: null, persona_nel_tempo: [],
+    luoghi: [{ id: 21, label: 'Lucera', lat: 41.5, lon: 15.3, weight: 2 }],
+    ...extra,
+  }
+}

@@ -39,7 +39,7 @@ def test_esportazione_per_la_versione_dimostrativa(versione, settings, tmp_path)
     from apps.networks.services import compute
     compute(NetworkSpec.objects.create(name="Persone", kinds=["person"]), [versione.pk])
     settings.REST_FRAMEWORK = {**settings.REST_FRAMEWORK, "PAGE_SIZE": 2}     # più pagine da unire
-    call_command("esporta_demo", str(tmp_path / "demo"))
+    call_command("esporta_demo", str(tmp_path / "demo"))  # REQ-ESP-05, anche per Esplora
     files = {p.name for p in (tmp_path / "demo").iterdir()}
     assert {"progetto.json", "entita.json", "menzioni.json", f"testo-{versione.pk}.json", "reti.json"} <= files
     entita = json.loads((tmp_path / "demo" / "entita.json").read_text())
@@ -47,3 +47,15 @@ def test_esportazione_per_la_versione_dimostrativa(versione, settings, tmp_path)
     menzioni = json.loads((tmp_path / "demo" / "menzioni.json").read_text())
     alessandro = next(e["id"] for e in entita if e["label"] == "Alessandro IV papa")
     assert len(menzioni[str(alessandro)]) == 2                    # comprese quelle di Rinaldo, ricondotto
+    # Esplora precalcolata: indice delle combinazioni e un file per chiave, con lo stesso hash dell'interfaccia
+    from apps.sources.management.commands.esporta_demo import canonical, fnv1a, key_of
+    assert fnv1a("") == "811c9dc5" and fnv1a("a") == "e40c292c"           # vettori anche in frontend/tests/api.test.ts
+    indice = json.loads((tmp_path / "demo" / "esplora-indice.json").read_text())
+    chiavi = {e["k"] for e in indice}
+    assert "" in chiavi and f"portale=Textor" in chiavi and f"fonti={versione.source_id}&unita=document" in chiavi
+    assert any("persona=" in k and "raggio=2" in k for k in chiavi)
+    assert {p.name for p in (tmp_path / "demo" / "esplora").iterdir()} == {f"{fnv1a(k)}.json" for k in chiavi}
+    tutto = json.loads((tmp_path / "demo" / "esplora" / f"{fnv1a('')}.json").read_text())
+    assert tutto["disponibili"]["edizioni"][0]["id"] == versione.source_id
+    assert canonical({"tipi": "person", "unita": "sentence", "inferenze": True, "raggio": 2, "dal": 1250}) == {"dal": "1250", "inferenze": "1"}
+    assert key_of({"b": "2", "a": "1"}) == "a=1&b=2"

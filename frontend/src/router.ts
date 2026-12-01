@@ -10,8 +10,10 @@ export const router = createRouter({
     { path: '/lettore/:version', name: 'lettore', component: () => import('./views/LettoreView.vue'), props: true, meta: { title: 'Lettore del testo' } },
     { path: '/schede', name: 'schede', component: () => import('./views/SchedeView.vue'), meta: { title: 'Schede persona e gruppo' } },
     { path: '/schede/:id', name: 'scheda', component: () => import('./views/SchedaView.vue'), props: true, meta: { title: 'Scheda' } },
-    { path: '/costruttore', name: 'costruttore', component: () => import('./views/CostruttoreView.vue'), meta: { title: 'Costruttore di reti' } },
-    { path: '/analisi/:id?', name: 'analisi', component: () => import('./views/AnalisiView.vue'), props: true, meta: { title: 'Analisi' } },
+    { path: '/esplora', name: 'esplora', component: () => import('./views/EsploraView.vue'), meta: { title: 'Esplora' } },
+    // indirizzi delle versioni precedenti, che riunivano costruzione e analisi in due viste
+    { path: '/costruttore', redirect: { name: 'esplora' } },
+    { path: '/analisi/:id?', redirect: to => ({ name: 'esplora', query: to.params.id ? { rete: String(to.params.id) } : {} }) },
     { path: '/revisione', name: 'revisione', component: () => import('./views/RevisioneView.vue'), meta: { title: 'Coda di revisione' } },
     { path: '/amministrazione', name: 'amministrazione', component: () => import('./views/AmministrazioneView.vue'), meta: { title: 'Amministrazione' } },
   ],
