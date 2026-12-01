@@ -18,8 +18,8 @@ import { STATIC } from './api'
     </nav>
   </header>
   <div v-if="STATIC" class="demo">
-    Versione dimostrativa in sola lettura: dati della Pseudo-Iamsilla (Textor) importati dal portale.
-    Le decisioni di revisione e il calcolo di nuove reti sono disattivati.
+    Versione dimostrativa in sola lettura: un'istantanea dei dati del portale.
+    Le decisioni di revisione, i controlli e il calcolo di nuove reti sono disattivati.
   </div>
   <main>
     <RouterView />
