@@ -80,3 +80,25 @@ def test_to_dict_serializza_il_corpus(corpus):
     d = corpus.to_dict()
     assert d["source_id"] == "prova"
     assert len(d["entities"]) == 8 and len(d["mentions"]) == 11
+
+
+@pytest.mark.req("REQ-CON-01")
+def test_impronta_del_contenuto_ignora_la_data_di_generazione(fixture_path, tmp_path):
+    """Textor riscrive «Generato da Textor … il <data>» a ogni esportazione: non è una versione nuova."""
+    testo = fixture_path.read_text(encoding="utf-8")
+    assert "Generato da Textor 1.0.94 il 2026-12-01" in testo
+    oggi = tmp_path / "oggi.xml"
+    oggi.write_text(testo.replace("il 2026-12-01", "il 2026-12-02"), encoding="utf-8")
+    cambiato = tmp_path / "cambiato.xml"
+    cambiato.write_text(testo.replace("Manfredi di Svevia", "Manfredi re di Sicilia", 1), encoding="utf-8")
+    base = TextorConnector.content_fingerprint(fixture_path)
+    assert TextorConnector.content_fingerprint(oggi) == base
+    assert TextorConnector.content_fingerprint(cambiato) != base
+    assert hashlib.sha256(oggi.read_bytes()).hexdigest() != hashlib.sha256(fixture_path.read_bytes()).hexdigest()
+
+
+@pytest.mark.req("REQ-CON-01")
+def test_versione_datata_con_il_giorno_di_generazione(corpus):
+    assert corpus.meta["version"] == "stato del 2026-12-01"
+    assert corpus.meta["textor_version"] == "1.0.94"          # versione del software, conservata a parte
+    assert corpus.meta["sha256_contenuto"] != corpus.meta["sha256"]

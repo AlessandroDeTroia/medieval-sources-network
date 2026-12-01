@@ -89,7 +89,7 @@ def test_unita_documento_e_una_fonte_alla_volta(versione, fonte, tmp_path, setti
     r = robustness(run).result
     assert r["varianti"][-1]["variante"] == "unità paragrafo invece di documento"
     assert r["tolta"] == "fonte" and r["fonti"] == 2
-    assert {s["sezione"] for s in r["senza_una_sezione"]} == {"Cronaca di prova 1.0.94", "Seconda cronaca 1.0.94"}
+    assert {s["sezione"] for s in r["senza_una_sezione"]} == {"Cronaca di prova stato del 2026-12-01", "Seconda cronaca stato del 2026-12-01"}
 
 
 @pytest.mark.req("REQ-VAL-51")
