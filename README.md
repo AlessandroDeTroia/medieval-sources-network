@@ -31,6 +31,8 @@ Fonti previste nella prima fase:
 | Distribuzione | Docker Compose |
 
 Connettori, moduli di arricchimento, regole di validazione e misure sono plugin con configurazione dichiarativa.
+Connettori presenti: `textor` (cronache TEI di Textor) e `mezzogiorno-medievale` (documenti TEI P5 di Mezzogiorno
+medievale, con date come intervalli, luoghi georiferiti dal gazetteer, tipologia e tradizione).
 
 ## Avvio
 
@@ -52,6 +54,19 @@ docker compose exec web python manage.py importa_fonte pseudo-iamsilla /tmp/iams
     --titolo "Pseudo-Iamsilla, Historia" --portale Textor --connettore textor --tipo narrativa --corpus mezzogiorno
 docker compose exec web python manage.py calcola_rete "Persone – Iamsilla" 1
 ```
+
+Importare un'edizione di Mezzogiorno medievale (un archivio zip del portale, una cartella di file TEI o un file):
+
+```sh
+python scripts/campione_mezzogiorno.py      # scarica in data/mezzogiorno/ un campione casuale con seme dichiarato
+docker compose cp data/mezzogiorno web:/data/mezzogiorno
+docker compose exec -e MSN_MEZZOGIORNO_AUTORITA=/data/mezzogiorno/download web python manage.py importa_fonte \
+    mm-ra38 /data/mezzogiorno/download/tei_ra38.zip --titolo "Registri angioini XXXVIII" \
+    --portale "Mezzogiorno medievale" --connettore mezzogiorno-medievale --tipo documentaria
+docker compose exec web python manage.py calcola_rete "Luoghi per documento" 1 --unita document --tipi place --inferenze
+```
+
+Mappatura, scelte metodologiche e risultati sul primo campione: [docs/connettore-mezzogiorno.md](docs/connettore-mezzogiorno.md).
 
 Sviluppo senza Docker: `backend/` (Python 3.12, `pip install -r requirements.txt -r requirements-dev.txt`, `pytest`) e `frontend/` (Node 22, `npm ci`, `npm run dev`, con il backend su `localhost:8000`).
 

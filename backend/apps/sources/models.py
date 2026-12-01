@@ -76,6 +76,8 @@ class Document(models.Model):
     date_not_before = models.DateField(null=True, blank=True)
     date_not_after = models.DateField(null=True, blank=True)
     date_cert = models.CharField(max_length=10, blank=True)
+    attrs = models.JSONField(default=dict, blank=True,
+                             help_text="Clausola di datazione, tradizione, luogo di redazione, tipologia della fonte")
 
     def clean(self):
         from apps.factoids.models import check_interval

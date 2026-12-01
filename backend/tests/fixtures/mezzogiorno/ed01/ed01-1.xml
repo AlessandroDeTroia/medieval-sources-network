@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?xml-model href="../../schema/tei_all.rng" type="application/xml" schematypens="http://relaxng.org/ns/structure/1.0"?>
+<!-- Documento sintetico per i test: struttura dei file TEI di «Mezzogiorno medievale», testo inventato. -->
+<TEI xmlns="http://www.tei-c.org/ns/1.0" xml:id="ed01-1">
+  <teiHeader>
+    <fileDesc>
+      <titleStmt>
+        <title type="main" ana="#prov-inference" resp="#conv">Documento di prova 1</title>
+        <title type="short">Registri di prova V, p. 1, n. 1</title>
+        <title type="sub">Mezzogiorno medievale. Un sistema informativo digitale per la gestione e l’analisi della documentazione superstite</title>
+        <editor role="curatore">Curatore di prova</editor>
+        <respStmt xml:id="rdd"><resp>Direzione</resp><name>Curatore di prova</name></respStmt>
+        <respStmt xml:id="conv"><resp>Conversione automatica</resp><name>Procedura di conversione di prova</name></respStmt>
+        <respStmt xml:id="ed"><resp>Edizione a stampa</resp><name>Editore di prova</name></respStmt>
+      </titleStmt>
+      <editionStmt><edition>Edizione digitale di prova, novembre 2026</edition></editionStmt>
+      <publicationStmt>
+        <publisher>Editore di prova</publisher>
+        <availability><licence target="https://creativecommons.org/licenses/by-nc-sa/4.0/"><p>CC BY-NC-SA 4.0</p></licence></availability>
+        <idno type="DOI">10.0000/prova</idno>
+      </publicationStmt>
+      <sourceDesc>
+        <listBibl>
+          <bibl xml:id="src-regorig" type="originalRegister" ana="#prov-editorial"><title type="printed">REGISTRUM PROBATIONIS</title></bibl>
+          <bibl xml:id="src-reg" type="lostRegister" ana="#prov-edition">Reg. 1, f. 1</bibl>
+          <bibl xml:id="src-ed" type="edition" ana="#prov-edition"><title level="m">Registri di prova</title><biblScope unit="volume" n="5">V (1291-1292)</biblScope><editor>Editore di prova</editor><biblScope unit="page">1</biblScope></bibl>
+          <bibl xml:id="src-trad1" type="tradition" subtype="trascrizione" ana="#prov-tradition">Repertorium di prova, f. 1</bibl>
+          </listBibl>
+          <msDesc xml:id="src-ms1" type="testimone" ana="#prov-tradition" resp="#conv"><msIdentifier><settlement>Napoli</settlement><repository>Biblioteca di prova</repository><idno>ms. 1, f. 2</idno></msIdentifier></msDesc>
+          <listBibl type="resolution"><bibl type="resolution" resp="#conv">Nell’edizione: «ut supra.»</bibl>
+        </listBibl>
+      </sourceDesc>
+    </fileDesc>
+    <encodingDesc>
+      <editorialDecl><p>Date normalizzate secondo lo stile dell'indizione bizantina (1° settembre).</p></editorialDecl>
+      <classDecl><taxonomy xml:id="prov"><category xml:id="prov-edition"><catDesc>Testo.</catDesc></category><category xml:id="prov-editorial"><catDesc>Editoriale.</catDesc></category><category xml:id="prov-tradition"><catDesc>Tradizione.</catDesc></category><category xml:id="prov-normalization"><catDesc>Normalizzazione.</catDesc></category><category xml:id="prov-inference"><catDesc>Inferenza.</catDesc></category></taxonomy></classDecl>
+    </encodingDesc>
+    <profileDesc>
+      <creation><date when="1292-05-14" cert="high" ana="#prov-normalization #prov-inference" resp="#conv">14 maggio 1292</date><placeName ref="../luoghi.xml#pl_napoli" ana="#prov-normalization #prov-inference" resp="#conv">Napoli</placeName></creation>
+      <textClass><keywords scheme="#tipologia"><term>tenor</term></keywords></textClass>
+    </profileDesc>
+    <revisionDesc status="draft">
+      <change when="2026-11-21" who="#conv">Conversione.</change>
+      <change when="2026-11-21" who="#conv">Marcatura automatica.</change>
+    </revisionDesc>
+  </teiHeader>
+  <text xml:lang="la">
+    <body>
+      <div type="edition" ana="#prov-edition">
+        <div type="document" subtype="tenor" n="1">
+<head ana="#prov-edition">1.</head>
+<p>Scriptum est <persName key="ioan" ana="#prov-inference" resp="#conv">Iohanni</persName>, notario de <placeName ref="../luoghi.xml#pl_lucera" ana="#prov-inference" resp="#conv">Luceria</placeName>, et <persName key="ioan" ana="#prov-inference" resp="#conv">Iohannes</persName> <persName key="rogeri de napol" ana="#prov-inference" resp="#conv">Rogerius de <placeName ref="../luoghi.xml#pl_napoli" ana="#prov-normalization #prov-inference" resp="#conv" cert="low" type="origin">Neapoli</placeName></persName> venit in <persName key="napol" ana="#prov-inference" resp="#conv">Napoli</persName> cum <persName ref="../persone.xml#p_carlo2" ana="#prov-inference" resp="#conv">Karolo secundo</persName> et castro <placeName ana="#prov-inference" resp="#conv">Mariliani</placeName>. Provincie et <persName key="forcalquer" ana="#prov-inference" resp="#conv">Forchalquerii</persName> comes.</p>
+<p><seg type="datatio">Datum <placeName ref="../luoghi.xml#pl_napoli">Neapoli</placeName>, <date when="1292-05-14">die XIIII maii quinte indictionis</date></seg>.</p>
+<note type="tradition" ana="#prov-edition #prov-tradition">Repertorium di prova, f. 1.</note>
+<note type="dating" subtype="clausola" ana="#prov-normalization #prov-inference" resp="#conv">Datazione nel testo: «Datum Neapoli, die XIIII maii quinte indictionis» → 1292-05-14.</note>
+        </div>
+      </div>
+    </body>
+  </text>
+</TEI>

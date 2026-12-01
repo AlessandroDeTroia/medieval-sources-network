@@ -82,6 +82,9 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 SOURCE_STORE = Path(env("MSN_SOURCE_STORE", default=str(BASE_DIR.parent / "data" / "sources")))
 # Configurazioni dichiarative dei plugin e soglie predefinite
 RFM_CONFIG_DIR = BASE_DIR / "rfm" / "config"
+# Authority file di Mezzogiorno medievale (luoghi.xml, persone.xml), scaricati con scripts/campione_mezzogiorno.py
+MEZZOGIORNO_AUTHORITY_DIR = Path(env("MSN_MEZZOGIORNO_AUTORITA",
+                                     default=str(BASE_DIR.parent / "data" / "mezzogiorno" / "download")))
 
 REST_FRAMEWORK = {
     "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticatedOrReadOnly"],

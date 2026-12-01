@@ -2,7 +2,8 @@
 
 Riferimenti per i parametri: Newman 2001 e Opsahl et al. 2010 (pesi e distanze),
 Freeman 1978/79 e Brandes 2001 (betweenness), Bonacich 1987 (eigenvector),
-Blondel et al. 2008 (comunità).
+Blondel et al. 2008 (comunità). Co-occorrenza per documento: proiezione a una modalità della
+rete di affiliazione attori–documenti (Breiger 1974; Wasserman e Faust 1994, cap. 8).
 """
 from __future__ import annotations
 
@@ -43,7 +44,12 @@ def build_graph(spec: NetworkSpec, versions) -> nx.Graph:
         if m.entity.attrs.get("escluso_dalle_reti"):
             continue
         eid = _canonical(m.entity)
-        key = str(m.segment_id) if spec.unit == "sentence" else f"{m.segment.document_id}|{m.segment.paragraph}"
+        if spec.unit == "document":                     # fonti documentarie: co-presenza nello stesso atto
+            key = f"d{m.segment.document_id}"
+        elif spec.unit == "sentence":
+            key = str(m.segment_id)
+        else:
+            key = f"{m.segment.document_id}|{m.segment.paragraph}"
         units[key].add(eid)
         counts[eid] += 1
         inferred[eid] += m.provenance == Provenance.INFERENCE

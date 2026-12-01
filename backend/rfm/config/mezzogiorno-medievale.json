@@ -1,0 +1,128 @@
+{
+  "connector": "mezzogiorno-medievale",
+  "description": "Mappatura dichiarativa delle edizioni TEI P5 di «Mezzogiorno medievale» (https://mezzogiornomedievale.unina.it/download/): un file TEI per documento, raccolti in un archivio zip per edizione, con gli authority file luoghi.xml e persone.xml in standOff",
+  "attribution": "Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516). Le fonti restano dei loro curatori (dir. Roberto Delle Donne), CC BY-NC-SA 4.0 per la codifica.",
+  "namespaces": {"tei": "http://www.tei-c.org/ns/1.0"},
+
+  "edition": {
+    "title": "string(//tei:sourceDesc//tei:bibl[@type='edition']/tei:title[@level='m'])",
+    "volume": "string(//tei:sourceDesc//tei:bibl[@type='edition']/tei:biblScope[@unit='volume'])",
+    "edition_bibl": "string(//tei:sourceDesc//tei:bibl[@type='edition'])",
+    "editor": "string(//tei:sourceDesc//tei:bibl[@type='edition']/tei:editor)",
+    "project_editor": "string(//tei:titleStmt/tei:editor[@role='curatore'])",
+    "series_title": "string(//tei:titleStmt/tei:title[@type='sub'])",
+    "licence": "string(//tei:publicationStmt//tei:licence/@target)",
+    "doi": "string(//tei:publicationStmt/tei:idno[@type='DOI'])",
+    "edition_statement": "string(//tei:editionStmt/tei:edition)",
+    "changes": "//tei:revisionDesc/tei:change/@when",
+    "schemas": "//processing-instruction('xml-model')",
+    "dating_style": "//tei:encodingDesc/tei:editorialDecl/tei:p[contains(., 'stile') or contains(., 'Date normalizzate')]",
+    "year_range": "\\((\\d{3,4})\\s*-\\s*(\\d{3,4})\\)",
+    "title_cut": ",\\s+pp?\\.\\s"
+  },
+
+  "document": {
+    "id": "string(/tei:TEI/@xml:id)",
+    "title": "string(//tei:titleStmt/tei:title[@type='main'])",
+    "short_title": "string(//tei:titleStmt/tei:title[@type='short'])",
+    "container": "//tei:text/tei:body//tei:div[@type='document']",
+    "number": "string(//tei:text/tei:body//tei:div[@type='document']/@n)",
+    "segments": ".//tei:head | .//tei:dateline | .//tei:p",
+    "argument": "//tei:text/tei:body//tei:argument/tei:p"
+  },
+
+  "typology": {
+    "term": "string(//tei:profileDesc/tei:textClass/tei:keywords[@scheme='#tipologia']/tei:term)",
+    "div_subtype": "string(//tei:text/tei:body//tei:div[@type='document']/@subtype)",
+    "vocabulary": {
+      "charta": "charta – documento dispositivo, il negozio si perfeziona con la redazione",
+      "notitia": "notitia – documento probatorio o notizia di un atto",
+      "tenor": "tenor – testo integrale del documento",
+      "regestum": "regestum – sunto dell'editore",
+      "item": "item – voce di un elenco o di un registro",
+      "inquisitio": "inquisitio – inchiesta",
+      "computum": "computum – rendiconto"
+    }
+  },
+
+  "date": {
+    "element": "//tei:profileDesc/tei:creation/tei:date",
+    "place": "//tei:profileDesc/tei:creation/tei:placeName",
+    "clause_note": "//tei:text//tei:note[@type='dating'][@subtype='clausola']",
+    "clause_seg": "//tei:text/tei:body//tei:seg[@type='datatio']",
+    "dating_notes": "//tei:text//tei:note[@type='dating'][not(@subtype='clausola')]",
+    "indiction_styles": {"bizantina": ["bizantina", "greca"], "bedana": ["bedana", "cesarea"], "romana": ["romana", "pontificia"]},
+    "indiction_default": "bizantina",
+    "indiction_note": "Controllo di coerenza tra l'indizione citata nella clausola e la data normalizzata (Cappelli 1930): lo stile si legge nell'editorialDecl dell'edizione («indizione bizantina (1° settembre)»), altrimenti vale quello predefinito"
+  },
+
+  "tradition": {
+    "witnesses": "//tei:sourceDesc//tei:bibl[@type='tradition']",
+    "manuscripts": "//tei:sourceDesc/tei:msDesc",
+    "original_register": "//tei:sourceDesc//tei:bibl[@type='originalRegister']",
+    "lost_register": "//tei:sourceDesc//tei:bibl[@type='lostRegister']",
+    "resolution": "//tei:sourceDesc//tei:listBibl[@type='resolution']/tei:bibl",
+    "archive": "//tei:sourceDesc//tei:idno[@type='archivio' or @type='pergamena']",
+    "notes": "//tei:text//tei:note[@type='tradition']"
+  },
+
+  "mentions": {
+    "persName": {"kind": "person"},
+    "placeName": {"kind": "place"}
+  },
+  "skip_elements": ["note", "pb", "lb", "fw"],
+
+  "provenance": {
+    "attribute": "ana",
+    "inherit": true,
+    "precedence": ["prov-inference", "prov-normalization", "prov-external", "prov-tradition", "prov-editorial", "prov-edition"],
+    "default": "prov-edition",
+    "note": "@ana può avere più categorie (es. «#prov-normalization #prov-inference»): si registra la più debole secondo l'ordine di precedenza, cioè quella che più si allontana dal testo dell'edizione"
+  },
+  "resp": {
+    "attribute": "resp",
+    "inherit": true,
+    "default": "responsabilità non dichiarata sull'elemento"
+  },
+  "cert": {
+    "attribute": "cert",
+    "default": "high",
+    "default_by_provenance": {"prov-inference": "medium"},
+    "note": "Se l'elemento non dichiara @cert, la marcatura automatica (prov-inference) vale «medium»: la procedura di conversione dichiara le proprie scelte «non verificate»"
+  },
+
+  "persons": {
+    "identity": "document_key",
+    "identity_options": {
+      "mention": "ogni menzione è una persona distinta",
+      "document_key": "stessa @key nello stesso documento = stessa persona (record linkage nominale entro il documento)",
+      "corpus_key": "stessa @key in tutto il corpus = stessa persona (sconsigliato: @key è la chiave lessicale del nome di battesimo, non un'identificazione)"
+    },
+    "authority": "persone.xml",
+    "authority_items": "//tei:standOff//tei:listPerson/tei:person",
+    "authority_label": "string(tei:persName[@xml:lang='it'][1])",
+    "authority_ref": "^(?:\\.\\./)?persone\\.xml#(p_[\\w.-]+)$"
+  },
+
+  "places": {
+    "authority": "luoghi.xml",
+    "items": "//tei:standOff//tei:listPlace/tei:place",
+    "label": "string(tei:placeName[@xml:lang='it'][1])",
+    "forms": "tei:placeName[@type='forma_attestata']",
+    "geo": "string(tei:location/tei:geo)",
+    "idno": {
+      "wikidata": "tei:idno[@type='wikidata']",
+      "geonames": "tei:idno[@type='geonames']",
+      "pleiades": "tei:idno[@type='pleiades']",
+      "uri": "tei:idno[@type='URI']"
+    },
+    "ref": "^(?:(?:\\.\\./)?luoghi\\.xml)?#(pl_[\\w.-]+)$",
+    "placeholder_uri": "\\.example(/|$)",
+    "wikidata_canonical": "https://www.wikidata.org/wiki/{qid}",
+    "geonames_canonical": "https://sws.geonames.org/{id}/",
+    "min_form_length": 4,
+    "type_check_forms": "all",
+    "orthographic_normalization": true,
+    "type_check_note": "Controllo delle persone marcate con un nome di luogo del gazetteer (nome italiano e forme attestate), con le varianti grafiche del latino medievale ricondotte (h, y/i, j/i, v/u, ae/e, ph/f, doppie). È un sospetto da rivedere: sul campione del 1° dicembre 2026 le forme latine flesse producono falsi positivi (es. «Lucam», il notaio Luca, e «Marino», nome di persona), ma senza le forme attestate sfuggirebbero errori frequenti come «Forchalquerii» marcato come persona. Con «label» si confronta solo il nome italiano"
+  }
+}

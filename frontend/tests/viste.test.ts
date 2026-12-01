@@ -153,6 +153,20 @@ describe('Costruttore di reti', () => {
     expect(wrapper.text()).toContain('lavoro abc')
   })
 
+  it('REQ-UI-04 REQ-RET-01 co-occorrenza per documento, per le fonti documentarie', async () => {
+    simulaApi(api as never, risposte)
+    post.mockResolvedValueOnce({ id: 6 }).mockResolvedValueOnce({ task: 't', run: 10 })
+    const { wrapper } = await monta(CostruttoreView, {}, '/costruttore')
+    const unita = wrapper.findAll('select').find(s => s.html().includes('value="document"'))!
+    expect(unita.findAll('option').map(o => o.text())).toEqual(['frase', 'paragrafo', 'documento'])
+    await unita.setValue('document')
+    await wrapper.find('input[type=checkbox]').setValue(true)
+    await wrapper.find('input[required]').setValue('Luoghi per documento')
+    await wrapper.find('button').trigger('click')
+    await flushPromises()
+    expect(post).toHaveBeenNthCalledWith(1, 'specifiche-rete/', expect.objectContaining({ unit: 'document' }))
+  })
+
   it('mostra l\'errore del calcolo', async () => {
     simulaApi(api as never, risposte)
     post.mockRejectedValue(new Error('indicare versioni esistenti'))

@@ -56,7 +56,7 @@ async function run() {
       <template v-if="specId === ''">
         <label>Nome<input v-model="spec.name" required /></label>
         <label>Unità di co-occorrenza
-          <select v-model="spec.unit"><option value="sentence">frase</option><option value="paragraph">paragrafo</option></select>
+          <select v-model="spec.unit"><option value="sentence">frase</option><option value="paragraph">paragrafo</option><option value="document">documento</option></select>
         </label>
         <label>Nodi
           <select v-model="spec.kinds" multiple><option value="person">persone</option><option value="place">luoghi</option><option value="group">gruppi</option></select>
