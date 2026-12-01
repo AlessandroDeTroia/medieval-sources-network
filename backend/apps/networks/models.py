@@ -30,6 +30,6 @@ class NetworkRun(models.Model):
     params = models.JSONField(default=dict)
     stats = models.JSONField(default=dict)
     measures = models.JSONField(default=dict)
-    nodes = models.JSONField(default=list, help_text="[[id, etichetta, menzioni], ...]")
+    nodes = models.JSONField(default=list, help_text="[[id, etichetta, menzioni, tipo, menzioni inferite], ...]")
     edges = models.JSONField(default=list, help_text="[[id_a, id_b, peso], ...]")
     sha256 = models.CharField(max_length=64, blank=True, help_text="Impronta dei risultati, per la riproducibilità")

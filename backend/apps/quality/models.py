@@ -1,5 +1,6 @@
 """Anomalie, decisioni, soglie e loro storico."""
 from django.conf import settings
+from django.core.exceptions import ValidationError
 from django.db import models
 
 from apps.sources.models import Corpus, SourceVersion
@@ -61,6 +62,11 @@ class Threshold(models.Model):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["profile", "indicator", "corpus"], name="soglia_unica")]
+
+    def clean(self):
+        # una deroga per corpus richiede sempre una motivazione
+        if self.corpus_id and not (self.reason or "").strip():
+            raise ValidationError({"reason": "Una deroga per corpus richiede una motivazione"})
 
 
 class ThresholdChange(models.Model):

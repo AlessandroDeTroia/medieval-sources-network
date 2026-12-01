@@ -31,11 +31,15 @@ export interface NetworkSpec {
   id?: number; name: string; method: string; unit: string; kinds: string[]
   layers: string[]; filters: Record<string, unknown>; include_inferred: boolean; profile: number | null
 }
-export interface NetworkRunSummary { id: number; spec: number; versions: number[]; created_at: string; stats: Record<string, number>; sha256: string }
+export interface NetworkParams { metodo: string; unita: string; tipi: string[]; include_inferenze: boolean; versioni: Record<string, string> }
+export interface NetworkRunSummary {
+  id: number; spec: number; spec_name: string; versions: number[]; created_at: string
+  params: NetworkParams; stats: Record<string, number>; sha256: string
+}
 export interface NetworkRun extends NetworkRunSummary {
-  params: Record<string, unknown>
   measures: Record<string, Record<string, number>>
-  nodes: [number, string, number][]
+  /** [id, etichetta, menzioni, tipo, menzioni inferite] */
+  nodes: [number, string, number, string, number][]
   edges: [number, number, number][]
 }
 export interface Mention { start: number; end: number; surface: string; entity: number; kind: string; label: string; provenance: string; cert: string }
@@ -49,7 +53,46 @@ function csrf(): string {
   return document.cookie.split('; ').find(c => c.startsWith('csrftoken='))?.split('=')[1] ?? ''
 }
 
+// Versione dimostrativa: l'interfaccia compilata con VITE_STATIC=1 legge un'istantanea in JSON
+// (comando `manage.py esporta_demo`) al posto dell'API, e non permette modifiche.
+export const STATIC = import.meta.env.VITE_STATIC === '1'
+const cache = new Map<string, Promise<unknown>>()
+
+function load<T>(file: string): Promise<T> {
+  if (!cache.has(file)) {
+    cache.set(file, fetch(`${import.meta.env.BASE_URL}demo/${file}`).then(r => {
+      if (!r.ok) throw new Error(`${r.status} – demo/${file}`)
+      return r.json()
+    }))
+  }
+  return cache.get(file) as Promise<T>
+}
+
+const asPage = <T>(results: T[]): Page<T> => ({ count: results.length, next: null, previous: null, results })
+
+async function staticGet(path: string, params: Record<string, string | number | undefined>): Promise<unknown> {
+  const parts = path.replace(/\/$/, '').split('/')
+  const [res, id, sub] = parts
+  const filters = Object.entries(params).filter(([, v]) => v !== undefined && v !== '')
+  if (res === 'progetto') return load('progetto.json')
+  if (res === 'versioni' && sub === 'testo') return load(`testo-${id}.json`)
+  if (res === 'reti' && id) return load(`rete-${id}.json`)
+  if (res === 'entita' && sub === 'menzioni') {
+    const all = await load<Record<string, unknown[]>>('menzioni.json')
+    return asPage(all[id] ?? [])
+  }
+  const list = await load<Record<string, unknown>[]>(`${res}.json`)
+  if (id) {
+    const item = list.find(x => String(x.id) === id)
+    if (!item) throw new Error(`404 – ${path}`)
+    return item
+  }
+  return asPage(list.filter(x => filters.every(([k, v]) =>
+    k === 'q' ? String(x.label ?? '').toLowerCase().includes(String(v).toLowerCase()) : String(x[k]) === String(v))))
+}
+
 export async function get<T>(path: string, params: Record<string, string | number | undefined> = {}): Promise<T> {
+  if (STATIC) return staticGet(path, params) as Promise<T>
   const qs = new URLSearchParams()
   for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== '') qs.set(k, String(v))
   const url = `/api/${path}${qs.size ? `?${qs}` : ''}`
@@ -59,6 +102,7 @@ export async function get<T>(path: string, params: Record<string, string | numbe
 }
 
 export async function post<T>(path: string, body: unknown): Promise<T> {
+  if (STATIC) throw new Error('Nella versione dimostrativa le modifiche sono disattivate.')
   const res = await fetch(`/api/${path}`, {
     method: 'POST', credentials: 'same-origin',
     headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRFToken': csrf() },

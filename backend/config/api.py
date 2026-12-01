@@ -1,11 +1,13 @@
 """API REST del portale (Django REST Framework)."""
 from django.conf import settings
+from django.http import HttpResponse
 from django.utils import timezone
 from rest_framework import mixins, permissions, routers, serializers, viewsets
 from rest_framework.decorators import action, api_view, permission_classes
 from rest_framework.response import Response
 
 from apps.networks.models import NetworkRun, NetworkSpec
+from apps.networks.services import export_run
 from apps.networks.tasks import compute_network
 from apps.factoids.models import Mention
 from apps.prosopography.models import Entity, ExternalId
@@ -67,13 +69,18 @@ class NetworkSpecSerializer(serializers.ModelSerializer):
 class NetworkRunSerializer(serializers.ModelSerializer):
     class Meta:
         model = NetworkRun
-        fields = ["id", "spec", "versions", "created_at", "params", "stats", "measures", "nodes", "edges", "sha256"]
+        fields = ["id", "spec", "spec_name", "versions", "created_at", "params", "stats", "measures", "nodes", "edges",
+                  "sha256"]
+
+    spec_name = serializers.CharField(source="spec.name", read_only=True)
 
 
 class NetworkRunListSerializer(serializers.ModelSerializer):
+    spec_name = serializers.CharField(source="spec.name", read_only=True)
+
     class Meta:
         model = NetworkRun
-        fields = ["id", "spec", "versions", "created_at", "stats", "sha256"]
+        fields = ["id", "spec", "spec_name", "versions", "created_at", "params", "stats", "sha256"]
 
 
 # ----------------------------------------------------------------- viewsets
@@ -186,6 +193,17 @@ class NetworkRunViewSet(viewsets.ReadOnlyModelViewSet):
 
     def get_serializer_class(self):
         return NetworkRunListSerializer if self.action == "list" else NetworkRunSerializer
+
+    @action(detail=True)
+    def esporta(self, request, pk=None):
+        """Rete in GraphML, GEXF o CSV (?formato=graphml|gexf|csv-nodi|csv-archi)."""
+        try:
+            data, content_type, filename = export_run(self.get_object(), request.query_params.get("formato", "graphml"))
+        except ValueError as exc:
+            return Response({"errore": str(exc)}, status=400)
+        response = HttpResponse(data, content_type=content_type)
+        response["Content-Disposition"] = f'attachment; filename="{filename}"'
+        return response
 
 
 @api_view(["GET"])

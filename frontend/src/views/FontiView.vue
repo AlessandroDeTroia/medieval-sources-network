@@ -24,7 +24,7 @@ onMounted(async () => {
       get<Page<Corpus>>('corpora/'), get<Page<Source>>('fonti/'), get<Page<SourceVersion>>('versioni/'),
     ])
     corpora.value = c.results; sources.value = s.results; versions.value = v.results
-  } catch (e) { error.value = String(e) }
+  } catch (e) { error.value = (e as Error).message }
 })
 </script>
 

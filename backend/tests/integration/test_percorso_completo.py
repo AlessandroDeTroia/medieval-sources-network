@@ -1,4 +1,4 @@
-"""Test del percorso completo: importazione, validazione, esito, rete, API."""
+"""Test di integrazione del percorso completo: importazione, validazione, esito, rete, API."""
 from pathlib import Path
 
 import pytest
@@ -13,7 +13,7 @@ from apps.quality.models import Anomaly
 from apps.sources.models import Corpus, Source, SourceVersion
 from apps.sources.services import import_version
 
-FIXTURE = Path(__file__).parent / "fixtures" / "textor_minimo.xml"
+FIXTURE = Path(__file__).parents[1] / "fixtures" / "textor_minimo.xml"
 
 
 @pytest.fixture
@@ -27,6 +27,7 @@ def source(settings, tmp_path):
 
 
 @pytest.mark.django_db
+@pytest.mark.req("REQ-CON-01", "REQ-CON-04", "REQ-VAL-14", "REQ-VAL-D2", "REQ-VAL-D3", "REQ-RET-08", "REQ-MOD-02", "REQ-QUA-03")
 def test_import_creates_entities_mentions_and_anomalies(source):
     v = import_version(source, FIXTURE)
     assert v.outcome in {SourceVersion.Outcome.RISERVA, SourceVersion.Outcome.QUARANTENA, SourceVersion.Outcome.ACCETTATO}
@@ -43,6 +44,7 @@ def test_import_creates_entities_mentions_and_anomalies(source):
 
 
 @pytest.mark.django_db
+@pytest.mark.req("REQ-AGG-02", "REQ-CON-01")
 def test_reimport_same_file_is_idempotent(source):
     v1 = import_version(source, FIXTURE)
     v2 = import_version(source, FIXTURE)
@@ -51,6 +53,7 @@ def test_reimport_same_file_is_idempotent(source):
 
 
 @pytest.mark.django_db
+@pytest.mark.req("REQ-VAL-31", "REQ-MOD-01")
 def test_second_source_reuses_entities_by_wikidata(source, settings):
     import_version(source, FIXTURE)
     other = Source.objects.create(slug="altra-edizione", title="Altra", portal="Textor",
@@ -64,6 +67,7 @@ def test_second_source_reuses_entities_by_wikidata(source, settings):
 
 
 @pytest.mark.django_db
+@pytest.mark.req("REQ-RET-06", "REQ-RET-08", "REQ-ANA-01")
 def test_network_is_reproducible_and_excludes_non_actors(source):
     v = import_version(source, FIXTURE)
     spec = NetworkSpec.objects.create(name="prova", kinds=["person"])
@@ -77,6 +81,7 @@ def test_network_is_reproducible_and_excludes_non_actors(source):
 
 
 @pytest.mark.django_db
+@pytest.mark.req("REQ-NF-01", "REQ-NF-02", "REQ-VAL-D4", "REQ-NF-04", "REQ-VAL-D1")
 def test_api_project_attribution_and_decision_requires_reason(source):
     import_version(source, FIXTURE)
     client = APIClient()
@@ -95,6 +100,7 @@ def test_api_project_attribution_and_decision_requires_reason(source):
 
 
 @pytest.mark.django_db
+@pytest.mark.req("REQ-AGG-06", "REQ-RET-03", "REQ-RET-08")
 def test_api_compute_network(source, settings):
     settings.CELERY_TASK_ALWAYS_EAGER = True
     from config.celery import app
@@ -113,6 +119,7 @@ def test_api_compute_network(source, settings):
 
 
 @pytest.mark.django_db
+@pytest.mark.req("REQ-CON-04", "REQ-ANA-08", "REQ-MOD-02")
 def test_api_text_reader_and_entity_mentions(source):
     v = import_version(source, FIXTURE)
     client = APIClient()
@@ -126,3 +133,22 @@ def test_api_text_reader_and_entity_mentions(source):
     alessandro = Entity.objects.get(label="Alessandro IV papa")
     data = client.get(f"/api/entita/{alessandro.pk}/menzioni/").json()
     assert data["count"] == 2                 # comprende Rinaldo di Ostia, ricondotto ad Alessandro IV
+
+
+@pytest.mark.django_db
+@pytest.mark.req("REQ-ARR-01", "REQ-ARR-02", "REQ-ARR-03", "REQ-ARR-05", "REQ-ARR-10")
+def test_coreference_rule_adds_separate_inferred_mentions(source, tmp_path):
+    import json
+    from apps.factoids.models import Provenance
+    from rfm import plugins
+    v = import_version(source, FIXTURE)
+    rule = tmp_path / "regola.json"
+    rule.write_text(json.dumps({"module": "prova.coref", "version": "0.1", "pattern": r"\b(princeps|rex)\b",
+                                "target_key": "Manfredi di Svevia", "divisions": ["book 1", "book 2"],
+                                "cert": "medium", "provenance": "prov-inference"}), encoding="utf-8")
+    apply = plugins.get("enricher", "coreferenza-regole").factory()
+    assert apply(v, rule) == 1                 # «rex» sì; «princeps» no, è già dentro un nome marcato
+    assert apply(v, rule) == 1                 # riapplicare non duplica
+    inferred = Mention.objects.filter(provenance=Provenance.INFERENCE)
+    assert inferred.count() == 1 and inferred.get().entity.label == "Manfredi di Svevia"
+    assert Mention.objects.count() == 12

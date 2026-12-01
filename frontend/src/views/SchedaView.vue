@@ -13,7 +13,7 @@ async function load() {
   try {
     entity.value = await get<Entity>(`entita/${props.id}/`)
     mentions.value = await get<Page<Occ>>(`entita/${props.id}/menzioni/`)
-  } catch (e) { error.value = String(e) }
+  } catch (e) { error.value = (e as Error).message }
 }
 onMounted(load)
 watch(() => props.id, load)

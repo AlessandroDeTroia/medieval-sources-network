@@ -41,3 +41,4 @@ button:disabled { opacity: .5; cursor: default; }
 .m-person { background: #f6e3dd; border-bottom: 2px solid var(--pers); cursor: pointer; }
 .m-place { background: #dcebf3; border-bottom: 2px solid var(--place); cursor: pointer; }
 .m-inferred { border-bottom-style: dashed; }
+.demo { background: #f7ecd4; color: #5a3d00; font-size: .88rem; padding: .5rem 1.5rem; text-align: center; border-bottom: 1px solid #ead6a8; }

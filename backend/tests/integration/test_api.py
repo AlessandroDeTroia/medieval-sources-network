@@ -1,0 +1,100 @@
+"""API REST: lettura pubblica, scrittura autenticata, filtri, lettore, decisioni, esportazione."""
+import pytest
+
+from apps.networks.models import NetworkSpec
+from apps.networks.services import compute
+from apps.quality.models import Anomaly
+
+
+@pytest.mark.req("REQ-NF-04")
+@pytest.mark.parametrize("path", ["corpora/", "fonti/", "versioni/", "entita/", "anomalie/",
+                                  "specifiche-rete/", "reti/", "progetto/"])
+def test_lettura_pubblica(anonimo, versione, path):
+    assert anonimo.get(f"/api/{path}").status_code == 200
+
+
+@pytest.mark.req("REQ-NF-04")
+def test_scrittura_solo_per_autenticati(anonimo, client_studioso, versione):
+    spec = {"name": "p", "kinds": ["person"]}
+    assert anonimo.post("/api/specifiche-rete/", spec, format="json").status_code in (401, 403)
+    assert client_studioso.post("/api/specifiche-rete/", spec, format="json").status_code == 201
+    sid = NetworkSpec.objects.get().pk
+    assert anonimo.post(f"/api/specifiche-rete/{sid}/calcola/", {"versions": [versione.pk]},
+                        format="json").status_code in (401, 403)
+
+
+@pytest.mark.req("REQ-UI-04")
+def test_calcolo_con_versioni_inesistenti_rifiutato(client_studioso, versione):
+    sid = client_studioso.post("/api/specifiche-rete/", {"name": "p", "kinds": ["person"]}, format="json").json()["id"]
+    for body in ({"versions": []}, {"versions": [versione.pk, 999999]}):
+        assert client_studioso.post(f"/api/specifiche-rete/{sid}/calcola/", body, format="json").status_code == 400
+
+
+@pytest.mark.req("REQ-UI-03")
+def test_filtri_delle_entita(anonimo, versione):
+    luoghi = anonimo.get("/api/entita/", {"kind": "place"}).json()
+    assert luoghi["count"] == 2
+    trovate = anonimo.get("/api/entita/", {"q": "manfr"}).json()["results"]
+    assert [e["label"] for e in trovate] == ["Manfredi di Svevia"]
+    assert trovate[0]["external_ids"][0]["scheme"] in {"source", "wikidata"}
+
+
+@pytest.mark.req("REQ-VAL-D6")
+def test_filtri_della_coda_di_revisione(anonimo, versione):
+    tutte = anonimo.get("/api/anomalie/").json()["count"]
+    alte = anonimo.get("/api/anomalie/", {"severity": "alta"}).json()
+    assert 0 < alte["count"] < tutte
+    assert {a["severity"] for a in alte["results"]} == {"alta"}
+    rinvio = anonimo.get("/api/anomalie/", {"rule": "voce_di_rinvio", "version": versione.pk}).json()
+    assert rinvio["count"] == 1
+    assert anonimo.get("/api/anomalie/", {"decision_status": "rivista"}).json()["count"] == 0
+
+
+@pytest.mark.req("REQ-VAL-D1", "REQ-VAL-D4")
+def test_decisione_non_valida_rifiutata(client_studioso, versione):
+    a = Anomaly.objects.first()
+    r = client_studioso.post(f"/api/anomalie/{a.pk}/decide/", {"decision": "cancellare", "reason": "x"})
+    assert r.status_code == 400 and "non valida" in r.json()["errore"]
+
+
+@pytest.mark.req("REQ-VAL-D4", "REQ-NF-03")
+def test_decisione_registra_autore_data_e_motivo(client_studioso, studioso, versione):
+    a = Anomaly.objects.first()
+    client_studioso.post(f"/api/anomalie/{a.pk}/decide/", {"decision": "tenere entrambi", "reason": "Due letture"})
+    a.refresh_from_db()
+    assert (a.decision, a.reason, a.decided_by, a.decision_status) == ("tenere entrambi", "Due letture", studioso, "rivista")
+    assert a.decided_at is not None
+
+
+@pytest.mark.req("REQ-UI-02", "REQ-ANA-08")
+def test_lettore_filtra_per_documento(anonimo, versione):
+    doc = versione.documents.order_by("pk").last()
+    data = anonimo.get(f"/api/versioni/{versione.pk}/testo/", {"documento": doc.pk}).json()
+    assert [d["id"] for d in data["documents"]] == [doc.pk]
+    assert all("provenance" in m for s in data["documents"][0]["segments"] for m in s["mentions"])
+
+
+@pytest.mark.req("REQ-ESP-02", "REQ-RET-06")
+def test_elenco_e_dettaglio_delle_reti(anonimo, versione):
+    run = compute(NetworkSpec.objects.create(name="Persone", kinds=["person"]), [versione.pk])
+    elenco = anonimo.get("/api/reti/").json()["results"]
+    assert elenco[0]["spec_name"] == "Persone" and "nodes" not in elenco[0]
+    dettaglio = anonimo.get(f"/api/reti/{run.pk}/").json()
+    assert dettaglio["sha256"] == run.sha256 and dettaglio["nodes"] and dettaglio["measures"]
+
+
+@pytest.mark.req("REQ-ESP-01")
+def test_esportazione_dall_api(anonimo, versione):
+    run = compute(NetworkSpec.objects.create(name="Persone", kinds=["person"]), [versione.pk])
+    r = anonimo.get(f"/api/reti/{run.pk}/esporta/", {"formato": "gexf"})
+    assert r.status_code == 200 and r["Content-Disposition"].endswith('.gexf"')
+    assert anonimo.get(f"/api/reti/{run.pk}/esporta/", {"formato": "xls"}).status_code == 400
+
+
+@pytest.mark.req("REQ-NF-01")
+def test_attribuzione_nell_api_e_nell_amministrazione(anonimo):
+    data = anonimo.get("/api/progetto/").json()
+    assert (data["author"], data["email"]) == ("Alessandro De Troia", "alessandrodetroia@gmail.com")
+    assert data["license"] == "AGPL-3.0-or-later"
+    from django.contrib import admin
+    assert "Alessandro De Troia" in admin.site.index_title

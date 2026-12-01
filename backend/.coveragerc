@@ -1,0 +1,25 @@
+# Copertura del backend. Soglia attuale 70%; traguardo 95% (vedi docs/collaudo.md).
+[run]
+branch = True
+source = apps, rfm, config
+omit =
+    */migrations/*
+    config/wsgi.py
+    config/asgi.py
+    manage.py
+
+[report]
+fail_under = 70
+show_missing = True
+skip_covered = True
+precision = 1
+exclude_lines =
+    pragma: no cover
+    if __name__ == .__main__.:
+    raise NotImplementedError
+
+[html]
+directory = reports/copertura-html
+
+[xml]
+output = reports/copertura.xml

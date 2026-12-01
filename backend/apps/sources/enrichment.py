@@ -1,0 +1,50 @@
+"""Moduli di arricchimento applicati a una versione già importata.
+
+Coreferenza a regole: aggiunge menzioni inferite per i riferimenti non marcati
+(es. «princeps» per Manfredi). Le menzioni prodotte restano separate da quelle
+della fonte: provenienza «prov-inference», responsabile il modulo con la sua
+versione, certezza dichiarata. Riapplicare la regola sostituisce le menzioni
+che la stessa regola aveva prodotto, senza toccare le altre.
+
+Riferimento: Lee et al. 2013 (coreferenza deterministica a regole ordinate per precisione).
+
+Medieval Sources Network – opera di Alessandro De Troia
+(alessandrodetroia@gmail.com, ORCID 0009-0004-0661-6516). AGPL-3.0-or-later.
+"""
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+
+from django.db import transaction
+
+from apps.factoids.models import Mention, Provenance
+from apps.sources.models import Segment, SourceVersion
+
+
+@transaction.atomic
+def apply_coreference_rule(version: SourceVersion, rule_path: str | Path) -> int:
+    rule = json.loads(Path(rule_path).read_text(encoding="utf-8"))
+    resp = f"{rule['module']} v{rule['version']}"
+    source_mentions = Mention.objects.filter(segment__document__version=version)
+    target = (source_mentions.filter(source_key=rule["target_key"]).values_list("entity", flat=True).first()
+              or source_mentions.filter(entity__label=rule["target_key"]).values_list("entity", flat=True).first())
+    if target is None:
+        raise ValueError(f"Entità «{rule['target_key']}» non trovata nella versione {version.pk}")
+
+    source_mentions.filter(resp=resp).delete()                 # la regola si può riapplicare
+    pattern = re.compile(rule["pattern"], re.I)
+    segments = (Segment.objects.filter(document__version=version, document__xml_id__in=rule["divisions"])
+                .prefetch_related("mentions"))
+    new = []
+    for seg in segments.iterator(chunk_size=2000):
+        spans = [(m.start, m.end) for m in seg.mentions.all()]
+        for hit in pattern.finditer(seg.text):
+            if any(a <= hit.start() < b for a, b in spans):     # parola già dentro un nome marcato
+                continue
+            new.append(Mention(segment=seg, entity_id=target, start=hit.start(), end=hit.end(),
+                               surface=hit.group(0), source_key="", provenance=Provenance.INFERENCE,
+                               resp=resp, cert=rule["cert"]))
+    Mention.objects.bulk_create(new, batch_size=2000)
+    return len(new)

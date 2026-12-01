@@ -1,6 +1,7 @@
 <!-- Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516), AGPL-3.0-or-later -->
 <script setup lang="ts">
 import AttributionBand from './components/AttributionBand.vue'
+import { STATIC } from './api'
 </script>
 
 <template>
@@ -16,6 +17,10 @@ import AttributionBand from './components/AttributionBand.vue'
       <RouterLink to="/amministrazione">Amministrazione</RouterLink>
     </nav>
   </header>
+  <div v-if="STATIC" class="demo">
+    Versione dimostrativa in sola lettura: dati della Pseudo-Iamsilla (Textor) importati dal portale.
+    Le decisioni di revisione e il calcolo di nuove reti sono disattivati.
+  </div>
   <main>
     <RouterView />
   </main>

@@ -1,8 +1,10 @@
 // Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516), AGPL-3.0-or-later
-import { createRouter, createWebHistory } from 'vue-router'
+import { createMemoryHistory, createRouter, createWebHistory } from 'vue-router'
+import { STATIC } from './api'
 
 export const router = createRouter({
-  history: createWebHistory(),
+  // la versione dimostrativa gira dentro pagine ospitate: la navigazione resta interna
+  history: STATIC ? createMemoryHistory() : createWebHistory(),
   routes: [
     { path: '/', name: 'fonti', component: () => import('./views/FontiView.vue'), meta: { title: 'Fonti e corpus' } },
     { path: '/lettore/:version', name: 'lettore', component: () => import('./views/LettoreView.vue'), props: true, meta: { title: 'Lettore del testo' } },

@@ -2,6 +2,7 @@
 
 Riferimenti: Bradley e Short 2005; Pasin e Bradley 2015.
 """
+from django.core.exceptions import ValidationError
 from django.db import models
 
 from apps.prosopography.models import Entity
@@ -47,6 +48,12 @@ class Mention(models.Model):
         indexes = [models.Index(fields=["entity"]), models.Index(fields=["segment"])]
 
 
+def check_interval(not_before, not_after, prefix: str = "") -> None:
+    """Un intervallo di date (notBefore/notAfter) deve avere l'inizio non successivo alla fine."""
+    if not_before and not_after and not_before > not_after:
+        raise ValidationError({f"{prefix}not_after": "La data finale precede quella iniziale"})
+
+
 class RelationType(models.Model):
     """Vocabolario controllato e gerarchico, con un nucleo comune ed estensioni per area."""
     code = models.SlugField(unique=True)
@@ -67,6 +74,9 @@ class Event(models.Model):
     place = models.ForeignKey(Entity, null=True, blank=True, on_delete=models.SET_NULL, related_name="events_here")
     not_before = models.DateField(null=True, blank=True)
     not_after = models.DateField(null=True, blank=True)
+
+    def clean(self):
+        check_interval(self.not_before, self.not_after)
 
 
 class Factoid(models.Model):
@@ -92,3 +102,6 @@ class Factoid(models.Model):
     resp = models.CharField(max_length=200)
     cert = models.CharField(max_length=10, choices=Cert.choices, default=Cert.HIGH)
     status = models.CharField(max_length=20, choices=ReviewStatus.choices, default=ReviewStatus.UNREVIEWED)
+
+    def clean(self):
+        check_interval(self.not_before, self.not_after)

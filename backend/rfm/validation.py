@@ -27,8 +27,11 @@ class Validator:
         self.excluded: set[str] = set()
         self.ignored_ids: dict[str, set[str]] = collections.defaultdict(set)
 
+    # regola non prevista dalla politica: l'importazione non si blocca, il dato resta fuori finché qualcuno decide
+    FALLBACK = {"severity": "media", "decision": "rinviare"}
+
     def _add(self, level, rule, target, message, **evidence):
-        p = self.policy["rules"][rule]
+        p = self.policy["rules"].get(rule, self.FALLBACK)
         self.anomalies.append(Anomaly(
             id=f"A{len(self.anomalies) + 1:04d}", level=level, rule=rule, severity=p["severity"],
             target=target, message=message, evidence=evidence, decision=p["decision"],

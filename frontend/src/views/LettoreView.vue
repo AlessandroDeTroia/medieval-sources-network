@@ -27,7 +27,7 @@ async function load() {
   try {
     const data = await get<{ documents: TextDocument[]; totale_documenti: number }>(`versioni/${props.version}/testo/`)
     docs.value = data.documents; total.value = data.totale_documenti
-  } catch (e) { error.value = String(e) }
+  } catch (e) { error.value = (e as Error).message }
 }
 onMounted(load)
 watch(() => props.version, load)
