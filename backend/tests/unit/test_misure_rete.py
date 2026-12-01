@@ -49,6 +49,13 @@ def test_comunita_riproducibili_con_seme_fisso():
 
 
 @pytest.mark.req("REQ-ANA-01")
+def test_rete_minima_di_due_nodi():
+    m = measures(pesato([("a", "b", 2)]))
+    assert m["a"]["eigenvector"] == pytest.approx(2 ** -0.5) == m["b"]["eigenvector"]
+    assert m["a"]["forza"] == 2 and m["a"]["comunita"] == m["b"]["comunita"]
+
+
+@pytest.mark.req("REQ-ANA-01")
 def test_misure_con_componente_principale_di_due_nodi():
     """Reti piccole (es. luoghi marcati dall'editore in poche carte): l'autovettore resta definito."""
     g = nx.Graph()

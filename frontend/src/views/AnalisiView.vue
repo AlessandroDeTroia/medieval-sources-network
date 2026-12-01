@@ -4,6 +4,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { STATIC, get, type Entity, type NetworkRun, type NetworkRunSummary, type Page } from '../api'
 import GraphCanvas from '../components/GraphCanvas.vue'
 import PlacesMap from '../components/PlacesMap.vue'
+import NetworkChecks from '../components/NetworkChecks.vue'
 
 const props = defineProps<{ id?: string }>()
 const runs = ref<NetworkRunSummary[]>([])
@@ -104,6 +105,8 @@ watch(() => props.id, load)
       </tbody>
     </table>
   </template>
+
+  <NetworkChecks v-if="run" :run="run" @updated="load" />
 
   <h2>Luoghi georeferenziati</h2>
   <PlacesMap v-if="geo.length" :places="geo" />

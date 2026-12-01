@@ -19,7 +19,7 @@ def measures(g: nx.Graph, seed: int = 42) -> dict[str, dict]:
     clo = nx.closeness_centrality(g, distance="distanza")
     giant = g.subgraph(max(nx.connected_components(g), key=len))
     if giant.number_of_nodes() <= 2:
-        # con due nodi il risolutore sparso non si applica; l'autovettore normalizzato è uniforme
+        # due nodi collegati: l'autovettore principale è simmetrico (il metodo sparso richiede almeno 3 nodi)
         eig = {n: 1 / math.sqrt(giant.number_of_nodes()) for n in giant}
     else:
         eig = nx.eigenvector_centrality_numpy(giant, weight="weight")
