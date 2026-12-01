@@ -1,0 +1,151 @@
+"""Controlli sull'intera base di dati e sulle reti (livello 5 della validazione).
+
+Si eseguono dopo ogni importazione, su richiesta e ogni notte. Non correggono nulla: ogni
+problema diventa un'anomalia con la decisione predefinita della politica.
+
+- ``duplicato_candidato``: entità dello stesso tipo, da fonti diverse, con nomi molto simili
+  (Jaro-Winkler sui nomi normalizzati, confronto per blocchi: Fellegi e Sunter 1969; Winkler 1990;
+  Christen 2012). Non si confrontano entità che hanno identificativi esterni diversi.
+- ``identificativo_condiviso_portale``: lo stesso identificativo esterno su entità distinte.
+- ``riconduzione_ciclica`` e ``riconduzione_a_catena``: entità ricondotte in cerchio o a
+  un'entità a sua volta ricondotta.
+- ``entita_senza_menzioni_portale``: entità che non compaiono in nessun testo del portale.
+- ``rete_su_versione_superata``: reti calcolate su una versione di fonte che ne ha una più recente.
+
+Medieval Sources Network – opera di Alessandro De Troia
+(alessandrodetroia@gmail.com, ORCID 0009-0004-0661-6516). AGPL-3.0-or-later.
+"""
+from __future__ import annotations
+
+from collections import defaultdict
+
+from django.db.models import Count
+
+from apps.networks.models import NetworkRun
+from apps.prosopography.models import Entity, ExternalId
+from apps.quality.controls import Finding
+from apps.sources.models import SourceVersion
+from rfm.similarity import candidate_pairs
+
+BASE = "base dati"
+NETWORKS = "reti"
+EXTERNAL_SCHEMES = ("wikidata", "geonames", "viaf", "gnd", "pleiades", "uri")
+
+
+def _source_of(entity_ids) -> dict[int, set[str]]:
+    """Fonti in cui ogni entità compare (dalle chiavi delle fonti e dalle menzioni)."""
+    out: dict[int, set[str]] = defaultdict(set)
+    for eid, value in ExternalId.objects.filter(entity_id__in=entity_ids, scheme="source").values_list("entity_id", "value"):
+        out[eid].add(value.split("#")[0])
+    rows = (Entity.objects.filter(pk__in=entity_ids)
+            .values_list("pk", "mentions__segment__document__version__source__slug").distinct())
+    for eid, slug in rows:
+        if slug:
+            out[eid].add(slug)
+    return out
+
+
+def duplicates(params: dict) -> list[Finding]:
+    threshold = float(params.get("soglia_jaro_winkler", 0.92))
+    block = int(params.get("blocco", 3))
+    entities = list(Entity.objects.filter(merged_into__isnull=True).only("pk", "kind", "label"))
+    sources = _source_of([e.pk for e in entities])
+    ext: dict[int, set[str]] = defaultdict(set)
+    for eid, value in (ExternalId.objects.filter(entity__in=entities, ignored=False, scheme__in=EXTERNAL_SCHEMES)
+                       .values_list("entity_id", "value")):
+        ext[eid].add(value)
+    by_id = {e.pk: e for e in entities}
+    out = []
+    for kind in sorted({e.kind for e in entities}):
+        # un elemento per ogni fonte dell'entità: si confrontano solo entità di fonti diverse
+        items = [(e.pk, src, e.label) for e in entities if e.kind == kind for src in sorted(sources.get(e.pk) or {"?"})]
+        pairs = {}
+        for a, b, score in candidate_pairs(items, threshold, block):
+            if a == b or (sources.get(a, set()) & sources.get(b, set())):
+                continue                                 # stessa fonte: le voci distinte dell'indice sono volute
+            if ext[a] and ext[b] and not (ext[a] & ext[b]):
+                continue                                 # identificativi esterni diversi: persone diverse
+            pair = tuple(sorted((a, b)))
+            pairs[pair] = max(score, pairs.get(pair, 0))
+        for (a, b), score in sorted(pairs.items()):
+            ea, eb = by_id[a], by_id[b]
+            out.append(Finding(
+                rule="duplicato_candidato", level=BASE, target=f"entita-{a}, entita-{b}",
+                message=f"Possibile stessa {'persona' if kind == 'person' else 'entità'}: «{ea.label}» e «{eb.label}» "
+                        f"(somiglianza {score:.2f}, fonti {', '.join(sorted(sources[a]))} / {', '.join(sorted(sources[b]))})",
+                evidence={"entita": [a, b], "etichette": [ea.label, eb.label], "somiglianza": score,
+                          "soglia": threshold}))
+    return out
+
+
+def shared_identifiers() -> list[Finding]:
+    rows = (ExternalId.objects.filter(ignored=False, scheme__in=EXTERNAL_SCHEMES, entity__merged_into__isnull=True)
+            .values("scheme", "value").annotate(n=Count("entity", distinct=True)).filter(n__gt=1))
+    out = []
+    for row in rows.order_by("scheme", "value"):
+        ents = list(Entity.objects.filter(external_ids__scheme=row["scheme"], external_ids__value=row["value"],
+                                          external_ids__ignored=False, merged_into__isnull=True)
+                    .distinct().order_by("pk"))
+        out.append(Finding(
+            rule="identificativo_condiviso_portale", level=BASE,
+            target=", ".join(f"entita-{e.pk}" for e in ents),
+            message=f"Lo stesso identificativo {row['value']} è attribuito a entità distinte: "
+                    f"{' / '.join(e.label for e in ents)}",
+            evidence={"identificativo": row["value"], "entita": [e.pk for e in ents]}))
+    return out
+
+
+def merge_chains() -> list[Finding]:
+    out = []
+    parent = dict(Entity.objects.filter(merged_into__isnull=False).values_list("pk", "merged_into"))
+    for start in sorted(parent):
+        path, node = [start], parent[start]
+        while node in parent and node not in path:
+            path.append(node)
+            node = parent[node]
+        if node in path:
+            if start == min(path[path.index(node):]):   # un ciclo si segnala una volta sola
+                cycle = path[path.index(node):]
+                out.append(Finding(rule="riconduzione_ciclica", level=BASE,
+                                   target=", ".join(f"entita-{i}" for i in cycle),
+                                   message=f"Riconduzioni in cerchio tra {len(cycle)} entità: nessuna è la forma canonica",
+                                   evidence={"entita": cycle}))
+        elif len(path) > 1:
+            out.append(Finding(rule="riconduzione_a_catena", level=BASE, target=f"entita-{start}",
+                               message=f"L'entità {start} è ricondotta a {path[1]}, a sua volta ricondotta: "
+                                       f"la forma canonica è {node}",
+                               evidence={"percorso": path + [node], "canonica": node}))
+    return out
+
+
+def without_mentions() -> list[Finding]:
+    rows = (Entity.objects.filter(merged_into__isnull=True)
+            .annotate(n=Count("mentions") + Count("merged__mentions"))
+            .filter(n=0).order_by("kind", "label").values_list("pk", "kind", "label"))
+    return [Finding(rule="entita_senza_menzioni_portale", level=BASE, target=f"entita-{pk}",
+                    message=f"«{label}» non compare in nessun testo del portale",
+                    evidence={"tipo": kind}) for pk, kind, label in rows]
+
+
+def stale_networks() -> list[Finding]:
+    newest: dict[int, SourceVersion] = {}
+    for v in SourceVersion.objects.order_by("source_id", "retrieved_at", "pk"):
+        newest[v.source_id] = v
+    out = []
+    for run in NetworkRun.objects.prefetch_related("versions__source").select_related("spec").order_by("pk"):
+        old = [v for v in run.versions.all() if newest[v.source_id].pk != v.pk]
+        if old:
+            out.append(Finding(
+                rule="rete_su_versione_superata", level=NETWORKS, target=f"rete-{run.pk}",
+                message=f"La rete «{run.spec.name}» usa versioni superate: "
+                        + ", ".join(f"{v.source.title} {v.label or v.sha256[:8]} (ora {newest[v.source_id].label or newest[v.source_id].sha256[:8]})"
+                                    for v in old),
+                evidence={"rete": run.pk, "versioni_superate": [v.pk for v in old],
+                          "versioni_correnti": [newest[v.source_id].pk for v in old]}))
+    return out
+
+
+def portal_findings(policy: dict) -> list[Finding]:
+    params = policy.get("parametri", {}).get("duplicati", {})
+    return duplicates(params) + shared_identifiers() + merge_chains() + without_mentions() + stale_networks()
+

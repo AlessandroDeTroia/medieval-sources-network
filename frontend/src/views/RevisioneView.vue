@@ -2,8 +2,9 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue'
 import { DECISIONS, get, post, type Anomaly, type Page } from '../api'
+import ControlRuns from '../components/ControlRuns.vue'
 
-const filters = reactive({ severity: '', decision_status: 'automatica, non rivista', rule: '' })
+const filters = reactive({ severity: '', decision_status: 'automatica, non rivista', rule: '', ambito: '', attiva: 'true' })
 const page = ref<Page<Anomaly> | null>(null)
 const editing = ref<number | null>(null)
 const form = reactive({ decision: 'adattare', reason: '' })
@@ -27,10 +28,13 @@ onMounted(() => load())
 
 <template>
   <h1>Coda di revisione</h1>
-  <p class="muted">Ogni anomalia ha una decisione predefinita applicata all'importazione. Qui la si conferma o la si cambia, sempre con una motivazione.</p>
+  <p class="muted">Ogni anomalia ha una decisione predefinita applicata quando il controllo la trova. Qui la si conferma o la si cambia, sempre con una motivazione.</p>
+  <ControlRuns @updated="load()" />
   <form class="row" @submit.prevent="load()">
     <label>Gravità<select v-model="filters.severity"><option value="">tutte</option><option>alta</option><option>media</option><option>bassa</option></select></label>
     <label>Stato<select v-model="filters.decision_status"><option value="">tutti</option><option>automatica, non rivista</option><option>rivista</option></select></label>
+    <label>Ambito<select v-model="filters.ambito"><option value="">tutti</option><option value="versione">versioni delle fonti</option><option value="portale">intera base e reti</option></select></label>
+    <label>Rilevamento<select v-model="filters.attiva"><option value="true">ancora rilevate</option><option value="false">non più rilevate</option><option value="">tutte</option></select></label>
     <label>Regola<input v-model="filters.rule" placeholder="es. voce_di_rinvio" /></label>
     <button>Filtra</button>
   </form>
@@ -43,7 +47,11 @@ onMounted(() => load())
         <template v-for="a in page.results" :key="a.id">
           <tr>
             <td><span class="tag" :class="a.severity">{{ a.severity }}</span></td>
-            <td><code>{{ a.rule }}</code><br><span class="muted">livello {{ a.level }}</span></td>
+            <td>
+              <code>{{ a.rule }}</code><br><span class="muted">livello {{ a.level }}</span>
+              <span v-if="a.ambito === 'portale'" class="tag" style="margin-left:.3rem">intera base</span>
+              <span v-if="a.attiva === false" class="tag ok" style="margin-left:.3rem">non più rilevata</span>
+            </td>
             <td>{{ a.target }}</td>
             <td>{{ a.message }}</td>
             <td>{{ a.decision }}<br><span class="muted">{{ a.decision_status }}</span></td>

@@ -49,7 +49,7 @@ class Command(BaseCommand):
                 (out / name).write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
                 return data
 
-            for name in ("progetto", "corpora", "fonti", "versioni", "anomalie", "specifiche-rete", "reti", "entita"):
+            for name in ("progetto", "corpora", "fonti", "versioni", "anomalie", "controlli", "specifiche-rete", "reti", "entita"):
                 dump(f"{name}/", f"{name}.json")
             for pk in SourceVersion.objects.values_list("pk", flat=True):
                 dump(f"versioni/{pk}/testo/", f"testo-{pk}.json")

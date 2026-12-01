@@ -44,9 +44,10 @@ export const testo: { documents: TextDocument[]; totale_documenti: number } = {
   }] }],
 }
 export const anomalie: Anomaly[] = [
-  { id: 1, version: 7, code: 'A0001', level: 1, rule: 'voce_di_rinvio', severity: 'media', target: 'iamsilla#persona-114',
-    message: '«Rinaldo» rinvia a «Alessandro IV»', evidence: {}, decision: 'adattare',
-    decision_status: 'automatica, non rivista', decided_by: null, decided_at: null, reason: '' },
+  { id: 1, version: 7, ambito: 'versione', code: 'A0001', level: 'edizione', rule: 'voce_di_rinvio', severity: 'media',
+    target: 'iamsilla#persona-114', message: '«Rinaldo» rinvia a «Alessandro IV»', evidence: {}, decision: 'adattare',
+    decision_status: 'automatica, non rivista', decided_by: null, decided_at: null, reason: '',
+    attiva: true, first_run: 1, last_run: 1, resolved_at: null },
 ]
 const runBase = { versions: [7], created_at: '2026-12-01T12:00:00Z', sha256: 'f'.repeat(64) }
 export const reti = [
@@ -87,4 +88,19 @@ export const verifiche = [
       '21': { grado: sintesi(1, 1, 0, null, 1), betweenness: sintesi(0, 0, 0, null, 1) },
       '99': { grado: sintesi(1, 4, 1, -3, 0.01), betweenness: sintesi(0.1, 0.01, 0.01, 9, 0.01) },
     } } },
+]
+
+export const anomaliaPortale: Anomaly = {
+  ...anomalie[0], id: 2, version: null, ambito: 'portale', code: 'A0002', level: 'base dati', rule: 'duplicato_candidato',
+  severity: 'bassa', target: 'entita-3, entita-9', message: 'Possibile stessa persona', decision: 'tenere entrambi',
+  attiva: false, resolved_at: '2026-12-01T03:20:00Z',
+}
+export const controlli = [
+  { id: 3, scope: 'portale' as const, version: null, trigger: 'pianificata', requested_by: null, policy_sha256: 'a'.repeat(64),
+    started_at: '2026-12-01T03:17:00Z', finished_at: '2026-12-01T03:17:05Z', error: '',
+    stats: { nuove: 2, ancora_presenti: 5, non_piu_rilevate: 1, totale: 7 } },
+  { id: 2, scope: 'versione' as const, version: 7, trigger: 'richiesta', requested_by: 1, policy_sha256: 'a'.repeat(64),
+    started_at: '2026-12-01T03:16:00Z', finished_at: null, error: 'FileNotFoundError: file assente', stats: {} },
+  { id: 1, scope: 'versione' as const, version: 7, trigger: 'importazione', requested_by: null, policy_sha256: 'a'.repeat(64),
+    started_at: '2026-11-30T10:00:00Z', finished_at: '2026-11-30T10:00:01Z', error: '', stats: {} },
 ]

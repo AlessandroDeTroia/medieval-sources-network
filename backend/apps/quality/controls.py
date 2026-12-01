@@ -1,0 +1,164 @@
+"""Controlli rieseguibili: dopo l'importazione, su richiesta e a intervalli regolari.
+
+Ogni esecuzione è registrata (``ValidationRun``) con la politica usata. Le anomalie trovate si
+confrontano con quelle già registrate tramite una chiave stabile (regola e oggetto):
+
+- un'anomalia già nota resta la stessa, con la sua decisione, e se ne aggiorna il messaggio;
+- un'anomalia nuova entra con la decisione predefinita della politica, «automatica, non rivista»;
+- un'anomalia che il controllo non rileva più si chiude come «non più rilevata»: resta nello
+  storico, e la decisione dello studioso, se c'è, non si tocca.
+
+Così i controlli si possono ripetere quando cambiano le regole, la politica o i dati del portale,
+senza perdere il lavoro di revisione (documento dei requisiti, «Gestione delle anomalie»).
+
+Medieval Sources Network – opera di Alessandro De Troia
+(alessandrodetroia@gmail.com, ORCID 0009-0004-0661-6516). AGPL-3.0-or-later.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+from collections import Counter
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from django.conf import settings
+from django.db import transaction
+from django.utils import timezone
+
+from apps.quality.models import Anomaly, ValidationRun
+from apps.sources.models import SourceVersion
+from rfm import plugins
+from rfm.validation import Validator
+
+
+@dataclass
+class Finding:
+    """Un'anomalia trovata da un controllo, prima del confronto con quelle registrate."""
+    rule: str
+    level: str
+    target: str
+    message: str
+    severity: str = ""
+    decision: str = ""
+    evidence: dict = field(default_factory=dict)
+    code: str = ""
+
+    @property
+    def key(self) -> str:
+        return Anomaly.make_key(self.rule, self.target)
+
+
+def policy_path() -> Path:
+    return Path(settings.RFM_CONFIG_DIR) / "policy.json"
+
+
+def load_policy() -> dict:
+    return json.loads(policy_path().read_text(encoding="utf-8"))
+
+
+def policy_sha256() -> str:
+    return hashlib.sha256(policy_path().read_bytes()).hexdigest()
+
+
+def apply_policy(f: Finding, policy: dict) -> Finding:
+    rule = policy["rules"].get(f.rule, Validator.FALLBACK)
+    f.severity = f.severity or rule["severity"]
+    f.decision = f.decision or rule["decision"]
+    return f
+
+
+@transaction.atomic
+def sync(version: SourceVersion | None, findings: list[Finding], run: ValidationRun) -> dict:
+    """Confronta le anomalie trovate con quelle registrate per la stessa versione (o per il portale)."""
+    policy = load_policy()
+    existing = {a.key: a for a in Anomaly.objects.filter(version=version)}
+    now = timezone.now()
+    stats = Counter()
+    per_rule: Counter = Counter()
+    seen: set[str] = set()
+    new: list[Anomaly] = []
+    for i, f in enumerate(findings, start=1):
+        if f.key in seen:                              # la stessa anomalia due volte nello stesso controllo
+            continue
+        seen.add(f.key)
+        apply_policy(f, policy)
+        per_rule[f.rule] += 1
+        a = existing.get(f.key)
+        if a is None:
+            new.append(Anomaly(version=version, code=f.code or f"A{i:04d}", key=f.key, level=f.level, rule=f.rule,
+                               severity=f.severity, target=f.target, message=f.message, evidence=f.evidence,
+                               decision=f.decision, first_run=run, last_run=run))
+            stats["nuove"] += 1
+            continue
+        if not a.active:
+            stats["riapparse"] += 1
+        stats["ancora_presenti"] += 1
+        a.level, a.severity, a.message, a.evidence = f.level, f.severity, f.message, f.evidence
+        a.active, a.resolved_at, a.last_run = True, None, run
+        a.save(update_fields=["level", "severity", "message", "evidence", "active", "resolved_at", "last_run"])
+    Anomaly.objects.bulk_create(new, batch_size=2000)
+    gone = [a.pk for k, a in existing.items() if k not in seen and a.active]
+    Anomaly.objects.filter(pk__in=gone).update(active=False, resolved_at=now, last_run=run)
+    stats["non_piu_rilevate"] = len(gone)
+    result = {"nuove": stats["nuove"], "ancora_presenti": stats["ancora_presenti"],
+              "riapparse": stats["riapparse"], "non_piu_rilevate": stats["non_piu_rilevate"],
+              "totale": len(seen), "per_regola": dict(sorted(per_rule.items()))}
+    run.stats = result
+    run.finished_at = timezone.now()
+    run.save(update_fields=["stats", "finished_at"])
+    return result
+
+
+def start_run(scope: str, trigger: str, version: SourceVersion | None = None, user=None) -> ValidationRun:
+    return ValidationRun.objects.create(scope=scope, version=version, trigger=trigger,
+                                        requested_by=user if getattr(user, "is_authenticated", False) else None,
+                                        policy_sha256=policy_sha256())
+
+
+def findings_from_validator(validator: Validator) -> list[Finding]:
+    return [Finding(rule=a.rule, level=a.level, target=a.target, message=a.message, severity=a.severity,
+                    decision=a.decision, evidence=a.evidence, code=a.id) for a in validator.anomalies]
+
+
+def revalidate_version(version: SourceVersion, trigger: str = ValidationRun.Trigger.REQUEST, user=None) -> ValidationRun:
+    """Riesegue le regole dell'edizione e dei dati estratti sul file conservato della versione.
+
+    Le decisioni già prese restano: questo controllo aggiorna solo l'elenco delle anomalie. Se il file
+    non si legge più, l'esecuzione registra l'errore e le anomalie restano come erano.
+    """
+    run = start_run(ValidationRun.Scope.VERSION, trigger, version, user)
+    try:
+        connector = plugins.get("connector", version.source.connector).factory()
+        corpus = connector.load(Path(version.file_path), version.source.slug)
+        corpus.meta.update({k: v for k, v in version.meta.items() if k not in corpus.meta})
+        validator = Validator(policy_path()).run(corpus)
+    except Exception as exc:                            # file assente o non leggibile: si registra, non si blocca
+        run.error = f"{type(exc).__name__}: {exc}"
+        run.finished_at = timezone.now()
+        run.save(update_fields=["error", "finished_at"])
+        return run
+    sync(version, findings_from_validator(validator), run)
+    return run
+
+
+def validate_portal(trigger: str = ValidationRun.Trigger.REQUEST, user=None) -> ValidationRun:
+    """Controlli sull'intera base di dati e sulle reti (livello 5 della validazione)."""
+    from apps.quality.portal import portal_findings
+    run = start_run(ValidationRun.Scope.PORTAL, trigger, None, user)
+    sync(None, portal_findings(load_policy()), run)
+    return run
+
+
+def run_all(trigger: str = ValidationRun.Trigger.REQUEST, user=None, versions: bool = True,
+            portal: bool = True) -> list[ValidationRun]:
+    """Tutti i controlli: ogni versione più recente di ciascuna fonte, poi l'intera base."""
+    runs = []
+    if versions:
+        latest = {}
+        for v in SourceVersion.objects.select_related("source").order_by("source_id", "retrieved_at", "pk"):
+            latest[v.source_id] = v
+        runs += [revalidate_version(v, trigger, user) for v in latest.values()]
+    if portal:
+        runs.append(validate_portal(trigger, user))
+    return runs

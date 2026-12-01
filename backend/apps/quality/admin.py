@@ -1,16 +1,16 @@
 from django.contrib import admin
 from django.utils import timezone
 
-from .models import Anomaly, MappingRule, Threshold, ThresholdChange, ThresholdProfile
+from .models import Anomaly, MappingRule, Threshold, ThresholdChange, ThresholdProfile, ValidationRun
 
 
 @admin.register(Anomaly)
 class AnomalyAdmin(admin.ModelAdmin):
-    list_display = ["code", "version", "severity", "rule", "decision", "decision_status"]
-    list_filter = ["severity", "decision_status", "rule", "version__source"]
+    list_display = ["code", "version", "severity", "rule", "decision", "decision_status", "active"]
+    list_filter = ["active", "severity", "decision_status", "level", "rule", "version__source"]
     search_fields = ["message", "target"]
-    readonly_fields = ["version", "code", "level", "rule", "severity", "target", "message", "evidence",
-                       "decided_by", "decided_at"]
+    readonly_fields = ["version", "code", "key", "level", "rule", "severity", "target", "message", "evidence",
+                       "decided_by", "decided_at", "active", "first_run", "last_run", "resolved_at"]
     actions = ["conferma_decisione"]
 
     @admin.action(description="Conferma la decisione predefinita (revisione in blocco)")
@@ -60,3 +60,11 @@ class ThresholdAdmin(admin.ModelAdmin):
 
 admin.site.register(ThresholdChange)
 admin.site.register(MappingRule)
+
+
+@admin.register(ValidationRun)
+class ValidationRunAdmin(admin.ModelAdmin):
+    list_display = ["started_at", "scope", "version", "trigger", "requested_by", "finished_at"]
+    list_filter = ["scope", "trigger"]
+    readonly_fields = ["scope", "version", "trigger", "requested_by", "policy_sha256", "started_at", "finished_at",
+                       "stats", "error"]

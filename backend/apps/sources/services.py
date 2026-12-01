@@ -18,7 +18,8 @@ from django.db import transaction
 
 from apps.factoids.models import Mention
 from apps.prosopography.models import Entity, ExternalId
-from apps.quality.models import Anomaly, MappingRule, Threshold, ThresholdProfile
+from apps.quality.controls import findings_from_validator, start_run, sync
+from apps.quality.models import MappingRule, Threshold, ThresholdProfile, ValidationRun
 from apps.sources.models import Document, Segment, Source, SourceVersion
 from rfm import plugins
 from rfm.diagnosis import diagnose
@@ -186,8 +187,7 @@ def import_version(source: Source, path: str | Path) -> SourceVersion:
                 surface=m.surface[:500], source_key=m.key or "", provenance=m.provenance, resp=m.resp, cert=m.cert)
         for m in corpus.mentions if m.entity_id in entity_map], batch_size=2000)
 
-    Anomaly.objects.bulk_create([
-        Anomaly(version=version, code=a.id, level=a.level, rule=a.rule, severity=a.severity, target=a.target,
-                message=a.message, evidence=a.evidence, decision=a.decision)
-        for a in validator.anomalies])
+    # primo controllo della versione: registrato, con le anomalie e le decisioni predefinite
+    run = start_run(ValidationRun.Scope.VERSION, ValidationRun.Trigger.IMPORT, version)
+    sync(version, findings_from_validator(validator), run)
     return version

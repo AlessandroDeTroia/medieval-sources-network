@@ -23,9 +23,16 @@ export interface Entity {
   external_ids: ExternalId[]
 }
 export interface Anomaly {
-  id: number; version: number; code: string; level: number; rule: string; severity: string
-  target: string; message: string; evidence: Record<string, unknown>
+  id: number; version: number | null; ambito: 'versione' | 'portale'; code: string; level: string; rule: string
+  severity: string; target: string; message: string; evidence: Record<string, unknown>
   decision: string; decision_status: string; decided_by: number | null; decided_at: string | null; reason: string
+  attiva: boolean; first_run: number | null; last_run: number | null; resolved_at: string | null
+}
+export interface ValidationRun {
+  id: number; scope: 'versione' | 'portale'; version: number | null; trigger: string; requested_by: number | null
+  policy_sha256: string; started_at: string; finished_at: string | null; error: string
+  stats: { nuove?: number; ancora_presenti?: number; riapparse?: number; non_piu_rilevate?: number; totale?: number
+           per_regola?: Record<string, number> }
 }
 export interface NetworkSpec {
   id?: number; name: string; method: string; unit: string; kinds: string[]
