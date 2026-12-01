@@ -1,0 +1,72 @@
+# Medieval Sources Network – opera di Alessandro De Troia
+# (alessandrodetroia@gmail.com, ORCID 0009-0004-0661-6516). AGPL-3.0-or-later.
+#
+# Avvio:  cp .env.example .env  &&  docker compose up -d --build
+# Poi:    docker compose exec web python manage.py createsuperuser
+# Interfaccia su http://localhost:8080
+
+x-backend: &backend
+  build: ./backend
+  env_file: .env
+  environment:
+    DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+    CELERY_BROKER_URL: redis://valkey:6379/0
+    SOURCE_STORE: /data/fonti
+  volumes:
+    - fonti:/data/fonti
+  depends_on:
+    db: { condition: service_healthy }
+    valkey: { condition: service_started }
+  restart: unless-stopped
+
+services:
+  db:
+    image: postgis/postgis:16-3.5
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 5s
+      retries: 10
+    restart: unless-stopped
+
+  valkey:
+    image: valkey/valkey:8-alpine
+    restart: unless-stopped
+
+  migrate:
+    <<: *backend
+    command: python manage.py migrate --noinput
+    restart: "no"
+
+  web:
+    <<: *backend
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  worker:
+    <<: *backend
+    command: celery -A config worker --loglevel=info --concurrency=2
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  beat:
+    <<: *backend
+    command: celery -A config beat --loglevel=info --schedule /tmp/celerybeat-schedule
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  frontend:
+    build: ./frontend
+    ports:
+      - "${MSN_PORT:-8080}:80"
+    depends_on: [web]
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  fonti:

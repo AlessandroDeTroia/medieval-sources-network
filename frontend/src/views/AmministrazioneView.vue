@@ -1,0 +1,37 @@
+<!-- Amministrazione: attribuzione, moduli installati e accesso al pannello Django. -->
+<script setup lang="ts">
+import { onMounted, ref } from 'vue'
+import { get, type Project } from '../api'
+
+const project = ref<Project | null>(null)
+const error = ref('')
+onMounted(async () => { try { project.value = await get<Project>('progetto/') } catch (e) { error.value = String(e) } })
+</script>
+
+<template>
+  <h1>Amministrazione</h1>
+  <p v-if="error" class="error">{{ error }}</p>
+  <section v-if="project" class="card">
+    <h2>{{ project.name }}</h2>
+    <p>Opera di <strong>{{ project.author }}</strong> · <a :href="`mailto:${project.email}`">{{ project.email }}</a> ·
+      ORCID <a :href="project.orcid">{{ project.orcid.replace('https://orcid.org/', '') }}</a> · licenza {{ project.license }}</p>
+  </section>
+  <section class="card">
+    <h2>Pannello di amministrazione</h2>
+    <p>Soglie degli indicatori, esiti dei corpus, regole di corrispondenza e utenti si gestiscono nel pannello Django.
+      Ogni modifica di soglia viene registrata con autore, data e motivazione.</p>
+    <a href="/admin/"><button>Apri il pannello</button></a>
+  </section>
+  <section v-if="project" class="card">
+    <h2>Moduli installati</h2>
+    <table>
+      <thead><tr><th>Tipo</th><th>Nome</th><th>Versione</th><th>Descrizione</th><th>Riferimenti</th></tr></thead>
+      <tbody>
+        <tr v-for="p in project.plugins" :key="p.nome">
+          <td>{{ p.tipo }}</td><td><code>{{ p.nome }}</code></td><td>{{ p.versione }}</td><td>{{ p.descrizione }}</td>
+          <td><ul style="margin:0; padding-left:1rem"><li v-for="r in p.riferimenti" :key="r">{{ r }}</li></ul></td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+</template>

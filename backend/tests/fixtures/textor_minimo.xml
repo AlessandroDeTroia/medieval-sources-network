@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Edizione sintetica per i test: struttura di un'esportazione Textor, testo inventato; gli identificativi Q90000xx sono fittizi. -->
+<teiCorpus xmlns="http://www.tei-c.org/ns/1.0">
+ <teiHeader>
+  <fileDesc>
+   <titleStmt><title>Cronaca di prova</title><editor>Curatore di prova</editor></titleStmt>
+   <publicationStmt><p>Generato da Textor 1.0.94 il 2026-12-01</p></publicationStmt>
+   <sourceDesc><p>Testo sintetico per i test automatici.</p></sourceDesc>
+  </fileDesc>
+ </teiHeader>
+ <standOff>
+  <listPerson>
+   <person xml:id="persona-1" role="sovrano"><persName>Manfredi di Svevia</persName><idno type="URI">https://www.wikidata.org/wiki/Q9000001</idno></person>
+   <person xml:id="persona-2" role="nobile"><persName>Galvano Lancia</persName><idno type="URI">https://www.wikidata.org/wiki/Q9000002</idno></person>
+   <person xml:id="persona-3"><persName>Gervasio de Matino</persName></person>
+   <person xml:id="persona-4" role="sovrano"><persName>Davide</persName><idno type="URI">https://www.wikidata.org/wiki/Q41370</idno></person>
+   <person xml:id="persona-5" role="ecclesiastico"><persName>Alessandro IV papa</persName><idno type="URI">https://www.wikidata.org/wiki/Q169915</idno></person>
+   <person xml:id="persona-6"><persName>Rinaldo di Ostia vd. Alessandro IV papa</persName><idno type="URI">https://www.wikidata.org/wiki/Q169915</idno></person>
+  </listPerson>
+  <listPlace>
+   <place xml:id="luogo-1"><placeName>Lucera</placeName><idno type="URI">https://www.wikidata.org/wiki/Q9000003</idno></place>
+   <place xml:id="luogo-2"><placeName>Foggia</placeName></place>
+  </listPlace>
+ </standOff>
+ <TEI xml:id="testo">
+  <teiHeader><fileDesc><titleStmt><title>Testo</title></titleStmt><publicationStmt><p/></publicationStmt><sourceDesc><p/></sourceDesc></fileDesc></teiHeader>
+  <text>
+   <body>
+    <div type="book" n="1">
+     <head>Sezione I</head>
+     <p><persName key="Manfredi di Svevia" ref="#persona-1" sameAs="https://www.wikidata.org/wiki/Q9000001">Manfredus</persName> cum <persName key="Galvano Lancia" ref="#persona-2" sameAs="https://www.wikidata.org/wiki/Q9000002">Galvano</persName> venit <placeName key="Lucera" ref="#luogo-1" sameAs="https://www.wikidata.org/wiki/Q9000003">Luceriam</placeName>. Ibi <persName key="Gervasio de Matino" ref="#persona-3">Gervasius</persName> et <persName key="Galvano Lancia" ref="#persona-2">Galvanus</persName> consilium dederunt. Sicut rex <persName key="Davide" ref="#persona-4" sameAs="https://www.wikidata.org/wiki/Q41370">David</persName> dixit.</p>
+    </div>
+    <div type="book" n="2">
+     <head>Sezione II</head>
+     <p><persName key="Alessandro IV papa" ref="#persona-5" sameAs="https://www.wikidata.org/wiki/Q169915">Papa Alexander</persName> contra <persName key="Manfredi di Svevia" ref="#persona-1" sameAs="https://www.wikidata.org/wiki/Q9000001">Manfredum</persName> scripsit. <persName key="Rinaldo di Ostia" ref="#persona-6">Rainaldus</persName> et <persName key="Manfredi di Svevia" ref="#persona-1" sameAs="https://www.wikidata.org/wiki/Q9000001">princeps Manfredus</persName> in <placeName key="Foggia" ref="#luogo-2">Fogia</placeName> fuerunt.</p>
+    </div>
+   </body>
+  </text>
+ </TEI>
+</teiCorpus>

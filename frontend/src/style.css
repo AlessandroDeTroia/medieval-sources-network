@@ -1,0 +1,43 @@
+/* Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516) */
+:root {
+  --ink: #1f1d1a; --muted: #6b655c; --paper: #fbf9f5; --line: #e2ddd3; --accent: #7a2e1d;
+  --ok: #2f6b3a; --warn: #a06a00; --crit: #a3271b; --pers: #7a2e1d; --place: #1d5b7a;
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); background: var(--paper);
+  line-height: 1.5;
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+a { color: var(--accent); }
+.attribution { background: var(--ink); color: #f1ece3; font-size: .85rem; padding: .35rem 1rem; text-align: center; }
+.attribution a { color: #f3c9a8; }
+header.site { display: flex; flex-wrap: wrap; gap: 1rem 2rem; align-items: center; padding: .8rem 1.5rem; border-bottom: 1px solid var(--line); background: #fff; }
+.brand { font-family: Georgia, serif; font-size: 1.3rem; font-weight: 600; text-decoration: none; color: var(--ink); }
+nav { display: flex; flex-wrap: wrap; gap: .3rem 1rem; }
+nav a { text-decoration: none; color: var(--muted); padding: .2rem 0; border-bottom: 2px solid transparent; }
+nav a.router-link-exact-active { color: var(--ink); border-color: var(--accent); }
+main { max-width: 1200px; margin: 0 auto; padding: 1.5rem; min-height: 60vh; }
+footer.site { border-top: 1px solid var(--line); padding: 1rem 1.5rem; font-size: .85rem; color: var(--muted); text-align: center; }
+footer.site p { margin: .2rem 0; }
+h1 { font-family: Georgia, serif; font-weight: 600; margin: 0 0 1rem; }
+h2 { font-family: Georgia, serif; font-weight: 600; font-size: 1.2rem; margin: 1.5rem 0 .6rem; }
+table { border-collapse: collapse; width: 100%; font-size: .92rem; background: #fff; }
+th, td { border-bottom: 1px solid var(--line); padding: .45rem .6rem; text-align: left; vertical-align: top; }
+th { font-weight: 600; color: var(--muted); font-size: .82rem; text-transform: uppercase; letter-spacing: .03em; }
+td.num { text-align: right; font-variant-numeric: tabular-nums; }
+.card { background: #fff; border: 1px solid var(--line); border-radius: 6px; padding: 1rem; margin-bottom: 1rem; }
+.tag { display: inline-block; font-size: .78rem; padding: .05rem .45rem; border-radius: 3px; background: var(--line); }
+.tag.ok, .tag.accettato { background: #e2efe4; color: var(--ok); }
+.tag.attenzione, .tag.riserva, .tag.media { background: #f7ecd4; color: var(--warn); }
+.tag.critico, .tag.quarantena, .tag.rifiutato, .tag.alta { background: #f6dcd8; color: var(--crit); }
+.muted { color: var(--muted); }
+.error { color: var(--crit); }
+.row { display: flex; gap: 1rem; flex-wrap: wrap; align-items: flex-end; }
+label { display: flex; flex-direction: column; font-size: .85rem; color: var(--muted); gap: .2rem; }
+input, select, textarea, button { font: inherit; padding: .35rem .5rem; border: 1px solid var(--line); border-radius: 4px; background: #fff; }
+button { background: var(--accent); color: #fff; border-color: var(--accent); cursor: pointer; }
+button.secondary { background: #fff; color: var(--accent); }
+button:disabled { opacity: .5; cursor: default; }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 1rem; }
+.m-person { background: #f6e3dd; border-bottom: 2px solid var(--pers); cursor: pointer; }
+.m-place { background: #dcebf3; border-bottom: 2px solid var(--place); cursor: pointer; }
+.m-inferred { border-bottom-style: dashed; }

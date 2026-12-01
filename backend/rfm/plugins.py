@@ -1,0 +1,56 @@
+"""Registro dei plugin: connettori, moduli di arricchimento, regole, misure.
+
+Ogni plugin dichiara nome, versione e riferimenti bibliografici dei metodi.
+Aggiungere una fonte significa registrare un nuovo connettore, senza toccare
+il resto del sistema.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Callable
+
+CONFIG_DIR = Path(__file__).parent / "config"
+
+
+@dataclass
+class PluginInfo:
+    kind: str                      # connector | enricher | rule | measure
+    name: str
+    version: str
+    factory: Callable
+    description: str = ""
+    references: list[str] = field(default_factory=list)
+
+
+_REGISTRY: dict[tuple[str, str], PluginInfo] = {}
+
+
+def register(info: PluginInfo) -> PluginInfo:
+    _REGISTRY[(info.kind, info.name)] = info
+    return info
+
+
+def get(kind: str, name: str) -> PluginInfo:
+    try:
+        return _REGISTRY[(kind, name)]
+    except KeyError:
+        known = ", ".join(n for k, n in _REGISTRY if k == kind) or "nessuno"
+        raise KeyError(f"Plugin {kind} '{name}' non registrato (disponibili: {known})") from None
+
+
+def available(kind: str | None = None) -> list[PluginInfo]:
+    return [p for (k, _), p in sorted(_REGISTRY.items()) if kind is None or k == kind]
+
+
+# ---------------------------------------------------------------- built-in
+def _textor():
+    from rfm.connectors.textor import TextorConnector
+    return TextorConnector(CONFIG_DIR / "textor.json")
+
+
+register(PluginInfo(
+    kind="connector", name="textor", version="0.1.0", factory=_textor,
+    description="Edizioni TEI di Textor (CESURA): indice in standOff, menzioni con @ref e @sameAs",
+    references=["Bradley e Short 2005", "Pasin e Bradley 2015"],
+))

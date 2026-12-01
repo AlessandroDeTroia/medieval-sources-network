@@ -1,0 +1,30 @@
+{
+  "connector": "textor",
+  "description": "Mappatura dichiarativa delle edizioni Textor (CESURA) nel modello comune",
+  "namespaces": {"tei": "http://www.tei-c.org/ns/1.0"},
+  "entity_lists": {
+    "person": {
+      "items": "//tei:standOff//tei:listPerson/tei:person",
+      "label": "tei:persName",
+      "external_ids": "tei:idno[@type='URI']",
+      "attrs": {"categoria": "@role"}
+    },
+    "place": {
+      "items": "//tei:standOff//tei:listPlace/tei:place",
+      "label": "tei:placeName",
+      "external_ids": "tei:idno[@type='URI']",
+      "attrs": {}
+    }
+  },
+  "text": "(//tei:TEI[.//tei:body//tei:persName or .//tei:body//tei:placeName]//tei:body)[1]",
+  "divisions": ".//tei:div",
+  "paragraphs": "tei:p",
+  "mentions": {
+    "persName": {"kind": "person", "ref": "@ref", "key": "@key", "same_as": "@sameAs"},
+    "placeName": {"kind": "place", "ref": "@ref", "key": "@key", "same_as": "@sameAs"}
+  },
+  "skip_elements": ["hi", "note", "pb"],
+  "sentence_split": "(?<=[.?!])\\s+",
+  "provenance": "prov-editorial",
+  "resp": "curatore dell'edizione Textor"
+}
