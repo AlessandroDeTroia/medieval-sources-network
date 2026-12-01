@@ -126,7 +126,7 @@ describe('Schede', () => {
 describe('Costruttore di reti', () => {
   const risposte = { 'fonti/': d.page(d.fonti), 'versioni/': d.page(d.versioni), 'specifiche-rete/': d.page([]) }
 
-  it('REQ-UI-04 crea la specifica, calcola la rete e apre l\'analisi', async () => {
+  it('REQ-UI-04 REQ-ANA-09 crea la specifica, calcola la rete e apre l\'analisi', async () => {
     simulaApi(api as never, risposte)
     post.mockResolvedValueOnce({ id: 5 }).mockResolvedValueOnce({ task: 't', run: 9 })
     const { wrapper, router } = await monta(CostruttoreView, {}, '/costruttore')
