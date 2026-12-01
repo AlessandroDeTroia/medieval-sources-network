@@ -26,11 +26,46 @@ Fonti previste nella prima fase:
 | Lavori in coda e pianificazione | Celery con Valkey |
 | Archivio di lavoro | PostgreSQL con PostGIS |
 | Copia analitica | Parquet e DuckDB |
-| Calcolo delle reti | igraph, graph-tool, NetworKit |
-| Frontend | Vue 3 con TypeScript, sigma.js, MapLibre |
+| Calcolo delle reti | NetworkX nello scheletro; igraph, graph-tool, NetworKit per le reti grandi |
+| Frontend | Vue 3 con TypeScript, Sigma.js con graphology, Leaflet |
 | Distribuzione | Docker Compose |
 
 Connettori, moduli di arricchimento, regole di validazione e misure sono plugin con configurazione dichiarativa.
+
+## Avvio
+
+Con Docker:
+
+```sh
+cp .env.example .env        # cambiare password e chiave segreta
+docker compose up -d --build
+docker compose exec web python manage.py createsuperuser
+```
+
+L'interfaccia è su http://localhost:8080, il pannello di amministrazione su http://localhost:8080/admin/.
+
+Importare una fonte e calcolarne la rete:
+
+```sh
+docker compose cp iamsilla.xml web:/tmp/iamsilla.xml
+docker compose exec web python manage.py importa_fonte pseudo-iamsilla /tmp/iamsilla.xml \
+    --titolo "Pseudo-Iamsilla, Historia" --portale Textor --connettore textor --tipo narrativa --corpus mezzogiorno
+docker compose exec web python manage.py calcola_rete "Persone – Iamsilla" 1
+```
+
+Sviluppo senza Docker: `backend/` (Python 3.12, `pip install -r requirements.txt -r requirements-dev.txt`, `pytest`) e `frontend/` (Node 22, `npm ci`, `npm run dev`, con il backend su `localhost:8000`).
+
+## Interfaccia
+
+| Vista | Contenuto |
+| --- | --- |
+| Fonti e corpus | Edizioni importate, esito del corpus, indicatori di qualità con le soglie |
+| Lettore del testo | Testo segmentato con le menzioni evidenziate e la loro provenienza |
+| Schede | Persone, luoghi e gruppi, con identificatori, varianti ricondotte e menzioni |
+| Costruttore di reti | Scelta delle versioni delle fonti e dei parametri; calcolo in coda |
+| Analisi | Rete (Sigma.js, ForceAtlas2), misure per nodo, statistiche, mappa dei luoghi |
+| Coda di revisione | Anomalie della validazione e decisioni con motivazione obbligatoria |
+| Amministrazione | Attribuzione, moduli installati, accesso al pannello Django per soglie ed esiti |
 
 ## Licenze
 

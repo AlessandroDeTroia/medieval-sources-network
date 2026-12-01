@@ -1,0 +1,20 @@
+// Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516), AGPL-3.0-or-later
+import { createRouter, createWebHistory } from 'vue-router'
+
+export const router = createRouter({
+  history: createWebHistory(),
+  routes: [
+    { path: '/', name: 'fonti', component: () => import('./views/FontiView.vue'), meta: { title: 'Fonti e corpus' } },
+    { path: '/lettore/:version', name: 'lettore', component: () => import('./views/LettoreView.vue'), props: true, meta: { title: 'Lettore del testo' } },
+    { path: '/schede', name: 'schede', component: () => import('./views/SchedeView.vue'), meta: { title: 'Schede persona e gruppo' } },
+    { path: '/schede/:id', name: 'scheda', component: () => import('./views/SchedaView.vue'), props: true, meta: { title: 'Scheda' } },
+    { path: '/costruttore', name: 'costruttore', component: () => import('./views/CostruttoreView.vue'), meta: { title: 'Costruttore di reti' } },
+    { path: '/analisi/:id?', name: 'analisi', component: () => import('./views/AnalisiView.vue'), props: true, meta: { title: 'Analisi' } },
+    { path: '/revisione', name: 'revisione', component: () => import('./views/RevisioneView.vue'), meta: { title: 'Coda di revisione' } },
+    { path: '/amministrazione', name: 'amministrazione', component: () => import('./views/AmministrazioneView.vue'), meta: { title: 'Amministrazione' } },
+  ],
+})
+
+router.afterEach(to => {
+  document.title = `${to.meta.title ?? ''} – Medieval Sources Network – Alessandro De Troia`
+})

@@ -1,0 +1,19 @@
+{
+  "description": "Soglie predefinite di sistema per gli indicatori di qualità dei corpus. Gli amministratori le modificano dal portale; questo file è solo il valore iniziale.",
+  "version": 1,
+  "indicators": [
+    {"code": "tracciabilita", "label": "Factoid tracciabili", "unit": "ratio", "direction": "min", "attention": 1.0, "critical": 0.99},
+    {"code": "integrita", "label": "Riferimenti validi", "unit": "ratio", "direction": "min", "attention": 1.0, "critical": 0.98},
+    {"code": "persone_identificate", "label": "Persone identificate", "unit": "ratio", "direction": "min", "attention": 0.70, "critical": 0.30},
+    {"code": "luoghi_identificati", "label": "Luoghi identificati", "unit": "ratio", "direction": "min", "attention": 0.90, "critical": 0.50},
+    {"code": "copertura_profilo", "label": "Copertura del profilo", "unit": "ratio", "informative": true},
+    {"code": "precisione_moduli", "label": "Precisione dei moduli", "unit": "ratio", "direction": "min", "attention": 0.90, "critical": 0.75},
+    {"code": "errori_fonte", "label": "Errori della fonte", "unit": "ratio", "direction": "max", "attention": 0.05, "critical": 0.15},
+    {"code": "anomalie_alte_per_mille", "label": "Anomalie alte ogni 1.000 menzioni", "unit": "number", "direction": "max", "attention": 0.0, "critical": 5.0},
+    {"code": "duplicati_sospetti", "label": "Duplicati sospetti", "unit": "ratio", "direction": "max", "attention": 0.02, "critical": 0.10},
+    {"code": "conformita_schema", "label": "Conformità allo schema", "unit": "ratio", "direction": "min", "attention": 1.0, "critical": 0.90},
+    {"code": "ritardo_giorni", "label": "Ritardo sulla fonte (giorni)", "unit": "number", "direction": "max", "attention": 7, "critical": 90},
+    {"code": "decisioni_riviste", "label": "Decisioni riviste", "unit": "ratio", "direction": "min", "attention": 0.80, "publication_only": true},
+    {"code": "metadati_fair", "label": "Metadati FAIR", "unit": "ratio", "direction": "min", "attention": 1.0, "critical": 0.3}
+  ]
+}

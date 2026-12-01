@@ -1,0 +1,10 @@
+{
+  "description": "Regola di coreferenza: le forme singolari di 'princeps' non marcate indicano Manfredi nelle sezioni in cui e' principe di Taranto e balio del Regno",
+  "module": "rfm.coref.princeps",
+  "version": "0.1",
+  "pattern": "\\b(princeps|principis|principi|principem|principe)\\b",
+  "target_key": "Manfredi di Svevia",
+  "divisions": ["chapter 2", "book 3", "book 4", "book 5", "book 6", "book 7"],
+  "cert": "medium",
+  "provenance": "prov-inference"
+}

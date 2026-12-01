@@ -1,0 +1,28 @@
+{
+  "description": "Politica predefinita delle decisioni: si applica all'importazione, marcata 'automatica, non rivista'",
+  "rules": {
+    "identificativo_condiviso_persone": {"severity": "alta", "decision": "rinviare",
+      "note": "L'identificativo esterno non si usa finché uno studioso non decide; le persone restano distinte"},
+    "identificativo_condiviso_luoghi_variante": {"severity": "bassa", "decision": "adattare",
+      "note": "Una voce è variante dell'altra (es. 'oggi'): si riconducono allo stesso luogo"},
+    "identificativo_condiviso_luoghi": {"severity": "media", "decision": "rinviare",
+      "note": "Luoghi diversi con lo stesso identificativo: non si fondono"},
+    "voce_di_rinvio": {"severity": "media", "decision": "adattare",
+      "note": "Voce 'vd.': si riconduce alla voce indicata"},
+    "figura_non_storica": {"severity": "alta", "decision": "rinviare",
+      "note": "Figura biblica o simile: esclusa dalle reti finché non rivista"},
+    "menzione_senza_sameAs": {"severity": "bassa", "decision": "adattare",
+      "note": "Si usa l'identificativo dell'indice"},
+    "riferimento_rotto": {"severity": "alta", "decision": "rifiutare",
+      "note": "La menzione punta a una voce inesistente"},
+    "entita_senza_menzioni": {"severity": "info", "decision": "tenere entrambi",
+      "note": "La voce resta nell'indice"},
+    "tipi_sezione_incoerenti": {"severity": "bassa", "decision": "accettare", "note": "Solo segnalazione"},
+    "metadati_mancanti": {"severity": "media", "decision": "accettare",
+      "note": "Si usa l'impronta del file come versione"}
+  },
+  "non_historical": {
+    "description": "Figure non storiche da escludere dalle reti di attori",
+    "external_ids": ["https://www.wikidata.org/wiki/Q41370", "https://www.wikidata.org/wiki/Q37085"]
+  }
+}

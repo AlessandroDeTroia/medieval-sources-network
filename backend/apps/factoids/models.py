@@ -1,0 +1,94 @@
+"""Menzioni e factoid: ogni affermazione porta fonte, passo, provenienza e certezza.
+
+Riferimenti: Bradley e Short 2005; Pasin e Bradley 2015.
+"""
+from django.db import models
+
+from apps.prosopography.models import Entity
+from apps.sources.models import Segment
+
+
+class Provenance(models.TextChoices):
+    EDITION = "prov-edition", "testo della fonte"
+    EDITORIAL = "prov-editorial", "intervento editoriale"
+    TRADITION = "prov-tradition", "tradizione"
+    NORMALIZATION = "prov-normalization", "normalizzazione"
+    INFERENCE = "prov-inference", "inferenza automatica"
+    INTERPRETATION = "prov-interpretation", "interpretazione dello studioso"
+    EXTERNAL = "prov-external", "fonte esterna"
+
+
+class Cert(models.TextChoices):
+    HIGH = "high", "alta"
+    MEDIUM = "medium", "media"
+    LOW = "low", "bassa"
+
+
+class ReviewStatus(models.TextChoices):
+    UNREVIEWED = "non verificato"
+    VALIDATED = "convalidato"
+    CORRECTED = "corretto"
+    REJECTED = "rifiutato"
+
+
+class Mention(models.Model):
+    segment = models.ForeignKey(Segment, on_delete=models.CASCADE, related_name="mentions")
+    entity = models.ForeignKey(Entity, on_delete=models.CASCADE, related_name="mentions")
+    start = models.PositiveIntegerField()
+    end = models.PositiveIntegerField()
+    surface = models.CharField(max_length=500)
+    source_key = models.CharField(max_length=300, blank=True, help_text="Chiave o riferimento usato dalla fonte")
+    provenance = models.CharField(max_length=30, choices=Provenance.choices)
+    resp = models.CharField(max_length=200, help_text="Curatore o modulo con versione")
+    cert = models.CharField(max_length=10, choices=Cert.choices, default=Cert.HIGH)
+    status = models.CharField(max_length=20, choices=ReviewStatus.choices, default=ReviewStatus.UNREVIEWED)
+
+    class Meta:
+        indexes = [models.Index(fields=["entity"]), models.Index(fields=["segment"])]
+
+
+class RelationType(models.Model):
+    """Vocabolario controllato e gerarchico, con un nucleo comune ed estensioni per area."""
+    code = models.SlugField(unique=True)
+    label = models.CharField(max_length=200)
+    parent = models.ForeignKey("self", null=True, blank=True, on_delete=models.PROTECT, related_name="children")
+    core_category = models.CharField(max_length=50, help_text="Categoria comune: parentela, ufficio, conflitto...")
+    symmetric = models.BooleanField(default=False)
+    area = models.CharField(max_length=100, blank=True)
+
+    def __str__(self):
+        return self.label
+
+
+class Event(models.Model):
+    """Evento con più partecipanti (battaglia, atto con testimoni)."""
+    event_type = models.CharField(max_length=100)
+    label = models.CharField(max_length=300, blank=True)
+    place = models.ForeignKey(Entity, null=True, blank=True, on_delete=models.SET_NULL, related_name="events_here")
+    not_before = models.DateField(null=True, blank=True)
+    not_after = models.DateField(null=True, blank=True)
+
+
+class Factoid(models.Model):
+    """Affermazione di un passo di una fonte su una o due entità."""
+    class Kind(models.TextChoices):
+        RELATION = "relazione"
+        PARTICIPATION = "partecipazione"
+        ATTRIBUTE = "attributo"
+
+    kind = models.CharField(max_length=20, choices=Kind.choices)
+    segment = models.ForeignKey(Segment, on_delete=models.CASCADE, related_name="factoids")
+    subject = models.ForeignKey(Entity, on_delete=models.CASCADE, related_name="factoids_as_subject")
+    obj = models.ForeignKey(Entity, null=True, blank=True, on_delete=models.CASCADE, related_name="factoids_as_object")
+    relation_type = models.ForeignKey(RelationType, null=True, blank=True, on_delete=models.PROTECT)
+    event = models.ForeignKey(Event, null=True, blank=True, on_delete=models.CASCADE, related_name="participations")
+    role = models.CharField(max_length=100, blank=True)
+    sign = models.SmallIntegerField(default=1, help_text="1 positivo, -1 negativo")
+    value = models.CharField(max_length=300, blank=True, help_text="Per gli attributi: titolo, ufficio...")
+    not_before = models.DateField(null=True, blank=True)
+    not_after = models.DateField(null=True, blank=True)
+    date_cert = models.CharField(max_length=10, choices=Cert.choices, blank=True)
+    provenance = models.CharField(max_length=30, choices=Provenance.choices)
+    resp = models.CharField(max_length=200)
+    cert = models.CharField(max_length=10, choices=Cert.choices, default=Cert.HIGH)
+    status = models.CharField(max_length=20, choices=ReviewStatus.choices, default=ReviewStatus.UNREVIEWED)

@@ -1,0 +1,207 @@
+"""API REST del portale (Django REST Framework)."""
+from django.conf import settings
+from django.utils import timezone
+from rest_framework import mixins, permissions, routers, serializers, viewsets
+from rest_framework.decorators import action, api_view, permission_classes
+from rest_framework.response import Response
+
+from apps.networks.models import NetworkRun, NetworkSpec
+from apps.networks.tasks import compute_network
+from apps.factoids.models import Mention
+from apps.prosopography.models import Entity, ExternalId
+from apps.quality.models import Anomaly
+from apps.sources.models import Corpus, Source, SourceVersion
+from rfm import plugins
+
+
+# ----------------------------------------------------------------- serializers
+class CorpusSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Corpus
+        fields = ["id", "slug", "name", "area", "description"]
+
+
+class SourceSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Source
+        fields = ["id", "slug", "title", "portal", "portal_url", "connector", "kind", "editor", "licence", "corpora"]
+
+
+class SourceVersionSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = SourceVersion
+        fields = ["id", "source", "label", "doi", "sha256", "retrieved_at", "meta", "diagnosis",
+                  "indicators", "evaluation", "outcome", "outcome_reason"]
+
+
+class ExternalIdSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = ExternalId
+        fields = ["scheme", "value", "cert", "ignored"]
+
+
+class EntitySerializer(serializers.ModelSerializer):
+    external_ids = ExternalIdSerializer(many=True, read_only=True)
+    mention_count = serializers.IntegerField(source="mentions.count", read_only=True)
+
+    class Meta:
+        model = Entity
+        fields = ["id", "kind", "label", "attrs", "latitude", "longitude", "provisional", "merged_into",
+                  "external_ids", "mention_count"]
+
+
+class AnomalySerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Anomaly
+        fields = ["id", "version", "code", "level", "rule", "severity", "target", "message", "evidence",
+                  "decision", "decision_status", "decided_by", "decided_at", "reason"]
+        read_only_fields = [f for f in fields if f not in ("decision", "reason")]
+
+
+class NetworkSpecSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = NetworkSpec
+        fields = ["id", "name", "method", "unit", "kinds", "layers", "filters", "include_inferred", "profile"]
+
+
+class NetworkRunSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = NetworkRun
+        fields = ["id", "spec", "versions", "created_at", "params", "stats", "measures", "nodes", "edges", "sha256"]
+
+
+class NetworkRunListSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = NetworkRun
+        fields = ["id", "spec", "versions", "created_at", "stats", "sha256"]
+
+
+# ----------------------------------------------------------------- viewsets
+class CorpusViewSet(viewsets.ReadOnlyModelViewSet):
+    queryset = Corpus.objects.order_by("name")
+    serializer_class = CorpusSerializer
+
+
+class SourceViewSet(viewsets.ReadOnlyModelViewSet):
+    queryset = Source.objects.order_by("title")
+    serializer_class = SourceSerializer
+
+
+class SourceVersionViewSet(viewsets.ReadOnlyModelViewSet):
+    """Versioni importate; /testo/ restituisce il testo segmentato con le menzioni (lettore)."""
+    queryset = SourceVersion.objects.select_related("source")
+    serializer_class = SourceVersionSerializer
+
+    @action(detail=True)
+    def testo(self, request, pk=None):
+        version = self.get_object()
+        docs = version.documents.order_by("pk")
+        if doc := request.query_params.get("documento"):
+            docs = docs.filter(pk=doc)
+        out = []
+        for d in docs.prefetch_related("segments__mentions__entity")[:20]:
+            out.append({"id": d.pk, "xml_id": d.xml_id, "title": d.title, "segments": [
+                {"id": s.pk, "index": s.index, "paragraph": s.paragraph, "text": s.text, "mentions": [
+                    {"start": m.start, "end": m.end, "surface": m.surface, "entity": m.entity_id,
+                     "kind": m.entity.kind, "label": m.entity.label, "provenance": m.provenance, "cert": m.cert}
+                    for m in sorted(s.mentions.all(), key=lambda m: m.start)]}
+                for s in d.segments.all()]})
+        return Response({"version": version.pk, "documents": out,
+                         "totale_documenti": version.documents.count()})
+
+
+class EntityViewSet(viewsets.ReadOnlyModelViewSet):
+    serializer_class = EntitySerializer
+
+    @action(detail=True)
+    def menzioni(self, request, pk=None):
+        entity = self.get_object()
+        ids = [entity.pk, *Entity.objects.filter(merged_into=entity).values_list("pk", flat=True)]
+        qs = (Mention.objects.filter(entity_id__in=ids)
+              .select_related("segment__document__version__source").order_by("segment__document", "segment__index"))
+        page = self.paginate_queryset(qs)
+        data = [{"surface": m.surface, "provenance": m.provenance, "cert": m.cert,
+                 "fonte": m.segment.document.version.source.title, "versione": m.segment.document.version_id,
+                 "documento": m.segment.document_id, "testo": m.segment.text[:400]} for m in page]
+        return self.get_paginated_response(data)
+
+    def get_queryset(self):
+        qs = Entity.objects.prefetch_related("external_ids").order_by("label")
+        if kind := self.request.query_params.get("kind"):
+            qs = qs.filter(kind=kind)
+        if q := self.request.query_params.get("q"):
+            qs = qs.filter(label__icontains=q)
+        return qs
+
+
+class AnomalyViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.GenericViewSet):
+    """Coda di revisione: elenco filtrabile e decisione dello studioso."""
+    serializer_class = AnomalySerializer
+
+    def get_queryset(self):
+        qs = Anomaly.objects.order_by("version", "code")
+        for param in ("severity", "decision_status", "rule", "version"):
+            if value := self.request.query_params.get(param):
+                qs = qs.filter(**{param: value})
+        return qs
+
+    @action(detail=True, methods=["post"], permission_classes=[permissions.IsAuthenticated])
+    def decide(self, request, pk=None):
+        anomaly = self.get_object()
+        decision = request.data.get("decision")
+        reason = (request.data.get("reason") or "").strip()
+        if decision not in Anomaly.Decision.values:
+            return Response({"errore": f"decisione non valida: {decision}"}, status=400)
+        if not reason:
+            return Response({"errore": "la motivazione è obbligatoria"}, status=400)
+        anomaly.decision = decision
+        anomaly.reason = reason
+        anomaly.decision_status = Anomaly.DecisionStatus.REVIEWED
+        anomaly.decided_by = request.user
+        anomaly.decided_at = timezone.now()
+        anomaly.save()
+        return Response(AnomalySerializer(anomaly).data)
+
+
+class NetworkSpecViewSet(viewsets.ModelViewSet):
+    """Costruttore di reti: le specifiche si creano da autenticati, si leggono da tutti."""
+    queryset = NetworkSpec.objects.order_by("name")
+    serializer_class = NetworkSpecSerializer
+
+    @action(detail=True, methods=["post"], permission_classes=[permissions.IsAuthenticated])
+    def calcola(self, request, pk=None):
+        spec = self.get_object()
+        ids = [int(i) for i in request.data.get("versions", [])]
+        if not ids or SourceVersion.objects.filter(pk__in=ids).count() != len(set(ids)):
+            return Response({"errore": "indicare versioni esistenti delle fonti"}, status=400)
+        result = compute_network.delay(spec.pk, ids)
+        payload = {"task": result.id}
+        if result.ready():                       # in modalità sincrona (test, sviluppo)
+            payload["run"] = result.get()
+        return Response(payload, status=202)
+
+
+class NetworkRunViewSet(viewsets.ReadOnlyModelViewSet):
+    queryset = NetworkRun.objects.order_by("-created_at")
+
+    def get_serializer_class(self):
+        return NetworkRunListSerializer if self.action == "list" else NetworkRunSerializer
+
+
+@api_view(["GET"])
+@permission_classes([permissions.AllowAny])
+def project(request):
+    """Attribuzione del portale e plugin disponibili."""
+    return Response({**settings.MSN_PROJECT, "plugins": [
+        {"tipo": p.kind, "nome": p.name, "versione": p.version, "descrizione": p.description,
+         "riferimenti": p.references} for p in plugins.available()]})
+
+
+router = routers.DefaultRouter()
+router.register("corpora", CorpusViewSet)
+router.register("fonti", SourceViewSet)
+router.register("versioni", SourceVersionViewSet)
+router.register("entita", EntityViewSet, basename="entita")
+router.register("anomalie", AnomalyViewSet, basename="anomalie")
+router.register("specifiche-rete", NetworkSpecViewSet)
+router.register("reti", NetworkRunViewSet)
