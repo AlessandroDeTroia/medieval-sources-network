@@ -44,6 +44,28 @@ describe('API del server', () => {
     await expect(api.post('anomalie/1/decide/', {})).rejects.toThrow('502')
   })
 
+  it('REQ-ANA-11 parametri canonici dell\'esplorazione, andata e ritorno dall\'indirizzo', async () => {
+    const api = await import('../src/api')
+    expect(api.exploreParams(api.EMPTY_QUERY)).toEqual({})
+    const q = { ...api.EMPTY_QUERY, fonti: [3, 1], tipi: ['place', 'person'], unita: 'document', inferenze: true,
+      dal: 1250, al: null, persona: 11, raggio: 2, portale: 'Textor', tipo_fonte: 'narrativa', raccolta: 'sud' }
+    const p = api.exploreParams(q)
+    expect(Object.keys(p)).toEqual(['dal', 'fonti', 'inferenze', 'persona', 'portale', 'raccolta', 'raggio', 'tipi', 'tipo_fonte', 'unita'])
+    expect(p).toMatchObject({ fonti: '1,3', tipi: 'person,place', inferenze: '1', raggio: '2' })
+    expect(api.parseExplore(p)).toEqual({ ...q, fonti: [1, 3], tipi: ['person', 'place'] })
+    expect(api.exploreParams({ ...q, persona: null })).not.toHaveProperty('raggio')
+    expect(api.parseExplore({ fonti: ['2,x'], dal: 'abc', inferenze: 'true' })).toMatchObject({ fonti: [2], dal: null, inferenze: true, tipi: ['person'] })
+    expect(api.exploreKey({ b: '2', a: '1' })).toBe('a=1&b=2')
+  })
+
+  it('FNV-1a a 32 bit, uguale a quello dell\'esportazione in Python', async () => {
+    const api = await import('../src/api')
+    expect(api.fnv1a('')).toBe('811c9dc5')
+    expect(api.fnv1a('a')).toBe('e40c292c')
+    expect(api.fnv1a('portale=Textor')).toMatch(/^[0-9a-f]{8}$/)
+    expect(api.fnv1a('città')).not.toBe(api.fnv1a('citta'))
+  })
+
   it('valori di riferimento delle decisioni', async () => {
     const api = await import('../src/api')
     expect(api.DECISIONS).toEqual(['accettare', 'tenere entrambi', 'adattare', 'rifiutare', 'rinviare'])
@@ -92,6 +114,19 @@ describe('Versione dimostrativa statica', () => {
     await expect(api.get('fonti/')).rejects.toThrow('demo/fonti.json')
   })
 
+  it('REQ-ESP-05 REQ-ANA-11 esplorazione: combinazioni precalcolate cercate per chiave', async () => {
+    const { api, fetch } = await statica()
+    file['esplora-ambito.json'] = d.ambito
+    file['esplora-indice.json'] = [{ k: 'portale=Textor', l: 'Textor' }]
+    const h = api.fnv1a('portale=Textor')
+    file[`${h[0]}.json`] = { [h]: d.esplorazione() }
+    expect(await api.get('esplora/ambito/')).toEqual(d.ambito)
+    expect((await api.get<{ k: string }[]>('esplora/indice/'))[0].k).toBe('portale=Textor')
+    expect((await api.get<{ sha256: string }>('esplora/', { portale: 'Textor' })).sha256).toBe('e'.repeat(64))
+    expect(fetch).toHaveBeenCalledWith(expect.stringContaining(`demo/esplora/${h[0]}.json`))
+    await expect(api.get('esplora/', { portale: 'Mezzogiorno medievale' })).rejects.toBeInstanceOf(api.NotPrecomputed)
+  })
+
   it('REQ-ESP-05 nessuna modifica possibile', async () => {
     const { api } = await statica()
     await expect(api.post('anomalie/1/decide/', {})).rejects.toThrow('versione dimostrativa')
@@ -101,7 +136,7 @@ describe('Versione dimostrativa statica', () => {
     const { api } = await statica()
     const { router } = await import('../src/router')
     const App = (await import('../src/App.vue')).default
-    const Costruttore = (await import('../src/views/CostruttoreView.vue')).default
+    const Esplora = (await import('../src/views/EsploraView.vue')).default
     const Amministrazione = (await import('../src/views/AmministrazioneView.vue')).default
     expect(api.STATIC).toBe(true)
     await router.push('/')
@@ -109,11 +144,13 @@ describe('Versione dimostrativa statica', () => {
     const { mount } = await import('@vue/test-utils')
     const app = mount(App, { global: { plugins: [router], stubs: { RouterView: true } } })
     expect(app.find('.demo').text()).toContain('sola lettura')
-    file['fonti.json'] = d.fonti; file['versioni.json'] = d.versioni; file['specifiche-rete.json'] = []
-    const c = mount(Costruttore, { global: { plugins: [router] } })
+    file['versioni.json'] = d.versioni; file['esplora-ambito.json'] = d.ambito
+    file['esplora-indice.json'] = [{ k: '', l: 'Tutto il portale' }]; file[`${api.fnv1a('')[0]}.json`] = { [api.fnv1a('')]: d.esplorazione() }
+    const c = mount(Esplora, { global: { plugins: [router], stubs: { GraphCanvas: true, PlacesMap: true } } })
     const { flushPromises } = await import('@vue/test-utils')
     await flushPromises()
-    expect(c.find('button').attributes('disabled')).toBeDefined()
+    expect(c.text()).toContain('3 nodi, 2 archi')
+    expect(c.findAll('button').find(b => b.text() === 'Salva questa combinazione')!.attributes('disabled')).toBeDefined()
     expect(c.text()).toContain('Disattivato nella versione dimostrativa')
     const a = mount(Amministrazione, { global: { plugins: [router] } })
     await flushPromises()

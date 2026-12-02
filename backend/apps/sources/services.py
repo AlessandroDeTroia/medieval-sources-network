@@ -91,23 +91,27 @@ def _resolve_entity(e, connector: str, existing_by_source: dict, existing_by_wik
 @transaction.atomic
 def import_version(source: Source, path: str | Path) -> SourceVersion:
     path = Path(path)
-    sha = _sha256(path)
-    existing = SourceVersion.objects.filter(source=source, sha256=sha).first()
+    connector = plugins.get("connector", source.connector).factory()
+    file_sha = _sha256(path)
+    # il connettore può dare un'impronta del contenuto che ignora le parti rigenerate a ogni esportazione
+    sha = (connector.content_fingerprint(path) if hasattr(connector, "content_fingerprint") and path.is_file()
+           else file_sha)
+    existing = (SourceVersion.objects.filter(source=source, sha256=sha).first()
+                or SourceVersion.objects.filter(source=source, sha256=file_sha).first())
     if existing:
         return existing
 
     store = Path(settings.SOURCE_STORE) / source.slug
     store.mkdir(parents=True, exist_ok=True)
-    if path.is_dir():
-        stored = store / sha
+    if path.is_dir():                      # l'originale si conserva con l'impronta del file così come scaricato
+        stored = store / file_sha
         if not stored.exists():
             shutil.copytree(path, stored)
     else:
-        stored = store / f"{sha}{path.suffix or '.xml'}"
+        stored = store / f"{file_sha}{path.suffix or '.xml'}"
         if not stored.exists():
             shutil.copyfile(path, stored)
 
-    connector = plugins.get("connector", source.connector).factory()
     corpus = connector.load(stored, source.slug)
     corpus.meta["file"] = path.name
     # diagnosi propria del connettore se c'è (fonti documentarie, archivi zip), altrimenti quella generale

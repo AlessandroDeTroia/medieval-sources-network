@@ -27,10 +27,24 @@ def _clean(s: str | None) -> str:
     return re.sub(r"\s+", " ", s or "")
 
 
+GENERATOR = re.compile(r"Generato da Textor\s+[\d.]+\s+il\s+\d{4}-\d{2}-\d{2}")
+
+
 class TextorConnector:
     def __init__(self, config_path: str | Path):
         self.cfg = json.loads(Path(config_path).read_text(encoding="utf-8"))
         self.ns = self.cfg["namespaces"]
+
+    @staticmethod
+    def content_fingerprint(path: str | Path) -> str:
+        """Impronta del contenuto: SHA-256 del file senza la nota «Generato da Textor … il <data>».
+
+        Textor rigenera l'esportazione a ogni richiesta e vi scrive la data del giorno: con l'impronta del
+        file ogni scaricamento sembrerebbe una versione nuova anche a contenuto identico. Si toglie solo
+        quella nota, nel testo grezzo, così ogni altro byte dell'edizione resta nel confronto.
+        """
+        data = Path(path).read_bytes()
+        return hashlib.sha256(GENERATOR.sub("Generato da Textor", data.decode("utf-8")).encode("utf-8")).hexdigest()
 
     # ------------------------------------------------------------------ meta
     def _meta(self, root, path: Path) -> dict:
@@ -48,6 +62,9 @@ class TextorConnector:
             "schemas": [s.get("url") for s in x("//tei:schemaRef")],
             "file": path.name,
             "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+            "sha256_contenuto": self.content_fingerprint(path),
+            # Textor non dichiara una versione dell'edizione: la si data con il giorno di generazione
+            "version": f"stato del {m.group(2)}" if m else None,
             "imported_on": date.today().isoformat(),
             "connector": "textor",
         }

@@ -15,7 +15,9 @@ from apps.sources.services import current_thresholds, import_version
 def test_originale_conservato_intatto_con_la_sua_impronta(versione, fixture_path):
     sha = hashlib.sha256(fixture_path.read_bytes()).hexdigest()
     stored = Path(versione.file_path)
-    assert versione.sha256 == sha and stored.name == f"{sha}.xml"
+    assert stored.name == f"{sha}.xml" and versione.meta["sha256"] == sha        # originale: impronta del file
+    from rfm.connectors.textor import TextorConnector
+    assert versione.sha256 == TextorConnector.content_fingerprint(fixture_path)  # versione: impronta del contenuto
     assert stored.read_bytes() == fixture_path.read_bytes()
     assert versione.meta["sha256"] == sha
 
@@ -108,3 +110,19 @@ def test_rappresentazioni_testuali(versione):
     assert str(versione.source) and str(Corpus.objects.first())
     assert str(Document.objects.first()).endswith("book 1")
     assert str(Entity.objects.first())
+
+
+@pytest.mark.req("REQ-CON-01")
+def test_esportazione_rigenerata_non_crea_una_versione_nuova(fonte, fixture_path, tmp_path):
+    prima = import_version(fonte, fixture_path)
+    assert prima.label == "stato del 2026-12-01"
+    testo = fixture_path.read_text(encoding="utf-8")
+    rigenerato = tmp_path / "rigenerato.xml"
+    rigenerato.write_text(testo.replace("il 2026-12-01", "il 2026-12-02"), encoding="utf-8")
+    assert import_version(fonte, rigenerato) == prima
+    aggiornato = tmp_path / "aggiornato.xml"
+    aggiornato.write_text(testo.replace("il 2026-12-01", "il 2026-12-03").replace("Manfredi di Svevia", "Manfredi re", 1),
+                          encoding="utf-8")
+    nuova = import_version(fonte, aggiornato)
+    assert nuova != prima and nuova.label == "stato del 2026-12-03"
+    assert SourceVersion.objects.filter(source=fonte).count() == 2

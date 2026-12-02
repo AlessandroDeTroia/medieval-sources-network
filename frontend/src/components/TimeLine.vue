@@ -1,0 +1,81 @@
+<!-- Linea del tempo dell'ambito: documenti per anno con il peso aoristico (Ratcliffe 2000).
+     Un atto datato a un intervallo si ripartisce sugli anni; il periodo scelto è evidenziato;
+     con una persona scelta si sovrappongono le sue menzioni. Clic su un anno: periodo di quell'anno;
+     clic con Maiusc: estende il periodo fino a quell'anno. -->
+<script setup lang="ts">
+import { computed } from 'vue'
+
+const props = defineProps<{
+  series: { anno: number; documenti: number }[]
+  persona?: { anno: number; menzioni: number }[]
+  dal: number | null; al: number | null
+}>()
+const emit = defineEmits<{ period: [dal: number, al: number] }>()
+
+const W = 900, H = 150, PAD = 28
+const years = computed(() => {
+  const all = [...props.series.map(s => s.anno), ...(props.persona ?? []).map(s => s.anno)]
+  if (!all.length) return [] as number[]
+  const a = Math.min(...all), b = Math.max(...all)
+  return Array.from({ length: b - a + 1 }, (_, i) => a + i)
+})
+const docs = computed(() => new Map(props.series.map(s => [s.anno, s.documenti])))
+const pers = computed(() => new Map((props.persona ?? []).map(s => [s.anno, s.menzioni])))
+const maxDocs = computed(() => Math.max(1e-9, ...props.series.map(s => s.documenti)))
+const maxPers = computed(() => Math.max(1e-9, ...(props.persona ?? []).map(s => s.menzioni)))
+const step = computed(() => (W - 2 * PAD) / Math.max(1, years.value.length))
+const x = (i: number) => PAD + i * step.value
+const inPeriod = (y: number) => (props.dal === null || y >= props.dal) && (props.al === null || y <= props.al)
+const filtered = computed(() => props.dal !== null || props.al !== null)
+const personaPath = computed(() => years.value
+  .map((y, i) => `${i ? 'L' : 'M'}${x(i) + step.value / 2},${H - PAD - (pers.value.get(y) ?? 0) / maxPers.value * (H - 2 * PAD)}`).join(' '))
+const ticks = computed(() => {
+  const n = years.value.length
+  const every = n <= 12 ? 1 : n <= 60 ? 5 : n <= 150 ? 10 : n <= 400 ? 25 : 50
+  return years.value.map((y, i) => ({ y, i })).filter(t => t.y % every === 0 || n === 1)
+})
+
+function pick(y: number, ev: MouseEvent) {
+  if (ev.shiftKey && (props.dal !== null || props.al !== null)) {
+    const a = props.dal ?? props.al!, b = props.al ?? props.dal!
+    emit('period', Math.min(a, b, y), Math.max(a, b, y))
+  } else emit('period', y, y)
+}
+</script>
+
+<template>
+  <figure class="timeline">
+    <svg v-if="years.length" :viewBox="`0 0 ${W} ${H}`" role="img"
+         :aria-label="`Documenti per anno dal ${years[0]} al ${years[years.length - 1]}`">
+      <g v-for="(y, i) in years" :key="y" class="year" @click="pick(y, $event)">
+        <title>{{ y }}: {{ (docs.get(y) ?? 0).toLocaleString('it-IT', { maximumFractionDigits: 2 }) }} documenti{{ persona?.length ? ` · ${(pers.get(y) ?? 0).toLocaleString('it-IT', { maximumFractionDigits: 2 })} menzioni della persona` : '' }}</title>
+        <rect :x="x(i)" :y="PAD" :width="step" :height="H - 2 * PAD" fill="transparent" />
+        <rect v-if="docs.get(y)" :x="x(i) + step * 0.1" :width="Math.max(step * 0.8, 1)"
+              :y="H - PAD - (docs.get(y)! / maxDocs) * (H - 2 * PAD)" :height="(docs.get(y)! / maxDocs) * (H - 2 * PAD)"
+              :class="['bar', { fuori: filtered && !inPeriod(y) }]" />
+      </g>
+      <path v-if="persona?.length" :d="personaPath" class="persona" />
+      <line :x1="PAD" :x2="W - PAD" :y1="H - PAD" :y2="H - PAD" class="axis" />
+      <text v-for="t in ticks" :key="t.y" :x="x(t.i) + step / 2" :y="H - PAD + 14" class="tick">{{ t.y }}</text>
+    </svg>
+    <p v-else class="muted">Nessun documento datato nell'ambito scelto.</p>
+    <figcaption class="muted">
+      Documenti per anno, con il peso aoristico: un atto datato a un intervallo di più anni si ripartisce su di essi
+      (Ratcliffe 2000).<template v-if="persona?.length"> La linea segna le menzioni della persona scelta.</template>
+      Clic su un anno per sceglierlo come periodo; Maiusc+clic per estenderlo.
+    </figcaption>
+  </figure>
+</template>
+
+<style scoped>
+.timeline { margin: 0; background: #fff; border: 1px solid var(--line); border-radius: 6px; padding: .5rem .8rem; }
+svg { width: 100%; height: auto; display: block; }
+.year { cursor: pointer; }
+.year:hover rect:first-child { fill: #f7ecd4; }
+.bar { fill: var(--place); }
+.bar.fuori { fill: #c9c1b4; }
+.persona { fill: none; stroke: var(--accent); stroke-width: 2; }
+.axis { stroke: var(--line); }
+.tick { font-size: 10px; fill: var(--muted); text-anchor: middle; }
+figcaption { font-size: .8rem; margin-top: .3rem; }
+</style>

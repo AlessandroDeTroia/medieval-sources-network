@@ -38,7 +38,7 @@ export interface NetworkSpec {
   id?: number; name: string; method: string; unit: string; kinds: string[]
   layers: string[]; filters: Record<string, unknown>; include_inferred: boolean; profile: number | null
 }
-export interface NetworkParams { metodo: string; unita: string; tipi: string[]; include_inferenze: boolean; versioni: Record<string, string> }
+export interface NetworkParams { metodo: string; unita: string; tipi: string[]; include_inferenze: boolean; versioni: Record<string, string>; filtri?: Record<string, unknown> }
 export interface NetworkRunSummary {
   id: number; spec: number; spec_name: string; versions: number[]; created_at: string
   params: NetworkParams; stats: Record<string, number>; sha256: string
@@ -61,6 +61,13 @@ export interface NetworkCheck {
     riferimenti?: string[]
   }
 }
+/** Ciò che serve per disegnare una rete: salvata o calcolata al volo. */
+export interface GraphData {
+  sha256: string
+  measures: Record<string, Record<string, number>>
+  nodes: [number, string, number, string, number][]
+  edges: [number, number, number][]
+}
 export interface NetworkRun extends NetworkRunSummary {
   checks?: NetworkCheck[]
   measures: Record<string, Record<string, number>>
@@ -68,6 +75,87 @@ export interface NetworkRun extends NetworkRunSummary {
   nodes: [number, string, number, string, number][]
   edges: [number, number, number][]
 }
+/** Parametri dell'esplorazione, come nell'indirizzo e nell'API /api/esplora/. */
+export interface ExploreQuery {
+  fonti: number[]; portale: string; tipo_fonte: string; raccolta: string
+  tipi: string[]; unita: string; inferenze: boolean
+  dal: number | null; al: number | null; persona: number | null; raggio: number
+}
+export const EMPTY_QUERY: ExploreQuery = {
+  fonti: [], portale: '', tipo_fonte: '', raccolta: '', tipi: ['person'], unita: 'sentence', inferenze: false,
+  dal: null, al: null, persona: null, raggio: 1,
+}
+export interface ScopeOptions {
+  tipi_fonte: { valore: string; nome: string; edizioni: number }[]
+  portali: { nome: string; edizioni: { id: number; titolo: string; tipo: string }[] }[]
+  raccolte: { slug: string; nome: string; edizioni: number }[]
+}
+export interface Exploration {
+  params: NetworkParams & { filtri: Record<string, unknown> }
+  stats: Record<string, number>; sha256: string
+  measures: Record<string, Record<string, number>>
+  nodes: [number, string, number, string, number][]
+  edges: [number, number, number][]
+  disponibili: {
+    anni: { min: number; max: number } | null
+    documenti: { totale: number; datati: number; non_datati: number }
+    linea_del_tempo: { anno: number; documenti: number }[]
+    tipi: Record<string, number>
+    menzioni: { totali: number; inferite: number }
+    persone: { id: number; label: string; menzioni: number }[]
+    persone_totali: number
+    edizioni: { id: number; titolo: string; portale: string; tipo: string; versione: number; etichetta: string }[]
+  }
+  esclusi: { documenti_non_datati: number; documenti_fuori_periodo: number; periodo: boolean }
+  persona: { id: number; label: string; nella_rete: boolean } | null
+  persona_nel_tempo: { anno: number; menzioni: number }[]
+  luoghi: { id: number; label: string; lat: number; lon: number; weight: number }[]
+}
+
+/** Forma canonica dei parametri: solo i valori diversi da quelli predefiniti, in ordine fisso. */
+export function exploreParams(q: ExploreQuery): Record<string, string> {
+  const out: Record<string, string> = {}
+  if (q.fonti.length) out.fonti = [...q.fonti].sort((a, b) => a - b).join(',')
+  if (q.portale) out.portale = q.portale
+  if (q.tipo_fonte) out.tipo_fonte = q.tipo_fonte
+  if (q.raccolta) out.raccolta = q.raccolta
+  const tipi = [...q.tipi].sort().join(',')
+  if (tipi && tipi !== 'person') out.tipi = tipi
+  if (q.unita && q.unita !== 'sentence') out.unita = q.unita
+  if (q.inferenze) out.inferenze = '1'
+  if (q.dal !== null) out.dal = String(q.dal)
+  if (q.al !== null) out.al = String(q.al)
+  if (q.persona !== null) {
+    out.persona = String(q.persona)
+    if (q.raggio !== 1) out.raggio = String(q.raggio)
+  }
+  return Object.fromEntries(Object.entries(out).sort(([a], [b]) => a.localeCompare(b)))
+}
+
+export function parseExplore(raw: Record<string, unknown>): ExploreQuery {
+  const str = (k: string) => (Array.isArray(raw[k]) ? raw[k][0] : raw[k]) as string | undefined
+  const num = (k: string) => { const v = str(k); return v !== undefined && v !== '' && !isNaN(Number(v)) ? Number(v) : null }
+  return {
+    fonti: (str('fonti') ?? '').split(',').filter(Boolean).map(Number).filter(n => !isNaN(n)),
+    portale: str('portale') ?? '', tipo_fonte: str('tipo_fonte') ?? '', raccolta: str('raccolta') ?? '',
+    tipi: (str('tipi') ?? 'person').split(',').filter(Boolean), unita: str('unita') || 'sentence',
+    inferenze: ['1', 'true'].includes(str('inferenze') ?? ''),
+    dal: num('dal'), al: num('al'), persona: num('persona'), raggio: num('raggio') ?? 1,
+  }
+}
+
+/** Chiave della combinazione: «k=v&…» canonico; i file della versione dimostrativa ne usano l'hash FNV-1a. */
+export function exploreKey(params: Record<string, string>): string {
+  return Object.entries(params).sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => `${k}=${v}`).join('&')
+}
+export function fnv1a(text: string): string {
+  let h = 0x811c9dc5
+  for (const byte of new TextEncoder().encode(text)) { h ^= byte; h = Math.imul(h, 0x01000193) >>> 0 }
+  return h.toString(16).padStart(8, '0')
+}
+/** Nella versione dimostrativa una combinazione non precalcolata non ha risposta. */
+export class NotPrecomputed extends Error {}
+
 export interface Mention { start: number; end: number; surface: string; entity: number; kind: string; label: string; provenance: string; cert: string }
 export interface TextDocument { id: number; xml_id: string; title: string; segments: { id: number; index: number; paragraph: number; text: string; mentions: Mention[] }[] }
 export interface Project {
@@ -101,6 +189,15 @@ async function staticGet(path: string, params: Record<string, string | number | 
   const [res, id, sub] = parts
   const filters = Object.entries(params).filter(([, v]) => v !== undefined && v !== '')
   if (res === 'progetto') return load('progetto.json')
+  if (res === 'esplora') {
+    if (id === 'ambito') return load('esplora-ambito.json')
+    if (id === 'indice') return load('esplora-indice.json')
+    const key = exploreKey(Object.fromEntries(filters.map(([k, v]) => [k, String(v)])))
+    const index = await load<{ k: string; l: string }[]>('esplora-indice.json')
+    if (!index.some(e => e.k === key)) throw new NotPrecomputed(key)
+    const hash = fnv1a(key)                               // 16 file, per prima cifra dell'hash
+    return (await load<Record<string, unknown>>(`esplora/${hash[0]}.json`))[hash]
+  }
   if (res === 'versioni' && sub === 'testo') return load(`testo-${id}.json`)
   if (res === 'reti' && id) return load(`rete-${id}.json`)
   if (res === 'entita' && sub === 'menzioni') {

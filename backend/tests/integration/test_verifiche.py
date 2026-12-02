@@ -75,7 +75,7 @@ def test_comando_verifica_rete(rete):
     assert rete.checks.get(kind="modello nullo").params["seme"] == 3
 
 
-@pytest.mark.req("REQ-VAL-51", "REQ-RET-01")
+@pytest.mark.req("REQ-VAL-51", "REQ-RET-01", "REQ-ANA-09")
 def test_unita_documento_e_una_fonte_alla_volta(versione, fonte, tmp_path, settings):
     from apps.sources.models import Source
     from apps.sources.services import import_version
@@ -89,7 +89,7 @@ def test_unita_documento_e_una_fonte_alla_volta(versione, fonte, tmp_path, setti
     r = robustness(run).result
     assert r["varianti"][-1]["variante"] == "unità paragrafo invece di documento"
     assert r["tolta"] == "fonte" and r["fonti"] == 2
-    assert {s["sezione"] for s in r["senza_una_sezione"]} == {"Cronaca di prova 1.0.94", "Seconda cronaca 1.0.94"}
+    assert {s["sezione"] for s in r["senza_una_sezione"]} == {"Cronaca di prova stato del 2026-12-01", "Seconda cronaca stato del 2026-12-01"}
 
 
 @pytest.mark.req("REQ-VAL-51")

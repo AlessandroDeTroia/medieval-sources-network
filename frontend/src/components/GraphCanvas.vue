@@ -4,9 +4,9 @@ import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import Graph from 'graphology'
 import Sigma from 'sigma'
 import forceAtlas2 from 'graphology-layout-forceatlas2'
-import type { NetworkRun } from '../api'
+import type { GraphData } from '../api'
 
-const props = defineProps<{ run: NetworkRun; sizeBy: string; colorBy: string }>()
+const props = defineProps<{ run: GraphData; sizeBy: string; colorBy: string; focus?: number | null }>()
 const emit = defineEmits<{ select: [id: string] }>()
 const el = ref<HTMLDivElement | null>(null)
 let renderer: Sigma | null = null
@@ -26,6 +26,7 @@ function draw() {
     g.addNode(String(id), {
       label, menzioni, x: Math.cos(angle), y: Math.sin(angle),
       size: 3 + 14 * Math.sqrt((m[props.sizeBy] ?? 0) / max),
+      ...(props.focus === id ? { forceLabel: true, highlighted: true } : {}),
       color: props.colorBy === 'tipo' ? KIND_COLOR[tipo] ?? '#6b655c'
         : props.colorBy === 'inferenze' ? (inferite ? '#c9643f' : '#c9c1b4')
         : PALETTE[(m.comunita ?? 0) % PALETTE.length],
@@ -38,7 +39,7 @@ function draw() {
 }
 
 onMounted(draw)
-watch(() => [props.run.id, props.sizeBy, props.colorBy], draw)
+watch(() => [props.run.sha256, props.sizeBy, props.colorBy, props.focus], draw)
 onBeforeUnmount(() => renderer?.kill())
 </script>
 

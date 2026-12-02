@@ -26,6 +26,9 @@ watch(() => props.id, load)
     <p class="muted">{{ entity.kind }} · id {{ entity.id }}
       <template v-if="entity.merged_into"> · ricondotta a <RouterLink :to="{ name: 'scheda', params: { id: entity.merged_into } }">entità {{ entity.merged_into }}</RouterLink></template>
     </p>
+    <p v-if="entity.kind === 'person' && !entity.merged_into && !entity.attrs.escluso_dalle_reti">
+      <RouterLink class="ego" :to="{ name: 'esplora', query: { persona: String(entity.id) } }">Rete ego e cronologia in Esplora</RouterLink>
+    </p>
     <div class="grid2">
       <section class="card">
         <h2>Identificatori</h2>

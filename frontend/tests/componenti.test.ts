@@ -5,6 +5,7 @@ import L from 'leaflet'
 import { describe, expect, it, vi } from 'vitest'
 import GraphCanvas from '../src/components/GraphCanvas.vue'
 import PlacesMap from '../src/components/PlacesMap.vue'
+import TimeLine from '../src/components/TimeLine.vue'
 import * as d from './dati'
 
 type Grafo = { order: number; size: number; getNodeAttributes: (n: string) => Record<string, unknown>; getEdgeAttributes: (a: string, b: string) => Record<string, unknown> }
@@ -72,7 +73,7 @@ describe('Guscio dell\'applicazione', () => {
     expect(w.find('.attribution').text()).toContain('Alessandro De Troia')
     expect(w.find('.attribution').text()).toContain('0009-0004-0661-6516')
     expect(w.find('footer').text()).toContain('AGPL-3.0-or-later')
-    expect(w.findAll('nav a')).toHaveLength(6)
+    expect(w.findAll('nav a')).toHaveLength(5)
     expect(w.find('.demo').exists()).toBe(false)
     expect(document.title).toBe('Amministrazione – Medieval Sources Network – Alessandro De Troia')
   })
@@ -82,14 +83,74 @@ describe('Router', () => {
   it('REQ-UI-01 REQ-UI-07 ogni vista ha un percorso e un titolo', async () => {
     const { router } = await import('../src/router')
     const rotte = router.getRoutes()
-    expect(rotte.map(r => r.name).sort()).toEqual(
-      ['amministrazione', 'analisi', 'costruttore', 'fonti', 'lettore', 'revisione', 'scheda', 'schede'])
-    for (const r of rotte) {
+    expect(rotte.map(r => r.name).filter(Boolean).sort()).toEqual(
+      ['amministrazione', 'esplora', 'fonti', 'lettore', 'revisione', 'scheda', 'schede'])
+    for (const r of rotte.filter(r => r.name)) {
       expect(r.meta.title).toBeTruthy()
       const c = r.components!.default as unknown
       // le viste già visitate sono risolte; le altre si caricano su richiesta
       const vista = typeof c === 'function' ? (await (c as () => Promise<{ default: unknown }>)()).default : c
       expect(vista).toBeTruthy()
     }
+  })
+})
+
+describe('Indirizzi delle versioni precedenti', () => {
+  it('REQ-UI-04 REQ-UI-05 Costruttore e Analisi portano a Esplora, con la rete salvata', async () => {
+    const { router } = await import('../src/router')
+    await router.push('/analisi/4')
+    expect(router.currentRoute.value.fullPath).toBe('/esplora?rete=4')
+    await router.push('/analisi')
+    expect(router.currentRoute.value.fullPath).toBe('/esplora')
+    await router.push('/costruttore')
+    expect(router.currentRoute.value.name).toBe('esplora')
+  })
+})
+
+describe('Linea del tempo', () => {
+  const serie = [{ anno: 1250, documenti: 2 }, { anno: 1253, documenti: 0.5 }]
+
+  it('REQ-ANA-05 una colonna per anno con il peso aoristico, periodo evidenziato', () => {
+    const w = mount(TimeLine, { props: { series: serie, dal: 1250, al: 1251 } })
+    expect(w.findAll('g.year')).toHaveLength(4)                    // anche gli anni senza documenti
+    expect(w.findAll('rect.bar')).toHaveLength(2)
+    expect(w.findAll('rect.bar.fuori')).toHaveLength(1)
+    expect(w.find('g.year title').text()).toContain('1250: 2 documenti')
+    expect(w.findAll('text.tick').map(t => t.text())).toEqual(['1250', '1251', '1252', '1253'])
+    expect(w.find('path.persona').exists()).toBe(false)
+  })
+
+  it('REQ-ANA-10 clic su un anno sceglie il periodo; Maiusc+clic lo estende', async () => {
+    const w = mount(TimeLine, { props: { series: serie, dal: null, al: null } })
+    await w.findAll('g.year')[3].trigger('click')
+    expect(w.emitted('period')).toEqual([[1253, 1253]])
+    await w.setProps({ dal: 1253, al: 1253 })
+    await w.findAll('g.year')[0].trigger('click', { shiftKey: true })
+    expect(w.emitted('period')!.at(-1)).toEqual([1250, 1253])
+    await w.setProps({ dal: null, al: 1251 })
+    await w.findAll('g.year')[3].trigger('click', { shiftKey: true })
+    expect(w.emitted('period')!.at(-1)).toEqual([1251, 1253])
+  })
+
+  it('REQ-ANA-06 menzioni della persona sovrapposte; tacche diradate su periodi lunghi', () => {
+    const lunga = Array.from({ length: 120 }, (_, i) => ({ anno: 1150 + i, documenti: 1 }))
+    const w = mount(TimeLine, { props: { series: lunga, persona: [{ anno: 1200, menzioni: 3 }], dal: null, al: null } })
+    expect(w.find('path.persona').attributes('d')).toMatch(/^M/)
+    expect(w.findAll('text.tick').map(t => t.text())).toEqual(['1150', '1160', '1170', '1180', '1190', '1200', '1210', '1220', '1230', '1240', '1250', '1260'])
+    expect(w.find('figcaption').text()).toContain('menzioni della persona')
+  })
+
+  it('nessun documento datato', () => {
+    const w = mount(TimeLine, { props: { series: [], dal: null, al: null } })
+    expect(w.text()).toContain('Nessun documento datato')
+  })
+})
+
+describe('Grafo: persona in evidenza', () => {
+  it('REQ-ANA-06 il nodo della persona scelta ha sempre l\'etichetta', () => {
+    mount(GraphCanvas, { props: { run: d.rete, sizeBy: 'forza', colorBy: 'comunita', focus: 11 } })
+    const g = istanze().at(-1)!.graph
+    expect(g.getNodeAttributes('11').forceLabel).toBe(true)
+    expect(g.getNodeAttributes('12').forceLabel).toBeUndefined()
   })
 })

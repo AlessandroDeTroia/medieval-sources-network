@@ -9,8 +9,7 @@ export const routes = [
   { path: '/lettore/:version', name: 'lettore', component: { template: '<div/>' } },
   { path: '/schede', name: 'schede', component: { template: '<div/>' } },
   { path: '/schede/:id', name: 'scheda', component: { template: '<div/>' } },
-  { path: '/costruttore', name: 'costruttore', component: { template: '<div/>' } },
-  { path: '/analisi/:id?', name: 'analisi', component: { template: '<div/>' } },
+  { path: '/esplora', name: 'esplora', component: { template: '<div/>' } },
   { path: '/revisione', name: 'revisione', component: { template: '<div/>' } },
   { path: '/amministrazione', name: 'amministrazione', component: { template: '<div/>' } },
 ]
@@ -30,7 +29,7 @@ export async function monta(component: Component, props: Record<string, unknown>
   const router = createRouter({ history: createMemoryHistory(), routes })
   await router.push(path)
   await router.isReady()
-  const wrapper = mount(component, { props, global: { plugins: [router], stubs: { GraphCanvas: true, PlacesMap: true } } })
+  const wrapper = mount(component, { props, global: { plugins: [router], stubs: { GraphCanvas: true, PlacesMap: true, NetworkChecks: true } } })
   await flushPromises()
   return { wrapper, router }
 }

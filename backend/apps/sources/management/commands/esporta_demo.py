@@ -9,6 +9,7 @@ Medieval Sources Network – opera di Alessandro De Troia
 import json
 from collections import defaultdict
 from pathlib import Path
+from urllib.parse import urlencode
 
 from django.core.management.base import BaseCommand
 from django.test import Client
@@ -18,6 +19,32 @@ from apps.factoids.models import Mention
 from apps.networks.models import NetworkRun
 from apps.prosopography.models import Entity
 from apps.sources.models import SourceVersion
+
+DEFAULTS = {"tipi": "person", "unita": "sentence", "raggio": "1"}
+UNIT_LABEL = {"sentence": "frase", "paragraph": "paragrafo", "document": "documento"}
+PERSONS_PER_SCOPE = 8
+
+
+def canonical(params: dict) -> dict[str, str]:
+    """Come exploreParams nell'interfaccia: solo i valori diversi dai predefiniti, in ordine di chiave."""
+    out = {k: str(v) for k, v in params.items() if v not in (None, "", False) and DEFAULTS.get(k) != str(v)}
+    if "persona" not in out:
+        out.pop("raggio", None)
+    if out.get("inferenze"):
+        out["inferenze"] = "1"
+    return dict(sorted(out.items()))
+
+
+def key_of(params: dict[str, str]) -> str:
+    return "&".join(f"{k}={v}" for k, v in sorted(params.items()))
+
+
+def fnv1a(text: str) -> str:
+    """FNV-1a a 32 bit sui byte UTF-8, come fnv1a() in frontend/src/api.ts."""
+    h = 0x811C9DC5
+    for byte in text.encode("utf-8"):
+        h = ((h ^ byte) * 0x01000193) & 0xFFFFFFFF
+    return f"{h:08x}"
 
 
 class Command(BaseCommand):
@@ -55,6 +82,7 @@ class Command(BaseCommand):
                 dump(f"versioni/{pk}/testo/", f"testo-{pk}.json")
             for pk in NetworkRun.objects.values_list("pk", flat=True):
                 dump(f"reti/{pk}/", f"rete-{pk}.json")
+            self.explorations(out, fetch, dump)
 
         # menzioni per entità, comprese quelle delle entità ricondotte
         canonical = dict(Entity.objects.exclude(merged_into=None).values_list("pk", "merged_into"))
@@ -71,4 +99,68 @@ class Command(BaseCommand):
         (out / "menzioni.json").write_text(json.dumps(by_entity, ensure_ascii=False, separators=(",", ":")),
                                            encoding="utf-8")
         files = sorted(p.name for p in out.glob("*.json"))
+        n = len(list((out / "esplora").glob("*.json")))
+        self.stdout.write(f"Esplorazioni precalcolate: {n}")
         self.stdout.write(f"Esportati {len(files)} file in {out}: {', '.join(files)}")
+
+    # ------------------------------------------------------------------ esplorazione precalcolata
+    def explorations(self, out: Path, fetch, dump):
+        """Una selezione di combinazioni di Esplora, perché la versione statica non ha il server che calcola.
+
+        Per ogni ambito (tutto, ogni portale, ogni tipo di fonte, ogni edizione, ogni raccolta): le unità, con e
+        senza inferenze, persone sole o con i luoghi; le reti ego delle persone più citate a 1 e 2 passi; i
+        decenni e, se sono pochi, gli anni con documenti datati. Ogni risposta sta sotto l'hash FNV-1a della chiave
+        canonica dei parametri, in uno di 16 file scelto dalla prima cifra dell'hash.
+        """
+        folder = out / "esplora"
+        folder.mkdir(exist_ok=True)
+        for old in folder.glob("*.json"):
+            old.unlink()
+        options = dump("esplora/ambito/", "esplora-ambito.json")
+        scopes = [({}, "tutto il portale")]
+        scopes += [({"portale": p["nome"]}, p["nome"]) for p in options["portali"]]
+        scopes += [({"tipo_fonte": t["valore"]}, f"fonti {t['nome'].lower()}") for t in options["tipi_fonte"]]
+        scopes += [({"fonti": e["id"]}, e["titolo"]) for p in options["portali"] for e in p["edizioni"]]
+        scopes += [({"raccolta": r["slug"]}, f"raccolta {r['nome']}") for r in options["raccolte"]]
+        index: dict[str, str] = {}
+        shards: dict[str, dict] = defaultdict(dict)   # 16 file, per prima cifra dell'hash: pochi file da ospitare
+
+        def save(params: dict, label: str):
+            params = canonical(params)
+            key = key_of(params)
+            if key in index:
+                return None
+            data = fetch(f"/api/esplora/?{urlencode(params)}")
+            h = fnv1a(key)
+            shards[h[0]][h] = data
+            index[key] = label
+            return data
+
+        for scope, name in scopes:
+            for unit in ("sentence", "paragraph", "document"):
+                for inferred in (False, True):
+                    for kinds in ("person", "person,place"):
+                        label = " · ".join([name, UNIT_LABEL[unit], "persone e luoghi" if "," in kinds else "persone",
+                                            *(["con inferenze"] if inferred else [])])
+                        save({**scope, "unita": unit, "inferenze": inferred, "tipi": kinds}, label)
+            for inferred in (False, True):
+                base = fetch(f"/api/esplora/?{urlencode(canonical({**scope, 'inferenze': inferred}))}")
+                extra = " · con inferenze" if inferred else ""
+                top = sorted(base["disponibili"]["persone"], key=lambda p: -p["menzioni"])[:PERSONS_PER_SCOPE]
+                for person in top:
+                    for radius in (1, 2):
+                        save({**scope, "inferenze": inferred, "persona": person["id"], "raggio": radius},
+                             f"{name} · rete ego di {person['label']} ({radius} {'passo' if radius == 1 else 'passi'}){extra}")
+                decades = sorted({y["anno"] // 10 * 10 for y in base["disponibili"]["linea_del_tempo"]})
+                for d in decades:
+                    save({**scope, "inferenze": inferred, "dal": d, "al": d + 9}, f"{name} · {d}–{d + 9}{extra}")
+                years = sorted({y["anno"] for y in base["disponibili"]["linea_del_tempo"]})
+                if len(years) <= 30:                 # il clic su un anno della linea del tempo
+                    for y in years:
+                        save({**scope, "inferenze": inferred, "dal": y, "al": y}, f"{name} · {y}{extra}")
+        for first, items in shards.items():
+            (folder / f"{first}.json").write_text(json.dumps(items, ensure_ascii=False, separators=(",", ":")),
+                                                 encoding="utf-8")
+        (out / "esplora-indice.json").write_text(
+            json.dumps([{"k": k, "l": v} for k, v in index.items()], ensure_ascii=False, separators=(",", ":")),
+            encoding="utf-8")

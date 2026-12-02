@@ -7,8 +7,7 @@ vi.mock('../src/api', async (importOriginal) => ({
 }))
 import * as api from '../src/api'
 import AmministrazioneView from '../src/views/AmministrazioneView.vue'
-import AnalisiView from '../src/views/AnalisiView.vue'
-import CostruttoreView from '../src/views/CostruttoreView.vue'
+import EsploraView from '../src/views/EsploraView.vue'
 import FontiView from '../src/views/FontiView.vue'
 import LettoreView from '../src/views/LettoreView.vue'
 import RevisioneView from '../src/views/RevisioneView.vue'
@@ -116,6 +115,14 @@ describe('Schede', () => {
     expect(wrapper.find('a[href^="https://www.wikidata"]').exists()).toBe(true)
   })
 
+  it('REQ-ANA-06 collegamento alla rete ego e alla cronologia della persona', async () => {
+    simulaApi(api as never, { 'entita/11/': d.manfredi, 'entita/11/menzioni/': d.page([]), 'entita/12/': d.rinaldo, 'entita/12/menzioni/': d.page([]) })
+    const { wrapper } = await monta(SchedaView, { id: '11' })
+    expect(wrapper.find('a.ego').attributes('href')).toBe('/esplora?persona=11')
+    const esclusa = await monta(SchedaView, { id: '12' })
+    expect(esclusa.wrapper.find('a.ego').exists()).toBe(false)            // ricondotta ed esclusa dalle reti
+  })
+
   it('scheda inesistente', async () => {
     simulaApi(api as never, {})
     const { wrapper } = await monta(SchedaView, { id: '1' })
@@ -123,134 +130,195 @@ describe('Schede', () => {
   })
 })
 
-describe('Costruttore di reti', () => {
-  const risposte = { 'fonti/': d.page(d.fonti), 'versioni/': d.page(d.versioni), 'specifiche-rete/': d.page([]) }
+describe('Esplora', () => {
+  const chiamate = () => get.mock.calls.filter(([p]) => p === 'esplora/').map(([, params]) => params)
+  const attendi = async () => { await new Promise(r => setTimeout(r, 300)); await flushPromises() }
+  function risposte(extra: Record<string, unknown> = {}) {
+    return {
+      'esplora/ambito/': d.ambito, 'reti/': d.page(d.reti), 'versioni/': d.page(d.versioni),
+      'esplora/': () => d.esplorazione(), 'reti/2/': d.rete, ...extra,
+    }
+  }
 
-  it('REQ-UI-04 crea la specifica, calcola la rete e apre l\'analisi', async () => {
-    simulaApi(api as never, risposte)
-    post.mockResolvedValueOnce({ id: 5 }).mockResolvedValueOnce({ task: 't', run: 9 })
-    const { wrapper, router } = await monta(CostruttoreView, {}, '/costruttore')
-    const calcola = wrapper.find('button')
-    expect(calcola.attributes('disabled')).toBeDefined()
-    await wrapper.find('input[type=checkbox]').setValue(true)
-    await wrapper.find('input[required]').setValue('Persone')
-    await calcola.trigger('click')
-    await flushPromises()
-    expect(post).toHaveBeenNthCalledWith(1, 'specifiche-rete/', expect.objectContaining({ name: 'Persone', kinds: ['person'] }))
-    expect(post).toHaveBeenNthCalledWith(2, 'specifiche-rete/5/calcola/', { versions: [7] })
-    expect(router.currentRoute.value.fullPath).toBe('/analisi/9')
+  it('REQ-UI-05 REQ-ANA-09 REQ-ANA-11 parte da tutto il portale: grafo, statistiche, misure, linea del tempo e mappa', async () => {
+    simulaApi(api as never, risposte())
+    const { wrapper } = await monta(EsploraView, {}, '/esplora')
+    expect(chiamate()).toEqual([{}])
+    expect(wrapper.find('.sintesi').text()).toContain('tutto il portale · co-presenza nella stessa frase · persone')
+    expect(wrapper.text()).toContain('3 nodi, 2 archi')
+    expect(wrapper.findComponent({ name: 'GraphCanvas' }).props('run').sha256).toBe('e'.repeat(64))
+    expect(wrapper.findComponent({ name: 'TimeLine' }).props('series')).toHaveLength(3)
+    expect(wrapper.findComponent({ name: 'PlacesMap' }).props('places')[0].label).toBe('Lucera')
+    expect(wrapper.text()).toContain('4 documenti datati tra 1250 e 1270; 1 senza data')
+    expect(wrapper.findAll('.pannello fieldset').at(0)!.findAll('label')).toHaveLength(2)
+    expect(wrapper.text()).toContain('Robustezza e modello nullo si calcolano sulle reti salvate')
   })
 
-  it('REQ-UI-04 calcolo accodato e specifica esistente', async () => {
-    simulaApi(api as never, { ...risposte, 'specifiche-rete/': d.page([{ id: 3, name: 'Esistente' }]) })
-    post.mockResolvedValueOnce({ task: 'abc' })
-    const { wrapper } = await monta(CostruttoreView, {}, '/costruttore')
-    await wrapper.find('select').setValue(3)
-    await wrapper.find('input[type=checkbox]').setValue(true)
-    await wrapper.find('button').trigger('click')
-    await flushPromises()
-    expect(post).toHaveBeenCalledWith('specifiche-rete/3/calcola/', { versions: [7] })
-    expect(wrapper.text()).toContain('lavoro abc')
+  it('REQ-ANA-09 ambito per portale e tipo di fonte: le edizioni si restringono e l\'indirizzo cambia', async () => {
+    simulaApi(api as never, risposte())
+    const { wrapper, router } = await monta(EsploraView, {}, '/esplora')
+    const [portale, tipo] = wrapper.findAll('.pannello select')
+    await portale.setValue('Textor')
+    await attendi()
+    expect(chiamate().at(-1)).toEqual({ portale: 'Textor' })
+    expect(router.currentRoute.value.query).toEqual({ portale: 'Textor' })
+    const edizioni = wrapper.findAll('.pannello fieldset').at(0)!.findAll('input')
+    expect(edizioni).toHaveLength(1)
+    await edizioni[0].setValue(true)
+    await tipo.setValue('narrativa')
+    await attendi()
+    expect(chiamate().at(-1)).toEqual({ fonti: '1', portale: 'Textor', tipo_fonte: 'narrativa' })
+    expect(wrapper.find('.sintesi').text()).toContain('Pseudo-Iamsilla, Historia · portale Textor · fonti narrativa')
+    await tipo.setValue('documentaria')               // l'edizione scelta non è documentaria: esce dall'ambito
+    await attendi()
+    expect(chiamate().at(-1)).toEqual({ portale: 'Textor', tipo_fonte: 'documentaria' })
+    expect(wrapper.text()).toContain('Nessuna edizione con questi criteri')
   })
 
-  it('REQ-UI-04 REQ-RET-01 co-occorrenza per documento, per le fonti documentarie', async () => {
-    simulaApi(api as never, risposte)
-    post.mockResolvedValueOnce({ id: 6 }).mockResolvedValueOnce({ task: 't', run: 10 })
-    const { wrapper } = await monta(CostruttoreView, {}, '/costruttore')
-    const unita = wrapper.findAll('select').find(s => s.html().includes('value="document"'))!
-    expect(unita.findAll('option').map(o => o.text())).toEqual(['frase', 'paragrafo', 'documento'])
+  it('REQ-ANA-10 REQ-ANA-05 periodo dagli anni dell\'ambito, dalla linea del tempo, con gli esclusi dichiarati', async () => {
+    simulaApi(api as never, risposte({ 'esplora/': (p: Record<string, string>) => d.esplorazione(p.dal
+      ? { esclusi: { documenti_non_datati: 1, documenti_fuori_periodo: 2, periodo: true } } : {}) }))
+    const { wrapper } = await monta(EsploraView, {}, '/esplora')
+    const [dal, al] = wrapper.findAll('.pannello input[type=number]')
+    expect(dal.attributes('min')).toBe('1250')
+    expect(al.attributes('placeholder')).toBe('1270')
+    await dal.setValue('1260'); await dal.trigger('change')
+    await attendi()
+    expect(chiamate().at(-1)).toEqual({ dal: '1260' })
+    expect(wrapper.text()).toContain('esclusi 1 documenti senza data e 2 fuori periodo')
+    wrapper.findComponent({ name: 'TimeLine' }).vm.$emit('period', 1266, 1270)
+    await attendi()
+    expect(chiamate().at(-1)).toEqual({ dal: '1266', al: '1270' })
+    expect(wrapper.find('.sintesi').text()).toContain('1266–1270')
+    await wrapper.findAll('.pannello button').find(b => b.text() === 'tutto')!.trigger('click')
+    await attendi()
+    expect(chiamate().at(-1)).toEqual({})
+  })
+
+  it('REQ-ANA-10 periodo non applicabile senza documenti datati', async () => {
+    const senzaDate = d.esplorazione()
+    senzaDate.disponibili = { ...senzaDate.disponibili, anni: null, linea_del_tempo: [] }
+    simulaApi(api as never, risposte({ 'esplora/': () => senzaDate }))
+    const { wrapper } = await monta(EsploraView, {}, '/esplora')
+    expect(wrapper.text()).toContain('Nessun documento datato nell\'ambito: il periodo non si può applicare')
+  })
+
+  it('REQ-ANA-10 REQ-ANA-06 persona e rete ego, anche dal nodo scelto nel grafo', async () => {
+    simulaApi(api as never, risposte({ 'esplora/': (p: Record<string, string>) => d.esplorazione(p.persona
+      ? { persona: { id: Number(p.persona), label: 'Manfredi di Svevia', nella_rete: p.persona === '11' },
+          persona_nel_tempo: [{ anno: 1266, menzioni: 3 }] } : {}) }))
+    const { wrapper } = await monta(EsploraView, {}, '/esplora')
+    await wrapper.find('.pannello input[type=search]').setValue('galv')
+    const persone = wrapper.find('select[aria-label=Persona]')
+    expect(persone.findAll('option').map(o => o.text())).toEqual(['— tutta la rete —', 'Galvano Lancia (27)'])
+    await wrapper.find('.pannello input[type=search]').setValue('')
+    await persone.setValue('11')
+    await attendi()
+    expect(chiamate().at(-1)).toEqual({ persona: '11' })
+    expect(wrapper.find('.sintesi').text()).toContain('rete ego di Manfredi di Svevia (1 passo)')
+    expect(wrapper.findComponent({ name: 'TimeLine' }).props('persona')).toEqual([{ anno: 1266, menzioni: 3 }])
+    expect(wrapper.findComponent({ name: 'GraphCanvas' }).props('focus')).toBe(11)
+    await wrapper.findAll('.pannello select').find(s => s.html().includes('2 passi'))!.setValue(2)
+    await attendi()
+    expect(chiamate().at(-1)).toEqual({ persona: '11', raggio: '2' })
+    wrapper.findComponent({ name: 'GraphCanvas' }).vm.$emit('select', '12')
+    await flushPromises()
+    await wrapper.findAll('button').find(b => b.text() === 'Rete ego')!.trigger('click')
+    await attendi()
+    expect(chiamate().at(-1)).toEqual({ persona: '12' })
+    expect(wrapper.text()).toContain('non ha legami con questi filtri')
+  })
+
+  it('REQ-ANA-10 REQ-RET-03 avviso sulle menzioni inferite e unità di co-presenza', async () => {
+    const tutte = d.esplorazione({ nodes: [], edges: [], measures: {}, stats: { nodi: 0, archi: 0 } })
+    tutte.disponibili = { ...tutte.disponibili, menzioni: { totali: 38, inferite: 38 } }
+    simulaApi(api as never, risposte({ 'esplora/': () => tutte }))
+    const { wrapper } = await monta(EsploraView, {}, '/esplora')
+    expect(wrapper.find('.avviso.forte').text()).toContain('38 delle 38 menzioni nell\'ambito sono inferenze')
+    expect(wrapper.text()).toContain('Nessun legame con questi filtri')
+    await wrapper.find('.avviso.forte a').trigger('click')
+    const unita = wrapper.findAll('.pannello select').find(s => s.html().includes('value="document"'))!
     await unita.setValue('document')
-    await wrapper.find('input[type=checkbox]').setValue(true)
-    await wrapper.find('input[required]').setValue('Luoghi per documento')
-    await wrapper.find('button').trigger('click')
-    await flushPromises()
-    expect(post).toHaveBeenNthCalledWith(1, 'specifiche-rete/', expect.objectContaining({ unit: 'document' }))
+    await wrapper.findAll('.pannello input[type=checkbox]').find(c => c.attributes('value') === 'place')!.setValue(true)
+    await attendi()
+    expect(chiamate().at(-1)).toEqual({ inferenze: '1', unita: 'document', tipi: 'person,place' })
   })
 
-  it('mostra l\'errore del calcolo', async () => {
-    simulaApi(api as never, risposte)
-    post.mockRejectedValue(new Error('indicare versioni esistenti'))
-    const { wrapper } = await monta(CostruttoreView, {}, '/costruttore')
-    await wrapper.find('input[type=checkbox]').setValue(true)
-    await wrapper.find('input[required]').setValue('X')
-    await wrapper.find('button').trigger('click')
-    await flushPromises()
-    expect(wrapper.find('.error').text()).toBe('indicare versioni esistenti')
+  it('REQ-ANA-11 la combinazione nell\'indirizzo si riapre così com\'è', async () => {
+    simulaApi(api as never, risposte())
+    const { wrapper } = await monta(EsploraView, {}, '/esplora?portale=Textor&dal=1250&persona=11&inferenze=1')
+    expect(chiamate()).toEqual([{ portale: 'Textor', dal: '1250', persona: '11', inferenze: '1' }])
+    expect((wrapper.find('.pannello select').element as HTMLSelectElement).value).toBe('Textor')
   })
 
-  it('errore di caricamento', async () => {
-    simulaApi(api as never, {})
-    const { wrapper } = await monta(CostruttoreView, {}, '/costruttore')
-    expect(wrapper.find('.error').exists()).toBe(true)
-  })
-})
-
-describe('Analisi', () => {
-  const risposte = { 'reti/': d.page(d.reti), 'reti/2/': d.rete, 'reti/3/': { ...d.rete, id: 3 }, 'entita/': d.page([d.lucera, d.manfredi]) }
-
-  it('REQ-UI-05 REQ-ANA-01 apre la prima rete dal menu e ne mostra parametri e misure', async () => {
-    simulaApi(api as never, risposte)
-    const { wrapper } = await monta(AnalisiView, { id: '' }, '/analisi')
+  it('REQ-UI-05 REQ-RET-06 REQ-ESP-01 apre una rete salvata con filtri, verifiche ed esportazione', async () => {
+    const salvata = { ...d.rete, params: { ...d.rete.params, filtri: { dal: 1250, ambito: { portale: 'Textor' } } } }
+    simulaApi(api as never, risposte({ 'reti/2/': salvata }))
+    const { wrapper, router } = await monta(EsploraView, {}, '/esplora?rete=2')
     expect(get).toHaveBeenCalledWith('reti/2/')
-    expect(wrapper.text()).toContain('co-occorrenza nello stesso paragrafo · persona e luogo · solo menzioni marcate nella fonte')
-    const opzioni = wrapper.findAll('option').map(o => o.text())
-    expect(opzioni[0]).toContain('Persone, per paragrafo (3 nodi, 2 archi)')
-    const righe = wrapper.findAll('tbody tr').filter(r => r.find('td').text() !== 'nodi')
-    expect(wrapper.text()).toContain('luogo')
-    expect(righe.length).toBeGreaterThan(0)
+    expect(chiamate()).toEqual([{ dal: '1250', portale: 'Textor', tipi: 'person,place', unita: 'paragraph' }])
+    expect(router.currentRoute.value.query).toEqual({ dal: '1250', portale: 'Textor', tipi: 'person,place', unita: 'paragraph', rete: '2' })
+    expect(wrapper.text()).toContain('Rete salvata «Persone, per paragrafo»')
+    expect(wrapper.text()).toContain('dà un risultato diverso')        // impronta del calcolo attuale diversa da quella salvata
+    expect(wrapper.findAll('.export').map(a => a.attributes('href')))
+      .toEqual(['graphml', 'gexf', 'csv-nodi', 'csv-archi'].map(f => `/api/reti/2/esporta/?formato=${f}`))
+    expect(wrapper.findComponent({ name: 'NetworkChecks' }).exists()).toBe(true)
+    expect(wrapper.findComponent({ name: 'GraphCanvas' }).props('run').sha256).toBe('f'.repeat(64))
+    await wrapper.findAll('.pannello input[type=number]')[1].setValue('1260')
+    await wrapper.findAll('.pannello input[type=number]')[1].trigger('change')
+    await attendi()
+    expect(router.currentRoute.value.query.rete).toBeUndefined()      // cambiato un filtro: esplorazione libera
+    expect(wrapper.findComponent({ name: 'NetworkChecks' }).exists()).toBe(false)
   })
 
-  it('REQ-ANA-01 ordina per misura e seleziona un nodo', async () => {
-    simulaApi(api as never, risposte)
-    const { wrapper } = await monta(AnalisiView, { id: '2' }, '/analisi/2')
-    const tabellaMisure = () => wrapper.findAll('table').find(t => t.find('thead').exists())!
-    await tabellaMisure().findAll('th').find(t => t.text().startsWith('forza'))!.trigger('click')
-    expect(tabellaMisure().find('tbody tr td').text()).toBe('Manfredi di Svevia')
-    await tabellaMisure().findAll('th').find(t => t.text().startsWith('eigenvector'))!.trigger('click')
-    await tabellaMisure().findAll('tbody tr')[1].trigger('click')
-    expect(wrapper.find('aside').text()).toContain('Galvano Lancia')
-    expect(wrapper.find('aside').text()).toContain('Apri la scheda')
-  })
-
-  it('REQ-UI-05 cambia rete dal menu e riceve la selezione dal grafo', async () => {
-    simulaApi(api as never, risposte)
-    const { wrapper, router } = await monta(AnalisiView, { id: '2' }, '/analisi/2')
-    await wrapper.find('select').setValue('3')
+  it('REQ-RET-06 le reti salvate prima di Esplora si riaprono dalle loro versioni', async () => {
+    simulaApi(api as never, risposte())
+    const { wrapper } = await monta(EsploraView, {}, '/esplora')
+    await wrapper.find('select[aria-label="Rete salvata"]').setValue('2')
     await flushPromises()
-    expect(router.currentRoute.value.fullPath).toBe('/analisi/3')
-    await wrapper.setProps({ id: '3' })
+    expect(chiamate().at(-1)).toEqual({ fonti: '1', tipi: 'person,place', unita: 'paragraph' })
+    await wrapper.find('select[aria-label="Rete salvata"]').setValue('')
     await flushPromises()
-    expect(get).toHaveBeenCalledWith('reti/3/')
-    wrapper.findComponent({ name: 'GraphCanvas' }).vm.$emit('select', '21')
+    expect(wrapper.text()).not.toContain('Rete salvata «')
+  })
+
+  it('REQ-UI-04 REQ-RET-06 salva la combinazione come rete riproducibile', async () => {
+    simulaApi(api as never, risposte({ 'reti/9/': { ...d.rete, id: 9, spec_name: 'Manfredi' } }))
+    post.mockResolvedValueOnce({ task: 't', run: 9 })
+    const { wrapper, router } = await monta(EsploraView, {}, '/esplora?portale=Textor')
+    const salva = wrapper.findAll('button').find(b => b.text() === 'Salva questa combinazione')!
+    expect(salva.attributes('disabled')).toBeDefined()
+    await wrapper.find('.pannello input[placeholder^="es."]').setValue('Manfredi')
+    await salva.trigger('click')
     await flushPromises()
-    expect(wrapper.find('aside').text()).toContain('Lucera')
+    expect(post).toHaveBeenCalledWith('esplora/salva/', { portale: 'Textor', nome: 'Manfredi' })
+    expect(router.currentRoute.value.query.rete).toBe('9')
+    expect(wrapper.text()).toContain('Rete salvata «Manfredi»')
   })
 
-  it('REQ-ESP-01 collegamenti per esportare la rete', async () => {
-    simulaApi(api as never, risposte)
-    const { wrapper } = await monta(AnalisiView, { id: '2' }, '/analisi/2')
-    const link = wrapper.findAll('.export a').map(a => a.attributes('href'))
-    expect(link).toEqual(['graphml', 'gexf', 'csv-nodi', 'csv-archi'].map(f => `/api/reti/2/esporta/?formato=${f}`))
+  it('REQ-UI-04 salvataggio accodato ed errore', async () => {
+    simulaApi(api as never, risposte())
+    post.mockResolvedValueOnce({ task: 'abc' }).mockRejectedValueOnce(new Error('Credenziali assenti'))
+    const { wrapper } = await monta(EsploraView, {}, '/esplora')
+    await wrapper.find('.pannello input[placeholder^="es."]').setValue('X')
+    const salva = () => wrapper.findAll('button').find(b => b.text() === 'Salva questa combinazione')!
+    await salva().trigger('click'); await flushPromises()
+    expect(wrapper.text()).toContain('lavoro abc')
+    await salva().trigger('click'); await flushPromises()
+    expect(wrapper.find('.error').text()).toBe('Credenziali assenti')
   })
 
-  it('REQ-ANA-04 mappa dei luoghi georeferenziati', async () => {
-    simulaApi(api as never, risposte)
-    const { wrapper } = await monta(AnalisiView, { id: '2' }, '/analisi/2')
-    const mappa = wrapper.findComponent({ name: 'PlacesMap' })
-    expect(mappa.props('places')).toEqual([{ id: 21, label: 'Lucera', lat: 41.5, lon: 15.3 }])
+  it('REQ-ESP-05 combinazione non precalcolata nella versione dimostrativa', async () => {
+    simulaApi(api as never, risposte({ 'esplora/': () => { throw new api.NotPrecomputed('x') } }))
+    const { wrapper } = await monta(EsploraView, {}, '/esplora')
+    expect(wrapper.text()).toContain('Combinazione non precalcolata nella versione dimostrativa')
+    expect(wrapper.text()).toContain('nessuna per quest\'ambito')
   })
 
-  it('nessuna rete calcolata e nessun luogo', async () => {
-    simulaApi(api as never, { 'reti/': d.page([]), 'entita/': d.page([]) })
-    const { wrapper } = await monta(AnalisiView, {}, '/analisi')
-    expect(wrapper.text()).toContain('Nessuna rete calcolata')
-    expect(wrapper.text()).toContain('Nessun luogo con coordinate')
-  })
-
-  it('errore', async () => {
-    simulaApi(api as never, {})
-    const { wrapper } = await monta(AnalisiView, {}, '/analisi')
-    expect(wrapper.find('.error').exists()).toBe(true)
+  it('errore dell\'API', async () => {
+    simulaApi(api as never, { 'esplora/ambito/': d.ambito, 'reti/': d.page([]), 'versioni/': d.page([]) })
+    const { wrapper } = await monta(EsploraView, {}, '/esplora')
+    expect(wrapper.find('.error').text()).toContain('404 – esplora/')
   })
 })
 
