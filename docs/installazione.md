@@ -99,6 +99,36 @@ docker compose exec web python manage.py check --deploy
 
 Con `MSN_HTTPS=True` e una chiave robusta restano al più gli avvisi W005 e W021, che corrispondono alle due opzioni appena descritte.
 
+## 3bis. Esempio: Oracle Cloud Always Free (ARM)
+
+Per i tester, a costo zero. Le VM gratuite Ampere A1 sono ARM. L'immagine `postgis/postgis` esiste solo per x86_64, quindi si usa `postgres:16`: il portale per ora non usa estensioni PostGIS. Il collaudo prova l'installazione completa anche su ARM con questa immagine.
+
+1. **Account.** Ci si registra da https://signup.oraclecloud.com. La *home region* scelta alla registrazione non si cambia più: conviene una regione UE, per il GDPR. Per la verifica serve una carta di credito, che non viene addebitata finché si resta nelle risorse Always Free.
+2. **VM.** In *Compute → Instances → Create instance*:
+   - immagine Ubuntu 24.04;
+   - forma `VM.Standard.A1.Flex`, 1–2 OCPU e 6–8 GB di RAM (il limite gratuito attuale è 2 OCPU e 12 GB in tutto);
+   - la propria chiave SSH pubblica.
+
+   Oracle può recuperare le istanze gratuite inattive per 7 giorni: CPU, rete e, sulle A1, memoria sotto il 20%. Con 6–8 GB lo stack occupa più del 20% della memoria.
+3. **Porte.** Le porte 80 e 443 vanno aperte in due punti:
+   - nella *security list* della subnet, con regole *Ingress* TCP 80 e 443 da `0.0.0.0/0`;
+   - nel firewall della VM, perché le immagini Ubuntu di Oracle bloccano tutto tranne SSH:
+     ```sh
+     sudo iptables -I INPUT 6 -m state --state NEW -p tcp --dport 80 -j ACCEPT
+     sudo iptables -I INPUT 6 -m state --state NEW -p tcp --dport 443 -j ACCEPT
+     sudo netfilter-persistent save
+     ```
+4. **Docker.** Va installato dal repository ufficiale (https://docs.docker.com/engine/install/ubuntu/). Poi `sudo usermod -aG docker $USER` e un nuovo accesso.
+5. **Portale.** Si seguono i passi 1 e 2 di questa guida, aggiungendo `MSN_DB_IMAGE=postgres:16` in `.env`.
+6. **HTTPS.** Prima si crea, nel pannello del registrar, un record DNS di tipo A per il nome scelto, per esempio `portale.example.it`, con l'IP pubblico della VM. Poi si installa Caddy (https://caddyserver.com/docs/install#debian-ubuntu-raspbian) e in `/etc/caddy/Caddyfile` si scrive:
+   ```
+   portale.example.it {
+       reverse_proxy localhost:8080
+   }
+   ```
+   Si applica con `sudo systemctl reload caddy` e si procede come al passo 3 (`MSN_HTTPS=True`, host e origini CSRF con il nome scelto).
+7. **Copie fuori da Oracle.** L'istanza gratuita va trattata come sacrificabile: copie periodiche, come descritto sotto, su uno spazio esterno, per esempio Backblaze B2 nella regione EU Central.
+
 ## 4. Importare una fonte
 
 I file vanno prima copiati nel contenitore, poi importati con il connettore della fonte:

@@ -127,9 +127,18 @@ jobs:
           if-no-files-found: ignore
 
   docker:
-    name: Immagini Docker
-    runs-on: ubuntu-latest
+    name: Immagini Docker (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
     needs: [backend, frontend]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x86_64, runner: ubuntu-latest, db_image: "" }
+          # ARM come le VM Ampere di Oracle Cloud Always Free: postgis/postgis non ha immagini arm64
+          - { arch: arm64, runner: ubuntu-24.04-arm, db_image: "postgres:16" }
+    env:
+      MSN_DB_IMAGE: ${{ matrix.db_image }}
     steps:
       # Il repository usa oggetti SHA-256, che actions/checkout non gestisce: si usa git clone.
       - name: Scarica il codice
