@@ -1,0 +1,26 @@
+// Etichette italiane per i valori codificati che l'API restituisce.
+// Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516), AGPL-3.0-or-later
+export const TIPO_ENTITA: Record<string, string> = { person: 'persona', place: 'luogo', group: 'gruppo' }
+export const TIPI_ENTITA: Record<string, string> = { person: 'persone', place: 'luoghi', group: 'gruppi' }
+export const SCHEMA_ID: Record<string, string> = {
+  source: 'nella fonte', wikidata: 'Wikidata', geonames: 'GeoNames', viaf: 'VIAF', gnd: 'GND', pleiades: 'Pleiades',
+}
+const ATTRIBUTO: Record<string, string> = {
+  escluso_dalle_reti: 'esclusa dalle reti', motivo_esclusione: 'motivo dell\'esclusione', ruolo: 'ruolo',
+  ruoli: 'ruoli', titolo: 'titolo', note: 'note',
+}
+
+/** Nome leggibile di un identificatore esterno: il QID per Wikidata, l'ultima parte dell'indirizzo per gli altri. */
+export function valoreId(scheme: string, value: string): string {
+  if (scheme === 'source') return value.split('#').pop() ?? value
+  if (value.startsWith('http')) return value.replace(/\/$/, '').split('/').pop() ?? value
+  return value
+}
+
+/** Attributi come coppie etichetta–valore leggibili. */
+export function attributi(attrs: Record<string, unknown> | null | undefined): [string, string][] {
+  return Object.entries(attrs ?? {}).map(([k, v]) => [
+    ATTRIBUTO[k] ?? k.replace(/_/g, ' '),
+    v === true ? 'sì' : v === false ? 'no' : Array.isArray(v) ? v.join(', ') : typeof v === 'object' && v !== null ? JSON.stringify(v) : String(v),
+  ])
+}

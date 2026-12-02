@@ -405,8 +405,8 @@ onMounted(async () => {
       <PlacesMap v-if="result?.luoghi.length" :places="result.luoghi" />
       <p v-else class="muted small">
         Nessun luogo con coordinate nell'ambito{{ q.persona !== null ? ' citato insieme alla persona' : '' }}{{ q.dal !== null || q.al !== null ? ' nel periodo' : '' }}.
-        Le coordinate arriveranno dal modulo di arricchimento geografico (Wikidata, GeoNames).
-        <template v-if="result?.luoghi.length === 0 && avail?.tipi.place"> I luoghi menzionati sono {{ num(avail.tipi.place) }} menzioni.</template>
+        <template v-if="avail?.tipi.place"> Le fonti dell'ambito hanno {{ num(avail.tipi.place) }} menzioni di luoghi, ma i luoghi non hanno ancora coordinate:
+          arrivano dal repertorio dei luoghi dell'edizione (come <code>luoghi.xml</code> di Mezzogiorno medievale) o dall'arricchimento da Wikidata e GeoNames.</template>
       </p>
     </section>
   </div>
