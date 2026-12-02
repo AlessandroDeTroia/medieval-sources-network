@@ -34,6 +34,8 @@ const sizeBy = ref('forza')
 const colorBy = ref('comunita')
 const sortBy = ref('forza')
 const selected = ref<string | null>(null)
+// su schermi stretti i filtri partono chiusi, così il grafo è subito visibile
+const filtersOpen = ref((() => { try { return window.matchMedia('(min-width: 901px)').matches } catch { return true } })())
 
 const KIND_LABEL: Record<string, string> = { person: 'persone', place: 'luoghi', group: 'gruppi' }
 const KIND_ONE: Record<string, string> = { person: 'persona', place: 'luogo', group: 'gruppo' }
@@ -224,6 +226,8 @@ onMounted(async () => {
 
   <div class="esplora">
     <aside class="pannello">
+      <details class="filtri" :open="filtersOpen" @toggle="filtersOpen = ($event.target as HTMLDetailsElement).open">
+      <summary><span>Ambito e filtri</span> <small class="muted">{{ scopeLabel }}{{ q.persona !== null && result?.persona ? ` · ${result.persona.label}` : '' }}{{ q.dal !== null || q.al !== null ? ` · ${q.dal ?? '…'}–${q.al ?? '…'}` : '' }}</small></summary>
       <section class="card">
         <h2>Ambito</h2>
         <label>Portale di provenienza
@@ -314,6 +318,7 @@ onMounted(async () => {
           <p v-if="saveStatus" class="small">{{ saveStatus }}</p>
         </template>
       </section>
+      </details>
     </aside>
 
     <section class="vista" :aria-busy="loading">
@@ -357,7 +362,7 @@ onMounted(async () => {
           <p v-else class="card muted">Nessun legame con questi filtri.</p>
           <aside class="card">
             <h2>Statistiche</h2>
-            <table><tbody><tr v-for="(v, k) in stats" :key="k"><td>{{ k }}</td><td class="num">{{ fmt(v) }}</td></tr></tbody></table>
+            <table><tbody><tr v-for="(v, k) in stats" :key="k"><td>{{ String(k).replace(/_/g, ' ') }}</td><td class="num">{{ fmt(v) }}</td></tr></tbody></table>
             <template v-if="selectedRow">
               <h2>{{ selectedRow.label }}</h2>
               <table><tbody>
@@ -380,7 +385,7 @@ onMounted(async () => {
         <h2>Misure per nodo</h2>
         <p class="muted small">Betweenness e closeness sulla distanza 1/peso (Newman 2001; Opsahl et al. 2010); comunità con Louvain (Blondel et al. 2008).
           Nella rete ego le misure sono calcolate sulla sola rete ego (Crossley et al. 2015).</p>
-        <table>
+        <div class="scorri"><table>
           <thead><tr><th>Nome</th><th>Tipo</th><th class="num">Menzioni</th><th class="num">di cui inferite</th>
             <th v-for="m in MEASURES" :key="m" class="num sortable" @click="sortBy = m">{{ m }}{{ sortBy === m ? ' ▾' : '' }}</th><th class="num">Comunità</th></tr></thead>
           <tbody>
@@ -390,7 +395,7 @@ onMounted(async () => {
               <td class="num">{{ (r as Record<string, unknown>).comunita }}</td>
             </tr>
           </tbody>
-        </table>
+        </table></div>
       </template>
 
       <NetworkChecks v-if="saved" :run="saved" @updated="loadSaved(saved.id)" />
@@ -409,9 +414,13 @@ onMounted(async () => {
 
 <style scoped>
 .lead { margin-top: -.5rem; }
-.esplora { display: grid; grid-template-columns: 290px 1fr; gap: 1.2rem; align-items: start; }
-@media (max-width: 900px) { .esplora { grid-template-columns: 1fr; } }
+.esplora { display: grid; grid-template-columns: 290px minmax(0, 1fr); gap: 1.2rem; align-items: start; }
+@media (max-width: 900px) { .esplora { grid-template-columns: minmax(0, 1fr); } }
 .pannello { position: sticky; top: .5rem; max-height: calc(100vh - 1rem); overflow-y: auto; }
+@media (max-width: 900px) { .pannello { position: static; max-height: none; overflow: visible; } }
+.filtri > summary { cursor: pointer; padding: .5rem .2rem .7rem; font-family: var(--font-display); font-weight: var(--display-weight);
+  letter-spacing: var(--display-spacing); list-style-position: inside; }
+.filtri > summary small { display: block; font-family: var(--font-body); font-weight: 400; letter-spacing: 0; }
 .pannello .card { padding: .8rem; margin-bottom: .7rem; }
 .pannello h2 { margin: 0 0 .5rem; font-size: 1.05rem; }
 .pannello label { margin-bottom: .5rem; }
@@ -422,15 +431,19 @@ legend { font-size: .85rem; color: var(--muted); margin-bottom: .2rem; padding: 
 .check { flex-direction: row; align-items: flex-start; gap: .45rem; color: var(--ink); font-size: .88rem; margin-bottom: .25rem; }
 .check input { margin-top: .25rem; }
 .small { font-size: .8rem; }
-.avviso { background: #f7ecd4; color: #5a3d00; border-radius: 4px; padding: .4rem .6rem; font-size: .85rem; }
-.avviso.forte { background: #f6dcd8; color: var(--crit); }
+.avviso { background: var(--warn-bg); color: var(--warn); border-radius: 4px; padding: .4rem .6rem; font-size: .85rem; }
+.avviso.forte { background: var(--crit-bg); color: var(--crit); }
 .sintesi p { margin: .2rem 0; }
-.grafo { display: grid; grid-template-columns: 3fr 1fr; gap: 1rem; margin-top: .6rem; }
-@media (max-width: 1100px) { .grafo { grid-template-columns: 1fr; } }
+.grafo { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 1fr); gap: 1rem; margin-top: .6rem; }
+@media (max-width: 1100px) { .grafo { grid-template-columns: minmax(0, 1fr); } }
 .chips { display: flex; flex-wrap: wrap; gap: .4rem; }
 .chips button { font-size: .8rem; padding: .2rem .5rem; }
 .sortable { cursor: pointer; }
-tr.scelta { background: #f7ecd4; }
+tr.scelta { background: var(--highlight); }
 tbody tr { cursor: pointer; }
 .export { margin-left: .5rem; }
+.scorri { overflow-x: auto; }
+.scorri table { min-width: 640px; }
+.grafo aside td:first-child { overflow-wrap: anywhere; }
+.grafo aside td.num { white-space: nowrap; }
 </style>

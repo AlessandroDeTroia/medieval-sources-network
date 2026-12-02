@@ -2,6 +2,7 @@
 <script setup lang="ts">
 import AttributionBand from './components/AttributionBand.vue'
 import { STATIC } from './api'
+import { TEMI, applicaTema, tema, type Tema } from './tema'
 </script>
 
 <template>
@@ -15,6 +16,11 @@ import { STATIC } from './api'
       <RouterLink to="/revisione">Revisione</RouterLink>
       <RouterLink to="/amministrazione">Amministrazione</RouterLink>
     </nav>
+    <label class="tema">Tema
+      <select :value="tema" aria-label="Tema tipografico" @change="applicaTema(($event.target as HTMLSelectElement).value as Tema)">
+        <option v-for="t in TEMI" :key="t.id" :value="t.id" :title="t.descrizione">{{ t.nome }}</option>
+      </select>
+    </label>
   </header>
   <div v-if="STATIC" class="demo">
     Versione dimostrativa in sola lettura: un'istantanea dei dati del portale.

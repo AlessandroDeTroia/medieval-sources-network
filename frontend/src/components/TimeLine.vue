@@ -68,14 +68,14 @@ function pick(y: number, ev: MouseEvent) {
 </template>
 
 <style scoped>
-.timeline { margin: 0; background: #fff; border: 1px solid var(--line); border-radius: 6px; padding: .5rem .8rem; }
+.timeline { margin: 0; border-radius: var(--radius); background: var(--surface); border: 1px solid var(--line); padding: .5rem .8rem; }
 svg { width: 100%; height: auto; display: block; }
 .year { cursor: pointer; }
-.year:hover rect:first-child { fill: #f7ecd4; }
+.year:hover rect:first-child { fill: var(--highlight); }
 .bar { fill: var(--place); }
-.bar.fuori { fill: #c9c1b4; }
+.bar.fuori { fill: var(--graph-muted); }
 .persona { fill: none; stroke: var(--accent); stroke-width: 2; }
 .axis { stroke: var(--line); }
-.tick { font-size: 10px; fill: var(--muted); text-anchor: middle; }
+.tick { font-size: 10px; fill: var(--muted); text-anchor: middle; font-family: var(--font-body); }
 figcaption { font-size: .8rem; margin-top: .3rem; }
 </style>
