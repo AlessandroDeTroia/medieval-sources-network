@@ -12,7 +12,8 @@ def test_compose_definisce_tutti_i_servizi():
     compose = yaml.safe_load((ROOT / "docker-compose.yml").read_text(encoding="utf-8"))
     servizi = compose["services"]
     assert set(servizi) == {"db", "valkey", "migrate", "web", "worker", "beat", "frontend"}
-    assert servizi["db"]["image"].startswith("postgis/postgis:")
+    # postgis/postgis su x86_64; su ARM si sceglie postgres:16 con MSN_DB_IMAGE (stessa versione principale)
+    assert servizi["db"]["image"] == "${MSN_DB_IMAGE:-postgis/postgis:16-3.5}"
     # web, worker, beat e migrate usano la stessa immagine del backend
     assert {servizi[s]["build"] for s in ("web", "worker", "beat", "migrate")} == {"./backend"}
     for s in ("web", "worker", "beat"):
