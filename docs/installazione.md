@@ -146,7 +146,7 @@ Il ripristino va fatto in un'installazione nuova, oppure accettando che i dati p
 
 ```sh
 set -a; . ./.env; set +a
-docker compose up -d db                       # solo la base di dati
+docker compose up -d --wait db                # solo la base di dati, attendendo che sia pronta
 docker compose exec -T db pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" \
     --no-owner --no-acl --clean --if-exists < msn-db-AAAA-MM-GG.dump
 docker compose up -d                          # migrate applica le migrazioni più recenti della copia

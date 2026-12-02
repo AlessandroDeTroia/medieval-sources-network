@@ -43,8 +43,8 @@ attendi_portale() {   # fino a 5 minuti: migrazioni e avvio di gunicorn, poi ngi
   for _ in $(seq 1 100); do curl -fs "$URL/api/salute/" >/dev/null 2>&1 && return 0; sleep 3; done
   echo "Il portale non risponde su $URL/api/salute/"; return 1
 }
-attendi_db() {
-  for _ in $(seq 1 60); do dc exec -T db pg_isready -U "$POSTGRES_USER" -d "$POSTGRES_DB" >/dev/null 2>&1 && return 0; sleep 2; done
+attendi_db() {   # via TCP: il server temporaneo della prima inizializzazione ascolta solo sul socket locale
+  for _ in $(seq 1 60); do dc exec -T db pg_isready -h 127.0.0.1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" >/dev/null 2>&1 && return 0; sleep 2; done
   echo "PostgreSQL non è pronto"; return 1
 }
 conta() { python3 -c "import json,sys; d=json.load(sys.stdin); print(d['count'] if isinstance(d, dict) and 'count' in d else len(d))"; }
