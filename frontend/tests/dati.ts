@@ -1,5 +1,5 @@
 // Dati di prova per i test dell'interfaccia (sintetici, sul modello della Pseudo-Iamsilla).
-import type { Anomaly, Corpus, Entity, Exploration, NetworkRun, Page, Project, ScopeOptions, Source, SourceVersion, TextDocument } from '../src/api'
+import type { Anomaly, Corpus, DocIndexEntry, Entity, Exploration, NetworkRun, Page, Project, ScopeOptions, Source, SourceVersion, TextDocument, TextPage } from '../src/api'
 
 export const page = <T>(results: T[], next: string | null = null): Page<T> =>
   ({ count: results.length, next, previous: null, results })
@@ -31,8 +31,8 @@ export const rinaldo: Entity = { ...manfredi, id: 12, label: 'Rinaldo di Ostia',
   attrs: { escluso_dalle_reti: true }, external_ids: [{ scheme: 'wikidata', value: 'Q9', cert: 'high', ignored: true }] }
 export const lucera: Entity = { ...manfredi, id: 21, kind: 'place', label: 'Lucera', latitude: 41.5, longitude: 15.3,
   external_ids: [] }
-export const testo: { documents: TextDocument[]; totale_documenti: number } = {
-  totale_documenti: 2,
+export const testo: TextPage = {
+  version: 7, pagina: 1, pagine: 1, totale_documenti: 2,
   documents: [{ id: 1, xml_id: 'book 1', title: 'Historia – book 1', segments: [{
     id: 1, index: 0, paragraph: 1, text: 'Manfredus princeps venit Luceriam.',
     mentions: [
@@ -133,3 +133,9 @@ export function esplorazione(extra: Partial<Exploration> = {}): Exploration {
     ...extra,
   }
 }
+
+export const indice: { documents: DocIndexEntry[] } = { documents: [
+  { id: 1, xml_id: 'ra04-0-p9-469', title: 'Mandatum', date_not_before: '1270-04-15', date_not_after: '1270-04-15', pagina: 1 },
+  { id: 2, xml_id: 'ra04-20-p3-1', title: 'Notitia', date_not_before: '1266-04-25', date_not_after: '1266-04-25', pagina: 1 },
+  { id: 60, xml_id: 'ra04-0-p9-1103', title: 'Littere', date_not_before: '1270-08-31', date_not_after: null, pagina: 2 },
+] }

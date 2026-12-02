@@ -156,8 +156,11 @@ export function fnv1a(text: string): string {
 /** Nella versione dimostrativa una combinazione non precalcolata non ha risposta. */
 export class NotPrecomputed extends Error {}
 
+export interface TextPage { version: number; documents: TextDocument[]; totale_documenti: number; pagina: number; pagine: number }
+export interface DocIndexEntry { id: number; xml_id: string; title: string; date_not_before: string | null; date_not_after: string | null; pagina: number }
+
 export interface Mention { start: number; end: number; surface: string; entity: number; kind: string; label: string; provenance: string; cert: string }
-export interface TextDocument { id: number; xml_id: string; title: string; segments: { id: number; index: number; paragraph: number; text: string; mentions: Mention[] }[] }
+export interface TextDocument { id: number; xml_id: string; title: string; date_not_before?: string | null; date_not_after?: string | null; doc_type?: string; segments: { id: number; index: number; paragraph: number; text: string; mentions: Mention[] }[] }
 export interface Project {
   name: string; author: string; email: string; orcid: string; license: string
   plugins: { tipo: string; nome: string; versione: string; descrizione: string; riferimenti: string[] }[]
@@ -198,7 +201,18 @@ async function staticGet(path: string, params: Record<string, string | number | 
     const hash = fnv1a(key)                               // 16 file, per prima cifra dell'hash
     return (await load<Record<string, unknown>>(`esplora/${hash[0]}.json`))[hash]
   }
-  if (res === 'versioni' && sub === 'testo') return load(`testo-${id}.json`)
+  if (res === 'versioni' && sub === 'indice') return load(`indice-${id}.json`)
+  if (res === 'versioni' && sub === 'testo') {
+    const q = Object.fromEntries(filters.map(([k, v]) => [k, String(v)]))
+    let page = Number(q.pagina || 1)
+    if (q.documento) {
+      const index = await load<{ documents: { id: number; pagina: number }[] }>(`indice-${id}.json`)
+      const hit = index.documents.find(d => String(d.id) === q.documento)
+      if (!hit) throw new Error(`404 – documento ${q.documento}`)
+      page = hit.pagina
+    }
+    return load(`testo-${id}-${page}.json`)
+  }
   if (res === 'reti' && id) return load(`rete-${id}.json`)
   if (res === 'entita' && sub === 'menzioni') {
     const all = await load<Record<string, unknown[]>>('menzioni.json')

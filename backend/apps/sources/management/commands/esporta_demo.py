@@ -80,8 +80,7 @@ class Command(BaseCommand):
 
             for name in ("progetto", "corpora", "fonti", "versioni", "anomalie", "controlli", "specifiche-rete", "reti", "entita"):
                 dump(f"{name}/", f"{name}.json")
-            for pk in SourceVersion.objects.values_list("pk", flat=True):
-                dump(f"versioni/{pk}/testo/", f"testo-{pk}.json")
+            self.texts(dump)
             for pk in NetworkRun.objects.values_list("pk", flat=True):
                 dump(f"reti/{pk}/", f"rete-{pk}.json")
             self.explorations(out, fetch, dump)
@@ -104,6 +103,15 @@ class Command(BaseCommand):
         n = len(list((out / "esplora").glob("*.json")))
         self.stdout.write(f"Esplorazioni precalcolate: {n}")
         self.stdout.write(f"Esportati {len(files)} file in {out}: {', '.join(files)}")
+
+    # ------------------------------------------------------------------ testo, per pagine
+    def texts(self, dump):
+        """Indice e pagine del lettore per ogni versione: ``indice-<v>.json`` e ``testo-<v>-<pagina>.json``."""
+        for pk in SourceVersion.objects.values_list("pk", flat=True):
+            first = dump(f"versioni/{pk}/testo/", f"testo-{pk}-1.json")
+            for page in range(2, first["pagine"] + 1):
+                dump(f"versioni/{pk}/testo/?pagina={page}", f"testo-{pk}-{page}.json")
+            dump(f"versioni/{pk}/indice/", f"indice-{pk}.json")
 
     # ------------------------------------------------------------------ esplorazione precalcolata
     def explorations(self, out: Path, fetch, dump):

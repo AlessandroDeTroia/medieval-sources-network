@@ -123,14 +123,27 @@ class SourceVersionViewSet(viewsets.ReadOnlyModelViewSet):
     queryset = SourceVersion.objects.select_related("source")
     serializer_class = SourceVersionSerializer
 
+    TEXT_PAGE = 50
+
     @action(detail=True)
     def testo(self, request, pk=None):
+        """Testo per pagine di 50 documenti: ``pagina`` (da 1) oppure ``documento``, che apre la sua pagina."""
         version = self.get_object()
         docs = version.documents.order_by("pk")
+        total = docs.count()
+        pages = max(1, -(-total // self.TEXT_PAGE))
+        try:
+            page = int(request.query_params.get("pagina") or 1)
+        except ValueError:
+            return Response({"errore": "«pagina» vuole un numero"}, status=400)
         if doc := request.query_params.get("documento"):
-            docs = docs.filter(pk=doc)
+            if not docs.filter(pk=doc).exists():
+                return Response({"errore": f"documento {doc} non presente nella versione"}, status=404)
+            page = docs.filter(pk__lt=doc).count() // self.TEXT_PAGE + 1
+        page = min(max(page, 1), pages)
+        start = (page - 1) * self.TEXT_PAGE
         out = []
-        for d in docs.prefetch_related("segments__mentions__entity")[:20]:
+        for d in docs.prefetch_related("segments__mentions__entity")[start:start + self.TEXT_PAGE]:
             out.append({"id": d.pk, "xml_id": d.xml_id, "title": d.title, "doc_type": d.doc_type,
                         "date_not_before": d.date_not_before, "date_not_after": d.date_not_after,
                         "date_cert": d.date_cert, "attrs": d.attrs, "segments": [
@@ -139,8 +152,17 @@ class SourceVersionViewSet(viewsets.ReadOnlyModelViewSet):
                      "kind": m.entity.kind, "label": m.entity.label, "provenance": m.provenance, "cert": m.cert}
                     for m in sorted(s.mentions.all(), key=lambda m: m.start)]}
                 for s in d.segments.all()]})
-        return Response({"version": version.pk, "documents": out,
-                         "totale_documenti": version.documents.count()})
+        return Response({"version": version.pk, "documents": out, "totale_documenti": total,
+                         "pagina": page, "pagine": pages})
+
+    @action(detail=True)
+    def indice(self, request, pk=None):
+        """Tutti i documenti della versione, con data e pagina del lettore: per cercare e saltare."""
+        version = self.get_object()
+        rows = version.documents.order_by("pk").values_list("pk", "xml_id", "title", "date_not_before", "date_not_after")
+        return Response({"version": version.pk, "documents": [
+            {"id": pk_, "xml_id": x, "title": t, "date_not_before": a, "date_not_after": b, "pagina": i // self.TEXT_PAGE + 1}
+            for i, (pk_, x, t, a, b) in enumerate(rows)]})
 
 
 class EntityViewSet(viewsets.ReadOnlyModelViewSet):
