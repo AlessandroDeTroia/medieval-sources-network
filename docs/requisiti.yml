@@ -129,6 +129,7 @@ sezioni:
       - {id: REQ-ANA-09, stato: implementato, titolo: "Ambito dell'analisi: una o più edizioni (codice diplomatico, cronaca, epistolario), un tipo di fonte, un portale di provenienza (Textor, Mezzogiorno medievale, API), una raccolta o l'intero portale"}
       - {id: REQ-ANA-10, stato: implementato, titolo: "Filtri che dipendono dall'ambito scelto: periodo negli anni coperti dai documenti selezionati, persona con la sua rete ego, tipo di nodo"}
       - {id: REQ-ANA-11, stato: implementato, titolo: "Viste coordinate: grafo, misure, mappa, linea del tempo e schede si aggiornano insieme a ogni cambio di ambito o di filtro"}
+      - {id: REQ-ANA-12, stato: previsto, titolo: "Bibliografia di metodo allargata all'analisi dei centri di potere oggi (letteratura investigativa, giuridica e criminologica sulle reti), vagliata per migliorare formule, indicatori e strumenti, con la verifica di ciò che è trasferibile alle fonti medievali (docs/bibliografia-centri-di-potere.md)"}
 
   - id: ESP
     titolo: Esportazione e pubblicazione
@@ -151,6 +152,7 @@ sezioni:
       - {id: REQ-UI-07, stato: implementato, titolo: "Amministrazione: moduli installati e pannello delle soglie"}
       - {id: REQ-UI-08, stato: previsto, titolo: "Quattro ruoli: lettore, studioso, referente di corpus, amministratore"}
       - {id: REQ-UI-09, stato: implementato, titolo: "Temi tipografici con caratteri liberi (OFL) inclusi nel portale e impaginazione che si adatta fino a 320 px senza scorrimento orizzontale"}
+      - {id: REQ-UI-10, stato: previsto, titolo: "Sezione di apprendimento per amministratori e ruoli avanzati: i concetti dell'analisi delle reti (nodi, archi, pesi, centralità, comunità, rete ego, modelli nulli, incertezza delle fonti) spiegati a chi ha formazione solo storica, con esempi dalle fonti del portale e rimandi alla bibliografia"}
 
   - id: NF
     titolo: Requisiti non funzionali
