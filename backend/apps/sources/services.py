@@ -112,6 +112,13 @@ def import_version(source: Source, path: str | Path) -> SourceVersion:
         if not stored.exists():
             shutil.copyfile(path, stored)
 
+    # gli authority file (luoghi, persone) si conservano con l'originale: ricontrolli e ripristini li ritrovano
+    if hasattr(connector, "authority_used"):
+        companion = stored.parent / f"{stored.name}-autorita"
+        for f in connector.authority_used(path):
+            companion.mkdir(exist_ok=True)
+            if not (companion / f.name).exists():
+                shutil.copyfile(f, companion / f.name)
     corpus = connector.load(stored, source.slug)
     corpus.meta["file"] = path.name
     # diagnosi propria del connettore se c'è (fonti documentarie, archivi zip), altrimenti quella generale
@@ -123,7 +130,7 @@ def import_version(source: Source, path: str | Path) -> SourceVersion:
     version = SourceVersion.objects.create(
         source=source, label=corpus.meta.get("version") or corpus.meta.get("textor_version") or "",
         doi=corpus.meta.get("doi") or "",
-        sha256=sha, file_path=str(stored), meta=corpus.meta, diagnosis=profile_rows,
+        sha256=sha, file_path=str(stored.relative_to(settings.SOURCE_STORE)), meta=corpus.meta, diagnosis=profile_rows,
         indicators=indicators, evaluation=evaluation, outcome=evaluation["esito"],
     )
 

@@ -20,6 +20,7 @@ from apps.prosopography.models import Entity, ExternalId
 from apps.quality.models import Anomaly
 from apps.sources.models import Document, Source, SourceVersion
 from apps.sources.services import import_version
+from rfm import plugins
 from rfm.connectors.mezzogiorno import ENV_AUTHORITY
 
 from ..conftest import FIXTURES
@@ -53,7 +54,7 @@ def rete(versioni, **spec):
 
 @pytest.mark.req("REQ-CON-01", "REQ-CON-04", "REQ-CON-06")
 def test_cartella_conservata_con_impronta_e_versione(versione_mm):
-    stored = Path(versione_mm.file_path)
+    stored = versione_mm.stored_path
     assert stored.is_dir() and stored.name == versione_mm.sha256 == versione_mm.meta["sha256"]
     assert sorted(p.name for p in stored.glob("*.xml")) == sorted(p.name for p in ED.glob("*.xml"))
     assert (stored / "ed01-1.xml").read_bytes() == (ED / "ed01-1.xml").read_bytes()
@@ -70,7 +71,7 @@ def test_versione_identica_non_si_reimporta_e_lo_zip_e_una_versione(versione_mm,
         for f in sorted(ED.glob("*.xml")):
             out.write(f, f"ed01/{f.name}")
     v2 = import_version(versione_mm.source, z)
-    assert v2.pk != versione_mm.pk and Path(v2.file_path).suffix == ".zip"
+    assert v2.pk != versione_mm.pk and v2.stored_path.suffix == ".zip"
     assert v2.documents.count() == 7
 
 
@@ -189,3 +190,16 @@ def test_campione_reale_del_portale(corpus_mezzogiorno, settings):
             for s in d.segments.all():
                 for m in s.mentions.all():
                     assert s.text[m.start:m.end] == m.surface
+
+
+@pytest.mark.req("REQ-CON-01", "REQ-NF-07")
+def test_authority_file_conservati_con_l_originale(versione_mm, settings):
+    """luoghi.xml e persone.xml restano con l'originale: un ricontrollo li ritrova anche senza la cartella di partenza."""
+    companion = versione_mm.stored_path.parent / f"{versione_mm.stored_path.name}-autorita"
+    assert sorted(p.name for p in companion.iterdir()) == ["luoghi.xml", "persone.xml"]
+    assert (companion / "luoghi.xml").read_bytes() == (MM / "luoghi.xml").read_bytes()
+    settings.MEZZOGIORNO_AUTHORITY_DIR = None
+    connector = plugins.get("connector", "mezzogiorno-medievale").factory()
+    assert connector.find_authority(versione_mm.stored_path, "luoghi.xml") == companion / "luoghi.xml"
+    corpus = connector.load(versione_mm.stored_path, "mm-prova")
+    assert corpus.meta["authority"]["luoghi"]["sha256"] == versione_mm.meta["authority"]["luoghi"]["sha256"]
