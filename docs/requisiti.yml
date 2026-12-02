@@ -39,7 +39,7 @@ sezioni:
       - {id: REQ-ARR-13, stato: previsto, titolo: "Relazioni con direzione e segno"}
       - {id: REQ-ARR-14, stato: previsto, titolo: "Eventi con più partecipanti"}
       - {id: REQ-ARR-15, stato: parziale, titolo: "Datazione: normalizzazione, stili regionali, intervalli e certezza (intervalli, precisione e certezza dalla fonte, controllo dell'indizione; conversione degli stili dell'anno prevista)"}
-      - {id: REQ-ARR-16, stato: parziale, titolo: "Geolocalizzazione dei luoghi da GeoNames e Wikidata (coordinate e identificativi dal gazetteer della fonte; interrogazione diretta prevista)"}
+      - {id: REQ-ARR-16, stato: parziale, titolo: "Geolocalizzazione dei luoghi da GeoNames e Wikidata (coordinate dal gazetteer della fonte e da Wikidata, P625, con provenienza dichiarata; interrogazione diretta di GeoNames prevista)"}
 
   - id: AGG
     titolo: Aggiornamento continuo

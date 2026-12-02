@@ -74,7 +74,7 @@ describe('API del server', () => {
 
 describe('Versione dimostrativa statica', () => {
   const file: Record<string, unknown> = {
-    'progetto.json': d.progetto, 'entita.json': [d.manfredi, d.rinaldo, d.lucera], 'testo-7.json': d.testo,
+    'progetto.json': d.progetto, 'entita.json': [d.manfredi, d.rinaldo, d.lucera], 'testo-7-1.json': d.testo, 'testo-7-2.json': { ...d.testo, pagina: 2 }, 'indice-7.json': d.indice,
     'rete-2.json': d.rete, 'reti.json': d.reti, 'menzioni.json': { 11: [{ surface: 'Manfredus' }] },
     'anomalie.json': d.anomalie,
   }
@@ -94,6 +94,10 @@ describe('Versione dimostrativa statica', () => {
     expect(api.STATIC).toBe(true)
     expect(await api.get('progetto/')).toEqual(d.progetto)
     expect(await api.get('versioni/7/testo/')).toEqual(d.testo)
+    expect((await api.get<{ pagina: number }>('versioni/7/testo/', { pagina: 2 })).pagina).toBe(2)
+    expect((await api.get<{ pagina: number }>('versioni/7/testo/', { documento: 60 })).pagina).toBe(2)   // dall'indice
+    expect(await api.get('versioni/7/indice/')).toEqual(d.indice)
+    await expect(api.get('versioni/7/testo/', { documento: 999 })).rejects.toThrow('404')
     expect(await api.get('reti/2/')).toEqual(d.rete)
     expect((await api.get<{ count: number }>('reti/')).count).toBe(2)
     await api.get('progetto/')

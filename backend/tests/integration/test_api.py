@@ -67,11 +67,32 @@ def test_decisione_registra_autore_data_e_motivo(client_studioso, studioso, vers
 
 
 @pytest.mark.req("REQ-UI-02", "REQ-ANA-08")
-def test_lettore_filtra_per_documento(anonimo, versione):
+def test_lettore_apre_la_pagina_del_documento(anonimo, versione):
     doc = versione.documents.order_by("pk").last()
     data = anonimo.get(f"/api/versioni/{versione.pk}/testo/", {"documento": doc.pk}).json()
-    assert [d["id"] for d in data["documents"]] == [doc.pk]
-    assert all("provenance" in m for s in data["documents"][0]["segments"] for m in s["mentions"])
+    assert doc.pk in [d["id"] for d in data["documents"]] and data["pagina"] == data["pagine"] == 1
+    assert all("provenance" in m for d in data["documents"] for s in d["segments"] for m in s["mentions"])
+    assert anonimo.get(f"/api/versioni/{versione.pk}/testo/", {"documento": 999999}).status_code == 404
+
+
+@pytest.mark.req("REQ-UI-02")
+def test_lettore_per_pagine_e_indice(anonimo, versione, monkeypatch):
+    from config.api import SourceVersionViewSet
+    monkeypatch.setattr(SourceVersionViewSet, "TEXT_PAGE", 1)
+    ids = list(versione.documents.order_by("pk").values_list("pk", flat=True))
+    pagine = len(ids)
+    assert pagine >= 2
+    url = f"/api/versioni/{versione.pk}/testo/"
+    prima = anonimo.get(url).json()
+    assert [d["id"] for d in prima["documents"]] == ids[:1] and (prima["pagina"], prima["pagine"]) == (1, pagine)
+    assert [d["id"] for d in anonimo.get(url, {"pagina": 2}).json()["documents"]] == ids[1:2]
+    assert anonimo.get(url, {"pagina": 99}).json()["pagina"] == pagine          # oltre l'ultima: l'ultima
+    assert anonimo.get(url, {"pagina": 0}).json()["pagina"] == 1
+    assert anonimo.get(url, {"documento": ids[-1]}).json()["pagina"] == pagine
+    assert anonimo.get(url, {"pagina": "due"}).status_code == 400
+    indice = anonimo.get(f"/api/versioni/{versione.pk}/indice/").json()["documents"]
+    assert [d["id"] for d in indice] == ids and [d["pagina"] for d in indice] == list(range(1, pagine + 1))
+    assert set(indice[0]) == {"id", "xml_id", "title", "date_not_before", "date_not_after", "pagina"}
 
 
 @pytest.mark.req("REQ-ESP-02", "REQ-RET-06")

@@ -1,5 +1,6 @@
 <!-- Scheda di un'entità: identificatori, varianti ricondotte e menzioni nelle fonti. -->
 <script setup lang="ts">
+import { SCHEMA_ID, TIPO_ENTITA, attributi, valoreId } from '../etichette'
 import { onMounted, ref, watch } from 'vue'
 import { get, type Entity, type Page } from '../api'
 
@@ -23,7 +24,7 @@ watch(() => props.id, load)
   <p v-if="error" class="error">{{ error }}</p>
   <template v-if="entity">
     <h1>{{ entity.label }}</h1>
-    <p class="muted">{{ entity.kind }} · id {{ entity.id }}
+    <p class="muted">{{ TIPO_ENTITA[entity.kind] ?? entity.kind }} · scheda {{ entity.id }}
       <template v-if="entity.merged_into"> · ricondotta a <RouterLink :to="{ name: 'scheda', params: { id: entity.merged_into } }">entità {{ entity.merged_into }}</RouterLink></template>
     </p>
     <p v-if="entity.kind === 'person' && !entity.merged_into && !entity.attrs.escluso_dalle_reti">
@@ -34,15 +35,19 @@ watch(() => props.id, load)
         <h2>Identificatori</h2>
         <ul>
           <li v-for="x in entity.external_ids" :key="x.scheme + x.value">
-            <strong>{{ x.scheme }}</strong>:
-            <a v-if="x.value.startsWith('http')" :href="x.value">{{ x.value }}</a><span v-else>{{ x.value }}</span>
+            <strong>{{ SCHEMA_ID[x.scheme] ?? x.scheme }}</strong>:
+            <a v-if="x.value.startsWith('http')" :href="x.value" rel="noopener" target="_blank">{{ valoreId(x.scheme, x.value) }}</a><span v-else>{{ valoreId(x.scheme, x.value) }}</span>
             <span v-if="x.ignored" class="tag critico">ignorato dopo la validazione</span>
           </li>
         </ul>
       </section>
       <section class="card">
         <h2>Attributi</h2>
-        <pre style="white-space: pre-wrap; margin: 0">{{ JSON.stringify(entity.attrs, null, 2) }}</pre>
+        <dl v-if="attributi(entity.attrs).length" class="attributi">
+          <template v-for="[k, v] in attributi(entity.attrs)" :key="k"><dt>{{ k }}</dt><dd>{{ v }}</dd></template>
+        </dl>
+        <p v-else class="muted">Nessun attributo oltre al nome.</p>
+        <p v-if="entity.latitude != null && entity.longitude != null" class="muted">Coordinate: {{ entity.latitude }}, {{ entity.longitude }}</p>
       </section>
     </div>
     <h2>Menzioni nelle fonti ({{ mentions?.count ?? 0 }})</h2>
@@ -51,7 +56,7 @@ watch(() => props.id, load)
       <tbody>
         <tr v-for="(m, i) in mentions.results" :key="i">
           <td>{{ m.surface }}</td>
-          <td><RouterLink :to="{ name: 'lettore', params: { version: m.versione } }">{{ m.fonte }}</RouterLink></td>
+          <td><RouterLink :to="{ name: 'lettore', params: { version: m.versione }, query: m.documento ? { documento: String(m.documento) } : {} }">{{ m.fonte }}</RouterLink></td>
           <td class="testo-fonte">{{ m.testo }}</td>
           <td><code>{{ m.provenance }}</code></td>
         </tr>
@@ -59,3 +64,9 @@ watch(() => props.id, load)
     </table>
   </template>
 </template>
+
+<style scoped>
+.attributi { display: grid; grid-template-columns: max-content 1fr; gap: .2rem .8rem; margin: 0; }
+.attributi dt { color: var(--muted); }
+.attributi dd { margin: 0; }
+</style>

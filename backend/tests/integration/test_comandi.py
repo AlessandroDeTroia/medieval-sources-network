@@ -41,7 +41,7 @@ def test_esportazione_per_la_versione_dimostrativa(versione, settings, tmp_path)
     settings.REST_FRAMEWORK = {**settings.REST_FRAMEWORK, "PAGE_SIZE": 2}     # più pagine da unire
     call_command("esporta_demo", str(tmp_path / "demo"))  # REQ-ESP-05, anche per Esplora
     files = {p.name for p in (tmp_path / "demo").iterdir()}
-    assert {"progetto.json", "entita.json", "menzioni.json", f"testo-{versione.pk}.json", "reti.json"} <= files
+    assert {"progetto.json", "entita.json", "menzioni.json", f"testo-{versione.pk}-1.json", f"indice-{versione.pk}.json", "reti.json"} <= files
     entita = json.loads((tmp_path / "demo" / "entita.json").read_text())
     assert isinstance(entita, list) and len(entita) == 8
     menzioni = json.loads((tmp_path / "demo" / "menzioni.json").read_text())
@@ -61,3 +61,20 @@ def test_esportazione_per_la_versione_dimostrativa(versione, settings, tmp_path)
     assert tutto["disponibili"]["edizioni"][0]["id"] == versione.source_id
     assert canonical({"tipi": "person", "unita": "sentence", "inferenze": True, "raggio": 2, "dal": 1250}) == {"dal": "1250", "inferenze": "1"}
     assert key_of({"b": "2", "a": "1"}) == "a=1&b=2"
+
+
+@pytest.mark.req("REQ-ESP-05", "REQ-RET-06")
+def test_demo_ambiti_con_le_stesse_edizioni_hanno_la_loro_impronta(db, tmp_path, fixture_path):
+    """Portale, tipo ed edizione con le stesse edizioni si calcolano una volta, ma ognuno ha l'impronta del server."""
+    from apps.networks import explore as exploration
+    from apps.sources.management.commands.esporta_demo import fnv1a
+    from apps.sources.models import Source
+    from apps.sources.services import import_version
+    fonte = Source.objects.create(slug="cronaca", title="Cronaca", portal="Textor", connector="textor", kind="narrativa")
+    import_version(fonte, fixture_path)
+    call_command("esporta_demo", str(tmp_path / "demo"))
+    cartella = tmp_path / "demo" / "esplora"
+    for chiave, query in (("portale=Textor", {"portale": "Textor"}), (f"fonti={fonte.pk}", {"fonti": str(fonte.pk)})):
+        h = fnv1a(chiave)
+        dati = json.loads((cartella / f"{h[0]}.json").read_text())[h]
+        assert dati["sha256"] == exploration.explore(query)["sha256"]

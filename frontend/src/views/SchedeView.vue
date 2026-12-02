@@ -1,5 +1,6 @@
 <!-- Schede persona e gruppo: ricerca delle entità del portale. -->
 <script setup lang="ts">
+import { SCHEMA_ID, TIPO_ENTITA, valoreId } from '../etichette'
 import { onMounted, ref } from 'vue'
 import { get, type Entity, type Page } from '../api'
 
@@ -35,8 +36,8 @@ onMounted(() => search())
       <tbody>
         <tr v-for="e in page.results" :key="e.id">
           <td><RouterLink :to="{ name: 'scheda', params: { id: e.id } }">{{ e.label }}</RouterLink></td>
-          <td>{{ e.kind }}</td>
-          <td><span v-for="x in e.external_ids.filter(x => x.scheme !== 'source')" :key="x.value" class="tag" :class="{ critico: x.ignored }" style="margin-right:.3rem">{{ x.scheme }}</span></td>
+          <td>{{ TIPO_ENTITA[e.kind] ?? e.kind }}</td>
+          <td><span v-for="x in e.external_ids.filter(x => x.scheme !== 'source')" :key="x.value" class="tag" :class="{ critico: x.ignored }" style="margin-right:.3rem" :title="x.value">{{ SCHEMA_ID[x.scheme] ?? x.scheme }} {{ valoreId(x.scheme, x.value) }}</span></td>
           <td>
             <span v-if="e.merged_into" class="tag">ricondotta</span>
             <span v-if="e.attrs?.escluso_dalle_reti" class="tag attenzione">esclusa dalle reti</span>

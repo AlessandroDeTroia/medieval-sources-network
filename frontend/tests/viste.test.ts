@@ -48,9 +48,10 @@ describe('Fonti e corpus', () => {
 
 describe('Lettore del testo', () => {
   it('REQ-UI-02 REQ-ANA-08 evidenzia le menzioni e ne mostra la provenienza', async () => {
-    simulaApi(api as never, { 'versioni/7/testo/': d.testo })
-    const { wrapper } = await monta(LettoreView, { version: '7' })
-    expect(wrapper.text()).toContain('Documenti mostrati: 1 di 2')
+    simulaApi(api as never, { 'versioni/7/testo/': d.testo, 'versioni/7/indice/': d.indice })
+    const { wrapper } = await monta(LettoreView, { version: '7' }, '/lettore/7')
+    expect(wrapper.text()).toContain('Documenti 1–1 di 2')
+    expect(wrapper.text()).not.toContain('pagina 1 di')
     const persone = wrapper.findAll('article span.m-person')
     expect(persone.map(s => s.text())).toEqual(['Manfredus', 'princeps'])     // la menzione annidata è assorbita
     expect(persone[1].classes()).toContain('m-inferred')
@@ -61,17 +62,52 @@ describe('Lettore del testo', () => {
     expect(wrapper.find('aside').text()).toContain('medium')
   })
 
-  it('ricarica quando cambia la versione', async () => {
-    simulaApi(api as never, { 'versioni/7/testo/': d.testo, 'versioni/8/testo/': { documents: [], totale_documenti: 0 } })
-    const { wrapper } = await monta(LettoreView, { version: '7' })
+  it('REQ-UI-02 pagine di documenti e ricerca nell\'indice per segnatura, titolo o anno', async () => {
+    const pagina = (n: number) => ({ ...d.testo, pagina: n, pagine: 26, totale_documenti: 1261,
+      documents: [{ ...d.testo.documents[0], id: n * 100, date_not_before: '1270-04-15', date_not_after: '1270-04-15' }] })
+    simulaApi(api as never, { 'versioni/3/testo/': (p: Record<string, string>) => pagina(Number(p.pagina || 1)), 'versioni/3/indice/': d.indice })
+    const { wrapper, router } = await monta(LettoreView, { version: '3' }, '/lettore/3')
+    expect(wrapper.text()).toMatch(/Documenti 1–1 di 1261\s+· pagina 1 di 26/)
+    expect(wrapper.find('article').text()).toContain('1270-04-15')
+    const [prec, succ] = wrapper.findAll('.naviga button')
+    expect(prec.attributes('disabled')).toBeDefined()
+    await succ.trigger('click'); await flushPromises()
+    expect(router.currentRoute.value.query).toEqual({ pagina: '2' })
+    expect(get).toHaveBeenLastCalledWith('versioni/3/testo/', { pagina: '2' })
+    expect(wrapper.text()).toMatch(/Documenti 51–51 di 1261\s+· pagina 2 di 26/)
+    const cerca = wrapper.find('.naviga input[type=search]')
+    await cerca.setValue('1266')
+    expect(wrapper.findAll('.risultati li').map(li => li.text().replace(/\s+/g, ' '))).toEqual(['ra04-20-p3-1Notitia 1266-04-25'])
+    await cerca.setValue('littere')
+    expect(wrapper.find('.risultati').text()).toContain('1270-08-31')
+    await cerca.setValue('mandatum')
+    await wrapper.find('.risultati a').trigger('click'); await flushPromises()
+    expect(router.currentRoute.value.query).toEqual({ documento: '1' })
+    expect(get).toHaveBeenLastCalledWith('versioni/3/testo/', { documento: '1' })
+    await cerca.setValue('nessuno')
+    expect(wrapper.text()).toContain('Nessun documento trovato')
+  })
+
+  it('REQ-UI-02 REQ-ANA-08 apre il documento citato e lo mette in evidenza', async () => {
+    simulaApi(api as never, { 'versioni/7/testo/': d.testo, 'versioni/7/indice/': d.indice })
+    const { wrapper } = await monta(LettoreView, { version: '7' }, '/lettore/7?documento=1')
+    expect(get).toHaveBeenCalledWith('versioni/7/testo/', { documento: '1' })
+    expect(wrapper.find('article#doc-1').classes()).toContain('cercato')
+  })
+
+  it('ricarica quando cambia la versione; senza indice resta la navigazione', async () => {
+    simulaApi(api as never, { 'versioni/7/testo/': d.testo,
+      'versioni/8/testo/': { version: 8, documents: [], totale_documenti: 0, pagina: 1, pagine: 1 } })
+    const { wrapper } = await monta(LettoreView, { version: '7' }, '/lettore/7')
+    expect(wrapper.find('.naviga input').exists()).toBe(false)
     await wrapper.setProps({ version: '8' })
     await flushPromises()
-    expect(wrapper.text()).toContain('Documenti mostrati: 0 di 0')
+    expect(wrapper.text()).toContain('di 0')
   })
 
   it('segnala l\'errore', async () => {
     simulaApi(api as never, {})
-    const { wrapper } = await monta(LettoreView, { version: '1' })
+    const { wrapper } = await monta(LettoreView, { version: '1' }, '/lettore/1')
     expect(wrapper.find('.error').exists()).toBe(true)
   })
 })
