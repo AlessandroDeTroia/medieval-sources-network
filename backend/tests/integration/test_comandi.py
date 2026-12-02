@@ -41,7 +41,7 @@ def test_esportazione_per_la_versione_dimostrativa(versione, settings, tmp_path)
     settings.REST_FRAMEWORK = {**settings.REST_FRAMEWORK, "PAGE_SIZE": 2}     # più pagine da unire
     call_command("esporta_demo", str(tmp_path / "demo"))  # REQ-ESP-05, anche per Esplora
     files = {p.name for p in (tmp_path / "demo").iterdir()}
-    assert {"progetto.json", "entita.json", "menzioni.json", f"testo-{versione.pk}.json", "reti.json"} <= files
+    assert {"progetto.json", "entita.json", "menzioni.json", f"testo-{versione.pk}-1.json", f"indice-{versione.pk}.json", "reti.json"} <= files
     entita = json.loads((tmp_path / "demo" / "entita.json").read_text())
     assert isinstance(entita, list) and len(entita) == 8
     menzioni = json.loads((tmp_path / "demo" / "menzioni.json").read_text())
