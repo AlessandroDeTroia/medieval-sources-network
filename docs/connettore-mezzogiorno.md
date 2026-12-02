@@ -170,22 +170,136 @@ Il sorteggio non ha incluso codici diplomatici: la tipologia *charta* è coperta
 4. Esportazione delle anomalie per i curatori del portale (REQ-ARR-06): le persone-luogo e l'indizione di
    ra38-0-p2-477 sono correzioni utili alla fonte.
 
+## L'edizione IV, importata intera il 2 dicembre 2026
+
+*I registri della Cancelleria angioina ricostruiti*, IV (1266-1270), a cura di J. Mazzoleni (Napoli, Accademia
+Pontaniana 1952), nella conversione TEI del 28 novembre 2026: `tei_ra04.zip`, 1261 documenti, SHA-256
+`0498f56b59c2e9eac26a38df5a450129d899a2371bdc94e8d87634e0e31f9c4d`; `luoghi.xml` `27aaf430…`, `persone.xml`
+`6f17cc84…`. Scelta dell'utente, non sorteggiata. Comandi:
+
+```sh
+python manage.py importa_fonte mm-ra04 ../data/mezzogiorno/download/tei_ra04.zip \
+    --titolo "Registri angioini IV" --portale "Mezzogiorno medievale" \
+    --connettore mezzogiorno-medievale --tipo documentaria
+python manage.py esegui_controlli
+python manage.py calcola_rete "RA04 place con inferenze" 1 --unita document --tipi place --inferenze
+python manage.py verifica_rete 1 --seme 20261202
+```
+
+### Indicatori ed esito
+
+Esito **in quarantena**, come per il volume XXXVIII. Integrità, tracciabilità e metadati FAIR valgono 1;
+`persone_identificate` = 0 e `luoghi_identificati` = 0,48 sono critici; copertura del profilo 0,82; duplicati
+sospetti 0,0007; nessuna anomalia alta; ritardo sulla fonte 4 giorni. Tipologie: 979 notitiae (78%), 205 tenores,
+60 regesti, 17 item. 4140 menzioni: 2607 di persona (1647 chiavi `@key`), 1533 di luogo; 3968 `prov-inference`,
+172 senza `@ana` propria (provenienza ereditata, `prov-edition`).
+
+### Date e linea del tempo
+
+- Solo **189 documenti datati su 1261 (15%)**, contro il 56% del XXXVIII: 177 al giorno, 12 al mese; certezza
+  `high` 163, `medium` 26. Restano senza data 940 notitiae su 979: il volume ricostruito è fatto soprattutto di
+  notizie di atti senza clausola.
+- Arco: 25 aprile 1266 (ra04-20-p3-1) – 31 agosto 1270 (ra04-0-p9-1103), tutto dentro l'arco dichiarato. La
+  distribuzione è sbilanciata: 148 documenti datati su 189 cadono tra aprile e agosto 1270.
+- **Indizione**: 159 documenti controllabili, nessuna discordanza.
+- 38 documenti hanno una clausola ma non una data. Per lo più la clausola è troncata («Datum», «Datum per manus
+  mag. …»), ma cinque sono datati nel testo e non sono stati normalizzati: ra04-0-p9-469 («Datum Neapoli, XV
+  aprelis XIII ind.»), p9-486 (XXVI aprelis XIII ind.), p9-488 (ultimo aprelis XIII ind.), p9-839 («Datum Capue,
+  V aprelis») e p9-848 («Datum Neapoli, VIII aprelis etc.»). Con l'indizione XIII l'anno è il 1270; per gli ultimi
+  due lo suggerisce solo il contesto. Sono correzioni da proporre alla conversione.
+- **Itinerario della cancelleria** dai luoghi di redazione dei documenti datati: 1266 Capua, Salerno, Nocera,
+  Lagopesole; 1267 Viterbo (maggio-giugno); 1268 Napoli, poi Trani (novembre-dicembre); 1269 Foggia, Lucera
+  (maggio-luglio), Melfi, Napoli; 1270 Capua e Napoli (gennaio-luglio, 111 documenti a Napoli in tutto),
+  Roma (luglio), Palermo (luglio-agosto, 33) e Trapani (agosto). È coerente con l'itinerario noto di Carlo I
+  (Durrieu 1886-1887, vol. II; Herde 1979): la curia papale a Viterbo nel 1267, le nozze a Trani nel novembre
+  1268, l'assedio di Lucera nel 1269, l'imbarco per Tunisi dalla Sicilia nell'estate 1270. Il confronto è
+  qualitativo e non sostituisce un controllo documento per documento.
+
+### Anomalie (172)
+
+| Regola | N. | Note |
+| --- | ---: | --- |
+| `luogo_senza_riferimento` | 148 | toponimi marcati senza `@ref` («Moline», «Alifami», «Campulandemare», «Petrecupe»…) |
+| `marcatura_tipo_sospetto` | 20 | persone che corrispondono a voci del gazetteer |
+| `identificativo_condiviso_luoghi` | 1 | Castellammare di Stabia e Castellammare con lo stesso QID (Q6737) |
+| `uri_segnaposto` | 1 | ancora 660 URI su `cancelleria-angioina.example` |
+| `provenienza_non_dichiarata` | 1 | 172 menzioni senza `@ana` propria |
+| `documenti_senza_data` | 1 | 1072 documenti |
+
+- **Persone che sono luoghi**: le 20 segnalazioni, verificate a mano nel contesto, danno 15 errori veri
+  («studio di Napoli» e altre 5 «Napoli», «de Gayeta» due volte, «Castel di Sangro», «assedio di Lucera»,
+  «in pertin. Boyani», «Comes Provincie et Forchalquerii», le «Luce»/«Luca» di Lucca in ra04-0-p9-853, 854 e
+  1047) e 5 falsi positivi («Marino» tre volte, nome o cognome; «Luce» Porcis, mercante di Salerno, in
+  p9-1028; «Sire Luca» in p9-819): **precisione 75%**, contro il 96,6% del XXXVIII. Il richiamo resta non
+  misurato e sfuggono forme assenti dal gazetteer: in ra04-0-p9-1143, il documento con più persone (114),
+  «hominibus Cupersani», «Gravine», «Aquevive», «Minerbini» e «Albe» sono marcati come persone.
+- `luoghi.xml` contiene in tutto **8 QID condivisi**: Napoli con Summa Platea e Castel Capuano (Q2634),
+  Reggio (Q8471), Castellammare (Q6737), Francavilla al Mare (Q51225), Loreto Aprutino con Poggio Ragone
+  (Q51369), Scafati (Q42446), Valle di Crati con Terra Giordana (Q3650028), Principato (Q3921990). Il
+  controllo li segnala solo quando entrambe le voci compaiono nell'edizione importata.
+- Luoghi: 144 voci del gazetteer, 141 con Wikidata, 129 con coordinate; i 15 senza coordinate sono regioni,
+  giustizierati e contee (Principato, Capitanata, Terra d'Otranto, Provenza, Forcalquier, Angiò, Acaia…) e
+  Gaudiano.
+
+### Reti (solo il volume IV, co-occorrenza per documento)
+
+| Rete | Nodi | Archi | Componenti | Osservazioni |
+| --- | ---: | ---: | ---: | --- |
+| Luoghi, con inferenze | 144 | 671 | 35 | componente principale 110; densità 0,065; modularità 0,30 |
+| Luoghi, solo fonte | 0 | 0 | 0 | nessun luogo marcato dall'editore (nel XXXVIII erano 16) |
+| Persone, con inferenze | 2422 | 15398 | 981 | una componente per documento; la maggiore (95 nodi) è ra04-0-p9-1143 |
+| Persone, solo fonte | 0 | 0 | 0 | tutta la marcatura è inferita |
+| Persone e luoghi, con inferenze | 2566 | 22308 | 527 | componente principale 1603, tenuta insieme dai luoghi |
+
+- **Rete dei luoghi.** La modularità osservata (0,304) supera quella del modello nullo a gradi fissi
+  (0,213 ± 0,022, 100 campioni, p ≈ 0,01; Strona et al. 2014; Newman 2006): le comunità non sono un effetto
+  della sola frequenza dei luoghi. Si leggono cinque gruppi: Puglia e Capitanata (Lucera, Bari, Trani,
+  Barletta, Foggia), Sicilia con la costiera amalfitana (Palermo, Messina, Trapani, Salerno, Amalfi, Sorrento),
+  corte e formulario (Napoli, Regno di Sicilia, Provenza, Forcalquier, Roma, Angiò, Regno di Francia), i
+  giustizierati (Terra di Lavoro, Abruzzo, Principato, Molise), Terra d'Otranto. Come nel XXXVIII, il gruppo
+  «corte e formulario» viene in parte dall'intitolazione del re. Napoli è il ponte (betweenness 0,38, poi Regno
+  di Sicilia 0,16); gli archi più pesanti sono Napoli–Terra di Lavoro e Napoli–Regno di Sicilia (18),
+  Napoli–Provenza (17), Abruzzo–Terra di Lavoro (16).
+- **Robustezza.** Passando dall'unità documento al paragrafo, la classifica per forza resta stabile
+  (τ di Kendall 0,73, 7 dei primi 10 in comune; betweenness τ 0,86: Kendall 1938; Borgatti, Carley e
+  Krackhardt 2006).
+- **Rete delle persone.** Come nel XXXVIII, è un insieme di cricche documentarie senza legami tra atti.
+  Il confronto col modello nullo non è stato completato (interrotto per il tempo di calcolo su 2422 nodi) e
+  su cricche isolate direbbe poco.
+
+### Confronto con il volume XXXVIII
+
+Rispetto al volume del 1291-1292, il IV ha meno date (15% contro 56%), meno persone-luogo segnalate (20 contro
+88) ma con precisione più bassa, più toponimi senza `@ref` (148 contro 123) e nessun luogo marcato
+dall'editore. Restano uguali i due punti critici: nessuna persona identificata e un gazetteer con URI
+segnaposto e QID condivisi. Le proposte del paragrafo precedente valgono anche qui; in più, le cinque clausole
+non normalizzate e le persone-luogo di ra04-0-p9-1143 sono correzioni utili ai curatori (REQ-ARR-06). Il
+portale ora pubblica anche `date_corrette.tsv`, `toponimi_revisioni.tsv` e `note_curatore.tsv`, che il
+connettore non legge ancora.
+
 ## Riferimenti
 
+- Borgatti, S. P., Carley, K. M., Krackhardt, D. (2006). On the robustness of centrality measures under conditions of imperfect data. *Social Networks* 28(2), 124-136.
 - Bradley, J., Short, H. (2005). Texts into databases: the evolving field of new-style prosopography. *Literary and Linguistic Computing* 20 (suppl.), 3-24.
 - Breiger, R. L. (1974). The duality of persons and groups. *Social Forces* 53(2), 181-190.
 - Bresslau, H. (1912-1931). *Handbuch der Urkundenlehre für Deutschland und Italien*. 2ª ed., Leipzig-Berlin.
 - Brunner, H. (1880). *Zur Rechtsgeschichte der römischen und germanischen Urkunde*. Berlin.
 - Cappelli, A. (1930). *Cronologia, cronografia e calendario perpetuo*. 2ª ed., Milano, Hoepli.
 - Cochran, W. G. (1977). *Sampling Techniques*. 3ª ed., New York, Wiley.
+- Durrieu, P. (1886-1887). *Les archives angevines de Naples. Étude sur les registres du roi Charles Ier (1265-1285)*. 2 voll., Paris, Thorin (vol. II, itinerario di Carlo I).
 - Grossner, K., Janowicz, K., Keßler, C. (2016). Place, Period, and Setting for Linked Data Gazetteers. In M. L. Berman, R. Mostern, H. Southall (a cura di), *Placing Names*, Bloomington, Indiana University Press, 80-96.
+- Herde, P. (1979). *Karl I. von Anjou*. Stuttgart, Kohlhammer.
 - ISO 8601-1:2019. *Date and time — Representations for information interchange — Part 1*.
+- Kendall, M. G. (1938). A new measure of rank correlation. *Biometrika* 30(1-2), 81-93.
 - Library of Congress (2019). *Extended Date/Time Format (EDTF) Specification*.
+- Mazzoleni, J. (a cura di) (1952). *I registri della Cancelleria angioina ricostruiti da Riccardo Filangieri con la collaborazione degli archivisti napoletani*, IV (1266-1270). Napoli, Accademia Pontaniana.
+- Newman, M. E. J. (2006). Modularity and community structure in networks. *PNAS* 103(23), 8577-8582.
 - Pasin, M., Bradley, J. (2015). Factoid-based prosopography and computer ontologies. *Digital Scholarship in the Humanities* 30(1), 86-97.
 - Pratesi, A. (1979). *Genesi e forme del documento medievale*. Roma, Jouvence.
 - Ratcliffe, J. H. (2000). Aoristic analysis: the spatial interpretation of unspecific temporal events. *International Journal of Geographical Information Science* 14(7), 669-679.
 - Simon, R., Isaksen, L., Barker, E., de Soto Cañamares, P. (2016). The Pleiades Gazetteer and the Pelagios Project. In *Placing Names* (cit.), 97-109.
 - Stotz, P. (1996-2004). *Handbuch zur lateinischen Sprache des Mittelalters*. München, Beck (vol. 3, *Lautlehre*, 1996).
+- Strona, G., Nappo, D., Boccacci, F., Fattorini, S., San-Miguel-Ayanz, J. (2014). A fast and unbiased procedure to randomize ecological binary matrices with fixed row and column totals. *Nature Communications* 5, 4114.
 - TEI Consortium. *TEI P5: Guidelines for Electronic Text Encoding and Interchange*, capp. 13 e 21.
 - Wasserman, S., Faust, K. (1994). *Social Network Analysis: Methods and Applications*. Cambridge University Press.
 - Winchester, I. (1970). The linkage of historical records by man and computer. *Journal of Interdisciplinary History* 1(1), 107-124.
