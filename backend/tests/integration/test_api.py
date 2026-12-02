@@ -119,3 +119,10 @@ def test_attribuzione_nell_api_e_nell_amministrazione(anonimo):
     assert data["license"] == "AGPL-3.0-or-later"
     from django.contrib import admin
     assert "Alessandro De Troia" in admin.site.index_title
+
+
+@pytest.mark.req("REQ-NF-07", "REQ-NF-08")
+def test_verifica_di_salute(db):
+    from django.test import Client
+    r = Client(HTTP_HOST="localhost").get("/api/salute/")
+    assert r.status_code == 200 and r.json() == {"stato": "ok", "database": True}

@@ -1,0 +1,91 @@
+#!/usr/bin/env bash
+# Prova completa di un'installazione con Docker Compose, con i soli dati di prova:
+#   avvio → verifica di salute → interfaccia e API attraverso nginx → dati di prova → esplorazione →
+#   worker Celery → copia (pg_dump + archivio degli originali) → installazione azzerata → ripristino →
+#   stessi dati e ricontrollo degli originali ripristinati.
+#
+# Usa un progetto Compose separato (msn-prova), una porta separata (MSN_PROVA_PORT, 8090) e un file di
+# configurazione generato con una chiave segreta casuale: non tocca un'installazione già presente.
+# Alla fine cancella contenitori e volumi della prova (anche se fallisce).
+#
+#   bash scripts/prova_installazione.sh
+#
+# Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516). AGPL-3.0-or-later.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+export COMPOSE_PROJECT_NAME=msn-prova
+export MSN_ENV_FILE=.env.prova
+export MSN_PORT="${MSN_PROVA_PORT:-8090}"
+URL="http://localhost:${MSN_PORT}"
+LAVORO="$(mktemp -d)"
+
+chiave=$(python3 -c "import secrets; print(secrets.token_urlsafe(64))")
+sed -e "s|^DJANGO_SECRET_KEY=.*|DJANGO_SECRET_KEY=${chiave}|" \
+    -e "s|^POSTGRES_PASSWORD=.*|POSTGRES_PASSWORD=$(python3 -c 'import secrets; print(secrets.token_hex(16))')|" \
+    -e "s|^DJANGO_CSRF_TRUSTED_ORIGINS=.*|DJANGO_CSRF_TRUSTED_ORIGINS=${URL}|" \
+    .env.example > "$MSN_ENV_FILE"
+dc() { docker compose --env-file "$MSN_ENV_FILE" "$@"; }
+set -a; . "./$MSN_ENV_FILE"; set +a
+
+pulisci() {
+  local esito=$?
+  if [ $esito -ne 0 ]; then echo "::group::Registri"; dc logs --tail=200 || true; echo "::endgroup::"; fi
+  dc down -v --remove-orphans >/dev/null 2>&1 || true
+  rm -rf "$LAVORO" "$MSN_ENV_FILE"
+  exit $esito
+}
+trap pulisci EXIT
+
+passo() { echo; echo "== $*"; }
+attendi_portale() {   # fino a 5 minuti: migrazioni e avvio di gunicorn, poi nginx
+  for _ in $(seq 1 100); do curl -fs "$URL/api/salute/" >/dev/null 2>&1 && return 0; sleep 3; done
+  echo "Il portale non risponde su $URL/api/salute/"; return 1
+}
+attendi_db() {
+  for _ in $(seq 1 60); do dc exec -T db pg_isready -U "$POSTGRES_USER" -d "$POSTGRES_DB" >/dev/null 2>&1 && return 0; sleep 2; done
+  echo "PostgreSQL non è pronto"; return 1
+}
+conta() { python3 -c "import json,sys; d=json.load(sys.stdin); print(d['count'] if isinstance(d, dict) and 'count' in d else len(d))"; }
+
+passo "Costruzione e avvio (attende la verifica di salute)"
+dc up -d --build
+attendi_portale
+
+passo "Verifica di salute, attribuzione, interfaccia e file statici attraverso nginx"
+curl -fsS "$URL/api/salute/" | tee "$LAVORO/salute.json"; echo
+grep -q '"database":true' "$LAVORO/salute.json"
+curl -fsS "$URL/api/progetto/" | grep -q "Alessandro De Troia"
+curl -fsS "$URL/" | grep -q "Medieval Sources Network"
+curl -fsSI "$URL/static/admin/css/base.css" >/dev/null
+
+passo "Dati di prova"
+dc exec -T web python manage.py carica_dati_di_prova
+test "$(curl -fsS "$URL/api/fonti/" | conta)" = 2
+test "$(curl -fsS "$URL/api/reti/" | conta)" = 1
+curl -fsS "$URL/api/esplora/?portale=Textor" | python3 -c \
+  "import json,sys; d=json.load(sys.stdin); n=len(d['nodes']); print('nodi esplorati:', n); assert n > 0"
+
+passo "Worker Celery raggiungibile"
+dc exec -T worker celery -A config inspect ping --timeout 10
+
+passo "Copia: base di dati e archivio degli originali"
+dc exec -T db pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc --no-owner --no-acl > "$LAVORO/msn.dump"
+dc exec -T web tar -czf - -C /data/fonti . > "$LAVORO/originali.tar.gz"
+ls -l "$LAVORO"
+
+passo "Installazione azzerata (volumi cancellati) e ripristino"
+dc down -v
+dc up -d db
+attendi_db
+dc exec -T db pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --no-owner --no-acl --clean --if-exists < "$LAVORO/msn.dump"
+dc up -d
+attendi_portale
+dc exec -T web tar -xzf - -C /data/fonti < "$LAVORO/originali.tar.gz"
+
+passo "Stessi dati dopo il ripristino, originali riletti dall'archivio ripristinato"
+test "$(curl -fsS "$URL/api/fonti/" | conta)" = 2
+test "$(curl -fsS "$URL/api/reti/" | conta)" = 1
+dc exec -T web python manage.py esegui_controlli --solo-versioni
+
+echo; echo "Installazione, copia e ripristino: tutto a posto."

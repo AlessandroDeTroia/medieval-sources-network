@@ -129,7 +129,7 @@ def test_esportazione_rigenerata_non_crea_una_versione_nuova(fonte, fixture_path
     assert SourceVersion.objects.filter(source=fonte).count() == 2
 
 
-@pytest.mark.req("REQ-NF-07", "REQ-NF-03")
+@pytest.mark.req("REQ-NF-09", "REQ-NF-03")
 def test_migrazione_rende_relativi_i_percorsi_degli_originali(fonte):
     import importlib
     from django.apps import apps as registry

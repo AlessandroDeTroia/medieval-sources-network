@@ -299,6 +299,22 @@ def project(request):
          "riferimenti": p.references} for p in plugins.available()]})
 
 
+@api_view(["GET"])
+@permission_classes([permissions.AllowAny])
+def health(request):
+    """Verifica di salute per Docker e per chi pubblica il portale: il processo risponde e la base di dati è raggiungibile."""
+    from django.db import connection
+    try:
+        connection.ensure_connection()
+        with connection.cursor() as c:
+            c.execute("SELECT 1")
+        db_ok = True
+    except Exception:  # pragma: no cover - dipende dallo stato del server
+        db_ok = False
+    return Response({"stato": "ok" if db_ok else "errore", "database": db_ok},
+                    status=200 if db_ok else 503)
+
+
 # ----------------------------------------------------------------- esplorazione (REQ-ANA-09, 10, 11)
 @api_view(["GET"])
 @permission_classes([permissions.AllowAny])

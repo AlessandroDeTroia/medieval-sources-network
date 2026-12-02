@@ -1,0 +1,179 @@
+# Installazione, copia e aggiornamento
+
+Medieval Sources Network si installa con Docker Compose. Lo stack è lo stesso in sviluppo, nel collaudo e in produzione (REQ-NF-07):
+
+| Servizio | Ruolo |
+|---|---|
+| `db` | PostgreSQL 16 con PostGIS |
+| `valkey` | Coda dei lavori (compatibile Redis) |
+| `migrate` | Applica le migrazioni a ogni avvio, poi termina |
+| `web` | Django e l'API (gunicorn) |
+| `worker` | Celery: importazioni, controlli, calcolo delle reti |
+| `beat` | Celery beat: controlli notturni pianificati |
+| `frontend` | Interfaccia Vue servita da nginx, che inoltra `/api`, `/admin` e `/static` a `web` |
+
+Il repository contiene solo il codice e, per le prove, le edizioni sintetiche dei test. Le fonti reali si importano dopo l'installazione, oppure si ripristinano da una copia (vedi [Copia e ripristino](#copia-e-ripristino)).
+
+## Requisiti
+
+- Docker Engine 24 o successivo, con il plugin Compose v2 (`docker compose`)
+- 2 GB di memoria e qualche GB di disco: la base di dati e l'archivio degli originali crescono con le fonti
+- Per la pubblicazione: un nome di dominio e un proxy che termina HTTPS (Caddy, Traefik, nginx…)
+
+## 1. Configurazione
+
+```sh
+git clone https://github.com/AlessandroDeTroia/medieval-sources-network.git
+cd medieval-sources-network
+cp .env.example .env
+```
+
+In `.env` vanno cambiati almeno:
+
+| Variabile | Cosa mettere |
+|---|---|
+| `DJANGO_SECRET_KEY` | Una stringa casuale di almeno 50 caratteri: `python3 -c "import secrets; print(secrets.token_urlsafe(64))"` |
+| `POSTGRES_PASSWORD` | Una password robusta per la base di dati |
+| `DJANGO_ALLOWED_HOSTS` | I nomi con cui si raggiunge il portale, più `web` (per i controlli interni): `fonti.example.org,web` |
+| `DJANGO_CSRF_TRUSTED_ORIGINS` | L'indirizzo completo del portale: `https://fonti.example.org` |
+| `MSN_PORT` | La porta dell'interfaccia sull'host (8080 se non indicata) |
+
+Con `DJANGO_DEBUG=False`, il valore predefinito, gunicorn e i processi Celery **non partono** se la chiave segreta è quella di esempio o è debole. Nei registri compare «Avvio in produzione rifiutato» con il motivo. I criteri sono quelli del controllo di sicurezza di Django (almeno 50 caratteri e almeno 5 caratteri diversi) più i valori di esempio del progetto. La chiave firma sessioni, token CSRF e collegamenti di reimpostazione delle password: chi la conosce può falsificarli.
+
+## 2. Primo avvio
+
+```sh
+docker compose up -d --build
+docker compose ps                                  # web deve risultare «healthy»
+docker compose exec web python manage.py createsuperuser
+```
+
+L'interfaccia è su `http://localhost:8080` (o la porta di `MSN_PORT`). L'amministrazione è su `/admin/`. La verifica di salute è su `/api/salute/`: risponde `{"stato": "ok", "database": true}`. Docker la usa per sapere quando `web` è pronto, e la può usare anche un sistema di monitoraggio.
+
+Per provare il portale senza fonti reali:
+
+```sh
+docker compose exec web python manage.py carica_dati_di_prova
+```
+
+Il comando importa le due edizioni sintetiche dei test, una per connettore (Textor e Mezzogiorno medievale), e calcola una rete di persone. Le fonti si riconoscono dallo slug `prova-…` e dal titolo `[prova]`, e si cancellano dall'amministrazione. Il comando si può ripetere senza creare duplicati.
+
+## 3. Pubblicazione con HTTPS
+
+Il contenitore `frontend` parla HTTP. Davanti va un proxy che gestisce il certificato. Con Caddy, per esempio:
+
+```
+fonti.example.org {
+    reverse_proxy localhost:8080
+}
+```
+
+Poi, in `.env`:
+
+```
+MSN_HTTPS=True
+DJANGO_ALLOWED_HOSTS=fonti.example.org,web
+DJANGO_CSRF_TRUSTED_ORIGINS=https://fonti.example.org
+```
+
+e `docker compose up -d` per applicare. `MSN_HTTPS=True` attiva:
+
+- il reindirizzamento a https;
+- i cookie di sessione e CSRF solo su https;
+- l'intestazione HSTS (`MSN_HSTS_SECONDI`, un anno se non indicato).
+
+Il proxy deve passare l'intestazione `X-Forwarded-Proto`. Caddy e Traefik lo fanno da sé. L'nginx dell'interfaccia la inoltra a Django.
+
+Due opzioni HSTS restano spente, perché valgono per l'intero dominio e non solo per il portale:
+
+- `MSN_HSTS_SOTTODOMINI` estende HSTS ai sottodomini;
+- `MSN_HSTS_PRELOAD` chiede l'inserimento nella lista di precaricamento dei browser, una scelta difficile da revocare.
+
+Si attivano solo se tutti i sottodomini sono serviti in HTTPS.
+
+Per verificare la configurazione:
+
+```sh
+docker compose exec web python manage.py check --deploy
+```
+
+Con `MSN_HTTPS=True` e una chiave robusta restano al più gli avvisi W005 e W021, che corrispondono alle due opzioni appena descritte.
+
+## 4. Importare una fonte
+
+I file vanno prima copiati nel contenitore, poi importati con il connettore della fonte:
+
+```sh
+docker compose cp pseudo-iamsilla.xml web:/tmp/
+docker compose exec web python manage.py importa_fonte pseudo-iamsilla /tmp/pseudo-iamsilla.xml \
+    --titolo "Pseudo Iamsilla, Historia" --portale Textor --connettore textor --tipo narrativa
+```
+
+Per Mezzogiorno medievale, `luoghi.xml` e `persone.xml` vanno messi accanto all'archivio dell'edizione (vedi [connettore-mezzogiorno.md](connettore-mezzogiorno.md)):
+
+```sh
+docker compose cp tei_ra04.zip web:/tmp/mm/
+docker compose cp luoghi.xml web:/tmp/mm/
+docker compose cp persone.xml web:/tmp/mm/
+docker compose exec web python manage.py importa_fonte mm-ra04 /tmp/mm/tei_ra04.zip \
+    --portale "Mezzogiorno medievale" --connettore mezzogiorno-medievale --tipo documentaria
+```
+
+L'originale viene conservato senza modifiche nell'archivio delle fonti (volume `fonti`, in `/data/fonti`), identificato dall'impronta SHA-256. Gli authority file usati vengono conservati accanto all'originale, nella cartella `<originale>-autorita/`. Così i controlli successivi, e un ripristino su un'altra macchina, rileggono esattamente gli stessi file. I file in `/tmp` del contenitore si possono poi cancellare.
+
+## Copia e ripristino
+
+Una copia completa ha due parti, da fare insieme:
+
+1. **la base di dati**: fonti, versioni, documenti, entità, menzioni, anomalie, reti, utenti;
+2. **l'archivio degli originali** (volume `fonti`), da cui il portale rilegge le fonti per i controlli e le verifiche.
+
+Nella base di dati i percorsi degli originali sono relativi all'archivio (REQ-NF-09), quindi la copia funziona in un'altra installazione.
+
+### Fare una copia
+
+```sh
+set -a; . ./.env; set +a
+docker compose exec -T db pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc --no-owner --no-acl > msn-db-$(date +%F).dump
+docker compose exec -T web tar -czf - -C /data/fonti . > msn-originali-$(date +%F).tar.gz
+```
+
+I due file vanno conservati lontano dal server. Contengono anche gli utenti, con le password cifrate.
+
+### Ripristinare una copia
+
+Il ripristino va fatto in un'installazione nuova, oppure accettando che i dati presenti vengano sostituiti:
+
+```sh
+set -a; . ./.env; set +a
+docker compose up -d db                       # solo la base di dati
+docker compose exec -T db pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" \
+    --no-owner --no-acl --clean --if-exists < msn-db-AAAA-MM-GG.dump
+docker compose up -d                          # migrate applica le migrazioni più recenti della copia
+docker compose exec -T web tar -xzf - -C /data/fonti < msn-originali-AAAA-MM-GG.tar.gz
+docker compose exec web python manage.py esegui_controlli --solo-versioni
+```
+
+L'ultimo comando rilegge ogni originale dall'archivio ripristinato e ricalcola le anomalie. Se il conteggio coincide con quello della copia («0 nuove … 0 non più rilevate»), il ripristino è completo.
+
+Se la copia è stata fatta senza utenti, dopo il ripristino si crea l'amministratore con `createsuperuser`.
+
+Il percorso intero (installazione, dati di prova, copia, azzeramento, ripristino, ricontrollo) è provato automaticamente a ogni modifica da `scripts/prova_installazione.sh`. Lo script si può eseguire anche a mano: usa un progetto Compose separato (`msn-prova`) e la porta 8090, quindi non tocca un'installazione esistente.
+
+## Aggiornamento
+
+```sh
+# prima, una copia (vedi sopra)
+git pull
+docker compose up -d --build
+```
+
+Il servizio `migrate` applica le nuove migrazioni prima che partano `web`, `worker` e `beat`.
+
+## Arricchimenti facoltativi
+
+- Coordinate da Wikidata per i luoghi che ne sono privi: `docker compose exec web python manage.py arricchisci_luoghi`. La variabile `MSN_CONTATTO` in `.env` aggiunge un recapito allo User-Agent, come chiedono le regole d'uso di Wikidata.
+
+---
+
+Medieval Sources Network – opera di Alessandro De Troia (ORCID [0009-0004-0661-6516](https://orcid.org/0009-0004-0661-6516)). Codice AGPL-3.0-or-later, dati derivati CC BY-NC-SA.

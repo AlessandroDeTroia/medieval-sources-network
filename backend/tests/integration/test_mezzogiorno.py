@@ -192,7 +192,7 @@ def test_campione_reale_del_portale(corpus_mezzogiorno, settings):
                     assert s.text[m.start:m.end] == m.surface
 
 
-@pytest.mark.req("REQ-CON-01", "REQ-NF-07")
+@pytest.mark.req("REQ-CON-01", "REQ-NF-09")
 def test_authority_file_conservati_con_l_originale(versione_mm, settings):
     """luoghi.xml e persone.xml restano con l'originale: un ricontrollo li ritrova anche senza la cartella di partenza."""
     companion = versione_mm.stored_path.parent / f"{versione_mm.stored_path.name}-autorita"

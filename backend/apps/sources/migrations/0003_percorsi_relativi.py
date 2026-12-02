@@ -6,7 +6,7 @@ con l'archivio copiato nella sua posizione.
 """
 from pathlib import PurePath
 
-from django.db import migrations
+from django.db import migrations, models
 
 
 def relativi(apps, schema_editor):
@@ -20,4 +20,10 @@ def relativi(apps, schema_editor):
 
 class Migration(migrations.Migration):
     dependencies = [("sources", "0002_documento_attributi")]
-    operations = [migrations.RunPython(relativi, migrations.RunPython.noop)]
+    operations = [
+        migrations.AlterField(
+            model_name="sourceversion", name="file_path",
+            field=models.CharField(max_length=500, help_text="Originale conservato, relativo all'archivio delle fonti "
+                                                             "(MSN_SOURCE_STORE)")),
+        migrations.RunPython(relativi, migrations.RunPython.noop),
+    ]
