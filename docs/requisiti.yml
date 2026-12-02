@@ -150,6 +150,7 @@ sezioni:
       - {id: REQ-UI-06, stato: implementato, titolo: "Coda di revisione con decisione motivata"}
       - {id: REQ-UI-07, stato: implementato, titolo: "Amministrazione: moduli installati e pannello delle soglie"}
       - {id: REQ-UI-08, stato: previsto, titolo: "Quattro ruoli: lettore, studioso, referente di corpus, amministratore"}
+      - {id: REQ-UI-09, stato: implementato, titolo: "Temi tipografici con caratteri liberi (OFL) inclusi nel portale e impaginazione che si adatta fino a 320 px senza scorrimento orizzontale"}
 
   - id: NF
     titolo: Requisiti non funzionali

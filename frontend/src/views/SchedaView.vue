@@ -52,7 +52,7 @@ watch(() => props.id, load)
         <tr v-for="(m, i) in mentions.results" :key="i">
           <td>{{ m.surface }}</td>
           <td><RouterLink :to="{ name: 'lettore', params: { version: m.versione } }">{{ m.fonte }}</RouterLink></td>
-          <td style="font-family: Georgia, serif">{{ m.testo }}</td>
+          <td class="testo-fonte">{{ m.testo }}</td>
           <td><code>{{ m.provenance }}</code></td>
         </tr>
       </tbody>

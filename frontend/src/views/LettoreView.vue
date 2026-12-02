@@ -41,11 +41,11 @@ watch(() => props.version, load)
     Documenti mostrati: {{ docs.length }} di {{ total }}.
   </p>
   <p v-if="error" class="error">{{ error }}</p>
-  <div class="grid2" style="grid-template-columns: 3fr 1fr">
+  <div class="lettura">
     <div>
       <article v-for="d in docs" :key="d.id" class="card">
         <h2>{{ d.title || d.xml_id }}</h2>
-        <p v-for="s in d.segments" :key="s.id" style="font-family: Georgia, serif">
+        <p v-for="s in d.segments" :key="s.id" class="testo-fonte">
           <template v-for="(p, i) in pieces(s.text, s.mentions)" :key="i">
             <span v-if="p.m" :class="[p.m.kind === 'place' ? 'm-place' : 'm-person', p.m.provenance === 'prov-inference' && 'm-inferred']"
                   :title="p.m.label" @click="active = p.m">{{ p.text }}</span>
@@ -54,7 +54,7 @@ watch(() => props.version, load)
         </p>
       </article>
     </div>
-    <aside class="card" style="position: sticky; top: 1rem; align-self: start">
+    <aside class="card">
       <template v-if="active">
         <h2>{{ active.surface }}</h2>
         <p>Entità: <RouterLink :to="{ name: 'scheda', params: { id: active.entity } }">{{ active.label }}</RouterLink></p>
