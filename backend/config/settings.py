@@ -21,6 +21,22 @@ DEBUG = env("DJANGO_DEBUG")
 ALLOWED_HOSTS = env("DJANGO_ALLOWED_HOSTS")
 CSRF_TRUSTED_ORIGINS = env.list("DJANGO_CSRF_TRUSTED_ORIGINS", default=["http://localhost:8080", "http://localhost:5173"])
 
+# HTTPS (MSN_HTTPS=True quando il portale è pubblicato dietro un proxy che termina TLS, vedi docs/installazione.md):
+# reindirizzamento a https, cookie di sessione e CSRF solo su https, HSTS. Il proxy deve passare
+# X-Forwarded-Proto; l'nginx dell'interfaccia lo inoltra a Django. La verifica di salute resta raggiungibile
+# in http dall'interno della rete di Docker.
+HTTPS = env.bool("MSN_HTTPS", default=False)
+if HTTPS:
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+    SECURE_SSL_REDIRECT = True
+    SECURE_REDIRECT_EXEMPT = [r"^api/salute/$"]
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
+    SECURE_HSTS_SECONDS = env.int("MSN_HSTS_SECONDI", default=31536000)
+    SECURE_HSTS_INCLUDE_SUBDOMAINS = env.bool("MSN_HSTS_SOTTODOMINI", default=False)
+    SECURE_HSTS_PRELOAD = env.bool("MSN_HSTS_PRELOAD", default=False)
+SECURE_REFERRER_POLICY = "same-origin"
+
 INSTALLED_APPS = [
     "django.contrib.admin",
     "django.contrib.auth",

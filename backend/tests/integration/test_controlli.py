@@ -86,7 +86,7 @@ def test_regole_cambiate_chiudono_e_riaprono_le_anomalie(versione, studioso, pol
 @pytest.mark.req("REQ-VAL-G1", "REQ-VAL-D3")
 def test_file_conservato_mancante_registrato_senza_bloccare(versione):
     from pathlib import Path
-    Path(versione.file_path).unlink()
+    versione.stored_path.unlink()
     run = revalidate_version(versione)
     assert "FileNotFoundError" in run.error or "OSError" in run.error or run.error
     assert versione.anomalies.filter(active=True).count() == versione.anomalies.count()
@@ -213,7 +213,7 @@ def test_comandi_e_pianificazione_notturna(fonte, fixture_path, settings):
 @pytest.mark.req("REQ-VAL-G1")
 def test_errore_di_lettura_mostrato_dal_comando(versione):
     from pathlib import Path
-    Path(versione.file_path).unlink()
+    versione.stored_path.unlink()
     err = io.StringIO()
     call_command("esegui_controlli", "--solo-versioni", stdout=io.StringIO(), stderr=err)
     assert "errore" in err.getvalue()

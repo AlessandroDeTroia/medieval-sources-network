@@ -136,20 +136,7 @@ jobs:
         env:
           BRANCH: ${{ github.head_ref || github.ref_name }}
         run: git clone --depth 1 --branch "$BRANCH" "https://github.com/${{ github.repository }}.git" .
-      - run: cp .env.example .env
-      - run: docker compose config -q
-      - run: docker compose build
-      - name: Avvio dello stack e prova dell'API attraverso nginx
-        run: |
-          docker compose up -d
-          for i in $(seq 1 40); do
-            curl -fs http://localhost:8080/api/progetto/ > progetto.json && break
-            sleep 3
-          done
-          cat progetto.json
-          grep -q "Alessandro De Troia" progetto.json
-          curl -fs http://localhost:8080/ | grep -q "Medieval Sources Network"
-          curl -fsI http://localhost:8080/static/admin/css/base.css
-      - name: Registri in caso di errore
-        if: failure()
-        run: docker compose logs --tail=200
+      - name: Configurazione valida
+        run: cp .env.example .env && docker compose config -q
+      - name: Installazione, dati di prova, copia e ripristino (scripts/prova_installazione.sh)
+        run: bash scripts/prova_installazione.sh

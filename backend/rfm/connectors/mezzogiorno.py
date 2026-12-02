@@ -142,15 +142,27 @@ class MezzogiornoConnector:
             h.update(f"{name}\0{hashlib.sha256(data).hexdigest()}\n".encode())
         return h.hexdigest()
 
+    @staticmethod
+    def companion_dir(path: Path) -> Path:
+        """Cartella degli authority file conservati con un originale: <originale>-autorita accanto a esso."""
+        return path.parent / f"{path.name}-autorita"
+
     def find_authority(self, path: Path, filename: str) -> Path | None:
-        """Authority file: cartella indicata, variabile d'ambiente, poi accanto alla fonte (come il @ref ../luoghi.xml)."""
-        dirs = [self.authority_dir, Path(os.environ[ENV_AUTHORITY]) if os.environ.get(ENV_AUTHORITY) else None]
+        """Authority file: prima la copia conservata con l'originale (riproducibile), poi la cartella indicata,
+        la variabile d'ambiente e infine accanto alla fonte (come il @ref ../luoghi.xml)."""
+        dirs = [self.companion_dir(path), self.authority_dir,
+                Path(os.environ[ENV_AUTHORITY]) if os.environ.get(ENV_AUTHORITY) else None]
         base = path if path.is_dir() else path.parent
         dirs += [base, base.parent]
         for d in dirs:
             if d and (d / filename).is_file():
                 return d / filename
         return None
+
+    def authority_used(self, path: Path) -> list[Path]:
+        """Gli authority file che l'importazione di ``path`` userebbe: si conservano con l'originale."""
+        found = [self.find_authority(path, self.cfg[k]["authority"]) for k in ("places", "persons")]
+        return [f for f in found if f]
 
     # ------------------------------------------------------------- authority
     def _xp(self, el, q):

@@ -130,7 +130,7 @@ def revalidate_version(version: SourceVersion, trigger: str = ValidationRun.Trig
     run = start_run(ValidationRun.Scope.VERSION, trigger, version, user)
     try:
         connector = plugins.get("connector", version.source.connector).factory()
-        corpus = connector.load(Path(version.file_path), version.source.slug)
+        corpus = connector.load(version.stored_path, version.source.slug)
         corpus.meta.update({k: v for k, v in version.meta.items() if k not in corpus.meta})
         validator = Validator(policy_path()).run(corpus)
     except Exception as exc:                            # file assente o non leggibile: si registra, non si blocca

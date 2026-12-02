@@ -36,7 +36,7 @@ def test_import_creates_entities_mentions_and_anomalies(source):
     rules = set(Anomaly.objects.values_list("rule", flat=True))
     assert {"voce_di_rinvio", "figura_non_storica"} <= rules
     # la fonte originale è conservata con la sua impronta
-    assert Path(v.file_path).exists() and Path(v.file_path).name.startswith(v.meta["sha256"])
+    assert v.stored_path.exists() and v.stored_path.name.startswith(v.meta["sha256"])
     # Davide è escluso dalle reti, Rinaldo è ricondotto ad Alessandro IV
     assert Entity.objects.get(label="Davide").attrs.get("escluso_dalle_reti") is True
     rinaldo = Entity.objects.get(label__startswith="Rinaldo")
