@@ -83,6 +83,8 @@ Sviluppo senza Docker: `backend/` (Python 3.12, `pip install -r requirements.txt
 | Coda di revisione | Anomalie della validazione e decisioni con motivazione obbligatoria |
 | Amministrazione | Attribuzione, moduli installati, accesso al pannello Django per soglie ed esiti |
 
+L'interfaccia ha quattro temi tipografici, scelti dalla testata e ricordati nel browser: **Rubrica** (Alegreya Sans, titoli in maiuscoletto rubricati), **Leggibile** (Atkinson Hyperlegible Next, corpo grande), **Notturno** (fondo scuro, Source Sans 3) e **Classico**. I caratteri sono liberi (SIL Open Font License) e inclusi nel portale, senza servizi esterni. L'impaginazione si adatta fino a 320 px di larghezza: su telefono i filtri di Esplora si chiudono per lasciare spazio al grafo e le tabelle larghe scorrono al loro interno.
+
 ## Collaudo
 
 Ogni requisito del [catalogo](docs/requisiti.yml) che è presente nel codice è verificato da almeno un test, e ogni test dichiara i requisiti che verifica. Il collaudo su GitHub esegue test unitari e di integrazione del backend, test dei componenti dell'interfaccia e l'avvio dello stack Docker, poi produce il rapporto di tracciabilità requisiti → test. La copertura del codice ha una soglia minima del 70% e un traguardo del 95%. Dettagli in [docs/collaudo.md](docs/collaudo.md).
