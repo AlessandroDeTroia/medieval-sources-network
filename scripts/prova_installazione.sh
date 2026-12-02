@@ -24,6 +24,7 @@ chiave=$(python3 -c "import secrets; print(secrets.token_urlsafe(64))")
 sed -e "s|^DJANGO_SECRET_KEY=.*|DJANGO_SECRET_KEY=${chiave}|" \
     -e "s|^POSTGRES_PASSWORD=.*|POSTGRES_PASSWORD=$(python3 -c 'import secrets; print(secrets.token_hex(16))')|" \
     -e "s|^DJANGO_CSRF_TRUSTED_ORIGINS=.*|DJANGO_CSRF_TRUSTED_ORIGINS=${URL}|" \
+    -e "s|^MSN_PORT=.*|MSN_PORT=${MSN_PORT}|" \
     .env.example > "$MSN_ENV_FILE"
 dc() { docker compose --env-file "$MSN_ENV_FILE" "$@"; }
 set -a; . "./$MSN_ENV_FILE"; set +a
