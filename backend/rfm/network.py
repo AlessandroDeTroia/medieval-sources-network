@@ -1,7 +1,9 @@
 """Misure di rete su NetworkX: adatte a reti piccole come una singola cronaca.
 
 Pesi e distanze: Newman 2001, Opsahl et al. 2010 (la distanza di un arco è 1/peso).
-Betweenness: Freeman 1977, Brandes 2001. Closeness: Freeman 1978/79.
+Betweenness: Freeman 1977, Brandes 2001; oltre EXACT_LIMIT nodi è stimata da un campione di pivot
+con seme fisso (Brandes e Pich 2007), e il numero di pivot è dichiarato tra le statistiche della rete.
+Closeness: Freeman 1978/79.
 Eigenvector: Bonacich 1987 (sulla componente principale). Comunità: Blondel et al. 2008,
 con seme fisso perché il risultato sia riproducibile.
 """
@@ -12,10 +14,20 @@ import math
 import networkx as nx
 
 
+EXACT_LIMIT = 1000      # nodi oltre i quali la betweenness è stimata
+PIVOTS = 500
+
+
 def measures(g: nx.Graph, seed: int = 42) -> dict[str, dict]:
     deg = dict(g.degree())
     strength = dict(g.degree(weight="weight"))
-    btw = nx.betweenness_centrality(g, weight="distanza", normalized=True)
+    n_nodes = g.number_of_nodes()
+    if n_nodes > EXACT_LIMIT:
+        k = min(PIVOTS, n_nodes)
+        btw = nx.betweenness_centrality(g, k=k, seed=seed, weight="distanza", normalized=True)
+        g.graph["betweenness_pivot"] = k
+    else:
+        btw = nx.betweenness_centrality(g, weight="distanza", normalized=True)
     clo = nx.closeness_centrality(g, distance="distanza")
     giant = g.subgraph(max(nx.connected_components(g), key=len))
     if giant.number_of_nodes() <= 2:

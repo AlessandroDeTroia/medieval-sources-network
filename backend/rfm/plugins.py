@@ -94,6 +94,19 @@ register(PluginInfo(
 ))
 
 
+def _geo():
+    from apps.prosopography.geo import enrich   # import tardivo: rfm non dipende da Django
+    return enrich
+
+
+register(PluginInfo(
+    kind="enricher", name="geo-wikidata", version="0.1.0", factory=_geo,
+    description="Coordinate dei luoghi con QID e senza coordinate dalla proprietà P625 di Wikidata; "
+                "non sovrascrive le coordinate della fonte, dichiara modulo, data e certezza",
+    references=["Vrandečić e Krötzsch 2014", "Grossner, Janowicz e Keßler 2016"],
+))
+
+
 def _robustness():
     from rfm import robustness
     return robustness

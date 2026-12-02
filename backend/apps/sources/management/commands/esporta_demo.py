@@ -18,6 +18,8 @@ from django.test.utils import override_settings
 from apps.factoids.models import Mention
 from apps.networks.models import NetworkRun
 from apps.prosopography.models import Entity
+from apps.networks import explore as exploration
+from apps.networks.services import fingerprint
 from apps.sources.models import SourceVersion
 
 DEFAULTS = {"tipi": "person", "unita": "sentence", "raggio": "1"}
@@ -123,14 +125,26 @@ class Command(BaseCommand):
         scopes += [({"fonti": e["id"]}, e["titolo"]) for p in options["portali"] for e in p["edizioni"]]
         scopes += [({"raccolta": r["slug"]}, f"raccolta {r['nome']}") for r in options["raccolte"]]
         index: dict[str, str] = {}
-        shards: dict[str, dict] = defaultdict(dict)   # 16 file, per prima cifra dell'hash: pochi file da ospitare
+        shards: dict[str, dict] = defaultdict(dict)
+        computed: dict[tuple, dict] = {}   # 16 file, per prima cifra dell'hash: pochi file da ospitare
 
         def save(params: dict, label: str):
             params = canonical(params)
             key = key_of(params)
             if key in index:
                 return None
-            data = fetch(f"/api/esplora/?{urlencode(params)}")
+            # ambiti diversi con le stesse edizioni (portale, tipo, edizione) danno la stessa rete: si calcola una volta
+            scope = exploration.parse(params)
+            editions = tuple(sorted(exploration.scope_sources(scope).values_list("pk", flat=True)))
+            same = (editions, tuple(sorted((k, v) for k, v in params.items() if k not in exploration.SCOPE_KEYS)))
+            if same in computed:
+                base = computed[same]
+                params_copy = {**base["params"], "filtri": {**base["params"]["filtri"],
+                                                             "ambito": {k: scope[k] for k in exploration.SCOPE_KEYS if scope[k]}}}
+                data = {**base, "params": params_copy, "ambito": {k: scope[k] for k in exploration.SCOPE_KEYS},
+                        "sha256": fingerprint(params_copy, base["edges"])}
+            else:
+                data = computed[same] = fetch(f"/api/esplora/?{urlencode(params)}")
             h = fnv1a(key)
             shards[h[0]][h] = data
             index[key] = label

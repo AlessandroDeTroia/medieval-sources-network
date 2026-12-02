@@ -192,9 +192,13 @@ def analyse(spec: NetworkSpec, versions: list[SourceVersion], units: Units | Non
               "profilo": str(spec.profile) if spec.profile else None}
     edges = sorted([a, b, d["weight"]] for a, b, d in g.edges(data=True))
     nodes = [[n, d["label"], d["menzioni"], d["tipo"], d["menzioni_inferite"]] for n, d in g.nodes(data=True)]
-    payload = json.dumps({"params": params, "edges": edges}, sort_keys=True)
     return {"params": params, "stats": stats, "nodes": nodes, "edges": edges,
-            "measures": {str(k): v for k, v in m.items()}, "sha256": hashlib.sha256(payload.encode()).hexdigest()}
+            "measures": {str(k): v for k, v in m.items()}, "sha256": fingerprint(params, edges)}
+
+
+def fingerprint(params: dict, edges: list) -> str:
+    """Impronta di una rete: parametri (con versioni delle fonti e filtri) e archi pesati."""
+    return hashlib.sha256(json.dumps({"params": params, "edges": edges}, sort_keys=True).encode()).hexdigest()
 
 
 def compute(spec: NetworkSpec, version_ids: list[int]) -> NetworkRun:

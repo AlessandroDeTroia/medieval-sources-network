@@ -64,3 +64,20 @@ def test_misure_con_componente_principale_di_due_nodi():
     m = measures(g)
     assert m["Napoli"]["eigenvector"] == pytest.approx(2 ** -0.5) == m["Montoro"]["eigenvector"]
     assert m["Salerno"]["eigenvector"] == 0.0 and g.graph["componenti"] == 3
+
+
+@pytest.mark.req("REQ-ANA-01", "REQ-NF-06")
+def test_betweenness_stimata_oltre_la_soglia_con_seme_e_pivot_dichiarati(monkeypatch):
+    from rfm import network
+    g = nx.connected_watts_strogatz_graph(60, 4, 0.2, seed=1)
+    nx.set_edge_attributes(g, 1, "weight"); nx.set_edge_attributes(g, 1.0, "distanza")
+    exact = network.measures(g.copy())
+    assert "betweenness_pivot" not in g.graph
+    monkeypatch.setattr(network, "EXACT_LIMIT", 50)
+    monkeypatch.setattr(network, "PIVOTS", 30)
+    h1, h2 = g.copy(), g.copy()
+    a, b = network.measures(h1), network.measures(h2)
+    assert h1.graph["betweenness_pivot"] == 30
+    assert {n: a[n]["betweenness"] for n in a} == {n: b[n]["betweenness"] for n in b}   # stesso seme, stessa stima
+    top = lambda m: set(sorted(m, key=lambda n: -m[n]["betweenness"])[:10])
+    assert len(top(a) & top(exact)) >= 6                        # la stima conserva i nodi ponte principali
