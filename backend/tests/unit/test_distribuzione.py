@@ -25,3 +25,22 @@ def test_configurazione_di_esempio_senza_segreti_reali():
     assert "POSTGRES_PASSWORD=cambiami" in env and "DJANGO_DEBUG=False" in env
     for f in ("backend/Dockerfile", "frontend/Dockerfile"):
         assert "AGPL-3.0-or-later" in (ROOT / f).read_text(encoding="utf-8")
+
+
+@pytest.mark.req("REQ-NF-07", "REQ-NF-08")
+def test_interfaccia_attende_la_verifica_di_salute():
+    servizi = yaml.safe_load((ROOT / "docker-compose.yml").read_text(encoding="utf-8"))["services"]
+    assert "/api/salute/" in " ".join(servizi["web"]["healthcheck"]["test"])
+    assert servizi["frontend"]["depends_on"]["web"]["condition"] == "service_healthy"
+    nginx = (ROOT / "frontend" / "nginx.conf").read_text(encoding="utf-8")
+    assert "X-Forwarded-Proto $msn_proto" in nginx          # il protocollo del proxy esterno arriva a Django
+
+
+@pytest.mark.req("REQ-NF-07", "REQ-NF-09")
+def test_prova_dell_installazione_nel_collaudo():
+    ci = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+    script = (ROOT / "scripts" / "prova_installazione.sh").read_text(encoding="utf-8")
+    assert "bash scripts/prova_installazione.sh" in ci
+    for passo in ("carica_dati_di_prova", "pg_dump", "pg_restore", "down -v", "esegui_controlli --solo-versioni"):
+        assert passo in script
+    assert "COMPOSE_PROJECT_NAME=msn-prova" in script                    # non tocca un'installazione esistente

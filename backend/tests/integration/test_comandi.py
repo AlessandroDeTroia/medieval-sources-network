@@ -7,6 +7,8 @@ from django.core.management import call_command
 from apps.networks.models import NetworkRun, NetworkSpec
 from apps.sources.models import SourceVersion
 
+from ..conftest import FIXTURES
+
 
 @pytest.mark.req("REQ-CON-01", "REQ-MOD-07")
 def test_importa_fonte(db, fixture_path, capsys):
@@ -78,3 +80,19 @@ def test_demo_ambiti_con_le_stesse_edizioni_hanno_la_loro_impronta(db, tmp_path,
         h = fnv1a(chiave)
         dati = json.loads((cartella / f"{h[0]}.json").read_text())[h]
         assert dati["sha256"] == exploration.explore(query)["sha256"]
+
+
+@pytest.mark.req("REQ-NF-07")
+def test_dati_di_prova_in_un_installazione_nuova(db, capsys):
+    from apps.sources.models import Source
+    call_command("carica_dati_di_prova")
+    call_command("carica_dati_di_prova", "--senza-reti")                   # ripetibile: nessun duplicato
+    assert sorted(Source.objects.values_list("slug", flat=True)) == ["prova-mezzogiorno", "prova-textor"]
+    assert SourceVersion.objects.count() == 2
+    assert all(v.documents.exists() or v.source.connector == "textor" for v in SourceVersion.objects.all())
+    mm = SourceVersion.objects.get(source__slug="prova-mezzogiorno")
+    companion = mm.stored_path.parent / f"{mm.stored_path.name}-autorita"
+    assert (companion / "luoghi.xml").read_bytes() == (FIXTURES / "mezzogiorno" / "luoghi.xml").read_bytes()
+    run = NetworkRun.objects.get()
+    assert run.spec.name == "[prova] Persone" and run.stats["nodi"] > 0
+    assert "Dati di prova caricati" in capsys.readouterr().out

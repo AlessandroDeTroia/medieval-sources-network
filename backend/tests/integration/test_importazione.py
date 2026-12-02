@@ -14,7 +14,8 @@ from apps.sources.services import current_thresholds, import_version
 @pytest.mark.req("REQ-CON-01", "REQ-CON-04")
 def test_originale_conservato_intatto_con_la_sua_impronta(versione, fixture_path):
     sha = hashlib.sha256(fixture_path.read_bytes()).hexdigest()
-    stored = Path(versione.file_path)
+    stored = versione.stored_path
+    assert not Path(versione.file_path).is_absolute()               # la base di dati si sposta tra installazioni
     assert stored.name == f"{sha}.xml" and versione.meta["sha256"] == sha        # originale: impronta del file
     from rfm.connectors.textor import TextorConnector
     assert versione.sha256 == TextorConnector.content_fingerprint(fixture_path)  # versione: impronta del contenuto
@@ -126,3 +127,16 @@ def test_esportazione_rigenerata_non_crea_una_versione_nuova(fonte, fixture_path
     nuova = import_version(fonte, aggiornato)
     assert nuova != prima and nuova.label == "stato del 2026-12-03"
     assert SourceVersion.objects.filter(source=fonte).count() == 2
+
+
+@pytest.mark.req("REQ-NF-09", "REQ-NF-03")
+def test_migrazione_rende_relativi_i_percorsi_degli_originali(fonte):
+    import importlib
+    from django.apps import apps as registry
+    v = SourceVersion.objects.create(source=fonte, sha256="c" * 64, file_path="/home/x/data/sources/cronaca/abc.xml")
+    rel = SourceVersion.objects.create(source=fonte, sha256="d" * 64, file_path="cronaca/def.zip")
+    importlib.import_module("apps.sources.migrations.0003_percorsi_relativi").relativi(registry, None)
+    v.refresh_from_db(); rel.refresh_from_db()
+    assert (v.file_path, rel.file_path) == ("cronaca/abc.xml", "cronaca/def.zip")
+    from django.conf import settings
+    assert v.stored_path == Path(settings.SOURCE_STORE) / "cronaca" / "abc.xml"

@@ -1,4 +1,7 @@
 """Fonti, corpora, versioni importate, documenti e segmenti di testo."""
+from pathlib import Path
+
+from django.conf import settings
 from django.db import models
 
 
@@ -50,7 +53,7 @@ class SourceVersion(models.Model):
     label = models.CharField(max_length=100, blank=True, help_text="Versione dichiarata dalla fonte")
     doi = models.CharField(max_length=200, blank=True)
     sha256 = models.CharField(max_length=64)
-    file_path = models.CharField(max_length=500)
+    file_path = models.CharField(max_length=500, help_text="Originale conservato, relativo all'archivio delle fonti (MSN_SOURCE_STORE)")
     retrieved_at = models.DateTimeField(auto_now_add=True)
     meta = models.JSONField(default=dict, blank=True)
     diagnosis = models.JSONField(default=list, blank=True)
@@ -58,6 +61,12 @@ class SourceVersion(models.Model):
     evaluation = models.JSONField(default=dict, blank=True)
     outcome = models.CharField(max_length=30, choices=Outcome.choices, default=Outcome.IN_ATTESA)
     outcome_reason = models.TextField(blank=True, help_text="Motivazione obbligatoria per riammissione o rifiuto")
+
+    @property
+    def stored_path(self) -> Path:
+        """Percorso dell'originale: relativo all'archivio delle fonti, così la base di dati si sposta tra installazioni."""
+        p = Path(self.file_path)
+        return p if p.is_absolute() else Path(settings.SOURCE_STORE) / p
 
     class Meta:
         ordering = ["-retrieved_at"]
