@@ -129,7 +129,13 @@ CELERY_TASK_ALWAYS_EAGER = env.bool("CELERY_TASK_ALWAYS_EAGER", default=False)
 CELERY_TIMEZONE = TIME_ZONE
 # Controlli pianificati: ogni notte su versioni e intera base di dati (ora configurabile)
 CONTROLS_HOUR = env.int("MSN_CONTROLLI_ORA", default=3)
+# Aggiornamento delle fonti dai portali (catalogo ed edizioni seguite): ogni notte, prima dei controlli
+SOURCES_UPDATE_HOUR = env.int("MSN_ORA_AGGIORNAMENTO_FONTI", default=2)
 CELERY_BEAT_SCHEDULE = {
+    "aggiornamento-fonti": {
+        "task": "apps.sources.tasks.aggiornamento_notturno_fonti",
+        "schedule": crontab(hour=SOURCES_UPDATE_HOUR, minute=41),
+    },
     "controlli-notturni": {
         "task": "apps.quality.tasks.run_checks",
         "schedule": crontab(hour=CONTROLS_HOUR, minute=17),

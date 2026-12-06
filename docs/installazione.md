@@ -166,6 +166,27 @@ Per i tester, a costo zero. Le VM gratuite Ampere A1 sono ARM. L'immagine `postg
 
 ## 4. Importare una fonte
 
+### Dal catalogo dei portali (consigliato)
+
+Il portale conosce le edizioni di Textor e di Mezzogiorno medievale e le scarica da sé:
+
+```sh
+docker compose exec web python manage.py aggiorna_catalogo                 # elenco delle edizioni
+docker compose exec web python manage.py aggiorna_fonte ra04 --segui       # scarica, importa, segue ogni notte
+docker compose exec web python manage.py aggiorna_fonte pseudo-iamsilla-historia
+```
+
+Le stesse operazioni si fanno dall'interfaccia: *Amministrazione → Catalogo delle edizioni*, con un account di amministratore. Lì si trovano i filtri per portale, gruppo e stato, i pulsanti «Importa»/«Aggiorna» e la casella «Segui». Le fanno anche le azioni della lista *Edizioni* in `/admin/`.
+
+- **Mezzogiorno medievale:** con l'archivio dell'edizione si scaricano anche `luoghi.xml` e `persone.xml` del giorno, che si conservano accanto all'originale.
+- **Versioni:** una versione nuova nasce solo se il contenuto è cambiato. Per Textor si ignora la data di generazione che il portale cambia a ogni scaricamento. L'esito dell'ultimo controllo compare nel catalogo.
+- **Aggiornamento notturno:** ogni notte (alle 2:41, ora cambiabile con `MSN_ORA_AGGIORNAMENTO_FONTI`) Celery beat aggiorna il catalogo e le edizioni seguite. Dopo una novità partono i controlli sull'intera base.
+- **Fonti già importate a mano:** il catalogo le ritrova se lo slug segue la convenzione (`mm-<sigla>` per Mezzogiorno, il codice dell'edizione per Textor). Altrimenti si collegano una volta dalla scheda dell'edizione in `/admin/` (campo «Fonte»). Per esempio, la fonte `pseudo-iamsilla` della copia del 2 dicembre va collegata all'edizione `pseudo-iamsilla-historia`.
+
+Le richieste vanno solo agli indirizzi dei due portali, con un limite di 300 MB per file.
+
+### Da un file
+
 I file vanno prima copiati nel contenitore, poi importati con il connettore della fonte:
 
 ```sh

@@ -2,6 +2,8 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { STATIC, get, type Project } from '../api'
+import CatalogoEdizioni from '../components/CatalogoEdizioni.vue'
+import { sessione } from '../sessione'
 
 const project = ref<Project | null>(null)
 const error = ref('')
@@ -22,6 +24,12 @@ onMounted(async () => { try { project.value = await get<Project>('progetto/') } 
       Ogni modifica di soglia viene registrata con autore, data e motivazione.</p>
     <a v-if="!STATIC" href="/admin/"><button>Apri il pannello</button></a>
     <p v-else class="muted">Il pannello non è disponibile nella versione dimostrativa.</p>
+  </section>
+  <CatalogoEdizioni v-if="!STATIC && sessione.amministratore" />
+  <section v-else-if="!STATIC" class="card">
+    <h2>Catalogo delle edizioni</h2>
+    <p class="muted">L'elenco delle edizioni dei portali, con l'importazione e gli aggiornamenti notturni, è riservato agli
+      amministratori: <RouterLink to="/accedi?dopo=/amministrazione">accedere</RouterLink> con un account di amministratore.</p>
   </section>
   <section v-if="project" class="card">
     <h2>Moduli installati</h2>

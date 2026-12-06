@@ -23,6 +23,8 @@ sezioni:
       - {id: REQ-CON-04, stato: implementato, titolo: "Rispetto della fonte: testo mai modificato, puntatori stabili a documento e passo"}
       - {id: REQ-CON-05, stato: implementato, titolo: "Diagnosi: profilo di copertura per edizione con stato di ogni elemento"}
       - {id: REQ-CON-06, stato: parziale, titolo: "Connettori per Textor, Mezzogiorno medievale, openMGH, Regesta Imperii (presenti Textor e Mezzogiorno medievale)"}
+      - {id: REQ-CON-07, stato: implementato, titolo: "Catalogo delle edizioni dei portali (Textor, Mezzogiorno medievale): titolo, curatori, periodo, consistenza, DOI; edizioni nuove, cambiate e non più elencate"}
+      - {id: REQ-CON-08, stato: implementato, titolo: "Scaricamento e importazione direttamente dal portale, con gli authority file aggiornati; nuova versione solo se il contenuto è cambiato; edizioni seguite controllate ogni notte"}
 
   - id: ARR
     titolo: Moduli di arricchimento

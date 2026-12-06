@@ -22,6 +22,11 @@ Zenodo è raggiungibile; il portale cita il deposito [10.5281/zenodo.18047504](h
 
 ## Uso
 
+Dal catalogo: `manage.py aggiorna_catalogo`, poi `manage.py aggiorna_fonte <sigla> [--segui]` (vedi
+`docs/installazione.md`, «Importare una fonte»). Archivio e authority file si scaricano insieme.
+
+Da file già scaricati:
+
 ```sh
 python scripts/campione_mezzogiorno.py            # campione casuale con seme dichiarato in data/mezzogiorno/
 cd backend
