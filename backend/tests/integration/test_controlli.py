@@ -178,16 +178,18 @@ def test_tutti_i_controlli_sulle_versioni_piu_recenti(fonte, versione, tmp_path)
     assert str(runs[0]).startswith("controlli pianificata – versione")
 
 
-@pytest.mark.req("REQ-VAL-G1", "REQ-VAL-G3", "REQ-NF-04")
-def test_api_controlli_e_filtri_della_coda(anonimo, client_studioso, versione):
+@pytest.mark.req("REQ-VAL-G1", "REQ-VAL-G3", "REQ-NF-04", "REQ-VAL-G5")
+def test_api_controlli_e_filtri_della_coda(anonimo, client_studioso, client_amministratore, versione):
     assert anonimo.post("/api/controlli/", {"ambito": "tutto"}, format="json").status_code == 403
-    assert client_studioso.post("/api/controlli/", {"ambito": "altro"}, format="json").status_code == 400
-    r = client_studioso.post("/api/controlli/", {"ambito": "portale"}, format="json")
+    r = client_studioso.post("/api/controlli/", {"ambito": "tutto"}, format="json")    # REQ-VAL-G5
+    assert r.status_code == 403 and "amministratore" in r.json()["errore"]
+    assert client_amministratore.post("/api/controlli/", {"ambito": "altro"}, format="json").status_code == 400
+    r = client_amministratore.post("/api/controlli/", {"ambito": "portale"}, format="json")
     assert r.status_code == 202 and len(r.json()["controlli"]) == 1
     elenco = anonimo.get("/api/controlli/").json()["results"]
     assert elenco[0]["scope"] == "portale" and elenco[0]["trigger"] == "richiesta"
     Entity.objects.create(kind="person", label="Senza menzioni")
-    client_studioso.post("/api/controlli/", {"ambito": "portale"}, format="json")
+    client_amministratore.post("/api/controlli/", {"ambito": "portale"}, format="json")
     portale = anonimo.get("/api/anomalie/", {"ambito": "portale"}).json()
     assert portale["count"] == 1 and portale["results"][0]["ambito"] == "portale"
     assert anonimo.get("/api/anomalie/", {"ambito": "versione", "attiva": "true"}).json()["count"] == versione.anomalies.count()

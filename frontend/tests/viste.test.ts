@@ -1,6 +1,6 @@
 // Test delle sette viste con API simulata. I nomi dei test riportano i requisiti verificati.
 import { flushPromises } from '@vue/test-utils'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../src/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../src/api')>()), get: vi.fn(), post: vi.fn(),
@@ -13,6 +13,7 @@ import LettoreView from '../src/views/LettoreView.vue'
 import RevisioneView from '../src/views/RevisioneView.vue'
 import SchedaView from '../src/views/SchedaView.vue'
 import SchedeView from '../src/views/SchedeView.vue'
+import { azzeraSessione, sessione } from '../src/sessione'
 import { monta, simulaApi } from './aiuti'
 import * as d from './dati'
 
@@ -188,6 +189,28 @@ describe('Esplora', () => {
     expect(wrapper.text()).toContain('4 documenti datati tra 1250 e 1270; 1 senza data')
     expect(wrapper.findAll('.pannello fieldset').at(0)!.findAll('label')).toHaveLength(2)
     expect(wrapper.text()).toContain('Robustezza e modello nullo si calcolano sulle reti salvate')
+  })
+
+  it('REQ-UI-05 le misure per nodo restano chiuse finché non si aprono; poi si ordinano per colonna', async () => {
+    simulaApi(api as never, risposte())
+    const { wrapper } = await monta(EsploraView, {}, '/esplora')
+    const misure = wrapper.find('details.misure')
+    expect(misure.attributes('open')).toBeUndefined()
+    expect(misure.find('table').exists()).toBe(false)                                  // nemmeno disegnata
+    expect(misure.find('summary').text()).toContain('3 nodi · apri la tabella')
+    ;(misure.element as HTMLDetailsElement).open = true
+    await misure.trigger('toggle')
+    const righe = () => misure.findAll('tbody tr').map(r => r.find('td').text())
+    expect(righe()).toHaveLength(3)
+    expect(misure.find('summary').text()).toContain('chiudi')
+    const prima = righe()
+    await misure.findAll('th.sortable').find(t => t.text() === 'grado')!.trigger('click')
+    expect(misure.findAll('th.sortable').find(t => t.text().startsWith('forza'))!.text()).not.toContain('▾')
+    expect(misure.findAll('th.sortable').find(t => t.text().startsWith('grado'))!.text()).toContain('▾')
+    expect(righe().slice().sort()).toEqual(prima.slice().sort())
+    ;(misure.element as HTMLDetailsElement).open = false
+    await misure.trigger('toggle')
+    expect(misure.find('table').exists()).toBe(false)
   })
 
   it('REQ-ANA-09 ambito per portale e tipo di fonte: le edizioni si restringono e l\'indirizzo cambia', async () => {
@@ -479,6 +502,8 @@ describe('Esplora', () => {
 })
 
 describe('Coda di revisione', () => {
+  beforeEach(() => { sessione.value = { autenticato: true, utente: 'admin', amministratore: true, accesso_riservato: false } })
+  afterEach(() => azzeraSessione())
   it('REQ-UI-06 REQ-VAL-D4 decide con motivazione obbligatoria', async () => {
     simulaApi(api as never, { 'anomalie/': d.page(d.anomalie), 'controlli/': d.page(d.controlli) })
     post.mockResolvedValue({ ...d.anomalie[0], decision: 'rifiutare', decision_status: 'rivista' })

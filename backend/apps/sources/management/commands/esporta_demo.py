@@ -113,6 +113,7 @@ class Command(BaseCommand):
             for page in range(2, first["pagine"] + 1):
                 dump(f"versioni/{pk}/testo/?pagina={page}", f"testo-{pk}-{page}.json")
             dump(f"versioni/{pk}/indice/", f"indice-{pk}.json")
+            dump(f"versioni/{pk}/statistiche/", f"statistiche-{pk}.json")      # qualità dell'edizione (REQ-VAL-G6)
 
     # ------------------------------------------------------------------ esplorazione precalcolata
     def explorations(self, out: Path, fetch, dump):

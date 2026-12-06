@@ -1,5 +1,5 @@
 // Dati di prova per i test dell'interfaccia (sintetici, sul modello della Pseudo-Iamsilla).
-import type { Anomaly, Corpus, DocIndexEntry, Entity, Exploration, NetworkRun, Page, Project, ScopeOptions, Source, SourceVersion, TextDocument, TextPage } from '../src/api'
+import type { Anomaly, Corpus, DocIndexEntry, Entity, Exploration, NetworkRun, Page, Project, ScopeOptions, Source, SourceVersion, StatisticheEdizione, TextDocument, TextPage } from '../src/api'
 
 export const page = <T>(results: T[], next: string | null = null): Page<T> =>
   ({ count: results.length, next, previous: null, results })
@@ -139,3 +139,21 @@ export const indice: { documents: DocIndexEntry[] } = { documents: [
   { id: 2, xml_id: 'ra04-20-p3-1', title: 'Notitia', date_not_before: '1266-04-25', date_not_after: '1266-04-25', pagina: 1 },
   { id: 60, xml_id: 'ra04-0-p9-1103', title: 'Littere', date_not_before: '1270-08-31', date_not_after: null, pagina: 2 },
 ] }
+
+/** Statistiche di un'edizione (REQ-VAL-G6), sul modello dei Registri angioini IV. */
+export const statistiche: StatisticheEdizione = {
+  versione: 3,
+  documenti: { totale: 1261, datati: 400, quota_datati: 0.3172, segmenti: 5400, dal: 1266, al: 1270 },
+  menzioni: { totale: 9000, per_documento: 7.14, per_tipo: { person: 6000, place: 2500, group: 500 }, dal_testo: 0.4,
+              inferite: 0.6, per_provenienza: { 'prov-edition': 3600, 'prov-inference': 5400 },
+              certezza: { high: 0.7, medium: 0.2, low: 0.1 }, riviste: 0 },
+  persone: { schede: 2420, menzioni: 6000, identificate: 0.0004, citate_una_volta: 0.95, provvisorie: 1, ricondotte: 3,
+             piu_citate: [{ id: 11, label: 'Carlo I d\'Angiò', menzioni: 300 }, { id: 12, label: 'Pietro de Bellomonte', menzioni: 40 }] },
+  luoghi: { schede: 600, menzioni: 2500, identificate: 0.476, citate_una_volta: 0.5, provvisorie: 1, ricondotte: 0, con_coordinate: 0.44,
+            piu_citate: [{ id: 21, label: 'Lucera', menzioni: 90 }] },
+  gruppi: { schede: 0, menzioni: 0, identificate: null, citate_una_volta: null, provvisorie: null, ricondotte: 0, piu_citate: [] },
+  archivi_di_autorita: { wikidata: 286, geonames: 12 },
+  relazioni: { fattoidi: {}, tipi_piu_frequenti: [],
+               rete_persone: { persone: 2420, legami: 3100, densita: 0.0011, componenti: 1423, quota_componente_principale: 0.12, persone_senza_legami: 1300 } },
+  dal_connettore: { atti: 1261, note_scartate: 4 },
+}

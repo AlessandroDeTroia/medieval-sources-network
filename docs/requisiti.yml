@@ -25,6 +25,7 @@ sezioni:
       - {id: REQ-CON-06, stato: parziale, titolo: "Connettori per Textor, Mezzogiorno medievale, openMGH, Regesta Imperii (presenti Textor e Mezzogiorno medievale)"}
       - {id: REQ-CON-07, stato: implementato, titolo: "Catalogo delle edizioni dei portali (Textor, Mezzogiorno medievale): titolo, curatori, periodo, consistenza, DOI; edizioni nuove, cambiate e non più elencate"}
       - {id: REQ-CON-08, stato: implementato, titolo: "Scaricamento e importazione direttamente dal portale, con gli authority file aggiornati; nuova versione solo se il contenuto è cambiato; edizioni seguite controllate ogni notte"}
+      - {id: REQ-CON-09, stato: implementato, titolo: "Importare fonti e aggiornare il catalogo dei portali è riservato agli amministratori: nell'API (403 per studiosi e anonimi), nell'interfaccia (catalogo visibile solo agli amministratori) e nel pannello di amministrazione; le schede e le reti restano consultabili da tutti"}
 
   - id: ARR
     titolo: Moduli di arricchimento
@@ -86,6 +87,8 @@ sezioni:
       - {id: REQ-VAL-G2, stato: implementato, titolo: "Riesecuzione senza doppioni: le anomalie non più rilevate si chiudono, quelle già note conservano le decisioni dello studioso"}
       - {id: REQ-VAL-G3, stato: implementato, titolo: "Controlli pianificati ogni notte su versioni e intera base di dati"}
       - {id: REQ-VAL-G4, stato: implementato, titolo: "Revisione per edizione: stato di ogni edizione (anomalie aperte e da rivedere per gravità, esito proposto e deciso), controlli rieseguiti sulla sola edizione, decisioni in blocco motivate, esito dell'edizione deciso da un amministratore con motivazione e autore"}
+      - {id: REQ-VAL-G5, stato: implementato, titolo: "La revisione è visibile a tutti; chi ha un account segnala che cosa fare di un'anomalia, con una motivazione, e può cambiare o ritirare la propria segnalazione; decisioni sulle anomalie (anche in blocco), nuovi controlli ed esito dell'edizione spettano solo a un amministratore, che vede le segnalate da decidere e può partire da una segnalazione"}
+      - {id: REQ-VAL-G6, stato: implementato, titolo: "Statistiche di qualità di ogni edizione nella revisione: documenti datati, provenienza e certezza delle menzioni, persone, luoghi e gruppi (identificati con un archivio di autorità, con coordinate, citati una volta, provvisori), relazioni dichiarate e rete di co-presenza delle persone, con avvertenze a frasi fisse e soglie dichiarate"}
       - {id: REQ-VAL-G7, stato: previsto, titolo: "Coerenza tra fonti marcate e Wikidata: menzioni datate dopo la morte o molto prima della nascita, cariche attestate fuori dal periodo noto, parentele in contrasto con quelle dichiarate dalle fonti, identificativo Wikidata che rinvia a una persona di un altro secolo; ogni caso è un'anomalia con soglie dichiarate, decisione predefinita e revisione come le altre"}
 
   - id: QUA

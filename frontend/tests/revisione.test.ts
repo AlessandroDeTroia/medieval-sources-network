@@ -28,7 +28,8 @@ const EDIZIONI = [ed({}), ed({ id: 4, fonte: 'Pseudo-Iamsilla, Historia', slug: 
   anomalie: { aperte: 68, alta: 0, media: 3, bassa: 65, da_rivedere: 0, alta_da_rivedere: 0, media_da_rivedere: 0, riviste: 68, non_piu_rilevate: 0 } })]
 
 function api_(edizioni = EDIZIONI) {
-  simulaApi(api as never, { 'versioni/revisione/': edizioni, 'anomalie/': d.page(d.anomalie), 'controlli/': d.page(d.controlli) })
+  simulaApi(api as never, { 'versioni/revisione/': edizioni, 'anomalie/': d.page(d.anomalie), 'controlli/': d.page(d.controlli),
+    'versioni/3/statistiche/': d.statistiche, 'versioni/4/statistiche/': { ...d.statistiche, versione: 4 } })
 }
 const bottone = (w: { findAll: (s: string) => { text: () => string; trigger: (e: string) => Promise<void> }[] }, testo: string) =>
   w.findAll('button').find(b => b.text() === testo)!
@@ -47,22 +48,24 @@ describe('Revisione per edizione', () => {
     await righe[0].find('button').trigger('click')
     await flushPromises()
     expect(router.currentRoute.value.query.versione).toBe('3')
-    expect(get).toHaveBeenLastCalledWith('anomalie/', expect.objectContaining({ version: 3, ambito: '' }))
+    expect(get).toHaveBeenCalledWith('anomalie/', expect.objectContaining({ version: 3, ambito: '' }))
+    expect(get).toHaveBeenCalledWith('versioni/3/statistiche/')
     expect(wrapper.find('.edizione h2').text()).toContain('Registri angioini IV')
     expect(wrapper.text()).toContain('1261 documenti')
     expect(wrapper.text()).toContain('rielaborata il 2026-12-06')
-    expect(wrapper.text()).toContain('Accedere')                                     // senza accesso
+    expect(wrapper.text()).toContain('Accedere per segnalare')                       // senza accesso
+    expect(wrapper.findAll('button').some(b => ['Decidi', 'Segnala'].includes(b.text()))).toBe(false)
+    expect(wrapper.find('.qualita').text()).toContain('Qualità della fonte')          // statistiche: REQ-VAL-G6
     await wrapper.find('table.edizioni tbody tr').find('button').trigger('click')       // «Tutte»
     await flushPromises()
     expect(router.currentRoute.value.query.versione).toBeUndefined()
     expect(wrapper.find('.edizione').exists()).toBe(false)
   })
 
-  it('REQ-VAL-G4 ricontrolla l\'edizione e decide in blocco con i filtri', async () => {
+  it('REQ-VAL-G4 REQ-VAL-G5 l\'amministratore ricontrolla l\'edizione e decide in blocco con i filtri', async () => {
     api_()
-    sessione.value = { autenticato: true, utente: 'studioso', amministratore: false, accesso_riservato: false }
+    sessione.value = { autenticato: true, utente: 'admin', amministratore: true, accesso_riservato: false }
     const { wrapper } = await monta(RevisioneView, {}, '/revisione?versione=3')
-    expect(wrapper.text()).toContain('L\'esito dell\'edizione lo decide un amministratore')
     post.mockResolvedValueOnce({ controllo: 9, stats: { nuove: 1, ancora_presenti: 171, non_piu_rilevate: 0 } })
     await bottone(wrapper as never, 'Ricontrolla questa edizione').trigger('click')
     await flushPromises()
@@ -80,6 +83,61 @@ describe('Revisione per edizione', () => {
     expect(post).toHaveBeenLastCalledWith('anomalie/decidi-in-blocco/', {
       version: 3, severity: 'bassa', rule: '', decision: 'conferma', reason: 'Toponimi controllati sul gazetteer' })
     expect(wrapper.find('[role=status]').text()).toBe('151 anomalie segnate come riviste.')
+  })
+
+  it('REQ-VAL-G5 chi non è amministratore vede la revisione e segnala che cosa fare, poi ritira la segnalazione', async () => {
+    api_()
+    sessione.value = { autenticato: true, utente: 'studioso', amministratore: false, accesso_riservato: false }
+    const { wrapper } = await monta(RevisioneView, {}, '/revisione?versione=3')
+    expect(wrapper.find('.azioni').exists()).toBe(false)                              // né blocco, né ricontrollo, né esito
+    expect(wrapper.text()).toContain('spettano a un amministratore')
+    expect(wrapper.findAll('button').some(b => b.text() === 'Decidi')).toBe(false)
+    await bottone(wrapper as never, 'Segnala').trigger('click')
+    expect(wrapper.text()).toContain('Che cosa fare')
+    await wrapper.findAll('select').at(-1)!.setValue('rifiutare')
+    await wrapper.find('td input[required]').setValue('È un rinvio corretto')
+    const segnalata = { ...d.anomalie[0], segnalazioni: [{ id: 1, autore: 'studioso', decision: 'rifiutare', reason: 'È un rinvio corretto', aggiornata_il: '2026-12-06T10:00:00Z' }] }
+    post.mockResolvedValueOnce(segnalata)
+    await wrapper.findAll('form').at(-1)!.trigger('submit')
+    await flushPromises()
+    expect(post).toHaveBeenLastCalledWith('anomalie/1/segnala/', { decision: 'rifiutare', reason: 'È un rinvio corretto' })
+    expect(wrapper.find('ul.segnalazioni').text()).toContain('studioso propone rifiutare')
+    expect(wrapper.findAll('ul.segnalazioni button')).toHaveLength(0)                   // «Usa» solo per l'amministratore
+    await bottone(wrapper as never, 'Cambia segnalazione').trigger('click')
+    expect((wrapper.find('td input[required]').element as HTMLInputElement).value).toBe('È un rinvio corretto')
+    post.mockResolvedValueOnce({ ...d.anomalie[0], segnalazioni: [] })
+    await bottone(wrapper as never, 'Ritira la segnalazione').trigger('click')
+    await flushPromises()
+    expect(post).toHaveBeenLastCalledWith('anomalie/1/segnala/', { ritira: true })
+    expect(wrapper.find('ul.segnalazioni').exists()).toBe(false)
+    post.mockRejectedValueOnce(new Error('la motivazione è obbligatoria'))             // errore del server
+    await bottone(wrapper as never, 'Segnala').trigger('click')
+    await wrapper.findAll('form').at(-1)!.trigger('submit')
+    await flushPromises()
+    expect(wrapper.find('[role=alert]').text()).toContain('obbligatoria')
+  })
+
+  it('REQ-VAL-G5 l\'amministratore filtra le segnalate e parte da una segnalazione per decidere', async () => {
+    const segnalata = { ...d.anomalie[0], segnalazioni: [{ id: 1, autore: 'studioso', decision: 'rifiutare', reason: 'rinvio corretto', aggiornata_il: '2026-12-06T10:00:00Z' }] }
+    simulaApi(api as never, { 'versioni/revisione/': [ed({ anomalie: { ...EDIZIONI[0].anomalie, segnalate: 1 } })],
+      'anomalie/': d.page([segnalata]), 'controlli/': d.page(d.controlli), 'versioni/3/statistiche/': d.statistiche })
+    sessione.value = { autenticato: true, utente: 'admin', amministratore: true, accesso_riservato: false }
+    const { wrapper } = await monta(RevisioneView, {}, '/revisione')
+    const intestazioni = wrapper.findAll('table.edizioni th').map(t => t.text())
+    expect(wrapper.find('table.edizioni tbody tr').findAll('td')[intestazioni.indexOf('Segnalate')].text()).toBe('1')
+    const filtro = wrapper.findAll('form').find(f => f.text().includes('Filtra'))!
+    const sel = filtro.findAll('select').find(x => x.text().includes('segnalate, da decidere'))!
+    await sel.setValue('true')
+    await filtro.trigger('submit')
+    await flushPromises()
+    expect(get).toHaveBeenLastCalledWith('anomalie/', expect.objectContaining({ segnalate: 'true' }))
+    await wrapper.find('ul.segnalazioni button').trigger('click')                         // «Usa»
+    expect((wrapper.find('td input[required]').element as HTMLInputElement).value).toBe('Come segnalato da studioso: rinvio corretto')
+    post.mockResolvedValueOnce({ ...segnalata, decision: 'rifiutare', decision_status: 'rivista', decisa_da: 'admin' })
+    await wrapper.findAll('form').at(-1)!.trigger('submit')
+    await flushPromises()
+    expect(post).toHaveBeenLastCalledWith('anomalie/1/decide/', { decision: 'rifiutare', reason: 'Come segnalato da studioso: rinvio corretto' })
+    expect(wrapper.text()).toContain('rivista da admin')
   })
 
   it('REQ-VAL-G4 l\'amministratore decide l\'esito; avviso se restano anomalie gravi; errori', async () => {
