@@ -80,11 +80,13 @@ Sviluppo senza Docker: `backend/` (Python 3.12, `pip install -r requirements.txt
 | Fonti e corpus | Edizioni importate, esito del corpus, indicatori di qualità con le soglie |
 | Lettore del testo | Testo segmentato con le menzioni evidenziate e la loro provenienza |
 | Schede | Persone, luoghi e gruppi, con identificatori, varianti ricondotte e menzioni |
-| Esplora | Ambito (edizione, tipo di fonte, portale di provenienza, raccolta o tutto il portale) e filtri che ne dipendono (periodo con peso aoristico, persona con la sua rete ego, tipi di nodo); rete (Sigma.js, ForceAtlas2), misure, linea del tempo e mappa aggiornate insieme; ogni combinazione si cita dall'indirizzo e si salva come rete riproducibile, con robustezza, modello nullo ed esportazione |
+| Esplora | Ambito (edizione, tipo di fonte, portale di provenienza, raccolta o tutto il portale) e filtri che ne dipendono (periodo con peso aoristico, persona con la sua rete ego, tipi di nodo); rete (Sigma.js, ForceAtlas2), misure, linea del tempo e mappa aggiornate insieme; ogni combinazione si cita dall'indirizzo e si salva come rete riproducibile, con robustezza, modello nullo ed esportazione. Comandi per muovere la rete (zoom, schermo intero, ricerca, trascinamento), disposizioni (forze fermabili, cerchio e dischi per comunità, distanziamento), filtri della vista per le reti grandi e riquadro «In evidenza» calcolato nel browser: [docs/esplora.md](docs/esplora.md) |
 | Coda di revisione | Anomalie della validazione e decisioni con motivazione obbligatoria |
 | Amministrazione | Attribuzione, moduli installati, accesso al pannello Django per soglie ed esiti; per gli amministratori, il catalogo delle edizioni di Textor e Mezzogiorno medievale da cui importare e seguire gli aggiornamenti |
 
 L'interfaccia ha quattro temi tipografici, scelti dalla testata e ricordati nel browser: **Rubrica** (Alegreya Sans, titoli in maiuscoletto rubricati), **Leggibile** (Atkinson Hyperlegible Next, corpo grande), **Notturno** (fondo scuro, Source Sans 3) e **Classico**. I caratteri sono liberi (SIL Open Font License) e inclusi nel portale, senza servizi esterni. L'impaginazione si adatta fino a 320 px di larghezza: su telefono i filtri di Esplora si chiudono per lasciare spazio al grafo e le tabelle larghe scorrono al loro interno.
+
+Il progetto delle modalità base e avanzata per capire dinamiche di potere, luoghi centrali e date di rottura è in [docs/comprensione-delle-reti.md](docs/comprensione-delle-reti.md).
 
 ## Collaudo
 

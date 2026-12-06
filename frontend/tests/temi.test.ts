@@ -74,11 +74,14 @@ describe('Temi tipografici', () => {
     expect(s.graph.getNodeAttributes('11').color).toBe('#111111')
     expect(s.graph.getNodeAttributes('21').color).toBe('#222222')
     expect(s.settings.labelColor).toEqual({ color: '#eeeeee' })
+    // cambiare tema o colore aggiorna gli attributi dello stesso grafo: niente nuovo disegno, niente nuova disposizione
     const prima = Sigma.istanze.length
+    root.setProperty('--graph-label', '#dddddd')
     t.applicaTema('notturno'); await flushPromises()
-    expect(Sigma.istanze.length).toBe(prima + 1)
+    expect(Sigma.istanze.length).toBe(prima)
+    expect((s as unknown as { impostazioni: Record<string, unknown> }).impostazioni.labelColor).toEqual({ color: '#dddddd' })
     await w.setProps({ colorBy: 'tipo' })
-    s = Sigma.istanze.at(-1)!
+    expect(Sigma.istanze.length).toBe(prima)
     expect(s.graph.getNodeAttributes('11').color).toBe('#ff8f70')
   })
 

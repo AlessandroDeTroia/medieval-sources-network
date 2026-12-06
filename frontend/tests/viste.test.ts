@@ -265,11 +265,18 @@ describe('Esplora', () => {
     expect(wrapper.text()).toContain('non ha legami con questi filtri')
   })
 
-  it('REQ-ANA-10 REQ-RET-03 avviso sulle menzioni inferite e unità di co-presenza', async () => {
+  it('REQ-ANA-10 REQ-RET-03 REQ-RET-09 avviso sulle menzioni inferite e unità di co-presenza', async () => {
     const tutte = d.esplorazione({ nodes: [], edges: [], measures: {}, stats: { nodi: 0, archi: 0 } })
     tutte.disponibili = { ...tutte.disponibili, menzioni: { totali: 38, inferite: 38 } }
     simulaApi(api as never, risposte({ 'esplora/': () => tutte }))
     const { wrapper } = await monta(EsploraView, {}, '/esplora')
+    // la rete senza inferenze è vuota: si includono da sé e lo si dice
+    await attendi()
+    expect(chiamate().at(-1)).toEqual({ inferenze: '1' })
+    expect(wrapper.find('.avviso.automatico').text()).toContain('100% delle menzioni sono inferenze dichiarate dalla fonte')
+    await wrapper.find('.avviso.automatico a').trigger('click')       // escluse di proposito: la scelta resta
+    await attendi()
+    expect(chiamate().at(-1)).toEqual({})
     expect(wrapper.find('.avviso.forte').text()).toContain('38 delle 38 menzioni nell\'ambito sono inferenze')
     expect(wrapper.text()).toContain('Nessun legame con questi filtri')
     await wrapper.find('.avviso.forte a').trigger('click')
@@ -278,6 +285,63 @@ describe('Esplora', () => {
     await wrapper.findAll('.pannello input[type=checkbox]').find(c => c.attributes('value') === 'place')!.setValue(true)
     await attendi()
     expect(chiamate().at(-1)).toEqual({ inferenze: '1', unita: 'document', tipi: 'person,place' })
+  })
+
+  it('REQ-RET-09 inferenze incluse da sé: cambiando ambito si torna alla scelta predefinita', async () => {
+    const vuota = d.esplorazione({ nodes: [], edges: [], measures: {}, stats: { nodi: 0, archi: 0 } })
+    vuota.disponibili = { ...vuota.disponibili, menzioni: { totali: 38, inferite: 38 } }
+    simulaApi(api as never, risposte({ 'esplora/': (p: Record<string, string>) => p.portale ? d.esplorazione() : p.inferenze ? d.esplorazione() : vuota }))
+    const { wrapper } = await monta(EsploraView, {}, '/esplora')
+    await attendi()
+    expect(chiamate().at(-1)).toEqual({ inferenze: '1' })
+    await wrapper.find('.pannello select').setValue('Textor')
+    await attendi()
+    expect(chiamate().at(-1)).toEqual({ portale: 'Textor' })
+    expect(wrapper.find('.avviso.automatico').exists()).toBe(false)
+  })
+
+  it('REQ-ANA-13 REQ-ANA-14 filtri della vista e riquadro «In evidenza» calcolato nel browser', async () => {
+    simulaApi(api as never, risposte())
+    const { wrapper } = await monta(EsploraView, {}, '/esplora')
+    const grafo = () => wrapper.findComponent({ name: 'GraphCanvas' })
+    const ev = wrapper.find('.evidenza')
+    expect(ev.text()).toContain('nodi · legami3 · 2')
+    expect(ev.text()).toContain('Primi per forza')
+    expect(ev.findAll('.card').find(c => c.text().startsWith('Primi per forza'))!.findAll('li').map(l => l.text()))
+      .toEqual(['Manfredi di Svevia 4', 'Galvano Lancia 3', 'Lucera 1'])
+    expect(ev.text()).toMatch(/Manfredi di Svevia\s*–\s*Galvano Lancia\s*3/)
+    expect(ev.text()).toContain('2 nodi, attorno a Manfredi di Svevia')
+    await ev.findAll('a').find(a => a.text() === 'Galvano Lancia')!.trigger('click')
+    expect(grafo().props('selected')).toBe('12')
+    // peso minimo: si disegna meno, statistiche e misure restano della rete intera
+    await wrapper.find('input[aria-label="Peso minimo dei legami disegnati"]').setValue('2')
+    expect(grafo().props('run').nodes.map((n: unknown[]) => n[0])).toEqual([11, 12])
+    expect(wrapper.text()).toContain('Si disegnano 2 nodi su 3')
+    expect(wrapper.text()).toContain('3 nodi, 2 archi')
+    expect(wrapper.find('.evidenza').text()).toContain('Le misure per nodo sono quelle della rete intera')
+    await wrapper.find('input[aria-label="Peso minimo dei legami disegnati"]').setValue('9')
+    expect(wrapper.text()).toContain('Nessun legame con il peso minimo scelto')
+    expect(wrapper.find('.evidenza').exists()).toBe(false)
+    await wrapper.findAll('a').find(a => a.text() === 'Disegna tutto')!.trigger('click')
+    expect(grafo().props('run').nodes).toHaveLength(3)
+    await wrapper.find('.vista-check input').setValue(true)
+    await wrapper.find('select[aria-label="Nodi disegnati"]').setValue('100')
+    expect(grafo().props('run').nodes).toHaveLength(3)
+  })
+
+  it('REQ-ANA-13 rete molto grande: si parte dai nodi più forti', async () => {
+    const n = 1600
+    const nodes = Array.from({ length: n }, (_, i) => [i, `N${i}`, 1, 'person', 0] as [number, string, number, string, number])
+    const edges = nodes.slice(1).map(([i]) => [0, i, 1] as [number, number, number])
+    const measures = Object.fromEntries(nodes.map(([i]) => [String(i), { forza: i === 0 ? n : 1, grado: i === 0 ? n - 1 : 1, comunita: 0 }]))
+    simulaApi(api as never, risposte({ 'esplora/': () => d.esplorazione({ nodes, edges, measures, stats: { nodi: n, archi: n - 1 } }) }))
+    const { wrapper } = await monta(EsploraView, {}, '/esplora')
+    expect(wrapper.findComponent({ name: 'GraphCanvas' }).props('run').nodes).toHaveLength(1000)
+    expect(wrapper.text()).toContain('la rete è grande')
+    expect(wrapper.find('.evidenza').text()).toContain('centralizzazione del grado1')
+    expect(wrapper.find('.evidenza').text()).toContain('accentrata')
+    await wrapper.findAll('a').find(a => a.text() === 'Disegna tutto')!.trigger('click')
+    expect(wrapper.findComponent({ name: 'GraphCanvas' }).props('run').nodes).toHaveLength(n)
   })
 
   it('REQ-ANA-11 la combinazione nell\'indirizzo si riapre così com\'è', async () => {

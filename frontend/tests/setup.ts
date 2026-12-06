@@ -2,16 +2,54 @@
 import { vi } from 'vitest'
 
 vi.mock('sigma', () => {
+  type Stato = { x: number; y: number; ratio: number; angle: number }
+  class Camera {
+    stato: Stato = { x: 0.5, y: 0.5, ratio: 1, angle: 0 }
+    chiamate: string[] = []
+    getState() { return { ...this.stato } }
+    animate(s: Partial<Stato>) { this.stato = { ...this.stato, ...s }; this.chiamate.push('animate'); return Promise.resolve() }
+    animatedZoom() { this.stato.ratio /= 1.5; this.chiamate.push('zoom'); return Promise.resolve() }
+    animatedUnzoom() { this.stato.ratio *= 1.5; this.chiamate.push('unzoom'); return Promise.resolve() }
+    animatedReset() { this.stato = { x: 0.5, y: 0.5, ratio: 1, angle: 0 }; this.chiamate.push('reset'); return Promise.resolve() }
+  }
   class Sigma {
     static istanze: Sigma[] = []
-    handlers: Record<string, (e: { node: string }) => void> = {}
+    handlers: Record<string, (e: never) => void> = {}
     killed = false
-    constructor(public graph: unknown, public container: HTMLElement, public settings: unknown) { Sigma.istanze.push(this) }
-    on(evento: string, fn: (e: { node: string }) => void) { this.handlers[evento] = fn; return this }
+    camera = new Camera()
+    bbox: unknown = null
+    refreshes = 0
+    impostazioni: Record<string, unknown> = {}
+    constructor(public graph: { getNodeAttributes: (n: string) => { x: number; y: number; size: number } ; hasNode: (n: string) => boolean },
+                public container: HTMLElement, public settings: Record<string, unknown>) { Sigma.istanze.push(this) }
+    on(evento: string, fn: (e: never) => void) { this.handlers[evento] = fn; return this }
     kill() { this.killed = true }
+    refresh() { this.refreshes++; return this }
+    resize() { return this }
+    setSetting(k: string, v: unknown) { this.impostazioni[k] = v; return this }
+    getCamera() { return this.camera }
+    getBBox() { return { x: [0, 1], y: [0, 1] } }
+    getCustomBBox() { return this.bbox }
+    setCustomBBox(b: unknown) { this.bbox = b; return this }
+    viewportToGraph(p: { x: number; y: number }) { return { x: p.x / 100, y: p.y / 100 } }
+    graphToViewport(p: { x: number; y: number }) { return { x: p.x * 100, y: p.y * 100 } }
+    getNodeDisplayData(n: string) {
+      if (!this.graph.hasNode(n)) return undefined
+      const a = this.graph.getNodeAttributes(n)
+      return { x: a.x, y: a.y, size: a.size }
+    }
   }
   return { default: Sigma }
 })
+
+vi.mock('sigma/utils', () => ({
+  // senza animazione: le posizioni finali subito
+  animateNodes: vi.fn((g: { mergeNodeAttributes: (n: string, a: unknown) => void }, target: Record<string, unknown>, _o: unknown, fine?: () => void) => {
+    for (const [n, p] of Object.entries(target)) g.mergeNodeAttributes(n, p)
+    fine?.()
+    return vi.fn()
+  }),
+}))
 
 vi.mock('graphology-layout-forceatlas2', () => ({
   default: { assign: vi.fn(), inferSettings: vi.fn(() => ({})) },

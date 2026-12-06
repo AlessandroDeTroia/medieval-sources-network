@@ -1,0 +1,234 @@
+// Comandi del grafo in Esplora: muovere la rete, disposizioni, reti grandi (REQ-ANA-13).
+import { flushPromises, mount } from '@vue/test-utils'
+import Sigma from 'sigma'
+import forceAtlas2 from 'graphology-layout-forceatlas2'
+import { animateNodes } from 'sigma/utils'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import GraphCanvas from '../src/components/GraphCanvas.vue'
+import type { GraphData } from '../src/api'
+import * as d from './dati'
+
+type Attr = Record<string, unknown> & { x: number; y: number; size: number; color: string }
+type Grafo = { order: number; size: number; getNodeAttributes: (n: string) => Attr; edge: (a: string, b: string) => string; hasNode: (n: string) => boolean }
+type Finta = {
+  graph: Grafo; handlers: Record<string, (e: unknown) => void>; killed: boolean; refreshes: number; bbox: unknown
+  settings: { nodeReducer: (n: string, a: Attr) => Attr; edgeReducer: (e: string, a: Attr) => Attr; hideEdgesOnMove: boolean }
+  camera: { stato: { x: number; y: number; ratio: number }; chiamate: string[] }
+}
+const istanze = () => (Sigma as unknown as { istanze: Finta[] }).istanze
+const ultima = () => istanze().at(-1)!
+const attendi = (ms = 30) => new Promise(r => setTimeout(r, ms))
+const pulsante = (w: ReturnType<typeof mount>, testo: string) => w.findAll('button').find(b => b.text().startsWith(testo))!
+const monta = (run: GraphData = d.rete, extra: Record<string, unknown> = {}) =>
+  mount(GraphCanvas, { props: { run, sizeBy: 'forza', colorBy: 'comunita', ...extra }, attachTo: document.body })
+
+function reteGrande(n: number): GraphData {
+  const nodes = Array.from({ length: n }, (_, i) => [i, `N${i}`, 1, 'person', 0] as GraphData['nodes'][number])
+  const edges = Array.from({ length: n - 1 }, (_, i) => [i, i + 1, 1] as GraphData['edges'][number])
+  const measures = Object.fromEntries(nodes.map(([id]) => [String(id), { forza: 1, comunita: id % 3 }]))
+  return { sha256: 'b'.repeat(64), nodes, edges, measures }
+}
+
+afterEach(() => { vi.mocked(forceAtlas2.assign).mockClear(); document.body.innerHTML = '' })
+
+describe('Grafo: stile senza ridisegnare', () => {
+  it('REQ-ANA-13 dimensione, colore e nodo scelto aggiornano lo stesso grafo, senza nuova disposizione', async () => {
+    const w = monta()
+    const s = ultima(), quante = istanze().length
+    const prima = { ...s.graph.getNodeAttributes('11') }
+    const galvano = s.graph.getNodeAttributes('12').size
+    expect(forceAtlas2.assign).toHaveBeenCalledTimes(1)             // rete piccola: disposta subito
+    await w.setProps({ sizeBy: 'betweenness' })
+    await w.setProps({ colorBy: 'tipo' })
+    await w.setProps({ focus: 12, selected: '21' })
+    expect(istanze().length).toBe(quante)
+    expect(forceAtlas2.assign).toHaveBeenCalledTimes(1)
+    const dopo = s.graph.getNodeAttributes('11')
+    expect([dopo.x, dopo.y]).toEqual([prima.x, prima.y])
+    expect(s.graph.getNodeAttributes('12').size).toBeLessThan(galvano)   // betweenness 0: il nodo rimpicciolisce
+    expect(s.graph.getNodeAttributes('12').forceLabel).toBe(true)
+    expect(s.graph.getNodeAttributes('21').highlighted).toBe(true)
+    expect(s.graph.getNodeAttributes('11').forceLabel).toBeUndefined()
+    expect(s.camera.chiamate).toContain('animate')                 // il nodo scelto da fuori si porta al centro
+  })
+
+  it('REQ-ANA-13 cambiando rete le posizioni dei nodi rimasti si conservano', async () => {
+    const w = monta()
+    ultima().handlers.downNode({ node: '12' })
+    ultima().handlers.moveBody({ event: { x: 250, y: -100, preventSigmaDefault: vi.fn(), original: { preventDefault: vi.fn(), stopPropagation: vi.fn() } } })
+    ultima().handlers.upStage({})
+    await w.setProps({ run: { ...d.rete, sha256: 'c'.repeat(64), nodes: [...d.rete.nodes, [13, 'Giordano Lancia', 3, 'person', 0]], edges: [...d.rete.edges, [12, 13, 1]] } })
+    const g = ultima().graph
+    expect(g.order).toBe(4)
+    expect([g.getNodeAttributes('12').x, g.getNodeAttributes('12').y]).toEqual([2.5, -1])
+    // il nodo nuovo nasce vicino al suo vicino già disposto, poi la disposizione lo sistema
+    expect(Math.abs(g.getNodeAttributes('13').x - 2.5)).toBeLessThan(0.05)
+    expect(forceAtlas2.assign).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('Grafo: muovere la rete', () => {
+  it('REQ-ANA-13 zoom, inquadratura e frecce da tastiera', async () => {
+    const w = monta()
+    const cam = ultima().camera
+    await w.find('button[aria-label=Avvicina]').trigger('click')
+    await w.find('button[aria-label=Allontana]').trigger('click')
+    await pulsante(w, 'Adatta').trigger('click')
+    expect(cam.chiamate).toEqual(['zoom', 'unzoom', 'reset'])
+    const tela = w.find('.grafo-canvas')
+    await tela.trigger('keydown', { key: '+' })
+    await tela.trigger('keydown', { key: 'ArrowRight' })
+    expect(cam.stato.x).toBeCloseTo(0.5 + 0.1 / 1.5)
+    await tela.trigger('keydown', { key: 'ArrowUp' })
+    await tela.trigger('keydown', { key: 'ArrowLeft' })
+    await tela.trigger('keydown', { key: 'ArrowDown' })
+    await tela.trigger('keydown', { key: '-' })
+    await tela.trigger('keydown', { key: '0' })
+    await tela.trigger('keydown', { key: 'x' })                       // altri tasti: nulla
+    expect(cam.chiamate.at(-1)).toBe('reset')
+  })
+
+  it('REQ-ANA-13 trascinare un nodo blocca la cornice e ne ricorda la posizione', () => {
+    monta()
+    const s = ultima()
+    const evento = { x: 100, y: 50, preventSigmaDefault: vi.fn(), original: { preventDefault: vi.fn(), stopPropagation: vi.fn() } }
+    s.handlers.moveBody({ event: evento })                           // nessun nodo preso: la rete si sposta come sempre
+    expect(evento.preventSigmaDefault).not.toHaveBeenCalled()
+    s.handlers.downNode({ node: '21' })
+    expect(s.bbox).not.toBeNull()
+    s.handlers.moveBody({ event: evento })
+    expect(evento.preventSigmaDefault).toHaveBeenCalled()
+    expect([s.graph.getNodeAttributes('21').x, s.graph.getNodeAttributes('21').y]).toEqual([1, 0.5])
+    s.handlers.upNode({})
+    expect(s.bbox).toBeNull()
+    s.handlers.upStage({})                                           // rilascio senza trascinamento: nulla
+  })
+
+  it('REQ-ANA-13 passando sopra un nodo restano in vista i suoi legami', () => {
+    monta()
+    const s = ultima()
+    const a = (n: string) => s.graph.getNodeAttributes(n)
+    expect(s.settings.nodeReducer('21', a('21')).color).toBe(a('21').color)
+    s.handlers.enterNode({ node: '12' })
+    expect(s.settings.nodeReducer('11', a('11')).label).toBe('Manfredi di Svevia')     // vicino
+    expect(s.settings.nodeReducer('21', a('21')).label).toBe('')                       // lontano: spento
+    expect(s.settings.edgeReducer(s.graph.edge('11', '12'), { size: 1 } as Attr).hidden).toBeUndefined()
+    expect(s.settings.edgeReducer(s.graph.edge('11', '21'), { size: 1 } as Attr).hidden).toBe(true)
+    s.handlers.leaveNode({})
+    expect(s.settings.nodeReducer('21', a('21')).label).toBe('Lucera')
+    expect(s.settings.edgeReducer(s.graph.edge('11', '21'), { size: 1 } as Attr).hidden).toBeUndefined()
+    expect(s.refreshes).toBeGreaterThan(0)
+  })
+
+  it('REQ-ANA-13 trova un nodo per nome e lo porta al centro', async () => {
+    const w = monta()
+    const input = w.find('input[type=search]')
+    await input.setValue('galvano')
+    await w.find('form').trigger('submit')
+    expect(w.emitted('select')).toEqual([['12']])
+    expect(ultima().camera.chiamate).toEqual(['animate'])
+    await w.setProps({ selected: '12' })                             // già inquadrato: non si rianima
+    expect(ultima().camera.chiamate).toEqual(['animate'])
+    await input.setValue('Lucera'); await w.find('form').trigger('submit')
+    expect(w.emitted('select')!.at(-1)).toEqual(['21'])
+    await input.setValue('Federico'); await w.find('form').trigger('submit')
+    expect(w.text()).toContain('nessun nodo con questo nome')
+    await input.setValue(' '); await w.find('form').trigger('submit')
+    expect(w.text()).not.toContain('nessun nodo con questo nome')
+    ultima().handlers.clickNode({ node: '11' })
+    await w.setProps({ selected: '11' })
+    expect(ultima().camera.chiamate).toHaveLength(2)                // scelto sul grafo: resta dov'è
+  })
+
+  it('REQ-ANA-13 schermo intero', async () => {
+    const w = monta()
+    const el = w.find('.grafo-wrap').element as HTMLElement & { requestFullscreen: () => Promise<void> }
+    let pieno: Element | null = null
+    Object.defineProperty(document, 'fullscreenElement', { configurable: true, get: () => pieno })
+    el.requestFullscreen = vi.fn(async () => { pieno = el; document.dispatchEvent(new Event('fullscreenchange')) })
+    document.exitFullscreen = vi.fn(async () => { pieno = null; document.dispatchEvent(new Event('fullscreenchange')) })
+    await pulsante(w, 'Schermo intero').trigger('click'); await flushPromises()
+    expect(w.find('.grafo-wrap').classes()).toContain('pieno')
+    await pulsante(w, 'Esci dallo schermo intero').trigger('click'); await flushPromises()
+    expect(w.find('.grafo-wrap').classes()).not.toContain('pieno')
+    el.requestFullscreen = vi.fn(async () => { throw new Error('negato') })
+    await pulsante(w, 'Schermo intero').trigger('click'); await flushPromises()
+    expect(w.find('.grafo-wrap').classes()).not.toContain('pieno')
+  })
+})
+
+describe('Grafo: disposizioni', () => {
+  it('REQ-ANA-13 cerchio con le comunità contigue, comunità annidate, distanziamento', async () => {
+    const w = monta()
+    const g = ultima().graph
+    await pulsante(w, 'Cerchio').trigger('click')
+    const r = (n: string) => Math.hypot(g.getNodeAttributes(n).x, g.getNodeAttributes(n).y)
+    expect(r('11')).toBeCloseTo(r('12'))
+    expect(r('11')).toBeCloseTo(r('21'))
+    // comunità 0 (Manfredi, poi Galvano: più grande prima), poi comunità 1
+    expect(g.getNodeAttributes('11').y).toBeCloseTo(0)
+    expect(g.getNodeAttributes('11').x).toBeGreaterThan(0)
+    await pulsante(w, 'Comunità').trigger('click')
+    const pack = ['11', '12', '21'].map(n => [g.getNodeAttributes(n).x, g.getNodeAttributes(n).y])
+    await pulsante(w, 'Comunità').trigger('click')
+    expect(['11', '12', '21'].map(n => [g.getNodeAttributes(n).x, g.getNodeAttributes(n).y])).toEqual(pack)   // stessa figura
+    await pulsante(w, 'Distanzia').trigger('click')
+    expect(animateNodes).toHaveBeenCalledTimes(4)
+    for (const n of ['11', '12', '21']) expect(Number.isFinite(g.getNodeAttributes(n).x)).toBe(true)
+  })
+
+  it('REQ-ANA-13 movimento ridotto: le disposizioni arrivano senza animazione', async () => {
+    const prima = window.matchMedia
+    window.matchMedia = vi.fn(() => ({ matches: true })) as never
+    vi.mocked(animateNodes).mockClear()
+    const w = monta()
+    await pulsante(w, 'Cerchio').trigger('click')
+    expect(animateNodes).not.toHaveBeenCalled()
+    await w.find('button[aria-label=Avvicina]').trigger('click')
+    window.matchMedia = prima
+  })
+
+  it('REQ-ANA-13 ForceAtlas2 a fette: si avvia, si ferma, ricomincia da capo', async () => {
+    const w = monta()
+    vi.mocked(forceAtlas2.assign).mockClear()
+    await pulsante(w, 'Forze').trigger('click')
+    await attendi()
+    expect(w.text()).toMatch(/Ferma \(\d+\)/)
+    expect(w.text()).toContain('Disposizione in corso')
+    const fatte = vi.mocked(forceAtlas2.assign).mock.calls.length
+    expect(fatte).toBeGreaterThan(1)
+    await pulsante(w, 'Ferma').trigger('click')
+    await attendi()
+    expect(vi.mocked(forceAtlas2.assign).mock.calls.length).toBe(fatte)
+    expect(pulsante(w, 'Forze').exists()).toBe(true)
+    await pulsante(w, 'Da capo').trigger('click')
+    await attendi(100)                                               // 300 iterazioni, poi si ferma da sé
+    const iterazioni = vi.mocked(forceAtlas2.assign).mock.calls.slice(fatte).reduce((s, [, o]) => s + (o as { iterations: number }).iterations, 0)
+    expect(iterazioni).toBeGreaterThanOrEqual(300)
+    expect(w.text()).not.toContain('Disposizione in corso')
+    w.unmount()
+  })
+
+  it('REQ-ANA-13 rete grande: disposizione a fette senza bloccare, archi nascosti durante lo spostamento', async () => {
+    const w = monta(reteGrande(3200))
+    const s = ultima()
+    expect(forceAtlas2.assign).not.toHaveBeenCalled()               // nessun calcolo sincrono
+    expect(s.settings.hideEdgesOnMove).toBe(true)
+    await flushPromises()
+    expect(w.text()).toContain('Disposizione in corso')
+    await attendi()
+    expect(forceAtlas2.assign).toHaveBeenCalled()
+    s.handlers.downNode({ node: '5' })                               // prendere un nodo ferma la disposizione
+    await flushPromises()
+    expect(w.text()).not.toContain('Disposizione in corso')
+    w.unmount()
+    expect(s.killed).toBe(true)
+  })
+
+  it('reti di un solo nodo: nessuna disposizione a forze', async () => {
+    const w = monta({ ...d.rete, nodes: [[1, 'Solo', 1, 'group', 0]], edges: [], measures: {} })
+    await pulsante(w, 'Forze').trigger('click')
+    expect(pulsante(w, 'Forze').exists()).toBe(true)
+    expect(forceAtlas2.assign).not.toHaveBeenCalled()
+  })
+})

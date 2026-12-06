@@ -11,6 +11,7 @@ import {
   type Exploration, type ExploreQuery, type NetworkRun, type NetworkRunSummary, type Page, type ScopeOptions, type SourceVersion,
 } from '../api'
 import GraphCanvas from '../components/GraphCanvas.vue'
+import { MISURE_EVIDENZA, NODI_MOLTI, evidenze, filtra, lettura } from '../rete'
 import PlacesMap from '../components/PlacesMap.vue'
 import NetworkChecks from '../components/NetworkChecks.vue'
 import TimeLine from '../components/TimeLine.vue'
@@ -79,6 +80,22 @@ const inferredShare = computed(() => {
   return m && m.totali ? m.inferite / m.totali : 0
 })
 function setPeriod(dal: number | null, al: number | null) { q.dal = dal; q.al = al }
+
+// Menzioni inferite (REQ-RET-09): nei registri le persone sono tutte identificate dalla conversione TEI della fonte,
+// quindi sono inferenze dichiarate. Se senza di esse la rete è vuota (o quasi), si includono e lo si dice;
+// chi le esclude di proposito resta con la sua scelta finché non cambia ambito.
+const inferenzeToccate = ref(false)
+const inferenzeAutomatiche = ref(false)
+function scegliInferenze(v: boolean) { inferenzeToccate.value = true; inferenzeAutomatiche.value = false; q.inferenze = v }
+function forseInferenze(r: Exploration) {
+  const m = r.disponibili?.menzioni
+  if (q.inferenze || inferenzeToccate.value || !m?.inferite) return
+  if (r.nodes.length === 0 || m.inferite / m.totali >= 0.9) { inferenzeAutomatiche.value = true; q.inferenze = true }
+}
+watch(() => [q.fonti.join(), q.portale, q.tipo_fonte, q.raccolta], () => {
+  inferenzeToccate.value = false
+  if (inferenzeAutomatiche.value) { inferenzeAutomatiche.value = false; q.inferenze = false }
+})
 function focusPerson(id: number) { q.persona = id; q.raggio = 1 }
 
 // ------------------------------------------------------------------ indirizzo ↔ stato
@@ -86,6 +103,7 @@ function focusPerson(id: number) { q.persona = id; q.raggio = 1 }
 let applied = ''
 const keyOf = (x: ExploreQuery) => exploreKey(exploreParams(x))
 function assign(next: ExploreQuery) {
+  inferenzeAutomatiche.value = false
   Object.assign(q, next)
   applied = keyOf(q)
 }
@@ -128,6 +146,7 @@ async function explore() {
     const r = await get<Exploration>('esplora/', exploreParams(q))
     if (id !== requestId) return                       // è arrivata una risposta più recente
     result.value = r
+    forseInferenze(r)
     if (selected.value && !r.nodes.some(n => String(n[0]) === selected.value)) selected.value = null
   } catch (e) {
     if (id !== requestId) return
@@ -183,6 +202,16 @@ const rows = computed<Row[]>(() => graph.value
       ({ ...(graph.value!.measures[String(id)] ?? {}), id, label, menzioni, tipo, inferite }) as Row)
       .sort((a, b) => (Number(b[sortBy.value]) || 0) - (Number(a[sortBy.value]) || 0))
   : [])
+// Filtri della sola vista (REQ-ANA-13): non cambiano la rete calcolata, solo ciò che si disegna
+const vista = reactive({ pesoMinimo: 0, soloComponentePrincipale: false })
+const massimoScelto = ref<number | null>(null)         // null: automatico, i più forti quando la rete è molto grande
+const massimoNodi = computed(() => massimoScelto.value ?? ((graph.value?.nodes.length ?? 0) > NODI_MOLTI ? 1000 : 0))
+const visibile = computed(() => graph.value ? filtra(graph.value, { ...vista, massimoNodi: massimoNodi.value }) : null)
+const pesoMassimo = computed(() => (graph.value?.edges ?? []).reduce((m, e) => Math.max(m, e[2]), 1))
+function mostraTutto() { vista.pesoMinimo = 0; vista.soloComponentePrincipale = false; massimoScelto.value = 0 }
+// Riquadro «In evidenza» (REQ-ANA-14), calcolato nel browser sulla rete mostrata
+const ev = computed(() => visibile.value?.nodes.length ? evidenze(visibile.value) : null)
+const pct = (v: number) => `${(100 * v).toLocaleString('it-IT', { maximumFractionDigits: 0 })}%`
 const selectedRow = computed(() => rows.value.find(r => String(r.id) === selected.value))
 const stats = computed(() => graph.value?.stats ?? {})
 const demoAlternatives = computed(() => {
@@ -264,11 +293,17 @@ onMounted(async () => {
             <span>{{ KIND_LABEL[k] }} <small v-if="avail?.tipi[k]" class="muted">({{ avail.tipi[k] }} menzioni)</small></span>
           </label>
         </fieldset>
-        <label class="check"><input v-model="q.inferenze" type="checkbox" /> <span>includere le menzioni inferite</span></label>
+        <label class="check"><input :checked="q.inferenze" type="checkbox" @change="scegliInferenze(($event.target as HTMLInputElement).checked)" />
+          <span>includere le menzioni inferite</span></label>
         <p v-if="avail && avail.menzioni.inferite && !q.inferenze" :class="inferredShare === 1 ? 'avviso forte' : 'avviso'">
           {{ avail.menzioni.inferite }} delle {{ avail.menzioni.totali }} menzioni nell'ambito sono inferenze
           (dichiarate dalla fonte o ricavate dal portale) e sono escluse.<template v-if="inferredShare === 1"> Senza di esse la rete è vuota.</template>
-          <a href="#" @click.prevent="q.inferenze = true">Includile</a>.
+          <a href="#" @click.prevent="scegliInferenze(true)">Includile</a>.
+        </p>
+        <p v-if="inferenzeAutomatiche && q.inferenze" class="avviso automatico">
+          Qui {{ pct(inferredShare) }} delle menzioni sono inferenze dichiarate dalla fonte (nei registri, le identificazioni
+          delle persone fatte dalla conversione in TEI): senza di esse la rete delle persone sarebbe vuota, perciò sono incluse.
+          <a href="#" @click.prevent="scegliInferenze(false)">Escludile</a>.
         </p>
       </section>
 
@@ -356,9 +391,19 @@ onMounted(async () => {
         <div class="row">
           <label>Dimensione dei nodi<select v-model="sizeBy"><option v-for="m in MEASURES" :key="m">{{ m }}</option></select></label>
           <label>Colore dei nodi<select v-model="colorBy"><option value="comunita">comunità</option><option value="tipo">tipo</option><option value="inferenze">con menzioni inferite</option></select></label>
+          <label>Legami con peso almeno<input v-model.number="vista.pesoMinimo" type="number" min="0" :max="pesoMassimo" step="1" aria-label="Peso minimo dei legami disegnati" /></label>
+          <label>Nodi disegnati<select :value="massimoNodi" aria-label="Nodi disegnati" @change="massimoScelto = Number(($event.target as HTMLSelectElement).value)">
+            <option :value="0">tutti</option><option v-for="n in [100, 250, 500, 1000, 2000]" :key="n" :value="n">i {{ n }} più forti</option></select></label>
+          <label class="check vista-check"><input v-model="vista.soloComponentePrincipale" type="checkbox" /> <span>solo la componente principale</span></label>
         </div>
+        <p v-if="visibile && visibile.nascosti" class="avviso small">
+          Si disegnano {{ num(visibile.nodes.length) }} nodi su {{ num(graph.nodes.length) }}<template v-if="massimoScelto === null"> (la rete è grande:
+          si parte dai più forti, per forza)</template>. Statistiche e misure restano quelle della rete intera.
+          <a href="#" @click.prevent="mostraTutto">Disegna tutto</a>.
+        </p>
         <div class="grafo">
-          <GraphCanvas v-if="graph.nodes.length" :run="graph" :size-by="sizeBy" :color-by="colorBy" :focus="q.persona" @select="selected = $event" />
+          <GraphCanvas v-if="visibile?.nodes.length" :run="visibile" :size-by="sizeBy" :color-by="colorBy" :focus="q.persona" :selected="selected" @select="selected = $event" />
+          <p v-else-if="graph.nodes.length" class="card muted">Nessun legame con il peso minimo scelto. <a href="#" @click.prevent="mostraTutto">Disegna tutto</a>.</p>
           <p v-else class="card muted">Nessun legame con questi filtri.</p>
           <aside class="card">
             <h2>Statistiche</h2>
@@ -377,6 +422,49 @@ onMounted(async () => {
           </aside>
         </div>
       </template>
+
+      <section v-if="ev" class="evidenza" aria-labelledby="evidenza-titolo">
+        <h2 id="evidenza-titolo">In evidenza</h2>
+        <p class="muted small">Calcolato nel tuo browser sulla rete disegnata, a ogni cambio di filtro; un clic su un nome lo porta al centro del grafo.
+          <template v-if="visibile?.nascosti"> Le misure per nodo sono quelle della rete intera.</template></p>
+        <div class="evidenza-griglia">
+          <div class="card">
+            <h3>La rete</h3>
+            <table><tbody>
+              <tr><td>nodi · legami</td><td class="num">{{ num(ev.nodi) }} · {{ num(ev.archi) }}</td></tr>
+              <tr><td>densità</td><td class="num">{{ fmt(ev.densita) }}</td></tr>
+              <tr><td>grado medio</td><td class="num">{{ num(ev.gradoMedio) }}</td></tr>
+              <tr><td>centralizzazione del grado</td><td class="num">{{ fmt(ev.centralizzazione) }}</td></tr>
+              <tr v-if="ev.transitivita !== null"><td>transitività</td><td class="num">{{ fmt(ev.transitivita) }}</td></tr>
+              <tr><td>componenti</td><td class="num">{{ ev.componenti }}<template v-if="ev.componenti > 1"> · la maggiore ha il {{ pct(ev.quotaPrincipale) }}</template></td></tr>
+              <tr v-if="ev.conInferenze"><td>nodi con menzioni inferite</td><td class="num">{{ pct(ev.conInferenze / ev.nodi) }}</td></tr>
+            </tbody></table>
+            <p class="muted small">{{ lettura(ev) }}</p>
+          </div>
+          <div v-for="m in MISURE_EVIDENZA" :key="m" class="card">
+            <h3>Primi per {{ m }}</h3>
+            <ol v-if="ev.primi[m].length"><li v-for="v in ev.primi[m]" :key="v.id"><a href="#" @click.prevent="selected = String(v.id)">{{ v.label }}</a> <span class="muted">{{ fmt(v.valore) }}</span></li></ol>
+            <p v-else class="muted small">tutti a zero</p>
+          </div>
+          <div v-if="ev.ponti.length" class="card">
+            <h3>Ponti</h3>
+            <p class="muted small">Molta intermediazione per pochi legami: collegano parti che altrimenti resterebbero lontane (Burt 1992).</p>
+            <ol><li v-for="v in ev.ponti" :key="v.id"><a href="#" @click.prevent="selected = String(v.id)">{{ v.label }}</a></li></ol>
+          </div>
+          <div v-if="ev.legami.length" class="card">
+            <h3>Legami più forti</h3>
+            <ol><li v-for="l in ev.legami" :key="`${l.a.id}-${l.b.id}`">
+              <a href="#" @click.prevent="selected = String(l.a.id)">{{ l.a.label }}</a> – <a href="#" @click.prevent="selected = String(l.b.id)">{{ l.b.label }}</a>
+              <span class="muted">{{ num(l.peso) }}</span></li></ol>
+          </div>
+          <div class="card">
+            <h3>Comunità</h3>
+            <p class="small">{{ ev.comunita.numero }} comunità<template v-if="stats.modularita !== undefined">, modularità {{ fmt(stats.modularita) }}</template>.</p>
+            <ol><li v-for="cm in ev.comunita.grandi" :key="cm.comunita">{{ cm.nodi }} nodi, attorno a
+              <a href="#" @click.prevent="selected = String(cm.guida.id)">{{ cm.guida.label }}</a></li></ol>
+          </div>
+        </div>
+      </section>
 
       <h2>Linea del tempo</h2>
       <TimeLine v-if="avail" :series="avail.linea_del_tempo" :persona="result?.persona_nel_tempo" :dal="q.dal" :al="q.al" @period="setPeriod" />
@@ -446,4 +534,14 @@ tbody tr { cursor: pointer; }
 .scorri table { min-width: 640px; }
 .grafo aside td:first-child { overflow-wrap: anywhere; }
 .grafo aside td.num { white-space: nowrap; }
+.row .vista-check { align-self: flex-end; margin-bottom: .45rem; }
+.row input[type=number] { width: 6rem; }
+.avviso.automatico { background: var(--highlight); color: var(--ink); }
+.evidenza { margin-top: 1rem; }
+.evidenza-griglia { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: .7rem; }
+.evidenza .card { padding: .7rem .8rem; margin: 0; }
+.evidenza h3 { margin: 0 0 .4rem; font-size: .95rem; }
+.evidenza ol { margin: 0; padding-left: 1.2rem; font-size: .88rem; }
+.evidenza li { margin-bottom: .15rem; overflow-wrap: anywhere; }
+.evidenza td:first-child { font-size: .85rem; }
 </style>
