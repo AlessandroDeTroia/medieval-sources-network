@@ -1,35 +1,75 @@
-<!-- Mappa dei luoghi georeferenziati (Leaflet, OpenStreetMap). -->
+<!-- Mappa dei luoghi georeferenziati (Leaflet). Sfondo: le tessere di OpenStreetMap; dove non si possono caricare
+     (la versione dimostrativa le blocca, un'installazione può non avere rete) uno sfondo semplice con le sole terre
+     emerse di Natural Earth, senza confini moderni, che non c'erano nel Medioevo. Lo sfondo semplice è nel pacchetto
+     (src/assets/terre-mediterraneo.json, generato da scripts/sfondo-mappa.mjs) e si carica solo quando serve.
+     Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516). -->
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
+import { STATIC } from '../api'
 import { cssVar, tema } from '../tema'
 
-const props = defineProps<{ places: { id: number; label: string; lat: number; lon: number; weight?: number }[] }>()
+const props = defineProps<{ places: { id: number; label: string; lat: number; lon: number; weight?: number }[]; semplice?: boolean }>()
 const el = ref<HTMLDivElement | null>(null)
+const sfondo = ref<'tessere' | 'semplice'>('tessere')
 let map: L.Map | null = null
 let layer: L.LayerGroup | null = null
+let tessere: L.TileLayer | null = null
+let terre: L.GeoJSON | null = null
+/** Tessere non caricate prima di passare allo sfondo semplice: una o due possono mancare per caso. */
+const ERRORI_TESSERE = 4
 
 function draw() {
   if (!map) return
   layer?.remove()
+  // area del cerchio proporzionale al peso, rispetto al luogo più citato: i grandi non coprono i vicini
+  const max = props.places.reduce((m, p) => Math.max(m, p.weight ?? 1), 1)
   layer = L.layerGroup(props.places.map(p =>
-    L.circleMarker([p.lat, p.lon], { radius: 4 + 3 * Math.sqrt(p.weight ?? 1), color: cssVar('--place', '#1d5b7a'), weight: 1, fillOpacity: .6 })
+    L.circleMarker([p.lat, p.lon], { radius: 3 + 15 * Math.sqrt((p.weight ?? 1) / max), color: cssVar('--place', '#1d5b7a'), weight: 1, fillOpacity: .55 })
       .bindTooltip(`${p.label}${p.weight ? ` (${p.weight})` : ''}`))).addTo(map)
   if (props.places.length) map.fitBounds(L.latLngBounds(props.places.map(p => [p.lat, p.lon] as [number, number])).pad(.2))
+  coloraTerre()
+}
+
+function coloraTerre() {
+  terre?.setStyle({ color: cssVar('--map-coast', '#9a8f7c'), weight: .7, fillColor: cssVar('--map-land', '#e8e1d3'), fillOpacity: 1 })
+  if (el.value && sfondo.value === 'semplice') el.value.style.background = cssVar('--map-sea', '#f5f2ec')
+}
+
+async function sfondoSemplice() {
+  if (!map || terre) return
+  tessere?.remove()
+  tessere = null
+  sfondo.value = 'semplice'
+  const geo = (await import('../assets/terre-mediterraneo.json')).default as GeoJSON.FeatureCollection
+  if (!map) return
+  terre = L.geoJSON(geo, { interactive: false, attribution: 'Terre emerse: <a href="https://www.naturalearthdata.com/">Natural Earth</a>' }).addTo(map)
+  terre.bringToBack()
+  coloraTerre()
 }
 
 onMounted(() => {
   map = L.map(el.value!).setView([41.5, 15.3], 6)
-  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-    attribution: '&copy; contributori di <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
-  }).addTo(map)
+  if (props.semplice || STATIC) {                 // la versione dimostrativa non può caricare tessere esterne
+    void sfondoSemplice()
+  } else {
+    let errori = 0
+    tessere = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '&copy; contributori di <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+    }).on('tileerror', () => { if (++errori >= ERRORI_TESSERE) void sfondoSemplice() }).addTo(map)
+  }
   draw()
 })
 watch(() => [props.places, tema.value], draw)
-onBeforeUnmount(() => map?.remove())
+onBeforeUnmount(() => { map?.remove(); map = null })
+defineExpose({ sfondo })
 </script>
 
 <template>
-  <div ref="el" style="height: clamp(280px, 50vh, 420px); border: 1px solid var(--line); border-radius: var(--radius)"></div>
+  <div ref="el" class="mappa" :data-sfondo="sfondo"></div>
 </template>
+
+<style scoped>
+.mappa { height: clamp(280px, 50vh, 420px); border: 1px solid var(--line); border-radius: var(--radius); }
+</style>
