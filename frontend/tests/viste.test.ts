@@ -190,6 +190,28 @@ describe('Esplora', () => {
     expect(wrapper.text()).toContain('Robustezza e modello nullo si calcolano sulle reti salvate')
   })
 
+  it('REQ-UI-05 le misure per nodo restano chiuse finché non si aprono; poi si ordinano per colonna', async () => {
+    simulaApi(api as never, risposte())
+    const { wrapper } = await monta(EsploraView, {}, '/esplora')
+    const misure = wrapper.find('details.misure')
+    expect(misure.attributes('open')).toBeUndefined()
+    expect(misure.find('table').exists()).toBe(false)                                  // nemmeno disegnata
+    expect(misure.find('summary').text()).toContain('3 nodi · apri la tabella')
+    ;(misure.element as HTMLDetailsElement).open = true
+    await misure.trigger('toggle')
+    const righe = () => misure.findAll('tbody tr').map(r => r.find('td').text())
+    expect(righe()).toHaveLength(3)
+    expect(misure.find('summary').text()).toContain('chiudi')
+    const prima = righe()
+    await misure.findAll('th.sortable').find(t => t.text() === 'grado')!.trigger('click')
+    expect(misure.findAll('th.sortable').find(t => t.text().startsWith('forza'))!.text()).not.toContain('▾')
+    expect(misure.findAll('th.sortable').find(t => t.text().startsWith('grado'))!.text()).toContain('▾')
+    expect(righe().slice().sort()).toEqual(prima.slice().sort())
+    ;(misure.element as HTMLDetailsElement).open = false
+    await misure.trigger('toggle')
+    expect(misure.find('table').exists()).toBe(false)
+  })
+
   it('REQ-ANA-09 ambito per portale e tipo di fonte: le edizioni si restringono e l\'indirizzo cambia', async () => {
     simulaApi(api as never, risposte())
     const { wrapper, router } = await monta(EsploraView, {}, '/esplora')

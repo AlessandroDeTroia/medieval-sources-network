@@ -14,6 +14,9 @@ filtrare, mettere a fuoco una parte e navigare la vista.
 Il server calcola la rete e le misure per nodo. Il browser si occupa solo di ciò che serve a guardarla: disposizione,
 filtri della vista e riquadro «In evidenza». Così questi calcoli non pesano sul server.
 
+Seguendo i «dettagli a richiesta» di Shneiderman, la tabella «Misure per nodo» è chiusa all'apertura della pagina:
+si apre con un clic sul titolo, e solo allora viene ordinata e disegnata (i primi 100 nodi per la misura scelta).
+
 ## Persone e reti ego
 
 In un ambito grande le persone sono migliaia: non c'è un elenco da scorrere. Si scrive un nome (almeno due lettere)
