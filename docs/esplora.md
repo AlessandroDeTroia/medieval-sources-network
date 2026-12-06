@@ -172,6 +172,8 @@ Decisioni del 7 dicembre 2026 (REQ-UI-12…14, REQ-CMP-01, REQ-ESP-06…09):
 - **Grafo e mappa collegati nei due sensi** (REQ-ANA-22…24, REQ-UI-15): la domanda «Dove» li affianca; una persona
   scelta accende i suoi luoghi, un luogo scelto accende le persone legate; il significato del legame è sempre scritto.
   Le persone non stanno sulla mappa, che porta solo i luoghi (`docs/persone-e-luoghi.md`).
+- **Fondamenti dell'interfaccia** (strati, grado di guida, domande come compiti, grafo o matrice, cronologia, letture in
+  parole): `docs/esplora-interfaccia.md` (REQ-UI-16, 17, REQ-ANA-25).
 - **Esporta** in ogni vista: immagine, scheda con fonti, versioni, filtri, avvertenze e citazione, pacchetto con i dati
   (`docs/esporta.md`).
 
