@@ -319,9 +319,28 @@ Nel volume IV la regola data i tre documenti segnalati sopra:
 
 Lascia senza anno p9-839 e p9-848, che non citano l'indizione. Con l'arco 1266-1270 l'indizione XIII indica un solo anno; con archi più lunghi di quindici anni la data resta assente.
 
-### Anni di regno: non ancora
+### Anni di regno
 
-Nel volume IV gli anni di regno compaiono solo due volte (p9-798, «a. IV»; p9-822, «a. VI»). Per controllarli serve l'epoca da cui la cancelleria di Carlo I li contava (investitura del 1265 o incoronazione del 6 gennaio 1266), da fissare su un riferimento come Cappelli o gli studi sulla cancelleria angioina (Kiesewetter). Il controllo resta da fare.
+L'anno di regno citato nella clausola («R. n. a. II», «Regni nostri anno primo», «rege Sicilie a. IV») si confronta con la data normalizzata del documento. L'anno di regno cambia ogni anno nel giorno e nel mese dell'epoca del sovrano. Le epoche sono dichiarate nella mappatura (`date.regnal_years`), ognuna con il suo riferimento. Se le date non concordano, il controllo segnala `anno_di_regno_discordante` (gravità media, «rinviare»), e la data resta fuori dalle analisi temporali finché non viene rivista.
+
+**Carlo I.** L'epoca è l'investitura del 28 giugno 1265: da lì comincia il vol. I della ricostruzione (Filangieri 1950, Prefazione, p. XIII). La confermano le date dello stesso volume, nel PDF dell'Accademia Pontaniana:
+
+| Documento | Clausola | Anno di regno |
+| --- | --- | --- |
+| n. 55 | «XIII junii, IX ind., R. n. a. I» (1266) | ancora I |
+| n. 56 | «primo iulii, IX ind., R. n. a. II» (1266) | già II |
+| n. 116 | «XXIII decembris, X ind., R. n. a. II» (1266) | II |
+| n. 324 | «XXVII iunii, XI ind., R. n. a. III» (1268) | ancora III |
+
+Il n. 116 esclude come epoca l'incoronazione del 6 gennaio 1266, che darebbe ancora l'anno I. Il n. 324 mostra che il 27 giugno l'anno non è ancora cambiato.
+
+Gli altri sovrani non hanno ancora un'epoca dichiarata: per loro il controllo non si fa (`senza_sovrano` nelle statistiche).
+
+Esito:
+- **Volume I** (scaricato per la prova, non importato): 130 clausole citano l'anno di regno.
+  - 14 hanno il numero e sono tutte concordi.
+  - 116 hanno «R. n. a.» senza numero. Il numero si è perso nella conversione del portale: per esempio n. 116, che nell'edizione a stampa ha «R. n. a. II». Il connettore lo segnala con `anno_di_regno_senza_numero` (gravità bassa) e conta queste clausole.
+- **Volume IV**: nessuna clausola con l'anno di regno. Le due occorrenze (p9-798, p9-822) stanno nel testo, fuori dalla clausola di datazione.
 
 ## Riferimenti
 
@@ -333,6 +352,7 @@ Nel volume IV gli anni di regno compaiono solo due volte (p9-798, «a. IV»; p9-
 - Cappelli, A. (1930). *Cronologia, cronografia e calendario perpetuo*. 2ª ed., Milano, Hoepli.
 - Cochran, W. G. (1977). *Sampling Techniques*. 3ª ed., New York, Wiley.
 - Durrieu, P. (1886-1887). *Les archives angevines de Naples. Étude sur les registres du roi Charles Ier (1265-1285)*. 2 voll., Paris, Thorin (vol. II, itinerario di Carlo I).
+- Filangieri, R. (a cura di) (1950). *I registri della Cancelleria angioina*, I (1265-1269). Napoli, Accademia Pontaniana (Testi e documenti di storia napoletana). PDF: https://www.accademiapontaniana.it/wp-content/uploads/2017/06/01-1265-1269-Cancelleria-Angioina.pdf
 - Grossner, K., Janowicz, K., Keßler, C. (2016). Place, Period, and Setting for Linked Data Gazetteers. In M. L. Berman, R. Mostern, H. Southall (a cura di), *Placing Names*, Bloomington, Indiana University Press, 80-96.
 - Herde, P. (1977). Carlo I d'Angiò, re di Sicilia. In *Dizionario biografico degli italiani* 20, Roma, Istituto della Enciclopedia italiana, 199-226.
 - Herde, P. (1979). *Karl I. von Anjou*. Stuttgart, Kohlhammer.

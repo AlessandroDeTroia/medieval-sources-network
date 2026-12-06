@@ -132,3 +132,34 @@ def test_datazione_incerta_o_non_riconosciuta():
     assert data_italiana("incerta.") is None and data_italiana("") is None and data_italiana(None) is None
     assert data_italiana("31 febbraio 1240") is None
     assert data_italiana("estate/autunno 1251")["stagione"] == "estate/autunno"
+
+
+from rfm.dates import anni_di_regno, anno_di_regno_citato, anno_di_regno_in_testo  # noqa: E402
+
+
+@pytest.mark.req("REQ-ARR-15")
+@pytest.mark.parametrize("testo, atteso", [
+    ("XIII junii, IX ind., R. n. a. I", 1),
+    ("primo iulii, IX ind., R. n. a. II", 2),
+    ("XV iulii VIII indictionis, Regni nostri anno primo", 1),
+    ("Regnante domino Karolo rege Sicilie a. IV, feliciter amen", 4),
+    ("regni eius anno quintodecimo", 15),
+    ("XXIII decembris, X ind., R. n. a.", None),
+    ("Datum Neapoli, XV aprelis XIII ind.", None),
+])
+def test_anno_di_regno_nella_clausola(testo, atteso):
+    assert anno_di_regno_in_testo(testo) == atteso
+
+
+@pytest.mark.req("REQ-ARR-15")
+def test_anni_di_regno_dall_epoca_di_carlo_i():
+    """Epoca 28 giugno 1265 (Filangieri 1950): le date del vol. I usate per fissarla."""
+    e = "1265-06-28"
+    assert anni_di_regno("1266-06-13", "1266-06-13", e) == {1}      # n. 55
+    assert anni_di_regno("1266-07-01", "1266-07-01", e) == {2}      # n. 56
+    assert anni_di_regno("1266-12-23", "1266-12-23", e) == {2}      # n. 116 (non l'incoronazione)
+    assert anni_di_regno("1268-06-27", "1268-06-27", e) == {3}      # n. 324
+    assert anni_di_regno("1268-06-28", "1268-06-28", e) == {4}
+    assert anni_di_regno("1268-06-01", "1268-07-31", e) == {3, 4}
+    assert anni_di_regno("1264-01-01", "1264-12-31", e) == set()
+    assert anno_di_regno_citato("X ind., R. n. a.") and not anno_di_regno_citato("X ind.")

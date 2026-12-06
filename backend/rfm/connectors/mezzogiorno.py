@@ -43,7 +43,8 @@ from pathlib import Path
 
 from lxml import etree
 
-from rfm.dates import STILI_INDIZIONE, deduci_data, indiction_in_text, indictions_in, interval
+from rfm.dates import (STILI_INDIZIONE, anni_di_regno, anno_di_regno_citato, anno_di_regno_in_testo, deduci_data, indiction_in_text,
+                        indictions_in, interval)
 from rfm.model import Corpus, Entity, Mention, Segment
 
 XML_ID = "{http://www.w3.org/XML/1998/namespace}id"
@@ -344,6 +345,35 @@ class MezzogiornoConnector:
             "note": [self._text(n) for n in self._xp(root, t["notes"])],
         }
 
+    def _controlla_anno_di_regno(self, dinfo, clause, div, corpus, regno, regno_senza_numero) -> None:
+        """Anno di regno della clausola contro la data normalizzata, per i sovrani con un'epoca documentata."""
+        cfg = self.cfg["date"].get("regnal_years")
+        testo = clause.get("testo") or clause.get("nota") or ""
+        n = anno_di_regno_in_testo(testo) if cfg else None
+        if not n:
+            if cfg and anno_di_regno_citato(testo):
+                regno["senza_numero"] += 1           # «R. n. a.» senza il numero: perso nella trascrizione
+                regno_senza_numero.append(div)
+            return
+        nb, na = dinfo["not_before"] or dinfo["not_after"], dinfo["not_after"] or dinfo["not_before"]
+        sovrano = next((s for s in cfg["sovereigns"] if s["epoca"] <= nb and na <= s["fine"]), None)
+        if sovrano is None:
+            regno["senza_sovrano"] += 1
+            return
+        attesi = anni_di_regno(nb, na, sovrano["epoca"])
+        if n in attesi:
+            regno["concordi"] += 1
+            return
+        regno["discordanti"] += 1
+        corpus.issues.append({
+            "level": "dati estratti", "rule": "anno_di_regno_discordante", "target": div,
+            "message": f"La clausola cita l'anno di regno {n} di {sovrano['nome']}, ma la data normalizzata "
+                       f"{nb if nb == na else f'{nb} – {na}'} cade nell'anno {', '.join(map(str, sorted(attesi)))} "
+                       f"(epoca {sovrano['epoca']})",
+            "evidence": {"anno_testo": n, "anni_data": sorted(attesi), "sovrano": sovrano["persona"],
+                         "epoca": sovrano["epoca"], "data": [nb, na], "clausola": testo,
+                         "riferimento": sovrano["riferimento"]}})
+
     def _deduci_data(self, dinfo, clause, edition_meta, div, corpus, dedotte) -> None:
         """Data dedotta dalla clausola (giorno, mese, indizione) entro l'arco dell'edizione: un'inferenza del
         portale, con certezza media, distinta dalle date normalizzate dai curatori."""
@@ -410,6 +440,8 @@ class MezzogiornoConnector:
         typologies = collections.Counter()
         precision = collections.Counter()
         dedotte: list[dict] = []
+        regno: collections.Counter = collections.Counter()
+        regno_senza_numero: list[str] = []
         local_refs, unresolved_refs, unknown_people_refs, undeclared = [], [], [], []
         flagged: set[str] = set()
         identity = self.cfg["persons"]["identity"]
@@ -470,6 +502,8 @@ class MezzogiornoConnector:
                         "evidence": {"indizione_testo": n, "indizioni_data": sorted(found), "stile": stile,
                                      "data": [dinfo["not_before"], dinfo["not_after"]],
                                      "clausola": clause.get("testo") or clause.get("nota")}})
+            if (dinfo["not_before"] or dinfo["not_after"]) and clause:
+                self._controlla_anno_di_regno(dinfo, clause, div, corpus, regno, regno_senza_numero)
             place_el = (self._xp(root, self.cfg["date"]["place"]) or [None])[0]
             place_eid = None
             if place_el is not None:
@@ -565,6 +599,12 @@ class MezzogiornoConnector:
                 "level": "edizione", "rule": "uri_segnaposto", "target": self.cfg["places"]["authority"],
                 "message": f"{places_info['uri_segnaposto']} identificativi del gazetteer su un dominio segnaposto (.example): non importati",
                 "evidence": {"identificativi": places_info["uri_segnaposto"]}})
+        if regno_senza_numero:
+            corpus.issues.append({
+                "level": "edizione", "rule": "anno_di_regno_senza_numero", "target": source_id,
+                "message": f"{len(regno_senza_numero)} clausole citano l'anno di regno («R. n. a.») senza il numero: "
+                           "il numero manca nella trascrizione e l'anno di regno non si può controllare",
+                "evidence": {"documenti": regno_senza_numero[:50]}})
         if unknown_people_refs:
             corpus.issues.append({
                 "level": "edizione", "rule": "riferimento_persona_sconosciuto", "target": source_id,
@@ -585,6 +625,7 @@ class MezzogiornoConnector:
             "statistiche": {
                 **stats, "provenienza": dict(prov_counter), "tipologie": dict(typologies),
                 "identificazione_persone": dict(esiti_ident),
+                "anni_di_regno": dict(regno), "anni_di_regno_senza_numero": regno_senza_numero[:200],
                 "precisione_date": dict(precision), "date_dedotte": len(dedotte),
                 "date_dedotte_dettaglio": dedotte[:200], "riferimenti_locali": len(local_refs),
                 "riferimenti_irrisolti": len(unresolved_refs),

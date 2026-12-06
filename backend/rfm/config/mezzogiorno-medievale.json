@@ -59,6 +59,13 @@
       "cert": "medium",
       "method": "giorno e mese della clausola (computo progressivo o romano) e indizione citata: tra gli anni dell'arco dichiarato dall'edizione si tiene l'unico in cui il giorno cade in quell'indizione (Cappelli 1930; Pratesi 1979); con più anni possibili o senza indizione la data resta assente"
     },
+    "regnal_years": {
+      "note": "Controllo dell'anno di regno citato nella clausola («R. n. a. II», «regni nostri anno secundo») contro la data normalizzata. L'anno cambia nel giorno e mese dell'epoca. Carlo I: dall'investitura del 28 giugno 1265 (Filangieri 1950, I, Prefazione, p. XIII); lo confermano le date del vol. I: n. 55, «XIII junii, IX ind., R. n. a. I» (1266); n. 56, «primo iulii, IX ind., R. n. a. II» (1266); n. 116, «XXIII decembris, X ind., R. n. a. II» (1266, che esclude l'incoronazione del 6 gennaio 1266 come epoca); n. 324, «XXVII iunii, XI ind., R. n. a. III» (1268). Gli altri sovrani si aggiungono con la loro epoca documentata",
+      "sovereigns": [
+        {"persona": "p_carlo1", "nome": "Carlo I d'Angiò", "epoca": "1265-06-28", "fine": "1285-01-07",
+         "riferimento": "R. Filangieri (a cura di), I registri della Cancelleria angioina, I (1265-1269), Napoli, Accademia Pontaniana, 1950, Prefazione p. XIII e docc. 55, 56, 116, 324"}
+      ]
+    },
     "indiction_note": "Controllo di coerenza tra l'indizione citata nella clausola e la data normalizzata (Cappelli 1930): lo stile si legge nell'editorialDecl dell'edizione («indizione bizantina (1° settembre)»), altrimenti vale quello predefinito"
   },
 

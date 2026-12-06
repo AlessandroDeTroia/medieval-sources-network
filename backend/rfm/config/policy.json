@@ -81,6 +81,11 @@
       "decision": "adattare",
       "note": "Il luogo resta senza coordinate"
     },
+    "anno_di_regno_senza_numero": {
+      "severity": "bassa",
+      "decision": "accettare",
+      "note": "La clausola cita l'anno di regno («R. n. a.») ma il numero manca nella trascrizione: l'anno di regno non si controlla; la data normalizzata resta"
+    },
     "provenienza_non_dichiarata": {
       "severity": "bassa",
       "decision": "accettare",
@@ -105,6 +110,11 @@
       "severity": "media",
       "decision": "rinviare",
       "note": "L'indizione citata nella clausola non corrisponde alla data normalizzata (stile di datazione o errore di conversione): la data resta fuori dalle analisi temporali finché non rivista"
+    },
+    "anno_di_regno_discordante": {
+      "severity": "media",
+      "decision": "rinviare",
+      "note": "L'anno di regno citato nella clausola non corrisponde alla data normalizzata secondo l'epoca documentata del sovrano: la data resta fuori dalle analisi temporali finché non rivista"
     },
     "intervallo_date_invertito": {
       "severity": "alta",

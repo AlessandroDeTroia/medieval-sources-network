@@ -424,3 +424,30 @@ def test_data_dedotta_dalla_clausola(connettore, edizione_persone, tmp_path):
     # disattivabile dalla mappatura
     c = _custom(tmp_path, lambda cfg: cfg["date"].pop("deduce_from_clause"))
     assert c.load(edizione_persone, "prova").meta["statistiche"]["date_dedotte"] == 0
+
+
+@pytest.mark.req("REQ-ARR-15")
+def test_controllo_dell_anno_di_regno(connettore, tmp_path):
+    ed = tmp_path / "rg"
+    ed.mkdir()
+    casi = [
+        ("1", "1266-12-23", "Datum Capue, XXIII decembris, X ind., R. n. a. II"),      # concorde
+        ("2", "1268-06-27", "Datum Fogie, XXVII iunii, XI ind., R. n. a. IV"),          # discorde: è il III
+        ("3", "1266-12-23", "Datum Capue, XXIII decembris, X ind., R. n. a. "),         # numero perso
+        ("4", "1290-05-01", "Datum Neapoli, primo madii, R. n. a. VI"),                 # Carlo II: epoca non dichiarata
+    ]
+    for n, data, clausola in casi:
+        (ed / f"pr-{n}.xml").write_text(_doc(n, data, "Mandatum.", clausola), encoding="utf-8")
+    (tmp_path / "persone.xml").write_text(PERSONE, encoding="utf-8")
+    (tmp_path / "luoghi.xml").write_bytes((FIXTURES / "mezzogiorno" / "luoghi.xml").read_bytes())
+    corpus = connettore.load(ed, "rg")
+    st = corpus.meta["statistiche"]
+    assert st["anni_di_regno"] == {"concordi": 1, "discordanti": 1, "senza_numero": 1, "senza_sovrano": 1}
+    disc = [i for i in corpus.issues if i["rule"] == "anno_di_regno_discordante"]
+    assert len(disc) == 1 and disc[0]["evidence"]["anno_testo"] == 4 and disc[0]["evidence"]["anni_data"] == [3]
+    assert "Filangieri" in disc[0]["evidence"]["riferimento"]
+    senza = next(i for i in corpus.issues if i["rule"] == "anno_di_regno_senza_numero")
+    assert senza["evidence"]["documenti"] == [d for d in st["anni_di_regno_senza_numero"]] and len(senza["evidence"]["documenti"]) == 1
+    # la validazione tiene fuori dalle analisi temporali la data discorde
+    v = Validator(CONFIG.parent / "policy.json").run(corpus)
+    assert disc[0]["target"] in v.dates_held

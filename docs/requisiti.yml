@@ -40,7 +40,7 @@ sezioni:
       - {id: REQ-ARR-12, stato: previsto, titolo: "Ruoli delle persone nel documento"}
       - {id: REQ-ARR-13, stato: previsto, titolo: "Relazioni con direzione e segno"}
       - {id: REQ-ARR-14, stato: previsto, titolo: "Eventi con più partecipanti"}
-      - {id: REQ-ARR-15, stato: parziale, titolo: "Datazione: normalizzazione, stili regionali, intervalli e certezza (intervalli, precisione e certezza dalla fonte, controllo dell'indizione, data dedotta dalla clausola con giorno, mese e indizione nell'arco dell'edizione; conversione degli stili dell'anno e anni di regno previste)"}
+      - {id: REQ-ARR-15, stato: parziale, titolo: "Datazione: normalizzazione, stili regionali, intervalli e certezza (intervalli, precisione e certezza dalla fonte, controllo dell'indizione e dell'anno di regno con epoche documentate per sovrano, data dedotta dalla clausola, datazione dell'editore in Textor; conversione degli stili dell'anno prevista)"}
       - {id: REQ-ARR-16, stato: parziale, titolo: "Geolocalizzazione dei luoghi da GeoNames e Wikidata (coordinate dal gazetteer della fonte e da Wikidata, P625, con provenienza dichiarata; interrogazione diretta di GeoNames prevista)"}
 
   - id: AGG

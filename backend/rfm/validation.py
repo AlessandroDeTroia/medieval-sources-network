@@ -38,7 +38,7 @@ class Validator:
     # regola non prevista dalla politica: l'importazione non si blocca, il dato resta fuori finché qualcuno decide
     FALLBACK = {"severity": "media", "decision": "rinviare"}
     # segnalazioni dei connettori che riguardano la data di un documento
-    DATE_RULES = {"data_non_normalizzabile", "clausola_discordante", "indizione_discordante"}
+    DATE_RULES = {"data_non_normalizzabile", "clausola_discordante", "indizione_discordante", "anno_di_regno_discordante"}
 
     def _add(self, level, rule, target, message, **evidence):
         p = self.policy["rules"].get(rule, self.FALLBACK)
