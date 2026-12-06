@@ -169,6 +169,9 @@ Decisioni del 7 dicembre 2026 (REQ-UI-12…14, REQ-CMP-01, REQ-ESP-06…09):
   una colonna che si apre a richiesta; grafo a tutta altezza con comandi e livelli sul disegno; grafo, mappa e matrice
   come viste della stessa selezione; pannello di lettura con le schede «Lettura», «Nodo», «Misure»; linea del tempo
   come striscia sempre visibile su cui si sceglie il periodo.
+- **Grafo e mappa collegati nei due sensi** (REQ-ANA-22…24, REQ-UI-15): la domanda «Dove» li affianca; una persona
+  scelta accende i suoi luoghi, un luogo scelto accende le persone legate; il significato del legame è sempre scritto.
+  Le persone non stanno sulla mappa, che porta solo i luoghi (`docs/persone-e-luoghi.md`).
 - **Esporta** in ogni vista: immagine, scheda con fonti, versioni, filtri, avvertenze e citazione, pacchetto con i dati
   (`docs/esporta.md`).
 
