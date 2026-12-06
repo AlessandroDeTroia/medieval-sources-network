@@ -22,7 +22,8 @@ from django.db.models import Count, Max, Min
 
 from apps.factoids.models import Mention, Provenance
 from apps.networks.models import NetworkSpec
-from apps.networks.services import _canonical, aoristic_weight, analyse, collect_units, period_bounds, persone_dei_filtri
+from apps.prosopography.vista import Vista
+from apps.networks.services import aoristic_weight, analyse, collect_units, period_bounds, persone_dei_filtri
 from apps.prosopography.models import Entity
 from apps.sources.models import Corpus, Document, Source, SourceVersion
 
@@ -40,8 +41,12 @@ class ScopeError(ValueError):
 
 
 # ------------------------------------------------------------------ parametri
-def parse(query) -> dict:
-    """Parametri di esplorazione da una richiesta (query string o JSON)."""
+def parse(query, utente=None) -> dict:
+    """Parametri di esplorazione da una richiesta (query string o JSON).
+
+    ``vista=personale`` applica le decisioni personali di chi ha fatto l'accesso (REQ-MOD-09); senza accesso,
+    o senza decisioni, resta la vista comune.
+    """
     def ints(name):
         raw = query.get(name)
         if raw in (None, "", []):
@@ -84,6 +89,7 @@ def parse(query) -> dict:
         # una persona resta un numero, come nelle reti salvate prima: stessa combinazione, stessa impronta
         "persona": (persone[0] if len(persone) == 1 else persone) or None, "raggio": radius,
         "persone": persone,
+        "vista": Vista.di_utente(utente) if str(query.get("vista", "")) == "personale" else Vista.comune(),
     }
 
 
@@ -112,6 +118,7 @@ def spec_for(p: dict, name: str = "Esplorazione") -> NetworkSpec:
     if p["persone"]:
         filters["raggio"] = p["raggio"]
     filters["ambito"] = {k: p[k] for k in SCOPE_KEYS if p[k]}       # nell'impronta: stessa rete, stesso ambito
+    filters.update(p["vista"].filtri())                              # decisioni personali: nell'impronta anche loro
     return NetworkSpec(name=name, unit=p["unita"], kinds=p["tipi"], include_inferred=p["inferenze"], filters=filters)
 
 
@@ -162,15 +169,9 @@ def facets(versions: list[SourceVersion], p: dict) -> dict:
     if not p["inferenze"]:
         mentions = mentions.exclude(provenance=Provenance.INFERENCE)
     kinds = mentions.values("entity__kind").annotate(n=Count("pk")).order_by("entity__kind")
-    persons: dict[int, dict] = {}
     rows = (mentions.filter(entity__kind="person").values("entity_id").annotate(n=Count("pk")))
     counts = {r["entity_id"]: r["n"] for r in rows}
-    for e in Entity.objects.filter(pk__in=counts).select_related("merged_into"):
-        if e.attrs.get("escluso_dalle_reti"):
-            continue
-        cid = _canonical(e)
-        label = e.label if cid == e.pk else e.merged_into.label
-        persons.setdefault(cid, {"id": cid, "label": label, "menzioni": 0})["menzioni"] += counts[e.pk]
+    persons = _persone(counts, p["vista"])
     top = sorted(persons.values(), key=lambda x: (-x["menzioni"], x["label"]))[:MAX_PERSONS]
     return {
         "anni": {"min": min(years), "max": max(years)} if years else None,
@@ -178,11 +179,27 @@ def facets(versions: list[SourceVersion], p: dict) -> dict:
         "linea_del_tempo": series,
         "tipi": {r["entity__kind"]: r["n"] for r in kinds},
         "menzioni": {"totali": total, "inferite": inferred},
-        "persone": sorted(top, key=lambda x: x["label"]),
+        "persone": sorted(({k: v for k, v in x.items() if k != "nomi"} for x in top), key=lambda x: x["label"]),
         "persone_totali": len(persons),
         "edizioni": [{"id": v.source_id, "titolo": v.source.title, "portale": v.source.portal,
                       "tipo": v.source.kind, "versione": v.pk, "etichetta": v.label} for v in versions],
     }
+
+
+def _persone(counts: dict[int, int], vista: Vista) -> dict[int, dict]:
+    """Menzioni per scheda canonica nella vista, con il nome canonico e le forme ricondotte."""
+    persons: dict[int, dict] = {}
+    entita = {e.pk: e for e in Entity.objects.filter(pk__in=counts)}
+    canonici = {pk: vista.canonico(pk) for pk in entita}
+    nomi = dict(Entity.objects.filter(pk__in=set(canonici.values())).values_list("pk", "label"))
+    for pk, e in entita.items():
+        cid = canonici[pk]
+        if vista.esclusa(e, cid):
+            continue
+        x = persons.setdefault(cid, {"id": cid, "label": nomi.get(cid, e.label), "menzioni": 0, "nomi": set()})
+        x["menzioni"] += counts[pk]
+        x["nomi"].add(e.label.casefold())
+    return persons
 
 
 # ------------------------------------------------------------------ luoghi e persona nel tempo
@@ -207,7 +224,7 @@ def person_timeline(versions, p: dict) -> list[dict]:
     """Menzioni per anno delle persone scelte (sommate), con il peso aoristico dei documenti."""
     if not p["persone"]:
         return []
-    ids = [*p["persone"], *Entity.objects.filter(merged_into_id__in=p["persone"]).values_list("pk", flat=True)]
+    ids = p["vista"].alias(p["persone"])
     per_year: dict[int, float] = defaultdict(float)
     mentions = Mention.objects.filter(segment__document__version__in=versions, entity_id__in=ids)
     if not p["inferenze"]:
@@ -224,8 +241,8 @@ def person_timeline(versions, p: dict) -> list[dict]:
 
 
 # ------------------------------------------------------------------ esplorazione
-def explore(query) -> dict:
-    p = parse(query)
+def explore(query, utente=None) -> dict:
+    p = parse(query, utente)
     sources = scope_sources(p)
     versions = latest_versions(sources)
     if not versions:
@@ -248,38 +265,33 @@ def explore(query) -> dict:
         "persone": persone,
         "persona_nel_tempo": person_timeline(versions, p),
         "luoghi": places(versions, p),
+        "vista": {"tipo": "comune" if p["vista"].vuota else "personale", "decisioni": p["vista"].numero(),
+                  "impronta": None if p["vista"].vuota else p["vista"].impronta()},
     }
 
 
-def search_persons(query) -> list[dict]:
+def search_persons(query, utente=None) -> list[dict]:
     """Persone dell'ambito il cui nome contiene il testo cercato, le più citate per prime."""
     text = str(query.get("q") or "").strip()
     if len(text) < 2:
         return []
-    p = parse(query)
+    p = parse(query, utente)
     versions = latest_versions(scope_sources(p))
     mentions = Mention.objects.filter(segment__document__version__in=versions, entity__kind="person")
     if not p["inferenze"]:
         mentions = mentions.exclude(provenance=Provenance.INFERENCE)
     counts = dict(mentions.values("entity_id").annotate(n=Count("pk")).values_list("entity_id", "n"))
-    persons: dict[int, dict] = {}
-    for e in Entity.objects.filter(pk__in=counts).select_related("merged_into"):
-        if e.attrs.get("escluso_dalle_reti"):
-            continue
-        cid = _canonical(e)
-        label = e.label if cid == e.pk else e.merged_into.label
-        persons.setdefault(cid, {"id": cid, "label": label, "menzioni": 0, "nomi": set()})
-        persons[cid]["menzioni"] += counts[e.pk]
-        persons[cid]["nomi"].add(e.label.casefold())
+    persons = _persone(counts, p["vista"])
     needle = text.casefold()
     hits = [x for x in persons.values() if needle in x["label"].casefold() or any(needle in n for n in x["nomi"])]
     hits.sort(key=lambda x: (-x["menzioni"], x["label"]))
     return [{"id": x["id"], "label": x["label"], "menzioni": x["menzioni"]} for x in hits[:MAX_SEARCH]]
 
 
-def save(query, name: str) -> tuple[NetworkSpec, list[int]]:
-    """Salva la combinazione esplorata come specifica di rete; il calcolo (in coda) la rende riproducibile."""
-    p = parse(query)
+def save(query, name: str, utente=None) -> tuple[NetworkSpec, list[int]]:
+    """Salva la combinazione esplorata come specifica di rete; il calcolo (in coda) la rende riproducibile.
+    Con la vista personale, le decisioni usate restano scritte nei filtri della specifica."""
+    p = parse(query, utente)
     versions = latest_versions(scope_sources(p))
     if not versions:
         raise ScopeError("nessuna edizione importata nell'ambito scelto")
