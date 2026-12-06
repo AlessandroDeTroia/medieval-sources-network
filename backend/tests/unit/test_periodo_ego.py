@@ -72,6 +72,15 @@ def test_ego_a_raggio_due():
     assert set(ego_filter(rete(), 1, 2)) == {1, 2, 3, 4}
 
 
+def test_ego_di_piu_persone_e_unione_con_i_legami_tra_le_cerchie():
+    ego = ego_filter(rete(), [1, 5])
+    assert set(ego) == {1, 2, 3, 4, 5}
+    assert ego.has_edge(3, 4)                    # il legame che unisce le due cerchie
+    assert set(ego_filter(rete(), [6, 99])) == {6, 7}      # chi manca dalla rete non conta
+    assert set(ego_filter(rete(), "1")) == {1, 2, 3}       # come nelle reti salvate prima
+    assert ego_filter(rete(), []).number_of_nodes() == 7
+
+
 def test_raggio_limitato_tra_uno_e_due():
     assert set(ego_filter(rete(), 1, 9)) == {1, 2, 3, 4}
     assert set(ego_filter(rete(), 1, 0)) == {1, 2, 3}

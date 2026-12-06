@@ -154,6 +154,55 @@ def test_persona_restringe_alla_rete_ego(codice):
 
 
 @pytest.mark.req("REQ-ANA-06", "REQ-ANA-10")
+def test_piu_persone_unione_delle_reti_ego(codice):
+    p = codice["p"]
+    carlo, ugo = p["Carlo"].pk, p["Ugo"].pk
+    r = esplora(fonti=codice["cdb"].pk, unita="document", persona=f"{ugo},{carlo}")
+    assert {n[1] for n in r["nodes"]} == {"Carlo", "Roberto", "Guido", "Pietro", "Ugo"}
+    assert ("Guido", "Pietro") in archi(r, p)                           # i legami tra le due cerchie restano
+    assert [x["label"] for x in r["persone"]] == ["Carlo", "Ugo"] and r["persona"]["label"] == "Carlo"
+    assert r["filtri"]["persone"] == sorted([carlo, ugo])
+    # la cronologia somma le persone; i luoghi sono quelli citati con almeno una di esse
+    solo = {x["anno"]: x["menzioni"] for x in esplora(fonti=codice["cdb"].pk, persona=carlo)["persona_nel_tempo"]}
+    insieme = {x["anno"]: x["menzioni"] for x in r["persona_nel_tempo"]}
+    assert insieme == solo                                               # Ugo solo nell'atto senza data
+    con_luoghi = esplora(fonti=codice["cdb"].pk, unita="document", tipi="person,place", persona=f"{carlo},{ugo}")
+    assert [x["label"] for x in con_luoghi["luoghi"]] == ["Lucera"]
+    # una sola persona resta un numero nei filtri: le reti salvate prima hanno la stessa impronta
+    assert exploration.spec_for(exploration.parse({"persona": str(carlo)})).filters["persona"] == carlo
+    assert exploration.spec_for(exploration.parse({"persona": f"{ugo},{carlo}"})).filters["persona"] == sorted([carlo, ugo])
+    with pytest.raises(exploration.ScopeError, match="al massimo 20"):
+        exploration.parse({"persona": ",".join(str(i) for i in range(1, 30))})
+    with pytest.raises(exploration.ScopeError):
+        exploration.parse({"persona": "Carlo"})
+
+
+@pytest.mark.req("REQ-ANA-10")
+def test_cerca_le_persone_per_nome_nell_ambito(codice, anonimo):
+    p = codice["p"]
+    assert exploration.search_persons({"q": "o"}) == []                   # almeno due lettere
+    trovate = exploration.search_persons({"q": "ROB", "fonti": str(codice["cdb"].pk)})
+    assert [x["label"] for x in trovate] == ["Roberto"]
+    assert trovate[0]["menzioni"] == 2
+    # più risultati: i più citati prima, a parità in ordine alfabetico
+    assert [x["label"] for x in exploration.search_persons({"q": "ro", "fonti": str(codice["cdb"].pk)})] == ["Pietro", "Roberto"]
+    # inferenze escluse se non richieste; varianti ricondotte trovate con il nome canonico
+    assert exploration.search_persons({"q": "ugo", "fonti": str(codice["cronaca"].pk)})[0]["menzioni"] == 1
+    assert exploration.search_persons({"q": "ugo", "fonti": str(codice["cronaca"].pk), "inferenze": "1"})[0]["menzioni"] == 2
+    assert exploration.search_persons({"q": "rob", "fonti": str(codice["cronaca"].pk)}) == []
+    assert exploration.search_persons({"q": "rob", "fonti": str(codice["cronaca"].pk), "inferenze": "1"})[0]["label"] == "Roberto"
+    p["Ugo"].merged_into = p["Pietro"]
+    p["Ugo"].save()
+    assert exploration.search_persons({"q": "ugo", "fonti": str(codice["cdb"].pk)}) == [{"id": p["Pietro"].pk, "label": "Pietro", "menzioni": 3}]
+    p["Guido"].attrs = {"escluso_dalle_reti": True}
+    p["Guido"].save()
+    assert exploration.search_persons({"q": "guido"}) == []
+    r = anonimo.get("/api/esplora/persone/", {"q": "carl"})
+    assert r.status_code == 200 and r.json()[0]["label"] == "Carlo"
+    assert anonimo.get("/api/esplora/persone/", {"q": "carl", "unita": "capitolo"}).status_code == 400
+
+
+@pytest.mark.req("REQ-ANA-06", "REQ-ANA-10")
 def test_persona_fuori_periodo_e_cronologia_della_persona(codice):
     ugo = codice["p"]["Ugo"].pk
     r = esplora(fonti=codice["cdb"].pk, unita="document", persona=ugo, dal=1266, al=1266)

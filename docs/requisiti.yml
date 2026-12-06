@@ -33,7 +33,7 @@ sezioni:
       - {id: REQ-ARR-02, stato: implementato, titolo: "Ogni annotazione dichiara modulo e versione, metodo, certezza"}
       - {id: REQ-ARR-03, stato: implementato, titolo: "Ciò che produce un modulo resta un'inferenza finché uno studioso non lo convalida"}
       - {id: REQ-ARR-04, stato: implementato, titolo: "Moduli sostituibili, registrati come plugin"}
-      - {id: REQ-ARR-05, stato: parziale, titolo: "Moduli rieseguibili senza duplicare né perdere le convalide umane"}
+      - {id: REQ-ARR-05, stato: implementato, titolo: "Moduli rieseguibili senza duplicare né perdere le convalide umane (rielabora_versione: stesso originale letto con il connettore attuale; restano decisioni sulle anomalie, esito motivato, stati di revisione, regole di coreferenza riapplicate)"}
       - {id: REQ-ARR-06, stato: previsto, titolo: "Esportazione delle correzioni per i curatori della fonte"}
       - {id: REQ-ARR-10, stato: parziale, titolo: "Riconoscimento e coreferenza delle entità non marcate"}
       - {id: REQ-ARR-11, stato: parziale, titolo: "Identificazione e disambiguazione delle menzioni con grado di certezza (Mezzogiorno medievale: persone da persone.xml per nome o forma attestata, con regole di contesto e controllo della data; certezza media)"}
@@ -80,6 +80,7 @@ sezioni:
       - {id: REQ-VAL-G1, stato: implementato, titolo: "Controlli rieseguibili dopo ogni importazione e su richiesta, con registro delle esecuzioni e della politica usata"}
       - {id: REQ-VAL-G2, stato: implementato, titolo: "Riesecuzione senza doppioni: le anomalie non più rilevate si chiudono, quelle già note conservano le decisioni dello studioso"}
       - {id: REQ-VAL-G3, stato: implementato, titolo: "Controlli pianificati ogni notte su versioni e intera base di dati"}
+      - {id: REQ-VAL-G4, stato: implementato, titolo: "Revisione per edizione: stato di ogni edizione (anomalie aperte e da rivedere per gravità, esito proposto e deciso), controlli rieseguiti sulla sola edizione, decisioni in blocco motivate, esito dell'edizione deciso da un amministratore con motivazione e autore"}
 
   - id: QUA
     titolo: Gestione della qualità dei dati e indicatori
@@ -116,6 +117,7 @@ sezioni:
       - {id: REQ-RET-06, stato: implementato, titolo: "Riproducibilità: parametri, versioni e impronta del risultato"}
       - {id: REQ-RET-07, stato: parziale, titolo: "Confronto tra reti con parametri diversi"}
       - {id: REQ-RET-08, stato: implementato, titolo: "Esclusione delle figure non storiche e delle entità rinviate"}
+      - {id: REQ-RET-09, stato: implementato, titolo: "Menzioni inferite incluse da sé, con avviso e possibilità di escluderle, quando senza di esse la rete sarebbe vuota o quasi (nei registri le persone sono tutte identificate dalla conversione TEI della fonte)"}
 
   - id: ANA
     titolo: Analisi e visualizzazione
@@ -129,9 +131,26 @@ sezioni:
       - {id: REQ-ANA-07, stato: previsto, titolo: "Prosopografia dei gruppi: indice E-I, brokerage, ruoli strutturali"}
       - {id: REQ-ANA-08, stato: implementato, titolo: "Ogni nodo rimanda ai passi delle fonti con provenienza"}
       - {id: REQ-ANA-09, stato: implementato, titolo: "Ambito dell'analisi: una o più edizioni (codice diplomatico, cronaca, epistolario), un tipo di fonte, un portale di provenienza (Textor, Mezzogiorno medievale, API), una raccolta o l'intero portale"}
-      - {id: REQ-ANA-10, stato: implementato, titolo: "Filtri che dipendono dall'ambito scelto: periodo negli anni coperti dai documenti selezionati, persona con la sua rete ego, tipo di nodo"}
+      - {id: REQ-ANA-10, stato: implementato, titolo: "Filtri che dipendono dall'ambito scelto: periodo negli anni coperti dai documenti selezionati, una o più persone cercate per nome (senza elenco) con l'unione delle loro reti ego, tipo di nodo"}
       - {id: REQ-ANA-11, stato: implementato, titolo: "Viste coordinate: grafo, misure, mappa, linea del tempo e schede si aggiornano insieme a ogni cambio di ambito o di filtro"}
       - {id: REQ-ANA-12, stato: previsto, titolo: "Bibliografia di metodo allargata all'analisi dei centri di potere oggi (letteratura investigativa, giuridica e criminologica sulle reti), vagliata per migliorare formule, indicatori e strumenti, con la verifica di ciò che è trasferibile alle fonti medievali (docs/bibliografia-centri-di-potere.md)"}
+      - {id: REQ-ANA-13, stato: implementato, titolo: "Comandi per muovere la rete in Esplora: zoom, inquadratura, frecce da tastiera, schermo intero, ricerca di un nodo, trascinamento; disposizioni a forze (ForceAtlas2 a fette, fermabile), in cerchio per comunità, per comunità annidate e con distanziamento; posizioni conservate tra un filtro e l'altro; per le reti grandi filtri della sola vista (peso minimo, componente principale, nodi più forti) (docs/esplora.md)"}
+      - {id: REQ-ANA-14, stato: implementato, titolo: "Riquadro «In evidenza» calcolato nel browser sulla rete mostrata: primi tre nodi per misura, ponti, legami più forti, comunità maggiori, densità, centralizzazione, transitività, componenti, con una lettura in parole (docs/esplora.md)"}
+
+  - id: CMP
+    titolo: Comprensione delle reti (modalità base e avanzata)
+    requisiti:
+      - {id: REQ-CMP-01, stato: previsto, titolo: "Due modalità sulla stessa rete e sullo stesso indirizzo citabile: base, con domande guidate, letture in parole e poche scelte, per chi ha formazione storica; avanzata, per esperti, con tutti i parametri, le misure e le verifiche. Si passa dall'una all'altra senza perdere ciò che si sta guardando (docs/comprensione-delle-reti.md)"}
+      - {id: REQ-CMP-02, stato: parziale, titolo: "Lettura base delle dinamiche di potere: chi sta al centro, chi fa da ponte o da intermediario tra gruppi, chi controlla l'accesso a un altro, spiegato in parole con il motivo strutturale e i passi delle fonti che lo sostengono (presenti i primi per misura e i ponti nel riquadro «In evidenza»)"}
+      - {id: REQ-CMP-03, stato: previsto, titolo: "Analisi gerarchica: nucleo e periferia della rete, livelli di coesione (k-core), titoli e uffici dichiarati dalle fonti come livelli; si mostra se chi ha l'ufficio più alto è anche al centro della rete o no"}
+      - {id: REQ-CMP-04, stato: previsto, titolo: "Analisi multilivello: persone dentro gruppi, istituzioni e luoghi (rete a due livelli), con il confronto tra la posizione di una persona e quella del suo gruppo"}
+      - {id: REQ-CMP-05, stato: previsto, titolo: "Analisi relazionale: tipo di legame quando la fonte lo dichiara (parentela, ufficio, dipendenza, corrispondenza), distinto dalla sola co-presenza; si dice sempre quale dei due si sta guardando"}
+      - {id: REQ-CMP-06, stato: previsto, titolo: "Luoghi centrali in modalità base: i luoghi più citati e quelli che collegano più persone o più altri luoghi, sulla mappa con dimensione per centralità e una frase che dice perché sono centrali"}
+      - {id: REQ-CMP-07, stato: previsto, titolo: "Date cardine e di rottura in modalità base: sulla linea del tempo gli anni in cui la rete cambia di più (chi entra e chi esce dal centro, ricambio dei legami), accanto agli eventi noti dichiarati come riferimento e modificabili; ogni rottura segnalata con il cambiamento che la giustifica"}
+      - {id: REQ-CMP-08, stato: previsto, titolo: "Modalità avanzata nel tempo: finestre mobili con misure per finestra, ricambio di nodi e legami tra finestre, rilevazione dei punti di rottura con un metodo dichiarato, traiettorie dei singoli nodi, stabilità delle comunità nel tempo; incertezza delle date aoristiche propagata"}
+      - {id: REQ-CMP-09, stato: previsto, titolo: "Modalità avanzata nei luoghi: reti persona–luogo e luogo–luogo, centralità dei luoghi, itinerari (per esempio della corte), confronto tra distanza geografica e intensità dei legami, centri che cambiano nel tempo"}
+      - {id: REQ-CMP-10, stato: previsto, titolo: "Ogni lettura in parole è verificabile: rimanda alla misura, alla soglia usata e ai passi delle fonti; incertezze (menzioni inferite, date aoristiche, nodi nascosti dai filtri) dette accanto e non in nota"}
+      - {id: REQ-CMP-11, stato: previsto, titolo: "Verifica dell'usabilità con storici: prove con compiti e pensiero ad alta voce e questionario SUS per ciascuna modalità, ripetute a ogni versione importante, con i risultati pubblicati nella documentazione"}
 
   - id: ESP
     titolo: Esportazione e pubblicazione

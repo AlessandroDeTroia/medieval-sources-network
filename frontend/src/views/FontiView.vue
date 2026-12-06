@@ -48,6 +48,7 @@ onMounted(async () => {
           <td v-if="v">
             <button class="secondary" @click="selected = v">Qualità</button>
             <RouterLink :to="{ name: 'lettore', params: { version: v.id } }" style="margin-left:.6rem">Testo</RouterLink>
+            <RouterLink :to="{ name: 'revisione', query: { versione: v.id } }" style="margin-left:.6rem">Revisione</RouterLink>
           </td>
           <td v-else></td>
         </tr>

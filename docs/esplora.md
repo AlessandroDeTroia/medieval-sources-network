@@ -1,0 +1,127 @@
+# Esplora: muovere la rete e leggerla
+
+Questa pagina descrive i comandi del grafo in Esplora (REQ-ANA-13), il riquadro «In evidenza» (REQ-ANA-14) e
+l'inclusione automatica delle menzioni inferite (REQ-RET-09). Per ogni scelta di metodo c'è il riferimento.
+
+Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516).
+
+## Principio
+
+Lo schema seguito è quello di Shneiderman (1996): prima si vede l'insieme, poi si avvicina e si filtra, e infine si
+guardano i dettagli a richiesta. Herman, Melançon e Marshall (2000) indicano gli stessi strumenti per le reti grandi:
+filtrare, mettere a fuoco una parte e navigare la vista.
+
+Il server calcola la rete e le misure per nodo. Il browser si occupa solo di ciò che serve a guardarla: disposizione,
+filtri della vista e riquadro «In evidenza». Così questi calcoli non pesano sul server.
+
+## Persone e reti ego
+
+In un ambito grande le persone sono migliaia: non c'è un elenco da scorrere. Si scrive un nome (almeno due lettere)
+e compaiono le persone dell'ambito che lo contengono, anche tra le varianti ricondotte, le più citate prima. Una
+persona scelta compare sopra la casella con una × per toglierla, e la rete si riduce alla sua rete ego: la persona,
+chi le sta accanto e i legami tra loro (Crossley et al. 2015). Si possono aggiungere altre persone (fino a 20): la rete
+diventa l'unione delle loro reti ego, con i legami tra una cerchia e l'altra, così si vede se le cerchie si toccano e
+attraverso chi. Anche dal nodo scelto nel grafo si può aggiungere una persona alla rete ego.
+
+Nell'indirizzo le persone sono `persona=11,12`, in ordine. Una sola persona resta registrata come prima nelle reti
+salvate, quindi la stessa combinazione mantiene la stessa impronta. La versione dimostrativa, senza server, cerca tra
+le persone più citate che conosce.
+
+## Comandi del grafo
+
+| Comando | Cosa fa |
+|---|---|
+| **+ / −**, rotella, pizzico | avvicina e allontana |
+| **Adatta** (tasto `0`) | riporta tutta la rete nella cornice |
+| frecce da tastiera | spostano la vista, con il grafo selezionato |
+| trascinare lo sfondo | sposta la vista |
+| trascinare un nodo | sposta il nodo; la cornice resta ferma finché lo si tiene |
+| passare sopra un nodo | restano in vista i suoi vicini e i suoi legami, il resto si spegne |
+| **Trova** | cerca un nodo per nome, lo sceglie e lo porta al centro |
+| **Schermo intero** | il grafo occupa lo schermo |
+
+Un nodo scelto dalla tabella delle misure o dal riquadro «In evidenza» si porta al centro del grafo. Un nodo scelto
+cliccandolo sul grafo resta dov'è.
+
+## Disposizioni
+
+- **Forze**: ForceAtlas2 (Jacomy et al. 2014), con il peso dei legami. Riparte dalle posizioni attuali e gira a fette
+  di circa 12 ms tra un disegno e l'altro, così la pagina resta reattiva anche con migliaia di nodi. Si ferma con
+  **Ferma** quando la figura basta.
+- **Da capo**: ricomincia la disposizione a forze da un cerchio.
+- **Cerchio**: tutti i nodi su un cerchio. Quelli della stessa comunità (Louvain, calcolata dal server) stanno vicini e,
+  dentro ogni comunità, i più grandi vengono per primi. Così si vedono i legami tra una comunità e l'altra.
+- **Comunità**: ogni comunità in un disco, con il metodo del circle packing (Wang et al. 2006). Il generatore casuale è
+  fissato: la stessa rete dà sempre la stessa figura.
+- **Distanzia**: allarga i nodi che si sovrappongono sullo schermo e li sposta il meno possibile. È l'algoritmo
+  Noverlap di Gephi, nella versione di graphology.
+
+Dimensione, colore, tema e nodo scelto cambiano solo l'aspetto dei nodi, non la loro posizione. Le posizioni si
+ricordano nodo per nodo. Quando un filtro toglie o aggiunge nodi, quelli rimasti restano al loro posto e quelli nuovi
+nascono accanto ai loro vicini. Chi guarda conserva così la sua «mappa mentale» della rete (Misue et al. 1995).
+
+Chi ha chiesto al sistema di ridurre il movimento vede le disposizioni comparire subito, senza animazione.
+
+## Reti grandi
+
+- Una rete fino a 300 nodi si dispone prima di essere disegnata. Una più grande si dispone a fette sotto gli occhi di
+  chi guarda, per al massimo 300 iterazioni o 8 secondi, e si può fermare prima.
+- Con più di 3000 legami, i legami si nascondono mentre si sposta la vista.
+- Ci sono tre filtri della sola vista: **peso minimo** dei legami, **solo la componente principale** e
+  **nodi disegnati**, cioè i primi per forza. Con più di 1500 nodi la vista parte dai 1000 più forti e lo dice, con
+  l'invito a disegnare tutto.
+
+I filtri della vista non ricalcolano la rete: statistiche e misure restano quelle della rete intera, e la pagina lo
+ricorda accanto al grafo.
+
+## Riquadro «In evidenza»
+
+È calcolato nel browser sulla rete disegnata e si aggiorna a ogni filtro:
+
+- **La rete**: nodi e legami, densità, grado medio, centralizzazione del grado (Freeman 1978), transitività, cioè la
+  quota di triadi connesse chiuse in triangolo (Wasserman e Faust 1994), componenti, e quota di nodi con menzioni
+  inferite. Sopra i 5 milioni di passi di calcolo la transitività non si calcola.
+- **Primi per misura**: i tre nodi con il valore più alto di grado, forza, betweenness, closeness ed eigenvector. I
+  valori sono quelli del server; a parità di valore, i nodi seguono l'ordine alfabetico.
+- **Ponti**: i nodi con molta betweenness per pochi legami. Sono le figure che colmano un buco strutturale tra parti
+  della rete (Burt 1992; sui ruoli di intermediazione, Gould e Fernandez 1989).
+- **Legami più forti** e **comunità maggiori**, ognuna con il suo nodo più forte.
+- **Lettura in parole**: per esempio, se la rete è frammentata, accentrata o densa. Le soglie sono indicative, non test
+  statistici. Per dire se una struttura è più marcata del caso servono le verifiche sul modello nullo delle reti salvate.
+
+Con la co-presenza la transitività è alta per costruzione: chi compare nella stessa unità è legato a tutti gli altri.
+La lettura in parole lo dice.
+
+## Menzioni inferite incluse da sé
+
+Nei registri della cancelleria angioina, su Mezzogiorno medievale, le persone sono identificate dalla conversione in TEI
+della fonte. Il portale le registra quindi come inferenze dichiarate, e di norma le inferenze sono escluse. Senza di
+esse, però, la rete delle sole persone sarebbe vuota.
+
+La regola è questa. Se senza inferenze la rete è vuota, o le inferenze sono almeno il 90% delle menzioni dell'ambito,
+Esplora le include da sé e lo dice, con il collegamento «Escludile». Chi le esclude mantiene la sua scelta finché non
+cambia ambito. L'indirizzo registra `inferenze=1`, quindi la combinazione citata si riapre uguale.
+
+## Riferimenti
+
+- Crossley, N., Bellotti, E., Edwards, G., Everett, M. G., Koskinen, J., Tranmer, M. (2015). *Social Network Analysis
+  for Ego-Nets*. London, SAGE. [doi:10.4135/9781473911871](https://doi.org/10.4135/9781473911871)
+- Burt, R. S. (1992). *Structural Holes: The Social Structure of Competition*. Cambridge (MA), Harvard University Press.
+- Freeman, L. C. (1978). Centrality in social networks conceptual clarification. *Social Networks* 1(3), 215–239.
+  [doi:10.1016/0378-8733(78)90021-7](https://doi.org/10.1016/0378-8733(78)90021-7)
+- Gould, R. V., Fernandez, R. M. (1989). Structures of mediation: a formal approach to brokerage in transaction
+  networks. *Sociological Methodology* 19, 89–126. [doi:10.2307/270949](https://doi.org/10.2307/270949)
+- Herman, I., Melançon, G., Marshall, M. S. (2000). Graph visualization and navigation in information visualization: a
+  survey. *IEEE Transactions on Visualization and Computer Graphics* 6(1), 24–43.
+  [doi:10.1109/2945.841119](https://doi.org/10.1109/2945.841119)
+- Jacomy, M., Venturini, T., Heymann, S., Bastian, M. (2014). ForceAtlas2, a continuous graph layout algorithm for
+  handy network visualization designed for the Gephi software. *PLoS ONE* 9(6), e98679.
+  [doi:10.1371/journal.pone.0098679](https://doi.org/10.1371/journal.pone.0098679)
+- Misue, K., Eades, P., Lai, W., Sugiyama, K. (1995). Layout adjustment and the mental map. *Journal of Visual
+  Languages and Computing* 6(2), 183–210. [doi:10.1006/jvlc.1995.1010](https://doi.org/10.1006/jvlc.1995.1010)
+- Shneiderman, B. (1996). The eyes have it: a task by data type taxonomy for information visualizations. *Proceedings
+  1996 IEEE Symposium on Visual Languages*, 336–343. [doi:10.1109/VL.1996.545307](https://doi.org/10.1109/VL.1996.545307)
+- Wang, W., Wang, H., Dai, G., Wang, H. (2006). Visualization of large hierarchical data by circle packing. *CHI '06*,
+  517–520. [doi:10.1145/1124772.1124851](https://doi.org/10.1145/1124772.1124851)
+- Wasserman, S., Faust, K. (1994). *Social Network Analysis: Methods and Applications*. Cambridge University Press.
+  [doi:10.1017/CBO9780511815478](https://doi.org/10.1017/CBO9780511815478)

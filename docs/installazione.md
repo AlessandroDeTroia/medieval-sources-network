@@ -256,6 +256,19 @@ docker compose up -d --build
 
 Il servizio `migrate` applica le nuove migrazioni prima che partano `web`, `worker` e `beat`.
 
+Quando un aggiornamento cambia il modo in cui un connettore legge le fonti, le versioni già importate restano com'erano. Per applicare la lettura nuova:
+
+```sh
+docker compose exec web python manage.py rielabora_versione --tutte        # oppure: --fonte mm-ra04, o i numeri di versione
+```
+
+Ogni versione viene riletta dal suo originale conservato. Restano:
+- le decisioni sulle anomalie;
+- l'esito cambiato a mano con motivazione;
+- lo stato di revisione delle menzioni che si ritrovano.
+
+Le regole di coreferenza già applicate si riapplicano. Nella versione restano annotati la data e il riepilogo prima/dopo (`meta.rielaborazioni`). Le reti salvate restano come sono state calcolate.
+
 ## Arricchimenti facoltativi
 
 - Coordinate da Wikidata per i luoghi che ne sono privi: `docker compose exec web python manage.py arricchisci_luoghi`. La variabile `MSN_CONTATTO` in `.env` aggiunge un recapito allo User-Agent, come chiedono le regole d'uso di Wikidata.

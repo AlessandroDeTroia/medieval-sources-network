@@ -16,6 +16,16 @@ export interface SourceVersion {
   indicators: Record<string, number | null>; evaluation: Evaluation
   outcome: string; outcome_reason: string
 }
+/** Stato della revisione di un'edizione (versione importata). */
+export interface EdizioneRevisione {
+  id: number; fonte: string; slug: string; portale: string; versione: string; importata: string
+  esito: string; esito_proposto: string | null; motivazione: string
+  esito_deciso_da: string | null; esito_deciso_il: string | null
+  anomalie: { aperte: number; alta: number; media: number; bassa: number; da_rivedere: number
+              alta_da_rivedere: number; media_da_rivedere: number; riviste: number; non_piu_rilevate: number }
+  documenti: number; ultimo_controllo: string | null; rielaborata_il: string | null
+}
+export const ESITI = ['accettato', 'accettato con riserva', 'in quarantena', 'rifiutato', 'in attesa'] as const
 export interface ExternalId { scheme: string; value: string; cert: string; ignored: boolean }
 export interface Entity {
   id: number; kind: string; label: string; attrs: Record<string, unknown>
@@ -79,11 +89,12 @@ export interface NetworkRun extends NetworkRunSummary {
 export interface ExploreQuery {
   fonti: number[]; portale: string; tipo_fonte: string; raccolta: string
   tipi: string[]; unita: string; inferenze: boolean
-  dal: number | null; al: number | null; persona: number | null; raggio: number
+  /** persone della rete ego (unione delle loro reti ego); nell'indirizzo «persona=11,12» */
+  dal: number | null; al: number | null; persone: number[]; raggio: number
 }
 export const EMPTY_QUERY: ExploreQuery = {
   fonti: [], portale: '', tipo_fonte: '', raccolta: '', tipi: ['person'], unita: 'sentence', inferenze: false,
-  dal: null, al: null, persona: null, raggio: 1,
+  dal: null, al: null, persone: [], raggio: 1,
 }
 export interface ScopeOptions {
   tipi_fonte: { valore: string; nome: string; edizioni: number }[]
@@ -108,6 +119,7 @@ export interface Exploration {
   }
   esclusi: { documenti_non_datati: number; documenti_fuori_periodo: number; periodo: boolean }
   persona: { id: number; label: string; nella_rete: boolean } | null
+  persone?: { id: number; label: string; nella_rete: boolean }[]
   persona_nel_tempo: { anno: number; menzioni: number }[]
   luoghi: { id: number; label: string; lat: number; lon: number; weight: number }[]
 }
@@ -125,8 +137,8 @@ export function exploreParams(q: ExploreQuery): Record<string, string> {
   if (q.inferenze) out.inferenze = '1'
   if (q.dal !== null) out.dal = String(q.dal)
   if (q.al !== null) out.al = String(q.al)
-  if (q.persona !== null) {
-    out.persona = String(q.persona)
+  if (q.persone.length) {
+    out.persona = [...new Set(q.persone)].sort((a, b) => a - b).join(',')
     if (q.raggio !== 1) out.raggio = String(q.raggio)
   }
   return Object.fromEntries(Object.entries(out).sort(([a], [b]) => a.localeCompare(b)))
@@ -140,7 +152,8 @@ export function parseExplore(raw: Record<string, unknown>): ExploreQuery {
     portale: str('portale') ?? '', tipo_fonte: str('tipo_fonte') ?? '', raccolta: str('raccolta') ?? '',
     tipi: (str('tipi') ?? 'person').split(',').filter(Boolean), unita: str('unita') || 'sentence',
     inferenze: ['1', 'true'].includes(str('inferenze') ?? ''),
-    dal: num('dal'), al: num('al'), persona: num('persona'), raggio: num('raggio') ?? 1,
+    dal: num('dal'), al: num('al'), raggio: num('raggio') ?? 1,
+    persone: [...new Set((str('persona') ?? '').split(',').filter(Boolean).map(Number).filter(n => !isNaN(n)))],
   }
 }
 
@@ -201,6 +214,7 @@ async function staticGet(path: string, params: Record<string, string | number | 
     const hash = fnv1a(key)                               // 16 file, per prima cifra dell'hash
     return (await load<Record<string, unknown>>(`esplora/${hash[0]}.json`))[hash]
   }
+  if (res === 'versioni' && id === 'revisione') return load('revisione-edizioni.json')
   if (res === 'versioni' && sub === 'indice') return load(`indice-${id}.json`)
   if (res === 'versioni' && sub === 'testo') {
     const q = Object.fromEntries(filters.map(([k, v]) => [k, String(v)]))

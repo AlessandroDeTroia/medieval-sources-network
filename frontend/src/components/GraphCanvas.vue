@@ -1,16 +1,31 @@
-<!-- Disegno della rete con Sigma.js (WebGL, adatto a reti grandi) e disposizione ForceAtlas2. -->
+<!-- Disegno della rete con Sigma.js (WebGL, adatto a reti grandi) e comandi per muoverla (REQ-ANA-02, REQ-ANA-13).
+     Il grafo resta lo stesso finché non cambia la rete: dimensione, colore, tema e nodo scelto aggiornano solo gli
+     attributi, senza ricalcolare la disposizione. Le posizioni si ricordano per nodo, così filtrare o passare a una rete
+     vicina conserva la «mappa mentale» (Misue et al. 1995). ForceAtlas2 (Jacomy et al. 2014) gira a fette brevi, senza
+     bloccare la pagina, e si può fermare; le altre disposizioni (cerchio per comunità, comunità annidate, distanziamento)
+     arrivano con un'animazione. Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516). -->
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import Graph from 'graphology'
 import Sigma from 'sigma'
+import { animateNodes } from 'sigma/utils'
 import forceAtlas2 from 'graphology-layout-forceatlas2'
+import circlepack from 'graphology-layout/circlepack'
+import noverlap from 'graphology-layout-noverlap'
 import type { GraphData } from '../api'
 import { cssVar, tema } from '../tema'
 
-const props = defineProps<{ run: GraphData; sizeBy: string; colorBy: string; focus?: number | null }>()
+const props = defineProps<{ run: GraphData; sizeBy: string; colorBy: string; focus?: number | number[] | null; selected?: string | null }>()
 const emit = defineEmits<{ select: [id: string] }>()
+const wrap = ref<HTMLDivElement | null>(null)
 const el = ref<HTMLDivElement | null>(null)
 let renderer: Sigma | null = null
+let g: Graph | null = null
+
+/** Reti fino a questa dimensione si dispongono subito; oltre, a fette, mostrando l'avanzamento. */
+const SUBITO = 300
+/** Oltre questi archi, durante lo spostamento si nascondono: il disegno resta fluido. */
+const MOLTI_ARCHI = 3000
 
 // colori dal tema in uso (variabili CSS), con i valori della prima veste come ripiego
 const DEFAULT_PALETTE = '#7a2e1d,#1d5b7a,#2f6b3a,#a06a00,#5b3d7a,#7a5b1d,#1d7a6b,#7a1d4f'
@@ -23,43 +38,368 @@ function colours() {
     other: cssVar('--muted', '#6b655c'), font: cssVar('--font-body', 'system-ui'),
   }
 }
+let c = colours()
 
-function draw() {
-  renderer?.kill()
-  if (!el.value) return
-  const g = new Graph({ type: 'undirected' })
-  const c = colours()
-  const values = props.run.nodes.map(([id]) => props.run.measures[String(id)]?.[props.sizeBy] ?? 0)
-  const max = Math.max(...values, 1e-9)
-  props.run.nodes.forEach(([id, label, menzioni, tipo, inferite], i) => {
-    const m = props.run.measures[String(id)] ?? {}
-    const angle = (2 * Math.PI * i) / props.run.nodes.length    // posizione iniziale deterministica
-    g.addNode(String(id), {
-      label, menzioni, x: Math.cos(angle), y: Math.sin(angle),
-      size: 3 + 14 * Math.sqrt((m[props.sizeBy] ?? 0) / max),
-      ...(props.focus === id ? { forceLabel: true, highlighted: true } : {}),
-      color: props.colorBy === 'tipo' ? c.kind[tipo] ?? c.other
-        : props.colorBy === 'inferenze' ? (inferite ? c.inferred : c.muted)
-        : c.palette[(m.comunita ?? 0) % c.palette.length],
-    })
-  })
-  for (const [a, b, w] of props.run.edges) g.addEdge(String(a), String(b), { weight: w, size: Math.max(0.5, Math.min(1 + Math.log2(w), 6)), color: c.edge })  // pesi aoristici anche < 1
-  if (g.order > 1) forceAtlas2.assign(g, { iterations: 300, settings: { ...forceAtlas2.inferSettings(g), edgeWeightInfluence: 1 } })
-  renderer = new Sigma(g, el.value, {
-    labelRenderedSizeThreshold: 8, labelFont: c.font, labelColor: { color: c.label },
-  })
-  renderer.on('clickNode', ({ node }) => emit('select', node))
+// ------------------------------------------------------------------ posizioni ricordate
+const posizioni = new Map<string, { x: number; y: number }>()
+function salvaPosizioni() {
+  g?.forEachNode((n, a) => posizioni.set(n, { x: a.x, y: a.y }))
 }
 
-onMounted(draw)
-watch(() => [props.run.sha256, props.sizeBy, props.colorBy, props.focus, tema.value], draw)
-onBeforeUnmount(() => renderer?.kill())
+// ------------------------------------------------------------------ attributi di stile
+function stile() {
+  if (!g) return
+  c = colours()
+  // reduce e non Math.max(...): con decine di migliaia di nodi lo spread supera i limiti della pila
+  const max = props.run.nodes.reduce((m, [id]) => Math.max(m, props.run.measures[String(id)]?.[props.sizeBy] ?? 0), 1e-9)
+  g.updateEachNodeAttributes((n, a) => {
+    const m = props.run.measures[n] ?? {}
+    return {
+      ...a,
+      size: 3 + 14 * Math.sqrt((m[props.sizeBy] ?? 0) / max),
+      color: props.colorBy === 'tipo' ? c.kind[a.tipo] ?? c.other
+        : props.colorBy === 'inferenze' ? (a.inferite ? c.inferred : c.muted)
+        : c.palette[(m.comunita ?? 0) % c.palette.length],
+    }
+  })
+  g.updateEachEdgeAttributes((_e, a) => ({ ...a, color: c.edge }))
+  evidenzia()
+  renderer?.setSetting('labelColor', { color: c.label })
+}
+/** Le persone della rete ego e il nodo scelto hanno sempre l'etichetta. */
+function evidenzia() {
+  if (!g) return
+  const fuoco = new Set(([] as number[]).concat(props.focus ?? []).map(String))
+  g.updateEachNodeAttributes((n, a) => {
+    const segnato = fuoco.has(n) || n === props.selected
+    const { forceLabel: _f, highlighted: _h, ...resto } = a
+    return segnato ? { ...resto, forceLabel: true, highlighted: true } : resto
+  })
+  renderer?.refresh()
+}
+
+// ------------------------------------------------------------------ sopra un nodo: i suoi vicini
+const sopra = ref<string | null>(null)
+let vicini = new Set<string>()
+function nodeReducer(n: string, a: Record<string, unknown>) {
+  if (!sopra.value || n === sopra.value || vicini.has(n)) return a
+  return { ...a, color: c.muted, label: '', forceLabel: false, zIndex: 0 }
+}
+function edgeReducer(e: string, a: Record<string, unknown>) {
+  if (!sopra.value || !g) return a
+  return g.hasExtremity(e, sopra.value) ? { ...a, size: Math.max(Number(a.size), 1.5) } : { ...a, hidden: true }
+}
+
+// ------------------------------------------------------------------ costruzione
+function costruisci() {
+  fermaTutto()
+  renderer?.kill()
+  renderer = null
+  if (!el.value) return
+  salvaPosizioni()
+  g = new Graph({ type: 'undirected' })
+  const n = props.run.nodes.length
+  let mancanti = 0
+  props.run.nodes.forEach(([id, label, menzioni, tipo, inferite], i) => {
+    const key = String(id)
+    const noto = posizioni.get(key)
+    if (!noto) mancanti++
+    const angle = (2 * Math.PI * i) / n                    // posizione iniziale deterministica
+    g!.addNode(key, {
+      label, menzioni, tipo, inferite, comunita: props.run.measures[key]?.comunita ?? 0,
+      x: noto?.x ?? Math.cos(angle), y: noto?.y ?? Math.sin(angle), size: 3, color: c.other,
+    })
+  })
+  for (const [a, b, w] of props.run.edges) {
+    const ka = String(a), kb = String(b)
+    if (g.hasNode(ka) && g.hasNode(kb) && !g.hasEdge(ka, kb))
+      g.addEdge(ka, kb, { weight: w, size: Math.max(0.5, Math.min(1 + Math.log2(w), 6)), color: c.edge })  // pesi aoristici anche < 1
+  }
+  stile()
+  // nodi nuovi vicino ai loro vicini già disposti: la rete non «salta»
+  if (mancanti && mancanti < g.order) {
+    g.forEachNode((nodo, a) => {
+      if (posizioni.has(nodo)) return
+      const noti = g!.neighbors(nodo).map(v => posizioni.get(v)).filter((p): p is { x: number; y: number } => !!p)
+      if (noti.length) g!.mergeNodeAttributes(nodo, {
+        x: noti.reduce((s, p) => s + p.x, 0) / noti.length + 0.01 * a.x, y: noti.reduce((s, p) => s + p.y, 0) / noti.length + 0.01 * a.y,
+      })
+    })
+  }
+  if (mancanti && g.order > 1 && g.order <= SUBITO) {
+    forceAtlas2.assign(g, { iterations: 300, settings: impostazioniForze() })
+  }
+  try {
+    renderer = new Sigma(g, el.value, {
+      labelRenderedSizeThreshold: 8, labelFont: c.font, labelColor: { color: c.label }, zIndex: true,
+      hideEdgesOnMove: g.size > MOLTI_ARCHI, nodeReducer, edgeReducer,
+    })
+    senzaWebgl.value = false
+  } catch {
+    senzaWebgl.value = true                   // browser senza WebGL: il resto di Esplora funziona lo stesso
+    return
+  }
+  collegaEventi(renderer)
+  salvaPosizioni()
+  if (mancanti && g.order > SUBITO) forze({ maxIter: 300, maxMs: 8000 })
+}
+
+function collegaEventi(r: Sigma) {
+  r.on('clickNode', ({ node }) => { daQui = node; emit('select', node) })
+  r.on('enterNode', ({ node }) => { sopra.value = node; vicini = new Set(g?.neighbors(node) ?? []); r.refresh({ skipIndexation: true }) })
+  r.on('leaveNode', () => { sopra.value = null; vicini = new Set(); r.refresh({ skipIndexation: true }) })
+  // trascinare un nodo: la cornice resta ferma mentre lo si sposta
+  r.on('downNode', ({ node }) => {
+    fermaTutto()
+    trascinato = node
+    if (!r.getCustomBBox()) r.setCustomBBox(r.getBBox())
+  })
+  r.on('moveBody', ({ event }) => {
+    if (!trascinato || !g) return
+    const p = r.viewportToGraph(event)
+    g.mergeNodeAttributes(trascinato, { x: p.x, y: p.y })
+    event.preventSigmaDefault()
+    event.original.preventDefault()
+    event.original.stopPropagation()
+  })
+  const rilascia = () => {
+    if (!trascinato) return
+    trascinato = null
+    r.setCustomBBox(null)
+    salvaPosizioni()
+  }
+  r.on('upNode', rilascia)
+  r.on('upStage', rilascia)
+}
+let trascinato: string | null = null
+const senzaWebgl = ref(false)
+let daQui: string | null = null          // nodo scelto con un clic sul grafo: non serve inquadrarlo
+
+// ------------------------------------------------------------------ ForceAtlas2 a fette
+const inCorso = ref(false)
+const iterazioni = ref(0)
+let corsa: { fermo: boolean } | null = null
+let timer: ReturnType<typeof setTimeout> | undefined
+let annullaAnimazione: (() => void) | null = null
+
+function impostazioniForze() {
+  return { ...forceAtlas2.inferSettings(g!), edgeWeightInfluence: 1 }
+}
+function fermaForze() {
+  if (corsa) corsa.fermo = true
+  corsa = null
+  clearTimeout(timer)
+  if (inCorso.value) salvaPosizioni()
+  inCorso.value = false
+}
+function fermaTutto() {
+  fermaForze()
+  annullaAnimazione?.()
+  annullaAnimazione = null
+}
+/** Fette di circa 12 ms tra un disegno e l'altro: la pagina resta reattiva anche con migliaia di nodi. */
+function forze({ maxIter = Infinity, maxMs = 30000 } = {}) {
+  fermaTutto()
+  if (!g || g.order < 2) return
+  const questa = { fermo: false }
+  corsa = questa
+  inCorso.value = true
+  iterazioni.value = 0
+  const settings = impostazioniForze()
+  const inizio = performance.now()
+  let k = 1
+  const passo = () => {
+    if (questa.fermo || !g) return
+    const t0 = performance.now()
+    forceAtlas2.assign(g, { iterations: k, settings })
+    iterazioni.value += k
+    const dt = performance.now() - t0
+    k = Math.max(1, Math.min(50, dt > 0 ? Math.round((k * 12) / dt) : k * 2))
+    if (iterazioni.value >= maxIter || performance.now() - inizio >= maxMs) return fermaForze()
+    timer = setTimeout(passo, 0)
+  }
+  timer = setTimeout(passo, 0)
+}
+function daCapo() {
+  if (!g) return
+  const n = g.order
+  let i = 0
+  g.updateEachNodeAttributes((_n, a) => { const t = (2 * Math.PI * i++) / n; return { ...a, x: Math.cos(t), y: Math.sin(t) } })
+  forze({ maxIter: Math.max(300, Math.min(2000, n)) })
+}
+
+// ------------------------------------------------------------------ disposizioni con animazione
+const riduciMovimento = () => { try { return window.matchMedia('(prefers-reduced-motion: reduce)').matches } catch { return false } }
+function estensione() {
+  let e = 0
+  g?.forEachNode((_n, a) => { e = Math.max(e, Math.abs(a.x), Math.abs(a.y)) })
+  return e || 1
+}
+function anima(target: Record<string, { x: number; y: number }>) {
+  if (!g) return
+  if (riduciMovimento()) {
+    g.updateEachNodeAttributes((n, a) => ({ ...a, ...target[n] }))
+    salvaPosizioni()
+    return
+  }
+  annullaAnimazione = animateNodes(g, target, { duration: 600, easing: 'quadraticInOut' }, () => { annullaAnimazione = null; salvaPosizioni() })
+}
+/** Cerchio con i nodi della stessa comunità contigui e, dentro, i più grandi per primi: meno incroci tra comunità. */
+function cerchio() {
+  if (!g) return
+  fermaTutto()
+  const r = estensione()
+  const nodi = g.mapNodes((n, a) => ({ n, c: Number(a.comunita) || 0, s: Number(a.size) || 0 }))
+    .sort((x, y) => x.c - y.c || y.s - x.s)
+  const target: Record<string, { x: number; y: number }> = {}
+  nodi.forEach(({ n }, i) => { const t = (2 * Math.PI * i) / nodi.length; target[n] = { x: r * Math.cos(t), y: r * Math.sin(t) } })
+  anima(target)
+}
+/** Comunità come cerchi annidati (circle packing): ogni comunità raccolta in un disco. */
+function comunita() {
+  if (!g) return
+  fermaTutto()
+  let seme = 42                                       // generatore fissato: stessa rete, stessa figura
+  const rng = () => { seme = (seme * 16807) % 2147483647; return (seme - 1) / 2147483646 }
+  const r = estensione()
+  const target = circlepack(g, { hierarchyAttributes: ['comunita'], rng })
+  // alla stessa scala della figura attuale: ripetere il comando non la allarga
+  const e = Object.values(target).reduce((m, p) => Math.max(m, Math.abs(p.x), Math.abs(p.y)), 1e-9)
+  for (const p of Object.values(target)) { p.x *= r / e; p.y *= r / e }
+  anima(target)
+}
+/** Allarga i nodi che si sovrappongono sullo schermo, spostandoli il meno possibile. */
+function distanzia() {
+  if (!g || !renderer) return
+  fermaTutto()
+  const r = renderer
+  anima(noverlap(g, {
+    maxIterations: 150, settings: { ratio: 1.15, margin: 2 },
+    inputReducer: (n, a) => { const p = r.graphToViewport(a); return { x: p.x, y: p.y, size: r.getNodeDisplayData(n)?.size ?? a.size ?? 1 } },
+    outputReducer: (_n, a) => { const p = r.viewportToGraph(a); return { x: p.x, y: p.y } },
+  }))
+}
+
+// ------------------------------------------------------------------ vista: zoom, inquadratura, schermo intero, ricerca
+const durata = () => (riduciMovimento() ? 0 : 300)
+function zoomAvanti() { renderer?.getCamera().animatedZoom({ duration: durata() }) }
+function zoomIndietro() { renderer?.getCamera().animatedUnzoom({ duration: durata() }) }
+function adatta() { renderer?.getCamera().animatedReset({ duration: durata() }) }
+function sposta(dx: number, dy: number) {
+  const cam = renderer?.getCamera()
+  if (!cam) return
+  const s = cam.getState()
+  cam.animate({ x: s.x + dx * s.ratio, y: s.y + dy * s.ratio }, { duration: durata() / 2 })
+}
+function inquadra(nodo: string) {
+  const d = renderer?.getNodeDisplayData(nodo)
+  if (!d) return
+  renderer!.getCamera().animate({ x: d.x, y: d.y, ratio: Math.min(renderer!.getCamera().getState().ratio, 0.35) }, { duration: durata() * 2 })
+}
+const schermoIntero = ref(false)
+async function alternaSchermo() {
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen()
+    else await wrap.value?.requestFullscreen()
+  } catch { /* il browser può rifiutare: la vista resta com'è */ }
+}
+function suSchermo() {
+  schermoIntero.value = document.fullscreenElement === wrap.value
+  renderer?.resize()
+  renderer?.refresh()
+}
+function tasti(e: KeyboardEvent) {
+  const passo = 0.1
+  const azioni: Record<string, () => void> = {
+    '+': zoomAvanti, '=': zoomAvanti, '-': zoomIndietro, '0': adatta,
+    ArrowLeft: () => sposta(-passo, 0), ArrowRight: () => sposta(passo, 0), ArrowUp: () => sposta(0, passo), ArrowDown: () => sposta(0, -passo),
+  }
+  const f = azioni[e.key]
+  if (f) { e.preventDefault(); f() }
+}
+
+const cerca = ref('')
+const trovato = ref<string | null>(null)
+const etichette = computed(() => [...new Set(props.run.nodes.map(n => n[1]))].sort((a, b) => a.localeCompare(b, 'it')).slice(0, 5000))
+function trova() {
+  const t = cerca.value.trim().toLowerCase()
+  trovato.value = null
+  if (!t || !g) return
+  const esatto = props.run.nodes.find(n => n[1].toLowerCase() === t)
+  const nodo = esatto ?? props.run.nodes.find(n => n[1].toLowerCase().includes(t))
+  if (!nodo) { trovato.value = 'nessuno'; return }
+  const key = String(nodo[0])
+  daQui = key
+  emit('select', key)
+  inquadra(key)
+}
+
+// ------------------------------------------------------------------ ciclo di vita
+onMounted(() => {
+  costruisci()
+  document.addEventListener('fullscreenchange', suSchermo)
+})
+watch(() => props.run, costruisci)
+watch(() => [props.sizeBy, props.colorBy, tema.value], stile)
+watch(() => props.focus, evidenzia, { deep: true })
+watch(() => props.selected, s => {
+  evidenzia()
+  if (s && s !== daQui) inquadra(s)                 // scelto dalla tabella o dal riquadro: lo si porta al centro
+  daQui = null
+})
+onBeforeUnmount(() => {
+  fermaTutto()
+  renderer?.kill()
+  document.removeEventListener('fullscreenchange', suSchermo)
+})
+defineExpose({ forze, fermaForze, daCapo, cerchio, comunita, distanzia, adatta, posizioni })
 </script>
 
 <template>
-  <div ref="el" class="grafo-canvas"></div>
+  <div ref="wrap" class="grafo-wrap" :class="{ pieno: schermoIntero }">
+    <div class="barra" role="toolbar" aria-label="Comandi del grafo">
+      <span class="gruppo" aria-label="Vista">
+        <button type="button" class="secondary icona" title="Avvicina (+)" aria-label="Avvicina" @click="zoomAvanti">+</button>
+        <button type="button" class="secondary icona" title="Allontana (−)" aria-label="Allontana" @click="zoomIndietro">−</button>
+        <button type="button" class="secondary" title="Tutta la rete nella cornice (0)" @click="adatta">Adatta</button>
+        <button type="button" class="secondary" :aria-pressed="schermoIntero" @click="alternaSchermo">{{ schermoIntero ? 'Esci dallo schermo intero' : 'Schermo intero' }}</button>
+      </span>
+      <span class="gruppo" aria-label="Disposizione">
+        <button v-if="!inCorso" type="button" class="secondary" title="Continua la disposizione a forze (ForceAtlas2) dalle posizioni attuali" @click="forze()">Forze</button>
+        <button v-else type="button" class="ferma" @click="fermaForze">Ferma ({{ iterazioni }})</button>
+        <button type="button" class="secondary" title="Ricomincia la disposizione a forze da zero" @click="daCapo">Da capo</button>
+        <button type="button" class="secondary" title="Nodi in cerchio, raggruppati per comunità" @click="cerchio">Cerchio</button>
+        <button type="button" class="secondary" title="Ogni comunità raccolta in un disco" @click="comunita">Comunità</button>
+        <button type="button" class="secondary" title="Allarga i nodi sovrapposti" @click="distanzia">Distanzia</button>
+      </span>
+      <form class="gruppo cerca" role="search" @submit.prevent="trova">
+        <input v-model="cerca" type="search" list="grafo-etichette" placeholder="trova un nodo" aria-label="Trova un nodo nel grafo" />
+        <datalist id="grafo-etichette"><option v-for="l in etichette" :key="l" :value="l" /></datalist>
+        <button type="submit" class="secondary">Trova</button>
+        <small v-if="trovato === 'nessuno'" class="muted">nessun nodo con questo nome</small>
+      </form>
+    </div>
+    <p v-if="senzaWebgl" class="avviso-webgl">Questo browser non può disegnare il grafo (manca WebGL, o è disattivato).
+      Misure, «In evidenza», linea del tempo e mappa restano disponibili qui sotto.</p>
+    <div ref="el" class="grafo-canvas" tabindex="0" aria-label="Grafo della rete: frecce per spostare, + e − per lo zoom, 0 per adattare" @keydown="tasti"></div>
+    <p class="aiuto muted">Trascina un nodo per spostarlo, lo sfondo per muovere la rete; rotella o pizzico per lo zoom.
+      Passando sopra un nodo restano in vista i suoi legami.<template v-if="inCorso"> Disposizione in corso: puoi fermarla quando la figura ti basta.</template></p>
+  </div>
 </template>
 
 <style scoped>
+.grafo-wrap { display: flex; flex-direction: column; gap: .4rem; min-width: 0; }
+.grafo-wrap.pieno { background: var(--bg, #fff); padding: .6rem; }
+.barra { display: flex; flex-wrap: wrap; gap: .4rem .9rem; align-items: center; }
+.gruppo { display: inline-flex; flex-wrap: wrap; gap: .25rem; align-items: center; }
+.barra button { font-size: .8rem; padding: .2rem .55rem; }
+.barra .icona { min-width: 2rem; font-weight: 600; }
+.barra .ferma { font-size: .8rem; padding: .2rem .55rem; }
+.cerca input { width: 12rem; font-size: .85rem; }
 .grafo-canvas { height: clamp(320px, 62vh, 560px); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); touch-action: none; }
+.grafo-canvas:focus-visible { outline: 2px solid var(--accent, #7a2e1d); outline-offset: 2px; }
+.pieno .grafo-canvas { height: auto; flex: 1; }
+.pieno { height: 100vh; }
+.aiuto { font-size: .78rem; margin: 0; }
+.avviso-webgl { background: var(--warn-bg); color: var(--warn); border-radius: 4px; padding: .4rem .6rem; font-size: .85rem; margin: 0; }
 </style>

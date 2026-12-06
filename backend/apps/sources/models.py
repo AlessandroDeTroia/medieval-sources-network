@@ -61,6 +61,9 @@ class SourceVersion(models.Model):
     evaluation = models.JSONField(default=dict, blank=True)
     outcome = models.CharField(max_length=30, choices=Outcome.choices, default=Outcome.IN_ATTESA)
     outcome_reason = models.TextField(blank=True, help_text="Motivazione obbligatoria per riammissione o rifiuto")
+    outcome_decided_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+                                           related_name="+", help_text="Chi ha deciso l'esito dell'edizione")
+    outcome_decided_at = models.DateTimeField(null=True, blank=True)
 
     @property
     def stored_path(self) -> Path:

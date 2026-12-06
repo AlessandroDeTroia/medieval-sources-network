@@ -157,13 +157,29 @@ def graph_from_units(u: Units) -> nx.Graph:
     return g
 
 
-def ego_filter(g: nx.Graph, center: int | None, radius: int = 1) -> nx.Graph:
-    """Rete ego: la persona, chi è a distanza «raggio» e i legami tra loro (Crossley et al. 2015)."""
-    if center is None:
+def persone_dei_filtri(value) -> list[int]:
+    """Le persone di una rete ego: un numero (come nelle reti salvate prima) o un elenco di numeri."""
+    if value in (None, "", []):
+        return []
+    items = value if isinstance(value, (list, tuple)) else [value]
+    return sorted({int(x) for x in items})
+
+
+def ego_filter(g: nx.Graph, center, radius: int = 1) -> nx.Graph:
+    """Rete ego: la persona, chi è a distanza «raggio» e i legami tra loro (Crossley et al. 2015).
+
+    Con più persone, l'unione delle loro reti ego e tutti i legami tra chi vi compare: si vede così
+    se le cerchie si toccano e attraverso chi.
+    """
+    centers = persone_dei_filtri(center)
+    if not centers:
         return g
-    if center not in g:
-        return nx.Graph()
-    ego = nx.ego_graph(g, center, radius=max(1, min(int(radius), 2))).copy()
+    r = max(1, min(int(radius), 2))
+    nodes: set = set()
+    for c in centers:
+        if c in g:
+            nodes |= set(nx.single_source_shortest_path_length(g, c, cutoff=r))
+    ego = g.subgraph(nodes).copy()
     ego.graph.update(g.graph)
     return ego
 
@@ -173,8 +189,7 @@ def build_graph(spec: NetworkSpec, versions, units: Units | None = None) -> nx.G
     if units is None:
         units = collect_units(versions, spec.kinds, spec.unit, spec.include_inferred, filters)
     g = graph_from_units(units)
-    persona = filters.get("persona")
-    return ego_filter(g, int(persona) if persona else None, int(filters.get("raggio") or 1))
+    return ego_filter(g, filters.get("persona"), int(filters.get("raggio") or 1))
 
 
 def analyse(spec: NetworkSpec, versions: list[SourceVersion], units: Units | None = None) -> dict:

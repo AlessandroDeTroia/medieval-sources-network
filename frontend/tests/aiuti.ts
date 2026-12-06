@@ -12,6 +12,7 @@ export const routes = [
   { path: '/esplora', name: 'esplora', component: { template: '<div/>' } },
   { path: '/revisione', name: 'revisione', component: { template: '<div/>' } },
   { path: '/amministrazione', name: 'amministrazione', component: { template: '<div/>' } },
+  { path: '/accedi', name: 'accedi', component: { template: '<div/>' } },
 ]
 
 /** Risposte dell'API simulata: percorso → valore o funzione dei parametri. */

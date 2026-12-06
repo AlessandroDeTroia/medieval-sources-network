@@ -48,12 +48,15 @@ describe('API del server', () => {
     const api = await import('../src/api')
     expect(api.exploreParams(api.EMPTY_QUERY)).toEqual({})
     const q = { ...api.EMPTY_QUERY, fonti: [3, 1], tipi: ['place', 'person'], unita: 'document', inferenze: true,
-      dal: 1250, al: null, persona: 11, raggio: 2, portale: 'Textor', tipo_fonte: 'narrativa', raccolta: 'sud' }
+      dal: 1250, al: null, persone: [11], raggio: 2, portale: 'Textor', tipo_fonte: 'narrativa', raccolta: 'sud' }
     const p = api.exploreParams(q)
     expect(Object.keys(p)).toEqual(['dal', 'fonti', 'inferenze', 'persona', 'portale', 'raccolta', 'raggio', 'tipi', 'tipo_fonte', 'unita'])
     expect(p).toMatchObject({ fonti: '1,3', tipi: 'person,place', inferenze: '1', raggio: '2' })
     expect(api.parseExplore(p)).toEqual({ ...q, fonti: [1, 3], tipi: ['person', 'place'] })
-    expect(api.exploreParams({ ...q, persona: null })).not.toHaveProperty('raggio')
+    expect(api.exploreParams({ ...q, persone: [] })).not.toHaveProperty('raggio')
+    // più persone: in ordine e senza ripetizioni, così la stessa scelta dà lo stesso indirizzo
+    expect(api.exploreParams({ ...q, persone: [12, 11, 12] }).persona).toBe('11,12')
+    expect(api.parseExplore({ persona: '12,11,x,11' }).persone).toEqual([12, 11])
     expect(api.parseExplore({ fonti: ['2,x'], dal: 'abc', inferenze: 'true' })).toMatchObject({ fonti: [2], dal: null, inferenze: true, tipi: ['person'] })
     expect(api.exploreKey({ b: '2', a: '1' })).toBe('a=1&b=2')
   })

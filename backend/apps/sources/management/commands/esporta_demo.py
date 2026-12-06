@@ -80,6 +80,7 @@ class Command(BaseCommand):
 
             for name in ("progetto", "corpora", "fonti", "versioni", "anomalie", "controlli", "specifiche-rete", "reti", "entita"):
                 dump(f"{name}/", f"{name}.json")
+            dump("versioni/revisione/", "revisione-edizioni.json")
             self.texts(dump)
             for pk in NetworkRun.objects.values_list("pk", flat=True):
                 dump(f"reti/{pk}/", f"rete-{pk}.json")
