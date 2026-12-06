@@ -84,13 +84,19 @@ persone ne beneficeranno solo dopo la riconciliazione degli identificativi.
 
 ## Ordine di lavoro proposto
 
-1. Vocabolario dei tipi con livello (REQ-ARR-18) e relazioni dichiarate dalle fonti già presenti.
-2. Esplora con i livelli (REQ-ANA-15…17, REQ-RET-02) sui dati del passo 1, per fissare che cosa l'utente deve vedere
-   e quali dati servono davvero.
-3. Modulo delle relazioni con formule e regole (REQ-ARR-17, REQ-ARR-19), guidato da ciò che il passo 2 ha mostrato
-   mancare.
-4. Modulo Wikidata, linea del tempo, controlli e suggerimenti (REQ-ARR-20, REQ-UI-11, REQ-VAL-G7, REQ-ARR-21): è
-   indipendente e può procedere in parallelo.
+Nei dati attuali le fonti non dichiarano relazioni marcate: nella base della demo, con Pseudo-Iamsilla, Registri
+angioini IV e Saba Malaspina, i fattoidi di relazione sono zero. Un'Esplora a livelli costruita oggi non avrebbe
+nulla da mostrare oltre la co-presenza. L'ordine è quindi:
+
+1. **Progetto di Esplora a livelli**, solo come discussione e bozza: che cosa l'utente deve vedere e chiedere
+   (REQ-ANA-15…17, REQ-CMP-12). Ne escono i dati che il modulo deve produrre, per esempio direzione, periodo,
+   granularità dei livelli e certezza.
+2. **Vocabolario dei tipi con livello** (REQ-ARR-18) e **modulo delle relazioni**: prima le formule del testo, poi le
+   regole di inferenza (REQ-ARR-17, REQ-ARR-19). Si prova su una base temporanea, misurando quante relazioni trova
+   e quante ne conferma uno studioso su un campione.
+3. **Esplora a livelli** (REQ-ANA-15…17, REQ-RET-02) sui dati del passo 2.
+4. **Modulo Wikidata**, linea del tempo, controlli e suggerimenti (REQ-ARR-20, REQ-UI-11, REQ-VAL-G7, REQ-ARR-21).
+   È indipendente dagli altri passi e può procedere in parallelo.
 
 ## Riferimenti
 
