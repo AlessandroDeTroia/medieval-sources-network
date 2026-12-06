@@ -22,8 +22,11 @@ export interface EdizioneRevisione {
   esito: string; esito_proposto: string | null; motivazione: string
   esito_deciso_da: string | null; esito_deciso_il: string | null
   anomalie: { aperte: number; alta: number; media: number; bassa: number; da_rivedere: number
-              alta_da_rivedere: number; media_da_rivedere: number; riviste: number; non_piu_rilevate: number }
+              alta_da_rivedere: number; media_da_rivedere: number; riviste: number; non_piu_rilevate: number
+              /** anomalie non ancora decise con almeno una segnalazione di uno studioso */
+              segnalate?: number }
   documenti: number; ultimo_controllo: string | null; rielaborata_il: string | null
+  indicatori?: { code: string; label: string; valore: number | null; livello: string; solo_pubblicazione: boolean }[]
 }
 export const ESITI = ['accettato', 'accettato con riserva', 'in quarantena', 'rifiutato', 'in attesa'] as const
 export interface ExternalId { scheme: string; value: string; cert: string; ignored: boolean }
@@ -37,6 +40,27 @@ export interface Anomaly {
   severity: string; target: string; message: string; evidence: Record<string, unknown>
   decision: string; decision_status: string; decided_by: number | null; decided_at: string | null; reason: string
   attiva: boolean; first_run: number | null; last_run: number | null; resolved_at: string | null
+  decisa_da?: string | null
+  /** che cosa suggeriscono gli studiosi; decide sempre un amministratore (REQ-VAL-G5) */
+  segnalazioni?: { id: number; autore: string; decision: string; reason: string; aggiornata_il: string }[]
+}
+/** Statistiche di qualità di un'edizione (REQ-VAL-G6). */
+export interface ProfiloSchede {
+  schede: number; menzioni: number; identificate: number | null; citate_una_volta: number | null
+  provvisorie: number | null; ricondotte: number; con_coordinate?: number | null
+  piu_citate: { id: number; label: string; menzioni: number }[]
+}
+export interface StatisticheEdizione {
+  versione: number
+  documenti: { totale: number; datati: number; quota_datati: number | null; segmenti: number; dal: number | null; al: number | null }
+  menzioni: { totale: number; per_documento: number | null; per_tipo: Record<string, number>; dal_testo: number | null
+              inferite: number | null; per_provenienza: Record<string, number>; certezza: Record<string, number | null>; riviste: number | null }
+  persone: ProfiloSchede; luoghi: ProfiloSchede; gruppi: ProfiloSchede
+  archivi_di_autorita: Record<string, number>
+  relazioni: { fattoidi: Record<string, number>; tipi_piu_frequenti: { tipo: string; n: number }[]
+               rete_persone: { persone: number; legami: number; densita: number; componenti: number
+                               quota_componente_principale: number | null; persone_senza_legami: number } }
+  dal_connettore: Record<string, unknown>
 }
 export interface ValidationRun {
   id: number; scope: 'versione' | 'portale'; version: number | null; trigger: string; requested_by: number | null
@@ -216,6 +240,7 @@ async function staticGet(path: string, params: Record<string, string | number | 
   }
   if (res === 'versioni' && id === 'revisione') return load('revisione-edizioni.json')
   if (res === 'versioni' && sub === 'indice') return load(`indice-${id}.json`)
+  if (res === 'versioni' && sub === 'statistiche') return load(`statistiche-${id}.json`)
   if (res === 'versioni' && sub === 'testo') {
     const q = Object.fromEntries(filters.map(([k, v]) => [k, String(v)]))
     let page = Number(q.pagina || 1)

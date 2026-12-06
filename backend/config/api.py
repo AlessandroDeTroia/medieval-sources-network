@@ -12,7 +12,7 @@ from apps.networks.services import export_run
 from apps.networks.tasks import compute_network, verify_network
 from apps.factoids.models import Mention
 from apps.prosopography.models import Entity, ExternalId
-from apps.quality.models import Anomaly, ValidationRun
+from apps.quality.models import Anomaly, Segnalazione, ValidationRun
 from apps.quality.tasks import run_checks
 from apps.sources.models import Corpus, Edizione, Source, SourceVersion
 from rfm import plugins
@@ -54,15 +54,25 @@ class EntitySerializer(serializers.ModelSerializer):
                   "external_ids", "mention_count"]
 
 
+class SegnalazioneSerializer(serializers.ModelSerializer):
+    autore = serializers.CharField(source="autore.username", read_only=True)
+
+    class Meta:
+        model = Segnalazione
+        fields = ["id", "autore", "decision", "reason", "aggiornata_il"]
+
+
 class AnomalySerializer(serializers.ModelSerializer):
     ambito = serializers.SerializerMethodField()
     attiva = serializers.BooleanField(source="active", read_only=True)
+    segnalazioni = SegnalazioneSerializer(many=True, read_only=True)
+    decisa_da = serializers.CharField(source="decided_by.username", default=None, read_only=True)
 
     class Meta:
         model = Anomaly
         fields = ["id", "version", "ambito", "code", "level", "rule", "severity", "target", "message", "evidence",
-                  "decision", "decision_status", "decided_by", "decided_at", "reason",
-                  "attiva", "first_run", "last_run", "resolved_at"]
+                  "decision", "decision_status", "decided_by", "decisa_da", "decided_at", "reason",
+                  "attiva", "first_run", "last_run", "resolved_at", "segnalazioni"]
         read_only_fields = [f for f in fields if f not in ("decision", "reason")]
 
     def get_ambito(self, obj) -> str:
@@ -136,7 +146,8 @@ class SourceVersionViewSet(viewsets.ReadOnlyModelViewSet):
             bassa=Count("pk", filter=Q(severity="bassa")),
             da_rivedere=Count("pk", filter=Q(decision_status=Anomaly.DecisionStatus.AUTO)),
             alta_da_rivedere=Count("pk", filter=Q(severity="alta", decision_status=Anomaly.DecisionStatus.AUTO)),
-            media_da_rivedere=Count("pk", filter=Q(severity="media", decision_status=Anomaly.DecisionStatus.AUTO)))
+            media_da_rivedere=Count("pk", filter=Q(severity="media", decision_status=Anomaly.DecisionStatus.AUTO)),
+            segnalate=Count("pk", distinct=True, filter=Q(decision_status=Anomaly.DecisionStatus.AUTO, segnalazioni__isnull=False)))
         ultimo = v.runs.order_by("-started_at").first()
         return {
             "id": v.pk, "fonte": v.source.title, "slug": v.source.slug, "portale": v.source.portal,
@@ -149,6 +160,7 @@ class SourceVersionViewSet(viewsets.ReadOnlyModelViewSet):
             "documenti": v.documents.count(),
             "ultimo_controllo": ultimo.started_at if ultimo else None,
             "rielaborata_il": (v.meta or {}).get("rielaborata_il"),
+            "indicatori": (v.evaluation or {}).get("indicatori", []),
         }
 
     @action(detail=False)
@@ -157,9 +169,15 @@ class SourceVersionViewSet(viewsets.ReadOnlyModelViewSet):
         return Response([self._revisione(v) for v in
                          SourceVersion.objects.select_related("source", "outcome_decided_by").order_by("source__title", "-retrieved_at")])
 
-    @action(detail=True, methods=["post"], permission_classes=[permissions.IsAuthenticated])
+    @action(detail=True)
+    def statistiche(self, request, pk=None):
+        """Che cosa contiene l'edizione e quanto è affidabile: documenti, menzioni, persone, luoghi, relazioni (REQ-VAL-G6)."""
+        from apps.sources.statistiche import statistiche
+        return Response(statistiche(self.get_object()))
+
+    @action(detail=True, methods=["post"], permission_classes=[permissions.IsAdminUser])
     def ricontrolla(self, request, pk=None):
-        """Riesegue i controlli solo su questa edizione; le decisioni restano."""
+        """Riesegue i controlli solo su questa edizione; le decisioni restano. Solo amministratori (REQ-VAL-G5)."""
         from apps.quality.controls import revalidate_version
         version = self.get_object()
         run = revalidate_version(version, ValidationRun.Trigger.REQUEST, request.user)
@@ -251,8 +269,10 @@ class AnomalyViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.
     serializer_class = AnomalySerializer
 
     def get_queryset(self):
-        qs = Anomaly.objects.order_by("version", "code")
+        qs = Anomaly.objects.select_related("decided_by").prefetch_related("segnalazioni__autore").order_by("version", "code")
         q = self.request.query_params
+        if q.get("segnalate") == "true":                  # coda dell'amministratore: segnalate e non ancora decise
+            qs = qs.filter(segnalazioni__isnull=False, decision_status=Anomaly.DecisionStatus.AUTO).distinct()
         for param in ("severity", "decision_status", "rule", "version", "level"):
             if value := q.get(param):
                 qs = qs.filter(**{param: value})
@@ -262,7 +282,7 @@ class AnomalyViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.
             qs = qs.filter(active=attiva == "true")
         return qs
 
-    @action(detail=False, methods=["post"], url_path="decidi-in-blocco", permission_classes=[permissions.IsAuthenticated])
+    @action(detail=False, methods=["post"], url_path="decidi-in-blocco", permission_classes=[permissions.IsAdminUser])
     def decidi_in_blocco(self, request):
         """Decisione su tutte le anomalie aperte e non ancora riviste di un'edizione che rispondono ai filtri
         (gravità, regola). «conferma» tiene la decisione predefinita di ciascuna; serve la motivazione."""
@@ -286,7 +306,26 @@ class AnomalyViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.
         return Response({"decise": qs.update(**update)})
 
     @action(detail=True, methods=["post"], permission_classes=[permissions.IsAuthenticated])
+    def segnala(self, request, pk=None):
+        """Segnala che cosa fare di un'anomalia (decisione e motivazione); ``ritira: true`` toglie la propria
+        segnalazione. Decide sempre un amministratore (REQ-VAL-G5)."""
+        anomaly = self.get_object()
+        if request.data.get("ritira"):
+            Segnalazione.objects.filter(anomaly=anomaly, autore=request.user).delete()
+        else:
+            decision = request.data.get("decision")
+            reason = (request.data.get("reason") or "").strip()
+            if decision not in Anomaly.Decision.values:
+                return Response({"errore": f"decisione non valida: {decision}"}, status=400)
+            if not reason:
+                return Response({"errore": "la motivazione è obbligatoria"}, status=400)
+            Segnalazione.objects.update_or_create(anomaly=anomaly, autore=request.user,
+                                                  defaults={"decision": decision, "reason": reason})
+        return Response(AnomalySerializer(Anomaly.objects.get(pk=anomaly.pk)).data)
+
+    @action(detail=True, methods=["post"], permission_classes=[permissions.IsAdminUser])
     def decide(self, request, pk=None):
+        """La decisione finale, solo amministratori; le segnalazioni restano come storia."""
         anomaly = self.get_object()
         decision = request.data.get("decision")
         reason = (request.data.get("reason") or "").strip()
@@ -309,8 +348,8 @@ class ValidationRunViewSet(viewsets.ReadOnlyModelViewSet):
     serializer_class = ValidationRunSerializer
 
     def create(self, request):
-        if not request.user.is_authenticated:
-            return Response({"errore": "serve l'accesso come studioso"}, status=403)
+        if not request.user.is_staff:                 # i controlli cambiano lo stato delle anomalie (REQ-VAL-G5)
+            return Response({"errore": "serve l'accesso come amministratore"}, status=403)
         ambito = request.data.get("ambito", "tutto")
         if ambito not in ("tutto", "versioni", "portale"):
             return Response({"errore": f"ambito non previsto: {ambito}"}, status=400)

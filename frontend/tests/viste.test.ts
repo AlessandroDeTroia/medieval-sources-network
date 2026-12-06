@@ -1,6 +1,6 @@
 // Test delle sette viste con API simulata. I nomi dei test riportano i requisiti verificati.
 import { flushPromises } from '@vue/test-utils'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../src/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../src/api')>()), get: vi.fn(), post: vi.fn(),
@@ -13,6 +13,7 @@ import LettoreView from '../src/views/LettoreView.vue'
 import RevisioneView from '../src/views/RevisioneView.vue'
 import SchedaView from '../src/views/SchedaView.vue'
 import SchedeView from '../src/views/SchedeView.vue'
+import { azzeraSessione, sessione } from '../src/sessione'
 import { monta, simulaApi } from './aiuti'
 import * as d from './dati'
 
@@ -479,6 +480,8 @@ describe('Esplora', () => {
 })
 
 describe('Coda di revisione', () => {
+  beforeEach(() => { sessione.value = { autenticato: true, utente: 'admin', amministratore: true, accesso_riservato: false } })
+  afterEach(() => azzeraSessione())
   it('REQ-UI-06 REQ-VAL-D4 decide con motivazione obbligatoria', async () => {
     simulaApi(api as never, { 'anomalie/': d.page(d.anomalie), 'controlli/': d.page(d.controlli) })
     post.mockResolvedValue({ ...d.anomalie[0], decision: 'rifiutare', decision_status: 'rivista' })

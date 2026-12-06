@@ -49,6 +49,13 @@ def anonimo():
 
 
 @pytest.fixture
+def client_amministratore(amministratore):
+    c = APIClient()
+    c.force_authenticate(amministratore)
+    return c
+
+
+@pytest.fixture
 def client_studioso(studioso):
     c = APIClient()
     c.force_authenticate(studioso)
