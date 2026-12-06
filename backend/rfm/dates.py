@@ -294,3 +294,39 @@ def data_italiana(text: str | None) -> dict | None:
     if m.group("stagione"):
         out["stagione"] = m.group("stagione").lower()
     return out
+
+
+# ------------------------------------------------------------------ anno di regno
+# «R. n. a. II», «regni nostri anno secundo», «regnante domino Karolo rege Sicilie a. IV». Il numero si
+# confronta con gli anni di regno coperti dalla data del documento, contati dall'epoca dichiarata
+# nella mappatura per ciascun sovrano (per Carlo I l'investitura del 28 giugno 1265: Filangieri 1950).
+_REGNO_RE = re.compile(
+    rf"\b(?:r\.\s*n\.\s*a\.|regni\s+(?:nostri|eius|sui)\s+anno|rege\s+sicilie\s+(?:anno|a\.))\s*(?P<n>{_ORD_RE}|[ivxl]+)\b",
+    re.I)
+
+
+_REGNO_CITATO = re.compile(r"\b(?:r\.\s*n\.\s*a\.|regni\s+(?:nostri|eius|sui)\s+anno|rege\s+sicilie\s+(?:anno|a\.))", re.I)
+
+
+def anno_di_regno_citato(text: str | None) -> bool:
+    """La clausola cita l'anno di regno, anche se il numero manca (perso nella trascrizione)."""
+    return bool(_REGNO_CITATO.search(text or ""))
+
+
+def anno_di_regno_in_testo(text: str | None) -> int | None:
+    for m in _REGNO_RE.finditer(text or ""):
+        n = _ordinal(m.group("n"))
+        if n and 1 <= n <= 60:
+            return n
+    return None
+
+
+def anni_di_regno(not_before: str, not_after: str, epoca: str) -> set[int]:
+    """Anni di regno coperti da un intervallo; l'anno cambia ogni anno nel giorno e mese dell'epoca."""
+    e = date.fromisoformat(epoca)
+
+    def anno(d: date) -> int:
+        return d.year - e.year + (1 if (d.month, d.day) >= (e.month, e.day) else 0)
+
+    a, b = date.fromisoformat(not_before), date.fromisoformat(not_after)
+    return set(range(anno(a), anno(b) + 1)) if b >= e else set()
