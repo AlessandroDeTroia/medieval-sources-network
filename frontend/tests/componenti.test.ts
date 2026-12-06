@@ -60,6 +60,30 @@ describe('Mappa dei luoghi', () => {
     w.unmount()
     expect(mappa.remove).toHaveBeenCalled()
   })
+
+  it('REQ-ANA-04 sfondo semplice con le sole terre emerse quando le tessere non arrivano, o se richiesto', async () => {
+    vi.mocked(L.geoJSON).mockClear()
+    const w = mount(PlacesMap, { props: { places: luoghi }, attachTo: document.body })
+    const tessere = vi.mocked(L.tileLayer).mock.results.at(-1)!.value as { handlers: Record<string, () => void>; remove: ReturnType<typeof vi.fn> }
+    for (let i = 0; i < 3; i++) tessere.handlers.tileerror()        // qualche tessera persa: si resta sulle tessere
+    await flushPromises()
+    expect(L.geoJSON).not.toHaveBeenCalled()
+    tessere.handlers.tileerror()
+    await vi.waitFor(() => expect(L.geoJSON).toHaveBeenCalledTimes(1))
+    expect(tessere.remove).toHaveBeenCalled()
+    const [geo, opzioni] = vi.mocked(L.geoJSON).mock.calls[0] as unknown as [{ features: { geometry: { type: string } }[] }, { attribution: string }]
+    expect(geo.features[0].geometry.type).toBe('MultiPolygon')
+    expect(opzioni.attribution).toContain('Natural Earth')
+    await flushPromises()
+    expect(w.find('.mappa').attributes('data-sfondo')).toBe('semplice')
+    tessere.handlers.tileerror()                                       // altre tessere perse: lo sfondo è già quello
+    await flushPromises()
+    expect(L.geoJSON).toHaveBeenCalledTimes(1)
+    w.unmount()
+    const s = mount(PlacesMap, { props: { places: luoghi, semplice: true } })
+    await vi.waitFor(() => expect(L.geoJSON).toHaveBeenCalledTimes(2))
+    s.unmount()
+  })
 })
 
 describe('Guscio dell\'applicazione', () => {

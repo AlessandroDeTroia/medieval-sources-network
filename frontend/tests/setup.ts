@@ -60,12 +60,20 @@ vi.mock('graphology-layout-forceatlas2', () => ({
 }))
 
 vi.mock('leaflet', () => {
-  const layer = () => ({ addTo: vi.fn(function (this: unknown) { return this }), remove: vi.fn(), bindTooltip: vi.fn(function (this: unknown) { return this }) })
+  const layer = () => {
+    const l: Record<string, unknown> = {
+      addTo: vi.fn(() => l), remove: vi.fn(), bindTooltip: vi.fn(() => l), bringToBack: vi.fn(() => l), setStyle: vi.fn(() => l),
+      handlers: {} as Record<string, () => void>,
+    }
+    l.on = vi.fn((ev: string, fn: () => void) => { (l.handlers as Record<string, () => void>)[ev] = fn; return l })
+    return l
+  }
   const mappa = { setView: vi.fn(function (this: unknown) { return this }), fitBounds: vi.fn(), remove: vi.fn() }
   const L = {
     mappa,
     map: vi.fn(() => mappa),
     tileLayer: vi.fn(() => layer()),
+    geoJSON: vi.fn(() => layer()),
     circleMarker: vi.fn(() => layer()),
     layerGroup: vi.fn(() => layer()),
     latLngBounds: vi.fn(() => ({ pad: () => 'limiti' })),

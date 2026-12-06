@@ -15,6 +15,7 @@
   --ok: #2d6a3a; --ok-bg: #e2f0e5; --warn: #6b4a00; --warn-bg: #fbf0d9; --crit: #9e2b17; --crit-bg: #f8e1dc;
   --pers: #b0391d; --place: #23448c; --group: #2d6a3a; --pers-bg: #f8e4de; --place-bg: #e1e8f6;
   --graph-edge: #cfd5da; --graph-label: #1c2127; --graph-muted: #c4cad0; --graph-inferred: #d0642f;
+  --map-sea: #eef2f6; --map-land: #fbfaf7; --map-coast: #a7b0ba;
   --graph-palette: #b0391d,#23448c,#2d6a3a,#9a6a00,#6a3f8f,#1f7a72,#8a2f5c,#5b636b;
   --font-body: "Alegreya Sans", "Source Sans 3", system-ui, sans-serif;
   --font-display: "Alegreya Sans SC", "Alegreya Sans", system-ui, sans-serif;
@@ -45,6 +46,7 @@
   --ok: #8fd19e; --ok-bg: #1d3324; --warn: #f2c56b; --warn-bg: #3a2f17; --crit: #ff9b85; --crit-bg: #42201a;
   --pers: #ff8f70; --place: #9db6ff; --group: #8fd19e; --pers-bg: #3d2520; --place-bg: #222e47;
   --graph-edge: #3a424d; --graph-label: #e7e5e0; --graph-muted: #4a525d; --graph-inferred: #ffb067;
+  --map-sea: #11151b; --map-land: #252b34; --map-coast: #4b5563;
   --graph-palette: #ff8f70,#9db6ff,#8fd19e,#f2c56b,#c9a6ff,#6fd6c8,#ff9cc8,#b8bec6;
   --font-body: "Source Sans 3", system-ui, sans-serif;
   --font-display: "Alegreya Sans SC", "Source Sans 3", system-ui, sans-serif;
@@ -61,6 +63,7 @@
   --ok: #2f6b3a; --ok-bg: #e2efe4; --warn: #a06a00; --warn-bg: #f7ecd4; --crit: #a3271b; --crit-bg: #f6dcd8;
   --pers: #7a2e1d; --place: #1d5b7a; --group: #2f6b3a; --pers-bg: #f6e3dd; --place-bg: #dcebf3;
   --graph-edge: #d6cfc2; --graph-label: #1f1d1a; --graph-muted: #c9c1b4; --graph-inferred: #c9643f;
+  --map-sea: #eef1f1; --map-land: #f4ede0; --map-coast: #a99c86;
   --graph-palette: #7a2e1d,#1d5b7a,#2f6b3a,#a06a00,#5b3d7a,#7a5b1d,#1d7a6b,#7a1d4f;
   --font-body: system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-display: Georgia, serif; --font-text: Georgia, serif;
