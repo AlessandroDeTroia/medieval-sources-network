@@ -64,3 +64,71 @@ def test_indizione_negli_stili_del_mezzogiorno():
 ])
 def test_indizione_citata_nella_clausola(text, n):
     assert indiction_in_text(text) == n
+
+
+# ------------------------------------------------------------- data dalla clausola (REQ-ARR-15)
+from rfm.dates import deduci_data, giorno_e_mese  # noqa: E402
+
+
+@pytest.mark.req("REQ-ARR-15")
+@pytest.mark.parametrize("testo, atteso", [
+    ("Datum Neapoli, XV aprelis XIII ind.", (4, 15, "progressivo")),
+    ("die XIIII maii quinte indictionis", (5, 14, "progressivo")),
+    ("Datum Neapoli, ultimo aprelis XIII ind.", (4, 30, "progressivo")),
+    ("penultimo februarii", (2, 27, "progressivo")),
+    ("primo madii", (5, 1, "progressivo")),
+    ("X kal. maii", (4, 22, "romano")),            # Cappelli 1930: 22 aprile
+    ("kal. ianuarii", (1, 1, "romano")),
+    ("III kal. martii", (2, 27, "romano")),         # febbraio di 28 giorni: 27 (pridie = 28)
+    ("idus martii", (3, 15, "romano")),
+    ("pridie non. iunii", (6, 4, "romano")),
+    ("VIII id. ianuarii", (1, 6, "romano")),
+    ("XXX februarii", None),
+    ("Datum Neapoli", None),
+    ("XL kal. maii", None),
+    ("XX id. maii", None),
+])
+def test_giorno_e_mese_della_clausola(testo, atteso):
+    assert giorno_e_mese(testo) == atteso
+
+
+@pytest.mark.req("REQ-ARR-15")
+def test_deduci_l_anno_dall_indizione_nell_arco_dell_edizione():
+    d = deduci_data("Datum Neapoli, XV aprelis XIII ind.", 1266, 1270)
+    assert d == {"data": "1270-04-15", "indizione": 13, "stile": "bizantina", "computo": "progressivo", "arco": [1266, 1270]}
+    assert deduci_data("Datum Capue, V aprelis", 1266, 1270) is None           # senza indizione
+    assert deduci_data("XV aprelis XIII ind.", 1250, 1290) is None             # più anni possibili (1255, 1270, 1285)
+    assert deduci_data("XV aprelis XIII ind.", 1271, 1284) is None             # nessun anno
+    assert deduci_data("XV aprelis XIII ind.", 1270, 1266) is None
+    # settembre: con lo stile bizantino l'indizione cambia il 1° del mese
+    assert deduci_data("V septembris XIV ind.", 1266, 1270)["data"] == "1270-09-05"
+    assert deduci_data("V septembris XIV ind.", 1266, 1270, "romana") is None
+
+
+from rfm.dates import data_italiana  # noqa: E402
+
+
+@pytest.mark.req("REQ-ARR-15")
+@pytest.mark.parametrize("testo, atteso", [
+    ("1246.", ("1246-01-01", "1246-12-31", "anno", "high")),
+    ("luglio 1245.", ("1245-07-01", "1245-07-31", "mese", "high")),
+    ("febbraio 1240", ("1240-02-01", "1240-02-29", "mese", "high")),
+    ("febbraio 1241", ("1241-02-01", "1241-02-28", "mese", "high")),
+    ("20 aprile 1239, Treviso.", ("1239-04-20", "1239-04-20", "giorno", "high")),
+    ("1253 ca.", ("1253-01-01", "1253-12-31", "anno", "low")),
+    ("1239?La datazione…", ("1239-01-01", "1239-12-31", "anno", "low")),
+    ("ante 26 aprile 1247.", (None, "1247-04-26", "giorno", "medium")),
+    ("post 1° dicembre 1241.", ("1241-12-01", None, "giorno", "medium")),
+    ("estate/autunno 1251Secondo…", ("1251-01-01", "1251-12-31", "anno", "medium")),
+    ("1245-1246", ("1245-01-01", "1246-12-31", "anno", "high")),
+])
+def test_datazione_dell_editore_in_italiano(testo, atteso):
+    d = data_italiana(testo)
+    assert (d["not_before"], d["not_after"], d["precisione"], d["certezza"]) == atteso
+
+
+@pytest.mark.req("REQ-ARR-15")
+def test_datazione_incerta_o_non_riconosciuta():
+    assert data_italiana("incerta.") is None and data_italiana("") is None and data_italiana(None) is None
+    assert data_italiana("31 febbraio 1240") is None
+    assert data_italiana("estate/autunno 1251")["stagione"] == "estate/autunno"

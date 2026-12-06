@@ -203,3 +203,26 @@ def test_authority_file_conservati_con_l_originale(versione_mm, settings):
     assert connector.find_authority(versione_mm.stored_path, "luoghi.xml") == companion / "luoghi.xml"
     corpus = connector.load(versione_mm.stored_path, "mm-prova")
     assert corpus.meta["authority"]["luoghi"]["sha256"] == versione_mm.meta["authority"]["luoghi"]["sha256"]
+
+
+@pytest.mark.req("REQ-ARR-11")
+def test_persona_identificata_importata_con_certezza_media(db, tmp_path):
+    """L'identificazione dedotta resta riconoscibile: certezza media sugli identificativi e nella scheda."""
+    from apps.prosopography.models import ExternalId
+    from apps.sources.models import Source
+    from apps.sources.services import import_version
+    from rfm.connectors.mezzogiorno import usa_autorita
+
+    from ..unit.test_connettore_mezzogiorno import PERSONE, _doc, _p
+    ed = tmp_path / "pr"
+    ed.mkdir()
+    (ed / "pr-1.xml").write_text(_doc("1", "1268-12-06", f"Regnante domino {_p('Karolo')} rege Sicilie."), encoding="utf-8")
+    (tmp_path / "persone.xml").write_text(PERSONE, encoding="utf-8")
+    (tmp_path / "luoghi.xml").write_bytes((MM / "luoghi.xml").read_bytes())
+    fonte = Source.objects.create(slug="mm-pr", title="Prova", portal="Mezzogiorno medievale",
+                                  connector="mezzogiorno-medievale", kind="documentaria")
+    with usa_autorita(tmp_path):
+        import_version(fonte, ed)
+    x = ExternalId.objects.get(scheme="wikidata", value="https://www.wikidata.org/wiki/Q203829")
+    assert x.cert == "medium" and x.entity.label == "Carlo I d'Angiò"
+    assert x.entity.attrs["identificazione"]["documenti"] == ["pr-1"]

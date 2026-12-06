@@ -140,3 +140,20 @@ def test_migrazione_rende_relativi_i_percorsi_degli_originali(fonte):
     assert (v.file_path, rel.file_path) == ("cronaca/abc.xml", "cronaca/def.zip")
     from django.conf import settings
     assert v.stored_path == Path(settings.SOURCE_STORE) / "cronaca" / "abc.xml"
+
+
+@pytest.mark.req("REQ-CON-02", "REQ-ARR-15")
+def test_importazione_di_una_raccolta_textor(db):
+    from apps.factoids.models import Mention
+    from apps.sources.models import Source
+    from apps.sources.services import import_version
+    fonte = Source.objects.create(slug="raccolta", title="Raccolta", portal="Textor", connector="textor",
+                                  kind="epistolare")
+    from ..conftest import FIXTURES
+    v = import_version(fonte, FIXTURES / "textor_raccolta.xml")
+    ep7 = v.documents.get(xml_id="ep7")
+    assert ep7.title == "II, 7" and ep7.date_not_before is None and str(ep7.date_not_after) == "1247-04-26"
+    assert ep7.date_cert == "medium" and ep7.doc_type == "epistola"
+    assert v.documents.count() == 3
+    gruppi = Mention.objects.filter(segment__document__version=v, entity__kind="group")
+    assert [m.surface for m in gruppi] == ["Saracenos"]

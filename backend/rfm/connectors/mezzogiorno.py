@@ -43,7 +43,7 @@ from pathlib import Path
 
 from lxml import etree
 
-from rfm.dates import STILI_INDIZIONE, indiction_in_text, indictions_in, interval
+from rfm.dates import STILI_INDIZIONE, deduci_data, indiction_in_text, indictions_in, interval
 from rfm.model import Corpus, Entity, Mention, Segment
 
 XML_ID = "{http://www.w3.org/XML/1998/namespace}id"
@@ -240,8 +240,15 @@ class MezzogiornoConnector:
             ids = [(i.text or "").strip() for i in self._xp(item, "tei:idno") if (i.text or "").strip()]
             ids = [_canonical_wikidata(i, self.cfg["places"]["wikidata_canonical"]) if "wikidata.org" in i else i
                    for i in ids if not self.placeholder.search(i)]
+            nomi = [re.sub(r"\s+", " ", "".join(n.itertext())).strip() for n in self._xp(item, "tei:persName")]
+            nota = " ".join("".join(n.itertext()) for n in self._xp(item, "tei:note"))
+            anni = None
+            ym = re.search(pc["identification"]["years"], nota) if pc.get("identification") else None
+            if ym:
+                a, b = int(ym.group(1)), int(ym.group(2)) if ym.group(2) else None
+                anni = [None, a] if re.search(r"\(m\.", nota) else [a, b or a]
             out[item.get(XML_ID)] = {"label": self._xp(item, pc["authority_label"]).strip() or item.get(XML_ID),
-                                     "ids": ids}
+                                     "ids": ids, "nomi": [n for n in nomi if n], "anni": anni}
         info = {"file": file.name, "sha256": hashlib.sha256(file.read_bytes()).hexdigest(), "voci": len(out)}
         return out, info
 
@@ -337,6 +344,23 @@ class MezzogiornoConnector:
             "note": [self._text(n) for n in self._xp(root, t["notes"])],
         }
 
+    def _deduci_data(self, dinfo, clause, edition_meta, div, corpus, dedotte) -> None:
+        """Data dedotta dalla clausola (giorno, mese, indizione) entro l'arco dell'edizione: un'inferenza del
+        portale, con certezza media, distinta dalle date normalizzate dai curatori."""
+        arco = (edition_meta or {}).get("arco_cronologico")
+        testo = clause.get("testo") or clause.get("nota") or ""
+        if not arco or not testo:
+            return
+        stile = self._indiction_style(edition_meta)
+        d = deduci_data(testo, arco[0], arco[1], stile)
+        if not d:
+            return
+        dc = self.cfg["date"]["deduce_from_clause"]
+        dinfo.update(not_before=d["data"], not_after=d["data"], precisione="giorno", certezza=dc["cert"],
+                     provenienza="prov-inference", resp=f"{dc['module']} v{dc['version']}",
+                     dedotta={**d, "clausola": testo, "metodo": dc["method"]})
+        dedotte.append({"documento": div, "data": d["data"], "clausola": testo[:200]})
+
     def _date(self, root, resp_names) -> tuple[dict, dict]:
         """Data della redazione come intervallo e clausola di datazione del testo."""
         d = self.cfg["date"]
@@ -368,6 +392,8 @@ class MezzogiornoConnector:
         members = self.members(path)
         places, places_info = self.load_places(self.find_authority(path, self.cfg["places"]["authority"]))
         persons_auth, persons_info = self.load_persons(self.find_authority(path, self.cfg["persons"]["authority"]))
+        persons_idx = self._indice_persone(persons_auth)
+        esiti_ident: collections.Counter = collections.Counter()
         corpus = Corpus(source_id, {})
         min_len = self.cfg["places"]["min_form_length"]
         place_forms: dict[str, str] = {}
@@ -383,6 +409,7 @@ class MezzogiornoConnector:
         prov_counter = collections.Counter()
         typologies = collections.Counter()
         precision = collections.Counter()
+        dedotte: list[dict] = []
         local_refs, unresolved_refs, unknown_people_refs, undeclared = [], [], [], []
         flagged: set[str] = set()
         identity = self.cfg["persons"]["identity"]
@@ -416,6 +443,8 @@ class MezzogiornoConnector:
 
             # data, clausola, luogo di redazione
             dinfo, clause = self._date(root, resp_names)
+            if not (dinfo["not_before"] or dinfo["not_after"]) and clause and self.cfg["date"].get("deduce_from_clause"):
+                self._deduci_data(dinfo, clause, edition_meta, div, corpus, dedotte)
             precision[dinfo["precisione"] or "assente"] += 1
             if not dinfo["valido"]:
                 corpus.issues.append({"level": "dati estratti", "rule": "data_non_normalizzabile", "target": div,
@@ -495,8 +524,11 @@ class MezzogiornoConnector:
                     key = el_m.get("key")
                     if s["kind"] == "person":
                         stats["menzioni_persone"] += 1
+                        w = self.cfg["persons"].get("identification", {}).get("window", 60)
+                        contesto = text[max(0, s["start"] - w):s["end"] + w]
                         eid = self._person_entity(corpus, el_m, s["surface"], key, doc_id, div, identity, source_id,
-                                                  persons_auth, mentions_in_doc, m_index, unknown_people_refs)
+                                                  persons_auth, mentions_in_doc, m_index, unknown_people_refs,
+                                                  (contesto, dinfo, persons_idx, persons_auth, esiti_ident))
                         pid = place_forms.get(form_key(s["surface"]))
                         if pid and eid not in flagged and not self.person_ref.match(el_m.get("ref") or ""):
                             flagged.add(eid)
@@ -552,7 +584,9 @@ class MezzogiornoConnector:
             "identita_persone": identity,
             "statistiche": {
                 **stats, "provenienza": dict(prov_counter), "tipologie": dict(typologies),
-                "precisione_date": dict(precision), "riferimenti_locali": len(local_refs),
+                "identificazione_persone": dict(esiti_ident),
+                "precisione_date": dict(precision), "date_dedotte": len(dedotte),
+                "date_dedotte_dettaglio": dedotte[:200], "riferimenti_locali": len(local_refs),
                 "riferimenti_irrisolti": len(unresolved_refs),
                 "chiavi_persone": len({e.attrs.get("chiave") for e in corpus.entities.values() if e.kind == "person"}),
             },
@@ -593,21 +627,34 @@ class MezzogiornoConnector:
 
     # -------------------------------------------------------------- entità
     def _person_entity(self, corpus, el, surface, key, doc_id, div, identity, source_id, persons_auth,
-                       counter, m_index, unknown) -> str:
+                       counter, m_index, unknown, identificazione=None) -> str:
         ref = el.get("ref") or ""
         m = self.person_ref.match(ref)
-        if m:
-            pid = m.group(1)
-            if pid not in persons_auth:
-                unknown.append(pid)
-            else:
-                eid = f"mm-persone#{pid}"
-                if eid not in corpus.entities:
-                    a = persons_auth[pid]
-                    corpus.entities[eid] = Entity(eid, "person", a["label"], source_id, list(a["ids"]),
-                                                  {"authority": self.cfg["persons"]["authority"], "forme": []})
-                self._add_form(corpus.entities[eid], surface)
-                return eid
+        pid = m.group(1) if m else None
+        if pid and pid not in persons_auth:
+            unknown.append(pid)
+            pid = None
+        inferita = False
+        if pid is None and identificazione:
+            pid = self._identifica(surface, *identificazione)
+            inferita = pid is not None
+        if pid:
+            eid = f"mm-persone#{pid}"
+            if eid not in corpus.entities:
+                a = persons_auth[pid]
+                corpus.entities[eid] = Entity(eid, "person", a["label"], source_id, list(a["ids"]),
+                                              {"authority": self.cfg["persons"]["authority"], "forme": []})
+            ent = corpus.entities[eid]
+            if inferita:
+                ic = self.cfg["persons"]["identification"]
+                info = ent.attrs.setdefault("identificazione", {
+                    "modulo": f"{ic['module']} v{ic['version']}", "cert": ic["cert"], "metodo": ic["method"],
+                    "regola": ic["context_rules"].get(pid, {}).get("note", ""), "menzioni": 0, "documenti": []})
+                info["menzioni"] += 1
+                if doc_id not in info["documenti"]:
+                    info["documenti"].append(doc_id)
+            self._add_form(ent, surface)
+            return eid
         slug = re.sub(r"\s+", "_", key.strip()) if key else None
         if identity == "corpus_key" and slug:
             eid = f"{source_id}#chiave/{slug}"
@@ -622,6 +669,51 @@ class MezzogiornoConnector:
                 "documento": doc_id if identity != "corpus_key" else "", "forme": []})
         self._add_form(corpus.entities[eid], surface)
         return eid
+
+    def _indice_persone(self, persons_auth: dict) -> dict[str, set[str]]:
+        """Forme di confronto → persone di persone.xml (nomi e forme attestate, con le desinenze latine)."""
+        ic = self.cfg["persons"].get("identification")
+        idx: dict[str, set[str]] = collections.defaultdict(set)
+        if not ic:
+            return idx
+        for pid, a in persons_auth.items():
+            for nome in a.get("nomi", []):
+                f = _ortho(nome)
+                idx[f].add(pid)
+                if " " not in f:
+                    for fine, desinenze in ic["inflections"].items():
+                        if f.endswith(fine):
+                            for d in desinenze:
+                                idx[f[: -len(fine)] + d].add(pid)
+        return idx
+
+    def _identifica(self, surface, contesto, dinfo, idx, persons_auth, esiti) -> str | None:
+        """La persona di persone.xml indicata da un nome non collegato, se le regole la individuano da sola."""
+        ic = self.cfg["persons"].get("identification")
+        f = _ortho(surface)
+        pids = idx.get(f) if ic else None
+        if not pids:
+            return None
+        if len(pids) > 1:
+            esiti["ambigue"] += 1
+            return None
+        pid = next(iter(pids))
+        regola = ic["context_rules"].get(pid)
+        if " " not in f and not regola:
+            esiti["nome_singolo_senza_regola"] += 1
+            return None
+        if regola and (not re.search(regola["require"], contesto, re.I) or re.search(regola["exclude"], contesto, re.I)):
+            esiti["escluse_dal_contesto"] += 1
+            return None
+        anni = persons_auth[pid].get("anni")
+        if anni and (dinfo.get("not_before") or dinfo.get("not_after")):
+            da = int((dinfo.get("not_before") or dinfo["not_after"])[:4])
+            a = int((dinfo.get("not_after") or dinfo["not_before"])[:4])
+            if (anni[0] and a < anni[0]) or (anni[1] and da > anni[1]):
+                esiti["escluse_dalla_data"] += 1
+                return None
+        esiti["identificate"] += 1
+        return pid
 
     @staticmethod
     def _add_form(entity, surface: str) -> None:

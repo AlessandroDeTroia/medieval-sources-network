@@ -14,6 +14,7 @@ from pathlib import Path
 
 from lxml import etree
 
+from rfm.dates import data_italiana
 from rfm.model import Corpus, Entity, Mention, Segment
 
 XML_ID = "{http://www.w3.org/XML/1998/namespace}id"
@@ -87,29 +88,90 @@ class TextorConnector:
         return out
 
     # ------------------------------------------------------- text + mentions
+    def _walk(self, el, buf: list[str], spans: list[dict], skip: set[str], mspec: dict, depth: int = 0) -> None:
+        """Testo di un elemento e posizioni delle menzioni, anche annidate (in seg, lem, quote, in un altro nome).
+
+        Si salta ciò che non è testo della fonte: note dell'editore, varianti dell'apparato (rdg),
+        numeri di pagina e i rilievi tipografici configurati. Della variante si tiene il lemma (lem).
+        """
+        name = _local(el)
+        start = len("".join(buf))
+        if el.text:
+            buf.append(_clean(el.text))
+        for child in el:
+            if not isinstance(child.tag, str):          # commenti e istruzioni di elaborazione
+                if child.tail:
+                    buf.append(_clean(child.tail))
+                continue
+            if _local(child) not in skip:
+                self._walk(child, buf, spans, skip, mspec, depth + 1)
+            if child.tail:
+                buf.append(_clean(child.tail))
+        if depth and name in mspec:
+            text = "".join(buf)
+            raw = text[start:]
+            lead, trail = len(raw) - len(raw.lstrip()), len(raw) - len(raw.rstrip())
+            surface = raw.strip()
+            if surface:
+                spans.append({"start": start + lead, "end": len(text) - trail, "surface": re.sub(r"\s+", " ", surface),
+                              "kind": mspec[name]["kind"], "ref": el.get("ref"), "key": el.get("key"),
+                              "same_as": el.get("sameAs"), "cert": el.get("cert"), "resp": el.get("resp")})
+
     def _paragraph(self, p) -> tuple[str, list[dict]]:
         """Testo del paragrafo e posizioni delle menzioni marcate."""
-        mspec = self.cfg["mentions"]
-        skip = set(self.cfg["skip_elements"])
-        buf = _clean(p.text)
-        spans = []
-        for child in p:
-            name = _local(child)
-            if name in mspec:
-                surface = _clean("".join(child.itertext()))
-                lead = len(surface) - len(surface.lstrip())
-                surface = surface.strip()
-                start = len(buf) + lead
-                buf += " " * lead + surface
-                spans.append({
-                    "start": start, "end": start + len(surface), "surface": surface,
-                    "kind": mspec[name]["kind"],
-                    "ref": child.get("ref"), "key": child.get("key"), "same_as": child.get("sameAs"),
-                })
-            elif name not in skip:
-                buf += _clean("".join(child.itertext()))
-            buf += _clean(child.tail)
-        return buf, spans
+        buf: list[str] = []
+        spans: list[dict] = []
+        self._walk(p, buf, spans, set(self.cfg["skip_elements"]), self.cfg["mentions"])
+        return "".join(buf), spans
+
+    def _texts(self, root) -> list:
+        """I testi dell'edizione (TEI di tipo «testo»); le pagine di presentazione e di statistica restano fuori.
+        Le esportazioni senza tipo usano la regola precedente: il primo corpo che contiene nomi."""
+        texts = root.xpath(self.cfg["texts"], namespaces=self.ns) if self.cfg.get("texts") else []
+        if texts:
+            return [(t.get("n") if len(texts) > 1 else None, t.xpath(".//tei:text/tei:body", namespaces=self.ns)[0])
+                    for t in texts if t.xpath(".//tei:text/tei:body", namespaces=self.ns)]
+        return [(None, root.xpath(self.cfg["text"], namespaces=self.ns)[0])]
+
+    def _units(self, body) -> list:
+        units = [d for d in body.xpath(self.cfg["divisions"], namespaces=self.ns)
+                 if d.xpath(self.cfg["paragraphs"], namespaces=self.ns)]
+        return units or [body]
+
+    @staticmethod
+    def _label(text_n: str | None, unit, index: int, seen: set[str]) -> str:
+        parts = [x for x in (unit.get("type"), unit.get("n")) if x] if _local(unit) == "div" else []
+        label = " ".join([text_n] * bool(text_n) + parts) or text_n or f"div {index}"
+        if not parts and not text_n:
+            label = f"{unit.get('type')} {unit.get('n')}"          # forma storica delle etichette
+        while label in seen:
+            label = f"{label} ({index})"
+        seen.add(label)
+        return label
+
+    def _document(self, unit, label: str, text_n: str | None) -> dict | None:
+        """Titolo, regesto e datazione dell'editore per le unità che li hanno (lettere, documenti)."""
+        heads = [_clean("".join(h.itertext())).strip() for h in unit.xpath(self.cfg["head"], namespaces=self.ns)]
+        regesto = [re.sub(r"\s+", " ", "".join(a.itertext())).strip()
+                   for a in unit.xpath(self.cfg["regesto"], namespaces=self.ns)]
+        if not regesto:
+            return None
+        doc = {"xml_id": unit.get(XML_ID) or label, "title": " · ".join([h for h in heads if h] or [label]),
+               "doc_type": unit.get("type") or "", "not_before": None, "not_after": None, "date_cert": "",
+               "attrs": {"regesto": regesto, "testo": text_n or ""}}
+        rx = re.compile(self.cfg["regesto_date"])
+        for r in regesto:
+            m = rx.match(r)
+            if not m:
+                continue
+            d = data_italiana(m.group(1))
+            doc["attrs"]["datazione_editore"] = m.group(1)
+            if d:
+                doc.update(not_before=d["not_before"], not_after=d["not_after"], date_cert=d["certezza"])
+                doc["attrs"]["data"] = {k: v for k, v in d.items() if k not in ("not_before", "not_after")}
+                doc["attrs"]["data"]["provenienza"] = "prov-editorial"
+            break
+        return doc
 
     def load(self, path: str | Path, source_id: str) -> Corpus:
         path = Path(path)
@@ -117,37 +179,51 @@ class TextorConnector:
         corpus = Corpus(source_id, self._meta(root, path))
         corpus.entities = self._entities(root, source_id)
 
-        body = root.xpath(self.cfg["text"], namespaces=self.ns)[0]
         splitter = re.compile(self.cfg["sentence_split"])
+        paragraphs = self.cfg["paragraphs"]
         seg_index = 0
         m_index = 0
-        for div in body.xpath(self.cfg["divisions"], namespaces=self.ns):
-            div_label = f"{div.get('type')} {div.get('n')}"
-            for p_n, p in enumerate(div.xpath(self.cfg["paragraphs"], namespaces=self.ns), start=1):
-                text, spans = self._paragraph(p)
-                # confini di frase, senza spezzare un nome marcato
-                cuts = [0]
-                for m in splitter.finditer(text):
-                    if not any(s["start"] < m.start() < s["end"] for s in spans):
-                        cuts.append(m.end())
-                cuts.append(len(text))
-                for a, b in zip(cuts, cuts[1:]):
-                    raw = text[a:b]
-                    if not raw.strip():
-                        continue
-                    shift = a + (len(raw) - len(raw.lstrip()))
-                    seg = Segment(f"{source_id}#s{seg_index}", source_id, "sentence",
-                                  div_label, p_n, seg_index, raw.strip())
-                    corpus.segments.append(seg)
-                    for s in spans:
-                        if a <= s["start"] < b:
-                            eid = f"{source_id}#{s['ref'].lstrip('#')}" if s["ref"] else None
-                            corpus.mentions.append(Mention(
-                                id=f"{source_id}#m{m_index}", entity_id=eid, segment_id=seg.id,
-                                start=s["start"] - shift, end=s["end"] - shift, surface=s["surface"],
-                                provenance=self.cfg["provenance"], resp=self.cfg["resp"], cert="high",
-                                key=s["key"], same_as=s["same_as"],
-                            ))
-                            m_index += 1
-                    seg_index += 1
+        seen: set[str] = set()
+        stats = {"testi": 0, "unita": 0, "menzioni_annidate": 0}
+        for text_n, body in self._texts(root):
+            stats["testi"] += 1
+            for u_i, unit in enumerate(self._units(body), start=1):
+                stats["unita"] += 1
+                div_label = self._label(text_n, unit, u_i, seen)
+                doc = self._document(unit, div_label, text_n)
+                if doc:
+                    corpus.documents[div_label] = doc
+                for p_n, p in enumerate(unit.xpath(paragraphs, namespaces=self.ns), start=1):
+                    text, spans = self._paragraph(p)
+                    # confini di frase, senza spezzare un nome marcato
+                    cuts = [0]
+                    for m in splitter.finditer(text):
+                        if not any(s["start"] < m.start() < s["end"] for s in spans):
+                            cuts.append(m.end())
+                    cuts.append(len(text))
+                    for a, b in zip(cuts, cuts[1:]):
+                        raw = text[a:b]
+                        if not raw.strip():
+                            continue
+                        shift = a + (len(raw) - len(raw.lstrip()))
+                        seg = Segment(f"{source_id}#s{seg_index}", source_id, "sentence",
+                                      div_label, p_n, seg_index, raw.strip())
+                        corpus.segments.append(seg)
+                        for s in sorted(spans, key=lambda x: (x["start"], -x["end"])):
+                            if a <= s["start"] < b:
+                                if any(o is not s and o["start"] <= s["start"] and s["end"] <= o["end"]
+                                       for o in spans):
+                                    stats["menzioni_annidate"] += 1
+                                eid = f"{source_id}#{s['ref'].lstrip('#')}" if s["ref"] else None
+                                corpus.mentions.append(Mention(
+                                    id=f"{source_id}#m{m_index}", entity_id=eid, segment_id=seg.id,
+                                    start=s["start"] - shift, end=s["end"] - shift, surface=s["surface"],
+                                    provenance=self.cfg["provenance"], resp=s["resp"] or self.cfg["resp"],
+                                    cert=s["cert"] if s["cert"] in ("high", "medium", "low") else "high",
+                                    key=s["key"], same_as=s["same_as"],
+                                ))
+                                m_index += 1
+                        seg_index += 1
+        corpus.meta["statistiche"] = {**stats, "documenti_con_regesto": len(corpus.documents),
+                                      "date_editore": sum(1 for d in corpus.documents.values() if d["not_before"] or d["not_after"])}
         return corpus

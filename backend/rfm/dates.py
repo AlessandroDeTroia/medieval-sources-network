@@ -152,3 +152,145 @@ def indictions_in(not_before: str, not_after: str, stile: str = "bizantina") -> 
         if a <= change <= b:
             out.add(indiction(change, stile))
     return out
+
+
+# ------------------------------------------------------------- data dalla clausola
+# Mesi nelle forme dei registri angioini (aprelis, madii, iunii…) e computo del giorno: progressivo
+# («XV aprilis», «ultimo aprelis») o romano (calende, none, idi, «pridie»), secondo Cappelli 1930,
+# pp. 11-14 (calendario romano) e pp. 6-8 (indizione); Pratesi 1979 per la datazione dei documenti.
+_MESI = [
+    ("ian|ien|gen", 1), ("febr", 2), ("mart|marc", 3), ("apr|aprel", 4), ("mai|mad", 5), ("iun|iuni|jun", 6),
+    ("iul|jul", 7), ("aug|agust", 8), ("sept|setem|settem", 9), ("oct|octo|ottob", 10), ("nov", 11), ("dec|dic", 12),
+]
+_MESE_RE = "|".join(f"(?:{p})" for p, _ in _MESI)
+_GIORNO_RE = re.compile(
+    rf"\b(?:die\s+)?(?P<g>[ivxl]+|primo|ultimo|penultimo)\s+(?:die\s+)?(?:mensis\s+)?(?P<m>(?:{_MESE_RE})[a-z]*)\b", re.I)
+_ROMANO_RE = re.compile(
+    rf"\b(?P<g>[ivxl]+|pridie)\.?\s+(?P<t>kal\w*|non\w*|id\w*)\.?\s+(?P<m>(?:{_MESE_RE})[a-z]*)\b", re.I)
+_GIORNI_MESE = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]   # febbraio: si controlla sull'anno
+
+
+def _mese(parola: str) -> int | None:
+    p = parola.lower().replace("j", "i")
+    for prefissi, n in _MESI:
+        if any(p.startswith(x) for x in prefissi.split("|")):
+            return n
+    return None
+
+
+def giorno_e_mese(text: str | None) -> tuple[int, int, str] | None:
+    """Giorno e mese di una clausola come (mese, giorno, computo); None se non ci sono o sono incerti.
+
+    «XV aprelis» → (4, 15, "progressivo"); «ultimo aprelis» → (4, 30, …); «X kal. maii» → (4, 22, "romano");
+    «idus martii» o «pridie non. iunii» nel computo romano. Le calende contano anche il giorno di arrivo.
+    """
+    t = text or ""
+    m = _ROMANO_RE.search(t) or re.search(rf"\b(?P<g>)(?P<t>kal\w*|non\w*|id\w*)\.?\s+(?P<m>(?:{_MESE_RE})[a-z]*)\b", t, re.I)
+    if m:
+        mese = _mese(m.group("m"))
+        if mese is None:
+            return None
+        termine = m.group("t").lower()[:1]
+        idi = 15 if mese in (3, 5, 7, 10) else 13
+        g = m.group("g").lower()
+        n = 2 if g == "pridie" else (_roman(g) if g else 1)
+        if not n:
+            return None
+        if termine == "k":                       # calende del mese indicato: si conta nel mese precedente
+            prec = 12 if mese == 1 else mese - 1
+            if n == 1:
+                return mese, 1, "romano"
+            giorno = _GIORNI_MESE[prec - 1] - (0 if prec != 2 else 1) + 2 - n
+            return (prec, giorno, "romano") if giorno >= 1 else None
+        base = idi if termine == "i" else idi - 8
+        giorno = base - n + 1
+        return (mese, giorno, "romano") if giorno >= 1 else None
+    m = _GIORNO_RE.search(t)
+    if not m:
+        return None
+    mese = _mese(m.group("m"))
+    g = m.group("g").lower()
+    if mese is None:
+        return None
+    giorno = {"primo": 1}.get(g) or (_GIORNI_MESE[mese - 1] - (1 if mese == 2 else 0) if g == "ultimo"
+                                     else _GIORNI_MESE[mese - 1] - (2 if mese == 2 else 1) if g == "penultimo"
+                                     else _roman(g))
+    if not giorno or giorno > _GIORNI_MESE[mese - 1]:
+        return None
+    return mese, giorno, "progressivo"
+
+
+def deduci_data(text: str | None, anno_da: int, anno_a: int, stile: str = "bizantina") -> dict | None:
+    """Data della clausola quando il testo dà giorno, mese e indizione ma non l'anno.
+
+    Tra gli anni dell'arco dichiarato dall'edizione si tengono quelli in cui il giorno cade
+    nell'indizione citata; la data si deduce solo se l'anno è uno. Senza indizione o con più anni
+    possibili restituisce None (la data resta assente).
+    """
+    gm = giorno_e_mese(text)
+    n = indiction_in_text(text)
+    if not gm or not n or anno_da > anno_a:
+        return None
+    mese, giorno, computo = gm
+    anni = []
+    for y in range(anno_da, anno_a + 1):
+        try:
+            d = date(y, mese, giorno)
+        except ValueError:
+            continue
+        if indiction(d, stile) == n:
+            anni.append(y)
+    if len(anni) != 1:
+        return None
+    d = date(anni[0], mese, giorno)
+    return {"data": d.isoformat(), "indizione": n, "stile": stile, "computo": computo,
+            "arco": [anno_da, anno_a]}
+
+
+# ------------------------------------------------- datazione dell'editore in italiano
+# «Dat.: 20 aprile 1239, Treviso», «ante 26 aprile 1247», «post 1° dicembre 1241», «luglio 1245», «1253 ca.»,
+# «1239?», «estate/autunno 1251», «incerta». Si legge solo l'espressione iniziale; il commento che segue
+# resta nel testo del regesto. L'intervallo segue EDTF (Library of Congress 2019): ? e ca. abbassano la
+# certezza, ante e post aprono un estremo.
+_MESI_IT = {"gennaio": 1, "febbraio": 2, "marzo": 3, "aprile": 4, "maggio": 5, "giugno": 6, "luglio": 7,
+            "agosto": 8, "settembre": 9, "ottobre": 10, "novembre": 11, "dicembre": 12}
+_DATA_IT = re.compile(
+    r"^\s*(?P<q>post|ante|dopo il|prima del|ca\.|circa)?\s*"
+    r"(?:(?P<g>\d{1,2})°?\s+)?(?:(?P<m>" + "|".join(_MESI_IT) + r")\s+)?"
+    r"(?:(?P<stagione>(?:primavera|estate|autunno|inverno)(?:/(?:primavera|estate|autunno|inverno))?)\s+)?"
+    r"(?P<a>\d{3,4})(?:\s*[-–]\s*(?P<a2>\d{3,4}))?(?P<dubbio>\s*(?:\?|ca\.|circa))?", re.I)
+
+
+def data_italiana(text: str | None) -> dict | None:
+    """Intervallo da una datazione dell'editore in italiano; None per «incerta» o se non si riconosce."""
+    m = _DATA_IT.match(text or "")
+    if not m:
+        return None
+    a = int(m.group("a"))
+    q = (m.group("q") or "").lower()
+    if m.group("a2"):
+        da, fino, precisione = date(a, 1, 1), date(int(m.group("a2")), 12, 31), "anno"
+    elif m.group("m"):
+        mese = _MESI_IT[m.group("m").lower()]
+        if m.group("g"):
+            try:
+                da = fino = date(a, mese, int(m.group("g")))
+            except ValueError:
+                return None
+            precisione = "giorno"
+        else:
+            da, fino = date(a, mese, 1), date(a, mese, _GIORNI_MESE[mese - 1] - (1 if mese == 2 and a % 4 else 0))
+            precisione = "mese"
+    else:
+        da, fino, precisione = date(a, 1, 1), date(a, 12, 31), "anno"
+    out = {"not_before": da.isoformat(), "not_after": fino.isoformat(), "precisione": precisione,
+           "certezza": "low" if (m.group("dubbio") or q in ("ca.", "circa")) else
+                       "medium" if (m.group("stagione") or q) else "high",
+           "testo": m.group(0).strip()}
+    if q in ("post", "dopo il"):
+        out["not_after"] = None
+    elif q in ("ante", "prima del"):
+        out["not_before"] = None
+    if m.group("stagione"):
+        out["stagione"] = m.group("stagione").lower()
+    return out
