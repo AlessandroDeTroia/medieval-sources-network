@@ -166,3 +166,4 @@ sezioni:
       - {id: REQ-NF-07, stato: implementato, titolo: "Distribuzione con Docker Compose identica in tutte le fasi"}
       - {id: REQ-NF-08, stato: implementato, titolo: "Avvio sicuro in produzione: chiave segreta robusta obbligatoria, HTTPS con HSTS e cookie sicuri attivabili, verifica di salute"}
       - {id: REQ-NF-09, stato: implementato, titolo: "Copia e ripristino portabili: percorsi degli originali relativi all'archivio, authority file conservati con l'originale"}
+      - {id: REQ-NF-10, stato: implementato, titolo: "Accesso dall'interfaccia (pagina di accesso, uscita, tentativi limitati) e accesso riservato attivabile per le installazioni di prova; account dei tester creati dall'amministratore"}

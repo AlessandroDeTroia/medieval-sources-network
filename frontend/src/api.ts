@@ -228,12 +228,34 @@ async function staticGet(path: string, params: Record<string, string | number | 
     k === 'q' ? String(x.label ?? '').toLowerCase().includes(String(v).toLowerCase()) : String(x[k]) === String(v))))
 }
 
+/** Risposta d'errore dell'API, con il codice HTTP (per esempio 429: troppi tentativi). */
+export class ErroreApi extends Error {
+  constructor(public status: number, messaggio: string) { super(messaggio) }
+}
+
+/** L'API ha risposto 401: serve l'accesso (portale riservato o sessione scaduta). */
+export class NonAutenticato extends Error {
+  constructor() { super('Serve l\'accesso al portale.') }
+}
+
+/** Chiamata quando l'API risponde 401; il router la imposta per aprire la pagina di accesso. */
+export let suNonAutenticato: () => void = () => {}
+export function quandoNonAutenticato(fn: () => void) { suNonAutenticato = fn }
+
+function controlla401(res: Response) {
+  if (res.status === 401) {
+    suNonAutenticato()
+    throw new NonAutenticato()
+  }
+}
+
 export async function get<T>(path: string, params: Record<string, string | number | undefined> = {}): Promise<T> {
   if (STATIC) return staticGet(path, params) as Promise<T>
   const qs = new URLSearchParams()
   for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== '') qs.set(k, String(v))
   const url = `/api/${path}${qs.size ? `?${qs}` : ''}`
   const res = await fetch(url, { credentials: 'same-origin', headers: { Accept: 'application/json' } })
+  controlla401(res)
   if (!res.ok) throw new Error(`${res.status} ${res.statusText} – ${url}`)
   return res.json() as Promise<T>
 }
@@ -245,8 +267,9 @@ export async function post<T>(path: string, body: unknown): Promise<T> {
     headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRFToken': csrf() },
     body: JSON.stringify(body),
   })
+  if (!path.startsWith('sessione/')) controlla401(res)
   const data = await res.json().catch(() => ({}))
-  if (!res.ok) throw new Error((data as { errore?: string; detail?: string }).errore ?? (data as { detail?: string }).detail ?? `${res.status}`)
+  if (!res.ok) throw new ErroreApi(res.status, (data as { errore?: string; detail?: string }).errore ?? (data as { detail?: string }).detail ?? `${res.status}`)
   return data as T
 }
 

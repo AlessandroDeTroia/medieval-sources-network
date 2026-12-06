@@ -18,7 +18,7 @@ Medieval Sources Network – opera di Alessandro De Troia (alessandrodetroia@gma
 | Unitario | `backend/tests/unit` | Moduli senza database: connettore, diagnosi, validazione, indicatori, misure di rete, plugin, catalogo, configurazione di distribuzione | pytest |
 | Integrazione | `backend/tests/integration` | Importazione nell'archivio, riconciliazione, soglie e deroghe, reti ed esportazioni, API e permessi, pannello di amministrazione, comandi e lavori in coda | pytest, pytest-django, PostgreSQL |
 | Componenti | `frontend/tests` | Le sette viste con API simulata, grafo e mappa con Sigma.js e Leaflet sostituiti, accesso ai dati in modalità server e dimostrativa | Vitest, Vue Test Utils, jsdom |
-| Stack completo | GitHub Actions, `scripts/prova_installazione.sh` | Costruzione delle immagini, avvio con chiave segreta casuale, verifica di salute, API e interfaccia attraverso nginx, dati di prova, esplorazione, worker Celery, copia (pg_dump e archivio degli originali), azzeramento, ripristino e ricontrollo degli originali | Docker Compose |
+| Stack completo | GitHub Actions, `scripts/prova_installazione.sh` | Costruzione delle immagini, avvio con chiave segreta casuale e accesso riservato, verifica di salute, account di prova e accesso, API e interfaccia attraverso nginx, dati di prova, esplorazione, worker Celery, copia (pg_dump e archivio degli originali), azzeramento, ripristino e ricontrollo degli originali | Docker Compose |
 
 ## Collegare un test ai requisiti
 

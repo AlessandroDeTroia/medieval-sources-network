@@ -59,6 +59,7 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "config.accesso.AccessoRiservatoMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
@@ -107,7 +108,20 @@ REST_FRAMEWORK = {
     "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticatedOrReadOnly"],
     "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
     "PAGE_SIZE": 50,
+    # tentativi di accesso per indirizzo (config.accesso)
+    "DEFAULT_THROTTLE_RATES": {"accesso": env("MSN_TENTATIVI_ACCESSO", default="10/min")},
+    # proxy davanti a Django: 1 = solo l'nginx dell'interfaccia; 2 = nginx più un proxy HTTPS (Caddy…).
+    # Serve a riconoscere l'indirizzo vero di chi tenta l'accesso da X-Forwarded-For.
+    "NUM_PROXIES": env.int("MSN_PROXY_INTERMEDI", default=1),
 }
+
+# Cache condivisa tra i processi di gunicorn (in Docker: Valkey), usata anche per contare i tentativi di accesso
+_cache = env("MSN_CACHE_URL", default="")
+CACHES = {"default": {"BACKEND": "django.core.cache.backends.redis.RedisCache", "LOCATION": _cache}
+          if _cache else {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}
+
+# Installazione di prova: tutto il portale richiede l'accesso (config.accesso, docs/installazione.md)
+ACCESSO_RISERVATO = env.bool("MSN_ACCESSO_RISERVATO", default=False)
 
 CELERY_BROKER_URL = env("CELERY_BROKER_URL", default="redis://localhost:6379/0")
 CELERY_RESULT_BACKEND = env("CELERY_RESULT_BACKEND", default=CELERY_BROKER_URL)

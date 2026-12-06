@@ -45,7 +45,7 @@ docker compose exec web python manage.py createsuperuser
 docker compose exec web python manage.py carica_dati_di_prova   # facoltativo: due edizioni sintetiche
 ```
 
-L'interfaccia è su http://localhost:8080, il pannello di amministrazione su http://localhost:8080/admin/, la verifica di salute su `/api/salute/`. Pubblicazione con HTTPS, importazione delle fonti, copia e ripristino, aggiornamento: [docs/installazione.md](docs/installazione.md).
+L'interfaccia è su http://localhost:8080, il pannello di amministrazione su http://localhost:8080/admin/, la verifica di salute su `/api/salute/`. Per un'installazione di prova riservata ai tester: `MSN_ACCESSO_RISERVATO=True` in `.env` e un account per ciascuno con `manage.py crea_tester <nome>`. Pubblicazione con HTTPS, importazione delle fonti, copia e ripristino, aggiornamento: [docs/installazione.md](docs/installazione.md).
 
 Importare una fonte e calcolarne la rete:
 

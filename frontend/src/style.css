@@ -92,6 +92,9 @@ nav a { text-decoration: none; color: var(--muted); padding: .2rem 0; border-bot
 nav a.router-link-exact-active, nav a.router-link-active { color: var(--ink); border-color: var(--rubric); }
 .tema { margin-left: auto; flex-direction: row; align-items: center; gap: .4rem; }
 .tema select { padding: .2rem .4rem; }
+.utente { margin-left: auto; display: flex; align-items: center; gap: .5rem; color: var(--muted); font-size: .9rem; }
+.utente button { padding: .15rem .6rem; }
+.utente + .tema { margin-left: 0; }
 main { max-width: 1240px; margin: 0 auto; padding: 1.5rem; min-height: 60vh; }
 footer.site { border-top: 1px solid var(--line); padding: 1rem 1.5rem; font-size: .85rem; color: var(--muted); text-align: center; background: var(--surface); }
 footer.site p { margin: .2rem 0; max-width: 75ch; margin-inline: auto; }

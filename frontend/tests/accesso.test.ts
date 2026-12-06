@@ -1,0 +1,122 @@
+// Accesso al portale e installazioni di prova riservate (REQ-NF-10).
+import { flushPromises, mount } from '@vue/test-utils'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createMemoryHistory, createRouter } from 'vue-router'
+
+import { NonAutenticato, get, post, quandoNonAutenticato } from '../src/api'
+import App from '../src/App.vue'
+import { router } from '../src/router'
+import { azzeraSessione, caricaSessione, sessione } from '../src/sessione'
+import AccediView from '../src/views/AccediView.vue'
+import { routes } from './aiuti'
+
+const ANONIMO = { autenticato: false, utente: null, amministratore: false, accesso_riservato: true }
+const TESTER = { autenticato: true, utente: 'tester', amministratore: false, accesso_riservato: true }
+
+function risposta(status: number, corpo: unknown) {
+  return Promise.resolve(new Response(JSON.stringify(corpo), { status, headers: { 'Content-Type': 'application/json' } }))
+}
+
+let fetchMock: ReturnType<typeof vi.fn>
+beforeEach(() => {
+  azzeraSessione()
+  fetchMock = vi.fn()
+  vi.stubGlobal('fetch', fetchMock)
+})
+afterEach(() => vi.unstubAllGlobals())
+
+describe('Sessione e API', () => {
+  it('REQ-NF-10 una risposta 401 avvisa il router e lancia NonAutenticato', async () => {
+    const avviso = vi.fn()
+    quandoNonAutenticato(avviso)
+    fetchMock.mockReturnValueOnce(risposta(401, { accesso_riservato: true }))
+    await expect(get('fonti/')).rejects.toBeInstanceOf(NonAutenticato)
+    expect(avviso).toHaveBeenCalledOnce()
+    fetchMock.mockReturnValueOnce(risposta(401, {}))
+    await expect(post('reti/', {})).rejects.toBeInstanceOf(NonAutenticato)
+    expect(avviso).toHaveBeenCalledTimes(2)
+  })
+
+  it('REQ-NF-10 lo stato della sessione si legge una volta sola', async () => {
+    fetchMock.mockReturnValue(risposta(200, TESTER))
+    await caricaSessione()
+    await caricaSessione()
+    expect(fetchMock).toHaveBeenCalledOnce()
+    expect(sessione.value.utente).toBe('tester')
+  })
+})
+
+describe('Pagina di accesso', () => {
+  async function montaAccedi(path: string) {
+    const r = createRouter({ history: createMemoryHistory(), routes: [...routes, { path: '/accedi', name: 'accedi', component: AccediView }] })
+    await r.push(path)
+    await r.isReady()
+    const wrapper = mount(AccediView, { global: { plugins: [r] } })
+    return { wrapper, r }
+  }
+
+  it('REQ-NF-10 entra e torna alla pagina richiesta', async () => {
+    sessione.value = { ...ANONIMO }
+    fetchMock.mockReturnValueOnce(risposta(200, TESTER))
+    const { wrapper, r } = await montaAccedi('/accedi?dopo=/esplora%3Fportale%3DTextor')
+    expect(wrapper.text()).toContain('installazione di prova')
+    await wrapper.find('input[name=utente]').setValue(' tester ')
+    await wrapper.find('input[name=password]').setValue('segreta')
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+    const [url, init] = fetchMock.mock.calls[0]
+    expect(url).toBe('/api/sessione/accedi/')
+    expect(JSON.parse(init.body)).toEqual({ utente: 'tester', password: 'segreta' })
+    expect(init.headers['X-CSRFToken']).toBeDefined()
+    expect(r.currentRoute.value.fullPath).toBe('/esplora?portale=Textor')
+    expect(sessione.value.autenticato).toBe(true)
+  })
+
+  it('REQ-NF-10 credenziali sbagliate, troppi tentativi, nessun reindirizzamento esterno', async () => {
+    fetchMock.mockReturnValueOnce(risposta(400, { errore: 'nome utente o password non corretti' }))
+      .mockReturnValueOnce(risposta(429, { detail: 'Request was throttled. Expected available in 60 seconds.' }))
+      .mockReturnValueOnce(risposta(200, TESTER))
+    const { wrapper, r } = await montaAccedi('/accedi?dopo=//sito-esterno.example')
+    await wrapper.find('input[name=utente]').setValue('tester')
+    await wrapper.find('input[name=password]').setValue('x')
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.find('[role=alert]').text()).toContain('non corretti')
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.find('[role=alert]').text()).toContain('Troppi tentativi')
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+    expect(r.currentRoute.value.fullPath).toBe('/')
+  })
+})
+
+describe('Portale riservato', () => {
+  it('REQ-NF-10 senza accesso ogni pagina porta alla pagina di accesso; dopo, menu e uscita', async () => {
+    fetchMock.mockReturnValueOnce(risposta(200, ANONIMO))
+    await router.push('/esplora')
+    expect(router.currentRoute.value.name).toBe('accedi')
+    expect(router.currentRoute.value.query.dopo).toBe('/esplora')
+
+    const app = mount(App, { global: { plugins: [router], stubs: { RouterView: true } } })
+    expect(app.find('nav').exists()).toBe(false)                 // niente menu prima dell'accesso
+    sessione.value = { ...TESTER }
+    await flushPromises()
+    expect(app.find('nav').exists()).toBe(true)
+    expect(app.find('.utente').text()).toContain('tester')
+
+    fetchMock.mockReturnValueOnce(risposta(200, ANONIMO))
+    await app.find('.utente button').trigger('click')
+    await flushPromises()
+    expect(sessione.value.autenticato).toBe(false)
+    expect(router.currentRoute.value.name).toBe('accedi')
+  })
+
+  it('REQ-NF-10 portale aperto: si naviga senza accesso e c\'è il collegamento «Accedi»', async () => {
+    fetchMock.mockReturnValueOnce(risposta(200, { ...ANONIMO, accesso_riservato: false }))
+    await router.push('/schede')
+    expect(router.currentRoute.value.name).toBe('schede')
+    const app = mount(App, { global: { plugins: [router], stubs: { RouterView: true } } })
+    expect(app.find('.utente a').text()).toBe('Accedi')
+  })
+})
