@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Prova completa di un'installazione con Docker Compose, con i soli dati di prova:
-#   avvio → verifica di salute → interfaccia e API attraverso nginx → dati di prova → esplorazione →
+#   avvio (accesso riservato) → verifica di salute → account di prova e accesso → interfaccia e API
+#   attraverso nginx → dati di prova → esplorazione →
 #   worker Celery → copia (pg_dump + archivio degli originali) → installazione azzerata → ripristino →
 #   stessi dati e ricontrollo degli originali ripristinati.
 #
@@ -25,6 +26,7 @@ sed -e "s|^DJANGO_SECRET_KEY=.*|DJANGO_SECRET_KEY=${chiave}|" \
     -e "s|^POSTGRES_PASSWORD=.*|POSTGRES_PASSWORD=$(python3 -c 'import secrets; print(secrets.token_hex(16))')|" \
     -e "s|^DJANGO_CSRF_TRUSTED_ORIGINS=.*|DJANGO_CSRF_TRUSTED_ORIGINS=${URL}|" \
     -e "s|^MSN_PORT=.*|MSN_PORT=${MSN_PORT}|" \
+    -e "s|^MSN_ACCESSO_RISERVATO=.*|MSN_ACCESSO_RISERVATO=True|" \
     .env.example > "$MSN_ENV_FILE"
 dc() { docker compose --env-file "$MSN_ENV_FILE" "$@"; }
 set -a; . "./$MSN_ENV_FILE"; set +a
@@ -47,6 +49,15 @@ attendi_db() {   # via TCP: il server temporaneo della prima inizializzazione as
   for _ in $(seq 1 60); do dc exec -T db pg_isready -h 127.0.0.1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" >/dev/null 2>&1 && return 0; sleep 2; done
   echo "PostgreSQL non è pronto"; return 1
 }
+BISCOTTI="$LAVORO/biscotti"
+api() { curl -fsS -b "$BISCOTTI" -c "$BISCOTTI" "$URL/api/$1"; }   # con la sessione del tester
+accedi() {
+  curl -fsS -c "$BISCOTTI" "$URL/api/sessione/" >/dev/null
+  local token; token=$(awk '$6 == "csrftoken" {print $7}' "$BISCOTTI")
+  curl -fsS -b "$BISCOTTI" -c "$BISCOTTI" -H "X-CSRFToken: $token" -H "Content-Type: application/json" \
+       -d "{\"utente\": \"tester\", \"password\": \"$PASSWORD_TESTER\"}" "$URL/api/sessione/accedi/" \
+    | grep -q '"autenticato":true'
+}
 conta() { python3 -c "import json,sys; d=json.load(sys.stdin); print(d['count'] if isinstance(d, dict) and 'count' in d else len(d))"; }
 
 passo "Costruzione e avvio (attende la verifica di salute)"
@@ -60,11 +71,16 @@ curl -fsS "$URL/api/progetto/" | grep -q "Alessandro De Troia"
 curl -fsS "$URL/" | grep -q "Medieval Sources Network"
 curl -fsSI "$URL/static/admin/css/base.css" >/dev/null
 
+passo "Accesso riservato: senza accesso l'API risponde 401; account di prova e accesso"
+test "$(curl -s -o /dev/null -w '%{http_code}' "$URL/api/fonti/")" = 401
+PASSWORD_TESTER=$(dc exec -T web python manage.py crea_tester tester | sed -n 's/.*: \(\S*\)$/\1/p' | tr -d '\r')
+accedi
+
 passo "Dati di prova"
 dc exec -T web python manage.py carica_dati_di_prova
-test "$(curl -fsS "$URL/api/fonti/" | conta)" = 2
-test "$(curl -fsS "$URL/api/reti/" | conta)" = 1
-curl -fsS "$URL/api/esplora/?portale=Textor" | python3 -c \
+test "$(api fonti/ | conta)" = 2
+test "$(api reti/ | conta)" = 1
+api "esplora/?portale=Textor" | python3 -c \
   "import json,sys; d=json.load(sys.stdin); n=len(d['nodes']); print('nodi esplorati:', n); assert n > 0"
 
 passo "Worker Celery raggiungibile"
@@ -84,9 +100,11 @@ dc up -d
 attendi_portale
 dc exec -T web tar -xzf - -C /data/fonti < "$LAVORO/originali.tar.gz"
 
-passo "Stessi dati dopo il ripristino, originali riletti dall'archivio ripristinato"
-test "$(curl -fsS "$URL/api/fonti/" | conta)" = 2
-test "$(curl -fsS "$URL/api/reti/" | conta)" = 1
+passo "Stessi dati e stesso account dopo il ripristino, originali riletti dall'archivio ripristinato"
+rm -f "$BISCOTTI"
+accedi
+test "$(api fonti/ | conta)" = 2
+test "$(api reti/ | conta)" = 1
 dc exec -T web python manage.py esegui_controlli --solo-versioni
 
 echo; echo "Installazione, copia e ripristino: tutto a posto."

@@ -80,11 +80,11 @@ describe('Guscio dell\'applicazione', () => {
 })
 
 describe('Router', () => {
-  it('REQ-UI-01 REQ-UI-07 ogni vista ha un percorso e un titolo', async () => {
+  it('REQ-UI-01 REQ-UI-07 REQ-NF-10 ogni vista ha un percorso e un titolo', async () => {
     const { router } = await import('../src/router')
     const rotte = router.getRoutes()
     expect(rotte.map(r => r.name).filter(Boolean).sort()).toEqual(
-      ['amministrazione', 'esplora', 'fonti', 'lettore', 'revisione', 'scheda', 'schede'])
+      ['accedi', 'amministrazione', 'esplora', 'fonti', 'lettore', 'revisione', 'scheda', 'schede'])
     for (const r of rotte.filter(r => r.name)) {
       expect(r.meta.title).toBeTruthy()
       const c = r.components!.default as unknown

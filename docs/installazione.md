@@ -58,6 +58,35 @@ docker compose exec web python manage.py carica_dati_di_prova
 
 Il comando importa le due edizioni sintetiche dei test, una per connettore (Textor e Mezzogiorno medievale), e calcola una rete di persone. Le fonti si riconoscono dallo slug `prova-…` e dal titolo `[prova]`, e si cancellano dall'amministrazione. Il comando si può ripetere senza creare duplicati.
 
+### Installazione di prova con accesso riservato
+
+Per un'installazione destinata ai soli tester:
+
+```
+MSN_ACCESSO_RISERVATO=True
+```
+
+in `.env`, poi `docker compose up -d`. Chi apre il portale senza aver fatto l'accesso vede solo la pagina di accesso, e l'API risponde 401 a ogni richiesta. Restano raggiungibili soltanto:
+
+- la verifica di salute (`/api/salute/`);
+- l'attribuzione del progetto (`/api/progetto/`);
+- le richieste che servono per entrare (`/api/sessione/`).
+
+Un account per ogni tester:
+
+```sh
+docker compose exec web python manage.py crea_tester mario --email mario@example.org
+```
+
+Il comando stampa una password casuale una sola volta: va comunicata al tester per un canale privato. Rieseguito con lo stesso nome, genera una nuova password. Gli account dei tester non entrano nell'amministrazione e si disattivano da `/admin/` (campo «Attivo»).
+
+I tentativi di accesso sono limitati per indirizzo: 10 al minuto, modificabili con `MSN_TENTATIVI_ACCESSO`, per esempio `5/min`. Per riconoscere l'indirizzo vero di chi si collega, `MSN_PROXY_INTERMEDI` deve dire quanti proxy ci sono davanti a Django:
+
+- `1` se si raggiunge direttamente l'interfaccia;
+- `2` con un proxy HTTPS (Caddy…) davanti, come nella sezione seguente.
+
+Con un valore troppo alto, chi si collega direttamente può falsificare il proprio indirizzo.
+
 ## 3. Pubblicazione con HTTPS
 
 Il contenitore `frontend` parla HTTP. Davanti va un proxy che gestisce il certificato. Con Caddy, per esempio:
@@ -119,7 +148,13 @@ Per i tester, a costo zero. Le VM gratuite Ampere A1 sono ARM. L'immagine `postg
      sudo netfilter-persistent save
      ```
 4. **Docker.** Va installato dal repository ufficiale (https://docs.docker.com/engine/install/ubuntu/). Poi `sudo usermod -aG docker $USER` e un nuovo accesso.
-5. **Portale.** Si seguono i passi 1 e 2 di questa guida, aggiungendo `MSN_DB_IMAGE=postgres:16` in `.env`.
+5. **Portale.** Si seguono i passi 1 e 2 di questa guida, aggiungendo in `.env`:
+   ```
+   MSN_DB_IMAGE=postgres:16
+   MSN_ACCESSO_RISERVATO=True
+   MSN_PROXY_INTERMEDI=2
+   ```
+   Poi si crea un account per ogni tester con `crea_tester` (vedi «Installazione di prova con accesso riservato»).
 6. **HTTPS.** Prima si crea, nel pannello del registrar, un record DNS di tipo A per il nome scelto, per esempio `portale.example.it`, con l'IP pubblico della VM. Poi si installa Caddy (https://caddyserver.com/docs/install#debian-ubuntu-raspbian) e in `/etc/caddy/Caddyfile` si scrive:
    ```
    portale.example.it {

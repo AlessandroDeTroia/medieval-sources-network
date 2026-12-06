@@ -1,0 +1,65 @@
+<!-- Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516), AGPL-3.0-or-later -->
+<script setup lang="ts">
+import { computed, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { ErroreApi } from '../api'
+import { accedi, sessione } from '../sessione'
+
+const route = useRoute()
+const router = useRouter()
+const utente = ref('')
+const password = ref('')
+const errore = ref('')
+const invio = ref(false)
+
+// si torna solo a percorsi interni del portale
+const dopo = computed(() => {
+  const d = String(route.query.dopo ?? '/')
+  return d.startsWith('/') && !d.startsWith('//') && !d.startsWith('/accedi') ? d : '/'
+})
+
+async function invia() {
+  errore.value = ''
+  invio.value = true
+  try {
+    await accedi(utente.value.trim(), password.value)
+    password.value = ''
+    await router.replace(dopo.value)
+  } catch (e) {
+    errore.value = e instanceof ErroreApi && e.status === 429
+      ? 'Troppi tentativi: riprovare tra un minuto.'
+      : e instanceof Error ? e.message : String(e)
+  } finally {
+    invio.value = false
+  }
+}
+</script>
+
+<template>
+  <section class="accesso">
+    <h1>Accesso</h1>
+    <p v-if="sessione.accesso_riservato">
+      Questa è un'installazione di prova del portale: per consultarla servono le credenziali ricevute
+      dall'amministratore.
+    </p>
+    <p v-else>Accedere serve per le decisioni di revisione, i controlli e il salvataggio delle reti.</p>
+    <form @submit.prevent="invia">
+      <label>Nome utente
+        <input v-model="utente" name="utente" autocomplete="username" required autofocus>
+      </label>
+      <label>Password
+        <input v-model="password" name="password" type="password" autocomplete="current-password" required>
+      </label>
+      <p v-if="errore" class="errore" role="alert">{{ errore }}</p>
+      <button type="submit" :disabled="invio">{{ invio ? 'Accesso in corso…' : 'Accedi' }}</button>
+    </form>
+  </section>
+</template>
+
+<style scoped>
+.accesso { max-width: 26rem; margin: 2rem auto; }
+form { display: grid; gap: 0.9rem; }
+label { display: grid; gap: 0.3rem; }
+.errore { color: var(--crit); background: var(--crit-bg); padding: .4rem .6rem; border-radius: var(--radius); margin: 0; }
+button { justify-self: start; }
+</style>
