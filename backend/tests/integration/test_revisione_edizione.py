@@ -38,21 +38,24 @@ def test_stato_di_revisione_per_edizione(due_edizioni):
     assert e["documenti"] == 2 and e["ultimo_controllo"] is not None
 
 
-@pytest.mark.req("REQ-VAL-G4", "REQ-VAL-G2")
-def test_ricontrolla_solo_l_edizione(due_edizioni, studioso):
+@pytest.mark.req("REQ-VAL-G4", "REQ-VAL-G2", "REQ-VAL-G5")
+def test_ricontrolla_solo_l_edizione(due_edizioni, studioso, amministratore):
     v1, v2 = due_edizioni
     prima = ValidationRun.objects.filter(version=v2).count()
     assert _client().post(f"/api/versioni/{v1.pk}/ricontrolla/").status_code in (401, 403)
-    r = _client(studioso).post(f"/api/versioni/{v1.pk}/ricontrolla/")
+    assert _client(studioso).post(f"/api/versioni/{v1.pk}/ricontrolla/").status_code == 403
+    r = _client(amministratore).post(f"/api/versioni/{v1.pk}/ricontrolla/")
     assert r.status_code == 200 and r.json()["stats"]["nuove"] == 0
     assert ValidationRun.objects.filter(version=v2).count() == prima        # l'altra edizione non si tocca
     assert r.json()["edizione"]["id"] == v1.pk
 
 
-@pytest.mark.req("REQ-VAL-G4")
-def test_decisioni_in_blocco_sull_edizione(due_edizioni, studioso):
+@pytest.mark.req("REQ-VAL-G4", "REQ-VAL-G5")
+def test_decisioni_in_blocco_sull_edizione(due_edizioni, studioso, amministratore):
     v1, v2 = due_edizioni
-    c = _client(studioso)
+    blocco = {"version": v1.pk, "decision": "conferma", "reason": "x"}
+    assert _client(studioso).post("/api/anomalie/decidi-in-blocco/", blocco).status_code == 403
+    c = _client(amministratore)
     assert c.post("/api/anomalie/decidi-in-blocco/", {"version": v1.pk, "decision": "conferma"}).status_code == 400
     assert c.post("/api/anomalie/decidi-in-blocco/", {"decision": "conferma", "reason": "x"}).status_code == 400
     assert c.post("/api/anomalie/decidi-in-blocco/", {"version": v1.pk, "decision": "boh", "reason": "x"}).status_code == 400
@@ -63,7 +66,7 @@ def test_decisioni_in_blocco_sull_edizione(due_edizioni, studioso):
                                                    "reason": "riviste una per una sul testo"})
     assert r.json() == {"decise": quante}
     for a in Anomaly.objects.filter(version=v1, severity=sev):
-        assert (a.decision_status, a.decided_by, a.reason) == ("rivista", studioso, "riviste una per una sul testo")
+        assert (a.decision_status, a.decided_by, a.reason) == ("rivista", amministratore, "riviste una per una sul testo")
         assert a.decision == predefinite[a.pk]                          # «conferma» tiene la predefinita
     assert not Anomaly.objects.filter(version=v2, decision_status="rivista").exists()
     # le altre gravità con una decisione esplicita; quelle già riviste non si toccano

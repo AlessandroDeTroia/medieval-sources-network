@@ -94,6 +94,8 @@ def test_api_project_attribution_and_decision_requires_reason(source):
     assert client.post(f"/api/anomalie/{anomaly.pk}/decide/", {"decision": "adattare"}).status_code in (401, 403)
     user = get_user_model().objects.create_user("studiosa", password="x")
     client.force_authenticate(user)
+    assert client.post(f"/api/anomalie/{anomaly.pk}/decide/", {"decision": "adattare", "reason": "x"}).status_code == 403
+    client.force_authenticate(get_user_model().objects.create_superuser("curatrice", "c@example.org", "x"))
     assert client.post(f"/api/anomalie/{anomaly.pk}/decide/", {"decision": "adattare"}).status_code == 400
     ok = client.post(f"/api/anomalie/{anomaly.pk}/decide/", {"decision": "adattare", "reason": "verificato"})
     assert ok.status_code == 200 and ok.json()["decision_status"] == "rivista"

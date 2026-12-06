@@ -1,7 +1,8 @@
-<!-- Registro dei controlli: ultime esecuzioni e avvio di una nuova (REQ-VAL-G1, REQ-VAL-G3). -->
+<!-- Registro dei controlli: ultime esecuzioni e avvio di una nuova, solo amministratori (REQ-VAL-G1, REQ-VAL-G3, REQ-VAL-G5). -->
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { STATIC, get, post, type Page, type ValidationRun } from '../api'
+import { sessione } from '../sessione'
 
 const emit = defineEmits<{ updated: [] }>()
 const runs = ref<ValidationRun[]>([])
@@ -27,7 +28,7 @@ onMounted(load)
   <section class="card controls">
     <div class="row" style="justify-content: space-between">
       <h2 style="margin: 0">Controlli</h2>
-      <button v-if="!STATIC" :disabled="busy" @click="riesegui">{{ busy ? 'Controlli in corso…' : 'Riesegui i controlli' }}</button>
+      <button v-if="!STATIC && sessione.amministratore" :disabled="busy" @click="riesegui">{{ busy ? 'Controlli in corso…' : 'Riesegui i controlli' }}</button>
     </div>
     <p class="muted">I controlli girano dopo ogni importazione, ogni notte e su richiesta. Una nuova esecuzione non tocca le decisioni prese: aggiunge le anomalie nuove e chiude quelle non più rilevate.</p>
     <table v-if="runs.length">

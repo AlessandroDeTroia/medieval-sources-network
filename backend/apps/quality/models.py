@@ -128,3 +128,23 @@ class MappingRule(models.Model):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["connector", "source_key"], name="regola_unica")]
+
+
+class Segnalazione(models.Model):
+    """Che cosa uno studioso suggerisce di fare per un'anomalia (REQ-VAL-G5). La revisione è aperta a tutti in
+    lettura; chi ha l'accesso segnala la decisione con una motivazione; la decisione finale resta all'amministratore,
+    che vede le segnalazioni accanto all'anomalia. Una segnalazione per persona e anomalia: una nuova la sostituisce."""
+    anomaly = models.ForeignKey(Anomaly, on_delete=models.CASCADE, related_name="segnalazioni")
+    autore = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="segnalazioni")
+    decision = models.CharField(max_length=20, choices=Anomaly.Decision.choices)
+    reason = models.TextField()
+    creata_il = models.DateTimeField(auto_now_add=True)
+    aggiornata_il = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name_plural = "segnalazioni"
+        ordering = ["creata_il"]
+        constraints = [models.UniqueConstraint(fields=["anomaly", "autore"], name="una_segnalazione_per_persona")]
+
+    def __str__(self):
+        return f"{self.autore} → {self.decision} ({self.anomaly_id})"

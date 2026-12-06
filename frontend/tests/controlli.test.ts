@@ -6,13 +6,15 @@ vi.mock('../src/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../src/api')>()), get: vi.fn(), post: vi.fn(),
 }))
 import * as api from '../src/api'
+import { azzeraSessione, sessione } from '../src/sessione'
 import RevisioneView from '../src/views/RevisioneView.vue'
 import { monta, simulaApi } from './aiuti'
 import * as d from './dati'
 
 const get = api.get as unknown as ReturnType<typeof vi.fn>
 const post = api.post as unknown as ReturnType<typeof vi.fn>
-beforeEach(() => { get.mockReset(); post.mockReset() })
+const ADMIN = { autenticato: true, utente: 'admin', amministratore: true, accesso_riservato: false }
+beforeEach(() => { get.mockReset(); post.mockReset(); azzeraSessione() })
 
 describe('Controlli successivi nella coda di revisione', () => {
   it('REQ-VAL-G1 REQ-VAL-G3 mostra le ultime esecuzioni con conteggi ed errori', async () => {
@@ -30,6 +32,7 @@ describe('Controlli successivi nella coda di revisione', () => {
   it('REQ-VAL-G1 riesegue i controlli su richiesta e ricarica la coda', async () => {
     simulaApi(api as never, { 'anomalie/': d.page(d.anomalie), 'controlli/': d.page(d.controlli) })
     post.mockResolvedValue({ task: 't', controlli: [4, 5] })
+    sessione.value = { ...ADMIN }
     const { wrapper } = await monta(RevisioneView)
     const chiamate = get.mock.calls.filter(([p]) => p === 'anomalie/').length
     await wrapper.find('section.controls button').trigger('click')
@@ -59,10 +62,19 @@ describe('Controlli successivi nella coda di revisione', () => {
 
   it('errore nel riavvio dei controlli', async () => {
     simulaApi(api as never, { 'anomalie/': d.page(d.anomalie), 'controlli/': d.page(d.controlli) })
-    post.mockRejectedValueOnce(new Error("serve l'accesso come studioso"))
+    post.mockRejectedValueOnce(new Error("serve l'accesso come amministratore"))
+    sessione.value = { ...ADMIN }
     const { wrapper } = await monta(RevisioneView)
     await wrapper.find('section.controls button').trigger('click')
     await flushPromises()
     expect(wrapper.find('section.controls > p.error').text()).toContain("serve l'accesso")
+  })
+
+  it('REQ-VAL-G5 chi non è amministratore vede i controlli ma non li riesegue', async () => {
+    simulaApi(api as never, { 'anomalie/': d.page(d.anomalie), 'controlli/': d.page(d.controlli) })
+    sessione.value = { ...ADMIN, utente: 'studioso', amministratore: false }
+    const { wrapper } = await monta(RevisioneView)
+    expect(wrapper.find('section.controls tbody tr').exists()).toBe(true)
+    expect(wrapper.find('section.controls button').exists()).toBe(false)
   })
 })

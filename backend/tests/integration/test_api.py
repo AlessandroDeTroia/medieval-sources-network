@@ -51,18 +51,18 @@ def test_filtri_della_coda_di_revisione(anonimo, versione):
 
 
 @pytest.mark.req("REQ-VAL-D1", "REQ-VAL-D4")
-def test_decisione_non_valida_rifiutata(client_studioso, versione):
+def test_decisione_non_valida_rifiutata(client_amministratore, versione):
     a = Anomaly.objects.first()
-    r = client_studioso.post(f"/api/anomalie/{a.pk}/decide/", {"decision": "cancellare", "reason": "x"})
+    r = client_amministratore.post(f"/api/anomalie/{a.pk}/decide/", {"decision": "cancellare", "reason": "x"})
     assert r.status_code == 400 and "non valida" in r.json()["errore"]
 
 
 @pytest.mark.req("REQ-VAL-D4", "REQ-NF-03")
-def test_decisione_registra_autore_data_e_motivo(client_studioso, studioso, versione):
+def test_decisione_registra_autore_data_e_motivo(client_amministratore, amministratore, versione):
     a = Anomaly.objects.first()
-    client_studioso.post(f"/api/anomalie/{a.pk}/decide/", {"decision": "tenere entrambi", "reason": "Due letture"})
+    client_amministratore.post(f"/api/anomalie/{a.pk}/decide/", {"decision": "tenere entrambi", "reason": "Due letture"})
     a.refresh_from_db()
-    assert (a.decision, a.reason, a.decided_by, a.decision_status) == ("tenere entrambi", "Due letture", studioso, "rivista")
+    assert (a.decision, a.reason, a.decided_by, a.decision_status) == ("tenere entrambi", "Due letture", amministratore, "rivista")
     assert a.decided_at is not None
 
 
