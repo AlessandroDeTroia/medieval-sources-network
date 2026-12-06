@@ -149,9 +149,11 @@ def import_version(source: Source, path: str | Path) -> SourceVersion:
         obj.save()
         entity_map[e.id] = obj
         ExternalId.objects.get_or_create(entity=obj, scheme="source", value=e.id)
+        # un'identificazione dedotta da un modulo porta la sua certezza anche sugli identificativi esterni
+        cert_ids = (e.attrs.get("identificazione") or {}).get("cert", "high")
         for x in e.external_ids:
             scheme = _scheme(x)
-            ext, _ = ExternalId.objects.get_or_create(entity=obj, scheme=scheme, value=x)
+            ext, _ = ExternalId.objects.get_or_create(entity=obj, scheme=scheme, value=x, defaults={"cert": cert_ids})
             if x in ignored and not ext.ignored:
                 ext.ignored = True
                 ext.save(update_fields=["ignored"])

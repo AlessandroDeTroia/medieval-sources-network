@@ -282,6 +282,47 @@ non normalizzate e le persone-luogo di ra04-0-p9-1143 sono correzioni utili ai c
 portale ora pubblica anche `date_corrette.tsv`, `toponimi_revisioni.tsv` e `note_curatore.tsv`, che il
 connettore non legge ancora.
 
+## Identificazione delle persone e date dalla clausola (dicembre 2026)
+
+### Persone da `persone.xml`
+
+Nel volume IV nessun nome di persona porta un `@ref` verso `persone.xml`, che è ancora una bozza: 29 persone, per lo più mercanti senesi di un solo documento, più Carlo I e Manfredi. Il connettore prova allora a identificare i nomi non collegati. Le regole sono dichiarate in `persons.identification` della mappatura:
+
+1. **Forma.** Il nome marcato deve coincidere con un nome o una forma attestata dell'authority file, nella forma di confronto del latino medievale (Stotz 1996-2004). Ai nomi di una parola si aggiungono le desinenze (Karolus → Karoli, Karolo, Karolum, Karole).
+2. **Nomi di una sola parola.** Valgono solo con una regola di contesto. Per Carlo I serve un titolo regio entro 60 caratteri («rex», «regis», «regnante»…). Il nome si scarta se vicino compaiono primogenito, figli o principe di Salerno, che indicano Carlo II (P. Herde, *Carlo I d'Angiò*, DBI 20, 1977). Gli altri nomi di una parola (Orlando…) non si identificano.
+3. **Nomi ambigui.** Un nome che porta a più persone non si identifica.
+4. **Date.** Se il documento è datato fuori dagli anni della nota («re di Sicilia (1266-1285)», «(m. 1266)»), la persona non si identifica.
+
+L'identificazione è un'inferenza del portale. La scheda della persona riporta modulo, metodo, regola, documenti e numero di menzioni. Gli identificativi esterni (Wikidata, VIAF, GND) entrano con certezza media, e la persona si collega così alla stessa persona delle altre fonti.
+
+Esito sul volume IV, verificato a mano nel contesto:
+- **5 nomi candidati**, tutti forme di Karolus.
+- **3 identificati come Carlo I**, tutti corretti:
+  - ra04-0-p9-546, «ante adventum Regis Caroli»;
+  - ra04-0-p9-798, «Regnante domino Karolo rege Sicilie a. IV»;
+  - ra04-15-46, la legenda del sigillo «Carolus Dei gratia Sicilie rex».
+- **2 esclusi dal contesto**, ed è giusto: sono Carlo II, in p9-1050 («Carolo primogenito… filiis nostris») e p2-1202 («liberorum nostrorum Karoli»).
+
+Il resto delle 2607 menzioni di persona resta identificato solo entro il documento, come prima. Il guadagno crescerà quando `persone.xml` sarà più ricco o i documenti porteranno `@ref`.
+
+### Data dalla clausola
+
+Un documento senza data normalizzata può avere una clausola con giorno, mese e indizione ma senza anno. In quel caso il connettore cerca, tra gli anni dell'arco dichiarato dall'edizione, quelli in cui quel giorno cade nell'indizione citata, con lo stile dell'edizione. La data si deduce solo se l'anno possibile è uno solo.
+
+- **Computo del giorno:** progressivo («XV aprelis», «ultimo aprelis») o romano (calende, none, idi, «pridie»), secondo Cappelli 1930.
+- **Come viene registrata:** la data dedotta ha provenienza «prov-inference» e certezza media, e porta con sé la clausola, l'indizione e l'arco usati. Le statistiche della versione elencano i documenti datati così.
+
+Nel volume IV la regola data i tre documenti segnalati sopra:
+- p9-469: 15 aprile 1270;
+- p9-486: 26 aprile 1270;
+- p9-488: 30 aprile 1270.
+
+Lascia senza anno p9-839 e p9-848, che non citano l'indizione. Con l'arco 1266-1270 l'indizione XIII indica un solo anno; con archi più lunghi di quindici anni la data resta assente.
+
+### Anni di regno: non ancora
+
+Nel volume IV gli anni di regno compaiono solo due volte (p9-798, «a. IV»; p9-822, «a. VI»). Per controllarli serve l'epoca da cui la cancelleria di Carlo I li contava (investitura del 1265 o incoronazione del 6 gennaio 1266), da fissare su un riferimento come Cappelli o gli studi sulla cancelleria angioina (Kiesewetter). Il controllo resta da fare.
+
 ## Riferimenti
 
 - Borgatti, S. P., Carley, K. M., Krackhardt, D. (2006). On the robustness of centrality measures under conditions of imperfect data. *Social Networks* 28(2), 124-136.
@@ -293,8 +334,10 @@ connettore non legge ancora.
 - Cochran, W. G. (1977). *Sampling Techniques*. 3ª ed., New York, Wiley.
 - Durrieu, P. (1886-1887). *Les archives angevines de Naples. Étude sur les registres du roi Charles Ier (1265-1285)*. 2 voll., Paris, Thorin (vol. II, itinerario di Carlo I).
 - Grossner, K., Janowicz, K., Keßler, C. (2016). Place, Period, and Setting for Linked Data Gazetteers. In M. L. Berman, R. Mostern, H. Southall (a cura di), *Placing Names*, Bloomington, Indiana University Press, 80-96.
+- Herde, P. (1977). Carlo I d'Angiò, re di Sicilia. In *Dizionario biografico degli italiani* 20, Roma, Istituto della Enciclopedia italiana, 199-226.
 - Herde, P. (1979). *Karl I. von Anjou*. Stuttgart, Kohlhammer.
 - ISO 8601-1:2019. *Date and time — Representations for information interchange — Part 1*.
+- Kiesewetter, A. (1998). La cancelleria angioina. In *L'État angevin. Pouvoir, culture et société entre XIIIe et XIVe siècle*, Roma, École française de Rome (Collection de l'École française de Rome 245).
 - Kendall, M. G. (1938). A new measure of rank correlation. *Biometrika* 30(1-2), 81-93.
 - Library of Congress (2019). *Extended Date/Time Format (EDTF) Specification*.
 - Mazzoleni, J. (a cura di) (1952). *I registri della Cancelleria angioina ricostruiti da Riccardo Filangieri con la collaborazione degli archivisti napoletani*, IV (1266-1270). Napoli, Accademia Pontaniana.

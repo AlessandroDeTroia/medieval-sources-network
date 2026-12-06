@@ -1,30 +1,75 @@
 {
   "connector": "textor",
   "description": "Mappatura dichiarativa delle edizioni Textor (CESURA) nel modello comune",
-  "namespaces": {"tei": "http://www.tei-c.org/ns/1.0"},
+  "namespaces": {
+    "tei": "http://www.tei-c.org/ns/1.0"
+  },
   "entity_lists": {
     "person": {
       "items": "//tei:standOff//tei:listPerson/tei:person",
       "label": "tei:persName",
       "external_ids": "tei:idno[@type='URI']",
-      "attrs": {"categoria": "@role"}
+      "attrs": {
+        "categoria": "@role"
+      }
     },
     "place": {
       "items": "//tei:standOff//tei:listPlace/tei:place",
       "label": "tei:placeName",
       "external_ids": "tei:idno[@type='URI']",
       "attrs": {}
+    },
+    "group": {
+      "items": "//tei:standOff//tei:listOrg/tei:org",
+      "label": "tei:orgName",
+      "external_ids": "tei:idno[@type='URI']",
+      "attrs": {
+        "categoria": "@role"
+      }
     }
   },
   "text": "(//tei:TEI[.//tei:body//tei:persName or .//tei:body//tei:placeName]//tei:body)[1]",
   "divisions": ".//tei:div",
-  "paragraphs": "tei:p",
+  "paragraphs": "tei:p | tei:ab[not(@rend='regesto')] | tei:l | tei:lg/tei:l",
   "mentions": {
-    "persName": {"kind": "person", "ref": "@ref", "key": "@key", "same_as": "@sameAs"},
-    "placeName": {"kind": "place", "ref": "@ref", "key": "@key", "same_as": "@sameAs"}
+    "persName": {
+      "kind": "person",
+      "ref": "@ref",
+      "key": "@key",
+      "same_as": "@sameAs"
+    },
+    "placeName": {
+      "kind": "place",
+      "ref": "@ref",
+      "key": "@key",
+      "same_as": "@sameAs"
+    },
+    "orgName": {
+      "kind": "group",
+      "ref": "@ref",
+      "key": "@key",
+      "same_as": "@sameAs"
+    }
   },
-  "skip_elements": ["hi", "note", "pb"],
+  "skip_elements": [
+    "hi",
+    "note",
+    "pb",
+    "rdg",
+    "fw",
+    "figure"
+  ],
   "sentence_split": "(?<=[.?!])\\s+",
   "provenance": "prov-editorial",
-  "resp": "curatore dell'edizione Textor"
+  "resp": "curatore dell'edizione Textor",
+  "texts": "//tei:TEI[tei:text/@type='testo']",
+  "head": "tei:head",
+  "regesto": "tei:ab[@rend='regesto']",
+  "regesto_date": "^Dat\\.:\\s*(.+)$",
+  "notes": {
+    "texts": "Un teiCorpus di Textor contiene pagine di presentazione e di statistica (text@type='pagina') e i testi dell'edizione (text@type='testo'): si leggono solo questi; se l'esportazione non dichiara il tipo, si usa 'text' (il primo corpo con nomi)",
+    "skip_elements": "note dell'editore, varianti dell'apparato (rdg: del luogo variante si tiene il lem), numeri di pagina e i rilievi in grassetto/corsivo, che in Textor contengono numeri di capitolo o sunti dell'editore",
+    "regesto": "nelle raccolte di lettere il regesto dell'editore (ab rend='regesto') dà titolo e datazione al documento ('Dat.: …'); la datazione si legge con rfm.dates.data_italiana (EDTF: ? e ca. abbassano la certezza)",
+    "provenance": "le esportazioni di Textor esaminate (dicembre 2026: Pseudo Iamsilla, Saba Malaspina, Pier della Vigna, Studium, Annales Cavenses) non hanno @cert, @resp o @ana sui nomi: tutte le menzioni sono del curatore dell'edizione; @cert e @resp, se compaiono, si importano"
+  }
 }

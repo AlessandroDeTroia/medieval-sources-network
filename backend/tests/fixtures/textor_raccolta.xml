@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Edizione sintetica per i test: struttura delle esportazioni Textor con più testi (Saba Malaspina, Studium,
+     Pier della Vigna): pagine di presentazione, apparato, nomi annidati, gruppi, lettere con regesto. Testo inventato. -->
+<teiCorpus xmlns="http://www.tei-c.org/ns/1.0">
+ <teiHeader><fileDesc>
+  <titleStmt><title>Raccolta di prova</title><editor>Curatrice di prova</editor></titleStmt>
+  <publicationStmt><p>Generato da Textor 1.0.98 il 2026-12-02</p></publicationStmt>
+  <sourceDesc><p>Testo sintetico per i test automatici.</p></sourceDesc>
+ </fileDesc></teiHeader>
+ <standOff>
+  <listPerson>
+   <person xml:id="p_fed" role="sovrano"><persName>Federico II</persName><idno type="URI">https://www.wikidata.org/wiki/Q9000101</idno></person>
+   <person xml:id="p_pietro"><persName>Pietro della Vigna</persName></person>
+  </listPerson>
+  <listPlace>
+   <place xml:id="pl_sic"><placeName>Sicilia</placeName></place>
+   <place xml:id="pl_cap"><placeName>Capua</placeName></place>
+  </listPlace>
+  <listOrg>
+   <org xml:id="o_saraceni" role="popolo"><orgName>Saraceni</orgName></org>
+  </listOrg>
+ </standOff>
+ <TEI xml:id="pagina-introduzione" n="pagina">
+  <teiHeader><fileDesc><titleStmt><title>Introduzione</title></titleStmt><publicationStmt><p/></publicationStmt><sourceDesc><p/></sourceDesc></fileDesc></teiHeader>
+  <text type="pagina"><body><div><p>Nell'introduzione si parla di <persName ref="#p_fed">Federico II</persName>: pagina dell'editore, non testo della fonte.</p></div></body></text>
+ </TEI>
+ <TEI xml:id="liber01-testo" n="liber01">
+  <teiHeader><fileDesc><titleStmt><title>Testo critico</title></titleStmt><publicationStmt><p/></publicationStmt><sourceDesc><p/></sourceDesc></fileDesc></teiHeader>
+  <text type="testo"><body>
+   <div n="1">
+    <p n="1"><hi rend="bold">I.1</hi> <persName ref="#p_fed">Fridericus imperator et <placeName ref="#pl_sic">Sicilie</placeName></persName> rex <app><lem><persName ref="#p_pietro" cert="medium" resp="#ed">Petrum</persName></lem><rdg wit="#V">Petrum de Vineis</rdg><note>Petrum] Petrum de Vineis V</note></app> misit. <seg type="cursus" subtype="velox">contra <orgName ref="#o_saraceni">Saracenos</orgName></seg> pugnavit<note>Nota dell'editore su <placeName ref="#pl_cap">Capua</placeName>.</note>.<pb n="2r"/></p>
+   </div>
+  </body></text>
+ </TEI>
+ <TEI xml:id="liber02-testo" n="liber02">
+  <teiHeader><fileDesc><titleStmt><title>Testo critico</title></titleStmt><publicationStmt><p/></publicationStmt><sourceDesc><p/></sourceDesc></fileDesc></teiHeader>
+  <text type="testo"><body>
+   <div type="liber" n="2">
+    <div type="epistola" n="7" xml:id="ep7">
+     <head>II, 7</head>
+     <ab type="head" rend="regesto"><hi rend="italic">L'imperatore scrive ai Capuani.</hi></ab>
+     <ab type="head" rend="regesto">Dat.: ante 26 aprile 1247. Commento dell'editore.</ab>
+     <ab type="head">Incipit epistola</ab>
+     <p>Datum <placeName ref="#pl_cap">Capue</placeName>.</p>
+     <lg><l>Versus de <placeName ref="#pl_sic">Sicilia</placeName></l></lg>
+    </div>
+    <div type="epistola" n="8">
+     <head>II, 8</head>
+     <ab type="head" rend="regesto">Dat.: incerta.</ab>
+     <p>Alia epistola.</p>
+    </div>
+   </div>
+  </body></text>
+ </TEI>
+</teiCorpus>

@@ -53,6 +53,12 @@
     "dating_notes": "//tei:text//tei:note[@type='dating'][not(@subtype='clausola')]",
     "indiction_styles": {"bizantina": ["bizantina", "greca"], "bedana": ["bedana", "cesarea"], "romana": ["romana", "pontificia"]},
     "indiction_default": "bizantina",
+    "deduce_from_clause": {
+      "module": "mezzogiorno-medievale/data-dalla-clausola",
+      "version": "0.1",
+      "cert": "medium",
+      "method": "giorno e mese della clausola (computo progressivo o romano) e indizione citata: tra gli anni dell'arco dichiarato dall'edizione si tiene l'unico in cui il giorno cade in quell'indizione (Cappelli 1930; Pratesi 1979); con più anni possibili o senza indizione la data resta assente"
+    },
     "indiction_note": "Controllo di coerenza tra l'indizione citata nella clausola e la data normalizzata (Cappelli 1930): lo stile si legge nell'editorialDecl dell'edizione («indizione bizantina (1° settembre)»), altrimenti vale quello predefinito"
   },
 
@@ -101,7 +107,23 @@
     "authority": "persone.xml",
     "authority_items": "//tei:standOff//tei:listPerson/tei:person",
     "authority_label": "string(tei:persName[@xml:lang='it'][1])",
-    "authority_ref": "^(?:\\.\\./)?persone\\.xml#(p_[\\w.-]+)$"
+    "authority_ref": "^(?:\\.\\./)?persone\\.xml#(p_[\\w.-]+)$",
+    "identification": {
+      "module": "mezzogiorno-medievale/identificazione-persone",
+      "version": "0.1",
+      "cert": "medium",
+      "method": "il nome marcato coincide, nella forma di confronto del latino medievale (Stotz 1996-2004), con un nome o una forma attestata di persone.xml; i nomi di una sola parola valgono solo con una regola di contesto dichiarata qui sotto; un nome che porta a più persone non si identifica; con la data del documento fuori dagli anni della nota la persona non si identifica",
+      "inflections": {"us": ["us", "i", "o", "um", "e"], "a": ["a", "e", "am"]},
+      "window": 60,
+      "years": "\\((?:m\\.\\s*)?(\\d{3,4})(?:\\s*-\\s*(\\d{3,4}))?\\)",
+      "context_rules": {
+        "p_carlo1": {
+          "require": "\\b(rex|regis|regi|regem|rege|regnante|regnantis)\\b",
+          "exclude": "\\b(primogenit\\w*|fili\\w*|liber\\w*|nat\\w*|princip\\w*|salernitan\\w*)\\b",
+          "note": "Karolus da solo è il re solo accanto a un titolo regio e lontano da primogenito, figli e principe di Salerno (Carlo II): P. Herde, Carlo I d'Angiò, in Dizionario biografico degli italiani 20 (1977)"
+        }
+      }
+    }
   },
 
   "places": {

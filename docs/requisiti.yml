@@ -19,7 +19,7 @@ sezioni:
     requisiti:
       - {id: REQ-CON-01, stato: implementato, titolo: "Acquisizione con versione, DOI, data e impronta SHA-256 del contenuto"}
       - {id: REQ-CON-02, stato: implementato, titolo: "Interpretazione della marcatura tramite mappatura dichiarativa in un file di configurazione"}
-      - {id: REQ-CON-03, stato: parziale, titolo: "Importazione della provenienza e della certezza della fonte nelle categorie del portale (Mezzogiorno medievale: @ana, @resp, @cert; più categorie in @ana ridotte alla più debole)"}
+      - {id: REQ-CON-03, stato: parziale, titolo: "Importazione della provenienza e della certezza della fonte nelle categorie del portale (Mezzogiorno medievale: @ana, @resp, @cert; più categorie in @ana ridotte alla più debole. Textor: @cert e @resp sui nomi se presenti; le esportazioni attuali non li hanno)"}
       - {id: REQ-CON-04, stato: implementato, titolo: "Rispetto della fonte: testo mai modificato, puntatori stabili a documento e passo"}
       - {id: REQ-CON-05, stato: implementato, titolo: "Diagnosi: profilo di copertura per edizione con stato di ogni elemento"}
       - {id: REQ-CON-06, stato: parziale, titolo: "Connettori per Textor, Mezzogiorno medievale, openMGH, Regesta Imperii (presenti Textor e Mezzogiorno medievale)"}
@@ -36,11 +36,11 @@ sezioni:
       - {id: REQ-ARR-05, stato: parziale, titolo: "Moduli rieseguibili senza duplicare né perdere le convalide umane"}
       - {id: REQ-ARR-06, stato: previsto, titolo: "Esportazione delle correzioni per i curatori della fonte"}
       - {id: REQ-ARR-10, stato: parziale, titolo: "Riconoscimento e coreferenza delle entità non marcate"}
-      - {id: REQ-ARR-11, stato: previsto, titolo: "Identificazione e disambiguazione delle menzioni con grado di certezza"}
+      - {id: REQ-ARR-11, stato: parziale, titolo: "Identificazione e disambiguazione delle menzioni con grado di certezza (Mezzogiorno medievale: persone da persone.xml per nome o forma attestata, con regole di contesto e controllo della data; certezza media)"}
       - {id: REQ-ARR-12, stato: previsto, titolo: "Ruoli delle persone nel documento"}
       - {id: REQ-ARR-13, stato: previsto, titolo: "Relazioni con direzione e segno"}
       - {id: REQ-ARR-14, stato: previsto, titolo: "Eventi con più partecipanti"}
-      - {id: REQ-ARR-15, stato: parziale, titolo: "Datazione: normalizzazione, stili regionali, intervalli e certezza (intervalli, precisione e certezza dalla fonte, controllo dell'indizione; conversione degli stili dell'anno prevista)"}
+      - {id: REQ-ARR-15, stato: parziale, titolo: "Datazione: normalizzazione, stili regionali, intervalli e certezza (intervalli, precisione e certezza dalla fonte, controllo dell'indizione, data dedotta dalla clausola con giorno, mese e indizione nell'arco dell'edizione; conversione degli stili dell'anno e anni di regno previste)"}
       - {id: REQ-ARR-16, stato: parziale, titolo: "Geolocalizzazione dei luoghi da GeoNames e Wikidata (coordinate dal gazetteer della fonte e da Wikidata, P625, con provenienza dichiarata; interrogazione diretta di GeoNames prevista)"}
 
   - id: AGG

@@ -102,3 +102,65 @@ def test_versione_datata_con_il_giorno_di_generazione(corpus):
     assert corpus.meta["version"] == "stato del 2026-12-01"
     assert corpus.meta["textor_version"] == "1.0.94"          # versione del software, conservata a parte
     assert corpus.meta["sha256_contenuto"] != corpus.meta["sha256"]
+
+
+# ------------------------------------------------- edizioni con più testi, apparato, lettere (REQ-CON-02)
+@pytest.fixture
+def raccolta():
+    from rfm.connectors.textor import TextorConnector
+    from rfm.plugins import CONFIG_DIR
+    from ..conftest import FIXTURES
+    return TextorConnector(CONFIG_DIR / "textor.json").load(FIXTURES / "textor_raccolta.xml", "raccolta")
+
+
+def _testo(corpus, div):
+    return " ".join(s.text for s in corpus.segments if s.div == div)
+
+
+@pytest.mark.req("REQ-CON-02", "REQ-CON-04")
+def test_solo_i_testi_dell_edizione_senza_pagine_di_presentazione(raccolta):
+    assert "introduzione" not in " ".join(s.text for s in raccolta.segments)
+    assert list(dict.fromkeys(s.div for s in raccolta.segments)) == ["liber01 1", "liber02 epistola 7", "liber02 epistola 8"]
+    assert raccolta.meta["statistiche"]["testi"] == 2
+
+
+@pytest.mark.req("REQ-CON-02", "REQ-CON-04")
+def test_lemma_si_varianti_note_rilievi_e_pagine_no(raccolta):
+    t = _testo(raccolta, "liber01 1")
+    assert t == "Fridericus imperator et Sicilie rex Petrum misit. contra Saracenos pugnavit."
+    assert "Vineis" not in t and "Nota" not in t and "I.1" not in t
+
+
+@pytest.mark.req("REQ-CON-02")
+def test_menzioni_annidate_in_lemma_seg_e_nome(raccolta):
+    seg_txt = {s.id: s.text for s in raccolta.segments}
+    per_sup = {m.surface: m for m in raccolta.mentions}
+    assert set(per_sup) == {"Fridericus imperator et Sicilie", "Sicilie", "Petrum", "Saracenos", "Capue", "Sicilia"}
+    for m in raccolta.mentions:                                   # ogni posizione punta al testo esatto
+        assert seg_txt[m.segment_id][m.start:m.end] == m.surface
+    assert raccolta.meta["statistiche"]["menzioni_annidate"] == 1  # Sicilie dentro il nome dell'imperatore
+    assert per_sup["Saracenos"].entity_id == "raccolta#o_saraceni"
+    assert raccolta.entities["raccolta#o_saraceni"].kind == "group"
+    assert raccolta.entities["raccolta#o_saraceni"].attrs == {"categoria": "popolo"}
+
+
+@pytest.mark.req("REQ-CON-03")
+def test_certezza_e_responsabile_dichiarati_sul_nome(raccolta):
+    petrum = next(m for m in raccolta.mentions if m.surface == "Petrum")
+    assert (petrum.cert, petrum.resp) == ("medium", "#ed")
+    altri = [m for m in raccolta.mentions if m.surface != "Petrum"]
+    assert {m.cert for m in altri} == {"high"} and {m.provenance for m in raccolta.mentions} == {"prov-editorial"}
+
+
+@pytest.mark.req("REQ-CON-02", "REQ-ARR-15")
+def test_lettere_con_regesto_e_datazione_dell_editore(raccolta):
+    ep7 = raccolta.documents["liber02 epistola 7"]
+    assert ep7["xml_id"] == "ep7" and ep7["title"] == "II, 7" and ep7["doc_type"] == "epistola"
+    assert (ep7["not_before"], ep7["not_after"], ep7["date_cert"]) == (None, "1247-04-26", "medium")
+    assert ep7["attrs"]["data"]["provenienza"] == "prov-editorial"
+    assert ep7["attrs"]["regesto"][0] == "L'imperatore scrive ai Capuani."
+    assert _testo(raccolta, "liber02 epistola 7") == "Incipit epistola Datum Capue. Versus de Sicilia"
+    ep8 = raccolta.documents["liber02 epistola 8"]
+    assert ep8["not_before"] is None and ep8["attrs"]["datazione_editore"] == "incerta."
+    assert raccolta.meta["statistiche"]["documenti_con_regesto"] == 2
+    assert raccolta.meta["statistiche"]["date_editore"] == 1

@@ -314,3 +314,113 @@ def test_to_dict_comprende_documenti_e_segnalazioni(corpus):
     d = corpus.to_dict()
     assert len(d["documents"]) == 7 and d["issues"]
     json.dumps(d)
+
+
+# --------------------------------------------- identificazione delle persone e date dalla clausola
+PERSONE = """<?xml version="1.0" encoding="UTF-8"?>
+<TEI xmlns="http://www.tei-c.org/ns/1.0"><teiHeader><fileDesc><titleStmt><title>Persone di prova</title></titleStmt>
+<publicationStmt><p>Prova.</p></publicationStmt><sourceDesc><p>Inventato.</p></sourceDesc></fileDesc></teiHeader>
+<standOff><listPerson>
+<person xml:id="p_carlo1"><persName xml:lang="it">Carlo I d'Angiò</persName><persName xml:lang="la" type="forma_attestata">Karolus</persName><idno type="wikidata">http://www.wikidata.org/entity/Q203829</idno><note>re di Sicilia (1266-1285)</note></person>
+<person xml:id="p_gregorio"><persName xml:lang="it">Gregorio di Bernardino</persName><persName xml:lang="la" type="forma_attestata">Gregorius Bernardini</persName><note>mercante senese</note></person>
+<person xml:id="p_orlando"><persName xml:lang="it">Orlando</persName><note>mercante senese</note></person>
+<person xml:id="p_manfredi"><persName xml:lang="it">Manfredi di Svevia</persName><persName xml:lang="la" type="forma_attestata">Manfredus princeps</persName><note>principe di Taranto (m. 1266)</note></person>
+<person xml:id="p_doppio1"><persName xml:lang="la">Petrus de Prova</persName></person>
+<person xml:id="p_doppio2"><persName xml:lang="la">Petrus de Prova</persName></person>
+</listPerson></standOff></TEI>"""
+
+
+def _doc(n, data, testo, clausola=""):
+    creation = f'<creation><date when="{data}" cert="high">{data}</date></creation>' if data else ""
+    seg = f'<seg type="datatio">{clausola}</seg>' if clausola else ""
+    return f"""<?xml version="1.0" encoding="UTF-8"?>
+<TEI xmlns="http://www.tei-c.org/ns/1.0" xml:id="pr-{n}"><teiHeader><fileDesc>
+<titleStmt><title type="main">Documento {n}</title><respStmt xml:id="conv"><resp>Conversione</resp><name>Prova</name></respStmt></titleStmt>
+<publicationStmt><p>Prova.</p></publicationStmt>
+<sourceDesc><listBibl><bibl type="edition"><title level="m">Registri di prova</title><biblScope unit="volume">I (1266-1270)</biblScope></bibl></listBibl></sourceDesc>
+</fileDesc><encodingDesc><editorialDecl><p>Date normalizzate secondo lo stile dell'indizione bizantina (1° settembre).</p></editorialDecl></encodingDesc>
+<profileDesc>{creation}<textClass><keywords scheme="#tipologia"><term>notitia</term></keywords></textClass></profileDesc>
+<revisionDesc><change when="2026-11-22">Prova.</change></revisionDesc></teiHeader>
+<text><body><div type="edition"><div type="document" subtype="notitia" n="{n}"><p>{testo} {seg}</p></div></div></body></text></TEI>"""
+
+
+def _p(nome, key="x"):
+    return f'<persName key="{key}" ana="#prov-inference" resp="#conv">{nome}</persName>'
+
+
+@pytest.fixture
+def edizione_persone(tmp_path):
+    ed = tmp_path / "pr"
+    ed.mkdir()
+    docs = [
+        ("1", "1268-12-06", f"Regnante domino {_p('Karolo', 'karol')} rege Sicilie."),
+        ("2", "1270-05", f"presentibus {_p('Karolo', 'karol')} primogenito et {_p('Philippo', 'phil')}, filiis nostris."),
+        ("3", "1269-03", f"Mercatores {_p('Gregorius Bernardini', 'greg')} et {_p('Orlando', 'orl')} de Senis."),
+        ("4", "1267-01", f"per {_p('Manfredum principem', 'manf')}"),
+        ("5", "1269", f"{_p('Petrus de Prova', 'petr')} miles."),
+        ("6", "1260-01", f"Regis {_p('Karoli', 'karol')} mandato."),
+        ("7", "", "Mandatum regium.", "Datum Neapoli, XV aprelis XIII ind."),
+        ("8", "", "Mandatum regium.", "Datum Capue, V aprelis"),
+    ]
+    for d in docs:
+        (ed / f"pr-{d[0]}.xml").write_text(_doc(*d), encoding="utf-8")
+    (tmp_path / "persone.xml").write_text(PERSONE, encoding="utf-8")
+    (tmp_path / "luoghi.xml").write_bytes((FIXTURES / "mezzogiorno" / "luoghi.xml").read_bytes())
+    return ed
+
+
+@pytest.mark.req("REQ-ARR-11")
+def test_identificazione_delle_persone_da_persone_xml(connettore, edizione_persone):
+    corpus = connettore.load(edizione_persone, "prova")
+    esiti = corpus.meta["statistiche"]["identificazione_persone"]
+    carlo = corpus.entities["mm-persone#p_carlo1"]
+    assert carlo.external_ids == ["https://www.wikidata.org/wiki/Q203829"]
+    info = carlo.attrs["identificazione"]
+    assert info["documenti"] == ["pr-1"] and info["menzioni"] == 1 and info["cert"] == "medium"
+    assert "Herde" in info["regola"] and info["modulo"].startswith("mezzogiorno-medievale/identificazione-persone v")
+    assert corpus.entities["mm-persone#p_gregorio"].attrs["identificazione"]["documenti"] == ["pr-3"]
+    per_menzione = {m.surface: m.entity_id for m in corpus.mentions}
+    assert per_menzione["Orlando"].startswith("prova#")            # nome singolo senza regola: non identificato
+    assert per_menzione["Petrus de Prova"].startswith("prova#")    # due persone con lo stesso nome
+    assert per_menzione["Karoli"].startswith("prova#")             # 1260: prima degli anni del re (1266-1285)
+    assert per_menzione["Manfredum principem"].startswith("prova#")  # forma diversa da «Manfredus princeps»
+    assert esiti == {"identificate": 2, "escluse_dal_contesto": 1, "nome_singolo_senza_regola": 1,
+                     "ambigue": 1, "escluse_dalla_data": 1}
+
+
+@pytest.mark.req("REQ-ARR-11")
+def test_anni_della_nota_e_desinenze(connettore, edizione_persone):
+    auth, _ = connettore.load_persons(edizione_persone.parent / "persone.xml")
+    assert auth["p_carlo1"]["anni"] == [1266, 1285] and auth["p_manfredi"]["anni"] == [None, 1266]
+    assert auth["p_orlando"]["anni"] is None
+    idx = connettore._indice_persone(auth)
+    assert {f for f, p in idx.items() if p == {"p_carlo1"} and f.startswith("karol")} == {
+        "karolus", "karoli", "karolo", "karolum", "karole"}
+    assert idx[_ortho("Gregorius Bernardini")] == {"p_gregorio"}
+    assert idx[_ortho("Petrus de Prova")] == {"p_doppio1", "p_doppio2"}
+
+
+@pytest.mark.req("REQ-ARR-11")
+def test_identificazione_disattivabile(tmp_path, edizione_persone):
+    c = _custom(tmp_path, lambda cfg: cfg["persons"].pop("identification"))
+    corpus = c.load(edizione_persone, "prova")
+    assert "mm-persone#p_carlo1" not in corpus.entities
+    assert corpus.meta["statistiche"]["identificazione_persone"] == {}
+
+
+@pytest.mark.req("REQ-ARR-15")
+def test_data_dedotta_dalla_clausola(connettore, edizione_persone, tmp_path):
+    corpus = connettore.load(edizione_persone, "prova")
+    d7 = next(d for d in corpus.documents.values() if d["xml_id"] == "pr-7")
+    assert (d7["not_before"], d7["not_after"], d7["date_cert"]) == ("1270-04-15", "1270-04-15", "medium")
+    data = d7["attrs"]["data"]
+    assert data["provenienza"] == "prov-inference" and data["precisione"] == "giorno"
+    assert data["dedotta"]["indizione"] == 13 and data["dedotta"]["arco"] == [1266, 1270]
+    assert data["resp"].startswith("mezzogiorno-medievale/data-dalla-clausola v")
+    d8 = next(d for d in corpus.documents.values() if d["xml_id"] == "pr-8")
+    assert d8["not_before"] is None                                 # senza indizione l'anno resta ignoto
+    st = corpus.meta["statistiche"]
+    assert st["date_dedotte"] == 1 and st["date_dedotte_dettaglio"][0]["data"] == "1270-04-15"
+    # disattivabile dalla mappatura
+    c = _custom(tmp_path, lambda cfg: cfg["date"].pop("deduce_from_clause"))
+    assert c.load(edizione_persone, "prova").meta["statistiche"]["date_dedotte"] == 0
