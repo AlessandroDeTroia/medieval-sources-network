@@ -86,11 +86,23 @@ ricorda accanto al grafo.
 - **Ponti**: i nodi con molta betweenness per pochi legami. Sono le figure che colmano un buco strutturale tra parti
   della rete (Burt 1992; sui ruoli di intermediazione, Gould e Fernandez 1989).
 - **Legami più forti** e **comunità maggiori**, ognuna con il suo nodo più forte.
-- **Lettura in parole**: per esempio, se la rete è frammentata, accentrata o densa. Le soglie sono indicative, non test
-  statistici. Per dire se una struttura è più marcata del caso servono le verifiche sul modello nullo delle reti salvate.
+- **Spiegazioni in parole**, in quattro paragrafi:
+  - **Coesione**: densità, grado medio, componenti, e che cosa vogliono dire per l'unità di co-presenza scelta;
+  - **Chi sta al centro**: centralizzazione, il nodo con più legami, chi emerge per forza e per prestigio (eigenvector);
+  - **Chi fa da ponte**: l'intermediario principale e i ponti tra parti della rete;
+  - **Gruppi e cerchie**: comunità e modularità, transitività, peso delle menzioni inferite.
+
+Le spiegazioni sono frasi fisse in cui entrano i valori della rete: le soglie scelgono la formulazione (per esempio
+densità da 0,3 «molto densa», da 0,1 «abbastanza densa», da 0,03 «rada»; centralizzazione da 0,5 «accentrata»;
+modularità da 0,4 «ben separate», da 0,3 «riconoscibili»). Non c'è testo generato: la stessa rete dà sempre le stesse
+frasi. Le soglie sono indicative, non test statistici (Newman 2006 indica 0,3 come soglia pratica per la modularità).
+Per dire se una struttura è più marcata del caso servono le verifiche sul modello nullo delle reti salvate.
+
+Ogni parola sottolineata delle spiegazioni, e ogni nome di statistica nelle schede, mostra al passaggio del puntatore,
+al tocco o con il tasto Tab il valore e una definizione breve; un lettore di schermo la legge come descrizione.
 
 Con la co-presenza la transitività è alta per costruzione: chi compare nella stessa unità è legato a tutti gli altri.
-La lettura in parole lo dice.
+Le spiegazioni lo dicono.
 
 ## Menzioni inferite incluse da sé
 
@@ -106,6 +118,8 @@ cambia ambito. L'indirizzo registra `inferenze=1`, quindi la combinazione citata
 
 - Crossley, N., Bellotti, E., Edwards, G., Everett, M. G., Koskinen, J., Tranmer, M. (2015). *Social Network Analysis
   for Ego-Nets*. London, SAGE. [doi:10.4135/9781473911871](https://doi.org/10.4135/9781473911871)
+- Bonacich, P. (1987). Power and centrality: a family of measures. *American Journal of Sociology* 92(5), 1170–1182.
+  [doi:10.1086/228631](https://doi.org/10.1086/228631)
 - Burt, R. S. (1992). *Structural Holes: The Social Structure of Competition*. Cambridge (MA), Harvard University Press.
 - Freeman, L. C. (1978). Centrality in social networks conceptual clarification. *Social Networks* 1(3), 215–239.
   [doi:10.1016/0378-8733(78)90021-7](https://doi.org/10.1016/0378-8733(78)90021-7)
@@ -119,6 +133,8 @@ cambia ambito. L'indirizzo registra `inferenze=1`, quindi la combinazione citata
   [doi:10.1371/journal.pone.0098679](https://doi.org/10.1371/journal.pone.0098679)
 - Misue, K., Eades, P., Lai, W., Sugiyama, K. (1995). Layout adjustment and the mental map. *Journal of Visual
   Languages and Computing* 6(2), 183–210. [doi:10.1006/jvlc.1995.1010](https://doi.org/10.1006/jvlc.1995.1010)
+- Newman, M. E. J. (2006). Modularity and community structure in networks. *PNAS* 103(23), 8577–8582.
+  [doi:10.1073/pnas.0601602103](https://doi.org/10.1073/pnas.0601602103)
 - Shneiderman, B. (1996). The eyes have it: a task by data type taxonomy for information visualizations. *Proceedings
   1996 IEEE Symposium on Visual Languages*, 336–343. [doi:10.1109/VL.1996.545307](https://doi.org/10.1109/VL.1996.545307)
 - Wang, W., Wang, H., Dai, G., Wang, H. (2006). Visualization of large hierarchical data by circle packing. *CHI '06*,

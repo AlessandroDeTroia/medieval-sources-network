@@ -11,7 +11,8 @@ import {
   type Exploration, type ExploreQuery, type NetworkRun, type NetworkRunSummary, type Page, type ScopeOptions, type SourceVersion,
 } from '../api'
 import GraphCanvas from '../components/GraphCanvas.vue'
-import { MISURE_EVIDENZA, NODI_MOLTI, evidenze, filtra, lettura } from '../rete'
+import { DEFINIZIONI, MISURE_EVIDENZA, NODI_MOLTI, evidenze, filtra, spiegazioni } from '../rete'
+import TermineSpiegato from '../components/TermineSpiegato.vue'
 import PlacesMap from '../components/PlacesMap.vue'
 import NetworkChecks from '../components/NetworkChecks.vue'
 import TimeLine from '../components/TimeLine.vue'
@@ -240,6 +241,9 @@ const pesoMassimo = computed(() => (graph.value?.edges ?? []).reduce((m, e) => M
 function mostraTutto() { vista.pesoMinimo = 0; vista.soloComponentePrincipale = false; massimoScelto.value = 0 }
 // Riquadro «In evidenza» (REQ-ANA-14), calcolato nel browser sulla rete mostrata
 const ev = computed(() => visibile.value?.nodes.length ? evidenze(visibile.value) : null)
+const letture = computed(() => ev.value
+  ? spiegazioni(ev.value, { unita: q.unita, modularita: visibile.value?.nascosti ? undefined : stats.value.modularita })
+  : [])
 const pct = (v: number) => `${(100 * v).toLocaleString('it-IT', { maximumFractionDigits: 0 })}%`
 const selectedRow = computed(() => rows.value.find(r => String(r.id) === selected.value))
 const stats = computed(() => graph.value?.stats ?? {})
@@ -463,22 +467,29 @@ onMounted(async () => {
         <h2 id="evidenza-titolo">In evidenza</h2>
         <p class="muted small">Calcolato nel tuo browser sulla rete disegnata, a ogni cambio di filtro; un clic su un nome lo porta al centro del grafo.
           <template v-if="visibile?.nascosti"> Le misure per nodo sono quelle della rete intera.</template></p>
+        <div class="spiegazioni">
+          <div v-for="sp in letture" :key="sp.tema" class="spiegazione">
+            <h3>{{ sp.tema }}</h3>
+            <p><template v-for="(pz, i) in sp.pezzi" :key="i"><template v-if="typeof pz === 'string'">{{ pz }}</template><TermineSpiegato v-else v-bind="pz" /></template></p>
+          </div>
+        </div>
+        <p class="muted small">Frasi fisse con i valori di questa rete; le soglie sono indicative. Passa sopra le parole sottolineate,
+          o toccale, per vedere il valore e che cosa misura.</p>
         <div class="evidenza-griglia">
           <div class="card">
             <h3>La rete</h3>
             <table><tbody>
               <tr><td>nodi · legami</td><td class="num">{{ num(ev.nodi) }} · {{ num(ev.archi) }}</td></tr>
-              <tr><td>densità</td><td class="num">{{ fmt(ev.densita) }}</td></tr>
-              <tr><td>grado medio</td><td class="num">{{ num(ev.gradoMedio) }}</td></tr>
-              <tr><td>centralizzazione del grado</td><td class="num">{{ fmt(ev.centralizzazione) }}</td></tr>
-              <tr v-if="ev.transitivita !== null"><td>transitività</td><td class="num">{{ fmt(ev.transitivita) }}</td></tr>
-              <tr><td>componenti</td><td class="num">{{ ev.componenti }}<template v-if="ev.componenti > 1"> · la maggiore ha il {{ pct(ev.quotaPrincipale) }}</template></td></tr>
-              <tr v-if="ev.conInferenze"><td>nodi con menzioni inferite</td><td class="num">{{ pct(ev.conInferenze / ev.nodi) }}</td></tr>
+              <tr><td><TermineSpiegato t="densità" :valore="fmt(ev.densita)" :spiega="DEFINIZIONI.densita" /></td><td class="num">{{ fmt(ev.densita) }}</td></tr>
+              <tr><td><TermineSpiegato t="grado medio" :valore="num(ev.gradoMedio)" :spiega="DEFINIZIONI.gradoMedio" /></td><td class="num">{{ num(ev.gradoMedio) }}</td></tr>
+              <tr><td><TermineSpiegato t="centralizzazione del grado" :valore="fmt(ev.centralizzazione)" :spiega="DEFINIZIONI.centralizzazione" /></td><td class="num">{{ fmt(ev.centralizzazione) }}</td></tr>
+              <tr v-if="ev.transitivita !== null"><td><TermineSpiegato t="transitività" :valore="fmt(ev.transitivita)" :spiega="DEFINIZIONI.transitivita" /></td><td class="num">{{ fmt(ev.transitivita) }}</td></tr>
+              <tr><td><TermineSpiegato t="componenti" :valore="String(ev.componenti)" :spiega="DEFINIZIONI.componenti" /></td><td class="num">{{ ev.componenti }}<template v-if="ev.componenti > 1"> · la maggiore ha il {{ pct(ev.quotaPrincipale) }}</template></td></tr>
+              <tr v-if="ev.conInferenze"><td><TermineSpiegato t="nodi con menzioni inferite" :valore="num(ev.conInferenze)" :spiega="DEFINIZIONI.inferite" /></td><td class="num">{{ pct(ev.conInferenze / ev.nodi) }}</td></tr>
             </tbody></table>
-            <p class="muted small">{{ lettura(ev) }}</p>
           </div>
           <div v-for="m in MISURE_EVIDENZA" :key="m" class="card">
-            <h3>Primi per {{ m }}</h3>
+            <h3>Primi per <TermineSpiegato :t="m" :valore="m" :spiega="DEFINIZIONI[m]" /></h3>
             <ol v-if="ev.primi[m].length"><li v-for="v in ev.primi[m]" :key="v.id"><a href="#" @click.prevent="selected = String(v.id)">{{ v.label }}</a> <span class="muted">{{ fmt(v.valore) }}</span></li></ol>
             <p v-else class="muted small">tutti a zero</p>
           </div>
@@ -583,6 +594,9 @@ tbody tr { cursor: pointer; }
 .row input[type=number] { width: 6rem; }
 .avviso.automatico { background: var(--highlight); color: var(--ink); }
 .evidenza { margin-top: 1rem; }
+.spiegazioni { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: .4rem 1.4rem; margin-bottom: .3rem; }
+.spiegazione h3 { margin: 0 0 .2rem; font-size: .95rem; }
+.spiegazione p { margin: 0 0 .5rem; line-height: 1.5; }
 .evidenza-griglia { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: .7rem; }
 .evidenza .card { padding: .7rem .8rem; margin: 0; }
 .evidenza h3 { margin: 0 0 .4rem; font-size: .95rem; }
