@@ -161,7 +161,7 @@ sezioni:
   - id: CMP
     titolo: Comprensione delle reti (modalità base e avanzata)
     requisiti:
-      - {id: REQ-CMP-01, stato: previsto, titolo: "Due modalità sulla stessa rete e sullo stesso indirizzo citabile: base, con domande guidate, letture in parole e poche scelte, per chi ha formazione storica; avanzata, per esperti, con tutti i parametri, le misure e le verifiche. Si passa dall'una all'altra senza perdere ciò che si sta guardando (docs/comprensione-delle-reti.md)"}
+      - {id: REQ-CMP-01, stato: previsto, titolo: "Due modalità sulla stessa rete e sullo stesso indirizzo citabile: base, con domande guidate, letture in parole e poche scelte, per chi ha formazione storica; avanzata, per esperti, con tutti i parametri, le misure e le verifiche. Si passa dall'una all'altra senza perdere ciò che si sta guardando (docs/comprensione-delle-reti.md); entrambe pubbliche, la base è l'ingresso predefinito (REQ-UI-13)"}
       - {id: REQ-CMP-02, stato: parziale, titolo: "Lettura base delle dinamiche di potere: chi sta al centro, chi fa da ponte o da intermediario tra gruppi, chi controlla l'accesso a un altro, spiegato in parole con il motivo strutturale e i passi delle fonti che lo sostengono (presenti i primi per misura e i ponti nel riquadro «In evidenza»)"}
       - {id: REQ-CMP-03, stato: previsto, titolo: "Analisi gerarchica: nucleo e periferia della rete, livelli di coesione (k-core), titoli e uffici dichiarati dalle fonti come livelli; si mostra se chi ha l'ufficio più alto è anche al centro della rete o no"}
       - {id: REQ-CMP-04, stato: previsto, titolo: "Analisi multilivello: persone dentro gruppi, istituzioni e luoghi (rete a due livelli), con il confronto tra la posizione di una persona e quella del suo gruppo"}
@@ -196,6 +196,10 @@ sezioni:
       - {id: REQ-ESP-03, stato: previsto, titolo: "RDF in Turtle e JSON-LD generato dall'archivio"}
       - {id: REQ-ESP-04, stato: previsto, titolo: "Annotazioni in TEI stand-off"}
       - {id: REQ-ESP-05, stato: implementato, titolo: "Versione pubblica statica in sola lettura"}
+      - {id: REQ-ESP-06, stato: previsto, titolo: "Esporta ciò che si vede: immagine della vista così com'è disegnata (posizioni, colori, dimensioni, livelli accesi, legenda, evidenziazioni), in PNG ad alta risoluzione e in SVG, per il grafo, la mappa e la linea del tempo; un pulsante «Esporta» in ogni vista di Esplora, in modalità base e avanzata (docs/esporta.md)"}
+      - {id: REQ-ESP-07, stato: previsto, titolo: "Scheda di esportazione (PDF e PNG) che accompagna l'immagine: domanda o titolo, data e ora, nome del portale, versione del software (rilascio e commit) e dei dati (edizioni con versione importata e impronta), indirizzo citabile della vista, filtri attivi (fonti, periodo, persone, livelli e pesi, soglie, modalità, vista comune o personale), nodi e legami, letture in parole e misure principali, avvertenze (secondo l'autore, inferenze, co-presenza, rete ridotta per il disegno), licenze di dati e software, attribuzione ad Alessandro De Troia con ORCID e citazione suggerita"}
+      - {id: REQ-ESP-08, stato: previsto, titolo: "Pacchetto riproducibile in ZIP: immagini, scheda, dati della rete visibile (nodi, legami e misure in CSV, GraphML e GEXF), descrizione in JSON (combinazione, impronta, versioni) e un LEGGIMI con la citazione; dall'indirizzo citabile la stessa vista si riapre identica"}
+      - {id: REQ-ESP-09, stato: previsto, titolo: "Citazione della vista in più formati (testo, BibTeX, RIS, CSL-JSON), con portale, versione, indirizzo, data di consultazione e fonti usate; disponibile senza account e anche nella versione statica"}
 
   - id: UI
     titolo: Interfaccia
@@ -204,6 +208,9 @@ sezioni:
       - {id: REQ-UI-02, stato: implementato, titolo: "Lettore del testo con annotazioni e provenienza"}
       - {id: REQ-UI-03, stato: implementato, titolo: "Schede di persona e luogo"}
       - {id: REQ-UI-11, stato: previsto, titolo: "Linea del tempo nella scheda del personaggio: nascita, morte, cariche, eventi e battaglie da Wikidata accanto alle menzioni datate delle fonti, con provenienza distinta (fonte marcata, inferenza, Wikidata) e le incoerenze segnalate sulla linea stessa"}
+      - {id: REQ-UI-12, stato: previsto, titolo: "Esplora come banco di lavoro: barra della domanda con le scelte attive come etichette rimovibili; filtri in una colonna che si apre a richiesta; grafo a tutta altezza con i comandi sul disegno e il riquadro dei livelli; grafo, mappa e matrice come viste della stessa selezione; pannello di lettura con le schede «Lettura», «Nodo», «Misure»; linea del tempo come striscia sempre visibile su cui si sceglie il periodo; niente numeri ripetuti tra pannelli"}
+      - {id: REQ-UI-13, stato: previsto, titolo: "Accesso alle due modalità: la base, guidata, è l'ingresso predefinito e pubblico; l'avanzata è libera per tutti con un interruttore, senza account, perché è visualizzazione sui dati; richiedono l'accesso solo le azioni che salvano (reti, scenari, decisioni personali, segnalazioni)"}
+      - {id: REQ-UI-14, stato: previsto, titolo: "Filtri della modalità base: fonti, periodo e «Intorno a chi» (persone cercate per nome, rete ego); il tipo di nodi lo decide la domanda; in modalità avanzata la scelta esplicita diventa «Che cosa collegare» (persone, luoghi, gruppi), distinta dalla ricerca delle persone"}
       - {id: REQ-UI-04, stato: implementato, titolo: "Costruzione delle reti in Esplora: ogni combinazione di ambito e filtri si salva come rete riproducibile"}
       - {id: REQ-UI-05, stato: implementato, titolo: "Analisi in Esplora: grafo, misure, linea del tempo, mappa e verifiche nella stessa vista"}
       - {id: REQ-UI-06, stato: implementato, titolo: "Coda di revisione con decisione motivata"}

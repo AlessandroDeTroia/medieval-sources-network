@@ -154,3 +154,21 @@ accesso a internet (bastano quattro tessere non arrivate). Le terre emerse sono 
   517–520. [doi:10.1145/1124772.1124851](https://doi.org/10.1145/1124772.1124851)
 - Wasserman, S., Faust, K. (1994). *Social Network Analysis: Methods and Applications*. Cambridge University Press.
   [doi:10.1017/CBO9780511815478](https://doi.org/10.1017/CBO9780511815478)
+
+## Banco di lavoro e modalità (previsto)
+
+Decisioni del 7 dicembre 2026 (REQ-UI-12…14, REQ-CMP-01, REQ-ESP-06…09):
+
+- **Modalità base, guidata, pubblica e predefinita.** Si parte da una domanda («Chi sta al centro», «Chi fa da ponte»,
+  «Quali gruppi», «Che cosa cambia nel tempo», «Dove», «Racconto e documenti») che imposta rete, misure, colori e
+  lettura in parole. Filtri: fonti, periodo e «Intorno a chi» (persone cercate per nome); il tipo di nodi lo decide la
+  domanda.
+- **Modalità avanzata, libera per tutti** con un interruttore e senza account, perché è visualizzazione sui dati. Ha
+  tutti i parametri di oggi; la scelta del tipo di nodi diventa «Che cosa collegare». L'accesso serve solo per salvare.
+- **Banco a tre zone** invece della pagina lunga: barra della domanda con le scelte attive come etichette; filtri in
+  una colonna che si apre a richiesta; grafo a tutta altezza con comandi e livelli sul disegno; grafo, mappa e matrice
+  come viste della stessa selezione; pannello di lettura con le schede «Lettura», «Nodo», «Misure»; linea del tempo
+  come striscia sempre visibile su cui si sceglie il periodo.
+- **Esporta** in ogni vista: immagine, scheda con fonti, versioni, filtri, avvertenze e citazione, pacchetto con i dati
+  (`docs/esporta.md`).
+
