@@ -16,6 +16,16 @@ export interface SourceVersion {
   indicators: Record<string, number | null>; evaluation: Evaluation
   outcome: string; outcome_reason: string
 }
+/** Stato della revisione di un'edizione (versione importata). */
+export interface EdizioneRevisione {
+  id: number; fonte: string; slug: string; portale: string; versione: string; importata: string
+  esito: string; esito_proposto: string | null; motivazione: string
+  esito_deciso_da: string | null; esito_deciso_il: string | null
+  anomalie: { aperte: number; alta: number; media: number; bassa: number; da_rivedere: number
+              alta_da_rivedere: number; media_da_rivedere: number; riviste: number; non_piu_rilevate: number }
+  documenti: number; ultimo_controllo: string | null; rielaborata_il: string | null
+}
+export const ESITI = ['accettato', 'accettato con riserva', 'in quarantena', 'rifiutato', 'in attesa'] as const
 export interface ExternalId { scheme: string; value: string; cert: string; ignored: boolean }
 export interface Entity {
   id: number; kind: string; label: string; attrs: Record<string, unknown>
@@ -201,6 +211,7 @@ async function staticGet(path: string, params: Record<string, string | number | 
     const hash = fnv1a(key)                               // 16 file, per prima cifra dell'hash
     return (await load<Record<string, unknown>>(`esplora/${hash[0]}.json`))[hash]
   }
+  if (res === 'versioni' && id === 'revisione') return load('revisione-edizioni.json')
   if (res === 'versioni' && sub === 'indice') return load(`indice-${id}.json`)
   if (res === 'versioni' && sub === 'testo') {
     const q = Object.fromEntries(filters.map(([k, v]) => [k, String(v)]))

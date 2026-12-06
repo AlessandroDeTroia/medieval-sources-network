@@ -1,46 +1,158 @@
-<!-- Coda di revisione: anomalie trovate dalla validazione e decisioni dello studioso. -->
+<!-- Coda di revisione: edizione per edizione o sull'intera base (REQ-VAL-G4), con le decisioni dello studioso.
+     Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516), AGPL-3.0-or-later -->
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
-import { DECISIONS, get, post, type Anomaly, type Page } from '../api'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { DECISIONS, ESITI, STATIC, get, post, type Anomaly, type EdizioneRevisione, type Page } from '../api'
 import ControlRuns from '../components/ControlRuns.vue'
+import { sessione } from '../sessione'
+
+const route = useRoute()
+const router = useRouter()
+const edizioni = ref<EdizioneRevisione[]>([])
+const scelta = computed<number | null>(() => (route.query.versione ? Number(route.query.versione) : null))
+const edizione = computed(() => edizioni.value.find(e => e.id === scelta.value) ?? null)
 
 const filters = reactive({ severity: '', decision_status: 'automatica, non rivista', rule: '', ambito: '', attiva: 'true' })
 const page = ref<Page<Anomaly> | null>(null)
 const editing = ref<number | null>(null)
 const form = reactive({ decision: 'adattare', reason: '' })
+const blocco = reactive({ decision: 'conferma', reason: '' })
+const esitoForm = reactive({ esito: '', motivazione: '' })
 const error = ref('')
+const messaggio = ref('')
+const occupato = ref(false)
 
+const query = computed(() => scelta.value
+  ? { ...filters, ambito: '', version: scelta.value }
+  : filters)
+
+async function caricaEdizioni() {
+  try { edizioni.value = await get<EdizioneRevisione[]>('versioni/revisione/') } catch (e) { error.value = (e as Error).message }
+}
 async function load(url?: string) {
   error.value = ''
   try {
-    page.value = url ? await (await fetch(url, { credentials: 'same-origin' })).json() : await get<Page<Anomaly>>('anomalie/', filters)
+    page.value = url ? await (await fetch(url, { credentials: 'same-origin' })).json() : await get<Page<Anomaly>>('anomalie/', query.value)
   } catch (e) { error.value = (e as Error).message }
+}
+function scegli(id: number | null) {
+  void router.replace({ query: id ? { versione: String(id) } : {} })
 }
 function open(a: Anomaly) { editing.value = a.id; form.decision = a.decision; form.reason = '' }
 async function save(a: Anomaly) {
   try {
     Object.assign(a, await post<Anomaly>(`anomalie/${a.id}/decide/`, form))
     editing.value = null
+    await caricaEdizioni()
   } catch (e) { error.value = (e as Error).message }
 }
-onMounted(() => load())
+async function azione(fn: () => Promise<string>) {
+  error.value = ''; messaggio.value = ''; occupato.value = true
+  try { messaggio.value = await fn(); await Promise.all([caricaEdizioni(), load()]) }
+  catch (e) { error.value = (e as Error).message }
+  finally { occupato.value = false }
+}
+const ricontrolla = () => azione(async () => {
+  const r = await post<{ stats: { nuove?: number; non_piu_rilevate?: number; ancora_presenti?: number } }>(`versioni/${scelta.value}/ricontrolla/`, {})
+  return `Controlli rieseguiti sull'edizione: ${r.stats.nuove ?? 0} nuove, ${r.stats.ancora_presenti ?? 0} ancora presenti, ${r.stats.non_piu_rilevate ?? 0} non più rilevate.`
+})
+const decidiInBlocco = () => azione(async () => {
+  const r = await post<{ decise: number }>('anomalie/decidi-in-blocco/', {
+    version: scelta.value, severity: filters.severity, rule: filters.rule, decision: blocco.decision, reason: blocco.reason })
+  blocco.reason = ''
+  return `${r.decise} anomalie segnate come riviste.`
+})
+const decidiEsito = () => azione(async () => {
+  const r = await post<EdizioneRevisione>(`versioni/${scelta.value}/esito/`, { ...esitoForm })
+  esitoForm.motivazione = ''
+  return `Esito dell'edizione: ${r.esito}.`
+})
+
+const filtriBlocco = computed(() => [filters.severity && `gravità ${filters.severity}`, filters.rule && `regola ${filters.rule}`]
+  .filter(Boolean).join(', ') || 'tutte le gravità e le regole')
+const restanoGravi = computed(() => (edizione.value?.anomalie.alta_da_rivedere ?? 0) + (edizione.value?.anomalie.media_da_rivedere ?? 0))
+const quando = (s: string | null) => s ? new Date(s).toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' }) : '–'
+
+watch(scelta, () => { esitoForm.esito = edizione.value?.esito ?? ''; void load() })
+watch(edizione, e => { if (e && !esitoForm.esito) esitoForm.esito = e.esito })
+onMounted(async () => { await caricaEdizioni(); await load() })
 </script>
 
 <template>
   <h1>Coda di revisione</h1>
-  <p class="muted">Ogni anomalia ha una decisione predefinita applicata quando il controllo la trova. Qui la si conferma o la si cambia, sempre con una motivazione.</p>
-  <ControlRuns @updated="load()" />
+  <p class="muted">Ogni anomalia ha una decisione predefinita applicata quando il controllo la trova. Qui la si conferma o la si cambia,
+    sempre con una motivazione. Si può rivedere un'edizione alla volta e deciderne l'esito, senza toccare le altre.</p>
+
+  <section class="card">
+    <h2>Edizioni</h2>
+    <div class="tabella">
+      <table class="edizioni">
+        <thead><tr><th>Edizione</th><th>Esito</th><th class="num">Da rivedere</th><th class="num">alta</th><th class="num">media</th><th class="num">bassa</th><th class="num">Riviste</th><th></th></tr></thead>
+        <tbody>
+          <tr v-for="e in edizioni" :key="e.id" :class="{ scelta: e.id === scelta }">
+            <td>{{ e.fonte }} <span class="muted">· {{ e.versione || `versione ${e.id}` }} · {{ e.portale }}</span></td>
+            <td><span class="tag" :class="{ ok: e.esito === 'accettato', crit: e.esito === 'rifiutato' }">{{ e.esito }}</span>
+              <div v-if="e.esito_deciso_da" class="muted piccolo">deciso da {{ e.esito_deciso_da }}</div></td>
+            <td class="num"><strong>{{ e.anomalie.da_rivedere }}</strong></td>
+            <td class="num">{{ e.anomalie.alta }}</td><td class="num">{{ e.anomalie.media }}</td><td class="num">{{ e.anomalie.bassa }}</td>
+            <td class="num">{{ e.anomalie.riviste }}</td>
+            <td><button type="button" class="secondary" :aria-pressed="e.id === scelta" @click="scegli(e.id === scelta ? null : e.id)">
+              {{ e.id === scelta ? 'Tutte' : 'Rivedi' }}</button></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section v-if="edizione" class="card edizione">
+    <h2>{{ edizione.fonte }} <span class="muted">· {{ edizione.versione || `versione ${edizione.id}` }}</span></h2>
+    <p>
+      Esito <strong>{{ edizione.esito }}</strong>
+      <span v-if="edizione.esito_proposto && edizione.esito_proposto !== edizione.esito" class="muted">(proposto dagli indicatori: {{ edizione.esito_proposto }})</span>
+      <template v-if="edizione.esito_deciso_da"> · deciso da {{ edizione.esito_deciso_da }} il {{ quando(edizione.esito_deciso_il) }}<template v-if="edizione.motivazione">: «{{ edizione.motivazione }}»</template></template>
+    </p>
+    <p class="muted">{{ edizione.documenti }} documenti · {{ edizione.anomalie.aperte }} anomalie aperte, {{ edizione.anomalie.da_rivedere }} da rivedere,
+      {{ edizione.anomalie.riviste }} riviste, {{ edizione.anomalie.non_piu_rilevate }} non più rilevate · ultimo controllo {{ quando(edizione.ultimo_controllo) }}
+      <template v-if="edizione.rielaborata_il"> · rielaborata il {{ edizione.rielaborata_il }}</template></p>
+    <p v-if="messaggio" class="ok" role="status">{{ messaggio }}</p>
+
+    <div v-if="!STATIC && sessione.autenticato" class="azioni">
+      <button type="button" :disabled="occupato" @click="ricontrolla">Ricontrolla questa edizione</button>
+
+      <form class="row" @submit.prevent="decidiInBlocco">
+        <strong>Decisione in blocco</strong>
+        <span class="muted">sulle anomalie aperte e non ancora riviste di questa edizione ({{ filtriBlocco }})</span>
+        <label>Decisione<select v-model="blocco.decision"><option value="conferma">conferma la predefinita</option>
+          <option v-for="d in DECISIONS" :key="d">{{ d }}</option></select></label>
+        <label style="flex:1">Motivazione (obbligatoria)<input v-model="blocco.reason" required /></label>
+        <button :disabled="occupato">Applica</button>
+      </form>
+
+      <form v-if="sessione.amministratore" class="row" @submit.prevent="decidiEsito">
+        <strong>Esito dell'edizione</strong>
+        <label>Esito<select v-model="esitoForm.esito"><option v-for="x in ESITI" :key="x">{{ x }}</option></select></label>
+        <label style="flex:1">Motivazione (obbligatoria)<input v-model="esitoForm.motivazione" required /></label>
+        <button :disabled="occupato">Decidi l'esito</button>
+        <p v-if="restanoGravi" class="avviso">Restano {{ restanoGravi }} anomalie di gravità alta o media non ancora riviste.</p>
+      </form>
+      <p v-else class="muted">L'esito dell'edizione lo decide un amministratore.</p>
+    </div>
+    <p v-else-if="!STATIC" class="muted"><RouterLink :to="{ name: 'accedi', query: { dopo: route.fullPath } }">Accedere</RouterLink> per decidere.</p>
+  </section>
+
+  <ControlRuns @updated="caricaEdizioni(); load()" />
   <form class="row" @submit.prevent="load()">
     <label>Gravità<select v-model="filters.severity"><option value="">tutte</option><option>alta</option><option>media</option><option>bassa</option></select></label>
     <label>Stato<select v-model="filters.decision_status"><option value="">tutti</option><option>automatica, non rivista</option><option>rivista</option></select></label>
-    <label>Ambito<select v-model="filters.ambito"><option value="">tutti</option><option value="versione">versioni delle fonti</option><option value="portale">intera base e reti</option></select></label>
+    <label v-if="!scelta">Ambito<select v-model="filters.ambito"><option value="">tutti</option><option value="versione">versioni delle fonti</option><option value="portale">intera base e reti</option></select></label>
     <label>Rilevamento<select v-model="filters.attiva"><option value="true">ancora rilevate</option><option value="false">non più rilevate</option><option value="">tutte</option></select></label>
     <label>Regola<input v-model="filters.rule" placeholder="es. voce_di_rinvio" /></label>
     <button>Filtra</button>
   </form>
-  <p v-if="error" class="error">{{ error }}</p>
+  <p v-if="error" class="error" role="alert">{{ error }}</p>
   <template v-if="page">
-    <p class="muted">{{ page.count }} anomalie</p>
+    <p class="muted">{{ page.count }} anomalie<template v-if="edizione"> di «{{ edizione.fonte }}»</template></p>
     <table>
       <thead><tr><th>Gravità</th><th>Regola</th><th>Oggetto</th><th>Messaggio</th><th>Decisione</th><th></th></tr></thead>
       <tbody>
@@ -76,3 +188,14 @@ onMounted(() => load())
     </p>
   </template>
 </template>
+
+<style scoped>
+.tabella { overflow-x: auto; }
+tr.scelta td { background: var(--highlight); }
+.piccolo { font-size: .8rem; }
+.azioni { display: grid; gap: .8rem; margin-top: .6rem; }
+.azioni form { align-items: end; border-top: 1px solid var(--line); padding-top: .6rem; }
+.ok { color: var(--ok); background: var(--ok-bg); padding: .4rem .6rem; border-radius: var(--radius); }
+.avviso { color: var(--warn); background: var(--warn-bg); padding: .3rem .6rem; border-radius: var(--radius); margin: 0; flex-basis: 100%; }
+.tag.crit { color: var(--crit); background: var(--crit-bg); }
+</style>

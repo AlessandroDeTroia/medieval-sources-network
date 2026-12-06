@@ -35,7 +35,7 @@ class SourceVersionSerializer(serializers.ModelSerializer):
     class Meta:
         model = SourceVersion
         fields = ["id", "source", "label", "doi", "sha256", "retrieved_at", "meta", "diagnosis",
-                  "indicators", "evaluation", "outcome", "outcome_reason"]
+                  "indicators", "evaluation", "outcome", "outcome_reason", "outcome_decided_at"]
 
 
 class ExternalIdSerializer(serializers.ModelSerializer):
@@ -125,6 +125,63 @@ class SourceVersionViewSet(viewsets.ReadOnlyModelViewSet):
 
     TEXT_PAGE = 50
 
+    # ------------------------------------------------------------- revisione per edizione (REQ-VAL-G4)
+    @staticmethod
+    def _revisione(v: SourceVersion) -> dict:
+        from django.db.models import Count, Q
+        a = Anomaly.objects.filter(version=v)
+        aperte = a.filter(active=True)
+        conti = aperte.aggregate(
+            alta=Count("pk", filter=Q(severity="alta")), media=Count("pk", filter=Q(severity="media")),
+            bassa=Count("pk", filter=Q(severity="bassa")),
+            da_rivedere=Count("pk", filter=Q(decision_status=Anomaly.DecisionStatus.AUTO)),
+            alta_da_rivedere=Count("pk", filter=Q(severity="alta", decision_status=Anomaly.DecisionStatus.AUTO)),
+            media_da_rivedere=Count("pk", filter=Q(severity="media", decision_status=Anomaly.DecisionStatus.AUTO)))
+        ultimo = v.runs.order_by("-started_at").first()
+        return {
+            "id": v.pk, "fonte": v.source.title, "slug": v.source.slug, "portale": v.source.portal,
+            "versione": v.label, "importata": v.retrieved_at, "esito": v.outcome,
+            "esito_proposto": (v.evaluation or {}).get("esito"), "motivazione": v.outcome_reason,
+            "esito_deciso_da": v.outcome_decided_by.get_username() if v.outcome_decided_by else None,
+            "esito_deciso_il": v.outcome_decided_at,
+            "anomalie": {**conti, "aperte": aperte.count(), "riviste": a.exclude(decision_status=Anomaly.DecisionStatus.AUTO).count(),
+                         "non_piu_rilevate": a.filter(active=False).count()},
+            "documenti": v.documents.count(),
+            "ultimo_controllo": ultimo.started_at if ultimo else None,
+            "rielaborata_il": (v.meta or {}).get("rielaborata_il"),
+        }
+
+    @action(detail=False)
+    def revisione(self, request):
+        """Le edizioni con lo stato della revisione: esito, anomalie aperte e da rivedere per gravità."""
+        return Response([self._revisione(v) for v in
+                         SourceVersion.objects.select_related("source", "outcome_decided_by").order_by("source__title", "-retrieved_at")])
+
+    @action(detail=True, methods=["post"], permission_classes=[permissions.IsAuthenticated])
+    def ricontrolla(self, request, pk=None):
+        """Riesegue i controlli solo su questa edizione; le decisioni restano."""
+        from apps.quality.controls import revalidate_version
+        version = self.get_object()
+        run = revalidate_version(version, ValidationRun.Trigger.REQUEST, request.user)
+        if run.error:
+            return Response({"errore": run.error}, status=502)
+        return Response({"controllo": run.pk, "stats": run.stats, "edizione": self._revisione(version)})
+
+    @action(detail=True, methods=["post"], permission_classes=[permissions.IsAdminUser])
+    def esito(self, request, pk=None):
+        """Esito dell'edizione deciso da un amministratore, con motivazione obbligatoria."""
+        version = self.get_object()
+        esito = request.data.get("esito")
+        motivazione = (request.data.get("motivazione") or "").strip()
+        if esito not in SourceVersion.Outcome.values:
+            return Response({"errore": f"esito non valido: {esito}"}, status=400)
+        if not motivazione:
+            return Response({"errore": "la motivazione è obbligatoria"}, status=400)
+        version.outcome, version.outcome_reason = esito, motivazione
+        version.outcome_decided_by, version.outcome_decided_at = request.user, timezone.now()
+        version.save(update_fields=["outcome", "outcome_reason", "outcome_decided_by", "outcome_decided_at"])
+        return Response(self._revisione(version))
+
     @action(detail=True)
     def testo(self, request, pk=None):
         """Testo per pagine di 50 documenti: ``pagina`` (da 1) oppure ``documento``, che apre la sua pagina."""
@@ -204,6 +261,29 @@ class AnomalyViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.
         if (attiva := q.get("attiva")) in ("true", "false"):
             qs = qs.filter(active=attiva == "true")
         return qs
+
+    @action(detail=False, methods=["post"], url_path="decidi-in-blocco", permission_classes=[permissions.IsAuthenticated])
+    def decidi_in_blocco(self, request):
+        """Decisione su tutte le anomalie aperte e non ancora riviste di un'edizione che rispondono ai filtri
+        (gravità, regola). «conferma» tiene la decisione predefinita di ciascuna; serve la motivazione."""
+        version = request.data.get("version")
+        decision = request.data.get("decision")
+        reason = (request.data.get("reason") or "").strip()
+        if not version:
+            return Response({"errore": "indicare l'edizione (version)"}, status=400)
+        if decision != "conferma" and decision not in Anomaly.Decision.values:
+            return Response({"errore": f"decisione non valida: {decision}"}, status=400)
+        if not reason:
+            return Response({"errore": "la motivazione è obbligatoria"}, status=400)
+        qs = Anomaly.objects.filter(version=version, active=True, decision_status=Anomaly.DecisionStatus.AUTO)
+        for param in ("severity", "rule"):
+            if value := request.data.get(param):
+                qs = qs.filter(**{param: value})
+        update = {"reason": reason, "decision_status": Anomaly.DecisionStatus.REVIEWED,
+                  "decided_by": request.user, "decided_at": timezone.now()}
+        if decision != "conferma":
+            update["decision"] = decision
+        return Response({"decise": qs.update(**update)})
 
     @action(detail=True, methods=["post"], permission_classes=[permissions.IsAuthenticated])
     def decide(self, request, pk=None):

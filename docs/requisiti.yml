@@ -80,6 +80,7 @@ sezioni:
       - {id: REQ-VAL-G1, stato: implementato, titolo: "Controlli rieseguibili dopo ogni importazione e su richiesta, con registro delle esecuzioni e della politica usata"}
       - {id: REQ-VAL-G2, stato: implementato, titolo: "Riesecuzione senza doppioni: le anomalie non più rilevate si chiudono, quelle già note conservano le decisioni dello studioso"}
       - {id: REQ-VAL-G3, stato: implementato, titolo: "Controlli pianificati ogni notte su versioni e intera base di dati"}
+      - {id: REQ-VAL-G4, stato: implementato, titolo: "Revisione per edizione: stato di ogni edizione (anomalie aperte e da rivedere per gravità, esito proposto e deciso), controlli rieseguiti sulla sola edizione, decisioni in blocco motivate, esito dell'edizione deciso da un amministratore con motivazione e autore"}
 
   - id: QUA
     titolo: Gestione della qualità dei dati e indicatori

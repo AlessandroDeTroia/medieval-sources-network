@@ -7,7 +7,7 @@ const emit = defineEmits<{ updated: [] }>()
 const runs = ref<ValidationRun[]>([])
 const busy = ref(false)
 const error = ref('')
-const TRIGGER: Record<string, string> = { importazione: 'dopo l\'importazione', richiesta: 'su richiesta', pianificata: 'notturno' }
+const TRIGGER: Record<string, string> = { importazione: 'dopo l\'importazione', richiesta: 'su richiesta', pianificata: 'notturno', rielaborazione: 'dopo la rielaborazione' }
 
 async function load() {
   try { runs.value = (await get<Page<ValidationRun>>('controlli/')).results.slice(0, 6) }

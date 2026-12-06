@@ -51,7 +51,7 @@ describe('Controlli successivi nella coda di revisione', () => {
     await wrapper.find('form').trigger('submit')
     await flushPromises()
     expect(get).toHaveBeenLastCalledWith('anomalie/', expect.objectContaining({ ambito: 'portale', attiva: 'false' }))
-    const riga = wrapper.findAll('table').at(-1)!.find('tbody tr')
+    const riga = wrapper.findAll('table').find(t => t.text().includes('Messaggio'))!.find('tbody tr')
     expect(riga.text()).toContain('duplicato_candidato')
     expect(riga.text()).toContain('intera base')
     expect(riga.text()).toContain('non più rilevata')
