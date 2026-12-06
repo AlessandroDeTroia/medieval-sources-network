@@ -25,6 +25,7 @@ sezioni:
       - {id: REQ-CON-06, stato: parziale, titolo: "Connettori per Textor, Mezzogiorno medievale, openMGH, Regesta Imperii (presenti Textor e Mezzogiorno medievale)"}
       - {id: REQ-CON-07, stato: implementato, titolo: "Catalogo delle edizioni dei portali (Textor, Mezzogiorno medievale): titolo, curatori, periodo, consistenza, DOI; edizioni nuove, cambiate e non più elencate"}
       - {id: REQ-CON-08, stato: implementato, titolo: "Scaricamento e importazione direttamente dal portale, con gli authority file aggiornati; nuova versione solo se il contenuto è cambiato; edizioni seguite controllate ogni notte"}
+      - {id: REQ-CON-09, stato: implementato, titolo: "Importare fonti e aggiornare il catalogo dei portali è riservato agli amministratori: nell'API (403 per studiosi e anonimi), nell'interfaccia (catalogo visibile solo agli amministratori) e nel pannello di amministrazione; le schede e le reti restano consultabili da tutti"}
 
   - id: ARR
     titolo: Moduli di arricchimento

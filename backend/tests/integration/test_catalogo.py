@@ -235,3 +235,29 @@ def test_aggiornamento_notturno(db, portale, monkeypatch, settings):
     assert r["edizioni"][0]["nuova"] is True and controlli == [1]        # dopo una novità, i controlli
     assert tasks.aggiornamento_notturno_fonti()["edizioni"][0]["nuova"] is False and controlli == [1]
     assert tasks.importa_edizione_dal_portale(Edizione.objects.get(codice="cronaca-di-prova").pk)["nuova"]
+
+
+@pytest.mark.req("REQ-CON-09")
+def test_importare_fonti_e_riservato_agli_amministratori(db, portale, monkeypatch):
+    import apps.sources.catalogo as catalogo
+    monkeypatch.setattr(catalogo, "http_fetch", portale)
+    admin = get_user_model().objects.create_user("admin", password="x" * 20, is_staff=True)
+    c = Client(HTTP_HOST="localhost")
+    c.force_login(admin)
+    assert c.post("/api/catalogo/aggiorna/").status_code == 202
+    ed = Edizione.objects.get(codice="ed01")
+    c.logout()
+    studioso = get_user_model().objects.create_user("studioso", password="x" * 20)
+    for chi in (None, studioso):                      # anonimo, poi studioso con l'accesso ma senza essere amministratore
+        if chi:
+            c.force_login(chi)
+        assert c.post("/api/catalogo/aggiorna/").status_code == 403
+        r = c.post(f"/api/catalogo/{ed.pk}/importa/")
+        assert r.status_code == 403
+        if chi:
+            assert r.json()["detail"] == "serve l'accesso come amministratore"
+        assert c.post(f"/api/catalogo/{ed.pk}/segui/", {"segui": True}).status_code == 403
+        assert c.get("/api/catalogo/").status_code == 200            # il catalogo si consulta
+    assert not Edizione.objects.get(pk=ed.pk).segui and Edizione.objects.get(pk=ed.pk).fonte is None
+    # nel pannello di amministrazione entra solo chi è amministratore
+    assert c.get("/admin/sources/edizione/").status_code == 302
