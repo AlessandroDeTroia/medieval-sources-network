@@ -7,9 +7,7 @@ e il titolo che comincia con «[prova]», così si riconoscono e si possono canc
 
 Medieval Sources Network – opera di Alessandro De Troia (alessandrodetroia@gmail.com, ORCID 0009-0004-0661-6516).
 """
-import os
 from pathlib import Path
-from unittest import mock
 
 from django.conf import settings
 from django.core.management.base import BaseCommand
@@ -18,7 +16,7 @@ from apps.networks.models import NetworkSpec
 from apps.networks.services import compute
 from apps.sources.models import Corpus, Source
 from apps.sources.services import import_version
-from rfm.connectors.mezzogiorno import ENV_AUTHORITY
+from rfm.connectors.mezzogiorno import usa_autorita
 
 FIXTURES = Path(settings.BASE_DIR) / "tests" / "fixtures"
 
@@ -45,7 +43,7 @@ class Command(BaseCommand):
                 "title": title, "portal": portal, "connector": connector, "kind": kind})
             source.corpora.add(corpus)
             # gli authority file sono quelli sintetici delle prove, non quelli di un portale scaricato
-            with mock.patch.dict(os.environ, {ENV_AUTHORITY: str(FIXTURES / "mezzogiorno")}):
+            with usa_autorita(FIXTURES / "mezzogiorno"):
                 v = import_version(source, FIXTURES / rel)
             versions.append(v)
             self.stdout.write(f"{title}: versione {v.pk}, {v.documents.count()} documenti, esito «{v.outcome}»")

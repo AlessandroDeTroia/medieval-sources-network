@@ -1,0 +1,110 @@
+"""Catalogo delle edizioni dei portali e importazione direttamente dal portale.
+
+- `aggiorna_catalogo` legge le pagine dei portali e aggiorna le `Edizione`: nuove, cambiate, non più elencate.
+- `importa_edizione` scarica un'edizione e la importa come versione della sua fonte. Se il contenuto non è
+  cambiato (stessa impronta) non nasce una versione nuova: l'esito lo dice.
+- `aggiorna_seguite` ripete l'importazione per le edizioni con «segui» attivo (ogni notte, con Celery beat).
+
+Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516). AGPL-3.0-or-later.
+"""
+from __future__ import annotations
+
+import logging
+import tempfile
+from pathlib import Path
+
+from django.db import transaction
+from django.utils import timezone
+
+from rfm.connectors.mezzogiorno import usa_autorita
+from rfm.portali import PORTALI, Fetch, VoceCatalogo, http_fetch
+
+from .models import Edizione, Source, SourceVersion
+from .services import import_version
+
+log = logging.getLogger(__name__)
+
+NOME_PORTALE = {"textor": "Textor", "mezzogiorno-medievale": "Mezzogiorno medievale"}
+CAMPI = ("titolo", "url", "gruppo", "curatori", "periodo", "consistenza", "doi", "dimensione", "note", "tipo")
+
+
+def _fonte_esistente(ed: Edizione) -> Source | None:
+    """La fonte già presente per l'edizione: stesso indirizzo nel portale, oppure lo slug convenzionale."""
+    return (Source.objects.filter(connector=ed.portale, portal_url=ed.url).first()
+            or Source.objects.filter(connector=ed.portale, slug=ed.slug_fonte).first())
+
+
+@transaction.atomic
+def aggiorna_catalogo(portali: list[str] | None = None, fetch: Fetch | None = None, adesso=None) -> dict:
+    adesso, fetch = adesso or timezone.now(), fetch or http_fetch
+    riepilogo = {}
+    for nome in portali or list(PORTALI):
+        voci = PORTALI[nome].catalogo(fetch)
+        nuove = cambiate = 0
+        for v in voci:
+            ed, creata = Edizione.objects.get_or_create(portale=nome, codice=v.codice,
+                                                        defaults={c: getattr(v, c) for c in CAMPI})
+            diverse = [c for c in CAMPI if getattr(ed, c) != getattr(v, c)]
+            if creata:
+                nuove += 1
+            elif diverse:
+                cambiate += 1
+                # il tipo è solo una proposta: se è già stata importata, la fonte ha il suo
+                for c in diverse:
+                    if c != "tipo" or ed.fonte_id is None:
+                        setattr(ed, c, getattr(v, c))
+            ed.presente, ed.visto_il = True, adesso
+            if ed.fonte_id is None:
+                ed.fonte = _fonte_esistente(ed)
+            ed.save()
+        sparite = (Edizione.objects.filter(portale=nome, presente=True)
+                   .exclude(codice__in=[v.codice for v in voci]).update(presente=False))
+        riepilogo[nome] = {"edizioni": len(voci), "nuove": nuove, "cambiate": cambiate, "non_piu_elencate": sparite}
+    return riepilogo
+
+
+def _voce(ed: Edizione) -> VoceCatalogo:
+    return VoceCatalogo(portale=ed.portale, codice=ed.codice, titolo=ed.titolo, url=ed.url)
+
+
+def importa_edizione(ed: Edizione, fetch: Fetch | None = None, adesso=None) -> tuple[SourceVersion, bool]:
+    """Scarica e importa; restituisce la versione e se è nuova. L'esito resta registrato sull'edizione."""
+    adesso, fetch = adesso or timezone.now(), fetch or http_fetch
+    try:
+        with tempfile.TemporaryDirectory(prefix="msn-portale-") as tmp:
+            percorso = PORTALI[ed.portale].scarica(_voce(ed), Path(tmp), fetch)
+            fonte = ed.fonte or _fonte_esistente(ed)
+            if fonte is None:
+                fonte = Source.objects.create(
+                    slug=ed.slug_fonte, title=ed.titolo, portal=NOME_PORTALE[ed.portale], portal_url=ed.url,
+                    connector=ed.portale, kind=ed.tipo, editor=ed.curatori[:300])
+            elif not fonte.portal_url:
+                fonte.portal_url = ed.url
+                fonte.save(update_fields=["portal_url"])
+            prima = set(fonte.versions.values_list("pk", flat=True))
+            # gli authority file scaricati con l'edizione hanno la precedenza su quelli configurati
+            with usa_autorita(Path(tmp) if ed.portale == "mezzogiorno-medievale" else None):
+                versione = import_version(fonte, percorso)
+    except Exception as exc:
+        ed.controllata_il, ed.esito = adesso, f"errore: {exc}"[:500]
+        ed.save(update_fields=["controllata_il", "esito"])
+        raise
+    nuova = versione.pk not in prima
+    ed.fonte, ed.controllata_il = fonte, adesso
+    ed.esito = (f"nuova versione {versione.pk} ({versione.outcome})" if nuova
+                else f"nessuna novità: il contenuto coincide con la versione {versione.pk}")
+    ed.save(update_fields=["fonte", "controllata_il", "esito"])
+    return versione, nuova
+
+
+def aggiorna_seguite(fetch: Fetch | None = None, adesso=None) -> list[dict]:
+    """Ogni edizione seguita e ancora elencata: scaricamento e importazione; un errore non ferma le altre."""
+    esiti = []
+    for ed in Edizione.objects.filter(segui=True, presente=True):
+        try:
+            versione, nuova = importa_edizione(ed, fetch, adesso)
+            esiti.append({"edizione": ed.pk, "versione": versione.pk, "nuova": nuova})
+        except Exception as exc:   # registrato sull'edizione da importa_edizione
+            log.warning("aggiornamento di %s non riuscito: %s", ed, exc)
+            esiti.append({"edizione": ed.pk, "errore": str(exc)})
+    return esiti

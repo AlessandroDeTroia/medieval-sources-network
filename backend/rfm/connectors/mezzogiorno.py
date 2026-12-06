@@ -31,6 +31,7 @@ AGPL-3.0-or-later.
 from __future__ import annotations
 
 import collections
+import contextlib
 import hashlib
 import json
 import os
@@ -86,6 +87,28 @@ def _canonical_geonames(uri: str, template: str) -> str:
     m = re.search(r"geonames\.org/(\d+)", uri)
     return template.format(id=m.group(1)) if m else uri.strip()
 
+
+
+@contextlib.contextmanager
+def usa_autorita(cartella):
+    """Durante il blocco gli authority file si cercano prima in `cartella` (None: nessun cambiamento).
+
+    Serve quando luoghi.xml e persone.xml arrivano con l'edizione (scaricamento dal portale, dati di
+    prova) e devono prevalere su quelli configurati per l'installazione. Il valore si appoggia alla
+    variabile d'ambiente letta dalla fabbrica del connettore: vale per il processo, non per il thread.
+    """
+    if cartella is None:
+        yield
+        return
+    prima = os.environ.get(ENV_AUTHORITY)
+    os.environ[ENV_AUTHORITY] = str(cartella)
+    try:
+        yield
+    finally:
+        if prima is None:
+            os.environ.pop(ENV_AUTHORITY, None)
+        else:
+            os.environ[ENV_AUTHORITY] = prima
 
 class _Buffer:
     """Testo di un segmento con gli spazi normalizzati come nel connettore Textor."""

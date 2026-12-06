@@ -1,0 +1,190 @@
+"""Cataloghi e scaricamento delle edizioni dai portali (Textor di CESURA, Mezzogiorno medievale).
+
+Ogni portale espone una pagina con l'elenco delle edizioni; da lì si ricava un catalogo (titolo, curatori,
+periodo, consistenza, DOI, indirizzo di scaricamento) e si scarica un'edizione nella forma che il
+connettore già legge:
+
+- Textor: il teiCorpus dell'edizione, `sito.php?e=<edizione>&data=tei`;
+- Mezzogiorno medievale: l'archivio `tei_<sigla>.zip` più gli authority file `luoghi.xml` e
+  `persone.xml`, messi nella stessa cartella perché i documenti li citano come `../luoghi.xml`.
+
+Le richieste vanno solo agli indirizzi dei due portali, con un limite di dimensione; il contenuto
+scaricato è trattato come dato e lo valida il connettore all'importazione. La funzione di rete è un
+parametro (`fetch`), così i test lavorano su pagine salvate senza rete.
+
+Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516). AGPL-3.0-or-later.
+"""
+from __future__ import annotations
+
+import re
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+from typing import Callable
+
+from lxml import html as lhtml
+
+from rfm.geo import user_agent
+
+Fetch = Callable[[str], bytes]
+LIMITE_BYTE = 300 * 1024 * 1024          # un'edizione di Mezzogiorno pesa al più qualche decina di MB
+
+TEXTOR_BASE = "https://www.cesura.info/textor/"
+MEZZOGIORNO_BASE = "https://mezzogiornomedievale.unina.it/download/"
+HOST_AMMESSI = {urllib.parse.urlsplit(u).netloc for u in (TEXTOR_BASE, MEZZOGIORNO_BASE)}
+
+
+class ErrorePortale(Exception):
+    pass
+
+
+@dataclass
+class VoceCatalogo:
+    """Un'edizione elencata da un portale."""
+    portale: str                 # nome del connettore: "textor" o "mezzogiorno-medievale"
+    codice: str                  # identificativo nel portale: "pseudo-iamsilla-historia", "ra04"
+    titolo: str
+    url: str                     # pagina dell'edizione (Textor) o archivio da scaricare (Mezzogiorno)
+    gruppo: str = ""
+    curatori: str = ""
+    periodo: str = ""
+    consistenza: str = ""
+    doi: str = ""
+    dimensione: str = ""
+    note: str = ""
+    tipo: str = "documentaria"   # tipo di fonte proposto (narrativa, documentaria, epistolare)
+    extra: dict = field(default_factory=dict)
+
+    def as_dict(self) -> dict:
+        return asdict(self)
+
+
+def http_fetch(url: str, attempts: int = 3) -> bytes:   # pragma: no cover - rete
+    """GET verso uno dei due portali, con limite di dimensione e qualche nuovo tentativo sugli errori 5xx."""
+    if urllib.parse.urlsplit(url).netloc not in HOST_AMMESSI or not url.startswith("https://"):
+        raise ErrorePortale(f"indirizzo non ammesso: {url}")
+    req = urllib.request.Request(url, headers={"User-Agent": user_agent()})
+    for attempt in range(attempts):
+        try:
+            with urllib.request.urlopen(req, timeout=120) as res:
+                data = res.read(LIMITE_BYTE + 1)
+                if len(data) > LIMITE_BYTE:
+                    raise ErrorePortale(f"{url}: più di {LIMITE_BYTE // 2**20} MB")
+                return data
+        except urllib.error.HTTPError as exc:
+            if exc.code < 500 or attempt == attempts - 1:
+                raise ErrorePortale(f"{url}: HTTP {exc.code}") from exc
+        except urllib.error.URLError as exc:
+            if attempt == attempts - 1:
+                raise ErrorePortale(f"{url}: {exc.reason}") from exc
+        time.sleep(5 * (attempt + 1))
+    raise ErrorePortale(f"{url}: non raggiungibile")
+
+
+def _testo(el) -> str:
+    return re.sub(r"\s+", " ", el.text_content() if el is not None else "").strip()
+
+
+# il tipo proposto è solo un punto di partenza: si corregge nella scheda della fonte
+EPISTOLARE = re.compile(r"\b(epistol\w*|briefe|lettere|dictamina|registrum epistolarum)\b", re.I)
+
+
+# ------------------------------------------------------------------------------------------- Textor
+class Textor:
+    nome = "textor"
+    base = TEXTOR_BASE
+
+    def url_tei(self, codice: str) -> str:
+        return f"{self.base}sito.php?{urllib.parse.urlencode({'e': codice, 'data': 'tei'})}"
+
+    def catalogo(self, fetch: Fetch) -> list[VoceCatalogo]:
+        """Le edizioni della pagina principale: ogni scheda `div.ed-body` con titolo, curatori e dati."""
+        doc = lhtml.fromstring(fetch(self.base))
+        voci = []
+        for body in doc.xpath('//div[contains(concat(" ", normalize-space(@class), " "), " ed-body ")]'):
+            a = body.xpath(".//h3/a[@href]")
+            if not a:
+                continue
+            m = re.fullmatch(r"/textor/([a-z0-9][a-z0-9-]*)/?", a[0].get("href"))
+            if not m:
+                continue
+            codice = m.group(1)
+            meta = body.xpath('.//p[contains(@class, "ed-meta")]')
+            meta_txt = _testo(meta[0]) if meta else ""
+            doi = body.xpath('.//p[contains(@class, "ed-meta")]//a[contains(@href, "doi.org/")]/@href')
+            parti = [p.strip() for p in meta_txt.split("·")]
+            curatori = _testo(next(iter(body.xpath('.//p[contains(@class, "ed-ed")]')), None))
+            voci.append(VoceCatalogo(
+                portale=self.nome, codice=codice, titolo=_testo(a[0]), url=f"{self.base}{codice}",
+                gruppo="Edizioni", curatori=re.sub(r"^a cura di\s+", "", curatori),
+                periodo=next((p for p in parti if p.startswith("sec.")), ""),
+                consistenza=next((p for p in parti if re.search(r"\btest[oi]\b", p)), ""),
+                doi=doi[0].split("doi.org/", 1)[1] if doi else "",
+                note=_testo(next(iter(body.xpath('.//p[contains(@class, "ed-sub")]')), None)),
+                tipo="epistolare" if EPISTOLARE.search(f"{_testo(a[0])} {codice.replace('-', ' ')}") else "narrativa"))
+        if not voci:
+            raise ErrorePortale("Textor: nessuna edizione riconosciuta nella pagina principale")
+        return voci
+
+    def scarica(self, voce: VoceCatalogo, cartella: Path, fetch: Fetch) -> Path:
+        dati = fetch(self.url_tei(voce.codice))
+        if b"<teiCorpus" not in dati[:4096] and b"<TEI" not in dati[:4096]:
+            raise ErrorePortale(f"Textor: {voce.codice} non ha restituito un TEI")
+        dest = cartella / f"{voce.codice}.xml"
+        dest.write_bytes(dati)
+        return dest
+
+
+# ----------------------------------------------------------------------------- Mezzogiorno medievale
+class Mezzogiorno:
+    nome = "mezzogiorno-medievale"
+    base = MEZZOGIORNO_BASE
+    autorita = ("luoghi.xml", "persone.xml")
+
+    def catalogo(self, fetch: Fetch) -> list[VoceCatalogo]:
+        """Le righe delle tabelle «Sorgenti TEI P5»: titolo, periodo, documenti, archivio, note, dimensione."""
+        doc = lhtml.fromstring(fetch(self.base))
+        voci = []
+        for tr in doc.xpath("//table//tr[td]"):
+            celle = tr.xpath("./td")
+            zips = tr.xpath('.//a[re:test(@href, "^tei_[A-Za-z0-9_-]+\\.zip$")]/@href',
+                            namespaces={"re": "http://exslt.org/regular-expressions"})
+            if len(celle) < 5 or not zips:
+                continue
+            codice = re.fullmatch(r"tei_(.+)\.zip", zips[0]).group(1)
+            h2 = tr.xpath("preceding::h2[1]")
+            gruppo = re.sub(r"^Sorgenti TEI P5:\s*", "", _testo(h2[0])) if h2 else ""
+            titolo = _testo(celle[0])
+            # nella cella dei collegamenti, ciò che non è l'archivio o il LOD è una nota del curatore
+            note = [p.strip() for p in _testo(celle[3]).split("·")]
+            note = [n for n in note if n and not n.startswith("tei_") and n != "LOD (Turtle)"]
+            voci.append(VoceCatalogo(
+                portale=self.nome, codice=codice, titolo=titolo, url=urllib.parse.urljoin(self.base, zips[0]),
+                gruppo=gruppo, periodo=_testo(celle[1]), consistenza=_testo(celle[2]),
+                dimensione=_testo(celle[4]), note="; ".join(note),
+                tipo="epistolare" if EPISTOLARE.search(titolo) else "documentaria"))
+        if not voci:
+            raise ErrorePortale("Mezzogiorno medievale: nessuna edizione riconosciuta nella pagina di download")
+        return voci
+
+    def scarica(self, voce: VoceCatalogo, cartella: Path, fetch: Fetch) -> Path:
+        """L'archivio dell'edizione e, accanto, gli authority file aggiornati dello stesso giorno."""
+        dati = fetch(voce.url)
+        if not dati.startswith(b"PK"):
+            raise ErrorePortale(f"Mezzogiorno medievale: {voce.codice} non ha restituito un archivio zip")
+        dest = cartella / f"tei_{voce.codice}.zip"
+        dest.write_bytes(dati)
+        for nome in self.autorita:
+            (cartella / nome).write_bytes(fetch(urllib.parse.urljoin(self.base, nome)))
+        return dest
+
+
+PORTALI = {p.nome: p for p in (Textor(), Mezzogiorno())}
+
+
+def da_dict(d: dict) -> VoceCatalogo:
+    return VoceCatalogo(**{k: v for k, v in d.items() if k in VoceCatalogo.__dataclass_fields__})
+

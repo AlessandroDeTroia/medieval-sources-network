@@ -1,0 +1,237 @@
+"""Catalogo delle edizioni e scaricamento dai portali, senza rete (REQ-CON-07, REQ-CON-08).
+
+Le pagine dei portali sono sintetiche (tests/fixtures/portali) e riproducono la struttura di quelle vere;
+gli scaricamenti restituiscono le edizioni di prova.
+
+Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516).
+"""
+import io
+import zipfile
+
+import pytest
+from django.contrib.auth import get_user_model
+from django.core.management import call_command
+from django.test import Client
+
+from apps.sources.catalogo import aggiorna_catalogo, aggiorna_seguite, importa_edizione
+from apps.sources.models import Edizione, Source, SourceVersion
+from rfm.portali import MEZZOGIORNO_BASE, TEXTOR_BASE, ErrorePortale, Mezzogiorno, Textor
+
+from ..conftest import FIXTURES
+
+PORTALI = FIXTURES / "portali"
+MM = FIXTURES / "mezzogiorno"
+
+
+def zip_di(cartella) -> bytes:
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        for f in sorted(cartella.iterdir()):
+            z.write(f, f"{cartella.name}/{f.name}")
+    return buf.getvalue()
+
+
+class PortaleFinto:
+    """Risponde agli indirizzi dei due portali con le pagine e le edizioni di prova; registra le richieste."""
+
+    def __init__(self):
+        self.richieste = []
+        self.risposte = {
+            TEXTOR_BASE: (PORTALI / "textor.html").read_bytes(),
+            f"{TEXTOR_BASE}sito.php?e=cronaca-di-prova&data=tei": (FIXTURES / "textor_minimo.xml").read_bytes(),
+            MEZZOGIORNO_BASE: (PORTALI / "mezzogiorno.html").read_bytes(),
+            f"{MEZZOGIORNO_BASE}tei_ed01.zip": zip_di(MM / "ed01"),
+            f"{MEZZOGIORNO_BASE}luoghi.xml": (MM / "luoghi.xml").read_bytes(),
+            f"{MEZZOGIORNO_BASE}persone.xml": (MM / "persone.xml").read_bytes(),
+        }
+
+    def __call__(self, url):
+        self.richieste.append(url)
+        if url not in self.risposte:
+            raise ErrorePortale(f"{url}: HTTP 404")
+        return self.risposte[url]
+
+
+@pytest.fixture
+def portale():
+    return PortaleFinto()
+
+
+@pytest.mark.req("REQ-CON-07")
+def test_catalogo_textor(portale):
+    voci = Textor().catalogo(portale)
+    assert [v.codice for v in voci] == ["cronaca-di-prova", "epistole-di-prova"]     # l'esterna è ignorata
+    c, e = voci
+    assert c.titolo == "Cronaca di prova" and c.curatori == "Anna Rossi, Bruno Bianchi"
+    assert (c.periodo, c.consistenza, c.doi) == ("sec. XIII", "3 testi", "10.5281/zenodo.1234567")
+    assert c.url == f"{TEXTOR_BASE}cronaca-di-prova" and c.tipo == "narrativa"
+    assert e.tipo == "epistolare" and e.doi == ""
+
+
+@pytest.mark.req("REQ-CON-07")
+def test_catalogo_mezzogiorno(portale):
+    voci = Mezzogiorno().catalogo(portale)
+    assert [v.codice for v in voci] == ["ed01", "ed02", "st01"]
+    v1, v2, st = voci
+    assert (v1.gruppo, v1.titolo, v1.periodo, v1.consistenza, v1.dimensione) == (
+        "I Registri, un archivio per volume", "Vol. I", "1265-1269", "3 doc.", "0.1 MB")
+    assert v1.url == f"{MEZZOGIORNO_BASE}tei_ed01.zip" and v1.note == "" and v1.tipo == "documentaria"
+    assert v2.note == "correzioni OCR"
+    assert st.gruppo == "altre edizioni" and st.tipo == "epistolare" and st.note == "note dei curatori escluse"
+
+
+@pytest.mark.req("REQ-CON-07")
+def test_pagina_irriconoscibile():
+    with pytest.raises(ErrorePortale, match="nessuna edizione"):
+        Textor().catalogo(lambda url: b"<html><body>manutenzione</body></html>")
+    with pytest.raises(ErrorePortale, match="nessuna edizione"):
+        Mezzogiorno().catalogo(lambda url: b"<html><body><table><tr><td>x</td></tr></table></body></html>")
+
+
+@pytest.mark.req("REQ-CON-07")
+def test_aggiorna_catalogo_nuove_cambiate_sparite(db, portale):
+    r = aggiorna_catalogo(fetch=portale)
+    assert r == {"textor": {"edizioni": 2, "nuove": 2, "cambiate": 0, "non_piu_elencate": 0},
+                 "mezzogiorno-medievale": {"edizioni": 3, "nuove": 3, "cambiate": 0, "non_piu_elencate": 0}}
+    assert Edizione.objects.count() == 5
+    # il portale toglie una riga e cambia un titolo
+    pagina = portale.risposte[MEZZOGIORNO_BASE].decode()
+    pagina = pagina.replace("Vol. II", "Vol. II (seconda edizione)")
+    pagina = pagina.replace(pagina[pagina.index('<tr><td>Epistole'):pagina.index('<tr><td>Riga senza')], "")
+    portale.risposte[MEZZOGIORNO_BASE] = pagina.encode()
+    r = aggiorna_catalogo(["mezzogiorno-medievale"], fetch=portale)
+    assert r["mezzogiorno-medievale"] == {"edizioni": 2, "nuove": 0, "cambiate": 1, "non_piu_elencate": 1}
+    assert Edizione.objects.get(codice="ed02").titolo == "Vol. II (seconda edizione)"
+    assert Edizione.objects.get(codice="st01").presente is False
+
+
+@pytest.mark.req("REQ-CON-07")
+def test_catalogo_ritrova_le_fonti_gia_importate(db, portale):
+    fonte = Source.objects.create(slug="mm-ed01", title="Registro", portal="Mezzogiorno medievale",
+                                  connector="mezzogiorno-medievale", kind="documentaria")
+    aggiorna_catalogo(fetch=portale)
+    assert Edizione.objects.get(codice="ed01").fonte == fonte
+    assert Edizione.objects.get(codice="ed02").fonte is None
+
+
+@pytest.mark.req("REQ-CON-08", "REQ-CON-01")
+def test_importa_textor_dal_portale_poi_nessuna_novita(db, portale):
+    aggiorna_catalogo(["textor"], fetch=portale)
+    ed = Edizione.objects.get(codice="cronaca-di-prova")
+    versione, nuova = importa_edizione(ed, fetch=portale)
+    assert nuova and versione.documents.exists() is not None
+    fonte = versione.source
+    assert (fonte.slug, fonte.portal, fonte.portal_url, fonte.kind, fonte.editor) == (
+        "cronaca-di-prova", "Textor", f"{TEXTOR_BASE}cronaca-di-prova", "narrativa", "Anna Rossi, Bruno Bianchi")
+    ed.refresh_from_db()
+    assert ed.fonte == fonte and ed.esito.startswith(f"nuova versione {versione.pk}")
+    # stesso contenuto, ma rigenerato da Textor con un'altra data: nessuna versione nuova
+    portale.risposte[f"{TEXTOR_BASE}sito.php?e=cronaca-di-prova&data=tei"] = (
+        (FIXTURES / "textor_minimo.xml").read_text(encoding="utf-8")
+        .replace("il 2026-", "il 2027-").encode("utf-8"))
+    again, nuova = importa_edizione(ed, fetch=portale)
+    assert not nuova and again == versione and SourceVersion.objects.count() == 1
+    ed.refresh_from_db()
+    assert ed.esito == f"nessuna novità: il contenuto coincide con la versione {versione.pk}"
+
+
+@pytest.mark.req("REQ-CON-08", "REQ-NF-09")
+def test_importa_mezzogiorno_con_authority_del_portale(db, portale, settings, tmp_path):
+    vecchi = tmp_path / "autorita-locali"            # authority configurati e diversi da quelli del portale
+    vecchi.mkdir()
+    (vecchi / "luoghi.xml").write_text("<TEI/>")
+    settings.MEZZOGIORNO_AUTHORITY_DIR = str(vecchi)
+    aggiorna_catalogo(["mezzogiorno-medievale"], fetch=portale)
+    ed = Edizione.objects.get(codice="ed01")
+    versione, nuova = importa_edizione(ed, fetch=portale)
+    assert nuova and versione.source.slug == "mm-ed01" and versione.source.kind == "documentaria"
+    assert versione.documents.count() == 7          # come importando la cartella ed01 (test_mezzogiorno)
+    companion = versione.stored_path.parent / f"{versione.stored_path.name}-autorita"
+    assert (companion / "luoghi.xml").read_bytes() == (MM / "luoghi.xml").read_bytes()
+    assert f"{MEZZOGIORNO_BASE}luoghi.xml" in portale.richieste
+
+
+@pytest.mark.req("REQ-CON-08")
+def test_errore_del_portale_registrato(db, portale):
+    aggiorna_catalogo(["mezzogiorno-medievale"], fetch=portale)
+    ed = Edizione.objects.get(codice="ed02")                # l'archivio non c'è: 404
+    with pytest.raises(ErrorePortale):
+        importa_edizione(ed, fetch=portale)
+    ed.refresh_from_db()
+    assert ed.esito.startswith("errore:") and "404" in ed.esito and ed.fonte is None
+    portale.risposte[f"{MEZZOGIORNO_BASE}tei_ed02.zip"] = b"<html>non uno zip</html>"
+    with pytest.raises(ErrorePortale, match="non ha restituito un archivio zip"):
+        importa_edizione(ed, fetch=portale)
+
+
+@pytest.mark.req("REQ-CON-08")
+def test_aggiorna_seguite_continua_dopo_un_errore(db, portale):
+    aggiorna_catalogo(fetch=portale)
+    Edizione.objects.filter(codice__in=["ed01", "ed02", "cronaca-di-prova"]).update(segui=True)
+    esiti = aggiorna_seguite(fetch=portale)
+    per_codice = {Edizione.objects.get(pk=e["edizione"]).codice: e for e in esiti}
+    assert per_codice["ed01"]["nuova"] and per_codice["cronaca-di-prova"]["nuova"]
+    assert "404" in per_codice["ed02"]["errore"]
+    assert all(not e.get("nuova") for e in aggiorna_seguite(fetch=portale) if "errore" not in e)
+
+
+@pytest.mark.req("REQ-CON-07", "REQ-CON-08")
+def test_comandi(db, portale, monkeypatch, capsys):
+    import apps.sources.catalogo as catalogo
+    monkeypatch.setattr(catalogo, "http_fetch", portale)
+    call_command("aggiorna_catalogo")
+    assert "mezzogiorno-medievale: 3 edizioni, 3 nuove" in capsys.readouterr().out
+    call_command("aggiorna_fonte", "ed01", "--segui")
+    out = capsys.readouterr().out
+    assert "fonte «mm-ed01»: nuova versione" in out and Edizione.objects.get(codice="ed01").segui
+    call_command("aggiorna_fonte", "--seguite")
+    assert "ed01: nessuna novità" in capsys.readouterr().out
+    from django.core.management.base import CommandError
+    with pytest.raises(CommandError, match="non trovata"):
+        call_command("aggiorna_fonte", "inesistente")
+    with pytest.raises(CommandError, match="--seguite"):
+        call_command("aggiorna_fonte")
+    with pytest.raises(CommandError, match="404"):
+        call_command("aggiorna_fonte", "ed02")
+
+
+@pytest.mark.req("REQ-CON-07", "REQ-CON-08")
+def test_api_del_catalogo(db, portale, monkeypatch):
+    import apps.sources.catalogo as catalogo
+    monkeypatch.setattr(catalogo, "http_fetch", portale)
+    c = Client(HTTP_HOST="localhost")
+    assert c.post("/api/catalogo/aggiorna/").status_code == 403         # solo amministratori
+    admin = get_user_model().objects.create_user("admin", password="x" * 20, is_staff=True)
+    c.force_login(admin)
+    r = c.post("/api/catalogo/aggiorna/")
+    assert r.status_code == 202 and r.json()["esito"]["textor"]["nuove"] == 2
+    lista = c.get("/api/catalogo/").json()
+    assert len(lista) == 5 and {e["portale"] for e in lista} == {"textor", "mezzogiorno-medievale"}
+    assert [e["codice"] for e in c.get("/api/catalogo/?portale=textor&q=epistole").json()] == ["epistole-di-prova"]
+    ed = Edizione.objects.get(codice="ed01")
+    r = c.post(f"/api/catalogo/{ed.pk}/importa/")
+    assert r.status_code == 202 and r.json()["esito"]["nuova"] is True
+    assert c.get("/api/catalogo/?importata=si").json()[0]["fonte_slug"] == "mm-ed01"
+    assert c.get("/api/catalogo/?importata=si").json()[0]["versioni"] == 1
+    r = c.post(f"/api/catalogo/{ed.pk}/segui/", {"segui": True}, content_type="application/json")
+    assert r.json()["segui"] is True
+    errata = Edizione.objects.get(codice="ed02")
+    r = c.post(f"/api/catalogo/{errata.pk}/importa/")
+    assert r.status_code == 502 and "404" in r.json()["errore"]
+
+
+@pytest.mark.req("REQ-CON-08")
+def test_aggiornamento_notturno(db, portale, monkeypatch, settings):
+    import apps.sources.catalogo as catalogo
+    from apps.sources import tasks
+    monkeypatch.setattr(catalogo, "http_fetch", portale)
+    controlli = []
+    monkeypatch.setattr(tasks.portal_checks_after_import, "delay", lambda: controlli.append(1))
+    assert "aggiornamento-fonti" in settings.CELERY_BEAT_SCHEDULE
+    r = tasks.aggiornamento_notturno_fonti()
+    assert r["catalogo"]["textor"]["nuove"] == 2 and r["edizioni"] == [] and controlli == []
+    Edizione.objects.filter(codice="ed01").update(segui=True)
+    r = tasks.aggiornamento_notturno_fonti()
+    assert r["edizioni"][0]["nuova"] is True and controlli == [1]        # dopo una novità, i controlli
+    assert tasks.aggiornamento_notturno_fonti()["edizioni"][0]["nuova"] is False and controlli == [1]
+    assert tasks.importa_edizione_dal_portale(Edizione.objects.get(codice="cronaca-di-prova").pk)["nuova"]

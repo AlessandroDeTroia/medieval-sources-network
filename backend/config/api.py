@@ -14,7 +14,7 @@ from apps.factoids.models import Mention
 from apps.prosopography.models import Entity, ExternalId
 from apps.quality.models import Anomaly, ValidationRun
 from apps.quality.tasks import run_checks
-from apps.sources.models import Corpus, Source, SourceVersion
+from apps.sources.models import Corpus, Edizione, Source, SourceVersion
 from rfm import plugins
 
 
@@ -353,9 +353,79 @@ def explore_save(request):
 
 
 router = routers.DefaultRouter()
+class EdizioneSerializer(serializers.ModelSerializer):
+    fonte_slug = serializers.CharField(source="fonte.slug", default=None, read_only=True)
+    versioni = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Edizione
+        fields = ["id", "portale", "codice", "titolo", "url", "gruppo", "curatori", "periodo", "consistenza", "doi",
+                  "dimensione", "note", "tipo", "presente", "visto_il", "fonte", "fonte_slug", "versioni", "segui",
+                  "controllata_il", "esito"]
+
+    def get_versioni(self, ed):
+        return ed.fonte.versions.count() if ed.fonte_id else 0
+
+
+class SoloAmministratori(permissions.BasePermission):
+    message = "serve l'accesso come amministratore"
+
+    def has_permission(self, request, view):
+        return request.method in permissions.SAFE_METHODS or bool(request.user and request.user.is_staff)
+
+
+class EdizioneViewSet(viewsets.ReadOnlyModelViewSet):
+    """Catalogo delle edizioni dei portali (REQ-CON-07). Filtri: portale, gruppo, importata, q.
+    Gli amministratori aggiornano il catalogo, importano un'edizione e scelgono quali seguire ogni notte."""
+    serializer_class = EdizioneSerializer
+    permission_classes = [SoloAmministratori]
+    pagination_class = None
+
+    def get_queryset(self):
+        qs = Edizione.objects.select_related("fonte")
+        p = self.request.query_params
+        if p.get("portale"):
+            qs = qs.filter(portale=p["portale"])
+        if p.get("gruppo"):
+            qs = qs.filter(gruppo=p["gruppo"])
+        if p.get("importata") in ("si", "no"):
+            qs = qs.filter(fonte__isnull=p["importata"] == "no")
+        if p.get("q"):
+            from django.db.models import Q
+            qs = qs.filter(Q(titolo__icontains=p["q"]) | Q(codice__icontains=p["q"]) | Q(curatori__icontains=p["q"]))
+        return qs
+
+    @staticmethod
+    def _in_coda(result):
+        payload = {"task": result.id}
+        if result.ready():                      # esecuzione immediata (collaudo, CELERY_TASK_ALWAYS_EAGER)
+            if result.failed():
+                return Response({"task": result.id, "errore": str(result.result)}, status=502)
+            payload["esito"] = result.get()
+        return Response(payload, status=202)
+
+    @action(detail=False, methods=["post"])
+    def aggiorna(self, request):
+        from apps.sources.tasks import aggiorna_catalogo_dei_portali
+        return self._in_coda(aggiorna_catalogo_dei_portali.delay())
+
+    @action(detail=True, methods=["post"])
+    def importa(self, request, pk=None):
+        from apps.sources.tasks import importa_edizione_dal_portale
+        return self._in_coda(importa_edizione_dal_portale.delay(self.get_object().pk))
+
+    @action(detail=True, methods=["post"])
+    def segui(self, request, pk=None):
+        ed = self.get_object()
+        ed.segui = bool(request.data.get("segui", True))
+        ed.save(update_fields=["segui"])
+        return Response(EdizioneSerializer(ed).data)
+
+
 router.register("corpora", CorpusViewSet)
 router.register("fonti", SourceViewSet)
 router.register("versioni", SourceVersionViewSet)
+router.register("catalogo", EdizioneViewSet, basename="catalogo")
 router.register("entita", EntityViewSet, basename="entita")
 router.register("anomalie", AnomalyViewSet, basename="anomalie")
 router.register("controlli", ValidationRunViewSet)

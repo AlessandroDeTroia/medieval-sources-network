@@ -108,3 +108,40 @@ class Segment(models.Model):
     class Meta:
         ordering = ["document", "index"]
         indexes = [models.Index(fields=["document", "index"])]
+
+
+class Edizione(models.Model):
+    """Un'edizione elencata nel catalogo di un portale, importata o no (rfm.portali)."""
+    portale = models.CharField(max_length=100, help_text="Connettore del portale: textor o mezzogiorno-medievale")
+    codice = models.CharField(max_length=200, help_text="Identificativo dell'edizione nel portale")
+    titolo = models.CharField(max_length=500)
+    url = models.URLField(max_length=500, help_text="Pagina dell'edizione (Textor) o archivio da scaricare")
+    gruppo = models.CharField(max_length=200, blank=True)
+    curatori = models.CharField(max_length=500, blank=True)
+    periodo = models.CharField(max_length=100, blank=True)
+    consistenza = models.CharField(max_length=100, blank=True)
+    doi = models.CharField(max_length=200, blank=True)
+    dimensione = models.CharField(max_length=50, blank=True)
+    note = models.TextField(blank=True)
+    tipo = models.CharField(max_length=20, choices=Source.Kind.choices, default=Source.Kind.DOCUMENTARIA,
+                            help_text="Tipo di fonte proposto all'importazione")
+    presente = models.BooleanField(default=True, help_text="Ancora elencata nell'ultimo controllo del catalogo")
+    visto_il = models.DateTimeField(null=True, blank=True)
+    fonte = models.ForeignKey(Source, null=True, blank=True, on_delete=models.SET_NULL, related_name="edizioni",
+                              help_text="Fonte del portale in cui l'edizione è importata")
+    segui = models.BooleanField(default=False, help_text="Controllare ogni notte se c'è una versione nuova")
+    controllata_il = models.DateTimeField(null=True, blank=True)
+    esito = models.CharField(max_length=500, blank=True, help_text="Esito dell'ultimo scaricamento")
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["portale", "codice"], name="edizione_unica_per_portale")]
+        ordering = ["portale", "gruppo", "codice"]
+        verbose_name_plural = "edizioni"
+
+    def __str__(self):
+        return f"{self.titolo} ({self.codice})"
+
+    @property
+    def slug_fonte(self) -> str:
+        """Slug della fonte creata dall'importazione: mm-<sigla> per Mezzogiorno, il codice per Textor."""
+        return f"mm-{self.codice}" if self.portale == "mezzogiorno-medievale" else self.codice
