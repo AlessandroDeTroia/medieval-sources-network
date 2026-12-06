@@ -43,6 +43,11 @@ sezioni:
       - {id: REQ-ARR-14, stato: previsto, titolo: "Eventi con più partecipanti"}
       - {id: REQ-ARR-15, stato: parziale, titolo: "Datazione: normalizzazione, stili regionali, intervalli e certezza (intervalli, precisione e certezza dalla fonte, controllo dell'indizione e dell'anno di regno con epoche documentate per sovrano, data dedotta dalla clausola, datazione dell'editore in Textor; conversione degli stili dell'anno prevista)"}
       - {id: REQ-ARR-16, stato: parziale, titolo: "Geolocalizzazione dei luoghi da GeoNames e Wikidata (coordinate dal gazetteer della fonte e da Wikidata, P625, con provenienza dichiarata; interrogazione diretta di GeoNames prevista)"}
+      - {id: REQ-ARR-17, stato: previsto, titolo: "Modulo di arricchimento delle relazioni: propone relazioni tipizzate tra persone, gruppi e luoghi dai fattoidi dichiarati dalla fonte, dalle formule del testo (filius, uxor, frater, miles, fidelis, iustitiarius, dominus) e da ruoli e uffici, con direzione, periodo, certezza, metodo e passo di riferimento; restano inferenze finché uno studioso non le convalida (docs/livelli-semantici.md)"}
+      - {id: REQ-ARR-18, stato: previsto, titolo: "Livelli semantici delle relazioni, uguali per tutte le fonti: ogni tipo di relazione appartiene a uno o più livelli (parentela e matrimonio, politico-istituzionale, feudale e di dipendenza, economico e patrimoniale, ecclesiastico, militare, giudiziario e conflittuale, corrispondenza, co-presenza nel testo); il vocabolario gerarchico dei tipi dichiara il livello e la corrispondenza con vocabolari esterni; per ogni fonte si dichiara quali livelli sono applicabili, e il portale distingue sempre «livello non applicabile a questa fonte» da «nessuna relazione di questo livello trovata»; livelli e tipi si estendono dall'amministrazione (docs/domande-reti-storiche.md)"}
+      - {id: REQ-ARR-19, stato: previsto, titolo: "Inferenze sulle relazioni con regole dichiarate e versionate: inversi e simmetrie (figlio di / padre di), composizioni brevi (fratelli per genitore comune, affinità per matrimonio), con certezza non superiore a quella delle premesse e catena delle prove visibile; le contraddizioni (cicli genealogici, età incompatibili, relazioni esclusive in conflitto) diventano anomalie della coda di revisione"}
+      - {id: REQ-ARR-20, stato: previsto, titolo: "Modulo Wikidata per le schede identificate: date di nascita e morte (P569, P570), floruit (P1317), cariche con inizio e fine (P39 con P580/P582), partecipazione a eventi e battaglie (P1344, P793), parentela (P22, P25, P26, P40, P3373), con precisione e calendario dichiarati da Wikidata, elemento e revisione letti, data di lettura; dati in cache e rieseguibili senza perdere le convalide"}
+      - {id: REQ-ARR-21, stato: previsto, titolo: "Suggerimenti agli amministratori dai dati esterni: parentele, cariche, eventi e identificativi presenti in Wikidata e assenti dalla base diventano proposte (come REQ-MOD-10) che un amministratore accetta o rifiuta con motivazione; nulla entra nella base comune senza decisione, e la provenienza resta dichiarata"}
 
   - id: AGG
     titolo: Aggiornamento continuo
@@ -84,6 +89,7 @@ sezioni:
       - {id: REQ-VAL-G4, stato: implementato, titolo: "Revisione per edizione: stato di ogni edizione (anomalie aperte e da rivedere per gravità, esito proposto e deciso), controlli rieseguiti sulla sola edizione, decisioni in blocco motivate, esito dell'edizione deciso da un amministratore con motivazione e autore"}
       - {id: REQ-VAL-G5, stato: implementato, titolo: "La revisione è visibile a tutti; chi ha un account segnala che cosa fare di un'anomalia, con una motivazione, e può cambiare o ritirare la propria segnalazione; decisioni sulle anomalie (anche in blocco), nuovi controlli ed esito dell'edizione spettano solo a un amministratore, che vede le segnalate da decidere e può partire da una segnalazione"}
       - {id: REQ-VAL-G6, stato: implementato, titolo: "Statistiche di qualità di ogni edizione nella revisione: documenti datati, provenienza e certezza delle menzioni, persone, luoghi e gruppi (identificati con un archivio di autorità, con coordinate, citati una volta, provvisori), relazioni dichiarate e rete di co-presenza delle persone, con avvertenze a frasi fisse e soglie dichiarate"}
+      - {id: REQ-VAL-G7, stato: previsto, titolo: "Coerenza tra fonti marcate e Wikidata: menzioni datate dopo la morte o molto prima della nascita, cariche attestate fuori dal periodo noto, parentele in contrasto con quelle dichiarate dalle fonti, identificativo Wikidata che rinvia a una persona di un altro secolo; ogni caso è un'anomalia con soglie dichiarate, decisione predefinita e revisione come le altre"}
 
   - id: QUA
     titolo: Gestione della qualità dei dati e indicatori
@@ -116,7 +122,7 @@ sezioni:
     titolo: Costruzione e filtro delle reti
     requisiti:
       - {id: REQ-RET-01, stato: implementato, titolo: "Co-occorrenza per frase, per paragrafo e per documento"}
-      - {id: REQ-RET-02, stato: previsto, titolo: "Strati per tipo di relazione: rete multiplex"}
+      - {id: REQ-RET-02, stato: previsto, titolo: "Strati per tipo di relazione: rete multiplex, un livello semantico per strato (REQ-ARR-18), con la co-presenza come strato a sé"}
       - {id: REQ-RET-03, stato: parziale, titolo: "Filtri: tipo di nodo e inclusione delle inferenze (altri previsti)"}
       - {id: REQ-RET-04, stato: parziale, titolo: "Peso per numero di attestazioni (fonti indipendenti previsto)"}
       - {id: REQ-RET-05, stato: parziale, titolo: "Nodi persone e luoghi (reti bimodali previste)"}
@@ -142,6 +148,9 @@ sezioni:
       - {id: REQ-ANA-12, stato: previsto, titolo: "Bibliografia di metodo allargata all'analisi dei centri di potere oggi (letteratura investigativa, giuridica e criminologica sulle reti), vagliata per migliorare formule, indicatori e strumenti, con la verifica di ciò che è trasferibile alle fonti medievali (docs/bibliografia-centri-di-potere.md)"}
       - {id: REQ-ANA-13, stato: implementato, titolo: "Comandi per muovere la rete in Esplora: zoom, inquadratura, frecce da tastiera, schermo intero, ricerca di un nodo, trascinamento; disposizioni a forze (ForceAtlas2 a fette, fermabile), in cerchio per comunità, per comunità annidate e con distanziamento; posizioni conservate tra un filtro e l'altro; per le reti grandi filtri della sola vista (peso minimo, componente principale, nodi più forti) (docs/esplora.md)"}
       - {id: REQ-ANA-14, stato: implementato, titolo: "Riquadro «In evidenza» calcolato nel browser sulla rete mostrata: primi tre nodi per misura, ponti, legami più forti, comunità maggiori, densità, centralizzazione, transitività, componenti, con spiegazioni in parole su coesione, centro, ponti e gruppi (frasi fisse con i valori della rete) e definizioni al passaggio su ogni termine (docs/esplora.md)"}
+      - {id: REQ-ANA-15, stato: previsto, titolo: "Livelli semantici in Esplora sovrapposti sullo stesso grafo: ogni livello si accende e si spegne; misure, «In evidenza», colori e dimensioni di nodi e archi si ricalcolano sui livelli accesi; ogni legame mostra il suo livello (colore e tratto con legenda) e si distingue sempre la relazione dichiarata o inferita dalla sola co-presenza; un livello non applicabile alle fonti scelte compare disattivato con il motivo; i livelli accesi si combinano con ambito, periodo, persone e luoghi e finiscono nell'indirizzo citabile e nella rete salvata"}
+      - {id: REQ-ANA-16, stato: previsto, titolo: "Analisi per livello e tra livelli: misure su ciascun livello e sulla rete aggregata; sovrapposizione dei legami (coppie collegate su più livelli); partecipazione di ogni nodo ai livelli; chi è centrale in un livello e marginale in un altro (per esempio potere politico senza legami di parentela); comunità per livello confrontate; letture in parole come nel riquadro «In evidenza»"}
+      - {id: REQ-ANA-17, stato: previsto, titolo: "Interazione con i livelli: dal nodo, il profilo per livello (parenti, uffici, rapporti economici) con i passi delle fonti e le inferenze distinte; dal legame, tipi, livelli, prove e certezza; la disposizione dei nodi resta ferma quando si accendono o spengono i livelli, così il confronto si legge sullo stesso disegno"}
 
   - id: CMP
     titolo: Comprensione delle reti (modalità base e avanzata)
@@ -157,6 +166,7 @@ sezioni:
       - {id: REQ-CMP-09, stato: previsto, titolo: "Modalità avanzata nei luoghi: reti persona–luogo e luogo–luogo, centralità dei luoghi, itinerari (per esempio della corte), confronto tra distanza geografica e intensità dei legami, centri che cambiano nel tempo"}
       - {id: REQ-CMP-10, stato: parziale, titolo: "Ogni lettura in parole è verificabile: rimanda alla misura, alla soglia usata e ai passi delle fonti; incertezze (menzioni inferite, date aoristiche, nodi nascosti dai filtri) dette accanto e non in nota"}
       - {id: REQ-CMP-11, stato: previsto, titolo: "Verifica dell'usabilità con storici: prove con compiti e pensiero ad alta voce e questionario SUS per ciascuna modalità, ripetute a ogni versione importante, con i risultati pubblicati nella documentazione"}
+      - {id: REQ-CMP-12, stato: previsto, titolo: "Livelli semantici in modalità base: domande guidate per livello (chi è imparentato con chi detiene uffici; le alleanze matrimoniali uniscono gruppi altrimenti lontani; chi controlla i rapporti economici), con la risposta in parole e il livello o i livelli usati sempre dichiarati"}
 
   - id: ESP
     titolo: Esportazione e pubblicazione
@@ -173,6 +183,7 @@ sezioni:
       - {id: REQ-UI-01, stato: implementato, titolo: "Vista Fonti e corpus con esito e indicatori"}
       - {id: REQ-UI-02, stato: implementato, titolo: "Lettore del testo con annotazioni e provenienza"}
       - {id: REQ-UI-03, stato: implementato, titolo: "Schede di persona e luogo"}
+      - {id: REQ-UI-11, stato: previsto, titolo: "Linea del tempo nella scheda del personaggio: nascita, morte, cariche, eventi e battaglie da Wikidata accanto alle menzioni datate delle fonti, con provenienza distinta (fonte marcata, inferenza, Wikidata) e le incoerenze segnalate sulla linea stessa"}
       - {id: REQ-UI-04, stato: implementato, titolo: "Costruzione delle reti in Esplora: ogni combinazione di ambito e filtri si salva come rete riproducibile"}
       - {id: REQ-UI-05, stato: implementato, titolo: "Analisi in Esplora: grafo, misure, linea del tempo, mappa e verifiche nella stessa vista"}
       - {id: REQ-UI-06, stato: implementato, titolo: "Coda di revisione con decisione motivata"}
