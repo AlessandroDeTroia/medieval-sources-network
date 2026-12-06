@@ -409,10 +409,21 @@ def explore(request):
     """Rete, misure, filtri disponibili, linea del tempo e luoghi per ambito e filtri, calcolati al volo.
 
     Ambito: ``fonti`` (id separati da virgole), ``portale``, ``tipo_fonte``, ``raccolta``.
-    Filtri: ``tipi``, ``unita``, ``inferenze``, ``dal``, ``al`` (peso aoristico), ``persona`` e ``raggio`` (rete ego).
+    Filtri: ``tipi``, ``unita``, ``inferenze``, ``dal``, ``al`` (peso aoristico), ``persona`` (uno o più id separati
+    da virgole: unione delle reti ego) e ``raggio``.
     """
     try:
         return Response(exploration.explore(request.query_params))
+    except exploration.ScopeError as exc:
+        return Response({"errore": str(exc)}, status=400)
+
+
+@api_view(["GET"])
+@permission_classes([permissions.AllowAny])
+def explore_persons(request):
+    """Persone dell'ambito che contengono ``q`` nel nome (anche nelle varianti ricondotte), le più citate prima."""
+    try:
+        return Response(exploration.search_persons(request.query_params))
     except exploration.ScopeError as exc:
         return Response({"errore": str(exc)}, status=400)
 

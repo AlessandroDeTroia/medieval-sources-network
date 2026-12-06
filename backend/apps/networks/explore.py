@@ -3,8 +3,9 @@
 L'ambito è un insieme di edizioni (fonti), scelto per edizione, per portale di provenienza, per
 raccolta o come intero portale; di ogni edizione si usa la versione più recente. I filtri disponibili
 si ricavano dall'ambito: il periodo dagli anni coperti dai documenti datati, le persone e i tipi di
-nodo da quelli presenti. Il periodo pesa le unità con il peso aoristico (Ratcliffe 2000); la persona
-riduce la rete alla sua rete ego (Crossley et al. 2015).
+nodo da quelli presenti. Il periodo pesa le unità con il peso aoristico (Ratcliffe 2000); una o più
+persone riducono la rete all'unione delle loro reti ego (Crossley et al. 2015). Le persone si cercano per
+nome (``search_persons``): l'elenco completo dell'ambito può contare migliaia di nomi.
 
 Il calcolo usa lo stesso codice delle reti salvate (``services.analyse``): salvare una combinazione
 esplorata ne fa una rete riproducibile, con parametri, versioni e impronta.
@@ -21,7 +22,7 @@ from django.db.models import Count, Max, Min
 
 from apps.factoids.models import Mention, Provenance
 from apps.networks.models import NetworkSpec
-from apps.networks.services import _canonical, aoristic_weight, analyse, collect_units, period_bounds
+from apps.networks.services import _canonical, aoristic_weight, analyse, collect_units, period_bounds, persone_dei_filtri
 from apps.prosopography.models import Entity
 from apps.sources.models import Corpus, Document, Source, SourceVersion
 
@@ -29,6 +30,8 @@ UNITS = ("sentence", "paragraph", "document")
 SOURCE_KINDS = tuple(Source.Kind.values)          # documentaria, narrativa, epistolare
 KINDS = ("person", "place", "group")
 MAX_PERSONS = 500
+MAX_PERSONS_EGO = 20                               # oltre, la rete ego smette di essere una rete «di qualcuno»
+MAX_SEARCH = 15
 SCOPE_KEYS = ("fonti", "portale", "raccolta", "tipo_fonte")
 
 
@@ -64,10 +67,12 @@ def parse(query) -> dict:
     if unit not in UNITS:
         raise ScopeError(f"unità non prevista: {unit}")
     try:
-        persona = int(query["persona"]) if query.get("persona") not in (None, "") else None
+        persone = ints("persona")
         radius = max(1, min(int(query.get("raggio") or 1), 2))
     except ValueError as exc:
         raise ScopeError("«persona» e «raggio» vogliono numeri") from exc
+    if len(persone) > MAX_PERSONS_EGO:
+        raise ScopeError(f"al massimo {MAX_PERSONS_EGO} persone nella rete ego")
     tipo_fonte = (query.get("tipo_fonte") or "").strip()
     if tipo_fonte and tipo_fonte not in SOURCE_KINDS:
         raise ScopeError(f"tipo di fonte non previsto: {tipo_fonte}")
@@ -76,7 +81,9 @@ def parse(query) -> dict:
         "raccolta": (query.get("raccolta") or "").strip(), "tipi": kinds, "unita": unit,
         "inferenze": str(query.get("inferenze", "")).lower() in ("1", "true", "sì", "si"),
         "dal": year("dal"), "al": year("al"),
-        "persona": persona, "raggio": radius,
+        # una persona resta un numero, come nelle reti salvate prima: stessa combinazione, stessa impronta
+        "persona": (persone[0] if len(persone) == 1 else persone) or None, "raggio": radius,
+        "persone": persone,
     }
 
 
@@ -102,7 +109,7 @@ def latest_versions(sources) -> list[SourceVersion]:
 
 def spec_for(p: dict, name: str = "Esplorazione") -> NetworkSpec:
     filters = {k: p[k] for k in ("dal", "al", "persona") if p[k] is not None}
-    if p["persona"] is not None:
+    if p["persone"]:
         filters["raggio"] = p["raggio"]
     filters["ambito"] = {k: p[k] for k in SCOPE_KEYS if p[k]}       # nell'impronta: stessa rete, stesso ambito
     return NetworkSpec(name=name, unit=p["unita"], kinds=p["tipi"], include_inferred=p["inferenze"], filters=filters)
@@ -181,11 +188,12 @@ def facets(versions: list[SourceVersion], p: dict) -> dict:
 # ------------------------------------------------------------------ luoghi e persona nel tempo
 def places(versions, p: dict) -> list[dict]:
     """Luoghi georiferiti nell'ambito e nel periodo; con una persona, solo quelli citati insieme a lei."""
-    u = collect_units(versions, ["place", "person"] if p["persona"] else ["place"], p["unita"], p["inferenze"],
+    chosen = set(p["persone"])
+    u = collect_units(versions, ["place", "person"] if chosen else ["place"], p["unita"], p["inferenze"],
                       spec_for(p).filters)
     weight: dict[int, float] = defaultdict(float)
     for key, members in u.units.items():
-        if p["persona"] is not None and p["persona"] not in members:
+        if chosen and not chosen & members:
             continue
         for e in members:
             if u.kinds.get(e) == "place":
@@ -196,10 +204,10 @@ def places(versions, p: dict) -> list[dict]:
 
 
 def person_timeline(versions, p: dict) -> list[dict]:
-    """Menzioni per anno della persona scelta, con il peso aoristico dei documenti."""
-    if p["persona"] is None:
+    """Menzioni per anno delle persone scelte (sommate), con il peso aoristico dei documenti."""
+    if not p["persone"]:
         return []
-    ids = [p["persona"], *Entity.objects.filter(merged_into_id=p["persona"]).values_list("pk", flat=True)]
+    ids = [*p["persone"], *Entity.objects.filter(merged_into_id__in=p["persone"]).values_list("pk", flat=True)]
     per_year: dict[int, float] = defaultdict(float)
     mentions = Mention.objects.filter(segment__document__version__in=versions, entity_id__in=ids)
     if not p["inferenze"]:
@@ -225,23 +233,48 @@ def explore(query) -> dict:
     spec = spec_for(p)
     u = collect_units(versions, spec.kinds, spec.unit, spec.include_inferred, spec.filters)
     result = analyse(spec, versions, u)
-    persona = None
-    if p["persona"] is not None:
-        e = Entity.objects.filter(pk=p["persona"]).first()
-        persona = {"id": p["persona"], "label": e.label if e else str(p["persona"]),
-                   "nella_rete": any(n[0] == p["persona"] for n in result["nodes"])}
+    in_rete = {n[0] for n in result["nodes"]}
+    labels = dict(Entity.objects.filter(pk__in=p["persone"]).values_list("pk", "label"))
+    persone = [{"id": i, "label": labels.get(i, str(i)), "nella_rete": i in in_rete} for i in p["persone"]]
     return {
         **result,
         "ambito": {k: p[k] for k in SCOPE_KEYS},
-        "filtri": {k: p[k] for k in ("tipi", "unita", "inferenze", "dal", "al", "persona", "raggio")},
+        "filtri": {k: p[k] for k in ("tipi", "unita", "inferenze", "dal", "al", "persona", "persone", "raggio")},
         "disponibili": facets(versions, p),
         "esclusi": {"documenti_non_datati": len(u.excluded["non_datati"]),
                     "documenti_fuori_periodo": len(u.excluded["fuori_periodo"]),
                     "periodo": period_bounds(spec.filters) is not None},
-        "persona": persona,
+        "persona": persone[0] if persone else None,      # la prima, per chi legge ancora un solo campo
+        "persone": persone,
         "persona_nel_tempo": person_timeline(versions, p),
         "luoghi": places(versions, p),
     }
+
+
+def search_persons(query) -> list[dict]:
+    """Persone dell'ambito il cui nome contiene il testo cercato, le più citate per prime."""
+    text = str(query.get("q") or "").strip()
+    if len(text) < 2:
+        return []
+    p = parse(query)
+    versions = latest_versions(scope_sources(p))
+    mentions = Mention.objects.filter(segment__document__version__in=versions, entity__kind="person")
+    if not p["inferenze"]:
+        mentions = mentions.exclude(provenance=Provenance.INFERENCE)
+    counts = dict(mentions.values("entity_id").annotate(n=Count("pk")).values_list("entity_id", "n"))
+    persons: dict[int, dict] = {}
+    for e in Entity.objects.filter(pk__in=counts).select_related("merged_into"):
+        if e.attrs.get("escluso_dalle_reti"):
+            continue
+        cid = _canonical(e)
+        label = e.label if cid == e.pk else e.merged_into.label
+        persons.setdefault(cid, {"id": cid, "label": label, "menzioni": 0, "nomi": set()})
+        persons[cid]["menzioni"] += counts[e.pk]
+        persons[cid]["nomi"].add(e.label.casefold())
+    needle = text.casefold()
+    hits = [x for x in persons.values() if needle in x["label"].casefold() or any(needle in n for n in x["nomi"])]
+    hits.sort(key=lambda x: (-x["menzioni"], x["label"]))
+    return [{"id": x["id"], "label": x["label"], "menzioni": x["menzioni"]} for x in hits[:MAX_SEARCH]]
 
 
 def save(query, name: str) -> tuple[NetworkSpec, list[int]]:

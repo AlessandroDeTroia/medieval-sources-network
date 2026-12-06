@@ -1,6 +1,6 @@
 <!-- Linea del tempo dell'ambito: documenti per anno con il peso aoristico (Ratcliffe 2000).
      Un atto datato a un intervallo si ripartisce sugli anni; il periodo scelto è evidenziato;
-     con una persona scelta si sovrappongono le sue menzioni. Clic su un anno: periodo di quell'anno;
+     con una o più persone scelte si sovrappongono le loro menzioni. Clic su un anno: periodo di quell'anno;
      clic con Maiusc: estende il periodo fino a quell'anno. -->
 <script setup lang="ts">
 import { computed } from 'vue'
@@ -8,6 +8,8 @@ import { computed } from 'vue'
 const props = defineProps<{
   series: { anno: number; documenti: number }[]
   persona?: { anno: number; menzioni: number }[]
+  /** quante persone sono scelte: con più di una la linea somma le loro menzioni */
+  quante?: number
   dal: number | null; al: number | null
 }>()
 const emit = defineEmits<{ period: [dal: number, al: number] }>()
@@ -48,7 +50,7 @@ function pick(y: number, ev: MouseEvent) {
     <svg v-if="years.length" :viewBox="`0 0 ${W} ${H}`" role="img"
          :aria-label="`Documenti per anno dal ${years[0]} al ${years[years.length - 1]}`">
       <g v-for="(y, i) in years" :key="y" class="year" @click="pick(y, $event)">
-        <title>{{ y }}: {{ (docs.get(y) ?? 0).toLocaleString('it-IT', { maximumFractionDigits: 2 }) }} documenti{{ persona?.length ? ` · ${(pers.get(y) ?? 0).toLocaleString('it-IT', { maximumFractionDigits: 2 })} menzioni della persona` : '' }}</title>
+        <title>{{ y }}: {{ (docs.get(y) ?? 0).toLocaleString('it-IT', { maximumFractionDigits: 2 }) }} documenti{{ persona?.length ? ` · ${(pers.get(y) ?? 0).toLocaleString('it-IT', { maximumFractionDigits: 2 })} menzioni ${(quante ?? 1) > 1 ? 'delle persone scelte' : 'della persona'}` : '' }}</title>
         <rect :x="x(i)" :y="PAD" :width="step" :height="H - 2 * PAD" fill="transparent" />
         <rect v-if="docs.get(y)" :x="x(i) + step * 0.1" :width="Math.max(step * 0.8, 1)"
               :y="H - PAD - (docs.get(y)! / maxDocs) * (H - 2 * PAD)" :height="(docs.get(y)! / maxDocs) * (H - 2 * PAD)"
@@ -61,7 +63,7 @@ function pick(y: number, ev: MouseEvent) {
     <p v-else class="muted">Nessun documento datato nell'ambito scelto.</p>
     <figcaption class="muted">
       Documenti per anno, con il peso aoristico: un atto datato a un intervallo di più anni si ripartisce su di essi
-      (Ratcliffe 2000).<template v-if="persona?.length"> La linea segna le menzioni della persona scelta.</template>
+      (Ratcliffe 2000).<template v-if="persona?.length"> La linea segna le menzioni {{ (quante ?? 1) > 1 ? 'delle persone scelte, sommate' : 'della persona scelta' }}.</template>
       Clic su un anno per sceglierlo come periodo; Maiusc+clic per estenderlo.
     </figcaption>
   </figure>

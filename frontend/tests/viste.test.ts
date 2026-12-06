@@ -239,30 +239,79 @@ describe('Esplora', () => {
     expect(wrapper.text()).toContain('Nessun documento datato nell\'ambito: il periodo non si può applicare')
   })
 
-  it('REQ-ANA-10 REQ-ANA-06 persona e rete ego, anche dal nodo scelto nel grafo', async () => {
-    simulaApi(api as never, risposte({ 'esplora/': (p: Record<string, string>) => d.esplorazione(p.persona
-      ? { persona: { id: Number(p.persona), label: 'Manfredi di Svevia', nella_rete: p.persona === '11' },
-          persona_nel_tempo: [{ anno: 1266, menzioni: 3 }] } : {}) }))
-    const { wrapper } = await monta(EsploraView, {}, '/esplora')
-    await wrapper.find('.pannello input[type=search]').setValue('galv')
-    const persone = wrapper.find('select[aria-label=Persona]')
-    expect(persone.findAll('option').map(o => o.text())).toEqual(['— tutta la rete —', 'Galvano Lancia (27)'])
-    await wrapper.find('.pannello input[type=search]').setValue('')
-    await persone.setValue('11')
+  it('REQ-ANA-10 REQ-ANA-06 persone cercate per nome, rete ego di una o più persone, anche dal nodo scelto nel grafo', async () => {
+    const nomi: Record<string, string> = { '11': 'Manfredi di Svevia', '12': 'Galvano Lancia' }
+    const tutte = [{ id: 11, label: 'Manfredi di Svevia', menzioni: 40 }, { id: 12, label: 'Galvano Lancia', menzioni: 27 }]
+    simulaApi(api as never, risposte({
+      'esplora/': (p: Record<string, string>) => d.esplorazione(p.persona ? {
+        persone: p.persona.split(',').map(id => ({ id: Number(id), label: nomi[id], nella_rete: id === '11' })),
+        persona_nel_tempo: [{ anno: 1266, menzioni: 3 }] } : {}),
+      'esplora/persone/': (p: Record<string, string>) => tutte.filter(x => x.label.toLowerCase().includes(p.q.toLowerCase())),
+    }))
+    const { wrapper } = await monta(EsploraView, {}, '/esplora?portale=Textor')
+    const cerca = () => wrapper.find('input[aria-label="Cerca una persona"]')
+    expect(wrapper.find('select[aria-label=Persona]').exists()).toBe(false)          // niente elenco
+    expect(wrapper.text()).toContain('Le persone nell\'ambito sono 2')
+    await cerca().setValue('g')
     await attendi()
-    expect(chiamate().at(-1)).toEqual({ persona: '11' })
-    expect(wrapper.find('.sintesi').text()).toContain('rete ego di Manfredi di Svevia (1 passo)')
-    expect(wrapper.findComponent({ name: 'TimeLine' }).props('persona')).toEqual([{ anno: 1266, menzioni: 3 }])
-    expect(wrapper.findComponent({ name: 'GraphCanvas' }).props('focus')).toBe(11)
+    expect(wrapper.find('.trovate').exists()).toBe(false)                            // almeno due lettere
+    await cerca().setValue('galv')
+    await attendi()
+    expect(get).toHaveBeenCalledWith('esplora/persone/', { portale: 'Textor', q: 'galv' })
+    expect(wrapper.findAll('.trovate li').map(l => l.text())).toEqual(['Galvano Lancia (27)'])
+    await wrapper.find('.trovate button').trigger('click')
+    await attendi()
+    expect(chiamate().at(-1)).toEqual({ portale: 'Textor', persona: '12' })
+    expect((cerca().element as HTMLInputElement).value).toBe('')
+    // un'altra persona, con Invio sul primo risultato
+    await cerca().setValue('svevia')
+    await attendi()
+    await cerca().trigger('keydown', { key: 'Enter' })
+    await attendi()
+    expect(chiamate().at(-1)).toEqual({ portale: 'Textor', persona: '11,12' })
+    expect(wrapper.findAll('.scelte li').map(l => l.find('span').text())).toEqual(['Galvano Lancia', 'Manfredi di Svevia'])
+    expect(wrapper.find('.sintesi').text()).toContain('rete ego di Galvano Lancia, Manfredi di Svevia (1 passo)')
+    expect(wrapper.text()).toContain('Galvano Lancia non ha legami con questi filtri')
+    expect(wrapper.findComponent({ name: 'GraphCanvas' }).props('focus')).toEqual([12, 11])
+    expect(wrapper.findComponent({ name: 'TimeLine' }).props('quante')).toBe(2)
+    await cerca().setValue('lancia')                                                 // chi è già scelto non si ripropone
+    await attendi()
+    expect(wrapper.text()).toContain('Nessuna persona con questo nome')
+    await cerca().trigger('keydown', { key: 'Enter' })                                // Invio senza risultati: nulla
+    await cerca().setValue('')
     await wrapper.findAll('.pannello select').find(s => s.html().includes('2 passi'))!.setValue(2)
     await attendi()
-    expect(chiamate().at(-1)).toEqual({ persona: '11', raggio: '2' })
+    expect(chiamate().at(-1)).toEqual({ portale: 'Textor', persona: '11,12', raggio: '2' })
+    await wrapper.find('button[aria-label="Togli Galvano Lancia"]').trigger('click')
+    await attendi()
+    expect(chiamate().at(-1)).toEqual({ portale: 'Textor', persona: '11', raggio: '2' })
+    // dal nodo scelto nel grafo
     wrapper.findComponent({ name: 'GraphCanvas' }).vm.$emit('select', '12')
+    await flushPromises()
+    await wrapper.findAll('button').find(b => b.text() === 'Aggiungi alla rete ego')!.trigger('click')
+    await attendi()
+    expect(chiamate().at(-1)).toEqual({ portale: 'Textor', persona: '11,12', raggio: '2' })
+    await wrapper.find('button[aria-label="Togli Manfredi di Svevia"]').trigger('click')
+    await wrapper.find('button[aria-label="Togli Galvano Lancia"]').trigger('click')
+    await attendi()
+    expect(chiamate().at(-1)).toEqual({ portale: 'Textor' })
+    wrapper.findComponent({ name: 'GraphCanvas' }).vm.$emit('select', '11')
     await flushPromises()
     await wrapper.findAll('button').find(b => b.text() === 'Rete ego')!.trigger('click')
     await attendi()
-    expect(chiamate().at(-1)).toEqual({ persona: '12' })
-    expect(wrapper.text()).toContain('non ha legami con questi filtri')
+    expect(chiamate().at(-1)).toEqual({ portale: 'Textor', persona: '11', raggio: '2' })      // il raggio scelto resta
+  })
+
+  it('REQ-ANA-10 la persona dall\'indirizzo prende il nome dalla risposta; ricerca che fallisce', async () => {
+    simulaApi(api as never, risposte({
+      'esplora/': () => d.esplorazione({ persone: [{ id: 11, label: 'Manfredi di Svevia', nella_rete: true }] }),
+      'esplora/persone/': () => { throw new Error('rete assente') },
+    }))
+    const { wrapper } = await monta(EsploraView, {}, '/esplora?persona=11')
+    expect(wrapper.find('.scelte').text()).toContain('Manfredi di Svevia')
+    await wrapper.find('input[aria-label="Cerca una persona"]').setValue('galv')
+    await attendi()
+    expect(wrapper.text()).toContain('Nessuna persona con questo nome')
   })
 
   it('REQ-ANA-10 REQ-RET-03 REQ-RET-09 avviso sulle menzioni inferite e unità di co-presenza', async () => {

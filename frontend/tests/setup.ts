@@ -21,7 +21,11 @@ vi.mock('sigma', () => {
     refreshes = 0
     impostazioni: Record<string, unknown> = {}
     constructor(public graph: { getNodeAttributes: (n: string) => { x: number; y: number; size: number } ; hasNode: (n: string) => boolean },
-                public container: HTMLElement, public settings: Record<string, unknown>) { Sigma.istanze.push(this) }
+                public container: HTMLElement, public settings: Record<string, unknown>) {
+      if (Sigma.senzaWebgl) throw new TypeError("Cannot read properties of null (reading 'blendFunc')")
+      Sigma.istanze.push(this)
+    }
+    static senzaWebgl = false
     on(evento: string, fn: (e: never) => void) { this.handlers[evento] = fn; return this }
     kill() { this.killed = true }
     refresh() { this.refreshes++; return this }

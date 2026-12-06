@@ -231,4 +231,22 @@ describe('Grafo: disposizioni', () => {
     expect(pulsante(w, 'Forze').exists()).toBe(true)
     expect(forceAtlas2.assign).not.toHaveBeenCalled()
   })
+
+  it('REQ-ANA-13 browser senza WebGL: un avviso al posto del grafo, i comandi non si rompono', async () => {
+    const S = Sigma as unknown as { senzaWebgl: boolean }
+    S.senzaWebgl = true
+    try {
+      const w = monta()
+      await flushPromises()
+      expect(w.text()).toContain('Questo browser non può disegnare il grafo')
+      await w.find('button[aria-label=Avvicina]').trigger('click')
+      await pulsante(w, 'Distanzia').trigger('click')
+      await pulsante(w, 'Cerchio').trigger('click')
+      await w.setProps({ selected: '11' })
+      S.senzaWebgl = false
+      await w.setProps({ run: { ...d.rete, sha256: 'd'.repeat(64) } })
+      await flushPromises()
+      expect(w.text()).not.toContain('Questo browser non può disegnare il grafo')
+    } finally { S.senzaWebgl = false }
+  })
 })

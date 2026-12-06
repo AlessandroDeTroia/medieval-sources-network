@@ -29,8 +29,8 @@ def _collect(run: NetworkRun, versions, kinds, unit, inferred) -> Units:
     filters = run.params.get("filtri") or {}
     u = collect_units(versions, kinds, unit, inferred, filters)
     persona = filters.get("persona")
-    if persona:                                         # solo le entità della rete ego
-        ego = set(ego_filter(graph_from_units(u), int(persona), int(filters.get("raggio") or 1)).nodes)
+    if persona not in (None, "", []):                   # solo le entità della rete ego
+        ego = set(ego_filter(graph_from_units(u), persona, int(filters.get("raggio") or 1)).nodes)
         u.units = defaultdict(set, {k: m & ego for k, m in u.units.items() if m & ego})
         u.counts = defaultdict(int, {e: c for e, c in u.counts.items() if e in ego})
     return u

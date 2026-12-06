@@ -14,6 +14,19 @@ filtrare, mettere a fuoco una parte e navigare la vista.
 Il server calcola la rete e le misure per nodo. Il browser si occupa solo di ciò che serve a guardarla: disposizione,
 filtri della vista e riquadro «In evidenza». Così questi calcoli non pesano sul server.
 
+## Persone e reti ego
+
+In un ambito grande le persone sono migliaia: non c'è un elenco da scorrere. Si scrive un nome (almeno due lettere)
+e compaiono le persone dell'ambito che lo contengono, anche tra le varianti ricondotte, le più citate prima. Una
+persona scelta compare sopra la casella con una × per toglierla, e la rete si riduce alla sua rete ego: la persona,
+chi le sta accanto e i legami tra loro (Crossley et al. 2015). Si possono aggiungere altre persone (fino a 20): la rete
+diventa l'unione delle loro reti ego, con i legami tra una cerchia e l'altra, così si vede se le cerchie si toccano e
+attraverso chi. Anche dal nodo scelto nel grafo si può aggiungere una persona alla rete ego.
+
+Nell'indirizzo le persone sono `persona=11,12`, in ordine. Una sola persona resta registrata come prima nelle reti
+salvate, quindi la stessa combinazione mantiene la stessa impronta. La versione dimostrativa, senza server, cerca tra
+le persone più citate che conosce.
+
 ## Comandi del grafo
 
 | Comando | Cosa fa |
@@ -91,6 +104,8 @@ cambia ambito. L'indirizzo registra `inferenze=1`, quindi la combinazione citata
 
 ## Riferimenti
 
+- Crossley, N., Bellotti, E., Edwards, G., Everett, M. G., Koskinen, J., Tranmer, M. (2015). *Social Network Analysis
+  for Ego-Nets*. London, SAGE. [doi:10.4135/9781473911871](https://doi.org/10.4135/9781473911871)
 - Burt, R. S. (1992). *Structural Holes: The Social Structure of Competition*. Cambridge (MA), Harvard University Press.
 - Freeman, L. C. (1978). Centrality in social networks conceptual clarification. *Social Networks* 1(3), 215–239.
   [doi:10.1016/0378-8733(78)90021-7](https://doi.org/10.1016/0378-8733(78)90021-7)

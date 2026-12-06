@@ -15,7 +15,7 @@ import noverlap from 'graphology-layout-noverlap'
 import type { GraphData } from '../api'
 import { cssVar, tema } from '../tema'
 
-const props = defineProps<{ run: GraphData; sizeBy: string; colorBy: string; focus?: number | null; selected?: string | null }>()
+const props = defineProps<{ run: GraphData; sizeBy: string; colorBy: string; focus?: number | number[] | null; selected?: string | null }>()
 const emit = defineEmits<{ select: [id: string] }>()
 const wrap = ref<HTMLDivElement | null>(null)
 const el = ref<HTMLDivElement | null>(null)
@@ -66,11 +66,12 @@ function stile() {
   evidenzia()
   renderer?.setSetting('labelColor', { color: c.label })
 }
-/** La persona dell'ego e il nodo scelto hanno sempre l'etichetta. */
+/** Le persone della rete ego e il nodo scelto hanno sempre l'etichetta. */
 function evidenzia() {
   if (!g) return
+  const fuoco = new Set(([] as number[]).concat(props.focus ?? []).map(String))
   g.updateEachNodeAttributes((n, a) => {
-    const segnato = (props.focus != null && n === String(props.focus)) || n === props.selected
+    const segnato = fuoco.has(n) || n === props.selected
     const { forceLabel: _f, highlighted: _h, ...resto } = a
     return segnato ? { ...resto, forceLabel: true, highlighted: true } : resto
   })
@@ -128,10 +129,16 @@ function costruisci() {
   if (mancanti && g.order > 1 && g.order <= SUBITO) {
     forceAtlas2.assign(g, { iterations: 300, settings: impostazioniForze() })
   }
-  renderer = new Sigma(g, el.value, {
-    labelRenderedSizeThreshold: 8, labelFont: c.font, labelColor: { color: c.label }, zIndex: true,
-    hideEdgesOnMove: g.size > MOLTI_ARCHI, nodeReducer, edgeReducer,
-  })
+  try {
+    renderer = new Sigma(g, el.value, {
+      labelRenderedSizeThreshold: 8, labelFont: c.font, labelColor: { color: c.label }, zIndex: true,
+      hideEdgesOnMove: g.size > MOLTI_ARCHI, nodeReducer, edgeReducer,
+    })
+    senzaWebgl.value = false
+  } catch {
+    senzaWebgl.value = true                   // browser senza WebGL: il resto di Esplora funziona lo stesso
+    return
+  }
   collegaEventi(renderer)
   salvaPosizioni()
   if (mancanti && g.order > SUBITO) forze({ maxIter: 300, maxMs: 8000 })
@@ -165,6 +172,7 @@ function collegaEventi(r: Sigma) {
   r.on('upStage', rilascia)
 }
 let trascinato: string | null = null
+const senzaWebgl = ref(false)
 let daQui: string | null = null          // nodo scelto con un clic sul grafo: non serve inquadrarlo
 
 // ------------------------------------------------------------------ ForceAtlas2 a fette
@@ -333,7 +341,7 @@ onMounted(() => {
 })
 watch(() => props.run, costruisci)
 watch(() => [props.sizeBy, props.colorBy, tema.value], stile)
-watch(() => props.focus, evidenzia)
+watch(() => props.focus, evidenzia, { deep: true })
 watch(() => props.selected, s => {
   evidenzia()
   if (s && s !== daQui) inquadra(s)                 // scelto dalla tabella o dal riquadro: lo si porta al centro
@@ -371,6 +379,8 @@ defineExpose({ forze, fermaForze, daCapo, cerchio, comunita, distanzia, adatta, 
         <small v-if="trovato === 'nessuno'" class="muted">nessun nodo con questo nome</small>
       </form>
     </div>
+    <p v-if="senzaWebgl" class="avviso-webgl">Questo browser non può disegnare il grafo (manca WebGL, o è disattivato).
+      Misure, «In evidenza», linea del tempo e mappa restano disponibili qui sotto.</p>
     <div ref="el" class="grafo-canvas" tabindex="0" aria-label="Grafo della rete: frecce per spostare, + e − per lo zoom, 0 per adattare" @keydown="tasti"></div>
     <p class="aiuto muted">Trascina un nodo per spostarlo, lo sfondo per muovere la rete; rotella o pizzico per lo zoom.
       Passando sopra un nodo restano in vista i suoi legami.<template v-if="inCorso"> Disposizione in corso: puoi fermarla quando la figura ti basta.</template></p>
@@ -391,4 +401,5 @@ defineExpose({ forze, fermaForze, daCapo, cerchio, comunita, distanzia, adatta, 
 .pieno .grafo-canvas { height: auto; flex: 1; }
 .pieno { height: 100vh; }
 .aiuto { font-size: .78rem; margin: 0; }
+.avviso-webgl { background: var(--warn-bg); color: var(--warn); border-radius: 4px; padding: .4rem .6rem; font-size: .85rem; margin: 0; }
 </style>
