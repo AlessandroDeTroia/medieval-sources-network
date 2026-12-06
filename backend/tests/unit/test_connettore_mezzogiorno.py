@@ -62,7 +62,7 @@ def _custom(tmp_path, change) -> MezzogiornoConnector:
 def test_plugin_registrato_con_versione_e_riferimenti(monkeypatch):
     monkeypatch.setenv(ENV_AUTHORITY, str(FIXTURES / "mezzogiorno"))
     info = plugins.get("connector", "mezzogiorno-medievale")
-    assert info.version == "0.1.0" and "Bradley e Short 2005" in info.references
+    assert info.version == "0.2.0" and "Bradley e Short 2005" in info.references
     connector = info.factory()
     assert connector.authority_dir == FIXTURES / "mezzogiorno"
     assert len(connector.load(ED, "x").documents) == 7

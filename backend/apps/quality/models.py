@@ -16,6 +16,7 @@ class ValidationRun(models.Model):
         IMPORT = "importazione"
         REQUEST = "richiesta"
         SCHEDULED = "pianificata"
+        REPROCESS = "rielaborazione"
 
     scope = models.CharField(max_length=10, choices=Scope.choices)
     version = models.ForeignKey(SourceVersion, null=True, blank=True, on_delete=models.CASCADE, related_name="runs")

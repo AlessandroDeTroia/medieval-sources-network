@@ -8,6 +8,7 @@ tabelle separate con provenienza e responsabile.
 from __future__ import annotations
 
 import hashlib
+import json
 import shutil
 from collections import defaultdict
 from datetime import date
@@ -121,18 +122,36 @@ def import_version(source: Source, path: str | Path) -> SourceVersion:
                 shutil.copyfile(f, companion / f.name)
     corpus = connector.load(stored, source.slug)
     corpus.meta["file"] = path.name
+    version = SourceVersion(source=source, sha256=sha, file_path=str(stored.relative_to(settings.SOURCE_STORE)))
+    _costruisci(version, corpus, connector, stored, ValidationRun.Trigger.IMPORT)
+    return version
+
+
+def _analizza(version: SourceVersion, corpus, connector, stored: Path):
+    """Diagnosi, validazione, indicatori ed esito del corpus letto dal connettore."""
+    source = version.source
     # diagnosi propria del connettore se c'è (fonti documentarie, archivi zip), altrimenti quella generale
     profile_rows = connector.diagnose(corpus, stored) if hasattr(connector, "diagnose") else diagnose(corpus, str(stored))
     validator = Validator(settings.RFM_CONFIG_DIR / "policy.json").run(corpus)
     indicators = compute_indicators(corpus, validator, profile_rows)
     evaluation = evaluate(indicators, current_thresholds(list(source.corpora.values_list("id", flat=True))))
+    return profile_rows, validator, indicators, evaluation
 
-    version = SourceVersion.objects.create(
-        source=source, label=corpus.meta.get("version") or corpus.meta.get("textor_version") or "",
-        doi=corpus.meta.get("doi") or "",
-        sha256=sha, file_path=str(stored.relative_to(settings.SOURCE_STORE)), meta=corpus.meta, diagnosis=profile_rows,
-        indicators=indicators, evaluation=evaluation, outcome=evaluation["esito"],
-    )
+
+def _costruisci(version: SourceVersion, corpus, connector, stored: Path, trigger: str) -> None:
+    """Salva (o risalva) una versione: metadati e indicatori, entità, documenti, segmenti, menzioni e il
+    primo controllo. Serve all'importazione e alla rielaborazione (rielabora_versione)."""
+    source = version.source
+    profile_rows, validator, indicators, evaluation = _analizza(version, corpus, connector, stored)
+    version.label = corpus.meta.get("version") or corpus.meta.get("textor_version") or ""
+    version.doi = corpus.meta.get("doi") or ""
+    version.meta, version.diagnosis = corpus.meta, profile_rows
+    version.indicators, version.evaluation = indicators, evaluation
+    # un esito cambiato a mano (con motivazione) resta; altrimenti segue la valutazione
+    if not (version.pk and (version.outcome_reason or "").strip()):
+        version.outcome = evaluation["esito"]
+    version.save()
+
 
     # entità: riuso o creazione, con identificativi esterni e scelte della validazione
     existing_by_source = {x.value: x.entity for x in ExternalId.objects.filter(scheme="source").select_related("entity")}
@@ -201,6 +220,73 @@ def import_version(source: Source, path: str | Path) -> SourceVersion:
         for m in corpus.mentions if m.entity_id in entity_map], batch_size=2000)
 
     # primo controllo della versione: registrato, con le anomalie e le decisioni predefinite
-    run = start_run(ValidationRun.Scope.VERSION, ValidationRun.Trigger.IMPORT, version)
+    run = start_run(ValidationRun.Scope.VERSION, trigger, version)
     sync(version, findings_from_validator(validator), run)
-    return version
+
+
+# ------------------------------------------------------------------ rielaborazione (REQ-ARR-05)
+def _chiave_menzioni(qs):
+    """Chiave stabile di una menzione tra due elaborazioni: documento, forma, chiave della fonte, occorrenza."""
+    occ: defaultdict = defaultdict(int)
+    out = {}
+    for m in qs.order_by("segment__document__xml_id", "segment__index", "start").select_related("segment__document"):
+        base = (m.segment.document.xml_id, m.surface, m.source_key)
+        occ[base] += 1
+        out[m.pk] = (*base, occ[base])
+    return out
+
+
+@transaction.atomic
+def rielabora_versione(version: SourceVersion) -> dict:
+    """Rilegge l'originale conservato con il connettore attuale e rifà documenti, segmenti e menzioni.
+
+    Restano: la versione (stessa impronta, stesso originale), le anomalie con le decisioni prese (la
+    chiave è regola + bersaglio e il nuovo controllo le ritrova), l'esito cambiato a mano, lo stato di
+    revisione delle menzioni che si ritrovano, le entità del portale. Le menzioni prodotte dalle regole
+    di coreferenza si riapplicano con la stessa regola. Le reti già calcolate restano come sono state
+    calcolate: la versione registra quando è stata rielaborata.
+    """
+    from apps.factoids.models import Provenance, ReviewStatus
+    from apps.sources.enrichment import apply_coreference_rule
+
+    source = version.source
+    connector = plugins.get("connector", source.connector).factory()
+    stored = version.stored_path
+    mentions = Mention.objects.filter(segment__document__version=version)
+    prima = {"documenti": version.documents.count(), "menzioni": mentions.count(),
+             "entita": mentions.values("entity").distinct().count()}
+    chiavi = _chiave_menzioni(mentions.exclude(status=ReviewStatus.UNREVIEWED))
+    stati = {chiavi[m.pk]: m.status for m in mentions.exclude(status=ReviewStatus.UNREVIEWED)}
+    regole = set(mentions.filter(provenance=Provenance.INFERENCE, resp__startswith="rfm.coref")
+                 .values_list("resp", flat=True).distinct())
+
+    corpus = connector.load(stored, source.slug)
+    for k in ("file", "imported_on"):                      # dati della prima importazione
+        if version.meta.get(k):
+            corpus.meta[k] = version.meta[k]
+    storia = list(version.meta.get("rielaborazioni", []))
+    version.documents.all().delete()                       # segmenti e menzioni con loro
+    _costruisci(version, corpus, connector, stored, ValidationRun.Trigger.REPROCESS)
+
+    riapplicate = {}
+    for path in sorted(Path(settings.RFM_CONFIG_DIR).glob("coref_*.json")):
+        rule = json.loads(path.read_text(encoding="utf-8"))
+        if f"{rule['module']} v{rule['version']}" in regole:
+            riapplicate[path.name] = apply_coreference_rule(version, path)
+
+    nuove = Mention.objects.filter(segment__document__version=version)
+    ripristinati = 0
+    if stati:
+        for pk, chiave in _chiave_menzioni(nuove).items():
+            if chiave in stati:
+                Mention.objects.filter(pk=pk).update(status=stati[chiave])
+                ripristinati += 1
+    dopo = {"documenti": version.documents.count(), "menzioni": nuove.count(),
+            "entita": nuove.values("entity").distinct().count()}
+    plugin = plugins.get("connector", source.connector)
+    voce = {"quando": date.today().isoformat(), "connettore": f"{plugin.name} {plugin.version}", "prima": prima,
+            "dopo": dopo, "coreferenza": riapplicate, "stati_ripristinati": ripristinati,
+            "stati_non_ritrovati": len(stati) - ripristinati}
+    version.meta = {**version.meta, "rielaborazioni": storia + [voce], "rielaborata_il": voce["quando"]}
+    version.save(update_fields=["meta"])
+    return voce

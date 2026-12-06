@@ -226,3 +226,15 @@ def test_persona_identificata_importata_con_certezza_media(db, tmp_path):
     x = ExternalId.objects.get(scheme="wikidata", value="https://www.wikidata.org/wiki/Q203829")
     assert x.cert == "medium" and x.entity.label == "Carlo I d'Angiò"
     assert x.entity.attrs["identificazione"]["documenti"] == ["pr-1"]
+
+
+@pytest.mark.req("REQ-ARR-05", "REQ-NF-09")
+def test_rielaborazione_con_gli_authority_conservati(versione_mm, settings):
+    """La rielaborazione rilegge archivio e authority file conservati, senza la cartella di partenza."""
+    from apps.sources.services import rielabora_versione
+    settings.MEZZOGIORNO_AUTHORITY_DIR = None
+    prima = versione_mm.documents.count()
+    r = rielabora_versione(versione_mm)
+    assert r["dopo"]["documenti"] == prima and r["connettore"] == "mezzogiorno-medievale 0.2.0"
+    versione_mm.refresh_from_db()
+    assert versione_mm.meta["authority"]["luoghi"]["file"] == "luoghi.xml"

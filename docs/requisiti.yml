@@ -33,7 +33,7 @@ sezioni:
       - {id: REQ-ARR-02, stato: implementato, titolo: "Ogni annotazione dichiara modulo e versione, metodo, certezza"}
       - {id: REQ-ARR-03, stato: implementato, titolo: "Ciò che produce un modulo resta un'inferenza finché uno studioso non lo convalida"}
       - {id: REQ-ARR-04, stato: implementato, titolo: "Moduli sostituibili, registrati come plugin"}
-      - {id: REQ-ARR-05, stato: parziale, titolo: "Moduli rieseguibili senza duplicare né perdere le convalide umane"}
+      - {id: REQ-ARR-05, stato: implementato, titolo: "Moduli rieseguibili senza duplicare né perdere le convalide umane (rielabora_versione: stesso originale letto con il connettore attuale; restano decisioni sulle anomalie, esito motivato, stati di revisione, regole di coreferenza riapplicate)"}
       - {id: REQ-ARR-06, stato: previsto, titolo: "Esportazione delle correzioni per i curatori della fonte"}
       - {id: REQ-ARR-10, stato: parziale, titolo: "Riconoscimento e coreferenza delle entità non marcate"}
       - {id: REQ-ARR-11, stato: parziale, titolo: "Identificazione e disambiguazione delle menzioni con grado di certezza (Mezzogiorno medievale: persone da persone.xml per nome o forma attestata, con regole di contesto e controllo della data; certezza media)"}

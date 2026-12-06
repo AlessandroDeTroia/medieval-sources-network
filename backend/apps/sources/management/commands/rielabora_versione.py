@@ -1,0 +1,41 @@
+"""Rielabora versioni già importate con i connettori attuali, senza perdere le decisioni (REQ-ARR-05).
+
+    python manage.py rielabora_versione 4 3          # per numero di versione
+    python manage.py rielabora_versione --fonte mm-ra04
+    python manage.py rielabora_versione --tutte
+
+Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516).
+"""
+from django.core.management.base import BaseCommand, CommandError
+
+from apps.sources.models import SourceVersion
+from apps.sources.services import rielabora_versione
+
+
+class Command(BaseCommand):
+    help = "Rilegge gli originali conservati con i connettori attuali e rifà documenti, segmenti e menzioni"
+
+    def add_arguments(self, parser):
+        parser.add_argument("versioni", nargs="*", type=int)
+        parser.add_argument("--fonte", help="Tutte le versioni di questa fonte (slug)")
+        parser.add_argument("--tutte", action="store_true", help="Tutte le versioni")
+
+    def handle(self, *args, **o):
+        qs = SourceVersion.objects.select_related("source").order_by("pk")
+        if o["tutte"]:
+            pass
+        elif o["fonte"]:
+            qs = qs.filter(source__slug=o["fonte"])
+        elif o["versioni"]:
+            qs = qs.filter(pk__in=o["versioni"])
+        else:
+            raise CommandError("indicare i numeri di versione, --fonte oppure --tutte")
+        if not qs.exists():
+            raise CommandError("nessuna versione corrispondente")
+        for v in qs:
+            r = rielabora_versione(v)
+            p, d = r["prima"], r["dopo"]
+            extra = f"; coreferenza riapplicata: {r['coreferenza']}" if r["coreferenza"] else ""
+            self.stdout.write(f"{v.source.slug} v{v.pk} ({r['connettore']}): documenti {p['documenti']} → {d['documenti']}, "
+                              f"menzioni {p['menzioni']} → {d['menzioni']}, entità {p['entita']} → {d['entita']}, "
+                              f"esito «{v.outcome}»{extra}")
