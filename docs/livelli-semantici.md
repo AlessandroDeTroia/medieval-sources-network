@@ -1,0 +1,110 @@
+# Relazioni, livelli semantici e Wikidata
+
+*Medieval Sources Network – opera di Alessandro De Troia (ORCID [0009-0004-0661-6516](https://orcid.org/0009-0004-0661-6516)).*
+
+Nota di progetto per i requisiti REQ-ARR-17…21, REQ-VAL-G7, REQ-ANA-15…17, REQ-UI-11, REQ-CMP-12 (tutti previsti).
+
+## Perché i livelli
+
+Oggi le reti del portale sono quasi tutte di **co-presenza** (stessa frase, paragrafo, atto). Dicono che due persone
+compaiono insieme, non che rapporto hanno. Le fonti però dichiarano spesso il rapporto: «filius», «uxor»,
+«fidelis noster», «iustitiarius», un pagamento, una concessione. Distinguere i tipi di legame è il punto da cui
+parte la lettura del potere. Padgett e Ansell (1993) spiegano l'ascesa dei Medici proprio confrontando le reti
+matrimoniali con quelle economiche: chi sta al centro su un livello può essere assente sull'altro, e la differenza
+è il dato storico.
+
+Il modello resta quello dei **fattoidi** (Bradley, Short 2005): ogni relazione è un'asserzione di una fonte, con passo,
+provenienza e certezza. Un livello raggruppa i tipi di relazione del vocabolario gerarchico (REQ-MOD-05). Tra i
+livelli previsti ci sono parentela e matrimonio, politico-istituzionale, feudale e di dipendenza, economico e
+patrimoniale, ecclesiastico, militare, giudiziario e conflittuale, corrispondenza. La **co-presenza** resta un
+livello a sé, mai confuso con gli altri.
+
+## Rete a più livelli
+
+Una rete con più tipi di legame tra gli stessi nodi è una rete **multiplex**, caso particolare delle reti multilivello
+(Kivelä et al. 2014). Se ne ricavano:
+
+- misure per livello e sull'aggregato;
+- la **sovrapposizione** dei legami tra livelli;
+- il **coefficiente di partecipazione** di un nodo ai livelli (Battiston, Nicosia, Latora 2014), che separa chi
+  agisce su un solo piano da chi tiene insieme più piani.
+
+Per mostrarle servono:
+
+- livelli scelti e combinati;
+- un colore e un tratto per ogni livello;
+- confronti affiancati o sovrapposti sulla stessa disposizione dei nodi.
+
+MuxViz (De Domenico, Porter, Arenas 2014) è il riferimento per questi strumenti.
+
+## Arricchimento delle relazioni
+
+Il modulo (REQ-ARR-17…19) lavora in tre passi.
+
+1. Legge le relazioni già dichiarate dalla fonte.
+2. Riconosce le formule del testo e i ruoli.
+3. Applica regole brevi e dichiarate: inversi, simmetrie, fratelli per genitore comune, affinità per matrimonio.
+
+Tutto ciò che produce è un'inferenza (REQ-ARR-03). Ogni inferenza ha:
+
+- la regola e la sua versione;
+- una certezza mai superiore a quella delle premesse;
+- la catena delle prove.
+
+Le contraddizioni diventano anomalie, per esempio un ciclo genealogico o un padre più giovane del figlio.
+
+## Wikidata
+
+Wikidata è una base di conoscenza aperta, con dati in CC0, curata collettivamente (Vrandečić, Krötzsch 2014). Il
+portale già la usa per le coordinate (modulo `geo-wikidata`). Il nuovo modulo (REQ-ARR-20) legge, per le schede con
+un identificativo Wikidata:
+
+- date di nascita e morte;
+- floruit;
+- cariche con inizio e fine;
+- eventi e battaglie;
+- parentele.
+
+Per ogni dato conserva precisione, calendario e revisione letta.
+
+Con questi dati il modulo fa tre cose:
+
+- **linea del tempo nella scheda** (REQ-UI-11): le date esterne accanto alle menzioni datate delle fonti, con
+  provenienza distinta;
+- **controlli di coerenza** (REQ-VAL-G7): una menzione dopo la morte, o una carica fuori dal periodo, è un'anomalia.
+  Spesso l'errore è un'identificazione sbagliata nella marcatura, non la fonte;
+- **suggerimenti** (REQ-ARR-21): ciò che Wikidata ha e la base no diventa una proposta per l'amministratore.
+
+Wikidata non è una fonte primaria. Le sue date per il XIII secolo sono spesso approssimate o contese. Per questo i suoi
+dati restano sempre distinti da quelli delle fonti e non sostituiscono mai una marcatura.
+
+Limite attuale: nei registri angioini quasi nessuna persona ha un identificativo Wikidata (0,04% nella demo). Il
+modulo servirà soprattutto per le cronache (Pseudo-Iamsilla, Saba Malaspina) e per le figure maggiori. Le altre
+persone ne beneficeranno solo dopo la riconciliazione degli identificativi.
+
+## Ordine di lavoro proposto
+
+1. Vocabolario dei tipi con livello (REQ-ARR-18) e relazioni dichiarate dalle fonti già presenti.
+2. Esplora con i livelli (REQ-ANA-15…17, REQ-RET-02) sui dati del passo 1, per fissare che cosa l'utente deve vedere
+   e quali dati servono davvero.
+3. Modulo delle relazioni con formule e regole (REQ-ARR-17, REQ-ARR-19), guidato da ciò che il passo 2 ha mostrato
+   mancare.
+4. Modulo Wikidata, linea del tempo, controlli e suggerimenti (REQ-ARR-20, REQ-UI-11, REQ-VAL-G7, REQ-ARR-21): è
+   indipendente e può procedere in parallelo.
+
+## Riferimenti
+
+I DOI sono verificati. I testi non sono stati riletti per intero per questa nota: servono da orientamento di metodo.
+
+- Battiston F., Nicosia V., Latora V. (2014), Structural measures for multiplex networks, *Physical Review E* 89,
+  [doi:10.1103/PhysRevE.89.032804](https://doi.org/10.1103/PhysRevE.89.032804).
+- Bradley J., Short H. (2005), Texts into databases: the evolving field of new-style prosopography, *Literary and
+  Linguistic Computing* 20, [doi:10.1093/llc/fqi022](https://doi.org/10.1093/llc/fqi022).
+- De Domenico M., Porter M. A., Arenas A. (2014), MuxViz: a tool for multilayer analysis and visualization of
+  networks, *Journal of Complex Networks*, [doi:10.1093/comnet/cnu038](https://doi.org/10.1093/comnet/cnu038).
+- Kivelä M. et al. (2014), Multilayer networks, *Journal of Complex Networks* 2,
+  [doi:10.1093/comnet/cnu016](https://doi.org/10.1093/comnet/cnu016).
+- Padgett J. F., Ansell C. K. (1993), Robust action and the rise of the Medici, 1400–1434, *American Journal of
+  Sociology* 98, [doi:10.1086/230190](https://doi.org/10.1086/230190).
+- Vrandečić D., Krötzsch M. (2014), Wikidata: a free collaborative knowledgebase, *Communications of the ACM* 57,
+  [doi:10.1145/2629489](https://doi.org/10.1145/2629489).
