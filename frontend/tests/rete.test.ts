@@ -1,7 +1,7 @@
 // Calcoli sul grafo fatti nel browser: filtri della vista e riquadro «In evidenza» (REQ-ANA-13, REQ-ANA-14).
 import { describe, expect, it } from 'vitest'
 import type { GraphData } from '../src/api'
-import { LAVORO_MASSIMO_TRIANGOLI, componenti, evidenze, filtra, gradiETransitivita, lettura, type Evidenze } from '../src/rete'
+import { LAVORO_MASSIMO_TRIANGOLI, componenti, evidenze, filtra, gradiETransitivita, spiegazioni, comeTesto, DEFINIZIONI, type Evidenze, type Termine } from '../src/rete'
 
 // triangolo 1-2-3 più la coda 3-4, e la coppia staccata 5-6
 const rete: GraphData = {
@@ -98,16 +98,56 @@ describe('In evidenza', () => {
     expect(gradiETransitivita(...completa(20)).transitivita).toBeCloseTo(1)
   })
 
-  it('REQ-ANA-14 lettura in parole', () => {
-    const base: Evidenze = { ...e, componenti: 1, quotaPrincipale: 1, centralizzazione: 0.3, densita: 0.1, transitivita: 0.2, nodi: 30 }
-    expect(lettura(base)).toBe('')
-    expect(lettura({ ...base, componenti: 4, quotaPrincipale: 0.3 })).toContain('frammentata')
-    expect(lettura({ ...base, componenti: 2, quotaPrincipale: 0.9 })).toContain('90% dei nodi e 1 gruppo staccato')
-    expect(lettura({ ...base, componenti: 3, quotaPrincipale: 0.8 })).toContain('2 gruppi staccati')
-    expect(lettura({ ...base, centralizzazione: 0.7 })).toContain('accentrata')
-    expect(lettura({ ...base, centralizzazione: 0.05 })).toContain('Non ha un centro netto')
-    expect(lettura({ ...base, densita: 0.5 })).toContain('densa')
-    expect(lettura({ ...base, densita: 0.01 })).toContain('rada')
-    expect(lettura({ ...base, transitivita: 0.8 })).toContain('triangoli chiusi')
+  it('REQ-ANA-14 REQ-CMP-02 REQ-CMP-10 spiegazioni in parole: frasi fisse con i valori, termini con valore e definizione', () => {
+    const sp = spiegazioni(e, { unita: 'document', modularita: 0.45 })
+    expect(sp.map(x => x.tema)).toEqual(['Coesione', 'Chi sta al centro', 'Chi fa da ponte', 'Gruppi e cerchie'])
+    const [coes, centro, ponte, gruppi] = sp.map(comeTesto)
+    expect(coes).toBe('Con 6 nodi e 5 legami la rete è molto densa: ogni nodo è legato in media a 1,7 altri. '
+      + 'È divisa in 2 parti separate; la maggiore raccoglie il 67% dei nodi. '
+      + 'Vuol dire che molti compaiono nello stesso documento con molti altri: un ambiente ristretto, in cui quasi tutti si incontrano.')
+    expect(centro).toContain('La rete è raccolta attorno ad alcuni centri.')
+    expect(centro).toContain('Il nodo con più legami è Guido: 3 legami, il 60% degli altri nodi.')
+    expect(centro).toContain('emerge invece Carlo (forza)')
+    expect(centro).toContain('Carlo ha meno legami ma con figure a loro volta centrali')
+    expect(ponte).toContain("L'intermediario principale è Guido: da lì passa il 40% dei percorsi più brevi")
+    expect(ponte).toContain('centro e intermediazione coincidono')
+    expect(gruppi).toBe('Si distinguono 3 comunità, ben separate; la maggiore, con 3 nodi, ruota attorno a Carlo. '
+      + 'Ci sono molti triangoli chiusi: gli amici degli amici si conoscono. Con la co-presenza è in parte atteso, perché chi compare nella stessa unità è legato a tutti gli altri.')
+    // ogni termine porta il valore e la definizione
+    const termini = sp.flatMap(x => x.pezzi).filter((p): p is Termine => typeof p !== 'string')
+    expect(termini.find(t => t.t === 'molto densa')).toEqual({ t: 'molto densa', valore: 'densità 0,33', spiega: DEFINIZIONI.densita })
+    expect(termini.find(t => t.t === 'ben separate')!.valore).toBe('modularità 0,45')
+    expect(termini.every(t => t.valore && t.spiega)).toBe(true)
+  })
+
+  it('REQ-ANA-14 spiegazioni: le soglie scelgono la formulazione', () => {
+    const testo = (x: Partial<Evidenze>, c = {}) => spiegazioni({ ...e, ...x }, c).map(comeTesto).join(' ')
+    expect(testo({ densita: 0.15 })).toContain('abbastanza densa')
+    expect(testo({ densita: 0.05, componenti: 1, quotaPrincipale: 1 })).toContain('è rada')
+    expect(testo({ densita: 0.05, componenti: 1, quotaPrincipale: 1 })).toContain('È tutta collegata')
+    expect(testo({ densita: 0.05, componenti: 1 }, { unita: 'sentence' })).toContain('Ognuno compare nella stessa frase con pochi altri')
+    expect(testo({ densita: 0.01, quotaPrincipale: 0.3, componenti: 5 })).toContain('cerchie che non compaiono mai nella stessa unità')
+    expect(testo({ densita: 0.01, quotaPrincipale: 0.8 }, { unita: 'paragraph' })).toContain('le fonti non mettono mai nello stesso paragrafo con il gruppo principale')
+    expect(testo({ densita: 0.01 })).toContain('molto rada')
+    expect(testo({ centralizzazione: 0.7 })).toContain('accentrata')
+    expect(testo({ centralizzazione: 0.7 })).toContain('quasi tutto passa da qui')
+    expect(testo({ centralizzazione: 0.1 })).toContain('diffusa, senza un centro netto')
+    expect(testo({ centralizzazione: 0.1 })).toContain('Nessuno domina')
+    expect(testo({}, { modularita: 0.35 })).toContain('riconoscibili')
+    expect(testo({}, { modularita: 0.1 })).toContain('poco separate')
+    expect(testo({ transitivita: 0.3 })).toContain('una parte dei triangoli chiusi')
+    expect(testo({ transitivita: 0.1 })).toContain('pochi triangoli chiusi: i legami non formano cerchie chiuse')
+    expect(testo({ transitivita: null })).not.toContain('triangoli')
+    expect(testo({ conInferenze: 4 })).toContain('Attenzione: il 67% dei nodi ha menzioni inferite')
+    // senza intermediari, senza ponti diversi dal primo, con un solo nodo
+    expect(testo({ primi: { ...e.primi, betweenness: [] } })).toContain('Nessun nodo fa da intermediario')
+    const stessi = { ...e.primi, grado: [e.primi.forza[0]], eigenvector: [e.primi.forza[0]] }
+    const t = testo({ primi: stessi, ponti: [e.primi.betweenness[0]] })
+    expect(t).toContain('Lo stesso nodo è anche il più prestigioso')
+    expect(t).not.toContain('emerge invece')
+    expect(t).toContain('Guido ha pochi legami ma sta tra parti della rete')
+    expect(testo({ primi: { ...e.primi, grado: [], forza: [], eigenvector: [] } })).toContain('La rete è raccolta')
+    expect(testo({ comunita: { numero: 1, grandi: e.comunita.grandi } }, { modularita: 0.5 })).toContain('Tutti i nodi stanno in una sola comunità.')
+    expect(spiegazioni({ ...e, nodi: 1 }).map(comeTesto)).toEqual(["Con un solo nodo non c'è una rete da descrivere."])
   })
 })

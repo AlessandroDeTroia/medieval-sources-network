@@ -356,6 +356,13 @@ describe('Esplora', () => {
     const ev = wrapper.find('.evidenza')
     expect(ev.text()).toContain('nodi · legami3 · 2')
     expect(ev.text()).toContain('Primi per forza')
+    // spiegazioni in parole, con i termini che mostrano valore e definizione
+    expect(ev.findAll('.spiegazione h3').map(h => h.text())).toEqual(['Coesione', 'Chi sta al centro', 'Chi fa da ponte', 'Gruppi e cerchie'])
+    const termine = ev.find('.spiegazione .termine')
+    const descr = ev.find(`#${termine.attributes('aria-describedby')}`)
+    expect(descr.attributes('role')).toBe('tooltip')
+    expect(descr.text()).toMatch(/^densità \d/)
+    expect(termine.attributes('tabindex')).toBe('0')
     expect(ev.findAll('.card').find(c => c.text().startsWith('Primi per forza'))!.findAll('li').map(l => l.text()))
       .toEqual(['Manfredi di Svevia 4', 'Galvano Lancia 3', 'Lucera 1'])
     expect(ev.text()).toMatch(/Manfredi di Svevia\s*–\s*Galvano Lancia\s*3/)
