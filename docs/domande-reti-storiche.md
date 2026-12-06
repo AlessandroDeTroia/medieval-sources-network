@@ -19,9 +19,13 @@ per intero)); comunità, intermediari, omofilia, corrispondenza, patronato e cre
 ### Chi sta al centro e perché
 
 La domanda di partenza è chi occupa le posizioni centrali e se la centralità strutturale coincide con il potere che
-le fonti attribuiscono per titolo o ufficio. Il caso di riferimento resta l'ascesa di Cosimo de' Medici: la sua forza
-veniva dal collegare famiglie dell'élite fiorentina che tra loro non si legavano, e non dal numero di legami
-([Padgett, Ansell 1993](https://doi.org/10.1086/230190) (non letto per intero)). Con fonti frammentarie la centralità
+le fonti attribuiscono per titolo o ufficio. Il caso di riferimento resta l'ascesa di Cosimo de' Medici
+([Padgett, Ansell 1993](https://doi.org/10.1086/230190) (non letto per intero)). Lemercier ne riassume così i
+risultati, letti su più scale. Con i legami familiari ed economici l'élite fiorentina si divide in due blocchi poco
+collegati, socialmente eterogenei ma politicamente omogenei. I due blocchi hanno strutture interne diverse, uno più
+gerarchico dell'altro. La posizione dei Medici, che nessuno aveva costruito deliberatamente, spiega in parte la loro
+ascesa ([Lemercier 2015](https://doi.org/10.1484/m.rurhe-eb.4.00198)). La stessa autrice avverte che centralità e
+isolamento valgono solo rispetto ai legami e agli attori scelti, e non vanno reificati. Con fonti frammentarie la centralità
 va però letta con cautela: le classifiche dei nodi cambiano quando mancano parti della documentazione
 ([Düring 2016](https://doi.org/10.1093/oso/9780198748519.003.0011) (non letto per intero)).
 
@@ -29,6 +33,8 @@ va però letta con cautela: le classifiche dei nodi cambiano quando mancano part
 
 L'intermediario è la figura più cercata dagli storici delle reti. Mercanti, traduttori, corrieri e servitori emergono
 come ponti tra gruppi lontani, spesso grazie alla betweenness ([Davison 2019](https://doi.org/10.1093/ahr/rhz253)).
+La betweenness dipende dalla posizione dei legami più che dal loro numero, e gli studi migliori discutono anche gli
+svantaggi e i rischi di essere intermediari ([Lemercier 2015](https://doi.org/10.1484/m.rurhe-eb.4.00198)).
 Nel caso bizantino, il ribelle Bardas Skleros (976–979) tiene insieme una coalizione di sostenitori bizantini, arabi e
 armeni; il potere centrale lo indebolisce staccandone gli alleati
 ([Preiser-Kapeller 2020](https://doi.org/10.25517/jhnr.v4i0.81)). L'intermediazione, dunque, si guadagna e si perde.
@@ -56,7 +62,10 @@ dell'élite Tang ha clustering basso e risulta più resistente alla frammentazio
 
 Distinguere i legami positivi da quelli negativi è indispensabile per parlare di fazioni, ma le fonti rendono il
 compito difficile. Registrano il contatto più volentieri dell'ostilità o dell'assenza, e le reti ricostruite
-sembrano così più cooperative di quanto fossero ([Davison 2019](https://doi.org/10.1093/ahr/rhz253)).
+sembrano così più cooperative di quanto fossero ([Davison 2019](https://doi.org/10.1093/ahr/rhz253)). Anche i grafi
+peggiorano l'effetto: i legami presenti si vedono, quelli assenti o evitati no, eppure sono spesso decisivi. Il
+conflitto fa parte della vita delle comunità dense quanto la solidarietà
+([Lemercier 2015](https://doi.org/10.1484/m.rurhe-eb.4.00198)).
 
 ## Legami di tipo diverso
 
@@ -86,13 +95,47 @@ proprietà che emergono solo dall'insieme sono dunque misure da offrire.
 ### Quali relazioni contano
 
 Con i documenti diplomatici il problema si fa concreto, perché un atto mette in relazione persone in ruoli diversi:
-autore, beneficiario, testimone, consenziente. Nello studio della lotta per le investiture a Cambrai–Arras (circa
-1100) le relazioni sono divise in nove livelli: abate di, alleanza, consenso, cosottoscrizione, donazione, parentela,
-notifica, richiesta, sottoscrizione. Se ne misura il contributo alla ricostruzione delle fazioni, con due risultati.
-La sola co-testimonianza non aiuta a capire la struttura delle parti. L'ordine dei testimoni nella lista non cambia
-la struttura generale ([de Valeriola, Ruffini-Ronzani, Cuvelier 2022](https://doi.org/10.16995/dm.8070) (non letto
-per intero)). Per i registri angioini è il precedente più diretto: dice che la co-presenza nello stesso atto va
-tenuta come livello a sé e che i livelli vanno messi alla prova.
+autore, beneficiario, testimone, consenziente. Lemercier critica uno studio sulla Francia medievale che univa due
+persone per il solo fatto di comparire nello stesso contratto, qualunque fosse il loro ruolo. Così si ritrovano
+soltanto fenomeni generici, come la presenza di zone dense. Mescolare tipi di legame diversi per ottenere un quadro
+più «complesso» impoverisce l'interpretazione ([Lemercier 2015](https://doi.org/10.1484/m.rurhe-eb.4.00198)).
+
+Lo studio più vicino ai registri angioini mette alla prova proprio questa scelta. Riguarda la lotta per le investiture
+a Cambrai–Arras (1092–1107): 84 atti dei vescovi Walcher, Manasses e Odo, 399 persone e 10.863 legami in nove
+categorie, e i testimoni sono in media 14,7 per atto. Le categorie, con il numero di legami:
+
+- cosottoscrizione, due testimoni dello stesso atto: 9.457;
+- sottoscrizione, testimone dell'atto di un autore: 1.047;
+- donazione: 164;
+- abate di: 57;
+- richiesta: 54;
+- consenso: 31;
+- notifica: 29;
+- parentela: 17;
+- alleanza: 7.
+
+Le parti in conflitto sono ricostruite in automatico, assegnando ogni persona al candidato più vicino nella rete.
+L'accordo con la ricostruzione dello storico, fatta su atti, cronaca e lettere, è dell'80%. Pesando un livello alla
+volta, i risultati sono questi:
+
+- la sottoscrizione è il livello che spiega di più: toglierla peggiora molto il risultato;
+- abate, donazione e richiesta si possono togliere senza distruggere la struttura, ma dar loro troppo peso la
+  peggiora;
+- alleanza, consenso, parentela e notifica sono troppo pochi per misurarne l'effetto;
+- la cosottoscrizione peggiora la ricostruzione, e senza di essa il risultato migliora: il legame indiretto
+  attraverso l'autore basta;
+- pesare i testimoni secondo l'ordine nella lista peggiora la ricostruzione, quindi tutti i testimoni contano allo
+  stesso modo.
+
+Gli autori ne concludono che trattare tutte le categorie come equivalenti è una semplificazione da evitare.
+Ritengono che testimoniare per un'autorità impegnasse più di un atto giuridico condiviso. I risultati vanno però
+confermati per altri periodi e altre pratiche di cancelleria
+([de Valeriola, Ruffini-Ronzani, Cuvelier 2022](https://doi.org/10.16995/dm.8070)).
+
+Per i registri angioini il precedente dice tre cose. La co-presenza nello stesso atto va tenuta come livello separato,
+e non va data per buona finché non la si mette alla prova. I ruoli nell'atto (chi ordina, chi riceve, chi esegue, chi
+è nominato) sono probabilmente più informativi della semplice compresenza. I livelli devono poter essere pesati, oltre
+che accesi e spenti.
 
 ## Parentela, matrimonio, mobilità
 
@@ -114,7 +157,10 @@ percorso degli ordini: dal sovrano ai giustizieri, ai secreti, alle comunità.
 ### Continuità e rotture
 
 Ogni rete storica è una sequenza di stati, e le immagini statiche fanno pensare a una stabilità che non c'era
-([Davison 2019](https://doi.org/10.1093/ahr/rhz253)). Le domande sono quando la rete cambia, chi entra e chi esce dal
+([Davison 2019](https://doi.org/10.1093/ahr/rhz253)). Datare un legame vuol dire stabilirne anche la fine. Quanto
+dura l'effetto di una vendita, di un matrimonio, di un ufficio condiviso? Se si ignora la domanda, ogni interazione
+diventa un legame eterno e il capitale sociale cresce soltanto lungo la vita. Bisogna anche evitare di contare legami
+che a una certa data non esistevano ancora ([Lemercier 2015](https://doi.org/10.1484/m.rurhe-eb.4.00198)). Le domande sono quando la rete cambia, chi entra e chi esce dal
 centro, se le strutture sopravvivono ai cambi di regime. Nei Balcani le misure restano stabili tra 1210, 1324 e 1380
 perché i nuovi dominatori riusano le strutture bizantine; i cambiamenti si vedono nelle centralizzazioni e nella
 sovrapposizione tra livelli ([Preiser-Kapeller 2012](https://doi.org/10.1017/9789048516865.044)). La serie annuale di
@@ -131,12 +177,27 @@ territorio e se il centro politico coincide con quello ecclesiastico o commercia
 ## Che cosa permettono le fonti
 
 Tutte le rassegne insistono sullo stesso limite. Le fonti raramente registrano le interazioni di tutti i membri di
-un gruppo, e le reti ricostruite sono parziali per definizione ([Wetherell 1998](https://doi.org/10.1017/s0020859000115123)
-(non letto per intero); [Lemercier 2015](https://doi.org/10.1484/m.rurhe-eb.4.00198) (non letto per intero)). I
-confini (quali persone, quale periodo, fino a quale grado di relazione) sono scelte dello storico. Una linea tra due
-nodi non dice che cosa significasse quel legame ([Davison 2019](https://doi.org/10.1093/ahr/rhz253)). I legami di
-parentela registrati non provano un'interazione effettiva
-([Preiser-Kapeller 2020](https://doi.org/10.25517/jhnr.v4i0.81)).
+un gruppo ([Wetherell 1998](https://doi.org/10.1017/s0020859000115123) (non letto per intero)). Lemercier sposta però
+il problema: nessuna rete è una fotografia della realtà, ma un'astrazione di uno o pochi tipi di legame tra un insieme
+delimitato di attori. Le fonti d'archivio permettono spesso di ricostruire reti complete di un tipo di legame (tutte le
+vendite o i matrimoni di un villaggio in un decennio) meglio di quanto un sociologo ottenga con le interviste. Per lei
+contano tre distinzioni ([Lemercier 2015](https://doi.org/10.1484/m.rurhe-eb.4.00198)):
+
+- **interazione o potenziale di interazione**: un atto datato, come una vendita, non è uno stato, come l'essere
+  parenti. I due tipi hanno temporalità diverse e non si interpretano allo stesso modo;
+- **legami dichiarati dagli attori o ricostruiti dallo storico**: una genealogia ricostruita può collegare persone che
+  non sapevano di esserlo;
+- **testimoni come approssimazione di conoscenti o amici**: è un uso diffuso e rischioso.
+
+I confini (quali persone, quale periodo, fino a quale grado di relazione) sono scelte dello storico, e una linea non
+dice che cosa significasse il legame ([Davison 2019](https://doi.org/10.1093/ahr/rhz253)). I legami di parentela
+registrati non provano un'interazione effettiva ([Preiser-Kapeller 2020](https://doi.org/10.25517/jhnr.v4i0.81)).
+
+C'è infine la verifica. Le storie di «successo grazie alla rete» scelgono i casi riusciti e poi cercano i legami.
+Servono anche i casi di successo senza rete, di rete senza successo, e il confronto con ciò che il caso da solo
+produrrebbe. Per esempio, sposarsi tra parenti può dipendere da quante persone erano disponibili e non da una
+strategia ([Lemercier 2015](https://doi.org/10.1484/m.rurhe-eb.4.00198)). Lo stesso testo invita a usare le reti
+anche tra luoghi, istituzioni e testi, e a leggerle a più scale: individuo, gruppo, insieme.
 
 ## Che cosa ne viene per il portale
 
@@ -153,12 +214,19 @@ Ogni domanda corrisponde a una vista e a un livello di Esplora:
 | Continuità e rotture | tutti, nel tempo | ricambio dei nodi centrali e dei legami, sovrapposizione che cambia |
 | Centri territoriali | luoghi per livello | luoghi centrali per livello, confronto tra politico ed ecclesiastico |
 
-Ne vengono tre scelte di progetto:
+Ne vengono queste scelte di progetto:
 
 - i livelli si accendono e si spengono sullo stesso grafo; misure, colori e dimensioni di nodi e archi si ricalcolano
-  sui livelli accesi;
-- la co-presenza è sempre un livello separato e mai mescolato in silenzio con le relazioni dichiarate;
+  sui livelli accesi. In modalità avanzata ogni livello ha anche un peso, come nella combinazione lineare dei livelli
+  di de Valeriola et al. 2022;
+- la co-presenza è sempre un livello separato e mai mescolato in silenzio con le relazioni dichiarate. Quando la si
+  accende insieme ad altri livelli, il portale avverte che può nascondere la struttura;
+- i ruoli nell'atto (autore, destinatario, esecutore, testimone, nominato) sono tipi di relazione distinti;
+- ogni tipo di relazione dichiara se è un'interazione datata o uno stato, e se è dichiarato dalla fonte o ricostruito
+  (inferenza, Wikidata, genealogia);
+- ogni legame ha un periodo di validità, e nelle finestre di tempo si contano solo i legami che esistevano allora;
 - ogni livello vale per tutte le fonti, e il portale dice quando un livello non si applica a una fonte o quando
-  semplicemente non vi si sono trovate relazioni.
+  semplicemente non vi si sono trovate relazioni;
+- le letture in parole confrontano con il caso (modello nullo) prima di dare un legame per significativo.
 
 Le domande classiche dell'analisi di reti contemporanea si affronteranno in una nota successiva.
