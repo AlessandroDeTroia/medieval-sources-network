@@ -19,17 +19,11 @@ from datetime import date
 import networkx as nx
 
 from apps.factoids.models import Mention, Provenance
+from apps.prosopography.models import Entity
+from apps.prosopography.vista import Vista
 from apps.networks.models import NetworkRun, NetworkSpec
 from apps.sources.models import SourceVersion
 from rfm.network import measures
-
-
-def _canonical(entity) -> int:
-    seen = set()
-    while entity.merged_into_id and entity.pk not in seen:
-        seen.add(entity.pk)
-        entity = entity.merged_into
-    return entity.pk
 
 
 @dataclass
@@ -98,14 +92,16 @@ def collect_units(versions, kinds: list[str], unit: str = "sentence", include_in
     nel periodo (peso aoristico); i documenti non datati e quelli fuori periodo restano fuori e si contano.
     """
     qs = (Mention.objects.filter(segment__document__version__in=versions, entity__kind__in=kinds or ["person"])
-          .select_related("entity", "entity__merged_into", "segment", "segment__document"))
+          .select_related("entity", "segment", "segment__document"))
+    vista = Vista.da_filtri(filters)                # vista comune, o le decisioni personali registrate nei filtri
     if not include_inferred:
         qs = qs.exclude(provenance=Provenance.INFERENCE)
     period = period_bounds(filters)
     u = Units()
     doc_weight: dict[int, float | None] = {}
     for m in qs.iterator(chunk_size=5000):
-        if m.entity.attrs.get("escluso_dalle_reti"):
+        eid = vista.canonico(m.entity_id)
+        if vista.esclusa(m.entity, eid):
             continue
         doc = m.segment.document
         w = 1
@@ -119,7 +115,6 @@ def collect_units(versions, kinds: list[str], unit: str = "sentence", include_in
             if w == 0:
                 u.excluded["fuori_periodo"].add(doc.pk)
                 continue
-        eid = _canonical(m.entity)
         if unit == "document":                          # fonti documentarie: co-presenza nello stesso atto
             key = f"d{m.segment.document_id}"
         elif unit == "sentence":
@@ -133,8 +128,11 @@ def collect_units(versions, kinds: list[str], unit: str = "sentence", include_in
         u.source[key] = m.segment.document.version_id
         u.counts[eid] += 1
         u.inferred[eid] += m.provenance == Provenance.INFERENCE
-        u.labels.setdefault(eid, m.entity.label if eid == m.entity.pk else m.entity.merged_into.label)
+        if eid == m.entity_id:
+            u.labels[eid] = m.entity.label
         u.kinds.setdefault(eid, m.entity.kind)
+    mancanti = [e for e in u.counts if e not in u.labels]     # schede canoniche senza menzioni proprie
+    u.labels.update(Entity.objects.filter(pk__in=mancanti).values_list("pk", "label"))
     return u
 
 

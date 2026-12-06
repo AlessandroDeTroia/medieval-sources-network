@@ -3,6 +3,7 @@
 import { onMounted, ref } from 'vue'
 import { STATIC, get, type Project } from '../api'
 import CatalogoEdizioni from '../components/CatalogoEdizioni.vue'
+import ProposteSchede from '../components/ProposteSchede.vue'
 import { sessione } from '../sessione'
 
 const project = ref<Project | null>(null)
@@ -31,6 +32,7 @@ onMounted(async () => { try { project.value = await get<Project>('progetto/') } 
     <p class="muted">L'elenco delle edizioni dei portali, con l'importazione e gli aggiornamenti notturni, è riservato agli
       amministratori: <RouterLink to="/accedi?dopo=/amministrazione">accedere</RouterLink> con un account di amministratore.</p>
   </section>
+  <ProposteSchede v-if="!STATIC && sessione.autenticato" />
   <section v-if="project" class="card">
     <h2>Moduli installati</h2>
     <table>

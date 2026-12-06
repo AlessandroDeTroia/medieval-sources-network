@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import Entity, ExternalId, Membership, NameVariant
+from .models import DecisionePersonale, Entity, ExternalId, Membership, NameVariant, Proposta
 
 
 class ExternalIdInline(admin.TabularInline):
@@ -23,3 +23,24 @@ class EntityAdmin(admin.ModelAdmin):
 
 
 admin.site.register(Membership)
+
+
+@admin.register(DecisionePersonale)
+class DecisionePersonaleAdmin(admin.ModelAdmin):
+    """Sola lettura: le decisioni personali sono dell'utente; alla base comune arrivano solo come proposte."""
+    list_display = ["utente", "tipo", "entita", "bersaglio", "aggiornata_il"]
+    list_filter = ["tipo"]
+    search_fields = ["utente__username", "entita__label", "bersaglio__label"]
+    readonly_fields = [f.name for f in DecisionePersonale._meta.fields]
+
+    def has_add_permission(self, request):
+        return False
+
+
+@admin.register(Proposta)
+class PropostaAdmin(admin.ModelAdmin):
+    list_display = ["creata_il", "autore", "tipo", "entita", "bersaglio", "stato", "decisa_da"]
+    list_filter = ["stato", "tipo"]
+    search_fields = ["autore__username", "entita__label", "bersaglio__label"]
+    raw_id_fields = ["entita", "bersaglio"]
+    readonly_fields = ["autore", "tipo", "entita", "bersaglio", "nota", "avvisi", "stato", "decisa_da", "decisa_il", "creata_il"]

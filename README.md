@@ -86,6 +86,8 @@ Sviluppo senza Docker: `backend/` (Python 3.12, `pip install -r requirements.txt
 
 L'interfaccia ha quattro temi tipografici, scelti dalla testata e ricordati nel browser: **Rubrica** (Alegreya Sans, titoli in maiuscoletto rubricati), **Leggibile** (Atkinson Hyperlegible Next, corpo grande), **Notturno** (fondo scuro, Source Sans 3) e **Classico**. I caratteri sono liberi (SIL Open Font License) e inclusi nel portale, senza servizi esterni. L'impaginazione si adatta fino a 320 px di larghezza: su telefono i filtri di Esplora si chiudono per lasciare spazio al grafo e le tabelle larghe scorrono al loro interno.
 
+Ogni utente può unire, separare ed escludere le schede nella propria vista, senza cambiare la base comune, e proporre le sue decisioni a un amministratore: [docs/decisioni-personali.md](docs/decisioni-personali.md).
+
 Il progetto delle modalità base e avanzata per capire dinamiche di potere, luoghi centrali e date di rottura è in [docs/comprensione-delle-reti.md](docs/comprensione-delle-reti.md).
 
 ## Collaudo

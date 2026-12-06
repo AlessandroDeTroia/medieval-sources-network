@@ -8,7 +8,7 @@ import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   EMPTY_QUERY, NotPrecomputed, STATIC, exploreKey, exploreParams, get, parseExplore, post,
-  type Exploration, type ExploreQuery, type NetworkRun, type NetworkRunSummary, type Page, type ScopeOptions, type SourceVersion,
+  type Decisione, type Exploration, type ExploreQuery, type NetworkRun, type NetworkRunSummary, type Page, type ScopeOptions, type SourceVersion,
 } from '../api'
 import GraphCanvas from '../components/GraphCanvas.vue'
 import { DEFINIZIONI, MISURE_EVIDENZA, NODI_MOLTI, evidenze, filtra, spiegazioni } from '../rete'
@@ -16,6 +16,7 @@ import TermineSpiegato from '../components/TermineSpiegato.vue'
 import PlacesMap from '../components/PlacesMap.vue'
 import NetworkChecks from '../components/NetworkChecks.vue'
 import TimeLine from '../components/TimeLine.vue'
+import { caricaSessione, sessione } from '../sessione'
 
 const route = useRoute()
 const router = useRouter()
@@ -196,7 +197,17 @@ function paramsOfRun(run: NetworkRun | NetworkRunSummary): Record<string, string
     tipi: run.params.tipi ?? ['person'], unita: run.params.unita ?? 'sentence', inferenze: !!run.params.include_inferenze,
     dal: (f.dal as number) ?? null, al: (f.al as number) ?? null, raggio: (f.raggio as number) ?? 1,
     persone: f.persona == null ? [] : ([] as number[]).concat(f.persona as number | number[]),
+    personale: !!f.decisioni,
   })
+}
+
+// Decisioni personali sulle schede (REQ-MOD-09): quante sono, per l'interruttore della vista
+const mieDecisioni = ref(0)
+async function contaDecisioni() {
+  if (STATIC) return
+  const s = await caricaSessione()
+  if (!s.autenticato) { mieDecisioni.value = 0; return }
+  try { mieDecisioni.value = (await get<Decisione[]>('decisioni/')).length } catch { mieDecisioni.value = 0 }
 }
 async function loadSaved(id: number) {
   error.value = ''
@@ -263,6 +274,7 @@ function openDemo(key: string) {
 }
 
 onMounted(async () => {
+  void contaDecisioni()
   try {
     const [o, r, v] = await Promise.all([
       get<ScopeOptions>('esplora/ambito/'), get<Page<NetworkRunSummary>>('reti/'), get<Page<SourceVersion>>('versioni/'),
@@ -328,6 +340,11 @@ onMounted(async () => {
         </fieldset>
         <label class="check"><input :checked="q.inferenze" type="checkbox" @change="scegliInferenze(($event.target as HTMLInputElement).checked)" />
           <span>includere le menzioni inferite</span></label>
+        <label v-if="!STATIC && sessione.autenticato && (mieDecisioni || q.personale)" class="check">
+          <input v-model="q.personale" type="checkbox" />
+          <span>con le mie decisioni sulle schede <small class="muted">({{ mieDecisioni }})</small></span></label>
+        <p v-if="q.personale && result?.vista?.tipo === 'comune'" class="avviso small">
+          Non ci sono decisioni personali da applicare: la rete è quella della base comune.</p>
         <p v-if="avail && avail.menzioni.inferite && !q.inferenze" :class="inferredShare === 1 ? 'avviso forte' : 'avviso'">
           {{ avail.menzioni.inferite }} delle {{ avail.menzioni.totali }} menzioni nell'ambito sono inferenze
           (dichiarate dalla fonte o ricavate dal portale) e sono escluse.<template v-if="inferredShare === 1"> Senza di esse la rete è vuota.</template>
@@ -410,6 +427,7 @@ onMounted(async () => {
         <div class="sintesi">
           <p><strong>{{ scopeLabel }}</strong> · co-presenza {{ UNIT_LABEL[q.unita] }} ·
             {{ q.tipi.map(t => KIND_LABEL[t]).join(' e ') }}{{ q.inferenze ? ' · con menzioni inferite' : '' }}
+            <template v-if="result?.vista?.tipo === 'personale'"> · <span class="tag personale" title="Le tue decisioni sulle schede, sopra la base comune">con le mie {{ result.vista.decisioni }} decisioni</span></template>
             <template v-if="q.dal !== null || q.al !== null"> · {{ q.dal ?? '…' }}–{{ q.al ?? '…' }}</template>
             <template v-if="q.persone.length"> · rete ego di {{ q.persone.map(nomeDi).join(', ') }} ({{ q.raggio }} {{ q.raggio === 1 ? 'passo' : 'passi' }})</template>
             <span v-if="loading" class="muted"> · aggiornamento…</span>
@@ -581,6 +599,7 @@ tbody tr { cursor: pointer; }
 .scorri table { min-width: 640px; }
 .grafo aside td:first-child { overflow-wrap: anywhere; }
 .grafo aside td.num { white-space: nowrap; }
+.tag.personale { background: var(--highlight); color: var(--ink); }
 .scelte, .trovate { list-style: none; margin: 0 0 .45rem; padding: 0; display: flex; flex-wrap: wrap; gap: .3rem; }
 .scelte li { display: inline-flex; align-items: center; gap: .15rem; background: var(--highlight); border: 1px solid var(--line);
   border-radius: 999px; padding: .1rem .2rem .1rem .6rem; font-size: .85rem; }
