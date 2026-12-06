@@ -29,11 +29,14 @@ Una rete con più tipi di legame tra gli stessi nodi è una rete **multiplex**, 
 - il **coefficiente di partecipazione** di un nodo ai livelli (Battiston, Nicosia, Latora 2014), che separa chi
   agisce su un solo piano da chi tiene insieme più piani.
 
-Per mostrarle servono:
+Per mostrarle servono (scelte del 6 dicembre):
 
-- livelli scelti e combinati;
+- livelli sovrapposti sullo stesso grafo, ciascuno da accendere o spegnere, con misure, colori e dimensioni di nodi e
+  archi ricalcolati sui livelli accesi e la disposizione dei nodi che resta ferma;
 - un colore e un tratto per ogni livello;
-- confronti affiancati o sovrapposti sulla stessa disposizione dei nodi.
+- livelli uguali per tutte le fonti, con l'indicazione esplicita di quando un livello non si applica a una fonte.
+
+Le domande che i livelli devono permettere di fare sono raccolte in `docs/domande-reti-storiche.md`.
 
 MuxViz (De Domenico, Porter, Arenas 2014) è il riferimento per questi strumenti.
 
