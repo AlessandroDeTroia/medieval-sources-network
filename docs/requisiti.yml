@@ -107,6 +107,9 @@ sezioni:
       - {id: REQ-MOD-05, stato: parziale, titolo: "Vocabolario gerarchico dei tipi di relazione"}
       - {id: REQ-MOD-06, stato: parziale, titolo: "Tre date distinte con intervalli notBefore/notAfter e certezza"}
       - {id: REQ-MOD-07, stato: implementato, titolo: "Corpora come unità di lavoro"}
+      - {id: REQ-MOD-08, stato: implementato, titolo: "Decisioni personali sulle schede (unire, separare un'unione della base comune, escludere o reincludere nelle reti), valide solo per chi le prende: la base comune resta invariata; prima di unire si segnalano i problemi (stessa frase, tempi lontani, identificativi esterni diversi) e si chiede conferma (docs/decisioni-personali.md)"}
+      - {id: REQ-MOD-09, stato: implementato, titolo: "Vista personale in Esplora e nelle schede, con interruttore «dati comuni / le mie decisioni»; la rete salvata con la vista personale registra le decisioni usate e la loro impronta, e resta riproducibile anche se poi cambiano"}
+      - {id: REQ-MOD-10, stato: implementato, titolo: "Proposta di una decisione personale per la base comune: un amministratore la accetta o la rifiuta con motivazione; solo l'accettazione cambia la base comune, e la scheda ne conserva la storia"}
 
   - id: RET
     titolo: Costruzione e filtro delle reti

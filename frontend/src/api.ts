@@ -34,6 +34,7 @@ export interface Entity {
   id: number; kind: string; label: string; attrs: Record<string, unknown>
   latitude: number | null; longitude: number | null; provisional: boolean; merged_into: number | null
   external_ids: ExternalId[]
+  mention_count?: number
 }
 export interface Anomaly {
   id: number; version: number | null; ambito: 'versione' | 'portale'; code: string; level: string; rule: string
@@ -115,10 +116,12 @@ export interface ExploreQuery {
   tipi: string[]; unita: string; inferenze: boolean
   /** persone della rete ego (unione delle loro reti ego); nell'indirizzo «persona=11,12» */
   dal: number | null; al: number | null; persone: number[]; raggio: number
+  /** le decisioni personali di chi ha fatto l'accesso (REQ-MOD-09); nell'indirizzo «vista=personale» */
+  personale: boolean
 }
 export const EMPTY_QUERY: ExploreQuery = {
   fonti: [], portale: '', tipo_fonte: '', raccolta: '', tipi: ['person'], unita: 'sentence', inferenze: false,
-  dal: null, al: null, persone: [], raggio: 1,
+  dal: null, al: null, persone: [], raggio: 1, personale: false,
 }
 export interface ScopeOptions {
   tipi_fonte: { valore: string; nome: string; edizioni: number }[]
@@ -146,6 +149,7 @@ export interface Exploration {
   persone?: { id: number; label: string; nella_rete: boolean }[]
   persona_nel_tempo: { anno: number; menzioni: number }[]
   luoghi: { id: number; label: string; lat: number; lon: number; weight: number }[]
+  vista?: { tipo: 'comune' | 'personale'; decisioni: number; impronta: string | null }
 }
 
 /** Forma canonica dei parametri: solo i valori diversi da quelli predefiniti, in ordine fisso. */
@@ -165,6 +169,7 @@ export function exploreParams(q: ExploreQuery): Record<string, string> {
     out.persona = [...new Set(q.persone)].sort((a, b) => a - b).join(',')
     if (q.raggio !== 1) out.raggio = String(q.raggio)
   }
+  if (q.personale) out.vista = 'personale'
   return Object.fromEntries(Object.entries(out).sort(([a], [b]) => a.localeCompare(b)))
 }
 
@@ -178,6 +183,7 @@ export function parseExplore(raw: Record<string, unknown>): ExploreQuery {
     inferenze: ['1', 'true'].includes(str('inferenze') ?? ''),
     dal: num('dal'), al: num('al'), raggio: num('raggio') ?? 1,
     persone: [...new Set((str('persona') ?? '').split(',').filter(Boolean).map(Number).filter(n => !isNaN(n)))],
+    personale: str('vista') === 'personale',
   }
 }
 
@@ -269,7 +275,7 @@ async function staticGet(path: string, params: Record<string, string | number | 
 
 /** Risposta d'errore dell'API, con il codice HTTP (per esempio 429: troppi tentativi). */
 export class ErroreApi extends Error {
-  constructor(public status: number, messaggio: string) { super(messaggio) }
+  constructor(public status: number, messaggio: string, public dati: Record<string, unknown> = {}) { super(messaggio) }
 }
 
 /** L'API ha risposto 401: serve l'accesso (portale riservato o sessione scaduta). */
@@ -308,8 +314,37 @@ export async function post<T>(path: string, body: unknown): Promise<T> {
   })
   if (!path.startsWith('sessione/')) controlla401(res)
   const data = await res.json().catch(() => ({}))
-  if (!res.ok) throw new ErroreApi(res.status, (data as { errore?: string; detail?: string }).errore ?? (data as { detail?: string }).detail ?? `${res.status}`)
+  if (!res.ok) throw new ErroreApi(res.status, (data as { errore?: string; detail?: string }).errore ?? (data as { detail?: string }).detail ?? `${res.status}`, data as Record<string, unknown>)
   return data as T
+}
+
+export async function elimina(path: string): Promise<void> {
+  if (STATIC) throw new Error('Nella versione dimostrativa le modifiche sono disattivate.')
+  const res = await fetch(`/api/${path}`, {
+    method: 'DELETE', credentials: 'same-origin', headers: { Accept: 'application/json', 'X-CSRFToken': csrf() },
+  })
+  controlla401(res)
+  if (!res.ok) throw new ErroreApi(res.status, `${res.status}`)
+}
+
+// ------------------------------------------------------------------ decisioni personali sulle schede (REQ-MOD-08…10)
+export type TipoDecisione = 'unisci' | 'separa' | 'escludi' | 'includi'
+export interface SchedaBreve { id: number; label: string; kind: string }
+export interface Avviso { codice: string; livello: 'alto' | 'medio' | 'info'; messaggio: string; valore: unknown }
+export interface Decisione {
+  id: number; entita: number; entita_scheda: SchedaBreve; tipo: TipoDecisione
+  bersaglio: number | null; bersaglio_scheda: SchedaBreve | null; nota: string; avvisi: Avviso[]
+  creata_il: string; aggiornata_il: string
+  proposta: { id: number; stato: StatoProposta; motivazione: string } | null
+}
+export type StatoProposta = 'in attesa' | 'accettata' | 'rifiutata'
+export interface Proposta {
+  id: number; autore_nome: string; entita: number; entita_scheda: SchedaBreve; tipo: TipoDecisione
+  bersaglio: number | null; bersaglio_scheda: SchedaBreve | null; nota: string; avvisi: Avviso[]
+  stato: StatoProposta; motivazione: string; decisa_da_nome: string | null; decisa_il: string | null; creata_il: string
+}
+export const TIPI_DECISIONE: Record<TipoDecisione, string> = {
+  unisci: 'ricondotta a', separa: 'separata dall\'unione della base comune', escludi: 'esclusa dalle reti', includi: 'rimessa nelle reti',
 }
 
 export const DECISIONS = ['accettare', 'tenere entrambi', 'adattare', 'rifiutare', 'rinviare'] as const

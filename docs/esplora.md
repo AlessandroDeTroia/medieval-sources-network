@@ -114,6 +114,16 @@ La regola è questa. Se senza inferenze la rete è vuota, o le inferenze sono al
 Esplora le include da sé e lo dice, con il collegamento «Escludile». Chi le esclude mantiene la sua scelta finché non
 cambia ambito. L'indirizzo registra `inferenze=1`, quindi la combinazione citata si riapre uguale.
 
+## Mappa dei luoghi
+
+I luoghi georeferenziati stanno su una mappa Leaflet. L'area di ogni cerchio è proporzionale al peso del luogo rispetto
+al più citato, così i luoghi grandi non coprono quelli vicini. Lo sfondo sono le tessere di OpenStreetMap. Se non si
+possono caricare, la mappa passa da sé a uno sfondo semplice con le sole terre emerse, senza confini moderni, che nel
+Medioevo non c'erano: succede nella versione dimostrativa, che blocca le immagini esterne, e in un'installazione senza
+accesso a internet (bastano quattro tessere non arrivate). Le terre emerse sono quelle di Natural Earth alla scala
+1:50 milioni, in pubblico dominio, prese dal pacchetto `world-atlas` e ritagliate attorno a Europa e Mediterraneo da
+`frontend/scripts/sfondo-mappa.mjs` (circa 260 kB, caricati solo quando servono).
+
 ## Riferimenti
 
 - Crossley, N., Bellotti, E., Edwards, G., Everett, M. G., Koskinen, J., Tranmer, M. (2015). *Social Network Analysis

@@ -3,17 +3,23 @@
 import { SCHEMA_ID, TIPO_ENTITA, attributi, valoreId } from '../etichette'
 import { onMounted, ref, watch } from 'vue'
 import { get, type Entity, type Page } from '../api'
+import DecisioniScheda from '../components/DecisioniScheda.vue'
+import { STATIC } from '../api'
+import { sessione } from '../sessione'
 
 const props = defineProps<{ id: string }>()
 type Occ = { surface: string; provenance: string; cert: string; fonte: string; versione: number; documento: number; testo: string }
 const entity = ref<Entity | null>(null)
 const mentions = ref<Page<Occ> | null>(null)
 const error = ref('')
+/** Menzioni nella vista personale: comprendono quelle delle schede che ho ricondotto a questa. */
+const personale = ref(false)
+watch(personale, load)
 
 async function load() {
   try {
     entity.value = await get<Entity>(`entita/${props.id}/`)
-    mentions.value = await get<Page<Occ>>(`entita/${props.id}/menzioni/`)
+    mentions.value = await get<Page<Occ>>(`entita/${props.id}/menzioni/`, personale.value ? { vista: 'personale' } : {})
   } catch (e) { error.value = (e as Error).message }
 }
 onMounted(load)
@@ -30,6 +36,7 @@ watch(() => props.id, load)
     <p v-if="entity.kind === 'person' && !entity.merged_into && !entity.attrs.escluso_dalle_reti">
       <RouterLink class="ego" :to="{ name: 'esplora', query: { persona: String(entity.id) } }">Rete ego e cronologia in Esplora</RouterLink>
     </p>
+    <DecisioniScheda :entity="entity" @cambiate="load" />
     <div class="grid2">
       <section class="card">
         <h2>Identificatori</h2>
@@ -51,6 +58,7 @@ watch(() => props.id, load)
       </section>
     </div>
     <h2>Menzioni nelle fonti ({{ mentions?.count ?? 0 }})</h2>
+    <label v-if="!STATIC && sessione.autenticato" class="check"><input v-model="personale" type="checkbox" /> <span>comprese le schede che ho ricondotto a questa</span></label>
     <table v-if="mentions">
       <thead><tr><th>Forma</th><th>Fonte</th><th>Contesto</th><th>Provenienza</th></tr></thead>
       <tbody>

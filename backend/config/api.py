@@ -11,7 +11,8 @@ from apps.networks import explore as exploration
 from apps.networks.services import export_run
 from apps.networks.tasks import compute_network, verify_network
 from apps.factoids.models import Mention
-from apps.prosopography.models import Entity, ExternalId
+from apps.prosopography.models import DecisionePersonale, Entity, ExternalId, Proposta
+from apps.prosopography.vista import Vista, applica_proposta, verifica
 from apps.quality.models import Anomaly, Segnalazione, ValidationRun
 from apps.quality.tasks import run_checks
 from apps.sources.models import Corpus, Edizione, Source, SourceVersion
@@ -246,7 +247,10 @@ class EntityViewSet(viewsets.ReadOnlyModelViewSet):
     @action(detail=True)
     def menzioni(self, request, pk=None):
         entity = self.get_object()
-        ids = [entity.pk, *Entity.objects.filter(merged_into=entity).values_list("pk", flat=True)]
+        if request.query_params.get("vista") == "personale":       # le schede ricondotte nella vista personale
+            ids = list(Vista.di_utente(request.user).alias({entity.pk}))
+        else:
+            ids = [entity.pk, *Entity.objects.filter(merged_into=entity).values_list("pk", flat=True)]
         qs = (Mention.objects.filter(entity_id__in=ids)
               .select_related("segment__document__version__source").order_by("segment__document", "segment__index"))
         page = self.paginate_queryset(qs)
@@ -452,7 +456,7 @@ def explore(request):
     da virgole: unione delle reti ego) e ``raggio``.
     """
     try:
-        return Response(exploration.explore(request.query_params))
+        return Response(exploration.explore(request.query_params, request.user))
     except exploration.ScopeError as exc:
         return Response({"errore": str(exc)}, status=400)
 
@@ -462,7 +466,7 @@ def explore(request):
 def explore_persons(request):
     """Persone dell'ambito che contengono ``q`` nel nome (anche nelle varianti ricondotte), le più citate prima."""
     try:
-        return Response(exploration.search_persons(request.query_params))
+        return Response(exploration.search_persons(request.query_params, request.user))
     except exploration.ScopeError as exc:
         return Response({"errore": str(exc)}, status=400)
 
@@ -472,7 +476,7 @@ def explore_persons(request):
 def explore_save(request):
     """Salva la combinazione come rete riproducibile e la calcola in coda."""
     try:
-        spec, ids = exploration.save(request.data, str(request.data.get("nome", "")))
+        spec, ids = exploration.save(request.data, str(request.data.get("nome", "")), request.user)
     except exploration.ScopeError as exc:
         return Response({"errore": str(exc)}, status=400)
     result = compute_network.delay(spec.pk, ids)
@@ -480,6 +484,117 @@ def explore_save(request):
     if result.ready():
         payload["run"] = result.get()
     return Response(payload, status=202)
+
+
+# ----------------------------------------------------------------- decisioni personali sulle schede (REQ-MOD-08…10)
+class SchedaBreve(serializers.ModelSerializer):
+    class Meta:
+        model = Entity
+        fields = ["id", "label", "kind"]
+
+
+class DecisioneSerializer(serializers.ModelSerializer):
+    entita_scheda = SchedaBreve(source="entita", read_only=True)
+    bersaglio_scheda = SchedaBreve(source="bersaglio", read_only=True)
+    proposta = serializers.SerializerMethodField()
+
+    class Meta:
+        model = DecisionePersonale
+        fields = ["id", "entita", "entita_scheda", "tipo", "bersaglio", "bersaglio_scheda", "nota", "avvisi",
+                  "creata_il", "aggiornata_il", "proposta"]
+        read_only_fields = ["avvisi", "creata_il", "aggiornata_il"]
+
+    def get_proposta(self, d):
+        p = Proposta.objects.filter(autore=d.utente, entita=d.entita, tipo=d.tipo, bersaglio=d.bersaglio).first()
+        return {"id": p.pk, "stato": p.stato, "motivazione": p.motivazione} if p else None
+
+
+class PropostaSerializer(serializers.ModelSerializer):
+    entita_scheda = SchedaBreve(source="entita", read_only=True)
+    bersaglio_scheda = SchedaBreve(source="bersaglio", read_only=True)
+    autore_nome = serializers.CharField(source="autore.username", read_only=True)
+    decisa_da_nome = serializers.CharField(source="decisa_da.username", default=None, read_only=True)
+
+    class Meta:
+        model = Proposta
+        fields = ["id", "autore_nome", "entita", "entita_scheda", "tipo", "bersaglio", "bersaglio_scheda", "nota",
+                  "avvisi", "stato", "motivazione", "decisa_da_nome", "decisa_il", "creata_il"]
+        read_only_fields = fields
+
+
+class DecisioneViewSet(mixins.ListModelMixin, mixins.CreateModelMixin, mixins.DestroyModelMixin, viewsets.GenericViewSet):
+    """Le decisioni personali di chi ha fatto l'accesso: valgono solo nella sua vista, la base comune non cambia.
+
+    Creare una decisione la sostituisce a quella dello stesso ambito sulla stessa scheda. Se la verifica trova
+    problemi (stessa frase, tempi lontani, identificativi diversi) risponde 409 con gli avvisi, e si conferma
+    rimandando la richiesta con ``conferma: true``.
+    """
+    serializer_class = DecisioneSerializer
+    permission_classes = [permissions.IsAuthenticated]
+    pagination_class = None
+
+    def get_queryset(self):
+        qs = (DecisionePersonale.objects.filter(utente=self.request.user)
+              .select_related("entita", "bersaglio", "utente").order_by("-aggiornata_il"))
+        if e := self.request.query_params.get("entita"):
+            qs = qs.filter(entita_id=e)
+        return qs
+
+    def create(self, request, *args, **kwargs):
+        ser = self.get_serializer(data=request.data)
+        ser.is_valid(raise_exception=True)
+        entita, tipo, bersaglio = ser.validated_data["entita"], ser.validated_data["tipo"], ser.validated_data.get("bersaglio")
+        errori, avvisi = verifica(request.user, entita, tipo, bersaglio)
+        if errori:
+            return Response({"errore": "; ".join(errori)}, status=400)
+        if any(a["livello"] != "info" for a in avvisi) and not request.data.get("conferma"):
+            return Response({"avvisi": avvisi, "conferma": "rimandare con conferma: true per decidere lo stesso"}, status=409)
+        d, _ = DecisionePersonale.objects.update_or_create(
+            utente=request.user, entita=entita, ambito=DecisionePersonale.AMBITO[tipo],
+            defaults={"tipo": tipo, "bersaglio": bersaglio if tipo == "unisci" else None,
+                      "nota": ser.validated_data.get("nota", ""), "avvisi": avvisi})
+        return Response(self.get_serializer(d).data, status=201)
+
+    @action(detail=True, methods=["post"])
+    def proponi(self, request, pk=None):
+        """Propone la decisione per la base comune; la decide un amministratore."""
+        d = self.get_object()
+        if Proposta.objects.filter(autore=request.user, entita=d.entita, tipo=d.tipo, bersaglio=d.bersaglio,
+                                   stato=Proposta.Stato.IN_ATTESA).exists():
+            return Response({"errore": "c'è già una proposta in attesa per questa decisione"}, status=400)
+        p = Proposta.objects.create(autore=request.user, entita=d.entita, tipo=d.tipo, bersaglio=d.bersaglio,
+                                    nota=str(request.data.get("nota") or d.nota), avvisi=d.avvisi)
+        return Response(PropostaSerializer(p).data, status=201)
+
+
+class PropostaViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
+    """Proposte per la base comune: ognuno vede le sue, gli amministratori tutte e ne decidono l'esito."""
+    serializer_class = PropostaSerializer
+    permission_classes = [permissions.IsAuthenticated]
+    pagination_class = None
+
+    def get_queryset(self):
+        qs = Proposta.objects.select_related("entita", "bersaglio", "autore", "decisa_da")
+        if not self.request.user.is_staff:
+            qs = qs.filter(autore=self.request.user)
+        if stato := self.request.query_params.get("stato"):
+            qs = qs.filter(stato=stato)
+        return qs
+
+    @action(detail=True, methods=["post"])
+    def esito(self, request, pk=None):
+        if not request.user.is_staff:
+            return Response({"errore": "serve l'accesso come amministratore"}, status=403)
+        p = self.get_object()
+        if p.stato != Proposta.Stato.IN_ATTESA:
+            return Response({"errore": f"la proposta è già {p.stato}"}, status=400)
+        esito = request.data.get("esito")
+        motivazione = str(request.data.get("motivazione") or "").strip()
+        if esito not in ("accettata", "rifiutata"):
+            return Response({"errore": "esito: accettata o rifiutata"}, status=400)
+        if esito == "rifiutata" and not motivazione:
+            return Response({"errore": "per rifiutare serve una motivazione"}, status=400)
+        return Response(PropostaSerializer(applica_proposta(p, request.user, esito == "accettata", motivazione)).data)
 
 
 router = routers.DefaultRouter()
@@ -561,3 +676,5 @@ router.register("anomalie", AnomalyViewSet, basename="anomalie")
 router.register("controlli", ValidationRunViewSet)
 router.register("specifiche-rete", NetworkSpecViewSet)
 router.register("reti", NetworkRunViewSet)
+router.register("decisioni", DecisioneViewSet, basename="decisioni")
+router.register("proposte", PropostaViewSet, basename="proposte")

@@ -31,7 +31,7 @@ const CATALOGO = [
 
 beforeEach(() => {
   get.mockReset(); post.mockReset(); azzeraSessione()
-  get.mockImplementation(async () => structuredClone(CATALOGO))
+  get.mockImplementation(async (path: string) => ['decisioni/', 'proposte/'].includes(path) ? [] : structuredClone(CATALOGO))
 })
 
 describe('Catalogo delle edizioni', () => {
@@ -125,7 +125,7 @@ describe('Catalogo delle edizioni', () => {
   it('REQ-CON-07 nell\'Amministrazione il catalogo è solo per gli amministratori', async () => {
     get.mockImplementation(async (path: string) => path === 'progetto/'
       ? { name: 'MSN', author: 'Alessandro De Troia', email: 'a@b', orcid: 'https://orcid.org/0009-0004-0661-6516', license: 'AGPL', plugins: [] }
-      : structuredClone(CATALOGO))
+      : ['decisioni/', 'proposte/'].includes(path) ? [] : structuredClone(CATALOGO))
     let { wrapper } = await monta(AmministrazioneView)
     expect(wrapper.text()).toContain('riservato agli amministratori')
     expect(wrapper.find('.catalogo').exists()).toBe(false)
@@ -133,5 +133,6 @@ describe('Catalogo delle edizioni', () => {
     ({ wrapper } = await monta(AmministrazioneView))
     expect(wrapper.find('.catalogo').exists()).toBe(true)
     expect(wrapper.findAll('.catalogo tbody tr')).toHaveLength(4)
+    expect(wrapper.text()).toContain('Proposte per la base comune')                  // REQ-MOD-10
   })
 })

@@ -1,4 +1,5 @@
 """Indice prosopografico unico: persone, luoghi, gruppi, istituzioni."""
+from django.conf import settings
 from django.db import models
 
 
@@ -56,3 +57,67 @@ class Membership(models.Model):
     group = models.ForeignKey(Entity, on_delete=models.CASCADE, related_name="members")
     not_before = models.DateField(null=True, blank=True)
     not_after = models.DateField(null=True, blank=True)
+
+
+class DecisionePersonale(models.Model):
+    """Decisione di un utente sulle schede, valida solo nella sua vista (REQ-MOD-08).
+
+    La base comune resta com'è: le decisioni si sovrappongono a essa quando l'utente sceglie «le mie decisioni»
+    in Esplora o nelle schede, e una rete salvata con la vista personale ne registra una copia nei filtri.
+    Una decisione per scheda e per ambito: l'identità (unire o separare) e la presenza nelle reti (escludere o
+    reincludere).
+    """
+    class Tipo(models.TextChoices):
+        UNISCI = "unisci", "ricondurre a un'altra scheda"
+        SEPARA = "separa", "annullare un'unione della base comune"
+        ESCLUDI = "escludi", "togliere dalle reti"
+        INCLUDI = "includi", "rimettere nelle reti"
+
+    AMBITO = {"unisci": "identita", "separa": "identita", "escludi": "reti", "includi": "reti"}
+
+    utente = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="decisioni_personali")
+    entita = models.ForeignKey(Entity, on_delete=models.CASCADE, related_name="decisioni_personali")
+    ambito = models.CharField(max_length=10, editable=False)
+    tipo = models.CharField(max_length=10, choices=Tipo.choices)
+    bersaglio = models.ForeignKey(Entity, null=True, blank=True, on_delete=models.CASCADE, related_name="+",
+                                  help_text="La scheda a cui ricondurre, per «unisci»")
+    nota = models.TextField(blank=True)
+    avvisi = models.JSONField(default=list, blank=True, help_text="Problemi segnalati quando la decisione è stata presa")
+    creata_il = models.DateTimeField(auto_now_add=True)
+    aggiornata_il = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name_plural = "decisioni personali"
+        constraints = [models.UniqueConstraint(fields=["utente", "entita", "ambito"], name="una_decisione_per_ambito")]
+
+    def save(self, *args, **kwargs):
+        self.ambito = self.AMBITO[self.tipo]
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        return f"{self.utente} · {self.tipo} {self.entita_id}" + (f" → {self.bersaglio_id}" if self.bersaglio_id else "")
+
+
+class Proposta(models.Model):
+    """Una decisione personale proposta per la base comune: la accetta o la rifiuta un amministratore, motivando."""
+    class Stato(models.TextChoices):
+        IN_ATTESA = "in attesa"
+        ACCETTATA = "accettata"
+        RIFIUTATA = "rifiutata"
+
+    autore = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="proposte")
+    entita = models.ForeignKey(Entity, on_delete=models.CASCADE, related_name="proposte")
+    tipo = models.CharField(max_length=10, choices=DecisionePersonale.Tipo.choices)
+    bersaglio = models.ForeignKey(Entity, null=True, blank=True, on_delete=models.CASCADE, related_name="+")
+    nota = models.TextField(blank=True)
+    avvisi = models.JSONField(default=list, blank=True)
+    stato = models.CharField(max_length=10, choices=Stato.choices, default=Stato.IN_ATTESA)
+    motivazione = models.TextField(blank=True)
+    decisa_da = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+                                  related_name="proposte_decise")
+    decisa_il = models.DateTimeField(null=True, blank=True)
+    creata_il = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name_plural = "proposte"
+        ordering = ["-creata_il"]
