@@ -37,6 +37,8 @@ const saveStatus = ref('')
 const sizeBy = ref('forza')
 const colorBy = ref('comunita')
 const sortBy = ref('forza')
+/** La tabella delle misure per nodo si apre solo a richiesta (e solo allora si ordina e si disegna). */
+const misureAperte = ref(false)
 const selected = ref<string | null>(null)
 // su schermi stretti i filtri partono chiusi, così il grafo è subito visibile
 const filtersOpen = ref((() => { try { return window.matchMedia('(min-width: 901px)').matches } catch { return true } })())
@@ -534,10 +536,11 @@ onMounted(async () => {
       <h2>Linea del tempo</h2>
       <TimeLine v-if="avail" :series="avail.linea_del_tempo" :persona="result?.persona_nel_tempo" :quante="q.persone.length" :dal="q.dal" :al="q.al" @period="setPeriod" />
 
-      <template v-if="graph">
-        <h2>Misure per nodo</h2>
+      <details v-if="graph" class="misure" :open="misureAperte" @toggle="misureAperte = ($event.target as HTMLDetailsElement).open">
+        <summary><h2>Misure per nodo</h2> <span class="muted small">{{ num(graph.nodes.length) }} nodi · {{ misureAperte ? 'chiudi' : 'apri la tabella' }}</span></summary>
+        <template v-if="misureAperte">
         <p class="muted small">Betweenness e closeness sulla distanza 1/peso (Newman 2001; Opsahl et al. 2010); comunità con Louvain (Blondel et al. 2008).
-          Nella rete ego le misure sono calcolate sulla sola rete ego (Crossley et al. 2015).</p>
+          Nella rete ego le misure sono calcolate sulla sola rete ego (Crossley et al. 2015). Si mostrano i primi 100 per la misura scelta.</p>
         <div class="scorri"><table>
           <thead><tr><th>Nome</th><th>Tipo</th><th class="num">Menzioni</th><th class="num">di cui inferite</th>
             <th v-for="m in MEASURES" :key="m" class="num sortable" @click="sortBy = m">{{ m }}{{ sortBy === m ? ' ▾' : '' }}</th><th class="num">Comunità</th></tr></thead>
@@ -549,7 +552,8 @@ onMounted(async () => {
             </tr>
           </tbody>
         </table></div>
-      </template>
+        </template>
+      </details>
 
       <NetworkChecks v-if="saved" :run="saved" @updated="loadSaved(saved.id)" />
       <p v-else-if="graph" class="muted small">Robustezza e modello nullo si calcolano sulle reti salvate.</p>
@@ -622,4 +626,10 @@ tbody tr { cursor: pointer; }
 .evidenza ol { margin: 0; padding-left: 1.2rem; font-size: .88rem; }
 .evidenza li { margin-bottom: .15rem; overflow-wrap: anywhere; }
 .evidenza td:first-child { font-size: .85rem; }
+details.misure { margin: 1.2rem 0 .6rem; }
+details.misure > summary { cursor: pointer; display: flex; align-items: baseline; gap: .6rem; flex-wrap: wrap; list-style: none; }
+details.misure > summary::-webkit-details-marker { display: none; }
+details.misure > summary::before { content: '▸'; color: var(--muted); }
+details.misure[open] > summary::before { content: '▾'; }
+details.misure > summary h2 { display: inline; margin: 0; }
 </style>
