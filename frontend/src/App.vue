@@ -1,12 +1,13 @@
 <!-- Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516), AGPL-3.0-or-later -->
 <script setup lang="ts">
 import AttributionBand from './components/AttributionBand.vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { STATIC } from './api'
 import { esci, sessione } from './sessione'
 import { TEMI, applicaTema, tema, type Tema } from './tema'
 
 const router = useRouter()
+const route = useRoute()
 async function chiudiSessione() {
   await esci()
   await router.push(sessione.value.accesso_riservato ? { name: 'accedi' } : '/')
@@ -41,7 +42,7 @@ async function chiudiSessione() {
     Versione dimostrativa in sola lettura: un'istantanea dei dati del portale.
     Le decisioni di revisione e i controlli sono disattivati; in Esplora si possono aprire le reti salvate e una selezione di combinazioni precalcolate.
   </div>
-  <main>
+  <main :class="{ largo: route.name === 'esplora' }">
     <RouterView />
   </main>
   <footer class="site">

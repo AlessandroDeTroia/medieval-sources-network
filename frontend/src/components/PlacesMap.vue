@@ -10,7 +10,16 @@ import 'leaflet/dist/leaflet.css'
 import { STATIC } from '../api'
 import { cssVar, tema } from '../tema'
 
-const props = defineProps<{ places: { id: number; label: string; lat: number; lon: number; weight?: number }[]; semplice?: boolean }>()
+const props = defineProps<{
+  places: { id: number; label: string; lat: number; lon: number; weight?: number }[]; semplice?: boolean
+  /** luoghi legati alla persona scelta nel grafo: in risalto, gli altri attenuati (REQ-ANA-22) */
+  accesi?: number[] | null
+  /** il luogo scelto sulla mappa */
+  scelto?: number | null
+  /** testo del suggerimento per i luoghi accesi, per esempio «3 frasi con Manfredi» */
+  note?: Record<number, string>
+}>()
+const emit = defineEmits<{ select: [id: number] }>()
 const el = ref<HTMLDivElement | null>(null)
 const sfondo = ref<'tessere' | 'semplice'>('tessere')
 let map: L.Map | null = null
@@ -20,15 +29,26 @@ let terre: L.GeoJSON | null = null
 /** Tessere non caricate prima di passare allo sfondo semplice: una o due possono mancare per caso. */
 const ERRORI_TESSERE = 4
 
-function draw() {
+function draw(inquadra = true) {
   if (!map) return
   layer?.remove()
   // area del cerchio proporzionale al peso, rispetto al luogo più citato: i grandi non coprono i vicini
   const max = props.places.reduce((m, p) => Math.max(m, p.weight ?? 1), 1)
-  layer = L.layerGroup(props.places.map(p =>
-    L.circleMarker([p.lat, p.lon], { radius: 3 + 15 * Math.sqrt((p.weight ?? 1) / max), color: cssVar('--place', '#1d5b7a'), weight: 1, fillOpacity: .55 })
-      .bindTooltip(`${p.label}${p.weight ? ` (${p.weight})` : ''}`))).addTo(map)
-  if (props.places.length) map.fitBounds(L.latLngBounds(props.places.map(p => [p.lat, p.lon] as [number, number])).pad(.2))
+  const accesi = props.accesi ? new Set(props.accesi) : null
+  const luogo = cssVar('--place', '#1d5b7a'), rubrica = cssVar('--rubric', '#b0391d'), spento = cssVar('--graph-muted', '#c4cad0')
+  // i luoghi accesi sopra gli altri
+  const ordinati = [...props.places].sort((a, b) => Number(accesi?.has(a.id) ?? 0) - Number(accesi?.has(b.id) ?? 0))
+  layer = L.layerGroup(ordinati.map(p => {
+    const acceso = accesi?.has(p.id), io = props.scelto === p.id
+    const colore = io ? luogo : accesi ? (acceso ? rubrica : spento) : luogo
+    return L.circleMarker([p.lat, p.lon], {
+      radius: 3 + 15 * Math.sqrt((p.weight ?? 1) / max), color: io ? cssVar('--ink', '#1c2127') : colore, weight: io ? 3 : 1,
+      fillColor: colore, fillOpacity: accesi && !acceso && !io ? .35 : .65,
+    })
+      .bindTooltip(`${p.label}${p.weight ? ` (${p.weight})` : ''}${props.note?.[p.id] ? ` · ${props.note[p.id]}` : ''}`)
+      .on('click', () => emit('select', p.id))
+  })).addTo(map)
+  if (inquadra && props.places.length) map.fitBounds(L.latLngBounds(props.places.map(p => [p.lat, p.lon] as [number, number])).pad(.2))
   coloraTerre()
 }
 
@@ -61,9 +81,12 @@ onMounted(() => {
   }
   draw()
 })
-watch(() => [props.places, tema.value], draw)
+watch(() => [props.places, tema.value], () => draw())
+watch(() => [props.accesi, props.scelto, props.note], () => draw(false), { deep: true })
+/** Dopo un cambio di disposizione (grafo e mappa affiancati) la mappa ricalcola le sue misure. */
+function ridimensiona() { map?.invalidateSize() }
 onBeforeUnmount(() => { map?.remove(); map = null })
-defineExpose({ sfondo })
+defineExpose({ sfondo, ridimensiona })
 </script>
 
 <template>
@@ -71,5 +94,5 @@ defineExpose({ sfondo })
 </template>
 
 <style scoped>
-.mappa { height: clamp(280px, 50vh, 420px); border: 1px solid var(--line); border-radius: var(--radius); }
+.mappa { height: var(--altezza-mappa, clamp(280px, 50vh, 420px)); border: 1px solid var(--line); border-radius: var(--radius); }
 </style>

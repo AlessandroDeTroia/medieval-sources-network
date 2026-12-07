@@ -1,0 +1,170 @@
+// Logica del banco di lavoro di Esplora: domande, letture, connessione comune, «senza…», persone e luoghi,
+// matrice, cronologia (REQ-UI-12, 16, 17; REQ-ANA-22, 25; REQ-CMP-01, 10).
+import { describe, expect, it } from 'vitest'
+import type { GraphData } from '../src/api'
+import {
+  Cronologia, breve, connessioneComune, effettoSenza, legamiPersonaLuogo, lettura, luoghiDi, matrice, matriceAmmessa,
+  misuraDellaDomanda, personeDi, senzaNodo, vistaDaIndirizzo, vistaEffettiva, vistaInIndirizzo,
+} from '../src/esplora'
+import * as d from './dati'
+
+// Una stella attorno ad A (1), un ponte B (2) verso un secondo gruppo C, D, E (3, 4, 5), e F isolato (6).
+const rete: GraphData = {
+  sha256: 'x',
+  nodes: [[1, 'Arrigo di Sicilia', 9, 'person', 0], [2, 'Bonifacio', 4, 'person', 0], [3, 'Corrado', 3, 'person', 0],
+    [4, 'Dino', 2, 'person', 0], [5, 'Enrico', 2, 'person', 0], [6, 'Filippo', 1, 'person', 0], [7, 'Gualtiero', 1, 'person', 0]],
+  edges: [[1, 2, 2], [1, 6, 1], [1, 7, 1], [2, 3, 1], [3, 4, 3], [3, 5, 1], [4, 5, 1]],
+  measures: {
+    1: { grado: 3, forza: 4, betweenness: 0.5, comunita: 0 }, 2: { grado: 2, forza: 3, betweenness: 0.6, comunita: 0 },
+    3: { grado: 3, forza: 5, betweenness: 0.4, comunita: 1 }, 4: { grado: 2, forza: 4, betweenness: 0, comunita: 1 },
+    5: { grado: 2, forza: 2, betweenness: 0, comunita: 1 }, 6: { grado: 1, forza: 1, betweenness: 0, comunita: 0 },
+    7: { grado: 1, forza: 1, betweenness: 0, comunita: 0 },
+  },
+}
+const ctx = { unita: 'sentence', persone: true }
+
+describe('Domande, viste e indirizzo', () => {
+  it('REQ-UI-12 la matrice nella base solo con «Quali gruppi»; la vista non ammessa ricade sul grafo', () => {
+    expect(matriceAmmessa('base', 'centro')).toBe(false)
+    expect(matriceAmmessa('base', 'gruppi')).toBe(true)
+    expect(matriceAmmessa('avanzata', 'centro')).toBe(true)
+    expect(vistaEffettiva('matrice', 'base', 'ponte')).toBe('grafo')
+    expect(vistaEffettiva('matrice', 'avanzata', 'ponte')).toBe('matrice')
+    expect(vistaEffettiva('mappa', 'base', 'ponte')).toBe('mappa')
+  })
+  it('REQ-UI-14 nella base la misura dei nodi la decide la domanda', () => {
+    expect(misuraDellaDomanda('ponte')).toBe('betweenness')
+    expect(misuraDellaDomanda('tempo')).toBe('forza')
+    expect(misuraDellaDomanda('centro')).toBe('grado')
+  })
+  it('REQ-ANA-11 modalità, domanda e vista nell\'indirizzo, solo se diverse dal predefinito', () => {
+    expect(vistaDaIndirizzo({})).toEqual({ modo: 'base', domanda: 'centro', mostra: 'grafo' })
+    expect(vistaDaIndirizzo({ domanda: 'dove' })).toEqual({ modo: 'base', domanda: 'dove', mostra: 'insieme' })
+    expect(vistaDaIndirizzo({ modo: ['avanzata'], domanda: 'xx', mostra: 'yy' })).toEqual({ modo: 'avanzata', domanda: 'centro', mostra: 'grafo' })
+    expect(vistaInIndirizzo({ modo: 'base', domanda: 'centro', mostra: 'grafo' })).toEqual({})
+    expect(vistaInIndirizzo({ modo: 'avanzata', domanda: 'dove', mostra: 'insieme' })).toEqual({ modo: 'avanzata', domanda: 'dove' })
+    expect(vistaInIndirizzo({ modo: 'base', domanda: 'dove', mostra: 'grafo' })).toEqual({ domanda: 'dove', mostra: 'grafo' })
+  })
+  it('nome breve per le etichette strette', () => {
+    expect(breve('Manfredi di Svevia')).toBe('Manfredi')
+    expect(breve('Pietro de Bellomonte')).toBe('Pietro')
+    expect(breve('Galvano Lancia')).toBe('Galvano Lancia')
+  })
+})
+
+describe('Letture in parole (REQ-CMP-02, REQ-CMP-10)', () => {
+  it('chi sta al centro: il primo per legami, centro condiviso o netto', () => {
+    const l = lettura('centro', rete, ctx)
+    expect(l.titolo).toBe('Chi sta al centro')
+    expect(l.frasi[0]).toBe('Al centro c\'è Arrigo di Sicilia: compare nella stessa frase con 3 persone, il 50% di quelle con almeno un legame.')
+    expect(l.frasi[1]).toContain('Il centro è condiviso: Corrado e Bonifacio')
+    expect(l.primi.slice(0, 2).map(p => [p.label, p.valore])).toEqual([['Arrigo di Sicilia', '3 persone'], ['Corrado', '3 persone']])
+    const stella: GraphData = { ...rete, nodes: rete.nodes.slice(0, 6), edges: [[1, 2, 1], [1, 3, 1], [1, 4, 1], [1, 5, 1], [1, 6, 1]] }
+    expect(lettura('centro', stella, { ...ctx, unita: 'document', persone: false }).frasi)
+      .toEqual(['Al centro c\'è Arrigo di Sicilia: compare nello stesso documento con 5 nodi, il 100% di quelli con almeno un legame.',
+        'Nessun altro si avvicina: ha più del doppio dei legami del secondo, Bonifacio (1).'])
+  })
+  it('chi fa da ponte: la quota dei cammini, i ponti nascosti dal numero dei legami', () => {
+    const l = lettura('ponte', rete, ctx)
+    expect(l.frasi[0]).toContain('Il ponte principale è Bonifacio: sta sul 60% dei cammini più brevi')
+    expect(l.frasi[1]).toBe('I ponti coincidono con i nodi più collegati: per raggiungere gli altri si passa da loro.')
+    expect(l.primi.map(p => p.label)).toEqual(['Bonifacio', 'Arrigo di Sicilia', 'Corrado'])
+    // dodici nodi: il ponte con pochi legami sta oltre il decimo per grado
+    const nodes = Array.from({ length: 13 }, (_, i) => [i, `N${i}`, 1, 'person', 0] as [number, string, number, string, number])
+    const edges: [number, number, number][] = []
+    for (let a = 0; a < 11; a++) for (let b = a + 1; b < 11; b++) edges.push([a, b, 1])
+    edges.push([0, 11, 1], [11, 12, 1])
+    const measures: Record<string, Record<string, number>> = Object.fromEntries(nodes.map(([i]) => [String(i), { betweenness: 0 }]))
+    measures['0'].betweenness = 0.3; measures['11'].betweenness = 0.2
+    expect(lettura('ponte', { sha256: '', nodes, edges, measures }, ctx).frasi[1]).toMatch(/^N11 ha solo 2 legami, ma sta tra parti/)
+    const piatta = { ...rete, measures: Object.fromEntries(Object.keys(rete.measures).map(k => [k, { betweenness: 0 }])) }
+    expect(lettura('ponte', piatta, ctx).frasi[0]).toMatch(/^Nessun ponte/)
+  })
+  it('quali gruppi: comunità e parti separate', () => {
+    const l = lettura('gruppi', rete, ctx)
+    expect(l.frasi[0]).toBe('Si distinguono 2 gruppi di persone citate più spesso insieme. Il maggiore (4) ruota attorno a Arrigo di Sicilia; il secondo (3) attorno a Corrado.')
+    expect(l.frasi[1]).toBe('Tutte le persone sono collegate tra loro, direttamente o per tramite.')
+    const spezzata = { ...rete, edges: rete.edges.filter(([a, b]) => !(a === 2 && b === 3)) }
+    expect(lettura('gruppi', spezzata, ctx).frasi[1]).toContain('La rete ha 2 parti non collegate tra loro: la maggiore ne raccoglie 4')
+    expect(l.primi[0].valore).toBe('gruppo 1, 4 persone')
+  })
+  it('che cosa cambia nel tempo: date, periodo e persone scelte; senza date lo dice', () => {
+    const e = d.esplorazione({ persona_nel_tempo: [{ anno: 1250, menzioni: 1 }, { anno: 1266, menzioni: 4 }] })
+    const l = lettura('tempo', rete, { ...ctx, esplorazione: e, dal: 1260, al: null, scelte: [11] })
+    expect(l.frasi[0]).toBe('4 documenti datati tra il 1250 e il 1270; l\'anno con più documenti è il 1250 (2). 1 documento non ha data.')
+    expect(l.frasi[1]).toBe('Nel periodo 1260–… al centro c\'è Arrigo di Sicilia, con 3 persone.')
+    expect(l.frasi[2]).toBe('Le menzioni della persona scelta vanno dal 1250 al 1266, con il massimo nel 1266.')
+    expect(lettura('tempo', rete, { ...ctx, esplorazione: e }).frasi[1]).toMatch(/^Tocca un anno/)
+    expect(lettura('tempo', { ...rete, edges: [] }, { ...ctx, esplorazione: e, al: 1250 }).frasi[1]).toBe('Nel periodo …–1250 non ci sono legami.')
+    const senza = d.esplorazione()
+    senza.disponibili = { ...senza.disponibili, anni: null, linea_del_tempo: [] }
+    expect(lettura('tempo', rete, { ...ctx, esplorazione: senza }).frasi[0]).toMatch(/^Le fonti scelte non hanno documenti datati/)
+  })
+  it('dove: luoghi più citati e portata del legame; senza coordinate lo dice', () => {
+    const e = d.esplorazione({ luoghi: [{ id: 21, label: 'Lucera', lat: 41, lon: 15, weight: 2 }, { id: 22, label: 'Napoli', lat: 40, lon: 14, weight: 5 }] })
+    const l = lettura('dove', rete, { ...ctx, esplorazione: e })
+    expect(l.frasi[0]).toMatch(/^I luoghi più citati sono Napoli, Lucera\./)
+    expect(l.frasi[1]).toBe('Il legame tra persona e luogo qui è la citazione nella stessa frase: non dice che la persona vi sia stata.')
+    expect(l.primi).toEqual([{ id: 22, label: 'Napoli', valore: '5 menzioni', luogo: true }, { id: 21, label: 'Lucera', valore: '2 menzioni', luogo: true }])
+    expect(lettura('dove', rete, { ...ctx, esplorazione: d.esplorazione({ luoghi: [] }) }).frasi[0]).toMatch(/^Nessun luogo dell'ambito ha coordinate/)
+  })
+  it('rete vuota', () => {
+    expect(lettura('centro', { ...rete, edges: [] }, ctx).frasi).toEqual(['Nessun legame visibile con le scelte attuali.'])
+  })
+})
+
+describe('Strutture per le domande', () => {
+  it('REQ-ANA-25 connessione comune: chi compare con tutte le persone scelte', () => {
+    expect(connessioneComune(rete, [2, 4])).toEqual([3])
+    expect(connessioneComune(rete, [6, 7])).toEqual([1])
+    expect(connessioneComune(rete, [1, 4])).toEqual([])
+    expect(connessioneComune(rete, [1])).toEqual([])
+    expect(connessioneComune(rete, [1, 99])).toEqual([])
+  })
+  it('«che cosa succede senza…»: parti separate e isolati, i dati non cambiano', () => {
+    expect(senzaNodo(rete, null)).toBe(rete)
+    expect(senzaNodo(rete, 99)).toBe(rete)
+    expect(senzaNodo(rete, 2).edges).toHaveLength(5)
+    expect(effettoSenza(rete, 2)).toEqual({ prima: { parti: 1, maggiore: 7 }, dopo: { parti: 2, maggiore: 3 }, isolati: 0 })
+    expect(effettoSenza(rete, 1)).toEqual({ prima: { parti: 1, maggiore: 7 }, dopo: { parti: 1, maggiore: 4 }, isolati: 2 })
+    expect(rete.edges).toHaveLength(7)
+  })
+  it('REQ-ANA-22 legami persona–luogo dalla rete a due tipi di nodi', () => {
+    const due: GraphData = { sha256: '', measures: {},
+      nodes: [[1, 'A', 1, 'person', 0], [2, 'B', 1, 'person', 0], [21, 'Lucera', 1, 'place', 0], [22, 'Napoli', 1, 'place', 0]],
+      edges: [[1, 21, 2], [22, 1, 1], [2, 21, 3], [1, 2, 4], [21, 22, 1]] }
+    const l = legamiPersonaLuogo(due)
+    expect(l).toEqual([[1, 21, 2], [1, 22, 1], [2, 21, 3]])
+    expect(legamiPersonaLuogo(null)).toEqual([])
+    expect([...luoghiDi(l, [1])]).toEqual([[21, 2], [22, 1]])
+    expect([...luoghiDi(l, [1, 2])]).toEqual([[21, 5], [22, 1]])
+    expect([...personeDi(l, 21)]).toEqual([[2, 3], [1, 2]])
+  })
+  it('REQ-UI-12 matrice: le più collegate, nell\'ordine scelto, con quante su quante', () => {
+    const g = matrice(rete, 'gruppo', 4)
+    expect(g.mostrate).toBe(4)
+    expect(g.totale).toBe(7)
+    expect(g.righe.map(r => r.label)).toEqual(['Arrigo di Sicilia', 'Bonifacio', 'Corrado', 'Dino'])
+    expect(g.celle[0]).toEqual([0, 2, 0, 0])
+    expect(matrice(rete, 'nome', 3).righe.map(r => r.label)).toEqual(['Arrigo di Sicilia', 'Bonifacio', 'Corrado'])
+    expect(matrice(rete, 'grado').righe.map(r => r.id).slice(0, 2)).toEqual([1, 3])
+  })
+})
+
+describe('Cronologia dei passi (REQ-UI-17)', () => {
+  it('indietro e avanti; un passo nuovo cancella il futuro; i doppioni non si registrano', () => {
+    const c = new Cronologia<number>(3)
+    expect(c.indietro(0)).toBeNull()
+    expect(c.avanti(0)).toBeNull()
+    c.registra(1); c.registra(1); c.registra(2)
+    expect(c.storia).toEqual([1, 2])
+    expect(c.indietro(3)).toBe(2)
+    expect(c.futuro).toEqual([3])
+    expect(c.avanti(2)).toBe(3)
+    c.indietro(3)
+    c.registra(9)
+    expect(c.futuro).toEqual([])
+    c.registra(10); c.registra(11)
+    expect(c.storia).toEqual([9, 10, 11])          // al massimo tre passi
+  })
+})

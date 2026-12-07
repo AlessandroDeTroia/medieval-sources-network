@@ -111,6 +111,36 @@ Per il portale (REQ-CMP-10):
   cronaca») è stata tolta per questo;
 - sotto la lettura, l'elenco con i numeri permette di scendere di livello.
 
+## Come è fatta oggi la vista
+
+Le scelte sopra sono in `frontend/src/views/EsploraView.vue`; la logica che non disegna (domande, letture,
+connessione comune, «senza…», legami persona–luogo, matrice, cronologia) è in `frontend/src/esplora.ts`, con i test
+in `frontend/tests/esplora.test.ts`.
+
+| | Base (predefinita) | Avanzata |
+|---|---|---|
+| In alto | domande, Base/Avanzata, Esporta; Indietro e Avanti; scelte attive come etichette rimovibili | uguale |
+| Filtri | una fonte o tutte; periodo; «Intorno a chi» | ambito per portale, tipo, raccolta ed edizioni; «Che cosa collegare» (unità e tipi di nodi); inferenze; periodo; persone con 1 o 2 passi; reti salvate |
+| Grafo | misura e colore decisi dalla domanda; senza comandi di disposizione | misura, colore, peso minimo, nodi disegnati, componente principale; comandi di disposizione |
+| Viste | grafo, grafo e mappa, mappa; matrice solo con «Quali gruppi» | anche la matrice, con l'ordine a scelta |
+| Pannello | Lettura, Selezione | anche Misure |
+| Sotto | — | «In evidenza», misure per nodo, verifiche delle reti salvate |
+
+- **Indirizzo.** Accanto ai parametri della rete stanno `modo=avanzata`, `domanda=…` e `mostra=…`, solo quando
+  diversi dal predefinito. Le scelte fatte nell'avanzata e invisibili nella base (unità, tipi di nodi, ambito per
+  portale) restano e compaiono come etichette rimovibili.
+- **Grafo e mappa.** I legami persona–luogo vengono dalla rete a due tipi di nodi dello stesso ambito, periodo e
+  unità, senza la rete ego, e si chiedono solo quando servono (mappa, «Dove», un nodo o un luogo scelto). Nella
+  versione dimostrativa sono precalcolati anche per decenni e anni; dove manca il periodo si usano quelli di tutto
+  l'ambito, e la nota sotto la mappa lo dice.
+- **«Che cosa succede senza…».** Toglie una persona dalla rete disegnata e dice quante parti separate restano e chi
+  perde tutti i legami: è un esperimento sulla vista, i dati e le misure non cambiano.
+- **Esporta.** Scheda con domanda, indirizzo, fonti e versioni, rete e impronta, scelte, lettura, avvertenze, licenze,
+  attribuzione e citazione; nodi e legami della rete disegnata in CSV; GraphML e GEXF dalle reti salvate.
+- **Ancora da fare.** Immagini PNG e SVG del grafo; i livelli delle relazioni nel grafo (parentela, uffici, origine);
+  l'asse dell'ordine del racconto per le cronache senza date; la domanda «Racconto e documenti», che richiede le
+  schede riconciliate tra cronache e registri; la verifica con gli storici (REQ-CMP-11).
+
 ## Riferimenti
 
 Letti per intero: Shneiderman 2003, Ceneda et al. 2017 e Heer e Shneiderman 2012 (copie degli autori); Lee et al.
