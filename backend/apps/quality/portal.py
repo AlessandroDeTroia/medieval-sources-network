@@ -17,6 +17,7 @@ Medieval Sources Network – opera di Alessandro De Troia
 """
 from __future__ import annotations
 
+import re
 from collections import defaultdict
 
 from django.db.models import Count
@@ -177,8 +178,71 @@ def incoherent_relations() -> list[Finding]:
     return out
 
 
+POSTUMO = re.compile(r"\b(quondam|condam|quond\.|qd\.|q\.|olim|bone memorie|bonae memoriae|felicis recordationis|"
+                     r"dive memorie|divae memoriae|clare memorie|recolende memorie)\s*(\w+\s+){0,3}$", re.I)
+VICINI = 40
+
+
+def wikidata_coherence() -> list[Finding]:
+    """Coerenza tra le fonti e Wikidata (REQ-VAL-G7): menzioni datate fuori dalla vita, parentele in contrasto.
+
+    Le menzioni precedute da «quondam», «olim», «bone memorie» e simili parlano di un defunto e non
+    contano. Il dato della fonte non cambia: l'anomalia chiede di controllare identificazione o data.
+    """
+    from apps.factoids.models import Factoid, Mention, ReviewStatus
+    from apps.prosopography.models import DatoEsterno
+    vivi = {}
+    for d in DatoEsterno.objects.filter(tipo__in=["nascita", "morte"]).exclude(stato=DatoEsterno.Stato.RIFIUTATO):
+        v = vivi.setdefault(d.entita_id, {})
+        if d.tipo == "nascita" and d.anno_da is not None:
+            v["nascita"] = min(v.get("nascita", d.anno_da), d.anno_da)
+        if d.tipo == "morte" and d.anno_a is not None:
+            v["morte"] = max(v.get("morte", d.anno_a), d.anno_a)
+    out = []
+    parent = dict(Entity.objects.filter(merged_into__isnull=False).values_list("pk", "merged_into"))
+    menzioni = (Mention.objects.filter(segment__document__date_not_before__isnull=False)
+                .exclude(status=ReviewStatus.REJECTED)
+                .values_list("entity_id", "start", "segment__text", "segment__document_id",
+                             "segment__document__date_not_before", "segment__document__date_not_after"))
+    dopo, prima = defaultdict(list), defaultdict(list)
+    for eid, start, testo, doc, da, a in menzioni.iterator(chunk_size=5000):
+        e = _canonica(eid, parent)
+        v = vivi.get(e)
+        if not v:
+            continue
+        if "morte" in v and da.year > v["morte"] + 1 and not POSTUMO.search(testo[max(0, start - VICINI):start]):
+            dopo[e].append((doc, da.year))
+        if "nascita" in v and (a or da).year < v["nascita"]:
+            prima[e].append((doc, (a or da).year))
+    for regola, gruppi, chiave, frase in (("menzione_dopo_la_morte", dopo, "morte", "dopo la morte ({})"),
+                                         ("menzione_prima_della_nascita", prima, "nascita", "prima della nascita ({})")):
+        for e, casi in sorted(gruppi.items()):
+            out.append(Finding(rule=regola, level=BASE, target=f"entita-{e}",
+                               message=f"{len(casi)} menzioni in documenti datati {frase.format(vivi[e][chiave])} "
+                                       f"secondo Wikidata (es. documento {casi[0][0]}, anno {casi[0][1]})",
+                               evidence={"wikidata": vivi[e], "documenti": sorted({c[0] for c in casi})[:20]}))
+    genitori = defaultdict(set)
+    for e, p, q in DatoEsterno.objects.filter(proprieta__in=["P22", "P25"]).exclude(
+            stato=DatoEsterno.Stato.RIFIUTATO).values_list("entita_id", "proprieta", "oggetto_qid"):
+        genitori[e].add((p, q))
+    qid_di = {}
+    for pk, value in ExternalId.objects.filter(scheme__iexact="wikidata", ignored=False).values_list("entity_id", "value"):
+        qid_di.setdefault(_canonica(pk, parent), value.rsplit("/", 1)[-1])
+    for pk, s, o in (Factoid.objects.filter(relation_type__code="figlio-di", obj__isnull=False)
+                     .exclude(status=ReviewStatus.REJECTED).values_list("pk", "subject_id", "obj_id")):
+        cs, co = _canonica(s, parent), _canonica(o, parent)
+        g = genitori.get(cs, set())
+        noti = {p for p, _ in g}
+        if {"P22", "P25"} <= noti and co in qid_di and qid_di[co] not in {q for _, q in g}:
+            out.append(Finding(rule="parentela_in_contrasto_con_wikidata", level=BASE, target=f"fattoide-{pk}",
+                               message=f"La fonte dice l'entità {cs} figlia dell'entità {co}, che Wikidata non indica "
+                                       "tra padre e madre",
+                               evidence={"fattoide": pk, "genitori_wikidata": sorted(q for _, q in g)}))
+    return out
+
+
 def portal_findings(policy: dict) -> list[Finding]:
     params = policy.get("parametri", {}).get("duplicati", {})
     return (duplicates(params) + shared_identifiers() + merge_chains() + without_mentions() + stale_networks()
-            + incoherent_relations())
+            + incoherent_relations() + wikidata_coherence())
 

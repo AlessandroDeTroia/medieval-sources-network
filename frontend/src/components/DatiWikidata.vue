@@ -1,0 +1,92 @@
+<!-- Dati della scheda letti da Wikidata (REQ-ARR-20, REQ-ARR-21, REQ-UI-11): date, cariche, eventi e parentele, sempre
+     distinti dalle fonti, con elemento, revisione, data di lettura, rango e riferimenti. Le parentele verso altre schede
+     del portale che il portale non conosce sono proposte: le vedono tutti, le decide un amministratore con una
+     motivazione. Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516). -->
+<script setup lang="ts">
+import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { get, post, type DatoEsterno, type TempoEsterno } from '../api'
+import { caricaSessione, sessione } from '../sessione'
+
+const props = defineProps<{ entita: number }>()
+const dati = ref<DatoEsterno[]>([])
+const motivazioni = reactive<Record<number, string>>({})
+const errore = ref('')
+
+async function carica() {
+  errore.value = ''
+  try { dati.value = await get<DatoEsterno[]>(`entita/${props.entita}/esterni/`) }
+  catch (e) { errore.value = (e as Error).message }
+}
+onMounted(() => { caricaSessione(); carica() })
+watch(() => props.entita, carica)
+
+const ORDINE = ['nascita', 'floruit', 'morte', 'carica', 'evento', 'parentela'] as const
+const TITOLI: Record<string, string> = { nascita: 'Nascita', morte: 'Morte', floruit: 'Floruit', carica: 'Cariche',
+  evento: 'Eventi', parentela: 'Parentele' }
+const gruppi = computed(() => ORDINE.map(t => ({ tipo: t, voci: dati.value.filter(d => d.tipo === t) })).filter(g => g.voci.length))
+const proposte = computed(() => dati.value.filter(d => d.stato === 'proposta').length)
+const elemento = computed(() => dati.value[0]?.elemento ?? '')
+const lettura = computed(() => dati.value[0] ? new Date(dati.value[0].letto_il).toLocaleDateString('it-IT') : '')
+
+function tempo(t?: TempoEsterno): string {
+  if (!t) return ''
+  const anni = t.da === t.a ? String(t.da) : `${t.da}–${t.a}`
+  const quando = t.data ? new Date(t.data).toLocaleDateString('it-IT', { day: 'numeric', month: 'long', year: 'numeric' }) : anni
+  return `${quando} (${t.precisione}${t.calendario === 'giuliano' ? ', calendario giuliano' : ''})`
+}
+function periodo(d: DatoEsterno): string {
+  if (d.tempo.tempo) return tempo(d.tempo.tempo)
+  const da = d.tempo.inizio ? tempo(d.tempo.inizio) : ''
+  const a = d.tempo.fine ? tempo(d.tempo.fine) : ''
+  return da || a ? `${da || '?'} → ${a || '?'}` : ''
+}
+
+async function decidi(d: DatoEsterno, esito: 'accettato' | 'rifiutato') {
+  errore.value = ''
+  try { await post(`dati-esterni/${d.id}/decidi/`, { esito, motivazione: motivazioni[d.id] ?? '' }); await carica() }
+  catch (e) { errore.value = (e as Error).message }
+}
+</script>
+
+<template>
+  <section v-if="dati.length" class="card" aria-labelledby="titolo-wikidata">
+    <h2 id="titolo-wikidata">Da Wikidata</h2>
+    <p class="muted small">
+      Dati di un archivio esterno, distinti dalle fonti: servono a confrontare e a proporre aggiunte, non sostituiscono
+      ciò che dicono le fonti. Elemento
+      <a :href="`https://www.wikidata.org/wiki/${elemento}`" rel="noopener" target="_blank">{{ elemento }}</a>,
+      letto il {{ lettura }}. Un dato senza riferimenti non è verificabile su Wikidata; anche con riferimenti va controllato.
+    </p>
+    <p v-if="proposte" class="tag attenzione">{{ proposte }} {{ proposte === 1 ? 'parentela proposta' : 'parentele proposte' }} per la base comune: {{ sessione.amministratore ? 'decidi qui sotto' : 'le decide un amministratore' }}</p>
+    <p v-if="errore" class="error">{{ errore }}</p>
+    <template v-for="g in gruppi" :key="g.tipo">
+      <h3>{{ TITOLI[g.tipo] }}</h3>
+      <ul class="esterni">
+        <li v-for="d in g.voci" :key="d.id">
+          <template v-if="d.tipo === 'parentela' || d.tipo === 'carica' || d.tipo === 'evento'">
+            <span v-if="d.tipo === 'parentela'">{{ d.rapporto }}: </span>
+            <RouterLink v-if="d.oggetto_scheda" :to="`/schede/${d.oggetto_scheda.id}`">{{ d.oggetto_scheda.label }}</RouterLink>
+            <span v-else>{{ d.etichetta || d.oggetto_qid }}</span>
+          </template>
+          <span v-if="periodo(d)">{{ d.tipo === 'nascita' || d.tipo === 'morte' || d.tipo === 'floruit' ? '' : ' · ' }}{{ periodo(d) }}</span>
+          <span class="muted small"> · {{ d.riferimenti ? `${d.riferimenti} ${d.riferimenti === 1 ? 'riferimento' : 'riferimenti'}` : 'senza riferimenti' }}<template v-if="d.rango === 'preferred'"> · preferito</template></span>
+          <span v-if="d.stato === 'proposta'" class="tag attenzione">proposta</span>
+          <span v-else-if="d.stato === 'accettato'" class="tag ok" :title="d.motivazione">accettata da {{ d.decisa_da }}</span>
+          <span v-else-if="d.stato === 'rifiutato'" class="tag critico" :title="d.motivazione">rifiutata da {{ d.decisa_da }}</span>
+          <div v-if="d.stato === 'proposta' && sessione.amministratore" class="decidi">
+            <label>Motivazione <input v-model="motivazioni[d.id]" type="text" /></label>
+            <button type="button" @click="decidi(d, 'accettato')">Accetta</button>
+            <button type="button" @click="decidi(d, 'rifiutato')">Rifiuta</button>
+          </div>
+        </li>
+      </ul>
+    </template>
+  </section>
+</template>
+
+<style scoped>
+.esterni { margin: 0 0 .6rem; padding-left: 1.2rem; }
+.esterni li { margin: .2rem 0; }
+.esterni .tag { margin-left: .4rem; }
+.decidi { display: flex; gap: .4rem; align-items: center; flex-wrap: wrap; margin: .3rem 0; }
+</style>

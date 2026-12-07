@@ -3,6 +3,7 @@
 import { SCHEMA_ID, TIPO_ENTITA, attributi, valoreId } from '../etichette'
 import { onMounted, ref, watch } from 'vue'
 import { get, type Entity, type Page } from '../api'
+import DatiWikidata from '../components/DatiWikidata.vue'
 import DecisioniScheda from '../components/DecisioniScheda.vue'
 import { STATIC } from '../api'
 import { sessione } from '../sessione'
@@ -57,6 +58,7 @@ watch(() => props.id, load)
         <p v-if="entity.latitude != null && entity.longitude != null" class="muted">Coordinate: {{ entity.latitude }}, {{ entity.longitude }}</p>
       </section>
     </div>
+    <DatiWikidata v-if="entity.kind === 'person'" :entita="entity.id" />
     <h2>Menzioni nelle fonti ({{ mentions?.count ?? 0 }})</h2>
     <label v-if="!STATIC && sessione.autenticato" class="check"><input v-model="personale" type="checkbox" /> <span>comprese le schede che ho ricondotto a questa</span></label>
     <table v-if="mentions">

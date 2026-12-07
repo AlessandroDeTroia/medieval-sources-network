@@ -259,6 +259,10 @@ async function staticGet(path: string, params: Record<string, string | number | 
     return load(`testo-${id}-${page}.json`)
   }
   if (res === 'reti' && id) return load(`rete-${id}.json`)
+  if (res === 'entita' && sub === 'esterni') {                // non esportati nella dimostrativa
+    const all = await load<Record<string, unknown[]>>('esterni.json').catch(() => ({} as Record<string, unknown[]>))
+    return all[id] ?? []
+  }
   if (res === 'entita' && sub === 'menzioni') {
     const all = await load<Record<string, unknown[]>>('menzioni.json')
     return asPage(all[id] ?? [])
@@ -330,6 +334,19 @@ export async function elimina(path: string): Promise<void> {
 // ------------------------------------------------------------------ decisioni personali sulle schede (REQ-MOD-08…10)
 export type TipoDecisione = 'unisci' | 'separa' | 'escludi' | 'includi'
 export interface SchedaBreve { id: number; label: string; kind: string }
+
+/** Intervallo di anni letto da Wikidata, con precisione e calendario dichiarati. */
+export interface TempoEsterno { da: number; a: number; precisione: string; data: string | null; calendario: string; testo: string }
+
+/** Dato letto da un archivio esterno (Wikidata), distinto dalle fonti (REQ-ARR-20, 21). */
+export interface DatoEsterno {
+  id: number; entita: number; entita_scheda: SchedaBreve; archivio: string; elemento: string; revisione: number | null
+  letto_il: string; proprieta: string; tipo: 'nascita' | 'morte' | 'floruit' | 'carica' | 'evento' | 'parentela'
+  rapporto: string; oggetto_qid: string; oggetto: number | null; oggetto_scheda: SchedaBreve | null; etichetta: string
+  anno_da: number | null; anno_a: number | null; tempo: { tempo?: TempoEsterno; inizio?: TempoEsterno; fine?: TempoEsterno }
+  rango: string; riferimenti: number; stato: 'informativo' | 'proposta' | 'accettato' | 'rifiutato'
+  motivazione: string; decisa_da: string | null; decisa_il: string | null
+}
 export interface Avviso { codice: string; livello: 'alto' | 'medio' | 'info'; messaggio: string; valore: unknown }
 export interface Decisione {
   id: number; entita: number; entita_scheda: SchedaBreve; tipo: TipoDecisione

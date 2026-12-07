@@ -102,6 +102,7 @@ nulla da mostrare oltre la co-presenza. L'ordine è quindi:
 3. **Esplora a livelli** (REQ-ANA-15…17, REQ-RET-02) sui dati del passo 2.
 4. **Modulo Wikidata**, linea del tempo, controlli e suggerimenti (REQ-ARR-20, REQ-UI-11, REQ-VAL-G7, REQ-ARR-21).
    È indipendente dagli altri passi e può procedere in parallelo.
+   *Avviato il 7 dicembre 2026:* versione 0.1 (`docs/wikidata.md`).
 
 ## Riferimenti
 

@@ -108,6 +108,21 @@ register(PluginInfo(
 ))
 
 
+def _wikidata():
+    from apps.prosopography.wikidata import aggiorna   # import tardivo: rfm non dipende da Django
+    return aggiorna
+
+
+register(PluginInfo(
+    kind="enricher", name="wikidata-biografie", version="0.1.0", factory=_wikidata,
+    description="Date di nascita e morte, floruit, cariche, eventi e parentele delle persone identificate, con "
+                "elemento, revisione, rango, riferimenti, precisione e calendario; parentele nuove come proposte "
+                "per gli amministratori; i dati decisi restano quando si rilegge",
+    references=["Vrandečić e Krötzsch 2014", "Piscopo et al. 2017", "Shenoy et al. 2022", "Dupin de Beyssat 2025",
+                "Fantoli et al. 2026"],
+))
+
+
 def _geo():
     from apps.prosopography.geo import enrich   # import tardivo: rfm non dipende da Django
     return enrich
