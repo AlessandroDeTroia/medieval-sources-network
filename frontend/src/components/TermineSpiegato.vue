@@ -20,10 +20,11 @@ const id = useId()
   width: max-content; max-width: min(19rem, 80vw); padding: .45rem .6rem; border-radius: 4px;
   background: var(--ink, #1f1d1a); color: var(--surface, #fff); font-size: .8rem; line-height: 1.35; font-weight: 400;
   text-align: left; white-space: normal; box-shadow: 0 2px 8px rgb(0 0 0 / .2);
-  visibility: hidden; opacity: 0; transition: opacity .12s;
+  /* nascosto fuori dal disegno: invisibile ma largo farebbe scorrere la pagina di lato; il lettore di schermo
+     lo legge lo stesso, attraverso aria-describedby */
+  display: none;
   pointer-events: none;
 }
 .suggerimento strong { font-weight: 600; }
-.termine:hover .suggerimento, .termine:focus .suggerimento { visibility: visible; opacity: 1; }
-@media (prefers-reduced-motion: reduce) { .suggerimento { transition: none; } }
+.termine:hover .suggerimento, .termine:focus .suggerimento { display: block; }
 </style>
