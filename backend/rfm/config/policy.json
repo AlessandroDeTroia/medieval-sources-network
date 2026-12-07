@@ -165,6 +165,14 @@
       "severity": "media",
       "decision": "accettare",
       "note": "La rete resta riproducibile sulle versioni usate; va ricalcolata per i dati correnti"
+    },
+    "relazione_con_se_stessa": {
+      "severity": "media",
+      "decision": "rinviare"
+    },
+    "parentela_circolare": {
+      "severity": "alta",
+      "decision": "rinviare"
     }
   },
   "date_bounds": {

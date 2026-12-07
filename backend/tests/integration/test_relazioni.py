@@ -1,0 +1,146 @@
+"""Modulo delle relazioni su una versione importata (REQ-ARR-05, 12, 14, 17, 18, 23, REQ-VAL-21).
+
+Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516).
+"""
+import pytest
+from django.core.management import call_command
+
+from apps.factoids.models import Event, Factoid, Provenance, RelationType, ReviewStatus
+from apps.factoids.relazioni import applica
+from apps.prosopography.models import Entity
+from apps.quality.portal import incoherent_relations
+from apps.sources.services import import_version, rielabora_versione
+from tests.conftest import FIXTURES
+
+
+@pytest.fixture
+def versione_relazioni(fonte):
+    return import_version(fonte, FIXTURES / "textor_relazioni.xml")
+
+
+def relazioni(versione):
+    return sorted((f.relation_type.code, f.subject.label, f.obj.label, f.value)
+                  for f in Factoid.objects.filter(segment__document__version=versione, kind=Factoid.Kind.RELATION)
+                  .select_related("relation_type", "subject", "obj"))
+
+
+@pytest.mark.req("REQ-ARR-17", "REQ-ARR-23", "REQ-ARR-03")
+def test_relazioni_dalle_formule_come_inferenze(versione_relazioni):
+    esito = applica(versione_relazioni)
+    assert relazioni(versione_relazioni) == [
+        ("fratello-di", "Galvano Lancia", "Manfredi di Svevia", ""),
+        ("origine-da", "Gervasio de Matino", "Foggia", ""),
+        ("signore-di", "Tommaso conte di Acerra", "Acerra", "conte"),
+        ("ufficio-in", "Gervasio de Matino", "Lucera", "castellano"),
+    ]
+    assert esito["modulo"] == "rfm.relazioni.formule v0.2"
+    assert esito["parentela"] == 1 and esito["uffici"] == 2 and esito["origine"] == 1
+    for f in Factoid.objects.filter(segment__document__version=versione_relazioni):
+        assert f.provenance == Provenance.INFERENCE and f.status == ReviewStatus.UNREVIEWED
+        assert f.resp == "rfm.relazioni.formule v0.2" and f.cert in ("high", "medium")
+    versione_relazioni.refresh_from_db()
+    assert versione_relazioni.meta["relazioni"]["modulo"] == "rfm.relazioni.formule v0.2"
+
+
+@pytest.mark.req("REQ-ARR-18")
+def test_vocabolario_con_livelli_inverso_e_oggetto(versione_relazioni):
+    applica(versione_relazioni)
+    figlio = RelationType.objects.get(code="figlio-di")
+    assert figlio.livelli == ["parentela"] and figlio.inverse_label == "genitore di" and figlio.oggetto == "persona"
+    ufficio = RelationType.objects.get(code="ufficio-in")
+    assert ufficio.livelli == ["politico", "luoghi"] and ufficio.oggetto == "luogo"
+    assert RelationType.objects.get(code="fratello-di").symmetric
+
+
+@pytest.mark.req("REQ-ARR-12", "REQ-ARR-14")
+def test_atto_con_luogo_di_emissione_e_destinatario(versione_relazioni):
+    doc = versione_relazioni.documents.get(segments__text__contains="Scriptum est")
+    lucera = Entity.objects.get(label="Lucera")
+    doc.attrs = {**doc.attrs, "luogo": lucera.pk}
+    doc.save()
+    esito = applica(versione_relazioni)
+    ev = Event.objects.get(document=doc)
+    assert ev.event_type == "atto" and ev.place == lucera and ev.cert == "high"
+    assert ev.provenance == Provenance.INFERENCE and ev.resp == "rfm.relazioni.formule v0.2"
+    p = Factoid.objects.get(event=ev)
+    assert p.kind == Factoid.Kind.PARTICIPATION and p.role == "destinatario" and p.subject.label == "Gervasio de Matino"
+    assert esito["atti"] == 1 and esito["luogo_di_emissione"] == 1 and esito["destinatario"] == 1
+
+
+@pytest.mark.req("REQ-ARR-05")
+def test_riapplicare_conserva_le_revisioni_e_non_duplica(versione_relazioni):
+    applica(versione_relazioni)
+    tutti = Factoid.objects.filter(segment__document__version=versione_relazioni)
+    n = tutti.count()
+    convalidato = tutti.get(relation_type__code="fratello-di")
+    convalidato.status = ReviewStatus.VALIDATED
+    convalidato.save()
+    rifiutato = tutti.get(relation_type__code="origine-da")
+    rifiutato.status = ReviewStatus.REJECTED
+    rifiutato.save()
+
+    esito = applica(versione_relazioni)
+
+    assert tutti.count() == n and esito["gia_rivisti"] == 2
+    assert Factoid.objects.get(pk=convalidato.pk).status == ReviewStatus.VALIDATED
+    assert Factoid.objects.get(pk=rifiutato.pk).status == ReviewStatus.REJECTED
+
+
+@pytest.mark.req("REQ-ARR-05")
+def test_una_versione_nuova_del_modulo_sostituisce_le_vecchie(versione_relazioni):
+    applica(versione_relazioni)
+    Factoid.objects.filter(segment__document__version=versione_relazioni).update(resp="rfm.relazioni.formule v0.1")
+    applica(versione_relazioni)
+    resp = set(Factoid.objects.filter(segment__document__version=versione_relazioni).values_list("resp", flat=True))
+    assert resp == {"rfm.relazioni.formule v0.2"}
+
+
+@pytest.mark.req("REQ-ARR-05")
+def test_rielaborazione_riapplica_il_modulo_e_ritrova_le_revisioni(versione_relazioni):
+    applica(versione_relazioni)
+    f = Factoid.objects.get(segment__document__version=versione_relazioni, relation_type__code="ufficio-in")
+    f.status = ReviewStatus.CORRECTED
+    f.save()
+    r = rielabora_versione(versione_relazioni)
+    assert r["relazioni"]["uffici"] + r["relazioni"].get("gia_rivisti", 0) == 2
+    assert r["relazioni"]["stati_ripristinati"] == 1
+    assert Factoid.objects.get(segment__document__version=versione_relazioni,
+                               relation_type__code="ufficio-in").status == ReviewStatus.CORRECTED
+
+
+@pytest.mark.req("REQ-ARR-05")
+def test_rielaborazione_senza_modulo_non_lo_applica(versione_relazioni):
+    r = rielabora_versione(versione_relazioni)
+    assert r["relazioni"] == {} and not Factoid.objects.exists()
+
+
+@pytest.mark.req("REQ-ARR-17")
+def test_comando_applica_relazioni(versione_relazioni, capsys):
+    call_command("applica_relazioni", versione_relazioni.pk)
+    out = capsys.readouterr().out
+    assert "rfm.relazioni.formule v0.2" in out and "parentela 1" in out
+
+
+@pytest.mark.req("REQ-ARR-17")
+def test_comando_senza_relazioni(fonte, fixture_path, capsys):
+    v = import_version(fonte, fixture_path)
+    call_command("applica_relazioni", v.pk)
+    assert "nessuna relazione trovata" in capsys.readouterr().out
+
+
+@pytest.mark.req("REQ-VAL-21")
+def test_controllo_relazioni_impossibili(versione_relazioni):
+    applica(versione_relazioni)
+    galvano = Entity.objects.get(label="Galvano Lancia")
+    manfredi = Entity.objects.get(label="Manfredi di Svevia")
+    seg = Factoid.objects.filter(segment__document__version=versione_relazioni).first().segment
+    figlio = RelationType.objects.get(code="figlio-di")
+    for s, o in ((galvano, manfredi), (manfredi, galvano)):
+        Factoid.objects.create(kind=Factoid.Kind.RELATION, segment=seg, subject=s, obj=o, relation_type=figlio,
+                               provenance=Provenance.INFERENCE, resp="prova")
+    gervasio = Entity.objects.get(label="Gervasio de Matino")
+    doppione = Entity.objects.create(kind="person", label="Gervasius", merged_into=gervasio)
+    Factoid.objects.create(kind=Factoid.Kind.RELATION, segment=seg, subject=gervasio, obj=doppione,
+                           relation_type=figlio, provenance=Provenance.INFERENCE, resp="prova")
+    regole = sorted(f.rule for f in incoherent_relations())
+    assert regole == ["parentela_circolare", "relazione_con_se_stessa"]

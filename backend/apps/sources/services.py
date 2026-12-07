@@ -237,13 +237,39 @@ def _chiave_menzioni(qs):
 
 
 @transaction.atomic
+def _chiave_fattoide(f) -> tuple:
+    return (f.segment.document.xml_id, f.segment.index, f.kind, f.subject_id, f.obj_id,
+            f.relation_type.code if f.relation_type_id else "", f.role, f.value, f.resp)
+
+
+def _fattoidi_rivisti(version: SourceVersion) -> dict:
+    """Stato di revisione dei fattoidi del modulo delle relazioni, per ritrovarli dopo la rielaborazione."""
+    from apps.factoids.models import Factoid, ReviewStatus
+    qs = (Factoid.objects.filter(segment__document__version=version).exclude(status=ReviewStatus.UNREVIEWED)
+          .select_related("segment__document", "relation_type"))
+    return {_chiave_fattoide(f): f.status for f in qs}
+
+
+def _ripristina_fattoidi(version: SourceVersion, stati: dict) -> int:
+    from apps.factoids.models import Factoid
+    n = 0
+    for f in (Factoid.objects.filter(segment__document__version=version)
+              .select_related("segment__document", "relation_type")):
+        st = stati.get(_chiave_fattoide(f))
+        if st and st != f.status:
+            Factoid.objects.filter(pk=f.pk).update(status=st)
+            n += 1
+    return n
+
+
 def rielabora_versione(version: SourceVersion) -> dict:
     """Rilegge l'originale conservato con il connettore attuale e rifà documenti, segmenti e menzioni.
 
     Restano: la versione (stessa impronta, stesso originale), le anomalie con le decisioni prese (la
     chiave è regola + bersaglio e il nuovo controllo le ritrova), l'esito cambiato a mano, lo stato di
     revisione delle menzioni che si ritrovano, le entità del portale. Le menzioni prodotte dalle regole
-    di coreferenza si riapplicano con la stessa regola. Le reti già calcolate restano come sono state
+    di coreferenza si riapplicano con la stessa regola; se la versione aveva il modulo delle relazioni, lo si
+    riapplica e i fattoidi già rivisti ritrovano il loro stato. Le reti già calcolate restano come sono state
     calcolate: la versione registra quando è stata rielaborata.
     """
     from apps.factoids.models import Provenance, ReviewStatus
@@ -259,6 +285,9 @@ def rielabora_versione(version: SourceVersion) -> dict:
     stati = {chiavi[m.pk]: m.status for m in mentions.exclude(status=ReviewStatus.UNREVIEWED)}
     regole = set(mentions.filter(provenance=Provenance.INFERENCE, resp__startswith="rfm.coref")
                  .values_list("resp", flat=True).distinct())
+    from apps.factoids import relazioni as modulo_relazioni
+    relazioni_applicate = bool((version.meta or {}).get("relazioni"))
+    fattoidi_rivisti = _fattoidi_rivisti(version)
 
     corpus = connector.load(stored, source.slug)
     for k in ("file", "imported_on"):                      # dati della prima importazione
@@ -274,6 +303,11 @@ def rielabora_versione(version: SourceVersion) -> dict:
         if f"{rule['module']} v{rule['version']}" in regole:
             riapplicate[path.name] = apply_coreference_rule(version, path)
 
+    relazioni = {}
+    if relazioni_applicate:
+        relazioni = modulo_relazioni.applica(version)
+        relazioni["stati_ripristinati"] = _ripristina_fattoidi(version, fattoidi_rivisti)
+
     nuove = Mention.objects.filter(segment__document__version=version)
     ripristinati = 0
     if stati:
@@ -285,7 +319,7 @@ def rielabora_versione(version: SourceVersion) -> dict:
             "entita": nuove.values("entity").distinct().count()}
     plugin = plugins.get("connector", source.connector)
     voce = {"quando": date.today().isoformat(), "connettore": f"{plugin.name} {plugin.version}", "prima": prima,
-            "dopo": dopo, "coreferenza": riapplicate, "stati_ripristinati": ripristinati,
+            "dopo": dopo, "coreferenza": riapplicate, "relazioni": relazioni, "stati_ripristinati": ripristinati,
             "stati_non_ritrovati": len(stati) - ripristinati}
     version.meta = {**version.meta, "rielaborazioni": storia + [voce], "rielaborata_il": voce["quando"]}
     version.save(update_fields=["meta"])

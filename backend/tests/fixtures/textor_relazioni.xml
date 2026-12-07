@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Edizione sintetica per i test del modulo delle relazioni: struttura di un'esportazione Textor, testo inventato; gli identificativi Q90000xx sono fittizi. -->
+<teiCorpus xmlns="http://www.tei-c.org/ns/1.0">
+ <teiHeader>
+  <fileDesc>
+   <titleStmt><title>Cronaca di prova</title><editor>Curatore di prova</editor></titleStmt>
+   <publicationStmt><p>Generato da Textor 1.0.94 il 2026-12-01</p></publicationStmt>
+   <sourceDesc><p>Testo sintetico per i test automatici.</p></sourceDesc>
+  </fileDesc>
+ </teiHeader>
+ <standOff>
+  <listPerson>
+   <person xml:id="persona-1"><persName>Manfredi di Svevia</persName></person>
+   <person xml:id="persona-2"><persName>Galvano Lancia</persName></person>
+   <person xml:id="persona-3"><persName>Gervasio de Matino</persName></person>
+   <person xml:id="persona-4"><persName>Corradino</persName></person>
+   <person xml:id="persona-5"><persName>Corrado Capece</persName></person>
+   <person xml:id="persona-6"><persName>Riccardo de Trentenaria</persName></person>
+   <person xml:id="persona-7"><persName>Iacopo</persName></person>
+   <person xml:id="persona-8"><persName>Tommaso conte di Acerra</persName></person>
+  </listPerson>
+  <listPlace>
+   <place xml:id="luogo-1"><placeName>Lucera</placeName></place>
+   <place xml:id="luogo-2"><placeName>Foggia</placeName></place>
+   <place xml:id="luogo-3"><placeName>Sicilia</placeName></place>
+   <place xml:id="luogo-4"><placeName>Acerra</placeName></place>
+  </listPlace>
+ </standOff>
+ <TEI xml:id="testo">
+  <teiHeader><fileDesc><titleStmt><title>Testo</title></titleStmt><publicationStmt><p/></publicationStmt><sourceDesc><p/></sourceDesc></fileDesc></teiHeader>
+  <text>
+   <body>
+    <div type="book" n="1">
+     <head>Sezione I</head>
+     <p><persName key="Galvano Lancia" ref="#persona-2">Galvanus</persName> frater <persName key="Manfredi di Svevia" ref="#persona-1">Manfredi</persName> venit. Ibi <persName key="Gervasio de Matino" ref="#persona-3">Gervasius</persName>, mil., castellanus castri <placeName key="Lucera" ref="#luogo-1">Lucerie</placeName> erat. <persName key="Gervasio de Matino" ref="#persona-3">Gervasius</persName>, de <placeName key="Foggia" ref="#luogo-2">Fogia</placeName> dixit. <persName key="Corrado Capece" ref="#persona-5">Conradus</persName> se <persName key="Corradino" ref="#persona-4">Conradini</persName> vicarium in <placeName key="Sicilia" ref="#luogo-3">Sicilia</placeName> describit.</p>
+    </div>
+    <div type="book" n="2">
+     <head>Sezione II</head>
+     <p><persName key="Riccardo de Trentenaria" ref="#persona-6">Riccardus</persName>, heredes <persName key="Iacopo" ref="#persona-7">Iacobi</persName>. <persName key="Tommaso conte di Acerra" ref="#persona-8">Thomas</persName> comes <placeName key="Acerra" ref="#luogo-4">Acerre</placeName> venit. Scriptum est nobili viro <persName key="Gervasio de Matino" ref="#persona-3">Gervasio</persName> quod veniat. <persName key="Manfredi di Svevia" ref="#persona-1">Manfredus</persName> de <placeName key="Foggia" ref="#luogo-2">Fogia</placeName> recessit.</p>
+    </div>
+   </body>
+  </text>
+ </TEI>
+</teiCorpus>
