@@ -71,6 +71,12 @@ const EXPORTS = [
   { code: 'graphml', label: 'GraphML' }, { code: 'gexf', label: 'GEXF (Gephi)' },
   { code: 'csv-nodi', label: 'CSV nodi' }, { code: 'csv-archi', label: 'CSV archi' },
 ]
+/** Nomi leggibili delle statistiche della rete (le chiavi del server sono senza accenti). */
+const NOMI_STATISTICHE: Record<string, string> = {
+  nodi: 'nodi', archi: 'legami', densita: 'densità', componenti: 'componenti', nodi_componente_principale: 'nella componente principale',
+  clustering_medio: 'clustering medio', comunita: 'comunità', modularita: 'modularità',
+}
+const nomeStatistica = (k: string) => NOMI_STATISTICHE[k] ?? k.replace(/_/g, ' ')
 const fmt = (v: unknown) => typeof v === 'number' ? (Number.isInteger(v) ? String(v) : v.toFixed(4)) : String(v ?? '–')
 const num = (v: number) => v.toLocaleString('it-IT', { maximumFractionDigits: 2 })
 const volte = (w: number, s: string, p: string) => `${num(w)} ${w === 1 ? s : p}`
@@ -842,7 +848,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', tasto))
       </div>
     </section>
 
-    <aside class="lettura" aria-label="Lettura">
+    <aside class="riquadro-lettura" aria-label="Lettura">
       <div class="schede" role="tablist" aria-label="Pannello">
         <button type="button" role="tab" :aria-selected="pannello === 'lettura'" :class="{ scelto: pannello === 'lettura' }" @click="pannello = 'lettura'">Lettura</button>
         <button type="button" role="tab" :aria-selected="pannello === 'nodo'" :class="{ scelto: pannello === 'nodo' }" @click="pannello = 'nodo'">Selezione</button>
@@ -916,7 +922,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', tasto))
 
         <template v-else-if="pannello === 'misure' && avanzata">
           <table class="statistiche"><caption class="sr-only">Statistiche della rete</caption>
-            <tbody><tr v-for="(v, k) in stats" :key="k"><td>{{ String(k).replace(/_/g, ' ') }}</td><td class="num">{{ fmt(v) }}</td></tr></tbody></table>
+            <tbody><tr v-for="(v, k) in stats" :key="k"><td>{{ nomeStatistica(String(k)) }}</td><td class="num">{{ fmt(v) }}</td></tr></tbody></table>
           <table class="primi-misure">
             <thead><tr><th>{{ soloPersone ? 'Persona' : 'Nodo' }}</th><th class="num">grado</th><th class="num">forza</th><th class="num">betw.</th></tr></thead>
             <tbody><tr v-for="r in rows.slice(0, 15)" :key="r.id">
@@ -1054,7 +1060,7 @@ button.scelto, .testata button.scelto:hover, .viste button.scelto:hover { backgr
 /* ---- banco a tre zone */
 .banco { display: grid; grid-template-columns: 270px minmax(0, 1fr) minmax(250px, 330px); gap: .9rem; align-items: start; margin-top: .7rem; }
 .banco.chiuso { grid-template-columns: 2.6rem minmax(0, 1fr) minmax(250px, 330px); }
-@media (max-width: 1200px) { .banco, .banco.chiuso { grid-template-columns: 250px minmax(0, 1fr); } .lettura { grid-column: 1 / -1; } .banco.chiuso { grid-template-columns: 2.6rem minmax(0, 1fr); } }
+@media (max-width: 1200px) { .banco, .banco.chiuso { grid-template-columns: 250px minmax(0, 1fr); } .riquadro-lettura { grid-column: 1 / -1; } .banco.chiuso { grid-template-columns: 2.6rem minmax(0, 1fr); } }
 @media (max-width: 900px) { .banco, .banco.chiuso { grid-template-columns: minmax(0, 1fr); } }
 .pannello { position: sticky; top: .5rem; max-height: calc(100vh - 1rem); overflow-y: auto; }
 @media (max-width: 900px) { .pannello { position: static; max-height: none; overflow: visible; } }
@@ -1102,7 +1108,10 @@ legend { font-size: .85rem; color: var(--muted); margin-bottom: .2rem; padding: 
 .export { margin-left: .5rem; }
 .tag.personale { background: var(--highlight); color: var(--ink); }
 /* ---- pannello di lettura */
-.lettura { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); min-width: 0; }
+.riquadro-lettura { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); min-width: 0;
+  position: sticky; top: .5rem; max-height: calc(100vh - 1rem); display: flex; flex-direction: column; }
+.riquadro-lettura .corpo { overflow-y: auto; }
+@media (max-width: 1200px) { .riquadro-lettura { position: static; max-height: none; } }
 .schede { display: flex; border-bottom: 1px solid var(--line); }
 .schede button { flex: 1; border: 0; border-bottom: 3px solid transparent; border-radius: 0; background: transparent; color: var(--ink); padding: .45rem .3rem; }
 .schede button.scelto { border-bottom-color: var(--rubric); background: transparent; color: var(--ink); font-weight: 700; }
@@ -1115,12 +1124,17 @@ legend { font-size: .85rem; color: var(--muted); margin-bottom: .2rem; padding: 
 .titolo-primi { margin-bottom: -.3rem !important; }
 .primi { margin: 0; padding-left: 1.3rem; font-size: .92rem; }
 .primi li { margin-bottom: .1rem; overflow-wrap: anywhere; }
+.primi small { margin-left: .3rem; white-space: nowrap; }
 .link { background: transparent; border: 0; padding: 0; color: var(--link); cursor: pointer; text-align: left; font: inherit; }
 .link:hover, .link:focus-visible { text-decoration: underline; }
 .azioni { display: flex; flex-wrap: wrap; gap: .4rem; }
 .azioni button, .azioni a { font-size: .85rem; }
 .togli-sel { font-size: .85rem; align-self: flex-start; }
-.misure-nodo, .statistiche, .primi-misure { font-size: .82rem; width: 100%; }
+.misure-nodo, .statistiche, .primi-misure { font-size: .82rem; width: 100%; border-collapse: collapse; }
+.misure-nodo td, .statistiche td, .primi-misure td, .primi-misure th { padding: .22rem .3rem; line-height: 1.3; vertical-align: top; }
+.primi-misure th { font-size: .72rem; }
+.primi-misure td:first-child { width: 100%; }
+.primi-misure .link { font-size: .82rem; }
 .statistiche td:first-child, .misure-nodo td:first-child { overflow-wrap: anywhere; }
 .num { text-align: right; font-family: var(--font-data); white-space: nowrap; }
 /* ---- sotto il banco, solo avanzata */

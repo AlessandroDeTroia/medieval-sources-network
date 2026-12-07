@@ -194,7 +194,7 @@ describe('Esplora', () => {
     expect(wrapper.find('.evidenza').exists()).toBe(false)
     expect(wrapper.find('details.misure').exists()).toBe(false)
     expect(wrapper.text()).not.toContain('Robustezza e modello nullo')
-    expect(wrapper.find('.lettura h2').text()).toBe('Chi sta al centro')
+    expect(wrapper.find('.riquadro-lettura h2').text()).toBe('Chi sta al centro')
     // la mappa è una vista della stessa selezione
     expect(wrapper.findComponent({ name: 'PlacesMap' }).exists()).toBe(false)
     await wrapper.findAll('.viste button').find(b => b.text() === 'Mappa')!.trigger('click')
@@ -530,8 +530,8 @@ describe('Esplora, banco di lavoro', () => {
     expect(grafo().props('primi')).toEqual([11, 12, 21])
     expect(wrapper.findAll('.viste button').map(b => b.text())).toEqual(['Grafo', 'Grafo e mappa', 'Mappa'])
     await bottone(wrapper, 'Chi fa da ponte').trigger('click')
-    expect(wrapper.find('.lettura h2').text()).toBe('Chi fa da ponte')
-    expect(wrapper.find('.lettura').text()).toContain('Il ponte principale è Manfredi di Svevia')
+    expect(wrapper.find('.riquadro-lettura h2').text()).toBe('Chi fa da ponte')
+    expect(wrapper.find('.riquadro-lettura').text()).toContain('Il ponte principale è Manfredi di Svevia')
     expect(grafo().props('sizeBy')).toBe('betweenness')
     await flushPromises()
     expect(router.currentRoute.value.query).toEqual({ domanda: 'ponte' })
@@ -542,15 +542,15 @@ describe('Esplora, banco di lavoro', () => {
     expect(wrapper.find('.matrice').text()).toContain('Le 3 persone più collegate su 3')
     expect(wrapper.find('select[aria-label="Ordine della matrice"]').exists()).toBe(false)     // l'ordine si sceglie nell'avanzata
     await wrapper.find('.matrice tbody button').trigger('click')
-    expect(wrapper.find('.lettura h2').text()).toBe('Manfredi di Svevia')
+    expect(wrapper.find('.riquadro-lettura h2').text()).toBe('Manfredi di Svevia')
     await bottone(wrapper, 'Chi sta al centro').trigger('click')                          // la matrice non è più ammessa
     expect(wrapper.findComponent({ name: 'MatriceRete' }).exists()).toBe(false)
     expect(grafo().exists()).toBe(true)
     // un luogo dalla lettura di «Dove»
     await bottone(wrapper, 'Dove').trigger('click')
     expect(wrapper.find('.viste button[aria-selected=true]').text()).toBe('Grafo e mappa')
-    await wrapper.find('.lettura .primi button').trigger('click')
-    expect(wrapper.find('.lettura h2.luogo').text()).toBe('Lucera')
+    await wrapper.find('.riquadro-lettura .primi button').trigger('click')
+    expect(wrapper.find('.riquadro-lettura h2.luogo').text()).toBe('Lucera')
   })
 
   it('REQ-CMP-01 REQ-UI-13 REQ-UI-16 interruttore delle modalità: dice che cosa aggiunge o toglie e conserva ciò che si guarda', async () => {
@@ -572,7 +572,7 @@ describe('Esplora, banco di lavoro', () => {
     await flushPromises()
     expect(wrapper.find('.nota-modo').text()).toContain('Modalità base: tolte')
     expect(wrapper.findAll('.schede button').map(b => b.text())).toEqual(['Lettura', 'Selezione'])
-    expect(wrapper.find('.lettura h2').text()).toBe('Chi sta al centro')                   // la scheda Misure non c'è più
+    expect(wrapper.find('.riquadro-lettura h2').text()).toBe('Chi sta al centro')                   // la scheda Misure non c'è più
     expect(router.currentRoute.value.query).toEqual({ persona: '11' })
     expect(wrapper.find('.etichette').text()).toContain('intorno a Manfredi')             // la rete resta
     await wrapper.find('button[aria-label="Chiudi l\'avviso"]').trigger('click')
@@ -599,10 +599,10 @@ describe('Esplora, banco di lavoro', () => {
     await indietro().trigger('click')
     await attendi()
     expect(chiamate().at(-1)).toEqual({})
-    expect(wrapper.find('.lettura h2').text()).toBe('Chi fa da ponte')
+    expect(wrapper.find('.riquadro-lettura h2').text()).toBe('Chi fa da ponte')
     await indietro().trigger('click')
     await flushPromises()
-    expect(wrapper.find('.lettura h2').text()).toBe('Chi sta al centro')
+    expect(wrapper.find('.riquadro-lettura h2').text()).toBe('Chi sta al centro')
     expect(indietro().attributes('disabled')).toBeDefined()
     await avanti().trigger('click')
     await avanti().trigger('click')
@@ -636,23 +636,23 @@ describe('Esplora, banco di lavoro', () => {
     expect(mappa().props('note')).toEqual({ 21: '1 frase con Manfredi' })
     expect(wrapper.find('.guida-mappa').text()).toContain('1 luoghi citati nella stessa frase con Manfredi di Svevia')
     expect(grafo().props('accesi')).toEqual([11, 12, 21])                                  // il nodo e i suoi vicini
-    expect(wrapper.find('.lettura').text()).toContain('Luoghi citati nella stessa frase')
+    expect(wrapper.find('.riquadro-lettura').text()).toContain('Luoghi citati nella stessa frase')
     // Lucera è anche un nodo della rete: qui si sceglie il luogo, nell'elenco dei luoghi
-    await wrapper.findAll('.lettura .primi button').filter(b => b.text() === 'Lucera').at(-1)!.trigger('click')
+    await wrapper.findAll('.riquadro-lettura .primi button').filter(b => b.text() === 'Lucera').at(-1)!.trigger('click')
     expect(grafo().props('accesi')).toEqual([11])
     expect(mappa().props('scelto')).toBe(21)
-    expect(wrapper.find('.lettura h2.luogo').text()).toBe('Lucera')
-    expect(wrapper.find('.lettura').text()).toContain('Citati nella stessa frase non vuol dire presenti nel luogo')
+    expect(wrapper.find('.riquadro-lettura h2.luogo').text()).toBe('Lucera')
+    expect(wrapper.find('.riquadro-lettura').text()).toContain('Citati nella stessa frase non vuol dire presenti nel luogo')
     expect(wrapper.find('.avviso-blu').text()).toBe('1 persone citate con Lucera nella stessa frase; le altre sono attenuate.')
     expect(wrapper.find('.etichette li.luogo').text()).toContain('luogo: Lucera')
     expect(wrapper.find('.guida-mappa').text()).toContain('Lucera: nel grafo restano accese le 1 persone')
-    await wrapper.find('.lettura .primi button').trigger('click')                         // dal luogo alla persona
-    expect(wrapper.find('.lettura h2').text()).toBe('Manfredi di Svevia')
+    await wrapper.find('.riquadro-lettura .primi button').trigger('click')                         // dal luogo alla persona
+    expect(wrapper.find('.riquadro-lettura h2').text()).toBe('Manfredi di Svevia')
     mappa().vm.$emit('select', 21)
     await flushPromises()
     await bottone(wrapper, 'Togli la selezione').trigger('click')
     expect(mappa().props('scelto')).toBeNull()
-    expect(wrapper.find('.lettura').text()).toContain('Tocca una persona nel grafo o un luogo sulla mappa')
+    expect(wrapper.find('.riquadro-lettura').text()).toContain('Tocca una persona nel grafo o un luogo sulla mappa')
     mappa().vm.$emit('select', 21)
     await flushPromises()
     await wrapper.find('button[aria-label="Togli il luogo Lucera"]').trigger('click')
@@ -681,12 +681,12 @@ describe('Esplora, banco di lavoro', () => {
     const grafo = () => wrapper.findComponent({ name: 'GraphCanvas' })
     grafo().vm.$emit('select', '11')
     await flushPromises()
-    expect(wrapper.find('.lettura').text()).toContain('Compare nella stessa frase con 2 persone')
-    expect(wrapper.findAll('.lettura .primi').at(0)!.findAll('li').map(l => l.text())).toEqual(['Galvano Lancia 3 frasi', 'Lucera 1 frase'])
+    expect(wrapper.find('.riquadro-lettura').text()).toContain('Compare nella stessa frase con 2 persone')
+    expect(wrapper.findAll('.riquadro-lettura .primi').at(0)!.findAll('li').map(l => l.text())).toEqual(['Galvano Lancia 3 frasi', 'Lucera 1 frase'])
     await bottone(wrapper, 'Che cosa succede senza Manfredi').trigger('click')
     expect(grafo().props('run').nodes.map((n: unknown[]) => n[0])).toEqual([12, 21])
-    expect(wrapper.find('.lettura .avviso').text()).toContain('Senza Manfredi di Svevia la rete passa da 1 a 0 parti separate')
-    expect(wrapper.find('.lettura .avviso').text()).toContain('e 2 persone restano senza legami')
+    expect(wrapper.find('.riquadro-lettura .avviso').text()).toContain('Senza Manfredi di Svevia la rete passa da 1 a 0 parti separate')
+    expect(wrapper.find('.riquadro-lettura .avviso').text()).toContain('e 2 persone restano senza legami')
     expect(wrapper.find('.etichette li.senza').text()).toContain('senza Manfredi')
     expect(chiamate()).toEqual([{}, { tipi: 'person,place' }])                           // la rete e i suoi luoghi, nessun ricalcolo
     await bottone(wrapper, 'Rimetti Manfredi').trigger('click')
