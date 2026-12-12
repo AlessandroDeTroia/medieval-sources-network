@@ -233,7 +233,7 @@ describe('Esplora con le mie decisioni', () => {
     await attendi(300)
     expect(chiamate.at(-1)).toEqual({ vista: 'personale' })
     expect(router.currentRoute.value.query.vista).toBe('personale')
-    expect(wrapper.find('.sintesi .tag.personale').text()).toBe('con le mie 1 decisioni')
+    expect(wrapper.find('.etichette li.personale').text()).toContain('con le mie 1 decisioni')
     // nessuna decisione da applicare (qui: ambito in cui il server risponde con la vista comune)
     await router.push('/esplora?fonti=1&vista=personale')
     await attendi(300)

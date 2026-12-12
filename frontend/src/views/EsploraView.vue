@@ -1,10 +1,14 @@
-<!-- Esplora: una sola vista per costruire e analizzare le reti (REQ-ANA-09, 10, 11).
-     A sinistra ambito e filtri; i filtri disponibili dipendono dall'ambito scelto. A destra grafo,
-     misure, linea del tempo e mappa si aggiornano insieme a ogni cambio. Ogni combinazione sta
-     nell'indirizzo, così si può citare; salvata, diventa una rete riproducibile con impronta.
+<!-- Esplora: il banco di lavoro per costruire e leggere le reti (REQ-ANA-09…14, 22, 25; REQ-UI-12…17; REQ-CMP-01).
+     Due modalità sulla stessa rete e sullo stesso indirizzo (Shneiderman 2003, interfaccia a strati): la base, guidata
+     da domande (Lee et al. 2006) che indirizzano senza imporre (Ceneda et al. 2017), con letture in parole ai livelli 2
+     e 3 (Lundgard e Satyanarayan 2022); l'avanzata, con tutti i parametri, le misure e le verifiche. In alto la domanda,
+     le scelte attive come etichette rimovibili, Indietro e Avanti sui passi di significato (Heer e Shneiderman 2012).
+     Al centro grafo, mappa e matrice come viste della stessa selezione, collegate nei due sensi (Roberts 2007); la
+     matrice nella base solo per i gruppi (Okoe et al. 2019; Ren et al. 2019). A destra Lettura, Selezione e Misure.
+     Ogni combinazione sta nell'indirizzo, così si può citare; salvata, diventa una rete riproducibile con impronta.
      Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516). -->
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   EMPTY_QUERY, NotPrecomputed, STATIC, exploreKey, exploreParams, get, parseExplore, post,
@@ -12,8 +16,14 @@ import {
 } from '../api'
 import GraphCanvas from '../components/GraphCanvas.vue'
 import { DEFINIZIONI, MISURE_EVIDENZA, NODI_MOLTI, evidenze, filtra, spiegazioni } from '../rete'
+import {
+  Cronologia, DOMANDE, NOTE_MODO, VISTE, adiacenze, breve, connessioneComune, effettoSenza, legamiPersonaLuogo, lettura,
+  luoghiDi, matriceAmmessa, misuraDellaDomanda, personeDi, senzaNodo, vistaDaIndirizzo, vistaEffettiva, vistaInIndirizzo,
+  type Domanda, type Modo, type Mostra, type OrdineMatrice, type StatoVista,
+} from '../esplora'
 import TermineSpiegato from '../components/TermineSpiegato.vue'
 import PlacesMap from '../components/PlacesMap.vue'
+import MatriceRete from '../components/MatriceRete.vue'
 import NetworkChecks from '../components/NetworkChecks.vue'
 import TimeLine from '../components/TimeLine.vue'
 import { caricaSessione, sessione } from '../sessione'
@@ -22,6 +32,8 @@ const route = useRoute()
 const router = useRouter()
 
 const q = reactive<ExploreQuery>(structuredClone(EMPTY_QUERY))
+const vs = reactive<StatoVista>(vistaDaIndirizzo(route.query as Record<string, unknown>))
+const avanzata = computed(() => vs.modo === 'avanzata')
 const options = ref<ScopeOptions | null>(null)
 const result = ref<Exploration | null>(null)
 const saved = ref<NetworkRun | null>(null)
@@ -40,29 +52,44 @@ const sortBy = ref('forza')
 /** La tabella delle misure per nodo si apre solo a richiesta (e solo allora si ordina e si disegna). */
 const misureAperte = ref(false)
 const selected = ref<string | null>(null)
+/** Luogo scelto sulla mappa (REQ-ANA-22). */
+const luogo = ref<number | null>(null)
+/** «Che cosa succede senza…»: esperimento sulla vista, i dati non cambiano. */
+const senza = ref<number | null>(null)
+const pannello = ref<'lettura' | 'nodo' | 'misure'>('lettura')
+const ordineMatrice = ref<OrdineMatrice>('gruppo')
+const notaModo = ref('')
 // su schermi stretti i filtri partono chiusi, così il grafo è subito visibile
 const filtersOpen = ref((() => { try { return window.matchMedia('(min-width: 901px)').matches } catch { return true } })())
 
 const KIND_LABEL: Record<string, string> = { person: 'persone', place: 'luoghi', group: 'gruppi' }
 const KIND_ONE: Record<string, string> = { person: 'persona', place: 'luogo', group: 'gruppo' }
 const UNIT_LABEL: Record<string, string> = { sentence: 'nella stessa frase', paragraph: 'nello stesso paragrafo', document: 'nello stesso documento' }
+const UNIT_SHORT: Record<string, string> = { sentence: 'frase', paragraph: 'paragrafo', document: 'documento' }
 const MEASURES = ['grado', 'forza', 'betweenness', 'closeness', 'eigenvector']
 const EXPORTS = [
   { code: 'graphml', label: 'GraphML' }, { code: 'gexf', label: 'GEXF (Gephi)' },
   { code: 'csv-nodi', label: 'CSV nodi' }, { code: 'csv-archi', label: 'CSV archi' },
 ]
+/** Nomi leggibili delle statistiche della rete (le chiavi del server sono senza accenti). */
+const NOMI_STATISTICHE: Record<string, string> = {
+  nodi: 'nodi', archi: 'legami', densita: 'densità', componenti: 'componenti', nodi_componente_principale: 'nella componente principale',
+  clustering_medio: 'clustering medio', comunita: 'comunità', modularita: 'modularità',
+}
+const nomeStatistica = (k: string) => NOMI_STATISTICHE[k] ?? k.replace(/_/g, ' ')
 const fmt = (v: unknown) => typeof v === 'number' ? (Number.isInteger(v) ? String(v) : v.toFixed(4)) : String(v ?? '–')
 const num = (v: number) => v.toLocaleString('it-IT', { maximumFractionDigits: 2 })
+const volte = (w: number, s: string, p: string) => `${num(w)} ${w === 1 ? s : p}`
 
 // ------------------------------------------------------------------ ambito
-const editions = computed(() => (options.value?.portali ?? [])
-  .filter(p => !q.portale || p.nome === q.portale)
-  .flatMap(p => p.edizioni.map(e => ({ ...e, portale: p.nome })))
+const tutteLeEdizioni = computed(() => (options.value?.portali ?? []).flatMap(p => p.edizioni.map(e => ({ ...e, portale: p.nome }))))
+const editions = computed(() => tutteLeEdizioni.value
+  .filter(e => !q.portale || e.portale === q.portale)
   .filter(e => !q.tipo_fonte || e.tipo === q.tipo_fonte))
 const kindName = (v: string) => options.value?.tipi_fonte.find(t => t.valore === v)?.nome ?? v
 const scopeLabel = computed(() => {
   const parts: string[] = []
-  if (q.fonti.length) parts.push(q.fonti.map(id => editions.value.find(e => e.id === id)?.titolo ?? `edizione ${id}`).join(', '))
+  if (q.fonti.length) parts.push(q.fonti.map(id => tutteLeEdizioni.value.find(e => e.id === id)?.titolo ?? `edizione ${id}`).join(', '))
   if (q.portale) parts.push(`portale ${q.portale}`)
   if (q.tipo_fonte) parts.push(`fonti ${kindName(q.tipo_fonte).toLowerCase()}`)
   if (q.raccolta) parts.push(`raccolta ${options.value?.raccolte.find(r => r.slug === q.raccolta)?.nome ?? q.raccolta}`)
@@ -73,13 +100,21 @@ watch(() => [q.portale, q.tipo_fonte], () => {
   const ok = new Set(editions.value.map(e => e.id))
   if (q.fonti.some(id => !ok.has(id))) q.fonti = q.fonti.filter(id => ok.has(id))
 })
+/** Modalità base: una fonte sola o tutte; l'ambito per portale, tipo e raccolta resta all'avanzata. */
+const fonteBase = computed(() => !q.portale && !q.tipo_fonte && !q.raccolta && q.fonti.length <= 1 ? (q.fonti[0] ?? 0) : null)
+function scegliFonte(id: number) {
+  Object.assign(q, { fonti: id ? [id] : [], portale: '', tipo_fonte: '', raccolta: '' })
+  selected.value = null; luogo.value = null; senza.value = null
+}
+function togliAmbito() { scegliFonte(0) }
 
 // ------------------------------------------------------------------ filtri dipendenti
 const avail = computed(() => result.value?.disponibili)
 // Persone: niente elenco (in un ambito grande sono migliaia); si cercano per nome e si aggiungono alla rete ego.
 // Il server cerca tra tutte le persone dell'ambito; la versione dimostrativa tra le più citate che conosce.
 const nomi = ref(new Map<number, string>())
-const nomeDi = (id: number) => nomi.value.get(id) ?? result.value?.persone?.find(p => p.id === id)?.label ?? `persona ${id}`
+const nomeDi = (id: number) => nomi.value.get(id) ?? result.value?.persone?.find(p => p.id === id)?.label
+  ?? graph.value?.nodes.find(n => n[0] === id)?.[1] ?? `persona ${id}`
 let cercaTimer: ReturnType<typeof setTimeout> | undefined
 let cercaId = 0
 watch(personFilter, testo => {
@@ -134,6 +169,17 @@ function focusPerson(id: number, label: string) { aggiungiPersona({ id, label })
 // i watcher di Vue girano dopo: si ricorda la combinazione impostata dal codice per non ricalcolarla due volte
 let applied = ''
 const keyOf = (x: ExploreQuery) => exploreKey(exploreParams(x))
+/** L'indirizzo completo: parametri della rete, eventuale rete salvata, modalità, domanda e vista. */
+function indirizzo(extra: Record<string, string> = {}): Record<string, string> {
+  return { ...exploreParams(q), ...extra, ...vistaInIndirizzo(vs) }
+}
+/** L'ultimo indirizzo scritto da qui: quando il router lo riporta non va riapplicato (sarebbe più vecchio dello stato). */
+let nostro = ''
+function vai(extra: Record<string, string> = {}) {
+  const query = indirizzo(extra)
+  nostro = exploreKey(query)
+  return router.replace({ name: 'esplora', query })
+}
 function assign(next: ExploreQuery) {
   inferenzeAutomatiche.value = false
   Object.assign(q, next)
@@ -145,6 +191,10 @@ function applyRoute() {
   assign(next)
   return true
 }
+function applyVista() {
+  const v = vistaDaIndirizzo(route.query as Record<string, unknown>)
+  if (v.modo !== vs.modo || v.domanda !== vs.domanda || v.mostra !== vs.mostra) Object.assign(vs, v)
+}
 
 let timer: ReturnType<typeof setTimeout> | undefined
 watch(q, () => {
@@ -154,20 +204,45 @@ watch(q, () => {
   saveStatus.value = ''
   clearTimeout(timer)
   timer = setTimeout(() => {
-    const query: Record<string, string> = exploreParams(q)
+    const extra: Record<string, string> = {}
     // si esce dalla rete salvata appena si cambia un filtro: la si ritrova tra le reti salvate
-    if (saved.value && exploreKey(query) === exploreKey(paramsOfRun(saved.value))) query.rete = String(saved.value.id)
+    if (saved.value && exploreKey(exploreParams(q)) === exploreKey(paramsOfRun(saved.value))) extra.rete = String(saved.value.id)
     else saved.value = null
-    router.replace({ name: 'esplora', query })
+    vai(extra)
     explore()
   }, 250)
 }, { deep: true })
+watch(vs, () => { vai(saved.value ? { rete: String(saved.value.id) } : {}) }, { deep: true })
 
 watch(() => route.query, async () => {
+  if (exploreKey(route.query as Record<string, string>) === nostro) return
+  applyVista()
   const rete = route.query.rete ? Number(route.query.rete) : null
   if (rete && rete !== saved.value?.id) return loadSaved(rete)
   if (applyRoute()) explore()
 })
+
+// ------------------------------------------------------------------ modalità e domanda (REQ-UI-13, REQ-UI-16)
+function scegliModo(m: Modo) {
+  if (vs.modo === m) return
+  vs.modo = m
+  notaModo.value = NOTE_MODO[m]
+  if (m === 'base') {
+    if (pannello.value === 'misure') pannello.value = 'lettura'
+    vista.pesoMinimo = 0; vista.soloComponentePrincipale = false; massimoScelto.value = null
+  }
+}
+function scegliDomanda(d: Domanda) {
+  const prima = vs.domanda
+  vs.domanda = d
+  pannello.value = 'lettura'
+  if (d === 'dove') vs.mostra = 'insieme'
+  else if (prima === 'dove' && vs.mostra === 'insieme') vs.mostra = 'grafo'
+}
+const vistaEff = computed<Mostra>(() => vistaEffettiva(vs.mostra, vs.modo, vs.domanda))
+const visteDisponibili = computed(() => VISTE.filter(v => v.id !== 'matrice' || matriceAmmessa(vs.modo, vs.domanda)))
+const conGrafo = computed(() => vistaEff.value === 'grafo' || vistaEff.value === 'insieme')
+const conMappa = computed(() => vistaEff.value === 'mappa' || vistaEff.value === 'insieme')
 
 // ------------------------------------------------------------------ calcolo
 let requestId = 0
@@ -180,12 +255,56 @@ async function explore() {
     result.value = r
     forseInferenze(r)
     if (selected.value && !r.nodes.some(n => String(n[0]) === selected.value)) selected.value = null
+    if (luogo.value !== null && !r.luoghi.some(l => l.id === luogo.value)) luogo.value = null
+    if (senza.value !== null && !r.nodes.some(n => n[0] === senza.value)) senza.value = null
   } catch (e) {
     if (id !== requestId) return
     if (e instanceof NotPrecomputed) { missing.value = true; result.value = saved.value ? result.value : null }
     else error.value = (e as Error).message
   } finally { if (id === requestId) loading.value = false }
 }
+
+// ------------------------------------------------------------------ persone e luoghi (REQ-ANA-22)
+// I legami persona–luogo vengono dalla rete a due tipi di nodi dello stesso ambito, periodo e unità, senza la rete
+// ego: servono i luoghi di ogni persona disegnata. Si chiedono solo quando servono (mappa, «Dove», un nodo scelto).
+const collegamenti = ref<Exploration | null>(null)
+const collegamentiSenzaPeriodo = ref(false)
+let chiaveCollegamenti = ''
+const servonoCollegamenti = computed(() => conMappa.value || vs.domanda === 'dove' || selected.value !== null || luogo.value !== null)
+async function caricaCollegamenti() {
+  if (!servonoCollegamenti.value || !result.value) return
+  if (q.tipi.includes('place') && !q.persone.length) { collegamenti.value = result.value; collegamentiSenzaPeriodo.value = false; return }
+  const p = exploreParams({ ...q, tipi: ['person', 'place'], persone: [], raggio: 1 })
+  const chiave = exploreKey(p)
+  if (chiave === chiaveCollegamenti) return
+  chiaveCollegamenti = chiave
+  try {
+    collegamenti.value = await get<Exploration>('esplora/', p)
+    collegamentiSenzaPeriodo.value = false
+  } catch (e) {
+    // versione dimostrativa: se manca il periodo si usano i legami di tutto l'ambito, e lo si dice
+    if (e instanceof NotPrecomputed && (q.dal !== null || q.al !== null)) {
+      try {
+        collegamenti.value = await get<Exploration>('esplora/', exploreParams({ ...q, tipi: ['person', 'place'], persone: [], raggio: 1, dal: null, al: null }))
+        collegamentiSenzaPeriodo.value = true
+        return
+      } catch { /* si ricade sotto */ }
+    }
+    collegamenti.value = null
+  }
+}
+watch([servonoCollegamenti, result], caricaCollegamenti)
+const legamiPL = computed(() => legamiPersonaLuogo(collegamenti.value))
+const luoghiMappa = computed(() => result.value?.luoghi ?? [])
+const luogoScelto = computed(() => luoghiMappa.value.find(l => l.id === luogo.value)
+  ?? (collegamenti.value?.luoghi ?? []).find(l => l.id === luogo.value) ?? null)
+function scegliLuogo(id: number) { luogo.value = id; selected.value = null; pannello.value = 'nodo' }
+function scegliNodo(id: string) {
+  selected.value = id
+  luogo.value = null
+  pannello.value = 'nodo'
+}
+function togliSelezione() { selected.value = null; luogo.value = null }
 
 // ------------------------------------------------------------------ reti salvate
 const versionSource = ref(new Map<number, number>())
@@ -217,7 +336,7 @@ async function loadSaved(id: number) {
     saved.value = await get<NetworkRun>(`reti/${id}/`)
     selected.value = null
     assign(parseExplore(paramsOfRun(saved.value)))
-    router.replace({ name: 'esplora', query: { ...exploreParams(q), rete: String(id) } })
+    vai({ rete: String(id) })
     await explore()
   } catch (e) { error.value = (e as Error).message }
 }
@@ -232,13 +351,15 @@ async function save() {
 }
 const runNumber = computed({
   get: () => saved.value?.id ?? '',
-  set: (v: number | '') => { if (v !== '') loadSaved(Number(v)); else { saved.value = null; router.replace({ name: 'esplora', query: exploreParams(q) }) } },
+  set: (v: number | '') => { if (v !== '') loadSaved(Number(v)); else { saved.value = null; vai() } },
 })
 
 // ------------------------------------------------------------------ ciò che si vede
 /** La rete salvata, se è aperta, è quella di riferimento; altrimenti il calcolo al volo. */
 const graph = computed(() => saved.value ?? result.value)
 const sameAsSaved = computed(() => !saved.value || !result.value || saved.value.sha256 === result.value.sha256)
+const soloPersone = computed(() => q.tipi.length === 1 && q.tipi[0] === 'person')
+const nomeNodi = computed(() => soloPersone.value ? ['persona', 'persone'] : ['nodo', 'nodi'])
 type Row = { id: number; label: string; menzioni: number; tipo: string; inferite: number } & Record<string, number | string>
 const rows = computed<Row[]>(() => graph.value
   ? graph.value.nodes.map(([id, label, menzioni, tipo, inferite]) =>
@@ -249,9 +370,12 @@ const rows = computed<Row[]>(() => graph.value
 const vista = reactive({ pesoMinimo: 0, soloComponentePrincipale: false })
 const massimoScelto = ref<number | null>(null)         // null: automatico, i più forti quando la rete è molto grande
 const massimoNodi = computed(() => massimoScelto.value ?? ((graph.value?.nodes.length ?? 0) > NODI_MOLTI ? 1000 : 0))
-const visibile = computed(() => graph.value ? filtra(graph.value, { ...vista, massimoNodi: massimoNodi.value }) : null)
+/** La rete disegnata prima dell'esperimento «senza…». */
+const disegnabile = computed(() => graph.value ? filtra(graph.value, { ...vista, massimoNodi: massimoNodi.value }) : null)
+const visibile = computed(() => disegnabile.value ? senzaNodo(disegnabile.value, senza.value) : null)
 const pesoMassimo = computed(() => (graph.value?.edges ?? []).reduce((m, e) => Math.max(m, e[2]), 1))
 function mostraTutto() { vista.pesoMinimo = 0; vista.soloComponentePrincipale = false; massimoScelto.value = 0 }
+const adj = computed(() => visibile.value ? adiacenze(visibile.value) : null)
 // Riquadro «In evidenza» (REQ-ANA-14), calcolato nel browser sulla rete mostrata
 const ev = computed(() => visibile.value?.nodes.length ? evidenze(visibile.value) : null)
 const letture = computed(() => ev.value
@@ -260,6 +384,180 @@ const letture = computed(() => ev.value
 const pct = (v: number) => `${(100 * v).toLocaleString('it-IT', { maximumFractionDigits: 0 })}%`
 const selectedRow = computed(() => rows.value.find(r => String(r.id) === selected.value))
 const stats = computed(() => graph.value?.stats ?? {})
+const archiVisibili = computed(() => visibile.value?.edges.length ?? 0)
+const nodiConLegami = computed(() => adj.value ? [...adj.value.vicini.values()].filter(m => m.size).length : 0)
+
+// Lettura della domanda (REQ-CMP-02, REQ-CMP-10) e ciò che mette in risalto nel grafo
+const letturaDomanda = computed(() => visibile.value ? lettura(vs.domanda, visibile.value, {
+  unita: q.unita, persone: soloPersone.value, esplorazione: result.value, dal: q.dal, al: q.al, scelte: q.persone,
+}) : null)
+const primiDomanda = computed(() => (letturaDomanda.value?.primi ?? []).filter(p => !p.luogo).slice(0, 3).map(p => p.id))
+const misuraBase = computed(() => misuraDellaDomanda(vs.domanda))
+const dimensione = computed(() => avanzata.value ? sizeBy.value : misuraBase.value)
+const colore = computed(() => avanzata.value ? colorBy.value : vs.domanda === 'gruppi' ? 'comunita' : 'evidenza')
+
+// Connessione comune (REQ-ANA-25)
+const comuni = computed(() => visibile.value && luogo.value === null ? connessioneComune(visibile.value, q.persone) : [])
+// Grafo ↔ mappa: chi resta acceso
+const personeDelLuogo = computed(() => luogo.value === null ? new Map<number, number>() : personeDi(legamiPL.value, luogo.value))
+const accesiGrafo = computed<number[] | null>(() => {
+  if (luogo.value !== null) return [...personeDelLuogo.value.keys()]
+  if (selected.value && adj.value?.vicini.has(Number(selected.value)))
+    return [Number(selected.value), ...adj.value.vicini.get(Number(selected.value))!.keys()]
+  return null
+})
+const chiSullaMappa = computed<number[]>(() => selected.value && selectedRow.value?.tipo === 'person' ? [Number(selected.value)]
+  : luogo.value === null ? q.persone : [])
+const luoghiLegati = computed(() => luoghiDi(legamiPL.value, chiSullaMappa.value))
+const accesiMappa = computed<number[] | null>(() => chiSullaMappa.value.length ? [...luoghiLegati.value.keys()] : null)
+const unitaPlurale = computed(() => ({ sentence: 'frasi', paragraph: 'paragrafi', document: 'documenti' } as Record<string, string>)[q.unita])
+const pesoUnita = (w: number) => volte(w, UNIT_SHORT[q.unita], unitaPlurale.value)
+const noteMappa = computed(() => {
+  const chi = chiSullaMappa.value.length === 1 ? breve(nomeDi(chiSullaMappa.value[0])) : 'le persone scelte'
+  return Object.fromEntries([...luoghiLegati.value.entries()].map(([id, w]) => [id, `${pesoUnita(w)} con ${chi}`]))
+})
+const guidaMappa = computed(() => {
+  if (!luoghiMappa.value.length) return 'Nessun luogo dell\'ambito ha ancora coordinate.'
+  if (chiSullaMappa.value.length && selected.value)
+    return `${luoghiLegati.value.size} luoghi citati ${UNIT_LABEL[q.unita]} con ${nomeDi(chiSullaMappa.value[0])} (in rosso). Non dice che la persona vi sia stata.`
+  if (luogoScelto.value) return `${luogoScelto.value.label}: nel grafo restano accese le ${personeDelLuogo.value.size} persone citate con esso ${UNIT_LABEL[q.unita]}.`
+  if (chiSullaMappa.value.length) return 'In rosso i luoghi citati con le persone scelte.'
+  return 'Tocca un luogo per vedere nel grafo chi è citato con esso; tocca una persona per vedere qui i suoi luoghi.'
+})
+const avvisoGrafo = computed(() => {
+  if (luogoScelto.value) return `${personeDelLuogo.value.size} persone citate con ${luogoScelto.value.label} ${UNIT_LABEL[q.unita]}; le altre sono attenuate.`
+  if (q.persone.length >= 2) return comuni.value.length
+    ? `${comuni.value.length === 1 ? '1 persona compare' : `${comuni.value.length} persone compaiono`} con tutte le persone scelte, `
+      + `in evidenza nel grafo: ${comuni.value.slice(0, 4).map(id => breve(nomeDi(id))).join(', ')}${comuni.value.length > 4 ? ` e altre ${comuni.value.length - 4}` : ''}.`
+    : 'Nessuno compare con tutte le persone scelte: le loro reti si toccano solo attraverso di loro.'
+  return ''
+})
+
+// Selezione: il nodo o il luogo scelto
+const viciniScelto = computed(() => {
+  if (!selected.value || !adj.value) return []
+  const m = adj.value.vicini.get(Number(selected.value))
+  return m ? [...m.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6) : []
+})
+const gradoScelto = computed(() => selected.value && adj.value ? adj.value.vicini.get(Number(selected.value))?.size ?? 0 : 0)
+const luoghiScelto = computed(() => selected.value ? [...luoghiDi(legamiPL.value, [Number(selected.value)]).entries()].slice(0, 8) : [])
+const nomeLuogo = (id: number) => (collegamenti.value?.luoghi ?? []).find(l => l.id === id)?.label
+  ?? collegamenti.value?.nodes.find(n => n[0] === id)?.[1] ?? `luogo ${id}`
+const effetto = computed(() => senza.value !== null && disegnabile.value ? effettoSenza(disegnabile.value, senza.value) : null)
+function alternaSenza(id: number) { senza.value = senza.value === id ? null : id }
+
+// Etichetta della rete: secondo chi (avvertenza sulla fonte)
+const narrativa = computed(() => {
+  const e = avail.value?.edizioni ?? []
+  return e.length > 0 && e.every(x => x.tipo === 'narrativa')
+})
+
+// ------------------------------------------------------------------ etichette delle scelte attive (REQ-UI-12)
+interface Etichetta { testo: string; togli?: () => void; aria?: string; tipo?: string }
+const etichette = computed<Etichetta[]>(() => {
+  const out: Etichetta[] = [{ testo: scopeLabel.value, togli: scopeLabel.value === 'tutto il portale' ? undefined : togliAmbito, aria: 'Torna a tutte le fonti' }]
+  if (q.dal !== null || q.al !== null) out.push({ testo: `${q.dal ?? '…'}–${q.al ?? '…'}`, togli: () => setPeriod(null, null), aria: 'Togli il periodo' })
+  if (q.unita !== 'sentence') out.push({ testo: `legame ${UNIT_LABEL[q.unita]}`, togli: () => { q.unita = 'sentence' }, aria: 'Torna alla frase' })
+  if (!soloPersone.value) out.push({ testo: q.tipi.map(t => KIND_LABEL[t]).join(' e '), togli: () => { q.tipi = ['person'] }, aria: 'Solo persone' })
+  for (const id of q.persone) out.push({ testo: `intorno a ${breve(nomeDi(id))}`, togli: () => togliPersona(id), aria: `Togli ${nomeDi(id)}`, tipo: 'persona' })
+  if (q.persone.length && q.raggio !== 1) out.push({ testo: `${q.raggio} passi`, togli: () => { q.raggio = 1 }, aria: 'Un passo solo' })
+  if (luogoScelto.value) out.push({ testo: `luogo: ${luogoScelto.value.label}`, togli: () => { luogo.value = null }, aria: `Togli il luogo ${luogoScelto.value.label}`, tipo: 'luogo' })
+  if (senza.value !== null) out.push({ testo: `senza ${breve(nomeDi(senza.value))}`, togli: () => { senza.value = null }, aria: `Rimetti ${nomeDi(senza.value)}`, tipo: 'senza' })
+  if (q.inferenze) out.push({ testo: 'con menzioni inferite' })
+  if (q.personale) out.push({ testo: result.value?.vista?.tipo === 'personale' ? `con le mie ${result.value.vista.decisioni} decisioni` : 'con le mie decisioni',
+    togli: () => { q.personale = false }, aria: 'Senza le mie decisioni', tipo: 'personale' })
+  return out
+})
+
+// ------------------------------------------------------------------ cronologia dei passi (REQ-UI-17)
+interface Passo { q: Record<string, string>; vs: StatoVista; sel: string | null; luogo: number | null; senza: number | null; ordine: OrdineMatrice }
+const cronologia = new Cronologia<Passo>()
+const quantiIndietro = ref(0)
+const quantiAvanti = ref(0)
+let navigando = false
+const passo = computed<Passo>(() => ({ q: exploreParams(q), vs: { ...vs }, sel: selected.value, luogo: luogo.value, senza: senza.value, ordine: ordineMatrice.value }))
+watch(() => JSON.stringify(passo.value), (_nuovo, vecchio) => {
+  if (navigando || !vecchio || !pronto) return
+  cronologia.registra(JSON.parse(vecchio) as Passo)
+  quantiIndietro.value = cronologia.storia.length; quantiAvanti.value = cronologia.futuro.length
+})
+async function ripristina(p: Passo | null) {
+  if (!p) return
+  navigando = true
+  Object.assign(q, parseExplore(p.q))
+  Object.assign(vs, p.vs)
+  selected.value = p.sel; luogo.value = p.luogo; senza.value = p.senza; ordineMatrice.value = p.ordine
+  notaModo.value = ''
+  quantiIndietro.value = cronologia.storia.length; quantiAvanti.value = cronologia.futuro.length
+  await nextTick()
+  navigando = false
+}
+const indietro = () => ripristina(cronologia.indietro(passo.value))
+const avanti = () => ripristina(cronologia.avanti(passo.value))
+
+// ------------------------------------------------------------------ esportare ciò che si vede (REQ-ESP-06…09)
+const esporta = ref(false)
+const esito = ref('')
+const chiudiEsporta = ref<HTMLButtonElement | null>(null)
+async function apriEsporta() { esporta.value = true; esito.value = ''; await nextTick(); chiudiEsporta.value?.focus() }
+function tasto(e: KeyboardEvent) { if (e.key === 'Escape' && esporta.value) esporta.value = false }
+const indirizzoCompleto = computed(() => {
+  const r = router.resolve({ name: 'esplora', query: indirizzo(saved.value ? { rete: String(saved.value.id) } : {}) })
+  try { return new URL(r.href, window.location.href).href } catch { return r.href }
+})
+const oggi = () => new Date().toLocaleDateString('it-IT', { dateStyle: 'long' })
+const descrizioneScelte = computed(() => [
+  ...etichette.value.map(e => e.testo), `modalità ${vs.modo}`,
+  q.persone.length >= 2 ? `connessione comune: ${comuni.value.length} persone` : '',
+].filter(Boolean).join(' · '))
+const citazione = computed(() => `Medieval Sources Network, rete «${letturaDomanda.value?.titolo ?? 'Esplora'}», ${descrizioneScelte.value}, `
+  + `impronta ${graph.value?.sha256.slice(0, 16) ?? '–'}, ${indirizzoCompleto.value}, consultata il ${oggi()}.`)
+const scheda = computed(() => [
+  ['Domanda', letturaDomanda.value?.titolo ?? ''],
+  ['Esportata il', new Date().toLocaleString('it-IT', { dateStyle: 'long', timeStyle: 'short' })],
+  ['Indirizzo', indirizzoCompleto.value],
+  ['Fonti', (avail.value?.edizioni ?? []).map(e => `${e.titolo} (${e.portale}), versione ${e.versione}${e.etichetta ? ` «${e.etichetta}»` : ''}`).join('; ') || scopeLabel.value],
+  ['Rete', `${KIND_LABEL[q.tipi[0]] ?? 'nodi'}${q.tipi.length > 1 ? ' e altri tipi' : ''} citati ${UNIT_LABEL[q.unita]}; ${nodiConLegami.value} con legami, ${archiVisibili.value} legami disegnati; impronta ${graph.value?.sha256 ?? '–'}`],
+  ['Scelte', descrizioneScelte.value],
+  ['Lettura', (letturaDomanda.value?.frasi ?? []).join(' ')],
+  ['Avvertenze', `${narrativa.value ? 'Rete secondo l\'autore della fonte narrativa. ' : ''}La co-presenza dice chi è citato con chi, non che rapporto c'era.${q.inferenze ? ' Comprende menzioni inferite.' : ''}`],
+  ['Licenze', 'dati derivati CC BY-NC-SA 4.0 · software AGPL-3.0-or-later'],
+  ['Attribuzione', 'Medieval Sources Network, opera di Alessandro De Troia (ORCID 0009-0004-0661-6516)'],
+  ['Citazione', citazione.value],
+] as [string, string][])
+async function copia(testo: string, cosa: string) {
+  try { await navigator.clipboard.writeText(testo); esito.value = `${cosa} copiata.` }
+  catch { esito.value = `Non è stato possibile copiare: seleziona il testo della ${cosa.toLowerCase()} qui sotto.` }
+}
+const csv = (righe: (string | number)[][]) => righe.map(r => r.map(v => typeof v === 'number' ? String(v) : `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n') + '\n'
+function scarica(nome: string, testo: string, tipo: string) {
+  try {
+    const url = URL.createObjectURL(new Blob([testo], { type: tipo }))
+    const a = document.createElement('a')
+    a.href = url; a.download = nome; a.click()
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+    esito.value = `Scaricato ${nome}.`
+  } catch { esito.value = 'Questo browser non permette di scaricare il file.' }
+}
+const nomeFile = computed(() => `msn-${(graph.value?.sha256 ?? 'rete').slice(0, 12)}`)
+function scaricaNodi() {
+  const v = visibile.value
+  if (!v) return
+  scarica(`${nomeFile.value}-nodi.csv`, csv([['id', 'etichetta', 'tipo', 'menzioni', 'inferite', ...MEASURES, 'comunita'],
+    ...v.nodes.map(([id, l, m, t, i]) => [id, l, t, m, i, ...MEASURES.map(k => v.measures[String(id)]?.[k] ?? 0), v.measures[String(id)]?.comunita ?? 0])]), 'text/csv')
+}
+function scaricaLegami() {
+  const v = visibile.value
+  if (!v) return
+  const l = new Map(v.nodes.map(([id, e]) => [id, e]))
+  scarica(`${nomeFile.value}-legami.csv`, csv([['sorgente', 'destinazione', 'etichetta sorgente', 'etichetta destinazione', 'peso'],
+    ...v.edges.map(([a, b, w]) => [a, b, l.get(a) ?? '', l.get(b) ?? '', w])]), 'text/csv')
+}
+function scaricaScheda() {
+  scarica(`${nomeFile.value}-scheda.txt`, scheda.value.map(([k, v]) => `${k}: ${v}`).join('\n') + '\n', 'text/plain')
+}
+
+// ------------------------------------------------------------------ versione dimostrativa
 const demoAlternatives = computed(() => {
   const scope = exploreParams({ ...EMPTY_QUERY, fonti: q.fonti, portale: q.portale, tipo_fonte: q.tipo_fonte, raccolta: q.raccolta })
   const prefix = Object.entries(scope)
@@ -271,11 +569,13 @@ const demoAlternatives = computed(() => {
 function openDemo(key: string) {
   assign(parseExplore(Object.fromEntries(new URLSearchParams(key))))
   saved.value = null
-  router.replace({ name: 'esplora', query: exploreParams(q) })
+  vai()
   explore()
 }
 
+let pronto = false
 onMounted(async () => {
+  window.addEventListener('keydown', tasto)
   void contaDecisioni()
   try {
     const [o, r, v] = await Promise.all([
@@ -287,24 +587,68 @@ onMounted(async () => {
     versionSource.value = new Map(v.results.map(x => [x.id, x.source]))
   } catch (e) { error.value = (e as Error).message }
   const rete = route.query.rete ? Number(route.query.rete) : null
-  if (rete) return loadSaved(rete)
-  applyRoute()
-  await explore()
+  if (rete) await loadSaved(rete)
+  else { applyRoute(); await explore() }
+  await nextTick()
+  pronto = true
 })
+onBeforeUnmount(() => window.removeEventListener('keydown', tasto))
 </script>
 
 <template>
-  <h1>Esplora</h1>
-  <p class="muted lead">
-    Scegli l'ambito — un'edizione, un tipo di fonte, un portale di provenienza, una raccolta o tutto il portale —
-    poi restringi per periodo e persona. Grafo, misure, linea del tempo e mappa seguono ogni scelta.
-  </p>
+  <div class="testata">
+    <h1>Esplora</h1>
+    <div class="domande" role="group" aria-labelledby="domanda-titolo">
+      <span id="domanda-titolo" class="domanda-titolo">Che cosa vuoi capire?</span>
+      <button v-for="d in DOMANDE" :key="d.id" type="button" :class="{ scelto: vs.domanda === d.id }" :aria-pressed="vs.domanda === d.id"
+              :title="`Compito sulla rete: ${d.compito}`" @click="scegliDomanda(d.id)">{{ d.etichetta }}</button>
+    </div>
+    <div class="destra">
+      <div class="modo" role="group" aria-label="Modalità">
+        <button type="button" :class="{ scelto: !avanzata }" :aria-pressed="!avanzata" @click="scegliModo('base')">Base</button>
+        <button type="button" :class="{ scelto: avanzata }" :aria-pressed="avanzata" @click="scegliModo('avanzata')">Avanzata</button>
+      </div>
+      <button type="button" class="esporta" :disabled="!graph" @click="apriEsporta">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14" /></svg>
+        Esporta</button>
+    </div>
+  </div>
+  <div class="scelte-attive">
+    <button type="button" class="passo" :disabled="!quantiIndietro" title="Torna al passo precedente" @click="indietro">← Indietro</button>
+    <button type="button" class="passo" :disabled="!quantiAvanti" title="Rifai il passo annullato" @click="avanti">Avanti →</button>
+    <span class="muted">Stai guardando:</span>
+    <ul class="etichette" aria-label="Scelte attive">
+      <li v-for="e in etichette" :key="e.testo" :class="e.tipo">
+        <span>{{ e.testo }}</span>
+        <button v-if="e.togli" type="button" class="togli" :aria-label="e.aria" :title="e.aria" @click="e.togli">×</button>
+      </li>
+    </ul>
+    <span v-if="graph" class="muted conteggio">· {{ num(nodiConLegami) }} {{ nodiConLegami === 1 ? nomeNodi[0] : nomeNodi[1] }} con legami, {{ num(archiVisibili) }} legami</span>
+    <span v-if="loading" class="muted"> · aggiornamento…</span>
+  </div>
+  <p v-if="notaModo" class="nota-modo" role="status"><span>{{ notaModo }}</span>
+    <button type="button" class="togli" aria-label="Chiudi l'avviso" @click="notaModo = ''">×</button></p>
 
-  <div class="esplora">
-    <aside class="pannello">
-      <details class="filtri" :open="filtersOpen" @toggle="filtersOpen = ($event.target as HTMLDetailsElement).open">
-      <summary><span>Ambito e filtri</span> <small class="muted">{{ scopeLabel }}{{ q.persone.length ? ` · ${q.persone.map(nomeDi).join(', ')}` : '' }}{{ q.dal !== null || q.al !== null ? ` · ${q.dal ?? '…'}–${q.al ?? '…'}` : '' }}</small></summary>
-      <section class="card">
+  <div class="banco" :class="{ chiuso: !filtersOpen }">
+    <aside class="pannello" aria-label="Filtri">
+      <button type="button" class="apri-filtri" :aria-expanded="filtersOpen" @click="filtersOpen = !filtersOpen">
+        {{ filtersOpen ? '◂ Filtri' : '▸' }}<span v-if="!filtersOpen" class="sr-only">Apri i filtri</span></button>
+      <template v-if="filtersOpen">
+      <!-- base: una fonte o tutte -->
+      <section v-if="!avanzata" class="card">
+        <fieldset>
+          <legend><h2>Fonte</h2></legend>
+          <label class="check"><input type="radio" name="fonte" :checked="fonteBase === 0" @change="scegliFonte(0)" />
+            <span>Tutte le fonti</span></label>
+          <label v-for="e in tutteLeEdizioni" :key="e.id" class="check">
+            <input type="radio" name="fonte" :checked="fonteBase === e.id" @change="scegliFonte(e.id)" />
+            <span>{{ e.titolo }} <small class="muted">· {{ kindName(e.tipo).toLowerCase() }} · {{ e.portale }}</small></span>
+          </label>
+          <p v-if="fonteBase === null" class="muted small">Ambito scelto nella modalità avanzata: {{ scopeLabel }}.</p>
+        </fieldset>
+      </section>
+      <!-- avanzata: ambito completo -->
+      <section v-else class="card">
         <h2>Ambito</h2>
         <label>Portale di provenienza
           <select v-model="q.portale"><option value="">tutti</option>
@@ -328,8 +672,8 @@ onMounted(async () => {
         </fieldset>
       </section>
 
-      <section class="card">
-        <h2>Rete</h2>
+      <section v-if="avanzata" class="card">
+        <h2>Che cosa collegare</h2>
         <label>Legame: co-presenza nella stessa unità
           <select v-model="q.unita"><option value="sentence">frase</option><option value="paragraph">paragrafo</option><option value="document">documento (atto, lettera)</option></select>
         </label>
@@ -342,6 +686,9 @@ onMounted(async () => {
         </fieldset>
         <label class="check"><input :checked="q.inferenze" type="checkbox" @change="scegliInferenze(($event.target as HTMLInputElement).checked)" />
           <span>includere le menzioni inferite</span></label>
+      </section>
+
+      <div class="avvisi">
         <label v-if="!STATIC && sessione.autenticato && (mieDecisioni || q.personale)" class="check">
           <input v-model="q.personale" type="checkbox" />
           <span>con le mie decisioni sulle schede <small class="muted">({{ mieDecisioni }})</small></span></label>
@@ -357,7 +704,7 @@ onMounted(async () => {
           delle persone fatte dalla conversione in TEI): senza di esse la rete delle persone sarebbe vuota, perciò sono incluse.
           <a href="#" @click.prevent="scegliInferenze(false)">Escludile</a>.
         </p>
-      </section>
+      </div>
 
       <section class="card">
         <h2>Periodo</h2>
@@ -377,7 +724,7 @@ onMounted(async () => {
       </section>
 
       <section class="card">
-        <h2>Persone</h2>
+        <h2>{{ avanzata ? 'Persone' : 'Intorno a chi' }}</h2>
         <template v-if="avail">
           <ul v-if="q.persone.length" class="scelte" aria-label="Persone nella rete ego">
             <li v-for="id in q.persone" :key="id">
@@ -391,15 +738,16 @@ onMounted(async () => {
             <li v-for="p in trovate" :key="p.id"><button type="button" class="link" @click="aggiungiPersona(p)">{{ p.label }} <small class="muted">({{ p.menzioni }})</small></button></li>
           </ul>
           <p v-else-if="personFilter.trim().length >= 2" class="muted small">Nessuna persona con questo nome nell'ambito{{ STATIC ? ' (la versione dimostrativa cerca tra le più citate)' : '' }}.</p>
-          <p v-else-if="!q.persone.length" class="muted small">Scegliendo una persona la rete si riduce alla sua rete ego; aggiungendone altre, all'unione delle loro reti ego.
+          <p v-else-if="!q.persone.length" class="muted small">La rete si stringe alle persone scelte e a chi compare con loro; con due o più,
+            all'unione delle loro reti, e chi compare con tutte è messo in evidenza.
             Le persone nell'ambito sono {{ num(avail.persone_totali) }}.</p>
-          <label v-if="q.persone.length">Rete ego: legami fino a
+          <label v-if="avanzata && q.persone.length">Rete ego: legami fino a
             <select v-model.number="q.raggio"><option :value="1">1 passo (vicini e legami tra loro)</option><option :value="2">2 passi</option></select>
           </label>
         </template>
       </section>
 
-      <section class="card">
+      <section v-if="avanzata" class="card">
         <h2>Reti salvate</h2>
         <select v-model="runNumber" aria-label="Rete salvata">
           <option value="">— nessuna: esplorazione libera —</option>
@@ -412,10 +760,28 @@ onMounted(async () => {
           <p v-if="saveStatus" class="small">{{ saveStatus }}</p>
         </template>
       </section>
-      </details>
+      <p v-else class="small altro">Reti salvate, misure per nodo e verifiche:
+        <a href="#" @click.prevent="scegliModo('avanzata')">modalità avanzata</a>.</p>
+      </template>
     </aside>
 
-    <section class="vista" :aria-busy="loading">
+    <section class="lavoro" :aria-busy="loading">
+      <div class="comandi">
+        <template v-if="avanzata && graph">
+          <label>Dimensione<select v-model="sizeBy" aria-label="Dimensione dei nodi"><option v-for="m in MEASURES" :key="m">{{ m }}</option></select></label>
+          <label>Colore<select v-model="colorBy" aria-label="Colore dei nodi"><option value="comunita">comunità</option><option value="tipo">tipo</option>
+            <option value="inferenze">con menzioni inferite</option><option value="evidenza">primi per la domanda</option></select></label>
+          <label>Peso almeno<input v-model.number="vista.pesoMinimo" type="number" min="0" :max="pesoMassimo" step="1" aria-label="Peso minimo dei legami disegnati" /></label>
+          <label>Nodi<select :value="massimoNodi" aria-label="Nodi disegnati" @change="massimoScelto = Number(($event.target as HTMLSelectElement).value)">
+            <option :value="0">tutti</option><option v-for="n in [100, 250, 500, 1000, 2000]" :key="n" :value="n">i {{ n }} più forti</option></select></label>
+          <label class="check vista-check"><input v-model="vista.soloComponentePrincipale" type="checkbox" /> <span>solo la componente principale</span></label>
+        </template>
+        <div class="viste" role="tablist" aria-label="Vista">
+          <button v-for="v in visteDisponibili" :key="v.id" type="button" role="tab" :aria-selected="vistaEff === v.id" :class="{ scelto: vistaEff === v.id }"
+                  @click="vs.mostra = v.id">{{ v.etichetta }}</button>
+        </div>
+      </div>
+
       <p v-if="error" class="error">{{ error }}</p>
       <div v-if="missing" class="card avviso">
         <p><strong>Combinazione non precalcolata nella versione dimostrativa.</strong>
@@ -427,18 +793,11 @@ onMounted(async () => {
 
       <template v-if="graph">
         <div class="sintesi">
-          <p><strong>{{ scopeLabel }}</strong> · co-presenza {{ UNIT_LABEL[q.unita] }} ·
-            {{ q.tipi.map(t => KIND_LABEL[t]).join(' e ') }}{{ q.inferenze ? ' · con menzioni inferite' : '' }}
+          <p v-if="avanzata" class="small">{{ stats.nodi ?? 0 }} nodi, {{ stats.archi ?? 0 }} archi nella rete calcolata · co-presenza {{ UNIT_LABEL[q.unita] }}
             <template v-if="result?.vista?.tipo === 'personale'"> · <span class="tag personale" title="Le tue decisioni sulle schede, sopra la base comune">con le mie {{ result.vista.decisioni }} decisioni</span></template>
-            <template v-if="q.dal !== null || q.al !== null"> · {{ q.dal ?? '…' }}–{{ q.al ?? '…' }}</template>
-            <template v-if="q.persone.length"> · rete ego di {{ q.persone.map(nomeDi).join(', ') }} ({{ q.raggio }} {{ q.raggio === 1 ? 'passo' : 'passi' }})</template>
-            <span v-if="loading" class="muted"> · aggiornamento…</span>
           </p>
-          <p class="muted small">
-            {{ stats.nodi ?? 0 }} nodi, {{ stats.archi ?? 0 }} archi
-            <template v-if="result?.esclusi.periodo"> · esclusi {{ result.esclusi.documenti_non_datati }} documenti senza data e
-              {{ result.esclusi.documenti_fuori_periodo }} fuori periodo; gli atti datati a un intervallo pesano per la parte che cade nel periodo</template>
-          </p>
+          <p v-if="result?.esclusi.periodo" class="muted small">Esclusi {{ result.esclusi.documenti_non_datati }} documenti senza data e
+            {{ result.esclusi.documenti_fuori_periodo }} fuori periodo; gli atti datati a un intervallo pesano per la parte che cade nel periodo.</p>
           <p v-for="p in (result?.persone ?? []).filter(x => !x.nella_rete)" :key="p.id" class="avviso">{{ p.label }} non ha legami con questi filtri.</p>
           <p v-if="saved" class="small">
             Rete salvata «{{ saved.spec_name }}», calcolata il {{ new Date(saved.created_at).toLocaleString('it-IT') }} · impronta <code>{{ saved.sha256.slice(0, 16) }}…</code>
@@ -446,140 +805,269 @@ onMounted(async () => {
             <template v-if="!STATIC"> · Esporta:
               <a v-for="f in EXPORTS" :key="f.code" :href="`/api/reti/${saved.id}/esporta/?formato=${f.code}`" class="export">{{ f.label }}</a></template>
           </p>
+          <p v-if="visibile && (visibile as { nascosti?: number }).nascosti" class="avviso small">
+            Si disegnano {{ num(visibile.nodes.length) }} nodi su {{ num(graph.nodes.length) }}<template v-if="massimoScelto === null"> (la rete è grande:
+            si parte dai più forti, per forza)</template>. Statistiche e misure restano quelle della rete intera.
+            <a href="#" @click.prevent="mostraTutto">Disegna tutto</a>.
+          </p>
+          <p v-if="avvisoGrafo" class="avviso-blu small">{{ avvisoGrafo }}</p>
         </div>
 
-        <div class="row">
-          <label>Dimensione dei nodi<select v-model="sizeBy"><option v-for="m in MEASURES" :key="m">{{ m }}</option></select></label>
-          <label>Colore dei nodi<select v-model="colorBy"><option value="comunita">comunità</option><option value="tipo">tipo</option><option value="inferenze">con menzioni inferite</option></select></label>
-          <label>Legami con peso almeno<input v-model.number="vista.pesoMinimo" type="number" min="0" :max="pesoMassimo" step="1" aria-label="Peso minimo dei legami disegnati" /></label>
-          <label>Nodi disegnati<select :value="massimoNodi" aria-label="Nodi disegnati" @change="massimoScelto = Number(($event.target as HTMLSelectElement).value)">
-            <option :value="0">tutti</option><option v-for="n in [100, 250, 500, 1000, 2000]" :key="n" :value="n">i {{ n }} più forti</option></select></label>
-          <label class="check vista-check"><input v-model="vista.soloComponentePrincipale" type="checkbox" /> <span>solo la componente principale</span></label>
+        <div class="viste-corpo" :class="vistaEff">
+          <div v-if="conGrafo" class="riquadro-grafo">
+            <GraphCanvas v-if="visibile?.nodes.length" :run="visibile" :size-by="dimensione" :color-by="colore" :focus="q.persone" :selected="selected"
+                         :accesi="accesiGrafo" :anelli="comuni" :primi="primiDomanda" :semplice="!avanzata" @select="scegliNodo" />
+            <p v-else-if="graph.nodes.length" class="card muted">Nessun legame con il peso minimo scelto. <a href="#" @click.prevent="mostraTutto">Disegna tutto</a>.</p>
+            <p v-else class="card muted">Nessun legame con questi filtri.</p>
+          </div>
+          <div v-if="conMappa" class="riquadro-mappa">
+            <p class="guida-mappa small">{{ guidaMappa }}</p>
+            <PlacesMap v-if="luoghiMappa.length" :places="luoghiMappa" :accesi="accesiMappa" :scelto="luogo" :note="noteMappa" @select="scegliLuogo" />
+            <p v-else class="muted small">
+              Nessun luogo con coordinate nell'ambito{{ q.persone.length ? ` citato insieme ${q.persone.length === 1 ? 'alla persona' : 'alle persone scelte'}` : '' }}{{ q.dal !== null || q.al !== null ? ' nel periodo' : '' }}.
+              <template v-if="avail?.tipi.place"> Le fonti dell'ambito hanno {{ num(avail.tipi.place) }} menzioni di luoghi, ma i luoghi non hanno ancora coordinate:
+                arrivano dal repertorio dei luoghi dell'edizione (come <code>luoghi.xml</code> di Mezzogiorno medievale) o dall'arricchimento da Wikidata e GeoNames.</template>
+            </p>
+            <p class="muted small nota-mappa">Cerchi proporzionali alle menzioni · terre emerse: Natural Earth<template v-if="collegamentiSenzaPeriodo">
+              · nella versione dimostrativa i legami persona–luogo sono quelli di tutto il periodo</template>.</p>
+          </div>
+          <MatriceRete v-if="vistaEff === 'matrice' && visibile" :run="visibile" :ordine="ordineMatrice" :scegli-ordine="avanzata" :selected="selected"
+                       @ordine="ordineMatrice = $event" @select="scegliNodo" />
         </div>
-        <p v-if="visibile && visibile.nascosti" class="avviso small">
-          Si disegnano {{ num(visibile.nodes.length) }} nodi su {{ num(graph.nodes.length) }}<template v-if="massimoScelto === null"> (la rete è grande:
-          si parte dai più forti, per forza)</template>. Statistiche e misure restano quelle della rete intera.
-          <a href="#" @click.prevent="mostraTutto">Disegna tutto</a>.
+
+        <p class="livelli small">
+          <span class="campione" aria-hidden="true"></span> Legame disegnato: co-presenza {{ UNIT_LABEL[q.unita] }}, cioè chi è citato con chi,
+          non che rapporto c'era. Parentele, uffici e signorie, origine sono già estratti dal modulo delle relazioni e diventeranno livelli del grafo.
+          <span v-if="narrativa" class="tag secondo">rete secondo l'autore della fonte</span>
         </p>
-        <div class="grafo">
-          <GraphCanvas v-if="visibile?.nodes.length" :run="visibile" :size-by="sizeBy" :color-by="colorBy" :focus="q.persone" :selected="selected" @select="selected = $event" />
-          <p v-else-if="graph.nodes.length" class="card muted">Nessun legame con il peso minimo scelto. <a href="#" @click.prevent="mostraTutto">Disegna tutto</a>.</p>
-          <p v-else class="card muted">Nessun legame con questi filtri.</p>
-          <aside class="card">
-            <h2>Statistiche</h2>
-            <table><tbody><tr v-for="(v, k) in stats" :key="k"><td>{{ String(k).replace(/_/g, ' ') }}</td><td class="num">{{ fmt(v) }}</td></tr></tbody></table>
-            <template v-if="selectedRow">
-              <h2>{{ selectedRow.label }}</h2>
-              <table><tbody>
-                <tr><td>tipo</td><td class="num">{{ KIND_ONE[selectedRow.tipo] ?? selectedRow.tipo }}</td></tr>
-                <tr v-for="k in ['menzioni', 'inferite', ...MEASURES, 'comunita']" :key="k"><td>{{ k }}</td><td class="num">{{ fmt((selectedRow as Record<string, unknown>)[k]) }}</td></tr>
-              </tbody></table>
-              <p class="row">
-                <button v-if="selectedRow.tipo === 'person' && !q.persone.includes(selectedRow.id)" class="secondary" @click="focusPerson(selectedRow.id, selectedRow.label)">{{ q.persone.length ? 'Aggiungi alla rete ego' : 'Rete ego' }}</button>
-                <RouterLink :to="{ name: 'scheda', params: { id: selectedRow.id } }">Apri la scheda</RouterLink>
-              </p>
-            </template>
-          </aside>
-        </div>
       </template>
 
-      <section v-if="ev" class="evidenza" aria-labelledby="evidenza-titolo">
-        <h2 id="evidenza-titolo">In evidenza</h2>
-        <p class="muted small">Calcolato nel tuo browser sulla rete disegnata, a ogni cambio di filtro; un clic su un nome lo porta al centro del grafo.
-          <template v-if="visibile?.nascosti"> Le misure per nodo sono quelle della rete intera.</template></p>
-        <div class="spiegazioni">
-          <div v-for="sp in letture" :key="sp.tema" class="spiegazione">
-            <h3>{{ sp.tema }}</h3>
-            <p><template v-for="(pz, i) in sp.pezzi" :key="i"><template v-if="typeof pz === 'string'">{{ pz }}</template><TermineSpiegato v-else v-bind="pz" /></template></p>
-          </div>
-        </div>
-        <p class="muted small">Frasi fisse con i valori di questa rete; le soglie sono indicative. Passa sopra le parole sottolineate,
-          o toccale, per vedere il valore e che cosa misura.</p>
-        <div class="evidenza-griglia">
-          <div class="card">
-            <h3>La rete</h3>
-            <table><tbody>
-              <tr><td>nodi · legami</td><td class="num">{{ num(ev.nodi) }} · {{ num(ev.archi) }}</td></tr>
-              <tr><td><TermineSpiegato t="densità" :valore="fmt(ev.densita)" :spiega="DEFINIZIONI.densita" /></td><td class="num">{{ fmt(ev.densita) }}</td></tr>
-              <tr><td><TermineSpiegato t="grado medio" :valore="num(ev.gradoMedio)" :spiega="DEFINIZIONI.gradoMedio" /></td><td class="num">{{ num(ev.gradoMedio) }}</td></tr>
-              <tr><td><TermineSpiegato t="centralizzazione del grado" :valore="fmt(ev.centralizzazione)" :spiega="DEFINIZIONI.centralizzazione" /></td><td class="num">{{ fmt(ev.centralizzazione) }}</td></tr>
-              <tr v-if="ev.transitivita !== null"><td><TermineSpiegato t="transitività" :valore="fmt(ev.transitivita)" :spiega="DEFINIZIONI.transitivita" /></td><td class="num">{{ fmt(ev.transitivita) }}</td></tr>
-              <tr><td><TermineSpiegato t="componenti" :valore="String(ev.componenti)" :spiega="DEFINIZIONI.componenti" /></td><td class="num">{{ ev.componenti }}<template v-if="ev.componenti > 1"> · la maggiore ha il {{ pct(ev.quotaPrincipale) }}</template></td></tr>
-              <tr v-if="ev.conInferenze"><td><TermineSpiegato t="nodi con menzioni inferite" :valore="num(ev.conInferenze)" :spiega="DEFINIZIONI.inferite" /></td><td class="num">{{ pct(ev.conInferenze / ev.nodi) }}</td></tr>
-            </tbody></table>
-          </div>
-          <div v-for="m in MISURE_EVIDENZA" :key="m" class="card">
-            <h3>Primi per <TermineSpiegato :t="m" :valore="m" :spiega="DEFINIZIONI[m]" /></h3>
-            <ol v-if="ev.primi[m].length"><li v-for="v in ev.primi[m]" :key="v.id"><a href="#" @click.prevent="selected = String(v.id)">{{ v.label }}</a> <span class="muted">{{ fmt(v.valore) }}</span></li></ol>
-            <p v-else class="muted small">tutti a zero</p>
-          </div>
-          <div v-if="ev.ponti.length" class="card">
-            <h3>Ponti</h3>
-            <p class="muted small">Molta intermediazione per pochi legami: collegano parti che altrimenti resterebbero lontane (Burt 1992).</p>
-            <ol><li v-for="v in ev.ponti" :key="v.id"><a href="#" @click.prevent="selected = String(v.id)">{{ v.label }}</a></li></ol>
-          </div>
-          <div v-if="ev.legami.length" class="card">
-            <h3>Legami più forti</h3>
-            <ol><li v-for="l in ev.legami" :key="`${l.a.id}-${l.b.id}`">
-              <a href="#" @click.prevent="selected = String(l.a.id)">{{ l.a.label }}</a> – <a href="#" @click.prevent="selected = String(l.b.id)">{{ l.b.label }}</a>
-              <span class="muted">{{ num(l.peso) }}</span></li></ol>
-          </div>
-          <div class="card">
-            <h3>Comunità</h3>
-            <p class="small">{{ ev.comunita.numero }} comunità<template v-if="stats.modularita !== undefined">, modularità {{ fmt(stats.modularita) }}</template>.</p>
-            <ol><li v-for="cm in ev.comunita.grandi" :key="cm.comunita">{{ cm.nodi }} nodi, attorno a
-              <a href="#" @click.prevent="selected = String(cm.guida.id)">{{ cm.guida.label }}</a></li></ol>
-          </div>
-        </div>
-      </section>
-
-      <h2>Linea del tempo</h2>
-      <TimeLine v-if="avail" :series="avail.linea_del_tempo" :persona="result?.persona_nel_tempo" :quante="q.persone.length" :dal="q.dal" :al="q.al" @period="setPeriod" />
-
-      <details v-if="graph" class="misure" :open="misureAperte" @toggle="misureAperte = ($event.target as HTMLDetailsElement).open">
-        <summary><h2>Misure per nodo</h2> <span class="muted small">{{ num(graph.nodes.length) }} nodi · {{ misureAperte ? 'chiudi' : 'apri la tabella' }}</span></summary>
-        <template v-if="misureAperte">
-        <p class="muted small">Betweenness e closeness sulla distanza 1/peso (Newman 2001; Opsahl et al. 2010); comunità con Louvain (Blondel et al. 2008).
-          Nella rete ego le misure sono calcolate sulla sola rete ego (Crossley et al. 2015). Si mostrano i primi 100 per la misura scelta.</p>
-        <div class="scorri"><table>
-          <thead><tr><th>Nome</th><th>Tipo</th><th class="num">Menzioni</th><th class="num">di cui inferite</th>
-            <th v-for="m in MEASURES" :key="m" class="num sortable" @click="sortBy = m">{{ m }}{{ sortBy === m ? ' ▾' : '' }}</th><th class="num">Comunità</th></tr></thead>
-          <tbody>
-            <tr v-for="r in rows.slice(0, 100)" :key="r.id" :class="{ scelta: String(r.id) === selected }" @click="selected = String(r.id)">
-              <td>{{ r.label }}</td><td>{{ KIND_ONE[r.tipo] ?? r.tipo }}</td><td class="num">{{ r.menzioni }}</td><td class="num">{{ r.inferite || '' }}</td>
-              <td v-for="m in MEASURES" :key="m" class="num">{{ fmt((r as Record<string, unknown>)[m]) }}</td>
-              <td class="num">{{ (r as Record<string, unknown>).comunita }}</td>
-            </tr>
-          </tbody>
-        </table></div>
-        </template>
-      </details>
-
-      <NetworkChecks v-if="saved" :run="saved" @updated="loadSaved(saved.id)" />
-      <p v-else-if="graph" class="muted small">Robustezza e modello nullo si calcolano sulle reti salvate.</p>
-
-      <h2>Luoghi</h2>
-      <PlacesMap v-if="result?.luoghi.length" :places="result.luoghi" />
-      <p v-else class="muted small">
-        Nessun luogo con coordinate nell'ambito{{ q.persone.length ? ` citato insieme ${q.persone.length === 1 ? 'alla persona' : 'alle persone scelte'}` : '' }}{{ q.dal !== null || q.al !== null ? ' nel periodo' : '' }}.
-        <template v-if="avail?.tipi.place"> Le fonti dell'ambito hanno {{ num(avail.tipi.place) }} menzioni di luoghi, ma i luoghi non hanno ancora coordinate:
-          arrivano dal repertorio dei luoghi dell'edizione (come <code>luoghi.xml</code> di Mezzogiorno medievale) o dall'arricchimento da Wikidata e GeoNames.</template>
-      </p>
+      <div class="striscia-tempo">
+        <TimeLine v-if="avail?.anni" :series="avail.linea_del_tempo" :persona="result?.persona_nel_tempo" :quante="q.persone.length" :dal="q.dal" :al="q.al" @period="setPeriod" />
+        <p v-else-if="avail" class="muted small">Linea del tempo: le fonti scelte non hanno documenti datati. Nelle cronache il tempo è l'ordine del racconto.</p>
+      </div>
     </section>
+
+    <aside class="riquadro-lettura" aria-label="Lettura">
+      <div class="schede" role="tablist" aria-label="Pannello">
+        <button type="button" role="tab" :aria-selected="pannello === 'lettura'" :class="{ scelto: pannello === 'lettura' }" @click="pannello = 'lettura'">Lettura</button>
+        <button type="button" role="tab" :aria-selected="pannello === 'nodo'" :class="{ scelto: pannello === 'nodo' }" @click="pannello = 'nodo'">Selezione</button>
+        <button v-if="avanzata" type="button" role="tab" :aria-selected="pannello === 'misure'" :class="{ scelto: pannello === 'misure' }" @click="pannello = 'misure'">Misure</button>
+      </div>
+      <div class="corpo">
+        <template v-if="pannello === 'lettura'">
+          <template v-if="letturaDomanda">
+            <h2 class="rubrica">{{ letturaDomanda.titolo }}</h2>
+            <p v-for="(f, i) in letturaDomanda.frasi" :key="i" class="frase">{{ f }}</p>
+            <template v-if="letturaDomanda.primi.length">
+              <p class="muted small titolo-primi">{{ letturaDomanda.titoloPrimi }}</p>
+              <ol class="primi">
+                <li v-for="p in letturaDomanda.primi" :key="`${p.luogo ? 'l' : 'n'}${p.id}`">
+                  <button type="button" class="link" @click="p.luogo ? scegliLuogo(p.id) : scegliNodo(String(p.id))">{{ p.label }}</button>
+                  <small class="muted"> {{ p.valore }}</small></li>
+              </ol>
+            </template>
+            <p class="muted small">Frasi fisse riempite con i numeri della rete disegnata; le soglie sono indicative. L'interpretazione storica spetta a chi legge.</p>
+          </template>
+          <p v-else class="muted">Nessuna rete da leggere con queste scelte.</p>
+        </template>
+
+        <template v-else-if="pannello === 'nodo'">
+          <template v-if="selectedRow">
+            <h2>{{ selectedRow.label }}</h2>
+            <p>{{ KIND_ONE[selectedRow.tipo] ?? selectedRow.tipo }} · citata {{ volte(selectedRow.menzioni, 'volta', 'volte') }}<template v-if="selectedRow.inferite">
+              ({{ selectedRow.inferite }} inferite)</template>.
+              <template v-if="gradoScelto"> Compare {{ UNIT_LABEL[q.unita] }} con {{ volte(gradoScelto, nomeNodi[0], nomeNodi[1]) }}.</template>
+              <template v-else> Con le scelte attuali non ha legami disegnati.</template></p>
+            <template v-if="viciniScelto.length">
+              <p class="muted small titolo-primi">Compare più spesso con</p>
+              <ul class="primi"><li v-for="[id, w] in viciniScelto" :key="id">
+                <button type="button" class="link" @click="scegliNodo(String(id))">{{ adj?.etichetta.get(id) }}</button> <small class="muted">{{ pesoUnita(w) }}</small></li></ul>
+            </template>
+            <template v-if="luoghiScelto.length">
+              <p class="muted small titolo-primi">Luoghi citati {{ UNIT_LABEL[q.unita] }}</p>
+              <ul class="primi"><li v-for="[id, w] in luoghiScelto" :key="id">
+                <button type="button" class="link" @click="scegliLuogo(id)">{{ nomeLuogo(id) }}</button> <small class="muted">{{ pesoUnita(w) }}</small></li></ul>
+            </template>
+            <div class="azioni">
+              <button v-if="selectedRow.tipo === 'person' && !q.persone.includes(selectedRow.id)" type="button" class="secondary"
+                      @click="focusPerson(selectedRow.id, selectedRow.label)">{{ q.persone.length ? `Aggiungi ${breve(selectedRow.label)}` : `Intorno a ${breve(selectedRow.label)}` }}</button>
+              <button type="button" class="secondary" @click="alternaSenza(selectedRow.id)">{{ senza === selectedRow.id ? `Rimetti ${breve(selectedRow.label)}` : `Che cosa succede senza ${breve(selectedRow.label)}` }}</button>
+            </div>
+            <p v-if="effetto && senza === selectedRow.id" class="avviso">Senza {{ selectedRow.label }} la rete passa da {{ effetto.prima.parti }} a
+              {{ effetto.dopo.parti }} parti separate; la parte maggiore da {{ effetto.prima.maggiore }} a {{ effetto.dopo.maggiore }}
+              {{ nomeNodi[1] }}<template v-if="effetto.isolati">, e {{ volte(effetto.isolati, nomeNodi[0], nomeNodi[1]) }} restano senza legami</template>.
+              Esperimento sulla vista: i dati non cambiano.</p>
+            <table v-if="avanzata" class="misure-nodo"><tbody>
+              <tr v-for="k in ['menzioni', 'inferite', ...MEASURES, 'comunita']" :key="k"><td>{{ k }}</td><td class="num">{{ fmt((selectedRow as Record<string, unknown>)[k]) }}</td></tr>
+            </tbody></table>
+            <RouterLink :to="{ name: 'scheda', params: { id: selectedRow.id } }">Apri la scheda</RouterLink>
+          </template>
+          <template v-else-if="luogoScelto">
+            <h2 class="luogo">{{ luogoScelto.label }}</h2>
+            <p>Citato {{ volte(luogoScelto.weight, 'volta', 'volte') }} nell'ambito; {{ volte(personeDelLuogo.size, 'persona compare', 'persone compaiono') }}
+              con esso {{ UNIT_LABEL[q.unita] }}.</p>
+            <template v-if="personeDelLuogo.size">
+              <p class="muted small titolo-primi">Persone citate {{ UNIT_LABEL[q.unita] }}</p>
+              <ul class="primi"><li v-for="[id, w] in [...personeDelLuogo.entries()].slice(0, 10)" :key="id">
+                <button type="button" class="link" @click="scegliNodo(String(id))">{{ collegamenti?.nodes.find(n => n[0] === id)?.[1] ?? nomeDi(id) }}</button>
+                <small class="muted">{{ pesoUnita(w) }}</small></li></ul>
+            </template>
+            <p class="avviso small">Citati {{ UNIT_LABEL[q.unita] }} non vuol dire presenti nel luogo: l'autore può nominarli insieme per molte ragioni.</p>
+            <RouterLink :to="{ name: 'scheda', params: { id: luogoScelto.id } }">Apri la scheda del luogo</RouterLink>
+          </template>
+          <p v-else class="muted">Tocca una persona nel grafo o un luogo sulla mappa. Grafo e mappa si rispondono: chi scegli da una parte si accende dall'altra.</p>
+          <button v-if="selectedRow || luogoScelto" type="button" class="link togli-sel" @click="togliSelezione">Togli la selezione</button>
+        </template>
+
+        <template v-else-if="pannello === 'misure' && avanzata">
+          <table class="statistiche"><caption class="sr-only">Statistiche della rete</caption>
+            <tbody><tr v-for="(v, k) in stats" :key="k"><td>{{ nomeStatistica(String(k)) }}</td><td class="num">{{ fmt(v) }}</td></tr></tbody></table>
+          <table class="primi-misure">
+            <thead><tr><th>{{ soloPersone ? 'Persona' : 'Nodo' }}</th><th class="num">grado</th><th class="num">forza</th><th class="num">betw.</th></tr></thead>
+            <tbody><tr v-for="r in rows.slice(0, 15)" :key="r.id">
+              <td><button type="button" class="link" @click="scegliNodo(String(r.id))">{{ r.label }}</button></td>
+              <td class="num">{{ fmt(r.grado) }}</td><td class="num">{{ fmt(r.forza) }}</td><td class="num">{{ Number(r.betweenness ?? 0).toFixed(3) }}</td></tr></tbody>
+          </table>
+          <p class="muted small">I primi 15 per {{ sortBy }}; la tabella completa è sotto, in «Misure per nodo».</p>
+        </template>
+      </div>
+    </aside>
+  </div>
+
+  <template v-if="avanzata">
+    <section v-if="ev" class="evidenza" aria-labelledby="evidenza-titolo">
+      <h2 id="evidenza-titolo">In evidenza</h2>
+      <p class="muted small">Calcolato nel tuo browser sulla rete disegnata, a ogni cambio di filtro; un clic su un nome lo porta al centro del grafo.
+        <template v-if="(visibile as { nascosti?: number } | null)?.nascosti"> Le misure per nodo sono quelle della rete intera.</template></p>
+      <div class="spiegazioni">
+        <div v-for="sp in letture" :key="sp.tema" class="spiegazione">
+          <h3>{{ sp.tema }}</h3>
+          <p><template v-for="(pz, i) in sp.pezzi" :key="i"><template v-if="typeof pz === 'string'">{{ pz }}</template><TermineSpiegato v-else v-bind="pz" /></template></p>
+        </div>
+      </div>
+      <p class="muted small">Frasi fisse con i valori di questa rete; le soglie sono indicative. Passa sopra le parole sottolineate,
+        o toccale, per vedere il valore e che cosa misura.</p>
+      <div class="evidenza-griglia">
+        <div class="card">
+          <h3>La rete</h3>
+          <table><tbody>
+            <tr><td>nodi · legami</td><td class="num">{{ num(ev.nodi) }} · {{ num(ev.archi) }}</td></tr>
+            <tr><td><TermineSpiegato t="densità" :valore="fmt(ev.densita)" :spiega="DEFINIZIONI.densita" /></td><td class="num">{{ fmt(ev.densita) }}</td></tr>
+            <tr><td><TermineSpiegato t="grado medio" :valore="num(ev.gradoMedio)" :spiega="DEFINIZIONI.gradoMedio" /></td><td class="num">{{ num(ev.gradoMedio) }}</td></tr>
+            <tr><td><TermineSpiegato t="centralizzazione del grado" :valore="fmt(ev.centralizzazione)" :spiega="DEFINIZIONI.centralizzazione" /></td><td class="num">{{ fmt(ev.centralizzazione) }}</td></tr>
+            <tr v-if="ev.transitivita !== null"><td><TermineSpiegato t="transitività" :valore="fmt(ev.transitivita)" :spiega="DEFINIZIONI.transitivita" /></td><td class="num">{{ fmt(ev.transitivita) }}</td></tr>
+            <tr><td><TermineSpiegato t="componenti" :valore="String(ev.componenti)" :spiega="DEFINIZIONI.componenti" /></td><td class="num">{{ ev.componenti }}<template v-if="ev.componenti > 1"> · la maggiore ha il {{ pct(ev.quotaPrincipale) }}</template></td></tr>
+            <tr v-if="ev.conInferenze"><td><TermineSpiegato t="nodi con menzioni inferite" :valore="num(ev.conInferenze)" :spiega="DEFINIZIONI.inferite" /></td><td class="num">{{ pct(ev.conInferenze / ev.nodi) }}</td></tr>
+          </tbody></table>
+        </div>
+        <div v-for="m in MISURE_EVIDENZA" :key="m" class="card">
+          <h3>Primi per <TermineSpiegato :t="m" :valore="m" :spiega="DEFINIZIONI[m]" /></h3>
+          <ol v-if="ev.primi[m].length"><li v-for="v in ev.primi[m]" :key="v.id"><a href="#" @click.prevent="scegliNodo(String(v.id))">{{ v.label }}</a> <span class="muted">{{ fmt(v.valore) }}</span></li></ol>
+          <p v-else class="muted small">tutti a zero</p>
+        </div>
+        <div v-if="ev.ponti.length" class="card">
+          <h3>Ponti</h3>
+          <p class="muted small">Molta intermediazione per pochi legami: collegano parti che altrimenti resterebbero lontane (Burt 1992).</p>
+          <ol><li v-for="v in ev.ponti" :key="v.id"><a href="#" @click.prevent="scegliNodo(String(v.id))">{{ v.label }}</a></li></ol>
+        </div>
+        <div v-if="ev.legami.length" class="card">
+          <h3>Legami più forti</h3>
+          <ol><li v-for="l in ev.legami" :key="`${l.a.id}-${l.b.id}`">
+            <a href="#" @click.prevent="scegliNodo(String(l.a.id))">{{ l.a.label }}</a> – <a href="#" @click.prevent="scegliNodo(String(l.b.id))">{{ l.b.label }}</a>
+            <span class="muted">{{ num(l.peso) }}</span></li></ol>
+        </div>
+        <div class="card">
+          <h3>Comunità</h3>
+          <p class="small">{{ ev.comunita.numero }} comunità<template v-if="stats.modularita !== undefined">, modularità {{ fmt(stats.modularita) }}</template>.</p>
+          <ol><li v-for="cm in ev.comunita.grandi" :key="cm.comunita">{{ cm.nodi }} nodi, attorno a
+            <a href="#" @click.prevent="scegliNodo(String(cm.guida.id))">{{ cm.guida.label }}</a></li></ol>
+        </div>
+      </div>
+    </section>
+
+    <details v-if="graph" class="misure" :open="misureAperte" @toggle="misureAperte = ($event.target as HTMLDetailsElement).open">
+      <summary><h2>Misure per nodo</h2> <span class="muted small">{{ num(graph.nodes.length) }} nodi · {{ misureAperte ? 'chiudi' : 'apri la tabella' }}</span></summary>
+      <template v-if="misureAperte">
+      <p class="muted small">Betweenness e closeness sulla distanza 1/peso (Newman 2001; Opsahl et al. 2010); comunità con Louvain (Blondel et al. 2008).
+        Nella rete ego le misure sono calcolate sulla sola rete ego (Crossley et al. 2015). Si mostrano i primi 100 per la misura scelta.</p>
+      <div class="scorri"><table>
+        <thead><tr><th>Nome</th><th>Tipo</th><th class="num">Menzioni</th><th class="num">di cui inferite</th>
+          <th v-for="m in MEASURES" :key="m" class="num sortable" @click="sortBy = m">{{ m }}{{ sortBy === m ? ' ▾' : '' }}</th><th class="num">Comunità</th></tr></thead>
+        <tbody>
+          <tr v-for="r in rows.slice(0, 100)" :key="r.id" :class="{ scelta: String(r.id) === selected }" @click="scegliNodo(String(r.id))">
+            <td>{{ r.label }}</td><td>{{ KIND_ONE[r.tipo] ?? r.tipo }}</td><td class="num">{{ r.menzioni }}</td><td class="num">{{ r.inferite || '' }}</td>
+            <td v-for="m in MEASURES" :key="m" class="num">{{ fmt((r as Record<string, unknown>)[m]) }}</td>
+            <td class="num">{{ (r as Record<string, unknown>).comunita }}</td>
+          </tr>
+        </tbody>
+      </table></div>
+      </template>
+    </details>
+
+    <NetworkChecks v-if="saved" :run="saved" @updated="loadSaved(saved.id)" />
+    <p v-else-if="graph" class="muted small">Robustezza e modello nullo si calcolano sulle reti salvate.</p>
+  </template>
+
+  <div v-if="esporta" class="velo" @click.self="esporta = false">
+    <div class="dialogo" role="dialog" aria-modal="true" aria-labelledby="titolo-esporta">
+      <div class="testa-dialogo"><h2 id="titolo-esporta">Esporta ciò che vedi</h2>
+        <button ref="chiudiEsporta" type="button" class="togli" aria-label="Chiudi" @click="esporta = false">×</button></div>
+      <div class="azioni">
+        <button type="button" @click="copia(citazione, 'Citazione')">Copia la citazione</button>
+        <button type="button" @click="copia(indirizzoCompleto, 'Indirizzo')">Copia l'indirizzo</button>
+        <button type="button" class="secondary" @click="scaricaScheda">Scheda (testo)</button>
+        <button type="button" class="secondary" @click="scaricaNodi">Nodi (CSV)</button>
+        <button type="button" class="secondary" @click="scaricaLegami">Legami (CSV)</button>
+        <template v-if="saved && !STATIC"><a v-for="f in EXPORTS.slice(0, 2)" :key="f.code" :href="`/api/reti/${saved.id}/esporta/?formato=${f.code}`" class="export">{{ f.label }}</a></template>
+      </div>
+      <p v-if="esito" class="small" role="status">{{ esito }}</p>
+      <p class="muted small">Si esporta la rete disegnata, con le scelte attive. L'indirizzo riapre questa vista; versioni delle fonti e
+        impronta dicono su quali dati è stata calcolata.<template v-if="!saved"> GraphML e GEXF per Gephi si scaricano dalle reti salvate.</template></p>
+      <dl class="scheda">
+        <template v-for="[k, v] in scheda" :key="k"><dt>{{ k }}</dt><dd>{{ v }}</dd></template>
+      </dl>
+    </div>
   </div>
 </template>
 
 <style scoped>
-.lead { margin-top: -.5rem; }
-.esplora { display: grid; grid-template-columns: 290px minmax(0, 1fr); gap: 1.2rem; align-items: start; }
-@media (max-width: 900px) { .esplora { grid-template-columns: minmax(0, 1fr); } }
+/* ---- testata: domanda, modalità, esporta */
+.testata { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; margin-bottom: .4rem; }
+.testata h1 { margin: 0; font-size: 1.5rem; }
+.domande { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; }
+.domanda-titolo { font-family: var(--font-display); font-weight: var(--display-weight); margin-right: .2rem; }
+.destra { margin-left: auto; display: flex; gap: .5rem; align-items: center; }
+.modo { display: flex; }
+.modo button:first-child { border-radius: var(--radius) 0 0 var(--radius); }
+.modo button:last-child { border-radius: 0 var(--radius) var(--radius) 0; margin-left: -1px; }
+.testata button, .viste button, .schede button, .passo { background: var(--surface); color: var(--ink); border: 1px solid var(--line); cursor: pointer; }
+.testata button:hover, .viste button:hover { border-color: var(--accent); color: var(--accent); }
+button.scelto, .testata button.scelto:hover, .viste button.scelto:hover { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.esporta { display: inline-flex; gap: .35rem; align-items: center; }
+/* ---- scelte attive */
+.scelte-attive { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .5rem; font-size: .9rem; }
+.passo { font-size: .82rem; padding: .15rem .55rem; }
+.passo:disabled { opacity: .45; cursor: default; }
+.etichette { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: .3rem; }
+.etichette li { display: inline-flex; align-items: center; gap: .1rem; background: var(--place-bg); color: var(--ink); border-radius: var(--radius); padding: .1rem .25rem .1rem .55rem; }
+.etichette li.persona, .etichette li.senza { background: var(--pers-bg); }
+.etichette li:not(:has(button)) { padding-right: .55rem; }
+.nota-modo { display: flex; align-items: flex-start; gap: .5rem; background: var(--place-bg); border-radius: var(--radius); padding: .3rem .3rem .3rem .7rem; font-size: .85rem; margin: .4rem 0 0; max-width: none; }
+.nota-modo span { flex: 1; }
+.togli { border: 0; background: transparent; color: var(--ink); font-size: 1rem; line-height: 1; padding: .1rem .35rem; min-width: 0; cursor: pointer; }
+.togli:hover, .togli:focus-visible { color: var(--crit); }
+/* ---- banco a tre zone */
+.banco { display: grid; grid-template-columns: 270px minmax(0, 1fr) minmax(250px, 330px); gap: .9rem; align-items: start; margin-top: .7rem; }
+.banco.chiuso { grid-template-columns: 2.6rem minmax(0, 1fr) minmax(250px, 330px); }
+@media (max-width: 1200px) { .banco, .banco.chiuso { grid-template-columns: 250px minmax(0, 1fr); } .riquadro-lettura { grid-column: 1 / -1; } .banco.chiuso { grid-template-columns: 2.6rem minmax(0, 1fr); } }
+@media (max-width: 900px) { .banco, .banco.chiuso { grid-template-columns: minmax(0, 1fr); } }
 .pannello { position: sticky; top: .5rem; max-height: calc(100vh - 1rem); overflow-y: auto; }
 @media (max-width: 900px) { .pannello { position: static; max-height: none; overflow: visible; } }
-.filtri > summary { cursor: pointer; padding: .5rem .2rem .7rem; font-family: var(--font-display); font-weight: var(--display-weight);
-  letter-spacing: var(--display-spacing); list-style-position: inside; }
-.filtri > summary small { display: block; font-family: var(--font-body); font-weight: 400; letter-spacing: 0; }
+.apri-filtri { background: transparent; border: 0; color: var(--ink); font-family: var(--font-display); font-weight: var(--display-weight); padding: .2rem .1rem .5rem; cursor: pointer; }
 .pannello .card { padding: .8rem; margin-bottom: .7rem; }
 .pannello h2 { margin: 0 0 .5rem; font-size: 1.05rem; }
+.pannello legend h2 { margin: 0; }
 .pannello label { margin-bottom: .5rem; }
 .pannello select, .pannello input[type=search], .pannello input[type=number] { width: 100%; }
 .pannello .row input[type=number] { width: 6rem; }
@@ -588,35 +1076,76 @@ legend { font-size: .85rem; color: var(--muted); margin-bottom: .2rem; padding: 
 .check { flex-direction: row; align-items: flex-start; gap: .45rem; color: var(--ink); font-size: .88rem; margin-bottom: .25rem; }
 .check input { margin-top: .25rem; }
 .small { font-size: .8rem; }
+.altro { margin: 0 .2rem; }
+.avvisi { margin-bottom: .7rem; }
 .avviso { background: var(--warn-bg); color: var(--warn); border-radius: 4px; padding: .4rem .6rem; font-size: .85rem; }
 .avviso.forte { background: var(--crit-bg); color: var(--crit); }
+.avviso.automatico { background: var(--highlight); color: var(--ink); }
+.avviso-blu { background: var(--place-bg); color: var(--ink); border-radius: 4px; padding: .35rem .6rem; margin: .3rem 0; max-width: none; }
+/* ---- zona di lavoro */
+.lavoro { min-width: 0; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: .6rem .7rem; }
+.comandi { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .4rem .7rem; padding-bottom: .5rem; border-bottom: 1px solid var(--line); margin-bottom: .5rem; }
+.comandi label { font-size: .8rem; color: var(--muted); }
+.comandi input[type=number] { width: 5rem; }
+.comandi .vista-check { align-self: flex-end; margin-bottom: .3rem; }
+.viste { margin-left: auto; display: flex; }
+.viste button { border-radius: 0; margin-left: -1px; font-size: .88rem; }
+.viste button:first-child { border-radius: var(--radius) 0 0 var(--radius); }
+.viste button:last-child { border-radius: 0 var(--radius) var(--radius) 0; }
 .sintesi p { margin: .2rem 0; }
-.grafo { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 1fr); gap: 1rem; margin-top: .6rem; }
-@media (max-width: 1100px) { .grafo { grid-template-columns: minmax(0, 1fr); } }
+.viste-corpo { display: grid; grid-template-columns: minmax(0, 1fr); gap: .7rem; margin-top: .4rem; }
+.viste-corpo.insieme { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); --altezza-mappa: clamp(320px, 62vh, 560px); }
+@media (max-width: 1100px) { .viste-corpo.insieme { grid-template-columns: minmax(0, 1fr); } }
+.viste-corpo.mappa { --altezza-mappa: clamp(320px, 62vh, 600px); }
+.guida-mappa { background: var(--surface); border: 1px solid var(--line); border-radius: 4px; padding: .3rem .6rem; margin: 0 0 .4rem; max-width: none; }
+.nota-mappa { margin: .3rem 0 0; }
+.livelli { margin: .5rem 0 0; color: var(--muted); max-width: none; }
+.campione { display: inline-block; width: 1.2rem; border-top: 2px dotted var(--muted); vertical-align: middle; margin-right: .2rem; }
+.tag.secondo { background: var(--warn-bg); color: var(--warn); margin-left: .3rem; }
+.striscia-tempo { margin-top: .6rem; }
 .chips { display: flex; flex-wrap: wrap; gap: .4rem; }
 .chips button { font-size: .8rem; padding: .2rem .5rem; }
-.sortable { cursor: pointer; }
-tr.scelta { background: var(--highlight); }
-tbody tr { cursor: pointer; }
 .export { margin-left: .5rem; }
-.scorri { overflow-x: auto; }
-.scorri table { min-width: 640px; }
-.grafo aside td:first-child { overflow-wrap: anywhere; }
-.grafo aside td.num { white-space: nowrap; }
 .tag.personale { background: var(--highlight); color: var(--ink); }
+/* ---- pannello di lettura */
+.riquadro-lettura { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); min-width: 0;
+  position: sticky; top: .5rem; max-height: calc(100vh - 1rem); display: flex; flex-direction: column; }
+.riquadro-lettura .corpo { overflow-y: auto; }
+@media (max-width: 1200px) { .riquadro-lettura { position: static; max-height: none; } }
+.schede { display: flex; border-bottom: 1px solid var(--line); }
+.schede button { flex: 1; border: 0; border-bottom: 3px solid transparent; border-radius: 0; background: transparent; color: var(--ink); padding: .45rem .3rem; }
+.schede button.scelto { border-bottom-color: var(--rubric); background: transparent; color: var(--ink); font-weight: 700; }
+.corpo { padding: .8rem; display: flex; flex-direction: column; gap: .55rem; }
+.corpo h2 { margin: 0; font-size: 1.15rem; }
+.corpo h2.rubrica { color: var(--rubric); }
+.corpo h2.rubrica::before { content: var(--rubric-mark); }
+.corpo h2.luogo { color: var(--place); }
+.corpo p { margin: 0; }
+.titolo-primi { margin-bottom: -.3rem !important; }
+.primi { margin: 0; padding-left: 1.3rem; font-size: .92rem; }
+.primi li { margin-bottom: .1rem; overflow-wrap: anywhere; }
+.primi small { margin-left: .3rem; white-space: nowrap; }
+.link { background: transparent; border: 0; padding: 0; color: var(--link); cursor: pointer; text-align: left; font: inherit; }
+.link:hover, .link:focus-visible { text-decoration: underline; }
+.azioni { display: flex; flex-wrap: wrap; gap: .4rem; }
+.azioni button, .azioni a { font-size: .85rem; }
+.togli-sel { font-size: .85rem; align-self: flex-start; }
+.misure-nodo, .statistiche, .primi-misure { font-size: .82rem; width: 100%; border-collapse: collapse; }
+.misure-nodo td, .statistiche td, .primi-misure td, .primi-misure th { padding: .22rem .3rem; line-height: 1.3; vertical-align: top; }
+.primi-misure th { font-size: .72rem; }
+.primi-misure td:first-child { width: 100%; }
+.primi-misure .link { font-size: .82rem; }
+.statistiche td:first-child, .misure-nodo td:first-child { overflow-wrap: anywhere; }
+.num { text-align: right; font-family: var(--font-data); white-space: nowrap; }
+/* ---- sotto il banco, solo avanzata */
 .scelte, .trovate { list-style: none; margin: 0 0 .45rem; padding: 0; display: flex; flex-wrap: wrap; gap: .3rem; }
 .scelte li { display: inline-flex; align-items: center; gap: .15rem; background: var(--highlight); border: 1px solid var(--line);
   border-radius: 999px; padding: .1rem .2rem .1rem .6rem; font-size: .85rem; }
-.togli { border: 0; background: transparent; color: var(--ink); font-size: 1rem; line-height: 1; padding: .1rem .35rem; min-width: 0; cursor: pointer; }
-.togli:hover, .togli:focus-visible { color: var(--crit); }
 .trovate { flex-direction: column; gap: 0; margin-top: .3rem; border: 1px solid var(--line); border-radius: 4px; max-height: 14rem; overflow-y: auto; }
 .trovate li + li { border-top: 1px solid var(--line); }
-.trovate .link { display: block; width: 100%; text-align: left; background: transparent; border: 0; color: var(--ink); padding: .3rem .5rem; font-size: .88rem; cursor: pointer; }
+.trovate .link { display: block; width: 100%; padding: .3rem .5rem; font-size: .88rem; color: var(--ink); }
 .trovate .link:hover, .trovate .link:focus-visible { background: var(--highlight); }
-.row .vista-check { align-self: flex-end; margin-bottom: .45rem; }
-.row input[type=number] { width: 6rem; }
-.avviso.automatico { background: var(--highlight); color: var(--ink); }
-.evidenza { margin-top: 1rem; }
+.evidenza { margin-top: 1.2rem; }
 .spiegazioni { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: .4rem 1.4rem; margin-bottom: .3rem; }
 .spiegazione h3 { margin: 0 0 .2rem; font-size: .95rem; }
 .spiegazione p { margin: 0 0 .5rem; line-height: 1.5; }
@@ -632,4 +1161,19 @@ details.misure > summary::-webkit-details-marker { display: none; }
 details.misure > summary::before { content: '▸'; color: var(--muted); }
 details.misure[open] > summary::before { content: '▾'; }
 details.misure > summary h2 { display: inline; margin: 0; }
+.sortable { cursor: pointer; }
+tr.scelta { background: var(--highlight); }
+.scorri tbody tr { cursor: pointer; }
+.scorri { overflow-x: auto; }
+.scorri table { min-width: 640px; }
+/* ---- dialogo di esportazione */
+.velo { position: fixed; inset: 0; background: rgb(0 0 0 / .45); display: flex; align-items: flex-start; justify-content: center; padding-top: 6vh; z-index: 50; overflow-y: auto; }
+.dialogo { background: var(--surface); color: var(--ink); border-radius: 6px; width: 760px; max-width: calc(100% - 2rem); padding: 1.2rem 1.4rem; display: flex; flex-direction: column; gap: .7rem; margin-bottom: 4vh; }
+.testa-dialogo { display: flex; align-items: center; }
+.testa-dialogo h2 { margin: 0; }
+.testa-dialogo .togli { margin-left: auto; font-size: 1.4rem; }
+.scheda { display: grid; grid-template-columns: 9rem minmax(0, 1fr); gap: .3rem .9rem; border: 1px solid var(--line); border-radius: 4px; padding: .8rem 1rem; font-size: .85rem; margin: 0; }
+.scheda dt { color: var(--muted); }
+.scheda dd { margin: 0; overflow-wrap: anywhere; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 </style>

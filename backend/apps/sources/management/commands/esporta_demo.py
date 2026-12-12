@@ -132,7 +132,7 @@ class Command(BaseCommand):
 
         Per ogni ambito (tutto, ogni portale, ogni tipo di fonte, ogni edizione, ogni raccolta): le unità, con e
         senza inferenze, persone sole o con i luoghi; le reti ego delle persone più citate a 1 e 2 passi; i
-        decenni e, se sono pochi, gli anni con documenti datati. Ogni risposta sta sotto l'hash FNV-1a della chiave
+        decenni e, se sono pochi, gli anni con documenti datati, anche con i luoghi (per collegare grafo e mappa). Ogni risposta sta sotto l'hash FNV-1a della chiave
         canonica dei parametri, in uno di 16 file scelto dalla prima cifra dell'hash.
         """
         folder = out / "esplora"
@@ -187,12 +187,15 @@ class Command(BaseCommand):
                         save({**scope, "inferenze": inferred, "persona": person["id"], "raggio": radius},
                              f"{name} · rete ego di {person['label']} ({radius} {'passo' if radius == 1 else 'passi'}){extra}")
                 decades = sorted({y["anno"] // 10 * 10 for y in base["disponibili"]["linea_del_tempo"]})
-                for d in decades:
-                    save({**scope, "inferenze": inferred, "dal": d, "al": d + 9}, f"{name} · {d}–{d + 9}{extra}")
-                years = sorted({y["anno"] for y in base["disponibili"]["linea_del_tempo"]})
-                if len(years) <= 30:                 # il clic su un anno della linea del tempo
-                    for y in years:
-                        save({**scope, "inferenze": inferred, "dal": y, "al": y}, f"{name} · {y}{extra}")
+                # con i luoghi anche per periodo: servono a collegare grafo e mappa quando si sceglie un periodo
+                for kinds, nodi in (("person", ""), ("person,place", " · persone e luoghi")):
+                    for d in decades:
+                        save({**scope, "inferenze": inferred, "dal": d, "al": d + 9, "tipi": kinds},
+                             f"{name} · {d}–{d + 9}{nodi}{extra}")
+                    years = sorted({y["anno"] for y in base["disponibili"]["linea_del_tempo"]})
+                    if len(years) <= 30:             # il clic su un anno della linea del tempo
+                        for y in years:
+                            save({**scope, "inferenze": inferred, "dal": y, "al": y, "tipi": kinds}, f"{name} · {y}{nodi}{extra}")
         for first, items in shards.items():
             (folder / f"{first}.json").write_text(json.dumps(items, ensure_ascii=False, separators=(",", ":")),
                                                  encoding="utf-8")

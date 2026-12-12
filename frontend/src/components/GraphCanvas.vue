@@ -15,7 +15,17 @@ import noverlap from 'graphology-layout-noverlap'
 import type { GraphData } from '../api'
 import { cssVar, tema } from '../tema'
 
-const props = defineProps<{ run: GraphData; sizeBy: string; colorBy: string; focus?: number | number[] | null; selected?: string | null }>()
+const props = defineProps<{
+  run: GraphData; sizeBy: string; colorBy: string; focus?: number | number[] | null; selected?: string | null
+  /** nodi da tenere accesi (gli altri si attenuano): vicini del nodo scelto, persone di un luogo scelto sulla mappa */
+  accesi?: number[] | null
+  /** connessione comune: chi compare con tutte le persone scelte (REQ-ANA-25) */
+  anelli?: number[] | null
+  /** con colorBy «evidenza»: i nodi che la domanda mette in risalto */
+  primi?: number[] | null
+  /** modalità base: niente comandi di disposizione (Shneiderman 2003, interfaccia a strati) */
+  semplice?: boolean
+}>()
 const emit = defineEmits<{ select: [id: string] }>()
 const wrap = ref<HTMLDivElement | null>(null)
 const el = ref<HTMLDivElement | null>(null)
@@ -36,6 +46,7 @@ function colours() {
     edge: cssVar('--graph-edge', '#d6cfc2'), label: cssVar('--graph-label', '#1f1d1a'),
     muted: cssVar('--graph-muted', '#c9c1b4'), inferred: cssVar('--graph-inferred', '#c9643f'),
     other: cssVar('--muted', '#6b655c'), font: cssVar('--font-body', 'system-ui'),
+    rubric: cssVar('--rubric', '#b0391d'), accent: cssVar('--accent', '#23448c'),
   }
 }
 let c = colours()
@@ -51,6 +62,7 @@ function stile() {
   if (!g) return
   c = colours()
   // reduce e non Math.max(...): con decine di migliaia di nodi lo spread supera i limiti della pila
+  const primi = new Set((props.primi ?? []).map(String))
   const max = props.run.nodes.reduce((m, [id]) => Math.max(m, props.run.measures[String(id)]?.[props.sizeBy] ?? 0), 1e-9)
   g.updateEachNodeAttributes((n, a) => {
     const m = props.run.measures[n] ?? {}
@@ -59,6 +71,7 @@ function stile() {
       size: 3 + 14 * Math.sqrt((m[props.sizeBy] ?? 0) / max),
       color: props.colorBy === 'tipo' ? c.kind[a.tipo] ?? c.other
         : props.colorBy === 'inferenze' ? (a.inferite ? c.inferred : c.muted)
+        : props.colorBy === 'evidenza' ? (primi.has(n) ? c.rubric : c.other)
         : c.palette[(m.comunita ?? 0) % c.palette.length],
     }
   })
@@ -69,7 +82,9 @@ function stile() {
 /** Le persone della rete ego e il nodo scelto hanno sempre l'etichetta. */
 function evidenzia() {
   if (!g) return
-  const fuoco = new Set(([] as number[]).concat(props.focus ?? []).map(String))
+  const fuoco = new Set(([] as number[]).concat(props.focus ?? [], props.anelli ?? []).map(String))
+  accesi = props.accesi ? new Set(props.accesi.map(String)) : null
+  anelli = new Set((props.anelli ?? []).map(String))
   g.updateEachNodeAttributes((n, a) => {
     const segnato = fuoco.has(n) || n === props.selected
     const { forceLabel: _f, highlighted: _h, ...resto } = a
@@ -81,13 +96,22 @@ function evidenzia() {
 // ------------------------------------------------------------------ sopra un nodo: i suoi vicini
 const sopra = ref<string | null>(null)
 let vicini = new Set<string>()
+let accesi: Set<string> | null = null
+let anelli = new Set<string>()
 function nodeReducer(n: string, a: Record<string, unknown>) {
-  if (!sopra.value || n === sopra.value || vicini.has(n)) return a
-  return { ...a, color: c.muted, label: '', forceLabel: false, zIndex: 0 }
+  if (sopra.value) {
+    if (n === sopra.value || vicini.has(n)) return a
+    return { ...a, color: c.muted, label: '', forceLabel: false, zIndex: 0 }
+  }
+  if (anelli.has(n)) return { ...a, color: c.accent, zIndex: 2 }
+  if (accesi && !accesi.has(n)) return { ...a, color: c.muted, label: '', forceLabel: false, zIndex: 0 }
+  return a
 }
 function edgeReducer(e: string, a: Record<string, unknown>) {
-  if (!sopra.value || !g) return a
-  return g.hasExtremity(e, sopra.value) ? { ...a, size: Math.max(Number(a.size), 1.5) } : { ...a, hidden: true }
+  if (!g) return a
+  if (sopra.value) return g.hasExtremity(e, sopra.value) ? { ...a, size: Math.max(Number(a.size), 1.5) } : { ...a, hidden: true }
+  if (accesi && !(accesi.has(g.source(e)) && accesi.has(g.target(e)))) return { ...a, hidden: true }
+  return a
 }
 
 // ------------------------------------------------------------------ costruzione
@@ -340,8 +364,8 @@ onMounted(() => {
   document.addEventListener('fullscreenchange', suSchermo)
 })
 watch(() => props.run, costruisci)
-watch(() => [props.sizeBy, props.colorBy, tema.value], stile)
-watch(() => props.focus, evidenzia, { deep: true })
+watch(() => [props.sizeBy, props.colorBy, tema.value, props.primi], stile, { deep: true })
+watch(() => [props.focus, props.accesi, props.anelli], evidenzia, { deep: true })
 watch(() => props.selected, s => {
   evidenzia()
   if (s && s !== daQui) inquadra(s)                 // scelto dalla tabella o dal riquadro: lo si porta al centro
@@ -364,7 +388,7 @@ defineExpose({ forze, fermaForze, daCapo, cerchio, comunita, distanzia, adatta, 
         <button type="button" class="secondary" title="Tutta la rete nella cornice (0)" @click="adatta">Adatta</button>
         <button type="button" class="secondary" :aria-pressed="schermoIntero" @click="alternaSchermo">{{ schermoIntero ? 'Esci dallo schermo intero' : 'Schermo intero' }}</button>
       </span>
-      <span class="gruppo" aria-label="Disposizione">
+      <span v-if="!semplice" class="gruppo" aria-label="Disposizione">
         <button v-if="!inCorso" type="button" class="secondary" title="Continua la disposizione a forze (ForceAtlas2) dalle posizioni attuali" @click="forze()">Forze</button>
         <button v-else type="button" class="ferma" @click="fermaForze">Ferma ({{ iterazioni }})</button>
         <button type="button" class="secondary" title="Ricomincia la disposizione a forze da zero" @click="daCapo">Da capo</button>

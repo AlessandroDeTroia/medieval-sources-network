@@ -274,3 +274,21 @@ def test_salvare_l_esplorazione_la_rende_riproducibile(codice, anonimo, client_s
     assert run.sha256 == live["sha256"] and run.edges == live["edges"]
     assert run.spec.filters["ambito"] == {"fonti": [codice["cdb"].pk]}
     assert list(run.versions.values_list("pk", flat=True)) == [codice["v"].pk]
+
+
+@pytest.mark.req("REQ-ESP-05", "REQ-ANA-22")
+def test_demo_precalcola_persone_e_luoghi_anche_per_periodo(codice, tmp_path):
+    """Nella versione dimostrativa grafo e mappa restano collegati anche scegliendo un decennio o un anno."""
+    import json
+
+    from django.core.management import call_command
+
+    from apps.sources.management.commands.esporta_demo import fnv1a
+    call_command("esporta_demo", str(tmp_path / "demo"))
+    chiavi = {e["k"]: e["l"] for e in json.loads((tmp_path / "demo" / "esplora-indice.json").read_text())}
+    for chiave in ("al=1269&dal=1260&tipi=person,place", "al=1266&dal=1266&tipi=person,place", "al=1269&dal=1260"):
+        assert chiave in chiavi
+    assert chiavi["al=1266&dal=1266&tipi=person,place"] == "tutto il portale · 1266 · persone e luoghi"
+    chiave = "al=1266&dal=1266&tipi=person,place"
+    rete = json.loads((tmp_path / "demo" / "esplora" / f"{fnv1a(chiave)[0]}.json").read_text())[fnv1a(chiave)]
+    assert {n[3] for n in rete["nodes"]} == {"person", "place"}

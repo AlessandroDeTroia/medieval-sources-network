@@ -1,0 +1,321 @@
+// Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516), AGPL-3.0-or-later
+// Logica del banco di lavoro di Esplora, senza disegno: domande della modalità base e loro letture in parole,
+// connessione comune, esperimento «senza…», legami persona–luogo per collegare grafo e mappa, matrice delle
+// adiacenze, cronologia dei passi. Tutto si calcola nel browser sulla rete già arrivata dal server.
+//
+// Fondamenti (docs/esplora-interfaccia.md, docs/persone-e-luoghi.md):
+// - ogni domanda è un compito sui grafi della tassonomia di Lee et al. (2006);
+// - le letture stanno ai livelli 2 e 3 di Lundgard e Satyanarayan (2022): numeri della rete e schemi che ne
+//   seguono, niente interpretazione storica automatica;
+// - la cronologia registra passi di significato, non clic (Heer e Shneiderman 2012).
+import type { Exploration, GraphData } from './api'
+import { componenti, type Arco, type Nodo } from './rete'
+
+// ------------------------------------------------------------------ domande, viste, modalità
+export type Domanda = 'centro' | 'ponte' | 'gruppi' | 'tempo' | 'dove'
+export type Modo = 'base' | 'avanzata'
+export type Mostra = 'grafo' | 'insieme' | 'mappa' | 'matrice'
+export type OrdineMatrice = 'gruppo' | 'grado' | 'nome'
+
+export const DOMANDE: { id: Domanda; etichetta: string; compito: string }[] = [
+  { id: 'centro', etichetta: 'Chi sta al centro', compito: 'trovare il massimo del grado' },
+  { id: 'ponte', etichetta: 'Chi fa da ponte', compito: 'connettività: intermediazione' },
+  { id: 'gruppi', etichetta: 'Quali gruppi', compito: 'connettività: gruppi' },
+  { id: 'tempo', etichetta: 'Che cosa cambia nel tempo', compito: 'seguire il cambiamento' },
+  { id: 'dove', etichetta: 'Dove', compito: 'attributi: luogo' },
+]
+export const DOMANDA_PREDEFINITA: Domanda = 'centro'
+export const VISTE: { id: Mostra; etichetta: string }[] = [
+  { id: 'grafo', etichetta: 'Grafo' }, { id: 'insieme', etichetta: 'Grafo e mappa' },
+  { id: 'mappa', etichetta: 'Mappa' }, { id: 'matrice', etichetta: 'Matrice' },
+]
+
+/** Nella base la matrice compare solo con «Quali gruppi» (Okoe et al. 2019; Ren et al. 2019). */
+export const matriceAmmessa = (modo: Modo, domanda: Domanda) => modo === 'avanzata' || domanda === 'gruppi'
+/** La vista che si mostra davvero: la matrice non ammessa ricade sul grafo. */
+export const vistaEffettiva = (mostra: Mostra, modo: Modo, domanda: Domanda): Mostra =>
+  mostra === 'matrice' && !matriceAmmessa(modo, domanda) ? 'grafo' : mostra
+/** La misura che dà la dimensione dei nodi nella base: la decide la domanda. */
+export function misuraDellaDomanda(domanda: Domanda): string {
+  return domanda === 'ponte' ? 'betweenness' : domanda === 'tempo' ? 'forza' : 'grado'
+}
+
+/** Che cosa si aggiunge o si toglie passando da una modalità all'altra (REQ-UI-16). */
+export const NOTE_MODO: Record<Modo, string> = {
+  base: 'Modalità base: tolte la scelta della misura e del colore, il peso minimo dei legami, l\'ambito per portale, tipo e raccolta, '
+    + '«Che cosa collegare», l\'unità del legame, la scheda Misure, la matrice fuori da «Quali gruppi» e il riquadro «In evidenza». '
+    + 'Ciò che stavi guardando resta.',
+  avanzata: 'Modalità avanzata: in più la scelta della misura e del colore, il peso minimo dei legami, l\'ambito per portale, '
+    + 'tipo e raccolta, «Che cosa collegare», l\'unità del legame, la scheda Misure, la matrice sempre disponibile, il riquadro '
+    + '«In evidenza», le reti salvate e le verifiche. Ciò che stavi guardando resta.',
+}
+
+// ------------------------------------------------------------------ indirizzo: parametri dell'interfaccia
+/** Stato dell'interfaccia che sta nell'indirizzo accanto ai parametri della rete (REQ-ANA-11). */
+export interface StatoVista { modo: Modo; domanda: Domanda; mostra: Mostra }
+export const VISTA_PREDEFINITA: StatoVista = { modo: 'base', domanda: DOMANDA_PREDEFINITA, mostra: 'grafo' }
+
+export function vistaDaIndirizzo(raw: Record<string, unknown>): StatoVista {
+  const s = (k: string) => (Array.isArray(raw[k]) ? raw[k][0] : raw[k]) as string | undefined
+  const modo = s('modo') === 'avanzata' ? 'avanzata' : 'base'
+  const domanda = (DOMANDE.find(d => d.id === s('domanda'))?.id ?? DOMANDA_PREDEFINITA)
+  const mostra = (VISTE.find(v => v.id === s('mostra'))?.id ?? (domanda === 'dove' ? 'insieme' : 'grafo'))
+  return { modo, domanda, mostra }
+}
+/** Solo i valori diversi dal predefinito, come per i parametri della rete. */
+export function vistaInIndirizzo(v: StatoVista): Record<string, string> {
+  const out: Record<string, string> = {}
+  if (v.modo !== 'base') out.modo = v.modo
+  if (v.domanda !== DOMANDA_PREDEFINITA) out.domanda = v.domanda
+  if (v.mostra !== (v.domanda === 'dove' ? 'insieme' : 'grafo')) out.mostra = v.mostra
+  return out
+}
+
+// ------------------------------------------------------------------ adiacenze
+export interface Adiacenze { vicini: Map<number, Map<number, number>>; etichetta: Map<number, string>; tipo: Map<number, string> }
+export function adiacenze(rete: GraphData): Adiacenze {
+  const vicini = new Map<number, Map<number, number>>(rete.nodes.map(([id]) => [id, new Map()]))
+  for (const [a, b, w] of rete.edges) {
+    if (!vicini.has(a) || !vicini.has(b) || a === b) continue
+    vicini.get(a)!.set(b, w)
+    vicini.get(b)!.set(a, w)
+  }
+  return {
+    vicini, etichetta: new Map(rete.nodes.map(([id, l]) => [id, l])), tipo: new Map(rete.nodes.map(([id, , , t]) => [id, t])),
+  }
+}
+export const grado = (adj: Adiacenze, id: number) => adj.vicini.get(id)?.size ?? 0
+
+/** Nome breve per le etichette strette: «Manfredi di Svevia» → «Manfredi». */
+export const breve = (l: string) => l.split(/,| di | d’| d'| de /)[0].trim() || l
+
+// ------------------------------------------------------------------ connessione comune (REQ-ANA-25)
+/** Chi compare con tutte le persone scelte (Lee et al. 2006): distinto dall'unione delle reti ego. */
+export function connessioneComune(rete: GraphData, scelte: number[]): number[] {
+  if (scelte.length < 2) return []
+  const adj = adiacenze(rete)
+  if (scelte.some(p => !adj.vicini.has(p))) return []
+  return rete.nodes.map(([id]) => id)
+    .filter(id => !scelte.includes(id) && scelte.every(p => adj.vicini.get(p)!.has(id)))
+    .sort((a, b) => grado(adj, b) - grado(adj, a))
+}
+
+// ------------------------------------------------------------------ «che cosa succede senza…»
+/** La rete senza un nodo: esperimento sulla vista, i dati non cambiano. */
+export function senzaNodo<T extends GraphData>(rete: T, id: number | null): T {
+  if (id === null || !rete.nodes.some(n => n[0] === id)) return rete
+  return { ...rete, nodes: rete.nodes.filter(n => n[0] !== id), edges: rete.edges.filter(([a, b]) => a !== id && b !== id) }
+}
+export interface EffettoSenza { prima: { parti: number; maggiore: number }; dopo: { parti: number; maggiore: number }; isolati: number }
+/** Quante parti separate e quanto è grande la maggiore, prima e dopo aver tolto il nodo (punti di articolazione). */
+export function effettoSenza(rete: GraphData, id: number): EffettoSenza {
+  const conLegami = (n: Nodo[], a: Arco[]) => { const usati = new Set(a.flatMap(([x, y]) => [x, y])); return n.filter(([k]) => usati.has(k)) }
+  const prima = componenti(conLegami(rete.nodes, rete.edges), rete.edges)
+  const r = senzaNodo(rete, id)
+  const conL = conLegami(r.nodes, r.edges)
+  const dopo = componenti(conL, r.edges)
+  // chi aveva legami e li perde tutti togliendo il nodo
+  const primaConLegami = new Set(rete.edges.flatMap(([a, b]) => [a, b]))
+  const isolati = r.nodes.filter(([k]) => primaConLegami.has(k) && !conL.some(n => n[0] === k)).length
+  return {
+    prima: { parti: prima.length, maggiore: prima[0]?.size ?? 0 },
+    dopo: { parti: dopo.length, maggiore: dopo[0]?.size ?? 0 }, isolati,
+  }
+}
+
+// ------------------------------------------------------------------ persone e luoghi (REQ-ANA-22)
+/** Legami persona–luogo della rete a due tipi di nodi: [persona, luogo, peso]. */
+export type LegamePL = [number, number, number]
+export function legamiPersonaLuogo(rete: GraphData | null | undefined): LegamePL[] {
+  if (!rete) return []
+  const tipo = new Map(rete.nodes.map(([id, , , t]) => [id, t]))
+  const out: LegamePL[] = []
+  for (const [a, b, w] of rete.edges) {
+    if (tipo.get(a) === 'person' && tipo.get(b) === 'place') out.push([a, b, w])
+    else if (tipo.get(a) === 'place' && tipo.get(b) === 'person') out.push([b, a, w])
+  }
+  return out
+}
+/** I luoghi di una o più persone, con il peso sommato, dal più forte. */
+export function luoghiDi(legami: LegamePL[], persone: number[]): Map<number, number> {
+  const out = new Map<number, number>()
+  for (const [p, l, w] of legami) if (persone.includes(p)) out.set(l, (out.get(l) ?? 0) + w)
+  return new Map([...out.entries()].sort((a, b) => b[1] - a[1]))
+}
+/** Le persone di un luogo, con il peso, dalla più forte. */
+export function personeDi(legami: LegamePL[], luogo: number): Map<number, number> {
+  const out = new Map<number, number>()
+  for (const [p, l, w] of legami) if (l === luogo) out.set(p, (out.get(p) ?? 0) + w)
+  return new Map([...out.entries()].sort((a, b) => b[1] - a[1]))
+}
+
+// ------------------------------------------------------------------ matrice delle adiacenze
+export interface Matrice { righe: { id: number; label: string }[]; celle: number[][]; mostrate: number; totale: number; ordine: OrdineMatrice }
+/** Le persone più collegate, ordinate per gruppo, grado o nome; dice sempre quante su quante (Ren et al. 2019). */
+export function matrice(rete: GraphData, ordine: OrdineMatrice, quante = 30): Matrice {
+  const adj = adiacenze(rete)
+  const conLegami = rete.nodes.filter(([id]) => grado(adj, id) > 0)
+  const comunita = (id: number) => rete.measures[String(id)]?.comunita ?? 0
+  const scelte = [...conLegami].sort((a, b) => grado(adj, b[0]) - grado(adj, a[0]) || a[1].localeCompare(b[1], 'it')).slice(0, quante)
+  const confronta: Record<OrdineMatrice, (a: Nodo, b: Nodo) => number> = {
+    gruppo: (a, b) => comunita(a[0]) - comunita(b[0]) || grado(adj, b[0]) - grado(adj, a[0]),
+    grado: (a, b) => grado(adj, b[0]) - grado(adj, a[0]) || a[1].localeCompare(b[1], 'it'),
+    nome: (a, b) => a[1].localeCompare(b[1], 'it'),
+  }
+  scelte.sort(confronta[ordine])
+  return {
+    righe: scelte.map(([id, label]) => ({ id, label })),
+    celle: scelte.map(([a]) => scelte.map(([b]) => (a === b ? 0 : adj.vicini.get(a)?.get(b) ?? 0))),
+    mostrate: scelte.length, totale: conLegami.length, ordine,
+  }
+}
+
+// ------------------------------------------------------------------ letture in parole (REQ-CMP-10)
+export interface VocePrimi { id: number; label: string; valore: string; luogo?: boolean }
+export interface Lettura { titolo: string; frasi: string[]; titoloPrimi: string; primi: VocePrimi[] }
+export interface ContestoLettura {
+  /** 'sentence' | 'paragraph' | 'document' */
+  unita: string
+  /** come chiamare i nodi: persone, o nodi quando ci sono anche luoghi e gruppi */
+  persone: boolean
+  esplorazione?: Exploration | null
+  dal?: number | null
+  al?: number | null
+  scelte?: number[]
+}
+const STESSA: Record<string, string> = { sentence: 'nella stessa frase', paragraph: 'nello stesso paragrafo', document: 'nello stesso documento' }
+const pct = (x: number) => `${Math.round(x * 100)}%`
+const n0 = (v: number) => v.toLocaleString('it-IT', { maximumFractionDigits: 0 })
+const uno = (k: number, s: string, p: string) => `${n0(k)} ${k === 1 ? s : p}`
+
+/** La lettura della domanda scelta: frasi fisse con i numeri della rete disegnata; le soglie sono indicative. */
+export function lettura(domanda: Domanda, rete: GraphData, c: ContestoLettura): Lettura {
+  const titolo = DOMANDE.find(d => d.id === domanda)!.etichetta
+  const adj = adiacenze(rete)
+  const chi = c.persone ? ['persona', 'persone'] : ['nodo', 'nodi']
+  const stessa = STESSA[c.unita] ?? STESSA.sentence
+  const visibili = rete.nodes.filter(([id]) => grado(adj, id) > 0)
+  const misura = (id: number, k: string) => rete.measures[String(id)]?.[k] ?? 0
+  const perGrado = [...visibili].sort((a, b) => grado(adj, b[0]) - grado(adj, a[0]) || b[2] - a[2] || a[1].localeCompare(b[1], 'it'))
+  const out: Lettura = { titolo, frasi: [], titoloPrimi: '', primi: [] }
+  if (domanda === 'dove') return letturaDove(out, c)
+  if (domanda === 'tempo') return letturaTempo(out, c, perGrado, adj, chi)
+  if (!visibili.length) { out.frasi.push('Nessun legame visibile con le scelte attuali.'); return out }
+
+  if (domanda === 'centro') {
+    const [a, b, d] = perGrado
+    const ga = grado(adj, a[0]), gb = b ? grado(adj, b[0]) : 0
+    out.frasi.push(`Al centro c'è ${a[1]}: compare ${stessa} con ${uno(ga, chi[0], chi[1])}, il ${pct(ga / Math.max(1, visibili.length - 1))} `
+      + `di ${c.persone ? 'quelle' : 'quelli'} con almeno un legame.`)
+    if (b) out.frasi.push(gb && ga >= 2.5 * gb
+      ? `Nessun altro si avvicina: ha più del doppio dei legami del secondo, ${b[1]} (${n0(gb)}).`
+      : `Il centro è condiviso: ${b[1]}${d ? ` e ${d[1]}` : ''} hanno un numero di legami vicino.`)
+    out.titoloPrimi = `${c.persone ? 'Le persone' : 'I nodi'} con più legami`
+    out.primi = perGrado.slice(0, 5).map(([id, label]) => ({ id, label, valore: uno(grado(adj, id), chi[0], chi[1]) }))
+  } else if (domanda === 'ponte') {
+    const perB = [...visibili].sort((a, b) => misura(b[0], 'betweenness') - misura(a[0], 'betweenness') || a[1].localeCompare(b[1], 'it'))
+    const posGrado = new Map(perGrado.map(([id], i) => [id, i]))
+    const a = perB[0]
+    if (misura(a[0], 'betweenness') <= 0) {
+      out.frasi.push(`Nessun ponte: ogni ${chi[0]} raggiunge le altre senza passare per terzi, oppure le parti della rete non sono collegate.`)
+    } else {
+      out.frasi.push(`Il ponte principale è ${a[1]}: sta sul ${pct(misura(a[0], 'betweenness'))} dei cammini più brevi tra le altre `
+        + `${chi[1]} (un legame ripetuto conta come più corto).`)
+      const nascosto = perB.slice(1, 8).find(([id]) => misura(id, 'betweenness') > 0 && (posGrado.get(id) ?? 0) >= 10)
+      out.frasi.push(nascosto
+        ? `${nascosto[1]} ha solo ${uno(grado(adj, nascosto[0]), 'legame', 'legami')}, ma sta tra parti della rete che altrimenti resterebbero `
+          + 'lontane: un ponte che il numero dei legami non mostra.'
+        : 'I ponti coincidono con i nodi più collegati: per raggiungere gli altri si passa da loro.')
+    }
+    out.titoloPrimi = 'Chi sta più spesso in mezzo'
+    out.primi = perB.filter(([id]) => misura(id, 'betweenness') > 0).slice(0, 5)
+      .map(([id, label]) => ({ id, label, valore: `${pct(misura(id, 'betweenness'))} dei cammini` }))
+  } else if (domanda === 'gruppi') {
+    const per = new Map<number, Nodo[]>()
+    for (const n of visibili) { const k = misura(n[0], 'comunita'); per.set(k, [...(per.get(k) ?? []), n]) }
+    const gruppi = [...per.values()].map(m => m.sort((a, b) => grado(adj, b[0]) - grado(adj, a[0]))).sort((a, b) => b.length - a.length)
+    const [g1, g2] = gruppi
+    out.frasi.push(`Si distinguono ${uno(gruppi.length, 'gruppo', 'gruppi')} di ${chi[1]} citate più spesso insieme. `
+      + `Il maggiore (${n0(g1.length)}) ruota attorno a ${g1[0][1]}${g2 ? `; il secondo (${n0(g2.length)}) attorno a ${g2[0][1]}` : ''}.`)
+    const parti = componenti(visibili, rete.edges)
+    out.frasi.push(parti.length > 1
+      ? `La rete ha ${n0(parti.length)} parti non collegate tra loro: la maggiore ne raccoglie ${n0(parti[0].size)}, `
+        + `le altre ${n0(parti.length - 1)} compaiono in episodi a sé.`
+      : `Tutte le ${chi[1]} sono collegate tra loro, direttamente o per tramite.`)
+    out.titoloPrimi = 'I gruppi maggiori (colori nel grafo)'
+    out.primi = gruppi.slice(0, 5).map((g, i) => ({ id: g[0][0], label: g[0][1], valore: `gruppo ${i + 1}, ${uno(g.length, chi[0], chi[1])}` }))
+  }
+  return out
+}
+
+function letturaTempo(out: Lettura, c: ContestoLettura, perGrado: Nodo[], adj: Adiacenze, chi: string[]): Lettura {
+  const d = c.esplorazione?.disponibili
+  if (!d?.anni || !d.linea_del_tempo.length) {
+    out.frasi.push('Le fonti scelte non hanno documenti datati: la linea del tempo non si può usare. Nelle cronache il tempo '
+      + 'è l\'ordine del racconto, che arriverà come asse a parte.')
+  } else {
+    const picco = [...d.linea_del_tempo].sort((a, b) => b.documenti - a.documenti)[0]
+    out.frasi.push(`${n0(d.documenti.datati)} documenti datati tra il ${d.anni.min} e il ${d.anni.max}; l'anno con più documenti è il `
+      + `${picco.anno} (${n0(picco.documenti)}). ${d.documenti.non_datati ? (d.documenti.non_datati === 1 ? '1 documento non ha data.' : `${n0(d.documenti.non_datati)} documenti non hanno data.`) : ''}`.trim())
+    if (c.dal != null || c.al != null) {
+      const [a] = perGrado
+      out.frasi.push(a ? `Nel periodo ${c.dal ?? '…'}–${c.al ?? '…'} al centro c'è ${a[1]}, con ${uno(grado(adj, a[0]), chi[0], chi[1])}.`
+        : `Nel periodo ${c.dal ?? '…'}–${c.al ?? '…'} non ci sono legami.`)
+    } else {
+      out.frasi.push('Tocca un anno sulla linea del tempo per vedere la rete di quell\'anno; con Maiusc allarghi il periodo.')
+    }
+    const pt = c.esplorazione?.persona_nel_tempo ?? []
+    if (c.scelte?.length && pt.length) {
+      const p = [...pt].sort((a, b) => b.menzioni - a.menzioni)[0]
+      out.frasi.push(`Le menzioni ${c.scelte.length === 1 ? 'della persona scelta' : 'delle persone scelte'} vanno dal ${pt[0].anno} al `
+        + `${pt[pt.length - 1].anno}, con il massimo nel ${p.anno}.`)
+    }
+  }
+  out.titoloPrimi = 'Chi sta al centro nel periodo mostrato'
+  out.primi = perGrado.slice(0, 5).map(([id, label]) => ({ id, label, valore: uno(grado(adj, id), chi[0], chi[1]) }))
+  return out
+}
+
+function letturaDove(out: Lettura, c: ContestoLettura): Lettura {
+  const luoghi = [...(c.esplorazione?.luoghi ?? [])].sort((a, b) => b.weight - a.weight)
+  const stessa = STESSA[c.unita] ?? STESSA.sentence
+  if (!luoghi.length) {
+    out.frasi.push('Nessun luogo dell\'ambito ha coordinate: la mappa resta vuota finché le schede dei luoghi non sono collegate '
+      + 'a un archivio come Wikidata o GeoNames.')
+    return out
+  }
+  out.frasi.push(`I luoghi più citati sono ${luoghi.slice(0, 3).map(l => l.label).join(', ')}. Grafo e mappa si rispondono: tocca una `
+    + 'persona e si accendono i suoi luoghi; tocca un luogo e si accendono le persone citate con esso.')
+  out.frasi.push(`Il legame tra persona e luogo qui è la citazione ${stessa}: non dice che la persona vi sia stata.`)
+  out.titoloPrimi = 'Luoghi più citati'
+  out.primi = luoghi.slice(0, 6).map(l => ({ id: l.id, label: l.label, valore: uno(l.weight, 'menzione', 'menzioni'), luogo: true }))
+  return out
+}
+
+// ------------------------------------------------------------------ cronologia dei passi (REQ-UI-17)
+/** Indietro e Avanti su passi di significato; un passo uguale al precedente non si registra. */
+export class Cronologia<T> {
+  storia: T[] = []
+  futuro: T[] = []
+  constructor(private massimo = 50) {}
+  /** Si registra lo stato da cui ci si allontana. */
+  registra(precedente: T) {
+    if (this.storia.length && JSON.stringify(this.storia[this.storia.length - 1]) === JSON.stringify(precedente)) return
+    this.storia = [...this.storia, precedente].slice(-this.massimo)
+    this.futuro = []
+  }
+  indietro(attuale: T): T | null {
+    const p = this.storia.at(-1)
+    if (p === undefined) return null
+    this.storia = this.storia.slice(0, -1)
+    this.futuro = [...this.futuro, attuale]
+    return p
+  }
+  avanti(attuale: T): T | null {
+    const p = this.futuro.at(-1)
+    if (p === undefined) return null
+    this.futuro = this.futuro.slice(0, -1)
+    this.storia = [...this.storia, attuale]
+    return p
+  }
+}

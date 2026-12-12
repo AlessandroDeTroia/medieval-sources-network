@@ -153,6 +153,7 @@ describe('Versione dimostrativa statica', () => {
     expect(app.find('.demo').text()).toContain('sola lettura')
     file['versioni.json'] = d.versioni; file['esplora-ambito.json'] = d.ambito
     file['esplora-indice.json'] = [{ k: '', l: 'Tutto il portale' }]; file[`${api.fnv1a('')[0]}.json`] = { [api.fnv1a('')]: d.esplorazione() }
+    await router.push('/esplora?modo=avanzata')
     const c = mount(Esplora, { global: { plugins: [router], stubs: { GraphCanvas: true, PlacesMap: true } } })
     const { flushPromises } = await import('@vue/test-utils')
     await flushPromises()
