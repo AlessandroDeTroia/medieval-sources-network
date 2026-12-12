@@ -11,6 +11,10 @@ class Corpus(models.Model):
     name = models.CharField(max_length=200)
     area = models.CharField(max_length=100, blank=True)
     description = models.TextField(blank=True)
+    # periodo coperto dalla raccolta: ultimo anello della datazione ereditata (REQ-ARR-26, docs/date-ereditate.md)
+    copertura_da = models.DateField(null=True, blank=True, help_text="Primo giorno del periodo coperto dalla raccolta")
+    copertura_a = models.DateField(null=True, blank=True, help_text="Ultimo giorno del periodo coperto dalla raccolta")
+    datazione_nota = models.TextField(blank=True, help_text="Chi dichiara il periodo coperto, con il riferimento")
 
     class Meta:
         verbose_name_plural = "corpora"
@@ -35,6 +39,14 @@ class Source(models.Model):
     editor = models.CharField(max_length=300, blank=True)
     licence = models.CharField(max_length=100, blank=True)
     corpora = models.ManyToManyField(Corpus, related_name="sources", blank=True)
+    # Due tempi diversi dell'opera (REQ-ARR-26, docs/date-ereditate.md). Si eredita solo il tempo coperto, cioè
+    # quello dei fatti narrati o degli atti registrati; il tempo di redazione si mostra e non si eredita. La data
+    # della pubblicazione moderna dell'edizione non è una data storica e non si eredita mai.
+    copertura_da = models.DateField(null=True, blank=True, help_text="Primo giorno del periodo dei fatti o degli atti")
+    copertura_a = models.DateField(null=True, blank=True, help_text="Ultimo giorno del periodo dei fatti o degli atti")
+    redazione_da = models.DateField(null=True, blank=True, help_text="Primo giorno possibile della redazione")
+    redazione_a = models.DateField(null=True, blank=True, help_text="Ultimo giorno possibile della redazione")
+    datazione_nota = models.TextField(blank=True, help_text="Chi dichiara copertura e redazione, con il riferimento")
 
     def __str__(self):
         return self.title
@@ -107,6 +119,10 @@ class Segment(models.Model):
     paragraph = models.PositiveIntegerField(default=0)
     index = models.PositiveIntegerField()
     text = models.TextField()
+    # data propria della frase o del paragrafo, quando il testo la dà (oggi nessun connettore la riempie):
+    # senza, il segmento eredita quella del documento, poi della fonte, poi della raccolta (REQ-ARR-26)
+    date_not_before = models.DateField(null=True, blank=True)
+    date_not_after = models.DateField(null=True, blank=True)
 
     class Meta:
         ordering = ["document", "index"]

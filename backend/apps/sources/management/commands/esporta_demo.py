@@ -186,16 +186,31 @@ class Command(BaseCommand):
                     for radius in (1, 2):
                         save({**scope, "inferenze": inferred, "persona": person["id"], "raggio": radius},
                              f"{name} · rete ego di {person['label']} ({radius} {'passo' if radius == 1 else 'passi'}){extra}")
-                decades = sorted({y["anno"] // 10 * 10 for y in base["disponibili"]["linea_del_tempo"]})
+                linea = base["disponibili"]["linea_del_tempo"]
+                decades = sorted({y["anno"] // 10 * 10 for y in linea if y["documenti"]})
                 # con i luoghi anche per periodo: servono a collegare grafo e mappa quando si sceglie un periodo
                 for kinds, nodi in (("person", ""), ("person,place", " · persone e luoghi")):
                     for d in decades:
                         save({**scope, "inferenze": inferred, "dal": d, "al": d + 9, "tipi": kinds},
                              f"{name} · {d}–{d + 9}{nodi}{extra}")
-                    years = sorted({y["anno"] for y in base["disponibili"]["linea_del_tempo"]})
+                    years = sorted({y["anno"] for y in linea if y["documenti"]})
                     if len(years) <= 30:             # il clic su un anno della linea del tempo
                         for y in years:
                             save({**scope, "inferenze": inferred, "dal": y, "al": y, "tipi": kinds}, f"{name} · {y}{nodi}{extra}")
+                # con le date ereditate (REQ-ANA-26): per decennio e, se sono pochi, per anno, solo persone, per
+                # l'intero portale e per ogni edizione: bastano a vedere che cosa cambia
+                if "portale" in scope or "tipo_fonte" in scope or "raccolta" in scope:
+                    continue
+                eredi_anni = sorted({y["anno"] for y in linea if y.get("ereditati")} | {y["anno"] for y in linea if y["documenti"]})
+                for d in sorted({y // 10 * 10 for y in eredi_anni}):
+                    save({**scope, "inferenze": inferred, "dal": d, "al": d + 9, "date": "ereditate"},
+                         f"{name} · {d}–{d + 9} · con date ereditate{extra}")
+                # per anno: tutti, se sono pochi; altrimenti gli anni con date proprie, quelli che si cliccano
+                anni_propri = sorted({y["anno"] for y in linea if y["documenti"]})
+                anni = eredi_anni if len(eredi_anni) <= 30 else anni_propri if len(anni_propri) <= 30 else []
+                for y in anni:
+                    save({**scope, "inferenze": inferred, "dal": y, "al": y, "date": "ereditate"},
+                         f"{name} · {y} · con date ereditate{extra}")
         for first, items in shards.items():
             (folder / f"{first}.json").write_text(json.dumps(items, ensure_ascii=False, separators=(",", ":")),
                                                  encoding="utf-8")

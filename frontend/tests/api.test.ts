@@ -54,6 +54,10 @@ describe('API del server', () => {
     expect(p).toMatchObject({ fonti: '1,3', tipi: 'person,place', inferenze: '1', raggio: '2' })
     expect(api.parseExplore(p)).toEqual({ ...q, fonti: [1, 3], tipi: ['person', 'place'] })
     expect(api.exploreParams({ ...q, persone: [] })).not.toHaveProperty('raggio')
+    // REQ-ANA-26: le date ereditate contano solo con un periodo
+    expect(api.exploreParams({ ...q, ereditate: true }).date).toBe('ereditate')
+    expect(api.exploreParams({ ...q, dal: null, ereditate: true })).not.toHaveProperty('date')
+    expect(api.parseExplore({ date: 'ereditate', dal: '1268' }).ereditate).toBe(true)
     // più persone: in ordine e senza ripetizioni, così la stessa scelta dà lo stesso indirizzo
     expect(api.exploreParams({ ...q, persone: [12, 11, 12] }).persona).toBe('11,12')
     expect(api.parseExplore({ persona: '12,11,x,11' }).persone).toEqual([12, 11])

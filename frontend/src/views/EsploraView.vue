@@ -148,6 +148,24 @@ const inferredShare = computed(() => {
 })
 function setPeriod(dal: number | null, al: number | null) { q.dal = dal; q.al = al }
 
+// ------------------------------------------------------------------ date ereditate (REQ-ARR-26, REQ-ANA-26)
+// Un documento senza data propria può prendere quella della fonte (periodo coperto dall'opera) o della raccolta.
+// Riempie la linea del tempo, ma nel periodo entra solo se lo si chiede: i problemi sono scritti qui sotto e in
+// docs/date-ereditate.md.
+const riepilogoDate = computed(() => avail.value?.documenti.date_ereditate)
+const conEreditate = computed(() => (riepilogoDate.value?.origini.fonte ?? 0) + (riepilogoDate.value?.origini.raccolta ?? 0))
+const anniPeriodo = computed(() => (q.ereditate && avail.value?.anni_con_ereditate) || avail.value?.anni || avail.value?.anni_con_ereditate || null)
+const DEFINIZIONE_EREDITATE = "Un documento senza data propria prende quella del livello sopra: il periodo coperto dalla " +
+  "fonte (i fatti narrati o gli atti registrati, mai l'anno di redazione o dell'edizione moderna), altrimenti quello " +
+  "della raccolta. Vale per tutta l'opera, non per il singolo passo."
+const PROBLEMI_EREDITATE = [
+  "La data di un'opera si spalma uniforme su tutti i suoi anni: una cronaca di cinquant'anni mette le stesse persone in ogni anno e appiattisce i picchi.",
+  "Chi è citato insieme nell'opera finisce nello stesso periodo anche se è vissuto in tempi diversi: nella rete compaiono legami fuori dal tempo.",
+  "È il tempo dei fatti secondo il curatore o il catalogo: un passo può raccontare anni prima o dopo (antefatti, ricordi), e l'opera può essere stata scritta molto dopo.",
+  "Le date ereditate sono molte e larghe, quelle proprie poche e strette: quando si mescolano, le ereditate decidono la forma della rete.",
+  "Non servono a datare nulla: i controlli (menzioni fuori dalla vita, concordanze) usano solo le date proprie.",
+]
+
 // Menzioni inferite (REQ-RET-09): nei registri le persone sono tutte identificate dalla conversione TEI della fonte,
 // quindi sono inferenze dichiarate. Se senza di esse la rete è vuota (o quasi), si includono e lo si dice;
 // chi le esclude di proposito resta con la sua scelta finché non cambia ambito.
@@ -464,6 +482,7 @@ const etichette = computed<Etichetta[]>(() => {
   if (luogoScelto.value) out.push({ testo: `luogo: ${luogoScelto.value.label}`, togli: () => { luogo.value = null }, aria: `Togli il luogo ${luogoScelto.value.label}`, tipo: 'luogo' })
   if (senza.value !== null) out.push({ testo: `senza ${breve(nomeDi(senza.value))}`, togli: () => { senza.value = null }, aria: `Rimetti ${nomeDi(senza.value)}`, tipo: 'senza' })
   if (q.inferenze) out.push({ testo: 'con menzioni inferite' })
+  if (q.ereditate) out.push({ testo: 'con date ereditate', togli: () => { q.ereditate = false }, aria: 'Solo date proprie', tipo: 'ereditate' })
   if (q.personale) out.push({ testo: result.value?.vista?.tipo === 'personale' ? `con le mie ${result.value.vista.decisioni} decisioni` : 'con le mie decisioni',
     togli: () => { q.personale = false }, aria: 'Senza le mie decisioni', tipo: 'personale' })
   return out
@@ -520,7 +539,7 @@ const scheda = computed(() => [
   ['Rete', `${KIND_LABEL[q.tipi[0]] ?? 'nodi'}${q.tipi.length > 1 ? ' e altri tipi' : ''} citati ${UNIT_LABEL[q.unita]}; ${nodiConLegami.value} con legami, ${archiVisibili.value} legami disegnati; impronta ${graph.value?.sha256 ?? '–'}`],
   ['Scelte', descrizioneScelte.value],
   ['Lettura', (letturaDomanda.value?.frasi ?? []).join(' ')],
-  ['Avvertenze', `${narrativa.value ? 'Rete secondo l\'autore della fonte narrativa. ' : ''}La co-presenza dice chi è citato con chi, non che rapporto c'era.${q.inferenze ? ' Comprende menzioni inferite.' : ''}`],
+  ['Avvertenze', `${narrativa.value ? 'Rete secondo l\'autore della fonte narrativa. ' : ''}La co-presenza dice chi è citato con chi, non che rapporto c'era.${q.inferenze ? ' Comprende menzioni inferite.' : ''}${q.ereditate && result.value?.date?.documenti_con_data_ereditata ? ` Nel periodo il ${pct(result.value.date.quota_peso_ereditato)} del peso viene da date ereditate dalla fonte o dalla raccolta (${result.value.date.documenti_con_data_ereditata} documenti): vale per tutta l'opera, non per il passo, e può mettere insieme persone di tempi diversi.` : ''}`],
   ['Licenze', 'dati derivati CC BY-NC-SA 4.0 · software AGPL-3.0-or-later'],
   ['Attribuzione', 'Medieval Sources Network, opera di Alessandro De Troia (ORCID 0009-0004-0661-6516)'],
   ['Citazione', citazione.value],
@@ -699,7 +718,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', tasto))
           (dichiarate dalla fonte o ricavate dal portale) e sono escluse.<template v-if="inferredShare === 1"> Senza di esse la rete è vuota.</template>
           <a href="#" @click.prevent="scegliInferenze(true)">Includile</a>.
         </p>
-        <p v-if="inferenzeAutomatiche && q.inferenze" class="avviso automatico">
+        <p v-if="inferenzeAutomatiche && q.inferenze && avail" class="avviso automatico">
           Qui {{ pct(inferredShare) }} delle menzioni sono inferenze dichiarate dalla fonte (nei registri, le identificazioni
           delle persone fatte dalla conversione in TEI): senza di esse la rete delle persone sarebbe vuota, perciò sono incluse.
           <a href="#" @click.prevent="scegliInferenze(false)">Escludile</a>.
@@ -708,19 +727,31 @@ onBeforeUnmount(() => window.removeEventListener('keydown', tasto))
 
       <section class="card">
         <h2>Periodo</h2>
-        <template v-if="avail?.anni">
+        <template v-if="anniPeriodo && (avail?.anni || q.ereditate)">
           <div class="row">
-            <label>dal<input :value="q.dal ?? ''" type="number" :min="avail.anni.min" :max="avail.anni.max" :placeholder="String(avail.anni.min)"
+            <label>dal<input :value="q.dal ?? ''" type="number" :min="anniPeriodo.min" :max="anniPeriodo.max" :placeholder="String(anniPeriodo.min)"
                    @change="q.dal = ($event.target as HTMLInputElement).value === '' ? null : Number(($event.target as HTMLInputElement).value)" /></label>
-            <label>al<input :value="q.al ?? ''" type="number" :min="avail.anni.min" :max="avail.anni.max" :placeholder="String(avail.anni.max)"
+            <label>al<input :value="q.al ?? ''" type="number" :min="anniPeriodo.min" :max="anniPeriodo.max" :placeholder="String(anniPeriodo.max)"
                    @change="q.al = ($event.target as HTMLInputElement).value === '' ? null : Number(($event.target as HTMLInputElement).value)" /></label>
             <button v-if="q.dal !== null || q.al !== null" class="secondary" @click="setPeriod(null, null)">tutto</button>
           </div>
-          <p class="muted small">{{ avail.documenti.datati }} documenti datati tra {{ avail.anni.min }} e {{ avail.anni.max }};
-            {{ avail.documenti.non_datati }} senza data<template v-if="q.dal !== null || q.al !== null">, esclusi dal periodo</template>.</p>
+          <p v-if="avail?.anni" class="muted small">{{ avail.documenti.datati }} documenti datati tra {{ avail.anni.min }} e {{ avail.anni.max }};
+            {{ avail.documenti.non_datati }} senza data<template v-if="(q.dal !== null || q.al !== null) && !q.ereditate">, esclusi dal periodo</template>.</p>
         </template>
-        <p v-else-if="avail" class="muted small">Nessun documento datato nell'ambito: il periodo non si può applicare.
-          Le cronache di Textor non hanno date per capitolo.</p>
+        <p v-if="avail && !avail.anni" class="muted small">Nessun documento con data propria nell'ambito<template v-if="!conEreditate">: il periodo non
+          si può applicare. Le cronache di Textor non hanno date per capitolo</template>.</p>
+        <template v-if="avail && conEreditate">
+          <label class="check"><input v-model="q.ereditate" type="checkbox" />
+            usa anche le <TermineSpiegato t="date ereditate" :valore="`${conEreditate} documenti`" :spiega="DEFINIZIONE_EREDITATE" /></label>
+          <p class="muted small">{{ conEreditate }} documenti senza data propria hanno la data della fonte o della raccolta<template
+            v-if="riepilogoDate?.ampiezza_media_ereditate_anni">, larga in media {{ riepilogoDate.ampiezza_media_ereditate_anni.toLocaleString('it-IT') }} anni</template>.
+            <template v-if="!q.ereditate">Nella linea del tempo sono in chiaro; nel periodo non entrano.</template></p>
+          <div v-if="q.ereditate" class="avviso problemi-date" role="note">
+            <strong>Che cosa cambia con le date ereditate</strong>
+            <ul><li v-for="(t, i) in PROBLEMI_EREDITATE" :key="i">{{ t }}</li></ul>
+            <a href="https://github.com/AlessandroDeTroia/medieval-sources-network/blob/main/docs/date-ereditate.md" rel="noopener" target="_blank">Perché, con gli esempi</a>
+          </div>
+        </template>
       </section>
 
       <section class="card">
@@ -797,7 +828,14 @@ onBeforeUnmount(() => window.removeEventListener('keydown', tasto))
             <template v-if="result?.vista?.tipo === 'personale'"> · <span class="tag personale" title="Le tue decisioni sulle schede, sopra la base comune">con le mie {{ result.vista.decisioni }} decisioni</span></template>
           </p>
           <p v-if="result?.esclusi.periodo" class="muted small">Esclusi {{ result.esclusi.documenti_non_datati }} documenti senza data e
-            {{ result.esclusi.documenti_fuori_periodo }} fuori periodo; gli atti datati a un intervallo pesano per la parte che cade nel periodo.</p>
+            {{ result.esclusi.documenti_fuori_periodo }} fuori periodo; gli atti datati a un intervallo pesano per la parte che cade nel periodo.<template
+              v-if="!q.ereditate && conEreditate && result.esclusi.documenti_non_datati"> Con le date ereditate ne entrerebbero alcuni, con le avvertenze del periodo.</template></p>
+          <p v-if="result?.esclusi.periodo && q.ereditate && result.date?.documenti_con_data_ereditata"
+             :class="result.date.quota_peso_ereditato >= 0.5 ? 'avviso forte' : 'avviso'">
+            Il {{ pct(result.date.quota_peso_ereditato) }} del peso nel periodo viene da date ereditate
+            ({{ result.date.documenti_con_data_ereditata }} documenti, dalla {{ Object.keys(result.date.origini).map(o => o === 'fonte' ? 'fonte' : 'raccolta').join(' e dalla ') }}):
+            <template v-if="result.date.quota_peso_ereditato >= 0.5">è soprattutto la forma delle opere, non del periodo.</template>
+            <template v-else>legami e misure ne dipendono in parte.</template></p>
           <p v-for="p in (result?.persone ?? []).filter(x => !x.nella_rete)" :key="p.id" class="avviso">{{ p.label }} non ha legami con questi filtri.</p>
           <p v-if="saved" class="small">
             Rete salvata «{{ saved.spec_name }}», calcolata il {{ new Date(saved.created_at).toLocaleString('it-IT') }} · impronta <code>{{ saved.sha256.slice(0, 16) }}…</code>
@@ -843,7 +881,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', tasto))
       </template>
 
       <div class="striscia-tempo">
-        <TimeLine v-if="avail?.anni" :series="avail.linea_del_tempo" :persona="result?.persona_nel_tempo" :quante="q.persone.length" :dal="q.dal" :al="q.al" @period="setPeriod" />
+        <TimeLine v-if="avail?.anni || avail?.anni_con_ereditate" :series="avail.linea_del_tempo" :persona="result?.persona_nel_tempo" :quante="q.persone.length" :dal="q.dal" :al="q.al" :ereditate="q.ereditate" @period="setPeriod" />
         <p v-else-if="avail" class="muted small">Linea del tempo: le fonti scelte non hanno documenti datati. Nelle cronache il tempo è l'ordine del racconto.</p>
       </div>
     </section>
@@ -1063,7 +1101,8 @@ button.scelto, .testata button.scelto:hover, .viste button.scelto:hover { backgr
 @media (max-width: 1200px) { .banco, .banco.chiuso { grid-template-columns: 250px minmax(0, 1fr); } .riquadro-lettura { grid-column: 1 / -1; } .banco.chiuso { grid-template-columns: 2.6rem minmax(0, 1fr); } }
 @media (max-width: 900px) { .banco, .banco.chiuso { grid-template-columns: minmax(0, 1fr); } }
 .pannello { position: sticky; top: .5rem; max-height: calc(100vh - 1rem); overflow-y: auto; }
-@media (max-width: 900px) { .pannello { position: static; max-height: none; overflow: visible; } }
+/* con la lettura sotto (fino a 1200 px), la colonna dei filtri non resta appiccicata: scorrendo copriva il pannello */
+@media (max-width: 1200px) { .pannello { position: static; max-height: none; overflow: visible; } }
 .apri-filtri { background: transparent; border: 0; color: var(--ink); font-family: var(--font-display); font-weight: var(--display-weight); padding: .2rem .1rem .5rem; cursor: pointer; }
 .pannello .card { padding: .8rem; margin-bottom: .7rem; }
 .pannello h2 { margin: 0 0 .5rem; font-size: 1.05rem; }
@@ -1176,4 +1215,6 @@ tr.scelta { background: var(--highlight); }
 .scheda dt { color: var(--muted); }
 .scheda dd { margin: 0; overflow-wrap: anywhere; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.problemi-date ul { margin: .3rem 0; padding-left: 1.1rem; }
+.problemi-date li { margin: .2rem 0; }
 </style>

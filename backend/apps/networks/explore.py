@@ -85,6 +85,8 @@ def parse(query, utente=None) -> dict:
         "fonti": ints("fonti"), "portale": (query.get("portale") or "").strip(), "tipo_fonte": tipo_fonte,
         "raccolta": (query.get("raccolta") or "").strip(), "tipi": kinds, "unita": unit,
         "inferenze": str(query.get("inferenze", "")).lower() in ("1", "true", "sì", "si"),
+        # date ereditate dalla fonte o dalla raccolta nel periodo (REQ-ARR-26): solo su richiesta
+        "date": "ereditate" if str(query.get("date", "")) == "ereditate" else "proprie",
         "dal": year("dal"), "al": year("al"),
         # una persona resta un numero, come nelle reti salvate prima: stessa combinazione, stessa impronta
         "persona": (persone[0] if len(persone) == 1 else persone) or None, "raggio": radius,
@@ -115,6 +117,8 @@ def latest_versions(sources) -> list[SourceVersion]:
 
 def spec_for(p: dict, name: str = "Esplorazione") -> NetworkSpec:
     filters = {k: p[k] for k in ("dal", "al", "persona") if p[k] is not None}
+    if p["date"] == "ereditate" and (p["dal"] is not None or p["al"] is not None):
+        filters["date"] = "ereditate"               # solo con un periodo e se richiesto: le impronte di prima restano
     if p["persone"]:
         filters["raggio"] = p["raggio"]
     filters["ambito"] = {k: p[k] for k in SCOPE_KEYS if p[k]}       # nell'impronta: stessa rete, stesso ambito
@@ -141,20 +145,36 @@ def scope_options() -> dict:
 
 # ------------------------------------------------------------------ filtri disponibili e linea del tempo
 def timeline(documents) -> tuple[list[dict], dict]:
-    """Documenti per anno con il peso aoristico: un atto datato a un intervallo si ripartisce tra gli anni."""
+    """Documenti per anno con il peso aoristico: un atto datato a un intervallo si ripartisce tra gli anni.
+
+    Accanto ai documenti con data propria, quelli che avrebbero solo una data ereditata dalla fonte o dalla
+    raccolta (REQ-ARR-26), in una serie a parte: l'interfaccia li mostra distinti e non li somma.
+    """
+    from apps.sources.datazione import per_documento, riepilogo
     per_year: dict[int, float] = defaultdict(float)
+    inherited: dict[int, float] = defaultdict(float)
     dated = undated = 0
-    for nb, na in documents.values_list("date_not_before", "date_not_after"):
-        if nb is None and na is None:
+    datazioni = per_documento(documents)
+    for doc_id, d in datazioni.items():
+        if d is None:
             undated += 1
             continue
-        dated += 1
-        a, b = nb or na, na or nb
-        a, b = min(a, b), max(a, b)
-        for y in range(a.year, b.year + 1):
-            per_year[y] += aoristic_weight(a, b, (date(y, 1, 1), date(y, 12, 31)))
-    series = [{"anno": y, "documenti": round(w, 3)} for y, w in sorted(per_year.items())]
-    return series, {"datati": dated, "non_datati": undated}
+        target = inherited if d.ereditata else per_year
+        if d.ereditata:
+            undated += 1
+        else:
+            dated += 1
+        for y in range(d.da.year, d.a.year + 1):
+            target[y] += aoristic_weight(d.da, d.a, (date(y, 1, 1), date(y, 12, 31)))
+    anni = sorted(set(per_year) | set(inherited))
+    series = [{"anno": y, "documenti": round(per_year.get(y, 0), 3), "ereditati": round(inherited.get(y, 0), 3)}
+              for y in anni]
+    return series, {"datati": dated, "non_datati": undated, "date_ereditate": riepilogo(datazioni.values())}
+
+
+def _anni_serie(series: list[dict]) -> dict | None:
+    anni = [x["anno"] for x in series if x["documenti"] or x["ereditati"]]
+    return {"min": min(anni), "max": max(anni)} if anni else None
 
 
 def facets(versions: list[SourceVersion], p: dict) -> dict:
@@ -175,6 +195,7 @@ def facets(versions: list[SourceVersion], p: dict) -> dict:
     top = sorted(persons.values(), key=lambda x: (-x["menzioni"], x["label"]))[:MAX_PERSONS]
     return {
         "anni": {"min": min(years), "max": max(years)} if years else None,
+        "anni_con_ereditate": _anni_serie(series),
         "documenti": {"totale": docs.count(), **doc_counts},
         "linea_del_tempo": series,
         "tipi": {r["entity__kind"]: r["n"] for r in kinds},
@@ -221,23 +242,29 @@ def places(versions, p: dict) -> list[dict]:
 
 
 def person_timeline(versions, p: dict) -> list[dict]:
-    """Menzioni per anno delle persone scelte (sommate), con il peso aoristico dei documenti."""
+    """Menzioni per anno delle persone scelte (sommate), con il peso aoristico dei documenti.
+
+    Le menzioni in documenti senza data propria entrano in una serie a parte con la data ereditata dalla fonte
+    o dalla raccolta (REQ-ARR-26), da mostrare distinta.
+    """
     if not p["persone"]:
         return []
+    from apps.sources.datazione import per_documento
     ids = p["vista"].alias(p["persone"])
     per_year: dict[int, float] = defaultdict(float)
+    inherited: dict[int, float] = defaultdict(float)
     mentions = Mention.objects.filter(segment__document__version__in=versions, entity_id__in=ids)
     if not p["inferenze"]:
         mentions = mentions.exclude(provenance=Provenance.INFERENCE)
-    rows = (mentions.values("segment__document").annotate(n=Count("pk"))
-            .values_list("segment__document__date_not_before", "segment__document__date_not_after", "n"))
-    for nb, na, n in rows:
-        if nb is None and na is None:
+    rows = dict(mentions.values("segment__document").annotate(n=Count("pk")).values_list("segment__document", "n"))
+    for doc_id, d in per_documento(ids=rows).items():
+        if d is None:
             continue
-        a, b = min(nb or na, na or nb), max(nb or na, na or nb)
-        for y in range(a.year, b.year + 1):
-            per_year[y] += n * aoristic_weight(a, b, (date(y, 1, 1), date(y, 12, 31)))
-    return [{"anno": y, "menzioni": round(w, 3)} for y, w in sorted(per_year.items())]
+        target = inherited if d.ereditata else per_year
+        for y in range(d.da.year, d.a.year + 1):
+            target[y] += rows[doc_id] * aoristic_weight(d.da, d.a, (date(y, 1, 1), date(y, 12, 31)))
+    return [{"anno": y, "menzioni": round(per_year.get(y, 0), 3), "menzioni_ereditate": round(inherited.get(y, 0), 3)}
+            for y in sorted(set(per_year) | set(inherited))]
 
 
 # ------------------------------------------------------------------ esplorazione
@@ -256,11 +283,12 @@ def explore(query, utente=None) -> dict:
     return {
         **result,
         "ambito": {k: p[k] for k in SCOPE_KEYS},
-        "filtri": {k: p[k] for k in ("tipi", "unita", "inferenze", "dal", "al", "persona", "persone", "raggio")},
+        "filtri": {k: p[k] for k in ("tipi", "unita", "inferenze", "dal", "al", "persona", "persone", "raggio", "date")},
         "disponibili": facets(versions, p),
         "esclusi": {"documenti_non_datati": len(u.excluded["non_datati"]),
                     "documenti_fuori_periodo": len(u.excluded["fuori_periodo"]),
                     "periodo": period_bounds(spec.filters) is not None},
+        "date": date_usate(u, p),
         "persona": persone[0] if persone else None,      # la prima, per chi legge ancora un solo campo
         "persone": persone,
         "persona_nel_tempo": person_timeline(versions, p),
@@ -268,6 +296,15 @@ def explore(query, utente=None) -> dict:
         "vista": {"tipo": "comune" if p["vista"].vuota else "personale", "decisioni": p["vista"].numero(),
                   "impronta": None if p["vista"].vuota else p["vista"].impronta()},
     }
+
+
+def date_usate(u, p: dict) -> dict:
+    """Quanto dell'esplorazione poggia su date ereditate: documenti, quota del peso, origini (REQ-ARR-26)."""
+    totale = sum(u.weight.get(k, 1) for k in u.units)
+    ereditato = sum(u.weight.get(k, 1) for k in u.units if u.document.get(k) in u.ereditate)
+    return {"modo": p["date"], "documenti_con_data_ereditata": len(u.ereditate),
+            "origini": dict(Counter(u.ereditate.values())),
+            "quota_peso_ereditato": round(ereditato / totale, 3) if totale else 0.0}
 
 
 def search_persons(query, utente=None) -> list[dict]:

@@ -15,6 +15,7 @@ from apps.factoids.models import Mention
 from apps.prosopography.models import (Arricchimento, DatoEsterno, DecisionePersonale, Entity, ExternalId,
                                          Proposta)
 from apps.prosopography.regesta import tappe_da_presenze
+from apps.sources.datazione import per_documento
 from apps.prosopography.wikidata import decidi as decidi_dato
 from apps.prosopography.vista import Vista, applica_proposta, verifica
 from apps.quality.models import Anomaly, Segnalazione, ValidationRun
@@ -224,10 +225,14 @@ class SourceVersionViewSet(viewsets.ReadOnlyModelViewSet):
         page = min(max(page, 1), pages)
         start = (page - 1) * self.TEXT_PAGE
         out = []
-        for d in docs.prefetch_related("segments__mentions__entity")[start:start + self.TEXT_PAGE]:
+        pagina = list(docs.prefetch_related("segments__mentions__entity")[start:start + self.TEXT_PAGE])
+        datazioni = per_documento(ids=[d.pk for d in pagina])          # data propria o ereditata (REQ-ARR-26)
+        for d in pagina:
+            dz_ = datazioni.get(d.pk)
             out.append({"id": d.pk, "xml_id": d.xml_id, "title": d.title, "doc_type": d.doc_type,
                         "date_not_before": d.date_not_before, "date_not_after": d.date_not_after,
-                        "date_cert": d.date_cert, "attrs": d.attrs, "segments": [
+                        "date_cert": d.date_cert, "attrs": d.attrs,
+                        "datazione": dz_.come_dict() if dz_ else None, "segments": [
                 {"id": s.pk, "index": s.index, "paragraph": s.paragraph, "text": s.text, "mentions": [
                     {"start": m.start, "end": m.end, "surface": m.surface, "entity": m.entity_id,
                      "kind": m.entity.kind, "label": m.entity.label, "provenance": m.provenance, "cert": m.cert}

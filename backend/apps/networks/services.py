@@ -39,6 +39,7 @@ class Units:
     weight: dict[str, float] = field(default_factory=dict)       # unità → peso aoristico (1 senza periodo)
     document: dict[str, int] = field(default_factory=dict)       # unità → documento
     excluded: dict[str, set[int]] = field(default_factory=lambda: {"non_datati": set(), "fuori_periodo": set()})
+    ereditate: dict[int, str] = field(default_factory=dict)      # documento pesato con una data ereditata → origine
 
     def without(self, group: dict[str, object], value: object) -> "Units":
         """Le stesse unità senza quelle di una sezione o di una fonte."""
@@ -90,6 +91,8 @@ def collect_units(versions, kinds: list[str], unit: str = "sentence", include_in
 
     Con un periodo nei filtri ogni unità pesa quanto la parte della datazione del suo documento che cade
     nel periodo (peso aoristico); i documenti non datati e quelli fuori periodo restano fuori e si contano.
+    Con ``filters["date"] == "ereditate"`` un documento senza data propria usa quella della fonte o della
+    raccolta (REQ-ARR-26); quali documenti l'hanno usata resta in ``Units.ereditate``.
     """
     qs = (Mention.objects.filter(segment__document__version__in=versions, entity__kind__in=kinds or ["person"])
           .select_related("entity", "segment", "segment__document"))
@@ -99,6 +102,11 @@ def collect_units(versions, kinds: list[str], unit: str = "sentence", include_in
     period = period_bounds(filters)
     u = Units()
     doc_weight: dict[int, float | None] = {}
+    eredi = None
+    if period and (filters or {}).get("date") == "ereditate":
+        from apps.sources.datazione import per_documento
+        from apps.sources.models import Document
+        eredi = per_documento(Document.objects.filter(version__in=versions))
     for m in qs.iterator(chunk_size=5000):
         eid = vista.canonico(m.entity_id)
         if vista.esclusa(m.entity, eid):
@@ -108,6 +116,11 @@ def collect_units(versions, kinds: list[str], unit: str = "sentence", include_in
         if period:
             if doc.pk not in doc_weight:
                 doc_weight[doc.pk] = aoristic_weight(doc.date_not_before, doc.date_not_after, period)
+                d = eredi.get(doc.pk) if eredi is not None and doc_weight[doc.pk] is None else None
+                if d is not None:
+                    doc_weight[doc.pk] = aoristic_weight(d.da, d.a, period)
+                    if doc_weight[doc.pk]:
+                        u.ereditate[doc.pk] = d.origine
             w = doc_weight[doc.pk]
             if w is None:
                 u.excluded["non_datati"].add(doc.pk)

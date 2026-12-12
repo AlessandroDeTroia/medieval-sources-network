@@ -118,10 +118,13 @@ export interface ExploreQuery {
   dal: number | null; al: number | null; persone: number[]; raggio: number
   /** le decisioni personali di chi ha fatto l'accesso (REQ-MOD-09); nell'indirizzo «vista=personale» */
   personale: boolean
+  /** nel periodo, anche i documenti con la sola data ereditata dalla fonte o dalla raccolta (REQ-ARR-26);
+   *  nell'indirizzo «date=ereditate» */
+  ereditate?: boolean
 }
 export const EMPTY_QUERY: ExploreQuery = {
   fonti: [], portale: '', tipo_fonte: '', raccolta: '', tipi: ['person'], unita: 'sentence', inferenze: false,
-  dal: null, al: null, persone: [], raggio: 1, personale: false,
+  dal: null, al: null, persone: [], raggio: 1, personale: false, ereditate: false,
 }
 export interface ScopeOptions {
   tipi_fonte: { valore: string; nome: string; edizioni: number }[]
@@ -136,8 +139,11 @@ export interface Exploration {
   edges: [number, number, number][]
   disponibili: {
     anni: { min: number; max: number } | null
-    documenti: { totale: number; datati: number; non_datati: number }
-    linea_del_tempo: { anno: number; documenti: number }[]
+    /** anni coperti contando anche le date ereditate dalla fonte o dalla raccolta */
+    anni_con_ereditate?: { min: number; max: number } | null
+    documenti: { totale: number; datati: number; non_datati: number; date_ereditate?: RiepilogoDate }
+    /** «ereditati»: documenti senza data propria, con la data della fonte o della raccolta (non sommati ai datati) */
+    linea_del_tempo: { anno: number; documenti: number; ereditati?: number }[]
     tipi: Record<string, number>
     menzioni: { totali: number; inferite: number }
     persone: { id: number; label: string; menzioni: number }[]
@@ -145,12 +151,19 @@ export interface Exploration {
     edizioni: { id: number; titolo: string; portale: string; tipo: string; versione: number; etichetta: string }[]
   }
   esclusi: { documenti_non_datati: number; documenti_fuori_periodo: number; periodo: boolean }
+  /** quanto della rete poggia su date ereditate (REQ-ARR-26) */
+  date?: { modo: 'proprie' | 'ereditate'; documenti_con_data_ereditata: number; origini: Record<string, number>; quota_peso_ereditato: number }
   persona: { id: number; label: string; nella_rete: boolean } | null
   persone?: { id: number; label: string; nella_rete: boolean }[]
-  persona_nel_tempo: { anno: number; menzioni: number }[]
+  persona_nel_tempo: { anno: number; menzioni: number; menzioni_ereditate?: number }[]
   luoghi: { id: number; label: string; lat: number; lon: number; weight: number }[]
   vista?: { tipo: 'comune' | 'personale'; decisioni: number; impronta: string | null }
 }
+
+/** Documenti per origine della data (segmento, documento, fonte, raccolta, nessuna) e ampiezza media delle ereditate. */
+export interface RiepilogoDate { origini: Record<string, number>; ampiezza_media_ereditate_anni: number | null }
+/** Data di un documento: propria o ereditata, con il livello da cui viene (REQ-ARR-26). */
+export interface Datazione { da: string; a: string; origine: 'segmento' | 'documento' | 'fonte' | 'raccolta'; ereditata: boolean; nota: string }
 
 /** Forma canonica dei parametri: solo i valori diversi da quelli predefiniti, in ordine fisso. */
 export function exploreParams(q: ExploreQuery): Record<string, string> {
@@ -170,6 +183,8 @@ export function exploreParams(q: ExploreQuery): Record<string, string> {
     if (q.raggio !== 1) out.raggio = String(q.raggio)
   }
   if (q.personale) out.vista = 'personale'
+  // conta solo con un periodo: senza, la rete è la stessa e la combinazione non deve cambiare chiave
+  if (q.ereditate && (q.dal !== null || q.al !== null)) out.date = 'ereditate'
   return Object.fromEntries(Object.entries(out).sort(([a], [b]) => a.localeCompare(b)))
 }
 
@@ -183,7 +198,7 @@ export function parseExplore(raw: Record<string, unknown>): ExploreQuery {
     inferenze: ['1', 'true'].includes(str('inferenze') ?? ''),
     dal: num('dal'), al: num('al'), raggio: num('raggio') ?? 1,
     persone: [...new Set((str('persona') ?? '').split(',').filter(Boolean).map(Number).filter(n => !isNaN(n)))],
-    personale: str('vista') === 'personale',
+    personale: str('vista') === 'personale', ereditate: str('date') === 'ereditate',
   }
 }
 
@@ -203,7 +218,7 @@ export interface TextPage { version: number; documents: TextDocument[]; totale_d
 export interface DocIndexEntry { id: number; xml_id: string; title: string; date_not_before: string | null; date_not_after: string | null; pagina: number }
 
 export interface Mention { start: number; end: number; surface: string; entity: number; kind: string; label: string; provenance: string; cert: string }
-export interface TextDocument { id: number; xml_id: string; title: string; date_not_before?: string | null; date_not_after?: string | null; doc_type?: string; segments: { id: number; index: number; paragraph: number; text: string; mentions: Mention[] }[] }
+export interface TextDocument { id: number; xml_id: string; title: string; date_not_before?: string | null; date_not_after?: string | null; doc_type?: string; datazione?: Datazione | null; segments: { id: number; index: number; paragraph: number; text: string; mentions: Mention[] }[] }
 export interface Project {
   name: string; author: string; email: string; orcid: string; license: string
   plugins: { tipo: string; nome: string; versione: string; descrizione: string; riferimenti: string[] }[]
