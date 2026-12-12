@@ -123,6 +123,35 @@ register(PluginInfo(
 ))
 
 
+def _abbinamento():
+    from apps.quality.portal import duplicates   # import tardivo: rfm non dipende da Django
+    return duplicates
+
+
+register(PluginInfo(
+    kind="rule", name="abbinamento-persone", version="0.1.0", factory=_abbinamento,
+    description="Duplicati candidati tra fonti: persone confrontate su nome di battesimo (secondo la rarità), "
+                "cognome o origine, titolo e persone citate accanto, con la probabilità stimata e il peso di "
+                "ogni campo nell'evidenza; luoghi omonimi solo se vicini",
+    references=["Fellegi e Sunter 1969", "Jaro 1989", "Winkler 1990", "Bhattacharya e Getoor 2007",
+                "Keats-Rohan 1999", "Bloothooft 1998", "Mandemakers 2026"],
+))
+
+
+def _concordanze():
+    from apps.sources.concordanze import proponi   # import tardivo: rfm non dipende da Django
+    return proponi
+
+
+register(PluginInfo(
+    kind="enricher", name="concordanze-documenti", version="0.1.0", factory=_concordanze,
+    description="Proposte di concordanza tra documenti di edizioni diverse (data, luogo di emissione, persone "
+                "rare in comune, testo contenuto) da decidere da un amministratore; tavole di concordanza "
+                "pubblicate importate con la loro fonte",
+    references=["Broder 1997", "Fellegi e Sunter 1969"],
+))
+
+
 def _geo():
     from apps.prosopography.geo import enrich   # import tardivo: rfm non dipende da Django
     return enrich

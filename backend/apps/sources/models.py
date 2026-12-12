@@ -148,3 +148,45 @@ class Edizione(models.Model):
     def slug_fonte(self) -> str:
         """Slug della fonte creata dall'importazione: mm-<sigla> per Mezzogiorno, il codice per Textor."""
         return f"mm-{self.codice}" if self.portale == "mezzogiorno-medievale" else self.codice
+
+
+class Concordanza(models.Model):
+    """Lo stesso atto in due edizioni: da una tavola di concordanza pubblicata o proposto dal portale (REQ-VAL-32).
+
+    Una proposta resta tale finché un amministratore non la accetta o la rifiuta con una motivazione; una
+    riga di tavola è accettata per l'autorità di chi l'ha pubblicata, che resta citata in ``tavola``.
+    """
+
+    class Relazione(models.TextChoices):
+        STESSO_ATTO = "stesso_atto", "stesso atto"
+        REGESTO = "regesto", "regesto dell'atto"
+        COPIA = "copia", "copia o inserto"
+        CITATO = "citato", "citato nell'altro"
+
+    class Origine(models.TextChoices):
+        TAVOLA = "tavola", "tavola di concordanza"
+        PROPOSTA = "proposta", "proposta del portale"
+
+    class Stato(models.TextChoices):
+        PROPOSTA = "proposta", "proposta"
+        ACCETTATA = "accettata", "accettata"
+        RIFIUTATA = "rifiutata", "rifiutata"
+
+    documento_a = models.ForeignKey(Document, on_delete=models.CASCADE, related_name="concordanze_a")
+    documento_b = models.ForeignKey(Document, on_delete=models.CASCADE, related_name="concordanze_b")
+    relazione = models.CharField(max_length=20, choices=Relazione.choices, default=Relazione.STESSO_ATTO)
+    origine = models.CharField(max_length=20, choices=Origine.choices)
+    tavola = models.CharField(max_length=300, blank=True, help_text="Tavola di concordanza o modulo che l'ha proposta")
+    evidenza = models.JSONField(default=dict, blank=True)
+    stato = models.CharField(max_length=20, choices=Stato.choices, default=Stato.PROPOSTA)
+    motivazione = models.TextField(blank=True)
+    decisa_da = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    decisa_il = models.DateTimeField(null=True, blank=True)
+    creata_il = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["documento_a", "documento_b"]
+        constraints = [models.UniqueConstraint(fields=["documento_a", "documento_b", "relazione"], name="concordanza_unica")]
+
+    def __str__(self):
+        return f"{self.documento_a} ↔ {self.documento_b} ({self.get_relazione_display()}, {self.stato})"

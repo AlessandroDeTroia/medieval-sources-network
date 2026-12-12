@@ -74,7 +74,7 @@ sezioni:
       - {id: REQ-VAL-16, stato: previsto, titolo: "Regressioni rispetto alla versione precedente"}
       - {id: REQ-VAL-21, stato: parziale, titolo: "Validazione dei dati estratti: date, tempo, spazio, relazioni (date e coordinate; relazioni con se stesse e parentele in cerchio dopo le riconduzioni; altre regole previste)"}
       - {id: REQ-VAL-31, stato: implementato, titolo: "Riconciliazione delle persone tra fonti per identificativo esterno: un solo nodo"}
-      - {id: REQ-VAL-32, stato: previsto, titolo: "Abbinamento dei documenti tra portali e tavole di concordanza"}
+      - {id: REQ-VAL-32, stato: parziale, titolo: "Abbinamento dei documenti tra portali e tavole di concordanza (tavole importate, proposte su data, luogo, persone e testo decise da un amministratore; manca l'uso nelle reti e nel Lettore)"}
       - {id: REQ-VAL-41, stato: implementato, titolo: "Confronto con i dati già presenti tramite regole di mappatura"}
       - {id: REQ-VAL-D1, stato: parziale, titolo: "Cinque decisioni con il loro effetto sui dati (applicato all'importazione; il cambio di decisione dello studioso non si propaga ancora)"}
       - {id: REQ-VAL-D2, stato: implementato, titolo: "Decisioni predefinite all'importazione, marcate «automatica, non rivista»"}
@@ -85,7 +85,7 @@ sezioni:
       - {id: REQ-VAL-D7, stato: parziale, titolo: "Rinviare e rifiutare tengono il dato fuori dalle reti (per le decisioni predefinite)"}
       - {id: REQ-VAL-D8, stato: previsto, titolo: "Anteprima dell'impatto e priorità per impatto"}
       - {id: REQ-VAL-D9, stato: previsto, titolo: "Cambio di politica riapplicato alle sole decisioni automatiche"}
-      - {id: REQ-VAL-51, stato: parziale, titolo: "Validazione globale della base di dati e delle reti: duplicati candidati tra fonti, identificativi condivisi, riconduzioni a catena o cicliche, entità senza menzioni, reti su versioni superate; robustezza delle misure e modelli nulli (altri controlli previsti)"}
+      - {id: REQ-VAL-51, stato: parziale, titolo: "Validazione globale della base di dati e delle reti: duplicati candidati tra fonti (persone confrontate su nome secondo la rarità, cognome o origine, titolo e vicini, con probabilità e peso di ogni campo; luoghi omonimi solo se vicini), identificativi condivisi, riconduzioni a catena o cicliche, entità senza menzioni, reti su versioni superate; robustezza delle misure e modelli nulli (altri controlli previsti; doppioni dentro la stessa fonte non ancora)"}
       - {id: REQ-VAL-G1, stato: implementato, titolo: "Controlli rieseguibili dopo ogni importazione e su richiesta, con registro delle esecuzioni e della politica usata"}
       - {id: REQ-VAL-G2, stato: implementato, titolo: "Riesecuzione senza doppioni: le anomalie non più rilevate si chiudono, quelle già note conservano le decisioni dello studioso"}
       - {id: REQ-VAL-G3, stato: implementato, titolo: "Controlli pianificati ogni notte su versioni e intera base di dati"}

@@ -1,0 +1,420 @@
+{
+  "versione": "0.1",
+  "descrizione": "Tavole editoriali per confrontare i nomi di persona tra fonti latine e italiane del Duecento meridionale: nomi di battesimo equivalenti, particelle, titoli. Si possono ampliare senza toccare il codice.",
+  "riferimenti": [
+    "Bloothooft 1998, https://doi.org/10.1023/A:1001158516460 (varianti dei nomi nel record linkage storico)",
+    "Vick e Huynh 2011, https://doi.org/10.1080/01615440.2010.514849 (effetto della standardizzazione dei nomi)",
+    "Keats-Rohan 1999, https://doi.org/10.1017/9781846153105.003 (descrittori territoriali nell'identificazione)"
+  ],
+  "nomi": {
+    "andrea": [
+      "andreas",
+      "andrea"
+    ],
+    "bartolomeo": [
+      "bartholomeus",
+      "bartolomeo",
+      "bartolomeus"
+    ],
+    "berardo": [
+      "berardus",
+      "berardo",
+      "bernardus",
+      "bernardo"
+    ],
+    "berengario": [
+      "berengarius",
+      "berengerius",
+      "berengario",
+      "berengerio"
+    ],
+    "bertoldo": [
+      "bertoldus",
+      "bertoldo",
+      "bertholdus"
+    ],
+    "bonifacio": [
+      "bonifatius",
+      "bonifacius",
+      "bonifacio"
+    ],
+    "carlo": [
+      "karolus",
+      "carolus",
+      "carlo"
+    ],
+    "corrado": [
+      "conradus",
+      "corradus",
+      "corrado",
+      "chunradus"
+    ],
+    "corradino": [
+      "conradinus",
+      "corradinus",
+      "corradino"
+    ],
+    "enrico": [
+      "henricus",
+      "enricus",
+      "enrico",
+      "arrigo",
+      "henrico"
+    ],
+    "federico": [
+      "fridericus",
+      "fredericus",
+      "federicus",
+      "federico",
+      "frederico"
+    ],
+    "filippo": [
+      "philippus",
+      "filippo",
+      "philippo"
+    ],
+    "francesco": [
+      "franciscus",
+      "francesco"
+    ],
+    "galvano": [
+      "galuanus",
+      "galvanus",
+      "galvano"
+    ],
+    "gentile": [
+      "gentilis",
+      "gentile"
+    ],
+    "giacomo": [
+      "iacobus",
+      "jacobus",
+      "giacomo",
+      "iacopo",
+      "jacopo"
+    ],
+    "giordano": [
+      "iordanus",
+      "jordanus",
+      "giordano"
+    ],
+    "giovanni": [
+      "iohannes",
+      "johannes",
+      "ioannes",
+      "giovanni",
+      "iohanne",
+      "iohanni",
+      "johanni",
+      "iohannis",
+      "johannis",
+      "iohannem",
+      "johannem"
+    ],
+    "giovanna": [
+      "iohanna",
+      "johanna",
+      "giovanna",
+      "iohannam",
+      "iohannae"
+    ],
+    "gualtiero": [
+      "gualterius",
+      "walterius",
+      "gualtieri",
+      "gualtiero"
+    ],
+    "guglielmo": [
+      "guillelmus",
+      "guilelmus",
+      "willelmus",
+      "guglielmo",
+      "guillelmo"
+    ],
+    "guido": [
+      "guido",
+      "guidone"
+    ],
+    "lorenzo": [
+      "laurentius",
+      "lorenzo"
+    ],
+    "manfredi": [
+      "manfredus",
+      "manfridus",
+      "manfredi",
+      "manfredo"
+    ],
+    "matteo": [
+      "mattheus",
+      "matheus",
+      "matteo"
+    ],
+    "niccolo": [
+      "nicolaus",
+      "nicholaus",
+      "niccolo",
+      "nicola",
+      "nicolao"
+    ],
+    "oddone": [
+      "oddo",
+      "odo",
+      "oddone"
+    ],
+    "pietro": [
+      "petrus",
+      "pietro",
+      "piero"
+    ],
+    "raimondo": [
+      "raimundus",
+      "raymundus",
+      "raimondo"
+    ],
+    "rinaldo": [
+      "raynaldus",
+      "rainaldus",
+      "reginaldus",
+      "rinaldo",
+      "raynaldo"
+    ],
+    "riccardo": [
+      "richardus",
+      "riccardus",
+      "ricardus",
+      "riccardo"
+    ],
+    "roberto": [
+      "robertus",
+      "roberto"
+    ],
+    "ruggero": [
+      "rogerius",
+      "rogerio",
+      "ruggero",
+      "ruggiero"
+    ],
+    "simone": [
+      "simon",
+      "symon",
+      "simone",
+      "simoni"
+    ],
+    "stefano": [
+      "stephanus",
+      "stefano",
+      "stephano"
+    ],
+    "tommaso": [
+      "thomas",
+      "tommaso",
+      "tomaso"
+    ],
+    "ugo": [
+      "hugo",
+      "ugo",
+      "ugone"
+    ]
+  },
+  "particelle": [
+    "de",
+    "di",
+    "da",
+    "del",
+    "dello",
+    "della",
+    "dei",
+    "degli",
+    "de'",
+    "d",
+    "von",
+    "of",
+    "a"
+  ],
+  "congiunzioni": [
+    "et",
+    "e"
+  ],
+  "titoli": {
+    "re": [
+      "rex",
+      "re",
+      "regis",
+      "regem"
+    ],
+    "regina": [
+      "regina"
+    ],
+    "imperatore": [
+      "imperator",
+      "imperatore"
+    ],
+    "principe": [
+      "princeps",
+      "principe"
+    ],
+    "duca": [
+      "dux",
+      "duca"
+    ],
+    "conte": [
+      "comes",
+      "comitis",
+      "conte"
+    ],
+    "marchese": [
+      "marchio",
+      "marchionis",
+      "marchese"
+    ],
+    "papa": [
+      "papa"
+    ],
+    "cardinale": [
+      "cardinalis",
+      "cardinale"
+    ],
+    "arcivescovo": [
+      "archiepiscopus",
+      "arcivescovo"
+    ],
+    "vescovo": [
+      "episcopus",
+      "vescovo"
+    ],
+    "abate": [
+      "abbas",
+      "abate"
+    ],
+    "decano": [
+      "decanus",
+      "decano"
+    ],
+    "frate": [
+      "frater",
+      "frate",
+      "fra"
+    ],
+    "giustiziere": [
+      "iustitiarius",
+      "justitiarius",
+      "giustiziere"
+    ],
+    "conestabile": [
+      "comestabulus",
+      "conestabulus",
+      "conestabile"
+    ],
+    "ammiraglio": [
+      "admiratus",
+      "ammiraglio"
+    ],
+    "cancelliere": [
+      "cancellarius",
+      "cancelliere"
+    ],
+    "camerario": [
+      "camerarius",
+      "camerario"
+    ],
+    "siniscalco": [
+      "senescalcus",
+      "siniscalco"
+    ],
+    "vicario": [
+      "vicarius",
+      "vicario"
+    ],
+    "capitano": [
+      "capitaneus",
+      "capitano"
+    ],
+    "castellano": [
+      "castellanus",
+      "castellano"
+    ],
+    "maestro": [
+      "magister",
+      "maestro"
+    ],
+    "notaio": [
+      "notarius",
+      "notaio"
+    ],
+    "giudice": [
+      "iudex",
+      "judex",
+      "giudice"
+    ],
+    "milite": [
+      "miles",
+      "militis",
+      "milite",
+      "cavaliere"
+    ],
+    "signore": [
+      "dominus",
+      "domino",
+      "signore"
+    ]
+  },
+  "desinenze_latine": [
+    "orum",
+    "ibus",
+    "ius",
+    "ium",
+    "io",
+    "ii",
+    "um",
+    "us",
+    "is",
+    "em",
+    "ae",
+    "am",
+    "o",
+    "i",
+    "e",
+    "a"
+  ],
+  "nomi_generici": [
+    "italicus",
+    "gallicus",
+    "theutonicus",
+    "teutonicus",
+    "catalanus",
+    "syculus",
+    "siculus",
+    "anglicus",
+    "lombardus",
+    "francus",
+    "grecus",
+    "saracenus"
+  ],
+  "parentela": [
+    "figlio",
+    "figlia",
+    "nipote",
+    "fratello",
+    "sorella",
+    "moglie",
+    "marito",
+    "madre",
+    "padre",
+    "vedova",
+    "cugino",
+    "zio",
+    "genero",
+    "filius",
+    "filia",
+    "nepos",
+    "neptis",
+    "frater",
+    "soror",
+    "uxor",
+    "mater",
+    "pater",
+    "relicta",
+    "vidua"
+  ]
+}

@@ -107,6 +107,43 @@ def test_duplicati_candidati_tra_fonti_diverse(versione, tmp_path):
 
 
 @pytest.mark.req("REQ-VAL-51")
+def test_duplicati_con_evidenza_campo_per_campo_e_distanza_dei_luoghi(versione, tmp_path):
+    seconda_fonte(tmp_path, sostituzioni=[("Gervasio de Matino", "Gervasius de Matino")])
+    validate_portal()
+    dup = {tuple(sorted(a.evidence["etichette"])): a for a in
+           Anomaly.objects.filter(version__isnull=True, rule="duplicato_candidato", active=True)}
+    gervasio = dup[("Gervasio de Matino", "Gervasius de Matino")]
+    ev = gervasio.evidence
+    assert ev["modulo"].startswith("rfm.abbinamento ") and ev["esito"] in ("probabile", "possibile")
+    assert 0.5 <= ev["probabilita"] <= 1 and ev["a_priori"] > 0
+    assert [c["campo"] for c in ev["campi"]][:2] == ["nome", "aggiunta"]
+    assert "nome di battesimo uguale" in gervasio.message and "Forse la stessa persona" in gervasio.message
+    assert "distanza_km" not in dup[("Foggia", "Foggia")].evidence
+    # due Foggia con coordinate: vicine restano candidate, lontane no
+    a, b = Entity.objects.filter(label="Foggia", merged_into__isnull=True).order_by("pk")
+    Entity.objects.filter(pk=a.pk).update(latitude=41.46, longitude=15.55)
+    Entity.objects.filter(pk=b.pk).update(latitude=41.50, longitude=15.60)
+    validate_portal()
+    foggia = Anomaly.objects.get(rule="duplicato_candidato", active=True, message__contains="Foggia")
+    assert foggia.evidence["distanza_km"] < 10 and "a 6 km" in foggia.message
+    Entity.objects.filter(pk=b.pk).update(latitude=45.07, longitude=7.69)
+    validate_portal()
+    assert not Anomaly.objects.filter(rule="duplicato_candidato", active=True, message__contains="Foggia").exists()
+
+
+@pytest.mark.req("REQ-VAL-51")
+def test_duplicato_probabile_ha_gravita_media(versione, tmp_path):
+    from apps.quality import portal
+    from apps.prosopography.models import Entity as E
+    seconda_fonte(tmp_path, sostituzioni=[("Gervasio de Matino", "Gervasius de Matino")])
+    # nella politica: soglie basse, così la coppia diventa «probabile» con nome e cognome che concordano
+    risultati = portal.duplicates({"soglia_probabile": 0.6, "soglia_possibile": 0.3})
+    g = next(f for f in risultati if "Gervasius" in f.message)
+    assert g.severity == "media" and g.evidence["esito"] == "probabile"
+    assert E.objects.filter(label__startswith="Gervas").count() == 2
+
+
+@pytest.mark.req("REQ-VAL-51")
 def test_identificativi_diversi_non_sono_duplicati(versione, tmp_path):
     seconda_fonte(tmp_path, sostituzioni=[
         ('<place xml:id="luogo-2"><placeName>Foggia</placeName></place>',
