@@ -155,17 +155,12 @@ def leggi_righe(righe: Iterable[dict], conteggi: dict | None = None) -> Iterator
                       lat=round(lat, 6), lon=round(lon, 6), geonames=geo.split(".")[0] if geo else "")
 
 
-def righe_da_file(percorso: str | Path) -> Iterator[dict]:   # pragma: no cover - dipende dal formato scaricato
-    """Righe da ``regesta_raw.rds`` (con il pacchetto ``rdata``) o da un CSV con le stesse colonne."""
+def righe_da_file(percorso: str | Path) -> Iterator[dict]:
+    """Righe da ``regesta_raw.rds`` (lettore interno di ``rfm.rds``) o da un CSV con le stesse colonne."""
     p = Path(percorso)
     if p.suffix.lower() == ".rds":
-        try:
-            import rdata                                 # licenza MIT; serve solo per il file R
-        except ImportError as e:
-            raise RuntimeError("Per leggere un file .rds serve il pacchetto rdata (pip install rdata), "
-                               "oppure si converte il file in CSV con le stesse colonne") from e
-        df = rdata.read_rds(str(p))
-        yield from df.to_dict("records")
+        from rfm import rds
+        yield from rds.righe(p)
         return
     with p.open(encoding="utf-8", newline="") as f:
         yield from csv.DictReader(f)

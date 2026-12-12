@@ -1,0 +1,180 @@
+"""Moduli di arricchimento che un amministratore avvia dal pannello (REQ-ARR-25).
+
+Ogni modulo ha un nome (quello del plugin), una descrizione per il pannello, i parametri che accetta, un
+eventuale avviso da leggere prima di avviarlo e la funzione che lo esegue. L'esecuzione passa sempre da un
+``Arricchimento``: chi, quando, con quali parametri e file, e com'è andata.
+
+Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516). AGPL-3.0-or-later.
+"""
+from __future__ import annotations
+
+import hashlib
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from django.conf import settings
+from django.utils import timezone
+
+from apps.prosopography.models import Arricchimento
+from rfm import plugins
+
+CARTELLA = "_archivi-esterni"            # dentro l'archivio delle fonti: stesso volume, stessa copia di sicurezza
+ESTENSIONI = {".rds", ".csv"}
+
+
+class ParametriNonValidi(ValueError):
+    pass
+
+
+@dataclass(frozen=True)
+class Parametro:
+    nome: str
+    tipo: str                    # "anno" oppure "si/no"
+    etichetta: str
+    predefinito: object = None
+
+
+@dataclass(frozen=True)
+class Modulo:
+    nome: str
+    titolo: str
+    descrizione: str
+    esegui: Callable[[Arricchimento], dict]
+    parametri: tuple[Parametro, ...] = ()
+    file: str = ""               # che file serve, se ne serve uno
+    avviso: str = ""
+    documentazione: str = ""
+    riferimenti: list[str] = field(default_factory=list)
+
+    def come_dict(self) -> dict:
+        info = plugins.get("enricher", self.nome)
+        return {"nome": self.nome, "titolo": self.titolo, "descrizione": self.descrizione, "file": self.file,
+                "avviso": self.avviso, "documentazione": self.documentazione, "versione": info.version,
+                "riferimenti": info.references,
+                "parametri": [{"nome": p.nome, "tipo": p.tipo, "etichetta": p.etichetta, "predefinito": p.predefinito}
+                              for p in self.parametri]}
+
+
+def _regesta(lavoro: Arricchimento) -> dict:
+    from apps.prosopography import regesta
+    from rfm import regesta as ri
+    p = lavoro.parametri
+    esito = {}
+    if p.get("geonames"):
+        esito["geonames"] = regesta.collega_geonames()
+    letti: dict = {}
+    righe = list(ri.leggi_righe(ri.righe_da_file(percorso(lavoro)), letti))
+    esito["righe"] = letti
+    esito["presenze"] = regesta.importa(righe, da=p.get("da"), a=p.get("a"))
+    return esito
+
+
+def _plugin(nome: str) -> Callable[[Arricchimento], dict]:
+    return lambda lavoro: plugins.get("enricher", nome).factory()()
+
+
+def _relazioni(lavoro: Arricchimento) -> dict:
+    from apps.sources.concordanze import _ultime_versioni
+    from apps.sources.models import SourceVersion
+    applica = plugins.get("enricher", "relazioni-formule").factory()
+    return {f"versione {pk}": {k: v for k, v in applica(SourceVersion.objects.get(pk=pk)).items() if k != "modulo"}
+            for pk in _ultime_versioni()}
+
+
+MODULI: dict[str, Modulo] = {m.nome: m for m in [
+    Modulo("relazioni-formule", "Relazioni dalle formule",
+           "Parentele, uffici e signorie, origine e atti con luogo di emissione e destinatario, letti dalle formule "
+           "del testo nell'ultima versione di ogni fonte. Conserva ciò che è già stato rivisto.",
+           _relazioni, documentazione="docs/relazioni-dalle-fonti.md"),
+    Modulo("wikidata-biografie", "Dati biografici da Wikidata",
+           "Date, cariche, eventi e parentele delle persone con un identificativo Wikidata, come dati esterni; "
+           "le parentele nuove diventano proposte per gli amministratori.",
+           _plugin("wikidata-biografie"), documentazione="docs/wikidata.md"),
+    Modulo("geo-wikidata", "Coordinate dei luoghi da Wikidata",
+           "Coordinate (P625) per i luoghi con un identificativo Wikidata e senza coordinate; non tocca quelle "
+           "della fonte.", _plugin("geo-wikidata"), documentazione="docs/installazione.md"),
+    Modulo("geonames-wikidata", "Identificativi GeoNames da Wikidata",
+           "Identificativi GeoNames (P1566) per i luoghi con un identificativo Wikidata, accanto a quelli della "
+           "fonte; servono a collegare i luoghi di archivi esterni come i Regesta Imperii.",
+           _plugin("geonames-wikidata"),
+           documentazione="docs/regesta-imperii.md"),
+    Modulo("concordanze-documenti", "Proposte di concordanza tra documenti",
+           "Coppie di documenti di edizioni diverse che riportano lo stesso atto o lo stesso passo, da decidere "
+           "da un amministratore; le coppie già decise non tornano.",
+           _plugin("concordanze-documenti"), documentazione="docs/abbinamento.md"),
+    Modulo("regesta-imperii", "Presenze dei sovrani dai Regesta Imperii",
+           "Luogo e giorni di emissione dei regesti, uniti in tappe, nelle schede dei sovrani che hanno un "
+           "identificativo Wikidata; dati esterni informativi, che un amministratore può rifiutare.",
+           _regesta,
+           parametri=(Parametro("da", "anno", "Dal", 1190), Parametro("a", "anno", "Al", 1270),
+                      Parametro("geonames", "si/no", "Prima leggi i GeoNames dei luoghi da Wikidata", True)),
+           file="regesta_raw.rds dei dati di replica (doi:10.7910/DVN/PZ2VKQ), oppure un CSV con le stesse colonne",
+           avviso="I regesti vengono dai dati di replica di Müller-Crepon e coautori 2025 (Harvard Dataverse, "
+                  "doi:10.7910/DVN/PZ2VKQ), che non dichiarano una licenza: il Dataverse invita a contattare gli "
+                  "autori prima di usarli. I Regesta Imperii sono sotto CC BY 4.0, ma la localizzazione dei luoghi è "
+                  "lavoro degli autori. Prima di rendere pubbliche le presenze (portale aperto, versione "
+                  "dimostrativa, esportazioni) serve il loro permesso. Ci sono solo i sovrani studiati dagli autori "
+                  "(per il XIII secolo Ottone IV, Federico II, Rodolfo I) e non le persone nominate nei regesti.",
+           documentazione="docs/regesta-imperii.md"),
+]}
+
+
+def percorso(lavoro: Arricchimento) -> Path:
+    return Path(settings.SOURCE_STORE) / lavoro.file
+
+
+def valida(nome: str, dati: dict, file=None) -> tuple[Modulo, dict]:
+    """Modulo e parametri puliti; ``ParametriNonValidi`` con un messaggio per il pannello."""
+    modulo = MODULI.get(nome)
+    if not modulo:
+        raise ParametriNonValidi(f"modulo sconosciuto: {nome}")
+    puliti = {}
+    for p in modulo.parametri:
+        v = dati.get(p.nome, p.predefinito)
+        if p.tipo == "anno":
+            if v in (None, ""):
+                puliti[p.nome] = None
+                continue
+            try:
+                v = int(v)
+            except (TypeError, ValueError):
+                raise ParametriNonValidi(f"{p.etichetta}: serve un anno") from None
+            if not 1 <= v <= 2100:
+                raise ParametriNonValidi(f"{p.etichetta}: anno fuori misura ({v})")
+        elif p.tipo == "si/no":
+            v = v in (True, "true", "1", "si", "on", 1)
+        puliti[p.nome] = v
+    if puliti.get("da") is not None and puliti.get("a") is not None and puliti["da"] > puliti["a"]:
+        raise ParametriNonValidi("il primo anno viene dopo l'ultimo")
+    if modulo.file:
+        if file is None:
+            raise ParametriNonValidi(f"serve il file: {modulo.file}")
+        if Path(file.name).suffix.lower() not in ESTENSIONI:
+            raise ParametriNonValidi("il file deve essere .rds o .csv")
+    return modulo, puliti
+
+
+def conserva(modulo: Modulo, file) -> tuple[str, str]:
+    """Salva il file caricato nell'archivio delle fonti, con il nome dato dall'impronta SHA-256."""
+    dati = b"".join(file.chunks()) if hasattr(file, "chunks") else file.read()
+    impronta = hashlib.sha256(dati).hexdigest()
+    relativo = Path(CARTELLA) / modulo.nome / f"{impronta}{Path(file.name).suffix.lower()}"
+    destinazione = Path(settings.SOURCE_STORE) / relativo
+    destinazione.parent.mkdir(parents=True, exist_ok=True)
+    if not destinazione.exists():
+        destinazione.write_bytes(dati)
+    return str(relativo), Path(file.name).name[:300]
+
+
+def esegui(lavoro: Arricchimento) -> Arricchimento:
+    lavoro.stato, lavoro.iniziato_il = Arricchimento.Stato.IN_CORSO, timezone.now()
+    lavoro.save(update_fields=["stato", "iniziato_il"])
+    try:
+        lavoro.esito = MODULI[lavoro.modulo].esegui(lavoro)
+        lavoro.stato = Arricchimento.Stato.FINITO
+    except Exception as e:                       # l'errore resta nel registro, leggibile dal pannello
+        lavoro.stato, lavoro.errore = Arricchimento.Stato.ERRORE, f"{type(e).__name__}: {e}"[:2000]
+    lavoro.finito_il = timezone.now()
+    lavoro.save(update_fields=["esito", "stato", "errore", "finito_il"])
+    return lavoro

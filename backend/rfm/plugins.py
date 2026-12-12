@@ -180,6 +180,19 @@ register(PluginInfo(
 ))
 
 
+def _geonames():
+    from apps.prosopography.regesta import collega_geonames   # import tardivo: rfm non dipende da Django
+    return collega_geonames
+
+
+register(PluginInfo(
+    kind="enricher", name="geonames-wikidata", version="0.1.0", factory=_geonames,
+    description="Identificativi GeoNames (P1566) da Wikidata per i luoghi con QID, accanto a quelli della fonte; "
+                "una nuova lettura toglie solo quelli aggiunti dal modulo",
+    references=["Vrandečić e Krötzsch 2014"],
+))
+
+
 def _robustness():
     from rfm import robustness
     return robustness

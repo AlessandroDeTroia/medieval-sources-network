@@ -312,10 +312,11 @@ export async function get<T>(path: string, params: Record<string, string | numbe
 
 export async function post<T>(path: string, body: unknown): Promise<T> {
   if (STATIC) throw new Error('Nella versione dimostrativa le modifiche sono disattivate.')
+  const modulo = body instanceof FormData                    // con un file: multipart, il browser mette il confine
   const res = await fetch(`/api/${path}`, {
     method: 'POST', credentials: 'same-origin',
-    headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRFToken': csrf() },
-    body: JSON.stringify(body),
+    headers: { ...(modulo ? {} : { 'Content-Type': 'application/json' }), Accept: 'application/json', 'X-CSRFToken': csrf() },
+    body: modulo ? body : JSON.stringify(body),
   })
   if (!path.startsWith('sessione/')) controlla401(res)
   const data = await res.json().catch(() => ({}))
@@ -362,6 +363,18 @@ export interface Tappa {
   scheda_luogo: number | null; scheda_luogo_nome: string
 }
 export interface Presenze { archivio: string; presenze: Presenza[]; tappe: Tappa[] }
+/** Modulo di arricchimento avviabile dal pannello (REQ-ARR-25). */
+export interface ModuloArricchimento {
+  nome: string; titolo: string; descrizione: string; file: string; avviso: string; documentazione: string
+  versione: string; riferimenti: string[]
+  parametri: { nome: string; tipo: 'anno' | 'si/no'; etichetta: string; predefinito: number | boolean | null }[]
+}
+/** Un'esecuzione di un modulo, con chi l'ha avviata e com'è andata. */
+export interface Arricchimento {
+  id: number; modulo: string; parametri: Record<string, unknown>; nome_file: string
+  stato: 'in coda' | 'in corso' | 'finito' | 'errore'; esito: Record<string, unknown>; errore: string
+  avviato_da: string | null; creato_il: string; iniziato_il: string | null; finito_il: string | null
+}
 export interface Avviso { codice: string; livello: 'alto' | 'medio' | 'info'; messaggio: string; valore: unknown }
 export interface Decisione {
   id: number; entita: number; entita_scheda: SchedaBreve; tipo: TipoDecisione

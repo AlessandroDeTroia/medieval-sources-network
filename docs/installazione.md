@@ -271,7 +271,26 @@ Le regole di coreferenza già applicate si riapplicano. Nella versione restano a
 
 ## Arricchimenti facoltativi
 
-- Coordinate da Wikidata per i luoghi che ne sono privi: `docker compose exec web python manage.py arricchisci_luoghi`. La variabile `MSN_CONTATTO` in `.env` aggiunge un recapito allo User-Agent, come chiedono le regole d'uso di Wikidata.
+Si avviano dalla pagina **Amministrazione**, sezione «Arricchimenti», con un account di amministratore. Ogni modulo mostra
+che cosa fa, la versione, i riferimenti, i parametri e gli avvisi da leggere prima. Il lavoro va in coda (serve il
+worker di Celery, già nel `docker-compose.yml`) e il registro sotto i moduli dice chi l'ha avviato, quando, con quali
+parametri e com'è andato. I file caricati (per ora solo per i Regesta Imperii) restano nell'archivio delle fonti, in
+`_archivi-esterni/`, e quindi entrano nella copia di sicurezza degli originali.
+
+| Modulo | Dal terminale |
+|---|---|
+| Relazioni dalle formule | `python manage.py applica_relazioni <versione>` |
+| Dati biografici da Wikidata | `python manage.py leggi_wikidata` |
+| Coordinate dei luoghi da Wikidata | `python manage.py arricchisci_luoghi` |
+| Identificativi GeoNames da Wikidata | `python manage.py importa_regesta <file> --geonames` (insieme ai Regesta) |
+| Proposte di concordanza | `python manage.py proponi_concordanze` |
+| Presenze dai Regesta Imperii | `python manage.py importa_regesta <file> --da 1190 --a 1270` |
+
+Dal terminale si premette `docker compose exec web`. La variabile `MSN_CONTATTO` in `.env` aggiunge un recapito allo
+User-Agent delle richieste a Wikidata, come chiedono le sue regole d'uso.
+
+**Regesta Imperii:** i dati vengono da un dataset di replica che non dichiara una licenza; prima di rendere pubbliche
+le presenze serve il permesso degli autori (`docs/regesta-imperii.md`).
 
 ---
 

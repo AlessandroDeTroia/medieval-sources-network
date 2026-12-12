@@ -12,7 +12,8 @@ from apps.networks import explore as exploration
 from apps.networks.services import export_run
 from apps.networks.tasks import compute_network, verify_network
 from apps.factoids.models import Mention
-from apps.prosopography.models import DatoEsterno, DecisionePersonale, Entity, ExternalId, Proposta
+from apps.prosopography.models import (Arricchimento, DatoEsterno, DecisionePersonale, Entity, ExternalId,
+                                         Proposta)
 from apps.prosopography.regesta import tappe_da_presenze
 from apps.prosopography.wikidata import decidi as decidi_dato
 from apps.prosopography.vista import Vista, applica_proposta, verifica
@@ -790,6 +791,53 @@ class EdizioneViewSet(viewsets.ReadOnlyModelViewSet):
         return Response(EdizioneSerializer(ed).data)
 
 
+class ArricchimentoSerializer(serializers.ModelSerializer):
+    avviato_da = serializers.SlugRelatedField(slug_field="username", read_only=True)
+
+    class Meta:
+        model = Arricchimento
+        fields = ["id", "modulo", "parametri", "nome_file", "stato", "esito", "errore", "avviato_da", "creato_il",
+                  "iniziato_il", "finito_il"]
+
+
+class SoloAmministratoriSempre(permissions.BasePermission):
+    message = "serve l'accesso come amministratore"
+
+    def has_permission(self, request, view):
+        return bool(request.user and request.user.is_staff)
+
+
+class ArricchimentoViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.GenericViewSet):
+    """Moduli di arricchimento avviati dal pannello e loro registro (REQ-ARR-25); solo amministratori.
+
+    GET arricchimenti/moduli/ elenca i moduli con parametri, file richiesto e avvisi; POST arricchimenti/ con
+    ``modulo``, i parametri e, se serve, ``file`` (multipart) mette il lavoro in coda.
+    """
+    serializer_class = ArricchimentoSerializer
+    permission_classes = [SoloAmministratoriSempre]
+    queryset = Arricchimento.objects.select_related("avviato_da")
+
+    @action(detail=False)
+    def moduli(self, request):
+        from apps.prosopography.arricchimenti import MODULI
+        return Response([m.come_dict() for m in MODULI.values()])
+
+    def create(self, request):
+        from apps.prosopography import arricchimenti as ar
+        from apps.prosopography.tasks import esegui_arricchimento
+        try:
+            modulo, parametri = ar.valida(str(request.data.get("modulo", "")), request.data, request.FILES.get("file"))
+        except ar.ParametriNonValidi as e:
+            return Response({"errore": str(e)}, status=400)
+        file, nome = ar.conserva(modulo, request.FILES["file"]) if modulo.file else ("", "")
+        lavoro = Arricchimento.objects.create(modulo=modulo.nome, parametri=parametri, file=file, nome_file=nome,
+                                              avviato_da=request.user)
+        esegui_arricchimento.delay(lavoro.pk)
+        lavoro.refresh_from_db()
+        return Response(ArricchimentoSerializer(lavoro).data, status=202)
+
+
+router.register("arricchimenti", ArricchimentoViewSet, basename="arricchimenti")
 router.register("corpora", CorpusViewSet)
 router.register("fonti", SourceViewSet)
 router.register("versioni", SourceVersionViewSet)

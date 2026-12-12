@@ -1,7 +1,8 @@
-<!-- Amministrazione: attribuzione, moduli installati e accesso al pannello Django. -->
+<!-- Amministrazione: attribuzione, pannello Django, catalogo delle edizioni, arricchimenti (REQ-ARR-25), moduli installati. -->
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { STATIC, get, type Project } from '../api'
+import ArricchimentiPannello from '../components/ArricchimentiPannello.vue'
 import CatalogoEdizioni from '../components/CatalogoEdizioni.vue'
 import ProposteSchede from '../components/ProposteSchede.vue'
 import { sessione } from '../sessione'
@@ -31,6 +32,15 @@ onMounted(async () => { try { project.value = await get<Project>('progetto/') } 
     <h2>Catalogo delle edizioni</h2>
     <p class="muted">L'elenco delle edizioni dei portali, con l'importazione e gli aggiornamenti notturni, è riservato agli
       amministratori: <RouterLink to="/accedi?dopo=/amministrazione">accedere</RouterLink> con un account di amministratore.</p>
+  </section>
+  <ArricchimentiPannello v-if="!STATIC && sessione.amministratore" />
+  <section v-else class="card">
+    <h2>Arricchimenti</h2>
+    <p class="muted">Relazioni dalle formule, dati da Wikidata, coordinate e GeoNames dei luoghi, proposte di concordanza,
+      presenze dai Regesta Imperii: si avviano da qui, in coda, con un registro di chi li ha avviati e com'è andata.
+      <template v-if="STATIC">Non disponibili nella versione dimostrativa.</template>
+      <template v-else>Riservati agli amministratori: <RouterLink to="/accedi?dopo=/amministrazione">accedere</RouterLink>
+        con un account di amministratore.</template></p>
   </section>
   <ProposteSchede v-if="!STATIC && sessione.autenticato" />
   <section v-if="project" class="card">

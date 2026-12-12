@@ -92,13 +92,26 @@ importazione conserva le decisioni (REQ-ARR-20).
 L'API dà `GET /api/entita/<id>/presenze/` (presenze e tappe); `GET /api/entita/<id>/esterni/` resta per i dati di
 Wikidata.
 
+## Come si avvia
+
+Dalla pagina **Amministrazione**, sezione «Arricchimenti» (solo amministratori, REQ-ARR-25):
+
+1. si legge l'avviso sulla licenza dei dati e sui limiti;
+2. si carica `regesta_raw.rds` (o il CSV) e si scelgono gli anni;
+3. si avvia: il lavoro va in coda e il registro mostra i conteggi, o l'errore.
+
+Il file resta nell'archivio delle fonti, in `_archivi-esterni/regesta-imperii/`, con il nome dato dall'impronta
+SHA-256.
+
+Dal terminale:
+
 ```
 python manage.py importa_regesta data/regesta_raw.rds --da 1190 --a 1270 --geonames
 ```
 
-Per leggere il file `.rds` serve il pacchetto `rdata` (licenza MIT), che non è tra le dipendenze del portale perché
-porta con sé pandas e xarray: si installa a parte con `pip install rdata`. In alternativa si converte il file in CSV con
-le stesse colonne e si passa il CSV.
+Il file `.rds` si legge senza dipendenze in più con `rfm/rds.py`, un lettore minimo del formato di serializzazione di R
+(manuale «R Internals», sezione 1.8) limitato a ciò che serve per una tabella: sui due file dei dati di replica dà gli
+stessi valori, cella per cella, del pacchetto `rdata`. Si può passare anche un CSV con le stesse colonne.
 
 ## Prova sui dati veri
 
