@@ -1,5 +1,6 @@
 """API REST del portale (Django REST Framework)."""
 from django.conf import settings
+from django.db.models import Q as models_q
 from django.http import HttpResponse
 from django.utils import timezone
 from rest_framework import mixins, permissions, routers, serializers, viewsets
@@ -16,7 +17,8 @@ from apps.prosopography.wikidata import decidi as decidi_dato
 from apps.prosopography.vista import Vista, applica_proposta, verifica
 from apps.quality.models import Anomaly, Segnalazione, ValidationRun
 from apps.quality.tasks import run_checks
-from apps.sources.models import Corpus, Edizione, Source, SourceVersion
+from apps.sources.concordanze import decidi as decidi_concordanza
+from apps.sources.models import Concordanza, Corpus, Edizione, Source, SourceVersion
 from rfm import plugins
 
 
@@ -645,6 +647,59 @@ class DatoEsternoViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
         return Response(DatoEsternoSerializer(decidi_dato(dato, request.user, esito == "accettato", motivazione)).data)
 
 
+class DocumentoBreve(serializers.Serializer):
+    id = serializers.IntegerField()
+    xml_id = serializers.CharField()
+    titolo = serializers.CharField(source="title")
+    fonte = serializers.CharField(source="version.source.slug")
+    versione = serializers.IntegerField(source="version_id")
+    dal = serializers.DateField(source="date_not_before")
+    al = serializers.DateField(source="date_not_after")
+
+
+class ConcordanzaSerializer(serializers.ModelSerializer):
+    documento_a = DocumentoBreve(read_only=True)
+    documento_b = DocumentoBreve(read_only=True)
+    decisa_da = serializers.SlugRelatedField(slug_field="username", read_only=True)
+
+    class Meta:
+        model = Concordanza
+        fields = ["id", "documento_a", "documento_b", "relazione", "origine", "tavola", "evidenza", "stato",
+                  "motivazione", "decisa_da", "decisa_il", "creata_il"]
+
+
+class ConcordanzaViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
+    """Concordanze tra documenti (REQ-VAL-32), visibili a tutti; ?stato= e ?documento= filtrano."""
+    serializer_class = ConcordanzaSerializer
+
+    def get_queryset(self):
+        qs = Concordanza.objects.select_related("documento_a__version__source", "documento_b__version__source", "decisa_da")
+        if stato := self.request.query_params.get("stato"):
+            qs = qs.filter(stato=stato)
+        if doc := self.request.query_params.get("documento"):
+            qs = qs.filter(models_q(documento_a_id=doc) | models_q(documento_b_id=doc))
+        return qs.order_by("pk")
+
+    @action(detail=True, methods=["post"])
+    def decidi(self, request, pk=None):
+        """Un amministratore accetta o rifiuta una proposta, sempre con una motivazione."""
+        if not request.user.is_staff:
+            return Response({"errore": "serve l'accesso come amministratore"}, status=403)
+        c = self.get_object()
+        if c.stato != Concordanza.Stato.PROPOSTA:
+            return Response({"errore": f"non è una proposta in attesa (stato: {c.stato})"}, status=400)
+        esito = request.data.get("esito")
+        motivazione = str(request.data.get("motivazione") or "").strip()
+        relazione = request.data.get("relazione") or None
+        if esito not in ("accettata", "rifiutata"):
+            return Response({"errore": "esito: accettata o rifiutata"}, status=400)
+        if not motivazione:
+            return Response({"errore": "serve una motivazione"}, status=400)
+        if relazione and relazione not in Concordanza.Relazione.values:
+            return Response({"errore": f"relazione: {', '.join(Concordanza.Relazione.values)}"}, status=400)
+        return Response(ConcordanzaSerializer(decidi_concordanza(c, request.user, esito == "accettata", motivazione, relazione)).data)
+
+
 router = routers.DefaultRouter()
 class EdizioneSerializer(serializers.ModelSerializer):
     fonte_slug = serializers.CharField(source="fonte.slug", default=None, read_only=True)
@@ -727,3 +782,4 @@ router.register("reti", NetworkRunViewSet)
 router.register("decisioni", DecisioneViewSet, basename="decisioni")
 router.register("proposte", PropostaViewSet, basename="proposte")
 router.register("dati-esterni", DatoEsternoViewSet, basename="dati-esterni")
+router.register("concordanze", ConcordanzaViewSet, basename="concordanze")

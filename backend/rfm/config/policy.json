@@ -206,7 +206,10 @@
     "duplicati": {
       "soglia_jaro_winkler": 0.92,
       "blocco": 3,
-      "note": "Soglia di somiglianza e lunghezza della chiave di blocco per i duplicati candidati (Winkler 1990; Christen 2012)"
+      "soglia_probabile": 0.9,
+      "soglia_possibile": 0.5,
+      "distanza_massima_km": 50,
+      "note": "Luoghi e gruppi: soglia di somiglianza e chiave di blocco (Winkler 1990; Christen 2012); i luoghi con coordinate solo entro la distanza massima. Persone: probabilità stimata con rfm.abbinamento (Fellegi e Sunter 1969); sopra la soglia «probabile» (e con un campo oltre al nome che concorda) gravità media, tra le due soglie gravità bassa. Le probabilità m si possono cambiare con la chiave «m», per campo e livello"
     }
   }
 }

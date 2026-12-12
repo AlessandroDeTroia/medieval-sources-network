@@ -3,9 +3,12 @@
 Si eseguono dopo ogni importazione, su richiesta e ogni notte. Non correggono nulla: ogni
 problema diventa un'anomalia con la decisione predefinita della politica.
 
-- ``duplicato_candidato``: entità dello stesso tipo, da fonti diverse, con nomi molto simili
-  (Jaro-Winkler sui nomi normalizzati, confronto per blocchi: Fellegi e Sunter 1969; Winkler 1990;
-  Christen 2012). Non si confrontano entità che hanno identificativi esterni diversi.
+- ``duplicato_candidato``: entità dello stesso tipo, da fonti diverse, forse la stessa. Le persone si
+  confrontano su più campi con pesi (nome di battesimo secondo la sua rarità, cognome o origine,
+  titolo, persone citate accanto: ``rfm.abbinamento``, modello di Fellegi e Sunter 1969); ogni anomalia
+  porta la probabilità stimata e il peso di ogni campo. Luoghi e gruppi per somiglianza del nome
+  (Jaro-Winkler, confronto per blocchi: Winkler 1990; Christen 2012), i luoghi solo se vicini quando
+  hanno coordinate. Non si confrontano entità che hanno identificativi esterni diversi.
 - ``identificativo_condiviso_portale``: lo stesso identificativo esterno su entità distinte.
 - ``riconduzione_ciclica`` e ``riconduzione_a_catena``: entità ricondotte in cerchio o a
   un'entità a sua volta ricondotta.
@@ -17,15 +20,18 @@ Medieval Sources Network – opera di Alessandro De Troia
 """
 from __future__ import annotations
 
+import math
 import re
 from collections import defaultdict
 
 from django.db.models import Count
 
+from apps.factoids.models import Mention
 from apps.networks.models import NetworkRun
 from apps.prosopography.models import Entity, ExternalId
 from apps.quality.controls import Finding
 from apps.sources.models import SourceVersion
+from rfm import abbinamento
 from rfm.similarity import candidate_pairs
 
 BASE = "base dati"
@@ -46,18 +52,69 @@ def _source_of(entity_ids) -> dict[int, set[str]]:
     return out
 
 
+def _distanza_km(a: Entity, b: Entity) -> float | None:
+    """Distanza sul grande cerchio tra due luoghi con coordinate (formula dell'emisenoverso)."""
+    if None in (a.latitude, a.longitude, b.latitude, b.longitude):
+        return None
+    p1, p2 = math.radians(a.latitude), math.radians(b.latitude)
+    dp, dl = p2 - p1, math.radians(b.longitude - a.longitude)
+    h = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
+    return 2 * 6371 * math.asin(min(1.0, math.sqrt(h)))
+
+
+def _vicini(person_ids) -> dict[int, set[int]]:
+    """Persone citate nella stessa frase di ciascuna persona."""
+    per_frase: dict[int, set[int]] = defaultdict(set)
+    for eid, sid in Mention.objects.filter(entity_id__in=person_ids).values_list("entity_id", "segment_id"):
+        per_frase[sid].add(eid)
+    out: dict[int, set[int]] = defaultdict(set)
+    for membri in per_frase.values():
+        for e in membri:
+            out[e] |= membri - {e}
+    return out
+
+
+def _persone(entities, sources, ext, params) -> list[Finding]:
+    persone = [e for e in entities if e.kind == "person"]
+    chiavi = {e.pk: abbinamento.analizza(e.label).chiave for e in persone}
+    vicini = _vicini([e.pk for e in persone])
+    schede = [abbinamento.scheda(e.pk, sources.get(e.pk) or {"?"}, e.label,
+                                 {chiavi[v] for v in vicini.get(e.pk, ()) if v in chiavi}) for e in persone]
+    giudizi, modello = abbinamento.giudica(
+        schede, float(params.get("soglia_probabile", .9)), float(params.get("soglia_possibile", .5)),
+        abbinamento.stima(schede, params.get("m")))
+    out, viste = [], set()
+    for g in giudizi:
+        a, b = sorted((g.a.id, g.b.id))
+        if (a, b) in viste or (ext[a] and ext[b] and not (ext[a] & ext[b])):
+            continue                                     # identificativi esterni diversi: persone diverse
+        viste.add((a, b))
+        la, lb = (g.a.etichetta, g.b.etichetta) if g.a.id == a else (g.b.etichetta, g.a.etichetta)
+        out.append(Finding(
+            rule="duplicato_candidato", level=BASE, target=f"entita-{a}, entita-{b}",
+            severity="media" if g.esito == "probabile" else "",
+            message=f"Forse la stessa persona: «{la}» e «{lb}» ({abbinamento.descrivi(g)}; fonti "
+                    f"{', '.join(sorted(sources[a]))} / {', '.join(sorted(sources[b]))})",
+            evidence={"entita": [a, b], "etichette": [la, lb], "probabilita": g.probabilita, "esito": g.esito,
+                      "peso": g.peso, "campi": g.campi, "modulo": f"{abbinamento.MODULO} {abbinamento.VERSIONE}",
+                      "a_priori": round(modello.a_priori(g.a, g.b), 5)}))
+    return out
+
+
 def duplicates(params: dict) -> list[Finding]:
     threshold = float(params.get("soglia_jaro_winkler", 0.92))
     block = int(params.get("blocco", 3))
-    entities = list(Entity.objects.filter(merged_into__isnull=True).only("pk", "kind", "label"))
+    distanza_massima = float(params.get("distanza_massima_km", 50))
+    entities = list(Entity.objects.filter(merged_into__isnull=True)
+                    .only("pk", "kind", "label", "latitude", "longitude"))
     sources = _source_of([e.pk for e in entities])
     ext: dict[int, set[str]] = defaultdict(set)
     for eid, value in (ExternalId.objects.filter(entity__in=entities, ignored=False, scheme__in=EXTERNAL_SCHEMES)
                        .values_list("entity_id", "value")):
         ext[eid].add(value)
     by_id = {e.pk: e for e in entities}
-    out = []
-    for kind in sorted({e.kind for e in entities}):
+    out = _persone(entities, sources, ext, params)
+    for kind in sorted({e.kind for e in entities} - {"person"}):
         # un elemento per ogni fonte dell'entità: si confrontano solo entità di fonti diverse
         items = [(e.pk, src, e.label) for e in entities if e.kind == kind for src in sorted(sources.get(e.pk) or {"?"})]
         pairs = {}
@@ -65,17 +122,21 @@ def duplicates(params: dict) -> list[Finding]:
             if a == b or (sources.get(a, set()) & sources.get(b, set())):
                 continue                                 # stessa fonte: le voci distinte dell'indice sono volute
             if ext[a] and ext[b] and not (ext[a] & ext[b]):
-                continue                                 # identificativi esterni diversi: persone diverse
+                continue                                 # identificativi esterni diversi: entità diverse
             pair = tuple(sorted((a, b)))
             pairs[pair] = max(score, pairs.get(pair, 0))
         for (a, b), score in sorted(pairs.items()):
             ea, eb = by_id[a], by_id[b]
+            km = _distanza_km(ea, eb) if kind == "place" else None
+            if km is not None and km > distanza_massima:
+                continue                                 # omonimi lontani: luoghi diversi
+            dove = f", a {km:.0f} km" if km is not None else ""
             out.append(Finding(
                 rule="duplicato_candidato", level=BASE, target=f"entita-{a}, entita-{b}",
-                message=f"Possibile stessa {'persona' if kind == 'person' else 'entità'}: «{ea.label}» e «{eb.label}» "
-                        f"(somiglianza {score:.2f}, fonti {', '.join(sorted(sources[a]))} / {', '.join(sorted(sources[b]))})",
+                message=f"Possibile stesso {'luogo' if kind == 'place' else 'gruppo'}: «{ea.label}» e «{eb.label}» "
+                        f"(somiglianza del nome {score:.2f}{dove}, fonti {', '.join(sorted(sources[a]))} / {', '.join(sorted(sources[b]))})",
                 evidence={"entita": [a, b], "etichette": [ea.label, eb.label], "somiglianza": score,
-                          "soglia": threshold}))
+                          "soglia": threshold, **({"distanza_km": round(km, 1)} if km is not None else {})}))
     return out
 
 
