@@ -1,0 +1,115 @@
+# Persone e luoghi: che cosa li lega e come si mostra
+
+*Medieval Sources Network – opera di Alessandro De Troia (ORCID [0009-0004-0661-6516](https://orcid.org/0009-0004-0661-6516)).*
+
+Nota di progetto per i requisiti REQ-ARR-23, REQ-ANA-22…24 e REQ-UI-15 (tutti previsti). Precisa REQ-RET-05,
+REQ-ANA-04, REQ-ANA-11 e REQ-CMP-09. Le scelte seguono due letterature: l'analisi delle reti, storica e generale,
+per il significato del legame; la visualizzazione dell'informazione per il modo di mostrarlo.
+
+## Il problema
+
+Nella prima bozza di Esplora base grafo e mappa erano due schede quasi indipendenti. L'unico legame era nascosto:
+scelta una persona, la mappa accendeva i luoghi citati con lei. Chi guarda non capiva né come passare dall'una
+all'altra né che cosa volesse dire il legame. Le domande sono due: che cosa lega una persona a un luogo, e come lo si
+rende visibile.
+
+## Che cosa lega una persona a un luogo
+
+Un legame persona–luogo è un'asserzione della fonte, come ogni fattoide (`docs/livelli-semantici.md`), con passo,
+provenienza e certezza. I tipi previsti sono:
+
+| Tipo | Esempio | Da dove viene |
+|---|---|---|
+| **citati insieme** | persona e luogo nella stessa frase o nello stesso atto | co-presenza nel testo, l'unico tipo disponibile oggi |
+| **presenza** | luogo di emissione di un atto, battaglia, assedio, soggiorno | datazione topica, formule («apud», «in castris»), eventi |
+| **ufficio o giurisdizione** | giustiziere di Capitanata, castellano di Lucera | uffici dichiarati, formule dell'atto |
+| **possesso** | feudo, casale, beni | concessioni, inventari, cedole |
+| **origine** | «de Luceria», «natus in» | predicati di provenienza |
+
+Il tipo cambia la lettura. I luoghi di **presenza** di una persona raccontano i suoi spostamenti; i luoghi **citati
+insieme** raccontano lo spazio del racconto o dell'atto, e non dicono che la persona sia stata lì. Nelle fonti
+narrative il legame vale «secondo l'autore», come la co-presenza tra persone (`docs/domande-reti-storiche.md`). I
+tipi diversi dalla co-citazione arrivano dal modulo delle relazioni (REQ-ARR-17, 22) e restano inferenze finché uno
+studioso non li convalida.
+
+## Persone e luoghi come rete a due modi
+
+Persone e luoghi sono due insiemi diversi di nodi: la rete che li lega è **a due modi** (bipartita). I luoghi possono
+essere nodi a pieno titolo, con la loro centralità: sedi amministrative ed ecclesiastiche, località collegate da
+strade ([Preiser-Kapeller 2012](https://doi.org/10.1017/9789048516865.044)).
+
+Dalla rete a due modi si ricavano due reti a un modo: persone legate perché condividono luoghi, luoghi legati perché
+condividono persone. [Borgatti e Everett (1997)](https://doi.org/10.1016/S0378-8733(96)00301-2) mostrano che la
+proiezione perde informazione: due coppie con lo stesso numero di luoghi in comune possono condividerne di diversi,
+e trasformare i conteggi in sì/no per calcolare vicinanza e intermediazione ne perde ancora di più. La rete bipartita
+invece conserva tutto, perché si sa sempre chi è legato a quale luogo. Ne seguono tre regole:
+
+- in modalità avanzata si mostra la rete bipartita, e ogni proiezione porta l'avvertenza della perdita;
+- la **densità** usa il denominatore a due modi, il prodotto delle due numerosità, non quello della rete a un modo;
+- **grado, vicinanza e intermediazione** si normalizzano con le formule a due modi: il grado si divide per la
+  numerosità dell'altro insieme, non per n−1. La normalizzazione può cambiare l'ordine dei nodi, quindi la si
+  dichiara.
+
+## Come si mostra
+
+La rassegna di [Schöttler et al. (2021)](https://doi.org/10.1111/cgf.14198), su 95 articoli, distingue le reti
+disegnate sulla mappa (i nodi stanno nel loro luogo) dalle viste **affiancate**, con mappa e rete una accanto
+all'altra. Sulla mappa i nodi nello stesso punto si coprono, i legami lunghi schiacciano quelli brevi e la posizione
+non può più dire altro. Le viste affiancate riducono molto l'ingombro e lasciano scegliere per la rete il disegno
+migliore. In cambio chi guarda deve collegare a mente le due viste, e servono meccanismi che rendano visibile il
+legame tra l'una e l'altra.
+
+Per le persone c'è un problema in più. Gli autori chiamano «problema inverso» il caso di un nodo con più posizioni,
+come una persona legata a molti luoghi, e non conoscono tecniche che lo risolvano per le reti geografiche. Anche le
+posizioni mancanti, l'incertezza della localizzazione e le reti che cambiano nel tempo vi risultano poco esplorate.
+Per questo il portale **non mette le persone sulla mappa**: mette sulla mappa solo i luoghi.
+
+Il modo classico di legare viste diverse è la **selezione collegata** (brushing and linking): ciò che si sceglie in una
+vista si illumina nelle altre ([Roberts 2007](https://doi.org/10.1109/CMV.2007.20)). Le linee guida di
+[Wang Baldonado, Woodruff e Kuchinsky (2000)](https://doi.org/10.1145/345513.345271), tratte da esperienza di
+progetto e non da esperimenti, chiedono che il legame tra le viste sia evidente (evidenziazione, allineamento),
+che la risposta arrivi entro circa un decimo di secondo, altrimenti le viste vanno mostrate come scollegate, e che
+la selezione a senso unico si eviti perché disorienta. Chiedono anche di usare il minor numero di viste
+giustificato dai dati e di tener conto dello spazio: affiancate quando lo schermo lo permette, una per volta sugli
+schermi piccoli.
+
+## Scelte per il portale
+
+- **Modalità base: viste collegate nei due sensi** (REQ-ANA-22). La domanda «Dove» apre grafo e mappa affiancati.
+  Una persona scelta nel grafo accende i suoi luoghi sulla mappa; un luogo scelto sulla mappa accende nel grafo le
+  persone legate a lui e attenua le altre. Periodo e linea del tempo filtrano le due viste insieme, legami
+  persona–luogo compresi. Sul telefono le viste si alternano e la selezione resta.
+- **Il significato del legame è sempre scritto** (REQ-UI-15): sulla mappa, nel pannello e nella scheda esportata
+  («citati nella stessa frase: non dice che la persona vi sia stata»).
+- **Modalità avanzata: rete a due modi e rete dei luoghi** (REQ-ANA-23). «Che cosa collegare: persone e luoghi»
+  mostra la rete bipartita con misure a due modi. La rete dei luoghi (luoghi legati da persone in comune) si può
+  disegnare anche sulla mappa, perché ogni luogo ha una posizione sola. Le proiezioni portano l'avvertenza della
+  perdita.
+- **Percorsi** (REQ-ANA-24): i luoghi di una persona uniti nell'ordine delle date o del testo, solo per i legami di
+  **presenza**. Un percorso fatto di semplici citazioni sarebbe un itinerario inventato. Le date e i luoghi incerti si
+  mostrano come incerti.
+- **Tipi di legame persona–luogo** (REQ-ARR-23): il modulo delle relazioni assegna il tipo; ogni vista dice quali
+  tipi sono accesi, come i livelli tra persone.
+
+La bozza navigabile della modalità base (7 dicembre 2026) mostra già le viste collegate nei due sensi su
+Pseudo-Iamsilla, con i soli legami «citati insieme».
+
+## Riferimenti
+
+Letti per intero: Borgatti e Everett 1997 (copia d'autore), Wang Baldonado et al. 2000 (copia d'autore), Roberts
+2007 (copia nel deposito dell'Università del Kent), Schöttler et al. 2021 (preprint arXiv 2101.06322); Preiser-Kapeller
+2012 era già stato letto per `docs/domande-reti-storiche.md`. I DOI sono verificati.
+
+- Borgatti S. P., Everett M. G. (1997), Network analysis of 2-mode data, *Social Networks* 19(3), 243–269,
+  [doi:10.1016/S0378-8733(96)00301-2](https://doi.org/10.1016/S0378-8733%2896%2900301-2).
+- Preiser-Kapeller J. (2012), Networks of border zones: multiplex relations of power, religion and economy in
+  South-Eastern Europe, 1250–1453 AD, in *Revive the Past*, 381–393,
+  [doi:10.1017/9789048516865.044](https://doi.org/10.1017/9789048516865.044).
+- Roberts J. C. (2007), State of the art: coordinated & multiple views in exploratory visualization, *Fifth
+  International Conference on Coordinated and Multiple Views in Exploratory Visualization (CMV 2007)*, IEEE, 61–71,
+  [doi:10.1109/CMV.2007.20](https://doi.org/10.1109/CMV.2007.20).
+- Schöttler S., Yang Y., Pfister H., Bach B. (2021), Visualizing and interacting with geospatial networks: a survey and
+  design space, *Computer Graphics Forum* 40(6), 5–33, [doi:10.1111/cgf.14198](https://doi.org/10.1111/cgf.14198).
+- Wang Baldonado M. Q., Woodruff A., Kuchinsky A. (2000), Guidelines for using multiple views in information
+  visualization, *Proceedings of the Working Conference on Advanced Visual Interfaces (AVI 2000)*, 110–119,
+  [doi:10.1145/345513.345271](https://doi.org/10.1145/345513.345271).

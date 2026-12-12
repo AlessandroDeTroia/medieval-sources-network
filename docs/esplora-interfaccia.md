@@ -1,0 +1,140 @@
+# Esplora: fondamenti dell'interfaccia
+
+*Medieval Sources Network – opera di Alessandro De Troia (ORCID [0009-0004-0661-6516](https://orcid.org/0009-0004-0661-6516)).*
+
+Nota di progetto per REQ-UI-12, REQ-UI-16, REQ-UI-17, REQ-ANA-25 e REQ-CMP-10. Le scelte sull'analisi delle reti
+restano in `docs/domande-reti-storiche.md`; qui si fondano sulla letteratura di interazione uomo-macchina e di
+visualizzazione dell'informazione le scelte su come l'interfaccia si presenta e si usa. Grafo e mappa sono trattati
+in `docs/persone-e-luoghi.md`.
+
+## Due modalità come strati
+
+L'interfaccia a **strati** di [Shneiderman (2003)](https://doi.org/10.1145/957205.957206) fa partire chi arriva da
+uno strato con poche funzioni, sicuro da esplorare e veloce da imparare, e gli lascia salire quando gli serve. Lo
+strato è visibile con un comando sempre presente, il passaggio è spiegato, e aiuto e messaggi usano solo i termini di
+quello strato. Lo stesso autore riconosce gli argomenti contrari: il passaggio può confondere, e un ordine unico delle
+funzioni è difficile da trovare per utenti diversi. L'idea è sostenuta da prove d'uso ma non da confronti controllati,
+quindi va verificata con gli storici (REQ-CMP-11).
+
+Per il portale:
+
+- **Base** è lo strato 1: domande, «Intorno a chi», linea del tempo, letture in parole, nessun termine tecnico.
+- **Avanzata** aggiunge misure a scelta, peso dei legami, «Che cosa collegare», matrice e tabella delle misure.
+- L'interruttore è sempre visibile. Il passaggio **conserva** ciò che si sta guardando e **dice** che cosa si è
+  aggiunto o tolto (REQ-UI-16).
+
+## Quanto guidare
+
+[Ceneda et al. (2017)](https://doi.org/10.1109/TVCG.2016.2598468) distinguono tre gradi di guida: **orientare**
+(indizi visivi, chi guarda resta in pieno controllo), **indirizzare** (alternative già pronte, che si possono
+accettare o ignorare) e **prescrivere** (il sistema sceglie i passi, come in una procedura guidata). Più guida vuol
+dire più aiuto e meno libertà. Il grado dovrebbe crescere quando ci si perde e calare quando ci si sente stretti.
+[Heer e Shneiderman (2012)](https://doi.org/10.1145/2133806.2133821) chiedono una guida «sistematica ma flessibile»:
+passi proposti che si possono saltare.
+
+Per il portale:
+
+- la base **indirizza**: le domande sono proposte pronte, ma si può sempre toccare un nodo, togliere un filtro o
+  cambiare domanda; nessuna procedura obbligata;
+- l'avanzata **orienta**: evidenziazioni e riquadro «In evidenza», nessuna scelta imposta;
+- dentro la base, le viste meno immediate compaiono solo con la domanda a cui servono (la matrice con «Quali gruppi»).
+
+## Le domande come compiti sulla rete
+
+La tassonomia di [Lee et al. (2006)](https://doi.org/10.1145/1168149.1168168) riduce i compiti sui grafi a
+categorie: adiacenza (chi è vicino a chi), accessibilità (vicini dei vicini), **connessione comune** (chi è legato a
+tutti i nodi di un insieme), connettività (percorsi, gruppi, componenti, nodi la cui rimozione spezza la rete), compiti
+sugli attributi, di navigazione e di visione d'insieme. Ogni domanda della base corrisponde a uno di questi compiti:
+
+| Domanda della base | Compito (Lee et al. 2006) |
+|---|---|
+| Chi sta al centro | trovare il massimo (grado) |
+| Chi fa da ponte; Che cosa succede senza… | connettività (punti di articolazione, intermediazione) |
+| Quali gruppi | connettività (gruppi, componenti) |
+| Intorno a chi | adiacenza e accessibilità |
+| Chi compare con entrambi | connessione comune |
+| Che cosa cambia nel tempo | compito di alto livello: seguire il cambiamento del grafo |
+| Dove | compiti sugli attributi (luogo), con la mappa |
+
+Mancava la **connessione comune**: con due o più persone scelte, la base ora mostra chi compare con tutte
+(REQ-ANA-25).
+
+## Grafo o matrice
+
+Gli esperimenti non danno un vincitore assoluto. [Okoe, Jianu e Kobourov (2019)](https://doi.org/10.1109/TVCG.2018.2865940),
+con 864 partecipanti su due reti reali di 258 e 332 nodi, trovano il grafo nodi-legami migliore per topologia,
+connettività e memoria della rete, la matrice migliore per i compiti sui gruppi. [Ren et al. (2019)](https://doi.org/10.1017/nws.2019.6),
+con 600 partecipanti senza competenze specifiche su reti sociali di 20 e 50 nodi, trovano il grafo più accurato e più
+rapido; la matrice aiuta solo quando il compito dipende dall'ordine delle righe, e l'ordine per grado fa sottostimare
+la grandezza della rete. Ghoniem, Fekete e Castagliola (2005) trovano invece la matrice migliore sulle reti grandi e
+dense ([doi](https://doi.org/10.1057/palgrave.ivs.9500092), non letto per intero; risultato riferito da Okoe et al.).
+
+Per il portale:
+
+- il **grafo** è la vista predefinita in entrambe le modalità;
+- nella base la **matrice** compare solo con «Quali gruppi», ordinata per gruppo; nell'avanzata è sempre disponibile,
+  con l'ordine a scelta (gruppo, grado, nome);
+- la matrice dice sempre quante persone mostra rispetto al totale, perché l'ordine non faccia sbagliare la grandezza
+  della rete.
+
+## Il banco di lavoro
+
+[Heer e Shneiderman (2012)](https://doi.org/10.1145/2133806.2133821) raccolgono in dodici tipi le interazioni che
+sostengono l'analisi visiva. Alcuni corrispondono a scelte già prese, altri mancavano:
+
+- **organizzare:** una vista principale grande con pannelli di comandi e di dettaglio accanto, cioè il banco a tre
+  zone (REQ-UI-12);
+- **navigare:** prima l'insieme, poi zoom e filtri, poi i dettagli a richiesta; per i dati grandi «cerca, mostra il
+  contesto, espandi a richiesta», cioè «Intorno a chi»;
+- **coordinare:** viste collegate (`docs/persone-e-luoghi.md`);
+- **registrare:** almeno annullare e ripetere, con una cronologia dei passi di significato (domanda, filtri, scelte),
+  non dei clic. Mancava: la base ora ha «Indietro» e «Avanti» (REQ-UI-17);
+- **condividere:** esportare immagini e dati, condividere lo stato della vista con un indirizzo, e decidere se una
+  vista condivisa mostra i dati di allora o quelli di oggi. Il portale sceglie i dati di allora: versione e impronta
+  restano nell'indirizzo e nella scheda esportata (REQ-ESP-06…09);
+- **rendere visibili i comandi nascosti:** le scelte attive come etichette nella barra in alto.
+
+## Le letture in parole
+
+[Lundgard e Satyanarayan (2022)](https://doi.org/10.1109/TVCG.2021.3114770) distinguono quattro livelli di contenuto
+nelle descrizioni di un grafico: elementi della codifica (1), statistiche e confronti (2), andamenti e schemi
+percepiti (3), contesto e interpretazione del dominio (4). In uno studio con 30 lettori ciechi e 90 vedenti, i lettori
+preferiscono in genere i livelli intermedi; i lettori ciechi mettono in fondo il livello 4, e il 63% di loro non vuole
+l'interpretazione dell'autore. Gli autori chiedono un livello 3 ancorato alle statistiche, senza speculazione, e di
+lasciare al lettore la scelta della profondità.
+
+Per il portale (REQ-CMP-10):
+
+- le letture automatiche stanno ai livelli 2 e 3: numeri della rete e schemi che ne seguono;
+- **niente livello 4 automatico**: il portale non dice perché la rete è così né che cosa pensava l'autore della
+  fonte; l'interpretazione storica spetta allo studioso. Una frase della prima bozza («è anche il punto di vista della
+  cronaca») è stata tolta per questo;
+- sotto la lettura, l'elenco con i numeri permette di scendere di livello.
+
+## Riferimenti
+
+Letti per intero: Shneiderman 2003, Ceneda et al. 2017 e Heer e Shneiderman 2012 (copie degli autori); Lee et al.
+2006 (copia di Microsoft Research); Okoe et al. 2019 e Ren et al. 2019 (manoscritti accettati in NSF-PAR); Lundgard e
+Satyanarayan 2022 (preprint arXiv 2110.04406). Ghoniem et al. 2005 non è stato letto per intero. I DOI sono verificati.
+
+- Ceneda D., Gschwandtner T., May T., Miksch S., Schulz H.-J., Streit M., Tominski C. (2017), Characterizing guidance
+  in visual analytics, *IEEE Transactions on Visualization and Computer Graphics* 23(1), 111–120,
+  [doi:10.1109/TVCG.2016.2598468](https://doi.org/10.1109/TVCG.2016.2598468).
+- Ghoniem M., Fekete J.-D., Castagliola P. (2005), On the readability of graphs using node-link and matrix-based
+  representations: a controlled experiment and statistical analysis, *Information Visualization* 4(2), 114–135,
+  [doi:10.1057/palgrave.ivs.9500092](https://doi.org/10.1057/palgrave.ivs.9500092) (non letto per intero).
+- Heer J., Shneiderman B. (2012), Interactive dynamics for visual analysis, *Communications of the ACM* 55(4), 45–54,
+  [doi:10.1145/2133806.2133821](https://doi.org/10.1145/2133806.2133821).
+- Lee B., Plaisant C., Parr C. S., Fekete J.-D., Henry N. (2006), Task taxonomy for graph visualization, *BELIV '06*,
+  1–5, [doi:10.1145/1168149.1168168](https://doi.org/10.1145/1168149.1168168).
+- Lundgard A., Satyanarayan A. (2022), Accessible visualization via natural language descriptions: a four-level model
+  of semantic content, *IEEE Transactions on Visualization and Computer Graphics* 28(1), 1073–1083,
+  [doi:10.1109/TVCG.2021.3114770](https://doi.org/10.1109/TVCG.2021.3114770).
+- Okoe M., Jianu R., Kobourov S. (2019), Node-link or adjacency matrices: old question, new insights, *IEEE
+  Transactions on Visualization and Computer Graphics* 25(10), 2940–2952,
+  [doi:10.1109/TVCG.2018.2865940](https://doi.org/10.1109/TVCG.2018.2865940).
+- Ren D., Marusich L. R., O'Donovan J., Bakdash J. Z., Schaffer J. A., Cassenti D. N., Kase S. E., Roy H. E., Lin W.,
+  Höllerer T. (2019), Understanding node-link and matrix visualizations of networks: a large-scale online experiment,
+  *Network Science* 7, 242–264, [doi:10.1017/nws.2019.6](https://doi.org/10.1017/nws.2019.6).
+- Shneiderman B. (2003), Promoting universal usability with multi-layer interface design, *Proceedings of the 2003
+  Conference on Universal Usability (CUU '03)*, 1–8, [doi:10.1145/957205.957206](https://doi.org/10.1145/957205.957206).
