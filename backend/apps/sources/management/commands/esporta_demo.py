@@ -100,6 +100,17 @@ class Command(BaseCommand):
                 by_entity[canonical[m.entity_id]].append(row)
         (out / "menzioni.json").write_text(json.dumps(by_entity, ensure_ascii=False, separators=(",", ":")),
                                            encoding="utf-8")
+        # dati esterni (Wikidata) per scheda, comprese le schede ricondotte, come li dà entita/<id>/esterni/
+        from apps.prosopography.models import DatoEsterno
+        from config.api import DatoEsternoSerializer
+        esterni = defaultdict(list)
+        for d in DatoEsterno.objects.select_related("entita", "oggetto", "decisa_da").order_by("tipo", "anno_da", "pk"):
+            row = DatoEsternoSerializer(d).data
+            esterni[d.entita_id].append(row)
+            if d.entita_id in canonical:
+                esterni[canonical[d.entita_id]].append(row)
+        (out / "esterni.json").write_text(json.dumps(esterni, ensure_ascii=False, separators=(",", ":"), default=str),
+                                          encoding="utf-8")
         files = sorted(p.name for p in out.glob("*.json"))
         n = len(list((out / "esplora").glob("*.json")))
         self.stdout.write(f"Esplorazioni precalcolate: {n}")

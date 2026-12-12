@@ -173,6 +173,21 @@
     "parentela_circolare": {
       "severity": "alta",
       "decision": "rinviare"
+    },
+    "menzione_dopo_la_morte": {
+      "severity": "media",
+      "decision": "accettare",
+      "note": "Menzione in un documento datato più di un anno dopo la morte indicata da Wikidata, senza «quondam», «olim» o simili: identificazione o data da controllare; il dato della fonte resta (REQ-VAL-G7)"
+    },
+    "menzione_prima_della_nascita": {
+      "severity": "media",
+      "decision": "accettare",
+      "note": "Menzione in un documento datato prima della nascita indicata da Wikidata: identificazione o data da controllare; il dato della fonte resta (REQ-VAL-G7)"
+    },
+    "parentela_in_contrasto_con_wikidata": {
+      "severity": "media",
+      "decision": "accettare",
+      "note": "La fonte dice figlio di una persona che Wikidata non indica tra padre e madre, entrambi noti: da controllare; la fonte resta (REQ-VAL-G7)"
     }
   },
   "date_bounds": {

@@ -121,3 +121,55 @@ class Proposta(models.Model):
     class Meta:
         verbose_name_plural = "proposte"
         ordering = ["-creata_il"]
+
+
+class DatoEsterno(models.Model):
+    """Un dato su una scheda letto da un archivio esterno (oggi Wikidata), tenuto distinto dalle fonti.
+
+    Non è un fattoide: non viene da un passo di una fonte primaria. Serve a confrontare (REQ-VAL-G7) e a
+    proporre aggiunte (REQ-ARR-21). Una proposta entra nella base comune solo se un amministratore la
+    accetta, con motivazione; le decisioni restano quando i dati si rileggono (REQ-ARR-20).
+    """
+    class Tipo(models.TextChoices):
+        NASCITA = "nascita"
+        MORTE = "morte"
+        FLORUIT = "floruit"
+        CARICA = "carica"
+        EVENTO = "evento"
+        PARENTELA = "parentela"
+
+    class Stato(models.TextChoices):
+        INFORMATIVO = "informativo"
+        PROPOSTA = "proposta"
+        ACCETTATO = "accettato"
+        RIFIUTATO = "rifiutato"
+
+    entita = models.ForeignKey(Entity, on_delete=models.CASCADE, related_name="dati_esterni")
+    archivio = models.CharField(max_length=30, default="wikidata")
+    elemento = models.CharField(max_length=30, help_text="Identificativo dell'elemento letto, es. Q123")
+    revisione = models.BigIntegerField(null=True, blank=True)
+    letto_il = models.DateTimeField()
+    proprieta = models.CharField(max_length=20)
+    tipo = models.CharField(max_length=20, choices=Tipo.choices)
+    rapporto = models.CharField(max_length=100, blank=True, help_text="padre, coniuge, carica...")
+    oggetto_qid = models.CharField(max_length=30, blank=True)
+    oggetto = models.ForeignKey(Entity, null=True, blank=True, on_delete=models.SET_NULL, related_name="+",
+                                help_text="La scheda del portale con lo stesso identificativo, se c'è")
+    etichetta = models.CharField(max_length=300, blank=True)
+    anno_da = models.IntegerField(null=True, blank=True)
+    anno_a = models.IntegerField(null=True, blank=True)
+    tempo = models.JSONField(default=dict, blank=True, help_text="Intervalli con precisione e calendario")
+    rango = models.CharField(max_length=20, blank=True)
+    riferimenti = models.PositiveIntegerField(default=0)
+    stato = models.CharField(max_length=20, choices=Stato.choices, default=Stato.INFORMATIVO)
+    motivazione = models.TextField(blank=True)
+    decisa_da = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+                                  related_name="+")
+    decisa_il = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        verbose_name_plural = "dati esterni"
+        indexes = [models.Index(fields=["entita", "tipo"]), models.Index(fields=["stato"])]
+
+    def chiave(self) -> tuple:
+        return (self.entita_id, self.archivio, self.proprieta, self.oggetto_qid, self.anno_da, self.anno_a)

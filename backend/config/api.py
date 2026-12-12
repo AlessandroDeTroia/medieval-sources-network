@@ -11,7 +11,8 @@ from apps.networks import explore as exploration
 from apps.networks.services import export_run
 from apps.networks.tasks import compute_network, verify_network
 from apps.factoids.models import Mention
-from apps.prosopography.models import DecisionePersonale, Entity, ExternalId, Proposta
+from apps.prosopography.models import DatoEsterno, DecisionePersonale, Entity, ExternalId, Proposta
+from apps.prosopography.wikidata import decidi as decidi_dato
 from apps.prosopography.vista import Vista, applica_proposta, verifica
 from apps.quality.models import Anomaly, Segnalazione, ValidationRun
 from apps.quality.tasks import run_checks
@@ -258,6 +259,14 @@ class EntityViewSet(viewsets.ReadOnlyModelViewSet):
                  "fonte": m.segment.document.version.source.title, "versione": m.segment.document.version_id,
                  "documento": m.segment.document_id, "testo": m.segment.text[:400]} for m in page]
         return self.get_paginated_response(data)
+
+    @action(detail=True)
+    def esterni(self, request, pk=None):
+        """Dati letti da Wikidata per la scheda e per quelle ricondotte a lei (REQ-ARR-20, REQ-UI-11)."""
+        entity = self.get_object()
+        ids = [entity.pk, *Entity.objects.filter(merged_into=entity).values_list("pk", flat=True)]
+        qs = DatoEsterno.objects.filter(entita_id__in=ids).order_by("tipo", "anno_da", "pk")
+        return Response(DatoEsternoSerializer(qs, many=True).data)
 
     def get_queryset(self):
         qs = Entity.objects.prefetch_related("external_ids").order_by("label")
@@ -597,6 +606,45 @@ class PropostaViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
         return Response(PropostaSerializer(applica_proposta(p, request.user, esito == "accettata", motivazione)).data)
 
 
+class DatoEsternoSerializer(serializers.ModelSerializer):
+    entita_scheda = SchedaBreve(source="entita", read_only=True)
+    oggetto_scheda = SchedaBreve(source="oggetto", read_only=True)
+    decisa_da = serializers.SlugRelatedField(slug_field="username", read_only=True)
+
+    class Meta:
+        model = DatoEsterno
+        fields = ["id", "entita", "entita_scheda", "archivio", "elemento", "revisione", "letto_il", "proprieta",
+                  "tipo", "rapporto", "oggetto_qid", "oggetto", "oggetto_scheda", "etichetta", "anno_da", "anno_a",
+                  "tempo", "rango", "riferimenti", "stato", "motivazione", "decisa_da", "decisa_il"]
+
+
+class DatoEsternoViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
+    """Dati esterni; con ?stato=proposta la coda delle proposte da Wikidata (REQ-ARR-21), visibile a tutti."""
+    serializer_class = DatoEsternoSerializer
+
+    def get_queryset(self):
+        qs = DatoEsterno.objects.select_related("entita", "oggetto", "decisa_da").order_by("entita__label", "pk")
+        if stato := self.request.query_params.get("stato"):
+            qs = qs.filter(stato=stato)
+        return qs
+
+    @action(detail=True, methods=["post"])
+    def decidi(self, request, pk=None):
+        """Un amministratore accetta o rifiuta una proposta, sempre con una motivazione."""
+        if not request.user.is_staff:
+            return Response({"errore": "serve l'accesso come amministratore"}, status=403)
+        dato = self.get_object()
+        if dato.stato != DatoEsterno.Stato.PROPOSTA:
+            return Response({"errore": f"non è una proposta in attesa (stato: {dato.stato})"}, status=400)
+        esito = request.data.get("esito")
+        motivazione = str(request.data.get("motivazione") or "").strip()
+        if esito not in ("accettato", "rifiutato"):
+            return Response({"errore": "esito: accettato o rifiutato"}, status=400)
+        if not motivazione:
+            return Response({"errore": "serve una motivazione"}, status=400)
+        return Response(DatoEsternoSerializer(decidi_dato(dato, request.user, esito == "accettato", motivazione)).data)
+
+
 router = routers.DefaultRouter()
 class EdizioneSerializer(serializers.ModelSerializer):
     fonte_slug = serializers.CharField(source="fonte.slug", default=None, read_only=True)
@@ -678,3 +726,4 @@ router.register("specifiche-rete", NetworkSpecViewSet)
 router.register("reti", NetworkRunViewSet)
 router.register("decisioni", DecisioneViewSet, basename="decisioni")
 router.register("proposte", PropostaViewSet, basename="proposte")
+router.register("dati-esterni", DatoEsternoViewSet, basename="dati-esterni")
