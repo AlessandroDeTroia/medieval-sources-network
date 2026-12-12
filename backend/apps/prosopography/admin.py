@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import DecisionePersonale, Entity, ExternalId, Membership, NameVariant, Proposta
+from .models import Arricchimento, DecisionePersonale, Entity, ExternalId, Membership, NameVariant, Proposta
 
 
 class ExternalIdInline(admin.TabularInline):
@@ -44,3 +44,17 @@ class PropostaAdmin(admin.ModelAdmin):
     search_fields = ["autore__username", "entita__label", "bersaglio__label"]
     raw_id_fields = ["entita", "bersaglio"]
     readonly_fields = ["autore", "tipo", "entita", "bersaglio", "nota", "avvisi", "stato", "decisa_da", "decisa_il", "creata_il"]
+
+
+@admin.register(Arricchimento)
+class ArricchimentoAdmin(admin.ModelAdmin):
+    """Registro dei moduli di arricchimento avviati dal pannello: si legge, non si modifica (REQ-ARR-25)."""
+    list_display = ("modulo", "stato", "avviato_da", "creato_il", "finito_il", "nome_file")
+    list_filter = ("modulo", "stato")
+    readonly_fields = [f.name for f in Arricchimento._meta.fields]
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False

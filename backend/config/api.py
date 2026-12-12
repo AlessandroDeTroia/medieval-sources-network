@@ -12,7 +12,9 @@ from apps.networks import explore as exploration
 from apps.networks.services import export_run
 from apps.networks.tasks import compute_network, verify_network
 from apps.factoids.models import Mention
-from apps.prosopography.models import DatoEsterno, DecisionePersonale, Entity, ExternalId, Proposta
+from apps.prosopography.models import (Arricchimento, DatoEsterno, DecisionePersonale, Entity, ExternalId,
+                                         Proposta)
+from apps.prosopography.regesta import tappe_da_presenze
 from apps.prosopography.wikidata import decidi as decidi_dato
 from apps.prosopography.vista import Vista, applica_proposta, verifica
 from apps.quality.models import Anomaly, Segnalazione, ValidationRun
@@ -267,8 +269,26 @@ class EntityViewSet(viewsets.ReadOnlyModelViewSet):
         """Dati letti da Wikidata per la scheda e per quelle ricondotte a lei (REQ-ARR-20, REQ-UI-11)."""
         entity = self.get_object()
         ids = [entity.pk, *Entity.objects.filter(merged_into=entity).values_list("pk", flat=True)]
-        qs = DatoEsterno.objects.filter(entita_id__in=ids).order_by("tipo", "anno_da", "pk")
-        return Response(DatoEsternoSerializer(qs, many=True).data)
+        qs = DatoEsterno.objects.filter(entita_id__in=ids).exclude(tipo=DatoEsterno.Tipo.PRESENZA)
+        return Response(DatoEsternoSerializer(qs.order_by("tipo", "anno_da", "pk"), many=True).data)
+
+    @action(detail=True)
+    def presenze(self, request, pk=None):
+        """Presenze datate della scheda dai Regesta Imperii, in ordine di data, con le tappe (REQ-ARR-23, REQ-ANA-24).
+
+        Senza le presenze rifiutate. Ogni presenza dice luogo, giorni, precisione, regesto e collegamento al
+        luogo del portale; le tappe uniscono le presenze consecutive nello stesso luogo.
+        """
+        entity = self.get_object()
+        ids = [entity.pk, *Entity.objects.filter(merged_into=entity).values_list("pk", flat=True)]
+        qs = (DatoEsterno.objects.filter(entita_id__in=ids, tipo=DatoEsterno.Tipo.PRESENZA)
+              .exclude(stato=DatoEsterno.Stato.RIFIUTATO).select_related("oggetto"))
+        voci = sorted(({"id": d.pk, "regesto": d.elemento, "luogo": d.etichetta, "scheda_luogo": d.oggetto_id,
+                        "scheda_luogo_nome": d.oggetto.label if d.oggetto_id else "", "stato": d.stato,
+                        **{k: d.tempo.get(k) for k in ("da", "a", "precisione", "lat", "lon", "geonames", "url",
+                                                        "collegamento", "incompatibile_con")}} for d in qs),
+                      key=lambda v: (v["da"] or "", v["a"] or "", v["regesto"]))
+        return Response({"archivio": "regesta-imperii", "presenze": voci, "tappe": tappe_da_presenze(voci)})
 
     def get_queryset(self):
         qs = Entity.objects.prefetch_related("external_ids").order_by("label")
@@ -636,7 +656,8 @@ class DatoEsternoViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
         if not request.user.is_staff:
             return Response({"errore": "serve l'accesso come amministratore"}, status=403)
         dato = self.get_object()
-        if dato.stato != DatoEsterno.Stato.PROPOSTA:
+        presenza = dato.tipo == DatoEsterno.Tipo.PRESENZA and dato.stato == DatoEsterno.Stato.INFORMATIVO
+        if dato.stato != DatoEsterno.Stato.PROPOSTA and not presenza:
             return Response({"errore": f"non è una proposta in attesa (stato: {dato.stato})"}, status=400)
         esito = request.data.get("esito")
         motivazione = str(request.data.get("motivazione") or "").strip()
@@ -770,6 +791,53 @@ class EdizioneViewSet(viewsets.ReadOnlyModelViewSet):
         return Response(EdizioneSerializer(ed).data)
 
 
+class ArricchimentoSerializer(serializers.ModelSerializer):
+    avviato_da = serializers.SlugRelatedField(slug_field="username", read_only=True)
+
+    class Meta:
+        model = Arricchimento
+        fields = ["id", "modulo", "parametri", "nome_file", "stato", "esito", "errore", "avviato_da", "creato_il",
+                  "iniziato_il", "finito_il"]
+
+
+class SoloAmministratoriSempre(permissions.BasePermission):
+    message = "serve l'accesso come amministratore"
+
+    def has_permission(self, request, view):
+        return bool(request.user and request.user.is_staff)
+
+
+class ArricchimentoViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.GenericViewSet):
+    """Moduli di arricchimento avviati dal pannello e loro registro (REQ-ARR-25); solo amministratori.
+
+    GET arricchimenti/moduli/ elenca i moduli con parametri, file richiesto e avvisi; POST arricchimenti/ con
+    ``modulo``, i parametri e, se serve, ``file`` (multipart) mette il lavoro in coda.
+    """
+    serializer_class = ArricchimentoSerializer
+    permission_classes = [SoloAmministratoriSempre]
+    queryset = Arricchimento.objects.select_related("avviato_da")
+
+    @action(detail=False)
+    def moduli(self, request):
+        from apps.prosopography.arricchimenti import MODULI
+        return Response([m.come_dict() for m in MODULI.values()])
+
+    def create(self, request):
+        from apps.prosopography import arricchimenti as ar
+        from apps.prosopography.tasks import esegui_arricchimento
+        try:
+            modulo, parametri = ar.valida(str(request.data.get("modulo", "")), request.data, request.FILES.get("file"))
+        except ar.ParametriNonValidi as e:
+            return Response({"errore": str(e)}, status=400)
+        file, nome = ar.conserva(modulo, request.FILES["file"]) if modulo.file else ("", "")
+        lavoro = Arricchimento.objects.create(modulo=modulo.nome, parametri=parametri, file=file, nome_file=nome,
+                                              avviato_da=request.user)
+        esegui_arricchimento.delay(lavoro.pk)
+        lavoro.refresh_from_db()
+        return Response(ArricchimentoSerializer(lavoro).data, status=202)
+
+
+router.register("arricchimenti", ArricchimentoViewSet, basename="arricchimenti")
 router.register("corpora", CorpusViewSet)
 router.register("fonti", SourceViewSet)
 router.register("versioni", SourceVersionViewSet)

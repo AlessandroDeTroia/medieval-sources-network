@@ -1,0 +1,138 @@
+<!-- Arricchimenti dal pannello (REQ-ARR-25): ogni modulo con descrizione, versione, riferimenti, parametri e, dove
+     serve, un avviso da confermare prima di avviarlo; il registro dice chi ha avviato che cosa, quando e com'è andata.
+     Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516). -->
+<script setup lang="ts">
+import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
+import { get, post, type Arricchimento, type ModuloArricchimento } from '../api'
+
+const REPO = 'https://github.com/AlessandroDeTroia/medieval-sources-network/blob/main/'
+const moduli = ref<ModuloArricchimento[]>([])
+const registro = ref<Arricchimento[]>([])
+const valori = reactive<Record<string, Record<string, number | boolean | string | null>>>({})
+const file = reactive<Record<string, File | null>>({})
+const letto = reactive<Record<string, boolean>>({})
+const inviando = ref('')
+const errore = reactive<Record<string, string>>({})
+const erroreGenerale = ref('')
+let timer: ReturnType<typeof setInterval> | null = null
+
+const titoli = computed(() => Object.fromEntries(moduli.value.map(m => [m.nome, m.titolo])))
+const attivi = computed(() => registro.value.some(a => a.stato === 'in coda' || a.stato === 'in corso'))
+
+async function caricaRegistro() {
+  try {
+    registro.value = (await get<{ results: Arricchimento[] }>('arricchimenti/')).results ?? []
+  } catch (e) { erroreGenerale.value = (e as Error).message }
+  if (!attivi.value && timer) { clearInterval(timer); timer = null }
+}
+onMounted(async () => {
+  try {
+    moduli.value = await get<ModuloArricchimento[]>('arricchimenti/moduli/')
+    for (const m of moduli.value) {
+      valori[m.nome] = Object.fromEntries(m.parametri.map(p => [p.nome, p.predefinito]))
+      file[m.nome] = null
+      letto[m.nome] = !m.avviso
+    }
+  } catch (e) { erroreGenerale.value = (e as Error).message }
+  await caricaRegistro()
+  if (attivi.value) segui()
+})
+onUnmounted(() => { if (timer) clearInterval(timer) })
+
+function segui() { if (!timer) timer = setInterval(caricaRegistro, 3000) }
+
+function scegliFile(m: ModuloArricchimento, ev: Event) {
+  file[m.nome] = (ev.target as HTMLInputElement).files?.[0] ?? null
+}
+function pronto(m: ModuloArricchimento): boolean { return letto[m.nome] && (!m.file || !!file[m.nome]) && !inviando.value }
+
+async function avvia(m: ModuloArricchimento) {
+  errore[m.nome] = ''
+  inviando.value = m.nome
+  const dati = new FormData()
+  dati.append('modulo', m.nome)
+  for (const [k, v] of Object.entries(valori[m.nome] ?? {})) dati.append(k, v === null ? '' : String(v))
+  if (file[m.nome]) dati.append('file', file[m.nome] as File)
+  try {
+    const lavoro = await post<Arricchimento>('arricchimenti/', dati)
+    registro.value = [lavoro, ...registro.value.filter(a => a.id !== lavoro.id)]
+    if (attivi.value) segui()
+  } catch (e) { errore[m.nome] = (e as Error).message }
+  finally { inviando.value = '' }
+}
+
+/** I conteggi del modulo in una riga: «presenze 3726 · luogo collegato geonames 272». */
+function riassunto(esito: Record<string, unknown>, prefisso = ''): string {
+  return Object.entries(esito).map(([k, v]) => {
+    const nome = `${prefisso}${k.replace(/_/g, ' ')}`
+    return v && typeof v === 'object' ? riassunto(v as Record<string, unknown>, `${nome}: `) : `${nome} ${v}`
+  }).join(' · ')
+}
+function quando(iso: string | null): string {
+  return iso ? new Date(iso).toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' }) : '—'
+}
+function parametri(a: Arricchimento): string {
+  const p = Object.entries(a.parametri).filter(([, v]) => v !== null && v !== '')
+    .map(([k, v]) => `${k} ${v === true ? 'sì' : v === false ? 'no' : v}`)
+  return [...p, ...(a.nome_file ? [a.nome_file] : [])].join(', ')
+}
+</script>
+
+<template>
+  <section class="card" aria-labelledby="titolo-arricchimenti">
+    <h2 id="titolo-arricchimenti">Arricchimenti</h2>
+    <p class="muted">Moduli che aggiungono dati alle schede e alle relazioni: tutto resta inferenza o dato esterno finché
+      non è rivisto. Ogni lavoro va in coda; il registro qui sotto dice chi l'ha avviato e com'è andato.</p>
+    <p v-if="erroreGenerale" class="error">{{ erroreGenerale }}</p>
+    <div v-for="m in moduli" :key="m.nome" class="modulo">
+      <h3>{{ m.titolo }} <span class="muted small"><code>{{ m.nome }}</code> v{{ m.versione }}</span></h3>
+      <p>{{ m.descrizione }}
+        <a v-if="m.documentazione" :href="REPO + m.documentazione" rel="noopener" target="_blank">Documentazione</a></p>
+      <p v-if="m.riferimenti.length" class="muted small">Riferimenti: {{ m.riferimenti.join('; ') }}</p>
+      <div v-if="m.avviso" class="avviso" role="note">
+        <strong>Prima di avviare</strong>
+        <p>{{ m.avviso }}</p>
+        <label><input v-model="letto[m.nome]" type="checkbox" /> Ho letto l'avviso</label>
+      </div>
+      <div class="comandi">
+        <label v-if="m.file">File <input type="file" accept=".rds,.csv" @change="scegliFile(m, $event)" />
+          <span class="muted small">{{ m.file }}</span></label>
+        <template v-for="p in m.parametri" :key="p.nome">
+          <label v-if="p.tipo === 'anno'">{{ p.etichetta }}
+            <input v-model.number="valori[m.nome][p.nome]" type="number" min="1" max="2100" class="anno" /></label>
+          <label v-else><input v-model="valori[m.nome][p.nome]" type="checkbox" /> {{ p.etichetta }}</label>
+        </template>
+        <button type="button" :disabled="!pronto(m)" @click="avvia(m)">{{ inviando === m.nome ? 'Avvio…' : 'Avvia' }}</button>
+      </div>
+      <p v-if="errore[m.nome]" class="error">{{ errore[m.nome] }}</p>
+    </div>
+
+    <h3>Registro</h3>
+    <p v-if="!registro.length" class="muted">Nessun lavoro avviato dal pannello.</p>
+    <table v-else class="registro">
+      <thead><tr><th>Avviato</th><th>Modulo</th><th>Da</th><th>Parametri</th><th>Stato</th><th>Esito</th></tr></thead>
+      <tbody>
+        <tr v-for="a in registro" :key="a.id">
+          <td>{{ quando(a.creato_il) }}</td>
+          <td>{{ titoli[a.modulo] ?? a.modulo }}</td>
+          <td>{{ a.avviato_da ?? '—' }}</td>
+          <td class="small">{{ parametri(a) }}</td>
+          <td><span class="tag" :class="{ ok: a.stato === 'finito', critico: a.stato === 'errore', attenzione: a.stato === 'in coda' || a.stato === 'in corso' }">{{ a.stato }}</span>
+            <span v-if="a.finito_il" class="muted small"> {{ quando(a.finito_il) }}</span></td>
+          <td class="small">{{ a.stato === 'errore' ? a.errore : riassunto(a.esito) }}</td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+</template>
+
+<style scoped>
+.modulo { border-top: 1px solid var(--line); padding: .6rem 0; }
+.modulo h3 { margin: .2rem 0; }
+.avviso { border-left: 4px solid var(--warn); background: var(--warn-bg); color: var(--ink);
+  padding: .5rem .8rem; margin: .5rem 0; }
+.avviso p { margin: .3rem 0; }
+.comandi { display: flex; gap: .8rem; align-items: center; flex-wrap: wrap; }
+.anno { width: 6rem; }
+.registro td { vertical-align: top; }
+</style>

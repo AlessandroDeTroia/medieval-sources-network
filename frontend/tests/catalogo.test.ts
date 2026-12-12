@@ -125,7 +125,8 @@ describe('Catalogo delle edizioni', () => {
   it('REQ-CON-07 nell\'Amministrazione il catalogo è solo per gli amministratori', async () => {
     get.mockImplementation(async (path: string) => path === 'progetto/'
       ? { name: 'MSN', author: 'Alessandro De Troia', email: 'a@b', orcid: 'https://orcid.org/0009-0004-0661-6516', license: 'AGPL', plugins: [] }
-      : ['decisioni/', 'proposte/'].includes(path) ? [] : structuredClone(CATALOGO))
+      : ['decisioni/', 'proposte/', 'arricchimenti/moduli/'].includes(path) ? []
+        : path === 'arricchimenti/' ? { results: [] } : structuredClone(CATALOGO))
     let { wrapper } = await monta(AmministrazioneView)
     expect(wrapper.text()).toContain('riservato agli amministratori')
     expect(wrapper.find('.catalogo').exists()).toBe(false)

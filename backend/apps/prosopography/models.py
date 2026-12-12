@@ -124,7 +124,7 @@ class Proposta(models.Model):
 
 
 class DatoEsterno(models.Model):
-    """Un dato su una scheda letto da un archivio esterno (oggi Wikidata), tenuto distinto dalle fonti.
+    """Un dato su una scheda letto da un archivio esterno (Wikidata, Regesta Imperii), tenuto distinto dalle fonti.
 
     Non è un fattoide: non viene da un passo di una fonte primaria. Serve a confrontare (REQ-VAL-G7) e a
     proporre aggiunte (REQ-ARR-21). Una proposta entra nella base comune solo se un amministratore la
@@ -137,6 +137,7 @@ class DatoEsterno(models.Model):
         CARICA = "carica"
         EVENTO = "evento"
         PARENTELA = "parentela"
+        PRESENZA = "presenza"        # il sovrano in un luogo in certi giorni (luogo di emissione di un regesto)
 
     class Stato(models.TextChoices):
         INFORMATIVO = "informativo"
@@ -146,7 +147,8 @@ class DatoEsterno(models.Model):
 
     entita = models.ForeignKey(Entity, on_delete=models.CASCADE, related_name="dati_esterni")
     archivio = models.CharField(max_length=30, default="wikidata")
-    elemento = models.CharField(max_length=30, help_text="Identificativo dell'elemento letto, es. Q123")
+    elemento = models.CharField(max_length=80, help_text="Identificativo dell'elemento letto, es. Q123 o il codice "
+                                                         "di un regesto")
     revisione = models.BigIntegerField(null=True, blank=True)
     letto_il = models.DateTimeField()
     proprieta = models.CharField(max_length=20)
@@ -172,4 +174,37 @@ class DatoEsterno(models.Model):
         indexes = [models.Index(fields=["entita", "tipo"]), models.Index(fields=["stato"])]
 
     def chiave(self) -> tuple:
-        return (self.entita_id, self.archivio, self.proprieta, self.oggetto_qid, self.anno_da, self.anno_a)
+        return (self.entita_id, self.archivio, self.elemento, self.proprieta, self.oggetto_qid, self.anno_da, self.anno_a)
+
+
+class Arricchimento(models.Model):
+    """Un'esecuzione di un modulo di arricchimento avviata da un amministratore dal pannello (REQ-ARR-25).
+
+    Registra chi l'ha avviata, con quali parametri e quale file, quando è partita e finita e com'è andata: gli
+    stessi conteggi che il modulo scrive dal terminale, oppure l'errore.
+    """
+    class Stato(models.TextChoices):
+        IN_CODA = "in coda"
+        IN_CORSO = "in corso"
+        FINITO = "finito"
+        ERRORE = "errore"
+
+    modulo = models.CharField(max_length=60)
+    parametri = models.JSONField(default=dict, blank=True)
+    file = models.CharField(max_length=500, blank=True, help_text="File caricato, relativo all'archivio delle fonti")
+    nome_file = models.CharField(max_length=300, blank=True)
+    stato = models.CharField(max_length=10, choices=Stato.choices, default=Stato.IN_CODA)
+    esito = models.JSONField(default=dict, blank=True)
+    errore = models.TextField(blank=True)
+    avviato_da = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+                                   related_name="+")
+    creato_il = models.DateTimeField(auto_now_add=True)
+    iniziato_il = models.DateTimeField(null=True, blank=True)
+    finito_il = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        verbose_name_plural = "arricchimenti"
+        ordering = ["-creato_il", "-pk"]
+
+    def __str__(self):
+        return f"{self.modulo} · {self.stato}"
