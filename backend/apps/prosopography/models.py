@@ -124,7 +124,7 @@ class Proposta(models.Model):
 
 
 class DatoEsterno(models.Model):
-    """Un dato su una scheda letto da un archivio esterno (oggi Wikidata), tenuto distinto dalle fonti.
+    """Un dato su una scheda letto da un archivio esterno (Wikidata, Regesta Imperii), tenuto distinto dalle fonti.
 
     Non è un fattoide: non viene da un passo di una fonte primaria. Serve a confrontare (REQ-VAL-G7) e a
     proporre aggiunte (REQ-ARR-21). Una proposta entra nella base comune solo se un amministratore la
@@ -137,6 +137,7 @@ class DatoEsterno(models.Model):
         CARICA = "carica"
         EVENTO = "evento"
         PARENTELA = "parentela"
+        PRESENZA = "presenza"        # il sovrano in un luogo in certi giorni (luogo di emissione di un regesto)
 
     class Stato(models.TextChoices):
         INFORMATIVO = "informativo"
@@ -146,7 +147,8 @@ class DatoEsterno(models.Model):
 
     entita = models.ForeignKey(Entity, on_delete=models.CASCADE, related_name="dati_esterni")
     archivio = models.CharField(max_length=30, default="wikidata")
-    elemento = models.CharField(max_length=30, help_text="Identificativo dell'elemento letto, es. Q123")
+    elemento = models.CharField(max_length=80, help_text="Identificativo dell'elemento letto, es. Q123 o il codice "
+                                                         "di un regesto")
     revisione = models.BigIntegerField(null=True, blank=True)
     letto_il = models.DateTimeField()
     proprieta = models.CharField(max_length=20)
@@ -172,4 +174,4 @@ class DatoEsterno(models.Model):
         indexes = [models.Index(fields=["entita", "tipo"]), models.Index(fields=["stato"])]
 
     def chiave(self) -> tuple:
-        return (self.entita_id, self.archivio, self.proprieta, self.oggetto_qid, self.anno_da, self.anno_a)
+        return (self.entita_id, self.archivio, self.elemento, self.proprieta, self.oggetto_qid, self.anno_da, self.anno_a)

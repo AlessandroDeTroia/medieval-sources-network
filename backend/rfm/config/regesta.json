@@ -1,0 +1,42 @@
+{
+  "nota": "Sovrani dei Regesta Imperii come li nomina il file regesta_raw dei dati di replica di Müller-Crepon et al. 2025 (colonna issuer_clean) → elemento Wikidata. QID verificati il 12 dicembre 2026 dalle pagine della Wikipedia tedesca «… (HRR)» tramite Wikidata, o dall'authority GND (lobid.org) con il collegamento a Wikidata. Il portale collega i regesti alla scheda che ha lo stesso QID.",
+  "dati": {
+    "titolo": "Replication Data for: Rulers on the Road",
+    "autori": "Müller-Crepon, Neupert-Wentz, Kokkonen, Møller",
+    "doi": "10.7910/DVN/PZ2VKQ",
+    "articolo": "10.1111/ajps.70047",
+    "file": "regesta_raw.rds",
+    "licenza": "nessuna licenza dichiarata sul Dataverse: usare in locale e chiedere agli autori prima di ridistribuire",
+    "fonte": "Regesta Imperii, Akademie der Wissenschaften und der Literatur Mainz (CC BY 4.0), letti dagli autori il 14 gennaio 2022"
+  },
+  "sovrani": {
+    "Heinrich I": "Q150620",
+    "Otto I": "Q43915",
+    "Otto II": "Q150512",
+    "Otto III": "Q151090",
+    "Heinrich II": "Q103556",
+    "Konrad II": "Q152256",
+    "Heinrich III": "Q153023",
+    "Heinrich IV": "Q60094",
+    "Heinrich V": "Q151707",
+    "Konrad III": "Q157133",
+    "Friedrich I": "Q79789",
+    "Heinrich VI": "Q150953",
+    "Otto IV": "Q151457",
+    "Friedrich II": "Q130221",
+    "Rudolf I": "Q76956",
+    "Adolf von Nassau": "Q160101",
+    "Heinrich VII": "Q152717",
+    "Ludwig der Bayer": "Q57161",
+    "Karl IV": "Q155669",
+    "Wenzel": "Q152148",
+    "Ruprecht III": "Q57326",
+    "Sigismund": "Q57124",
+    "Albrecht II": "Q157112",
+    "Friedrich III": "Q150966",
+    "Maximillian I": "Q150726"
+  },
+  "distanza_nome_km": 10,
+  "distanza_vicinanza_km": 1.5,
+  "incompatibili_km": 60
+}

@@ -53,6 +53,18 @@ def coordinates(entity: dict) -> dict | None:
     return None
 
 
+def geonames(entity: dict) -> list[str]:
+    """Identificativi GeoNames (P1566) non deprecati, in ordine di rango (preferito prima)."""
+    claims = (entity.get("claims") or {}).get("P1566") or []
+    ordinati = sorted((c for c in claims if c.get("rank") != "deprecated"), key=lambda c: c.get("rank") != "preferred")
+    out = []
+    for claim in ordinati:
+        v = ((claim.get("mainsnak") or {}).get("datavalue") or {}).get("value")
+        if isinstance(v, str) and v.strip().isdigit() and v.strip() not in out:
+            out.append(v.strip())
+    return out
+
+
 def http_fetch(ids: list[str], attempts: int = 4) -> dict:   # pragma: no cover - rete
     """Una richiesta wbgetentities; su 429 o 503 aspetta quanto chiede il server (Retry-After) e riprova."""
     query = urllib.parse.urlencode({"action": "wbgetentities", "ids": "|".join(ids), "props": "claims",
@@ -70,8 +82,8 @@ def http_fetch(ids: list[str], attempts: int = 4) -> dict:   # pragma: no cover 
     raise RuntimeError("non raggiungibile")
 
 
-def lookup(qids: Iterable[str], fetch: Fetch = http_fetch, pause: float = 1.0) -> dict[str, dict | None]:
-    """Coordinate per QID; None per gli elementi senza P625 o mancanti."""
+def lookup(qids: Iterable[str], fetch: Fetch = http_fetch, pause: float = 1.0, estrai=coordinates) -> dict:
+    """Coordinate per QID (o ciò che ``estrai`` legge dall'elemento); None per gli elementi mancanti."""
     todo = sorted({q for q in qids if q})
     out: dict[str, dict | None] = {}
     for i in range(0, len(todo), BATCH):
@@ -81,5 +93,5 @@ def lookup(qids: Iterable[str], fetch: Fetch = http_fetch, pause: float = 1.0) -
         entities = fetch(batch).get("entities", {})
         for q in batch:
             ent = entities.get(q) or {}
-            out[q] = None if "missing" in ent else coordinates(ent)
+            out[q] = None if "missing" in ent else estrai(ent)
     return out

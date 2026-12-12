@@ -13,6 +13,7 @@ from apps.networks.services import export_run
 from apps.networks.tasks import compute_network, verify_network
 from apps.factoids.models import Mention
 from apps.prosopography.models import DatoEsterno, DecisionePersonale, Entity, ExternalId, Proposta
+from apps.prosopography.regesta import tappe_da_presenze
 from apps.prosopography.wikidata import decidi as decidi_dato
 from apps.prosopography.vista import Vista, applica_proposta, verifica
 from apps.quality.models import Anomaly, Segnalazione, ValidationRun
@@ -267,8 +268,26 @@ class EntityViewSet(viewsets.ReadOnlyModelViewSet):
         """Dati letti da Wikidata per la scheda e per quelle ricondotte a lei (REQ-ARR-20, REQ-UI-11)."""
         entity = self.get_object()
         ids = [entity.pk, *Entity.objects.filter(merged_into=entity).values_list("pk", flat=True)]
-        qs = DatoEsterno.objects.filter(entita_id__in=ids).order_by("tipo", "anno_da", "pk")
-        return Response(DatoEsternoSerializer(qs, many=True).data)
+        qs = DatoEsterno.objects.filter(entita_id__in=ids).exclude(tipo=DatoEsterno.Tipo.PRESENZA)
+        return Response(DatoEsternoSerializer(qs.order_by("tipo", "anno_da", "pk"), many=True).data)
+
+    @action(detail=True)
+    def presenze(self, request, pk=None):
+        """Presenze datate della scheda dai Regesta Imperii, in ordine di data, con le tappe (REQ-ARR-23, REQ-ANA-24).
+
+        Senza le presenze rifiutate. Ogni presenza dice luogo, giorni, precisione, regesto e collegamento al
+        luogo del portale; le tappe uniscono le presenze consecutive nello stesso luogo.
+        """
+        entity = self.get_object()
+        ids = [entity.pk, *Entity.objects.filter(merged_into=entity).values_list("pk", flat=True)]
+        qs = (DatoEsterno.objects.filter(entita_id__in=ids, tipo=DatoEsterno.Tipo.PRESENZA)
+              .exclude(stato=DatoEsterno.Stato.RIFIUTATO).select_related("oggetto"))
+        voci = sorted(({"id": d.pk, "regesto": d.elemento, "luogo": d.etichetta, "scheda_luogo": d.oggetto_id,
+                        "scheda_luogo_nome": d.oggetto.label if d.oggetto_id else "", "stato": d.stato,
+                        **{k: d.tempo.get(k) for k in ("da", "a", "precisione", "lat", "lon", "geonames", "url",
+                                                        "collegamento", "incompatibile_con")}} for d in qs),
+                      key=lambda v: (v["da"] or "", v["a"] or "", v["regesto"]))
+        return Response({"archivio": "regesta-imperii", "presenze": voci, "tappe": tappe_da_presenze(voci)})
 
     def get_queryset(self):
         qs = Entity.objects.prefetch_related("external_ids").order_by("label")
@@ -636,7 +655,8 @@ class DatoEsternoViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
         if not request.user.is_staff:
             return Response({"errore": "serve l'accesso come amministratore"}, status=403)
         dato = self.get_object()
-        if dato.stato != DatoEsterno.Stato.PROPOSTA:
+        presenza = dato.tipo == DatoEsterno.Tipo.PRESENZA and dato.stato == DatoEsterno.Stato.INFORMATIVO
+        if dato.stato != DatoEsterno.Stato.PROPOSTA and not presenza:
             return Response({"errore": f"non è una proposta in attesa (stato: {dato.stato})"}, status=400)
         esito = request.data.get("esito")
         motivazione = str(request.data.get("motivazione") or "").strip()

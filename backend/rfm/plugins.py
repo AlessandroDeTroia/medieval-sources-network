@@ -165,6 +165,21 @@ register(PluginInfo(
 ))
 
 
+def _regesta():
+    from apps.prosopography.regesta import importa   # import tardivo: rfm non dipende da Django
+    return importa
+
+
+register(PluginInfo(
+    kind="enricher", name="regesta-imperii", version="0.1.0", factory=_regesta,
+    description="Presenze datate dei sovrani (luogo di emissione dei regesti dei Regesta Imperii, già "
+                "localizzati nei dati di Müller-Crepon et al. 2025) nelle loro schede, con tappe, regesti "
+                "incompatibili segnalati e collegamento ai luoghi per GeoNames, nome e distanza o vicinanza",
+    references=["Westrich e Weber 2018", "Opitz, Born, Nastase e Pultar 2019",
+                "Müller-Crepon, Neupert-Wentz, Kokkonen e Møller 2025"],
+))
+
+
 def _robustness():
     from rfm import robustness
     return robustness

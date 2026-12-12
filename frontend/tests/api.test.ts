@@ -116,6 +116,7 @@ describe('Versione dimostrativa statica', () => {
     expect(await api.get('entita/21/')).toEqual(d.lucera)
     expect((await api.get<{ count: number }>('entita/11/menzioni/')).count).toBe(1)
     expect((await api.get<{ count: number }>('entita/99/menzioni/')).count).toBe(0)
+    expect(await api.get('entita/11/presenze/')).toEqual({ archivio: 'regesta-imperii', presenze: [], tappe: [] })   // REQ-ARR-23: non ridistribuite
     expect((await api.get<{ count: number }>('anomalie/', { severity: 'alta' })).count).toBe(0)
     await expect(api.get('entita/404/')).rejects.toThrow('404 – entita/404')
     await expect(api.get('fonti/')).rejects.toThrow('demo/fonti.json')
