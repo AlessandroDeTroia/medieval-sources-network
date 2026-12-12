@@ -117,8 +117,8 @@ def latest_versions(sources) -> list[SourceVersion]:
 
 def spec_for(p: dict, name: str = "Esplorazione") -> NetworkSpec:
     filters = {k: p[k] for k in ("dal", "al", "persona") if p[k] is not None}
-    if p["date"] == "ereditate":                    # solo se richiesto: le impronte di prima non cambiano
-        filters["date"] = "ereditate"
+    if p["date"] == "ereditate" and (p["dal"] is not None or p["al"] is not None):
+        filters["date"] = "ereditate"               # solo con un periodo e se richiesto: le impronte di prima restano
     if p["persone"]:
         filters["raggio"] = p["raggio"]
     filters["ambito"] = {k: p[k] for k in SCOPE_KEYS if p[k]}       # nell'impronta: stessa rete, stesso ambito

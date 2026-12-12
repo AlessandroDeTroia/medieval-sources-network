@@ -183,7 +183,8 @@ export function exploreParams(q: ExploreQuery): Record<string, string> {
     if (q.raggio !== 1) out.raggio = String(q.raggio)
   }
   if (q.personale) out.vista = 'personale'
-  if (q.ereditate) out.date = 'ereditate'
+  // conta solo con un periodo: senza, la rete è la stessa e la combinazione non deve cambiare chiave
+  if (q.ereditate && (q.dal !== null || q.al !== null)) out.date = 'ereditate'
   return Object.fromEntries(Object.entries(out).sort(([a], [b]) => a.localeCompare(b)))
 }
 

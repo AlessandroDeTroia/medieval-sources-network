@@ -311,3 +311,4 @@ def test_demo_precalcola_anche_le_date_ereditate(codice, tmp_path):
     assert chiavi["al=1249&dal=1240&date=ereditate"] == "tutto il portale · 1240–1249 · con date ereditate"
     assert "al=1269&dal=1260&date=ereditate" in chiavi
     assert not any("date=ereditate" in k and "portale=" in k for k in chiavi)        # solo intero portale ed edizioni
+    assert chiavi["al=1266&dal=1266&date=ereditate"] == "tutto il portale · 1266 · con date ereditate"   # un anno cliccato

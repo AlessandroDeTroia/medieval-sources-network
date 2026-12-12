@@ -205,10 +205,12 @@ class Command(BaseCommand):
                 for d in sorted({y // 10 * 10 for y in eredi_anni}):
                     save({**scope, "inferenze": inferred, "dal": d, "al": d + 9, "date": "ereditate"},
                          f"{name} · {d}–{d + 9} · con date ereditate{extra}")
-                if len(eredi_anni) <= 30:
-                    for y in eredi_anni:
-                        save({**scope, "inferenze": inferred, "dal": y, "al": y, "date": "ereditate"},
-                             f"{name} · {y} · con date ereditate{extra}")
+                # per anno: tutti, se sono pochi; altrimenti gli anni con date proprie, quelli che si cliccano
+                anni_propri = sorted({y["anno"] for y in linea if y["documenti"]})
+                anni = eredi_anni if len(eredi_anni) <= 30 else anni_propri if len(anni_propri) <= 30 else []
+                for y in anni:
+                    save({**scope, "inferenze": inferred, "dal": y, "al": y, "date": "ereditate"},
+                         f"{name} · {y} · con date ereditate{extra}")
         for first, items in shards.items():
             (folder / f"{first}.json").write_text(json.dumps(items, ensure_ascii=False, separators=(",", ":")),
                                                  encoding="utf-8")

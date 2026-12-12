@@ -76,6 +76,8 @@ def test_esplora_solo_su_richiesta(cronaca):
     assert eredi["date"]["origini"] == {"fonte": eredi["date"]["documenti_con_data_ereditata"]}
     assert eredi["filtri"]["date"] == "ereditate" and eredi["params"]["filtri"]["date"] == "ereditate"
     assert "date" not in proprie["params"]["filtri"]                    # le impronte di prima non cambiano
+    senza_periodo = explore.explore(QueryDict("tipi=person&inferenze=1&date=ereditate"))
+    assert "date" not in senza_periodo["params"]["filtri"]              # senza periodo non cambia nulla
     # lo stesso peso in ogni anno dell'opera: le stesse persone nel 1250 e nel 1258
     a = explore.explore(QueryDict("tipi=person&inferenze=1&dal=1250&al=1250&date=ereditate"))
     b = explore.explore(QueryDict("tipi=person&inferenze=1&dal=1258&al=1258&date=ereditate"))

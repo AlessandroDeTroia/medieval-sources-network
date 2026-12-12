@@ -718,7 +718,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', tasto))
           (dichiarate dalla fonte o ricavate dal portale) e sono escluse.<template v-if="inferredShare === 1"> Senza di esse la rete è vuota.</template>
           <a href="#" @click.prevent="scegliInferenze(true)">Includile</a>.
         </p>
-        <p v-if="inferenzeAutomatiche && q.inferenze" class="avviso automatico">
+        <p v-if="inferenzeAutomatiche && q.inferenze && avail" class="avviso automatico">
           Qui {{ pct(inferredShare) }} delle menzioni sono inferenze dichiarate dalla fonte (nei registri, le identificazioni
           delle persone fatte dalla conversione in TEI): senza di esse la rete delle persone sarebbe vuota, perciò sono incluse.
           <a href="#" @click.prevent="scegliInferenze(false)">Escludile</a>.
@@ -1101,7 +1101,8 @@ button.scelto, .testata button.scelto:hover, .viste button.scelto:hover { backgr
 @media (max-width: 1200px) { .banco, .banco.chiuso { grid-template-columns: 250px minmax(0, 1fr); } .riquadro-lettura { grid-column: 1 / -1; } .banco.chiuso { grid-template-columns: 2.6rem minmax(0, 1fr); } }
 @media (max-width: 900px) { .banco, .banco.chiuso { grid-template-columns: minmax(0, 1fr); } }
 .pannello { position: sticky; top: .5rem; max-height: calc(100vh - 1rem); overflow-y: auto; }
-@media (max-width: 900px) { .pannello { position: static; max-height: none; overflow: visible; } }
+/* con la lettura sotto (fino a 1200 px), la colonna dei filtri non resta appiccicata: scorrendo copriva il pannello */
+@media (max-width: 1200px) { .pannello { position: static; max-height: none; overflow: visible; } }
 .apri-filtri { background: transparent; border: 0; color: var(--ink); font-family: var(--font-display); font-weight: var(--display-weight); padding: .2rem .1rem .5rem; cursor: pointer; }
 .pannello .card { padding: .8rem; margin-bottom: .7rem; }
 .pannello h2 { margin: 0 0 .5rem; font-size: 1.05rem; }
