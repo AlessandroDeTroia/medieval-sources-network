@@ -292,3 +292,22 @@ def test_demo_precalcola_persone_e_luoghi_anche_per_periodo(codice, tmp_path):
     chiave = "al=1266&dal=1266&tipi=person,place"
     rete = json.loads((tmp_path / "demo" / "esplora" / f"{fnv1a(chiave)[0]}.json").read_text())[fnv1a(chiave)]
     assert {n[3] for n in rete["nodes"]} == {"person", "place"}
+
+
+@pytest.mark.req("REQ-ESP-05", "REQ-ANA-26")
+def test_demo_precalcola_anche_le_date_ereditate(codice, tmp_path):
+    """Nella dimostrativa la scelta «usa anche le date ereditate» ha le sue combinazioni, per decennio e per anno."""
+    import json
+    from datetime import date
+
+    from django.core.management import call_command
+    fonte = codice["cdb"]
+    fonte.copertura_da, fonte.copertura_a = date(1240, 1, 1), date(1270, 12, 31)
+    fonte.save()
+    codice["v"].documents.filter(pk=codice["v"].documents.order_by("pk").first().pk).update(
+        date_not_before=None, date_not_after=None)
+    call_command("esporta_demo", str(tmp_path / "demo"))
+    chiavi = {e["k"]: e["l"] for e in json.loads((tmp_path / "demo" / "esplora-indice.json").read_text())}
+    assert chiavi["al=1249&dal=1240&date=ereditate"] == "tutto il portale · 1240–1249 · con date ereditate"
+    assert "al=1269&dal=1260&date=ereditate" in chiavi
+    assert not any("date=ereditate" in k and "portale=" in k for k in chiavi)        # solo intero portale ed edizioni

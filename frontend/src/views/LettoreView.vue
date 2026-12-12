@@ -88,6 +88,9 @@ watch(() => [route.query.pagina, route.query.documento], load)
       <article v-for="d in data?.documents ?? []" :id="`doc-${d.id}`" :key="d.id" class="card" :class="{ cercato: d.id === focus }">
         <h2>{{ d.title || d.xml_id }}</h2>
         <p v-if="d.date_not_before || d.date_not_after" class="muted">{{ d.xml_id }} · {{ fmtDate(d.date_not_before, d.date_not_after) }}</p>
+        <p v-else-if="d.datazione?.ereditata" class="muted small data-ereditata" :title="d.datazione.nota">
+          {{ d.xml_id }} · senza data propria · data ereditata {{ d.datazione.origine === 'fonte' ? 'dalla fonte' : 'dalla raccolta' }}:
+          {{ fmtDate(d.datazione.da, d.datazione.a) }}. Vale per tutta l'opera, non per questo passo.</p>
         <p v-for="s in d.segments" :key="s.id" class="testo-fonte">
           <template v-for="(p, i) in pieces(s.text, s.mentions)" :key="i">
             <span v-if="p.m" :class="[p.m.kind === 'place' ? 'm-place' : 'm-person', p.m.provenance === 'prov-inference' && 'm-inferred']"

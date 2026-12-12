@@ -94,6 +94,8 @@ def importa_edizione(ed: Edizione, fetch: Fetch | None = None, adesso=None) -> t
     ed.esito = (f"nuova versione {versione.pk} ({versione.outcome})" if nuova
                 else f"nessuna novità: il contenuto coincide con la versione {versione.pk}")
     ed.save(update_fields=["fonte", "controllata_il", "esito"])
+    from apps.sources.datazione import coperture_dal_catalogo
+    coperture_dal_catalogo()                    # periodo coperto dal catalogo, solo dove la fonte non ne ha uno
     return versione, nuova
 
 

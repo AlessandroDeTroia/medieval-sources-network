@@ -176,4 +176,9 @@ Decisioni del 7 dicembre 2026 (REQ-UI-12…14, REQ-CMP-01, REQ-ESP-06…09):
   parole): `docs/esplora-interfaccia.md` (REQ-UI-16, 17, REQ-ANA-25).
 - **Esporta** in ogni vista: immagine, scheda con fonti, versioni, filtri, avvertenze e citazione, pacchetto con i dati
   (`docs/esporta.md`).
+- **Date ereditate** (12 dicembre, REQ-ARR-26, REQ-ANA-26): i documenti senza data propria prendono il periodo coperto
+  dalla fonte o dalla raccolta. Nella linea del tempo stanno sopra i datati, più chiari e tratteggiati. Nel periodo
+  entrano solo con «usa anche le date ereditate», che elenca i problemi (spalmatura uniforme, legami fuori dal tempo,
+  tempo del racconto, peso delle date larghe, nessun uso per datare). Accanto alla rete si legge la quota del peso
+  ereditato (`docs/date-ereditate.md`).
 

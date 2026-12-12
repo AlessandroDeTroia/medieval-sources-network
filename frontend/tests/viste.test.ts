@@ -270,7 +270,7 @@ describe('Esplora', () => {
     senzaDate.disponibili = { ...senzaDate.disponibili, anni: null, linea_del_tempo: [] }
     simulaApi(api as never, risposte({ 'esplora/': () => senzaDate }))
     const { wrapper } = await monta(EsploraView, {}, '/esplora')
-    expect(wrapper.text()).toContain('Nessun documento datato nell\'ambito: il periodo non si può applicare')
+    expect(wrapper.text()).toContain('Nessun documento con data propria nell\'ambito: il periodo non si può applicare')
   })
 
   it('REQ-ANA-10 REQ-ANA-06 persone cercate per nome, rete ego di una o più persone, anche dal nodo scelto nel grafo', async () => {

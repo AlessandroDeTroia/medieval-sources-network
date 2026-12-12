@@ -1,13 +1,18 @@
 <!-- Linea del tempo dell'ambito: documenti per anno con il peso aoristico (Ratcliffe 2000).
      Un atto datato a un intervallo si ripartisce sugli anni; il periodo scelto è evidenziato;
      con una o più persone scelte si sovrappongono le loro menzioni. Clic su un anno: periodo di quell'anno;
-     clic con Maiusc: estende il periodo fino a quell'anno. -->
+     clic con Maiusc: estende il periodo fino a quell'anno.
+     I documenti senza data propria, con la data ereditata dalla fonte o dalla raccolta (REQ-ARR-26), stanno sopra
+     i datati nello stesso colore ma più chiari e tratteggiati: un valore più chiaro e una trama si leggono come
+     «meno certo», un colore diverso no (MacEachren et al. 2012). -->
 <script setup lang="ts">
 import { computed } from 'vue'
 
 const props = defineProps<{
-  series: { anno: number; documenti: number }[]
-  persona?: { anno: number; menzioni: number }[]
+  series: { anno: number; documenti: number; ereditati?: number }[]
+  persona?: { anno: number; menzioni: number; menzioni_ereditate?: number }[]
+  /** il periodo usa anche le date ereditate: la linea della persona le comprende */
+  ereditate?: boolean
   /** quante persone sono scelte: con più di una la linea somma le loro menzioni */
   quante?: number
   dal: number | null; al: number | null
@@ -22,8 +27,12 @@ const years = computed(() => {
   return Array.from({ length: b - a + 1 }, (_, i) => a + i)
 })
 const docs = computed(() => new Map(props.series.map(s => [s.anno, s.documenti])))
-const pers = computed(() => new Map((props.persona ?? []).map(s => [s.anno, s.menzioni])))
-const maxDocs = computed(() => Math.max(1e-9, ...props.series.map(s => s.documenti)))
+const eredi = computed(() => new Map(props.series.map(s => [s.anno, s.ereditati ?? 0])))
+const conEredi = computed(() => props.series.some(s => (s.ereditati ?? 0) > 0))
+const pers = computed(() => new Map((props.persona ?? []).map(s => [s.anno, s.menzioni + (props.ereditate ? s.menzioni_ereditate ?? 0 : 0)])))
+const maxDocs = computed(() => Math.max(1e-9, ...props.series.map(s => s.documenti + (s.ereditati ?? 0))))
+const h = (v: number) => v / maxDocs.value * (H - 2 * PAD)
+const fmt = (v: number) => v.toLocaleString('it-IT', { maximumFractionDigits: 2 })
 const maxPers = computed(() => Math.max(1e-9, ...(props.persona ?? []).map(s => s.menzioni)))
 const step = computed(() => (W - 2 * PAD) / Math.max(1, years.value.length))
 const x = (i: number) => PAD + i * step.value
@@ -50,20 +59,27 @@ function pick(y: number, ev: MouseEvent) {
     <svg v-if="years.length" :viewBox="`0 0 ${W} ${H}`" role="img"
          :aria-label="`Documenti per anno dal ${years[0]} al ${years[years.length - 1]}`">
       <g v-for="(y, i) in years" :key="y" class="year" @click="pick(y, $event)">
-        <title>{{ y }}: {{ (docs.get(y) ?? 0).toLocaleString('it-IT', { maximumFractionDigits: 2 }) }} documenti{{ persona?.length ? ` · ${(pers.get(y) ?? 0).toLocaleString('it-IT', { maximumFractionDigits: 2 })} menzioni ${(quante ?? 1) > 1 ? 'delle persone scelte' : 'della persona'}` : '' }}</title>
+        <title>{{ y }}: {{ fmt(docs.get(y) ?? 0) }} documenti datati{{ eredi.get(y) ? ` · ${fmt(eredi.get(y)!)} con data ereditata` : '' }}{{ persona?.length ? ` · ${(pers.get(y) ?? 0).toLocaleString('it-IT', { maximumFractionDigits: 2 })} menzioni ${(quante ?? 1) > 1 ? 'delle persone scelte' : 'della persona'}` : '' }}</title>
         <rect :x="x(i)" :y="PAD" :width="step" :height="H - 2 * PAD" fill="transparent" />
         <rect v-if="docs.get(y)" :x="x(i) + step * 0.1" :width="Math.max(step * 0.8, 1)"
-              :y="H - PAD - (docs.get(y)! / maxDocs) * (H - 2 * PAD)" :height="(docs.get(y)! / maxDocs) * (H - 2 * PAD)"
+              :y="H - PAD - h(docs.get(y)!)" :height="h(docs.get(y)!)"
               :class="['bar', { fuori: filtered && !inPeriod(y) }]" />
+        <rect v-if="eredi.get(y)" :x="x(i) + step * 0.1" :width="Math.max(step * 0.8, 1)"
+              :y="H - PAD - h((docs.get(y) ?? 0) + eredi.get(y)!)" :height="h(eredi.get(y)!)"
+              :class="['bar', 'ereditata', { fuori: filtered && (!inPeriod(y) || !ereditate) }]" />
       </g>
-      <path v-if="persona?.length" :d="personaPath" class="persona" />
+      <defs><pattern id="tratteggio-ereditate" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+        <rect width="5" height="5" class="trama-fondo" /><line x1="0" y1="0" x2="0" y2="5" class="trama" /></pattern></defs>
+      <path v-if="persona?.length" :d="personaPath" :class="['persona', { 'con-ereditate': ereditate }]" />
       <line :x1="PAD" :x2="W - PAD" :y1="H - PAD" :y2="H - PAD" class="axis" />
       <text v-for="t in ticks" :key="t.y" :x="x(t.i) + step / 2" :y="H - PAD + 14" class="tick">{{ t.y }}</text>
     </svg>
     <p v-else class="muted">Nessun documento datato nell'ambito scelto.</p>
     <figcaption class="muted">
       Documenti per anno, con il peso aoristico: un atto datato a un intervallo di più anni si ripartisce su di essi
-      (Ratcliffe 2000).<template v-if="persona?.length"> La linea segna le menzioni {{ (quante ?? 1) > 1 ? 'delle persone scelte, sommate' : 'della persona scelta' }}.</template>
+      (Ratcliffe 2000).<template v-if="conEredi"> In chiaro e tratteggiati, sopra i datati, i documenti senza data propria
+      con la data ereditata dalla fonte o dalla raccolta: si spalmano su tutti gli anni dell'opera, quindi riempiono la
+      linea ma non dicono quando accadde ciò che raccontano.{{ ereditate ? ' Sono nel periodo scelto.' : ' Non entrano nel periodo se non lo chiedi.' }}</template><template v-if="persona?.length"> La linea segna le menzioni {{ (quante ?? 1) > 1 ? 'delle persone scelte, sommate' : 'della persona scelta' }}.</template>
       Clic su un anno per sceglierlo come periodo; Maiusc+clic per estenderlo.
     </figcaption>
   </figure>
@@ -76,6 +92,11 @@ svg { width: 100%; height: auto; display: block; }
 .year:hover rect:first-child { fill: var(--highlight); }
 .bar { fill: var(--place); }
 .bar.fuori { fill: var(--graph-muted); }
+.bar.ereditata { fill: url(#tratteggio-ereditate); stroke: var(--place); stroke-width: .5; stroke-opacity: .5; }
+.bar.ereditata.fuori { opacity: .45; }
+.trama-fondo { fill: var(--place-bg); }
+.trama { stroke: var(--place); stroke-width: 1.2; stroke-opacity: .55; }
+.persona.con-ereditate { stroke-dasharray: 5 3; }
 .persona { fill: none; stroke: var(--accent); stroke-width: 2; }
 .axis { stroke: var(--line); }
 .tick { font-size: 10px; fill: var(--muted); text-anchor: middle; font-family: var(--font-body); }

@@ -19,15 +19,25 @@ class SourceVersionForm(forms.ModelForm):
 
 @admin.register(Corpus)
 class CorpusAdmin(admin.ModelAdmin):
-    list_display = ["name", "area"]
+    list_display = ["name", "area", "copertura_da", "copertura_a"]
     prepopulated_fields = {"slug": ["name"]}
+    fieldsets = [(None, {"fields": ["slug", "name", "area", "description"]}),
+                 ("Periodo coperto (ultimo anello delle date ereditate, docs/date-ereditate.md)",
+                  {"fields": ["copertura_da", "copertura_a", "datazione_nota"]})]
 
 
 @admin.register(Source)
 class SourceAdmin(admin.ModelAdmin):
-    list_display = ["title", "portal", "connector", "kind", "licence"]
+    list_display = ["title", "portal", "connector", "kind", "licence", "copertura_da", "copertura_a"]
     list_filter = ["portal", "kind", "corpora"]
     search_fields = ["title", "slug"]
+    fieldsets = [(None, {"fields": ["slug", "title", "portal", "portal_url", "connector", "kind", "editor", "licence",
+                                    "corpora"]}),
+                 ("Datazione dell'opera (docs/date-ereditate.md)", {
+                     "description": "Il periodo coperto (fatti narrati o atti registrati) passa ai documenti senza data "
+                                    "propria; la redazione si mostra e non si eredita. Non scrivere qui l'anno della "
+                                    "pubblicazione moderna dell'edizione. Indicare sempre chi lo dice.",
+                     "fields": ["copertura_da", "copertura_a", "redazione_da", "redazione_a", "datazione_nota"]})]
 
 
 @admin.register(Edizione)
