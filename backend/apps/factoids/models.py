@@ -6,7 +6,7 @@ from django.core.exceptions import ValidationError
 from django.db import models
 
 from apps.prosopography.models import Entity
-from apps.sources.models import Segment
+from apps.sources.models import Document, Segment
 
 
 class Provenance(models.TextChoices):
@@ -62,18 +62,30 @@ class RelationType(models.Model):
     core_category = models.CharField(max_length=50, help_text="Categoria comune: parentela, ufficio, conflitto...")
     symmetric = models.BooleanField(default=False)
     area = models.CharField(max_length=100, blank=True)
+    inverse_label = models.CharField(max_length=200, blank=True, help_text="Lettura dal lato dell'oggetto")
+    livelli = models.JSONField(default=list, blank=True,
+                               help_text="Livelli semantici del tipo (REQ-ARR-18): parentela, politico, feudale...")
+    oggetto = models.CharField(max_length=20, blank=True, help_text="persona o luogo")
 
     def __str__(self):
         return self.label
 
 
 class Event(models.Model):
-    """Evento con più partecipanti (battaglia, atto con testimoni)."""
+    """Evento con più partecipanti (battaglia, atto con testimoni).
+
+    Un atto della cancelleria è un evento legato al suo documento, con il luogo di emissione e i
+    partecipanti con il loro ruolo (fattoidi di partecipazione); chi l'ha prodotto lo dichiara.
+    """
     event_type = models.CharField(max_length=100)
     label = models.CharField(max_length=300, blank=True)
     place = models.ForeignKey(Entity, null=True, blank=True, on_delete=models.SET_NULL, related_name="events_here")
     not_before = models.DateField(null=True, blank=True)
     not_after = models.DateField(null=True, blank=True)
+    document = models.ForeignKey(Document, null=True, blank=True, on_delete=models.CASCADE, related_name="events")
+    provenance = models.CharField(max_length=30, choices=Provenance.choices, blank=True)
+    resp = models.CharField(max_length=200, blank=True)
+    cert = models.CharField(max_length=10, choices=Cert.choices, blank=True)
 
     def clean(self):
         check_interval(self.not_before, self.not_after)

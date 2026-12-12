@@ -145,7 +145,40 @@ def stale_networks() -> list[Finding]:
     return out
 
 
+def _canonica(pk: int, parent: dict[int, int]) -> int:
+    visti = set()
+    while pk in parent and pk not in visti:
+        visti.add(pk)
+        pk = parent[pk]
+    return pk
+
+
+def incoherent_relations() -> list[Finding]:
+    """Relazioni impossibili dopo le riconduzioni: con se stessi, o parentela in cerchio (A figlio di B e B di A)."""
+    from apps.factoids.models import Factoid, ReviewStatus
+    parent = dict(Entity.objects.filter(merged_into__isnull=False).values_list("pk", "merged_into"))
+    rel = (Factoid.objects.filter(kind=Factoid.Kind.RELATION, obj__isnull=False, relation_type__isnull=False)
+           .exclude(status=ReviewStatus.REJECTED)
+           .values_list("pk", "subject_id", "obj_id", "relation_type__code", "relation_type__symmetric"))
+    out, filiazione = [], {}
+    for pk, s, o, code, symmetric in rel:
+        cs, co = _canonica(s, parent), _canonica(o, parent)
+        if cs == co:
+            out.append(Finding(rule="relazione_con_se_stessa", level=BASE, target=f"fattoide-{pk}",
+                               message=f"Relazione «{code}» di un'entità con se stessa (entità {cs})",
+                               evidence={"fattoide": pk, "entita": cs, "tipo": code}))
+        elif code == "figlio-di":
+            filiazione.setdefault((cs, co), []).append(pk)
+    for (a, b), pks in sorted(filiazione.items()):
+        if a < b and (b, a) in filiazione:
+            out.append(Finding(rule="parentela_circolare", level=BASE, target=f"entita-{a}-{b}",
+                               message=f"Le entità {a} e {b} risultano ciascuna figlia dell'altra",
+                               evidence={"fattoidi": sorted(pks + filiazione[(b, a)])}))
+    return out
+
+
 def portal_findings(policy: dict) -> list[Finding]:
     params = policy.get("parametri", {}).get("duplicati", {})
-    return duplicates(params) + shared_identifiers() + merge_chains() + without_mentions() + stale_networks()
+    return (duplicates(params) + shared_identifiers() + merge_chains() + without_mentions() + stale_networks()
+            + incoherent_relations())
 

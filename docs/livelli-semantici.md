@@ -97,6 +97,8 @@ nulla da mostrare oltre la co-presenza. L'ordine è quindi:
 2. **Vocabolario dei tipi con livello** (REQ-ARR-18) e **modulo delle relazioni**: prima le formule del testo, poi le
    regole di inferenza (REQ-ARR-17, REQ-ARR-19). Si prova su una base temporanea, misurando quante relazioni trova
    e quante ne conferma uno studioso su un campione.
+   *Avviato il 7 dicembre 2026:* vocabolario con livelli e modulo delle formule versione 0.2
+   (`docs/relazioni-dalle-fonti.md`).
 3. **Esplora a livelli** (REQ-ANA-15…17, REQ-RET-02) sui dati del passo 2.
 4. **Modulo Wikidata**, linea del tempo, controlli e suggerimenti (REQ-ARR-20, REQ-UI-11, REQ-VAL-G7, REQ-ARR-21).
    È indipendente dagli altri passi e può procedere in parallelo.

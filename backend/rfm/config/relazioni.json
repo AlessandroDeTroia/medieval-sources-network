@@ -1,0 +1,363 @@
+{
+  "description": "Relazioni dalle formule del testo: parentela, uffici e signorie, origine, destinatario e luogo di emissione dell'atto. Regole a precisione prima che a copertura; ogni regola ha una certezza dichiarata e una valutazione su campione (docs/relazioni-dalle-fonti.md).",
+  "module": "rfm.relazioni.formule",
+  "version": "0.2",
+  "provenance": "prov-inference",
+  "livelli": {
+    "parentela": "parentela e matrimonio",
+    "politico": "politico-istituzionale",
+    "feudale": "feudale e di dipendenza",
+    "economico": "economico e patrimoniale",
+    "ecclesiastico": "ecclesiastico",
+    "militare": "militare",
+    "conflitto": "giudiziario e conflittuale",
+    "corrispondenza": "corrispondenza",
+    "luoghi": "persone e luoghi"
+  },
+  "tipi": [
+    {
+      "code": "figlio-di",
+      "label": "figlio o figlia di",
+      "inverso": "genitore di",
+      "livelli": [
+        "parentela"
+      ],
+      "oggetto": "persona",
+      "simmetrico": false
+    },
+    {
+      "code": "coniuge-di",
+      "label": "coniuge di",
+      "inverso": "coniuge di",
+      "livelli": [
+        "parentela"
+      ],
+      "oggetto": "persona",
+      "simmetrico": true
+    },
+    {
+      "code": "vedova-di",
+      "label": "vedova di",
+      "inverso": "marito defunto di",
+      "livelli": [
+        "parentela"
+      ],
+      "oggetto": "persona",
+      "simmetrico": false
+    },
+    {
+      "code": "fratello-di",
+      "label": "fratello o sorella di",
+      "inverso": "fratello o sorella di",
+      "livelli": [
+        "parentela"
+      ],
+      "oggetto": "persona",
+      "simmetrico": true
+    },
+    {
+      "code": "nipote-di",
+      "label": "nipote di (nepos, neptis)",
+      "inverso": "zio, zia, nonno o nonna di",
+      "livelli": [
+        "parentela"
+      ],
+      "oggetto": "persona",
+      "simmetrico": false
+    },
+    {
+      "code": "erede-di",
+      "label": "erede di",
+      "inverso": "lascia in eredità a",
+      "livelli": [
+        "parentela",
+        "economico"
+      ],
+      "oggetto": "persona",
+      "simmetrico": false
+    },
+    {
+      "code": "ufficio-in",
+      "label": "ha un ufficio in",
+      "inverso": "è sede dell'ufficio di",
+      "livelli": [
+        "politico",
+        "luoghi"
+      ],
+      "oggetto": "luogo",
+      "simmetrico": false
+    },
+    {
+      "code": "signore-di",
+      "label": "è signore, conte o marchese di",
+      "inverso": "ha per signore",
+      "livelli": [
+        "feudale",
+        "luoghi"
+      ],
+      "oggetto": "luogo",
+      "simmetrico": false
+    },
+    {
+      "code": "origine-da",
+      "label": "è detto «de» (origine)",
+      "inverso": "luogo d'origine di",
+      "livelli": [
+        "luoghi"
+      ],
+      "oggetto": "luogo",
+      "simmetrico": false
+    }
+  ],
+  "parentela": {
+    "certezza": "high",
+    "parole": {
+      "filius": "figlio-di",
+      "filia": "figlio-di",
+      "filii": "figlio-di",
+      "filio": "figlio-di",
+      "filium": "figlio-di",
+      "filie": "figlio-di",
+      "filiam": "figlio-di",
+      "uxor": "coniuge-di",
+      "uxori": "coniuge-di",
+      "uxorem": "coniuge-di",
+      "uxoris": "coniuge-di",
+      "maritus": "coniuge-di",
+      "marito": "coniuge-di",
+      "mariti": "coniuge-di",
+      "relicta": "vedova-di",
+      "relicte": "vedova-di",
+      "vidua": "vedova-di",
+      "frater": "fratello-di",
+      "fratris": "fratello-di",
+      "fratri": "fratello-di",
+      "fratrem": "fratello-di",
+      "soror": "fratello-di",
+      "sororis": "fratello-di",
+      "sorori": "fratello-di",
+      "nepos": "nipote-di",
+      "nepotis": "nipote-di",
+      "nepoti": "nipote-di",
+      "nepotem": "nipote-di",
+      "neptis": "nipote-di",
+      "heres": "erede-di",
+      "heredes": "erede-di",
+      "heredi": "erede-di",
+      "heredibus": "erede-di",
+      "heredum": "erede-di"
+    },
+    "inversi": {
+      "pater": "figlio-di",
+      "patris": "figlio-di",
+      "patri": "figlio-di",
+      "mater": "figlio-di",
+      "matris": "figlio-di",
+      "genitor": "figlio-di"
+    },
+    "riempitivi": [
+      "quondam",
+      "condam",
+      "olim",
+      "q.",
+      "nobilis",
+      "domini",
+      "domine",
+      "militis",
+      "dicti",
+      "predicti",
+      "pred."
+    ],
+    "senza_virgola": [
+      "erede-di"
+    ]
+  },
+  "uffici": {
+    "certezza": "medium",
+    "massimo_parole": 6,
+    "titoli": [
+      "mil.",
+      "miles",
+      "militis",
+      "militi",
+      "fam.",
+      "familiaris",
+      "familiari",
+      "noster",
+      "nostri",
+      "nostro",
+      "tunc",
+      "fidelis",
+      "fidelis noster",
+      "dilectus",
+      "regius",
+      "regii"
+    ],
+    "dopo": [
+      "regni",
+      "in",
+      "castri",
+      "casalis",
+      "terre",
+      "provincie",
+      "generalis",
+      "nostri",
+      "pro",
+      "curie",
+      "de"
+    ],
+    "de_solo_dopo": [
+      "castri",
+      "casalis",
+      "terre"
+    ],
+    "uffici": {
+      "iustitiari": [
+        "ufficio-in",
+        "giustiziere"
+      ],
+      "secret": [
+        "ufficio-in",
+        "secreto"
+      ],
+      "castellan": [
+        "ufficio-in",
+        "castellano"
+      ],
+      "baiul": [
+        "ufficio-in",
+        "baiulo"
+      ],
+      "vicari": [
+        "ufficio-in",
+        "vicario"
+      ],
+      "capitane": [
+        "ufficio-in",
+        "capitano"
+      ],
+      "portulan": [
+        "ufficio-in",
+        "portolano"
+      ],
+      "magistr": [
+        "ufficio-in",
+        "maestro (ufficio)"
+      ],
+      "camerari": [
+        "ufficio-in",
+        "camerario"
+      ],
+      "comes": [
+        "signore-di",
+        "conte"
+      ],
+      "comitis": [
+        "signore-di",
+        "conte"
+      ],
+      "comiti": [
+        "signore-di",
+        "conte"
+      ],
+      "comitem": [
+        "signore-di",
+        "conte"
+      ],
+      "marchio": [
+        "signore-di",
+        "marchese"
+      ],
+      "marchionis": [
+        "signore-di",
+        "marchese"
+      ],
+      "dominus": [
+        "signore-di",
+        "signore"
+      ],
+      "domini": [
+        "signore-di",
+        "signore"
+      ],
+      "domino": [
+        "signore-di",
+        "signore"
+      ],
+      "comestabul": [
+        "ufficio-in",
+        "conestabile"
+      ]
+    },
+    "signoria_richiede": {
+      "dominus": [
+        "castri",
+        "casalis",
+        "terre"
+      ],
+      "domini": [
+        "castri",
+        "casalis",
+        "terre"
+      ],
+      "domino": [
+        "castri",
+        "casalis",
+        "terre"
+      ]
+    },
+    "radici": [
+      "iustitiari",
+      "secret",
+      "castellan",
+      "baiul",
+      "vicari",
+      "capitane",
+      "portulan",
+      "magistr",
+      "camerari",
+      "comestabul"
+    ],
+    "accordo_senza_virgola": true,
+    "nominativi_in_s": [
+      "comes",
+      "marchio"
+    ]
+  },
+  "origine": {
+    "certezza": "medium",
+    "forma": ", de "
+  },
+  "atto": {
+    "certezza_luogo": "high",
+    "destinatario": {
+      "certezza": "medium",
+      "formule": [
+        "scriptum est",
+        "mandatur"
+      ],
+      "distanza_massima": 40,
+      "titoli": [
+        "mag.",
+        "magistro",
+        "magistris",
+        "nob.",
+        "nobili",
+        "nobilibus",
+        "viro",
+        "viris",
+        "dom.",
+        "domino",
+        "iud.",
+        "iudici",
+        "not.",
+        "notario",
+        "fr.",
+        "fratri",
+        "religioso",
+        "venerabili",
+        "item"
+      ]
+    }
+  }
+}

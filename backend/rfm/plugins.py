@@ -94,6 +94,20 @@ register(PluginInfo(
 ))
 
 
+def _relazioni():
+    from apps.factoids.relazioni import applica   # import tardivo: rfm non dipende da Django
+    return applica
+
+
+register(PluginInfo(
+    kind="enricher", name="relazioni-formule", version="0.1.0", factory=_relazioni,
+    description="Relazioni tipizzate dalle formule del testo (parentela, uffici e signorie, origine) e atto come "
+                "evento con luogo di emissione e destinatario; inferenze con regola, certezza e passo",
+    references=["Bradley e Short 2005", "Pasin e Bradley 2015", "Chastang, Torres Aguilar e Tannier 2021",
+                "Opitz et al. 2026", "Moraes Costa, Kröger e Popp 2026"],
+))
+
+
 def _geo():
     from apps.prosopography.geo import enrich   # import tardivo: rfm non dipende da Django
     return enrich
