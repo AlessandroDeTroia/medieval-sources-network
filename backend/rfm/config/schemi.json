@@ -1,0 +1,10 @@
+{
+  "tei_all.rng": {
+    "url": "https://www.tei-c.org/release/xml/tei/custom/schema/relaxng/tei_all.rng",
+    "nota": "Schema tei_all dell'ultima versione pubblicata delle Linee guida TEI P5: la versione usata dalla fonte non è dichiarata nel pacchetto"
+  },
+  "tei_lite.rng": {
+    "url": "https://www.tei-c.org/release/xml/tei/custom/schema/relaxng/tei_lite.rng",
+    "nota": "Schema TEI Lite dell'ultima versione pubblicata delle Linee guida TEI P5"
+  }
+}

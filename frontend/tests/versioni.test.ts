@@ -1,0 +1,153 @@
+// Versioni in uso (REQ-AGG-08), confronto con la precedente (REQ-VAL-16) e schema dichiarato (REQ-VAL-11).
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+vi.mock('../src/api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../src/api')>()), get: vi.fn(), post: vi.fn(),
+}))
+import * as api from '../src/api'
+import ConfrontoVersione from '../src/components/ConfrontoVersione.vue'
+import VersioniInUso from '../src/components/VersioniInUso.vue'
+import { azzeraSessione, sessione } from '../src/sessione'
+import { cambiamenti, piuRecente } from '../src/versioni'
+import { monta } from './aiuti'
+
+const get = api.get as unknown as ReturnType<typeof vi.fn>
+const post = api.post as unknown as ReturnType<typeof vi.fn>
+
+const RIASSUNTO: api.RiassuntoConfronto = {
+  precedente: '5', stesso_testo: true, documenti_rimossi: 0, documenti_aggiunti: 0, segmenti_cambiati: 0,
+  segmenti_rimossi: 0, segmenti_aggiunti: 0, menzioni_rimosse: 0, menzioni_aggiunte: 0, cambio_tipo: 556,
+  cambio_voce: 244, identificativi_persi: 0, indicatori_peggiorati: 1,
+}
+function stato(over: Partial<api.StatoVersioni> = {}): api.StatoVersioni {
+  return { fonte: 3, titolo: 'Saba Malaspina', slug: 'saba', portale: 'Textor', in_uso: 6, ultima: 6, fissata: false,
+    motivo: '', scelta_il: null, scelta_da: null,
+    versioni: [{ id: 6, etichetta: '6', importata: '2026-12-12T10:00:00Z', esito: 'in quarantena', conformita_schema: 1,
+                 confronto: RIASSUNTO },
+               { id: 5, etichetta: '5', importata: '2026-12-01T10:00:00Z', esito: 'in quarantena', conformita_schema: null,
+                 confronto: null }], ...over }
+}
+
+beforeEach(() => { get.mockReset(); post.mockReset(); azzeraSessione() })
+
+describe('Frasi del confronto', () => {
+  it('REQ-VAL-16 cambiamenti dal più grave, prima versione e confronto non riuscito', () => {
+    expect(cambiamenti(RIASSUNTO)).toEqual(['stesso testo', '556 menzioni cambiano tipo',
+      '244 menzioni passano a un\'altra voce', '1 indicatore peggiora'])
+    expect(cambiamenti(null)).toEqual([])
+    expect(cambiamenti({ precedente: '1', errore: 'file assente' })).toEqual(['confronto non riuscito: file assente'])
+    expect(cambiamenti({ precedente: '1', stesso_testo: true })).toEqual(['nessun cambiamento nel testo né nelle menzioni'])
+    expect(cambiamenti({ precedente: '1', documenti_rimossi: 1, segmenti_rimossi: 2, segmenti_cambiati: 1, menzioni_rimosse: 1,
+      cambio_voce: 1, identificativi_persi: 2, documenti_aggiunti: 2, segmenti_aggiunti: 1, menzioni_aggiunte: 3 }))
+      .toEqual(['1 documento rimosso', '2 segmenti rimossi', 'testo cambiato in 1 segmento', '1 menzione rimossa',
+        '1 menzione passa a un\'altra voce', '2 voci perdono identificativi esterni', '2 documenti nuovi',
+        '1 segmento nuovo', '3 menzioni nuove'])
+  })
+  it('REQ-AGG-08 la versione più recente si indica solo quando ne è fissata una precedente', () => {
+    expect(piuRecente(stato())).toBeNull()
+    expect(piuRecente(stato({ in_uso: 5, fissata: true }))?.id).toBe(6)
+  })
+})
+
+describe('Pannello «Versioni in uso»', () => {
+  it('REQ-AGG-07 REQ-AGG-08 si consulta senza poter cambiare: in uso l\'ultima, con i cambiamenti di ogni versione', async () => {
+    get.mockResolvedValue([stato()])
+    const { wrapper } = await monta(VersioniInUso)
+    expect(wrapper.text()).toContain('In uso l\'ultima versione importata')
+    expect(wrapper.text()).toContain('Solo gli amministratori possono cambiarla')
+    expect(wrapper.text()).toContain('556 menzioni cambiano tipo')
+    expect(wrapper.text()).toContain('prima versione')
+    expect(wrapper.find('input[type=radio]').exists()).toBe(false)
+    expect(wrapper.find('tr.in-uso').text()).toContain('in uso')
+  })
+
+  it('REQ-AGG-08 l\'amministratore fissa una versione precedente solo con il motivo, poi torna all\'ultima', async () => {
+    sessione.value = { autenticato: true, utente: 'admin', amministratore: true, accesso_riservato: false }
+    get.mockResolvedValue([stato()])
+    post.mockResolvedValueOnce(stato({ in_uso: 5, fissata: true, motivo: 'verifica degli etnonimi', scelta_da: 'admin',
+      scelta_il: '2026-12-13T00:00:00Z' }))
+    const { wrapper } = await monta(VersioniInUso)
+    const bottone = () => wrapper.find('form button')
+    expect(bottone().attributes('disabled')).toBeDefined()                     // nulla è cambiato
+    await wrapper.findAll('input[type=radio]')[1].setValue(true)
+    expect(wrapper.find('textarea').exists()).toBe(true)
+    expect(bottone().attributes('disabled')).toBeDefined()                     // manca il motivo
+    await wrapper.find('textarea').setValue('verifica degli etnonimi')
+    await wrapper.find('form').trigger('submit')
+    await vi.waitFor(() => expect(post).toHaveBeenCalledWith('fonti/3/versione-in-uso/',
+      { versione: 5, motivo: 'verifica degli etnonimi' }))
+    await vi.waitFor(() => expect(wrapper.find('.avviso').text()).toContain('Esiste una versione più recente: 6'))
+    expect(wrapper.text()).toContain('Versione fissata.')
+    post.mockResolvedValueOnce(stato())
+    await wrapper.findAll('input[type=radio]')[0].setValue(true)
+    expect(bottone().text()).toContain('Torna all\'ultima versione')
+    await wrapper.find('form').trigger('submit')
+    await vi.waitFor(() => expect(post).toHaveBeenLastCalledWith('fonti/3/versione-in-uso/', { versione: null, motivo: '' }))
+    await vi.waitFor(() => expect(wrapper.text()).toContain('Si usa di nuovo l\'ultima versione.'))
+    post.mockRejectedValueOnce(new Error('400 – serve il motivo'))
+    await wrapper.findAll('input[type=radio]')[1].setValue(true)
+    await wrapper.find('textarea').setValue('x')
+    await wrapper.find('form').trigger('submit')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('serve il motivo'))
+  })
+
+  it('REQ-AGG-08 errore di caricamento e fonte senza versioni', async () => {
+    get.mockRejectedValueOnce(new Error('500 – errore'))
+    const { wrapper } = await monta(VersioniInUso)
+    expect(wrapper.find('.error').text()).toContain('500')
+    get.mockResolvedValueOnce([stato({ versioni: [], in_uso: null, ultima: null })])
+    const { wrapper: w2 } = await monta(VersioniInUso)
+    expect(w2.text()).toContain('Nessuna versione importata')
+  })
+})
+
+function versione(over: Partial<api.SourceVersion> = {}): api.SourceVersion {
+  return { id: 6, source: 3, label: '6', doi: '', sha256: 'x', retrieved_at: '', meta: {}, diagnosis: {}, indicators: {},
+    evaluation: { esito: 'accettato', pubblicabile: false, indicatori: [] }, outcome: 'accettato', outcome_reason: '', ...over }
+}
+const gruppo = (i: number): api.GruppoCambio => ({ da: { id: `p${i}`, etichetta: `Gallicus${i}`, tipo: 'person' },
+  a: { id: `l${i}`, etichetta: `Francia${i}`, tipo: 'place' }, n: 10 - i, forme: ['Gallici'] })
+
+describe('Schema e confronto di una versione', () => {
+  it('REQ-VAL-11 REQ-VAL-16 schemi verificati, sostituiti o non verificabili; gruppi di cambi di tipo', async () => {
+    const conf: api.Confronto = {
+      precedente: 5, precedente_etichetta: '5', stesso_testo: true,
+      documenti: { prima: 2, dopo: 1, rimossi: ['d3'], aggiunti: [] },
+      segmenti: { prima: 10, dopo: 10, uguali: 10, testo_cambiato: 0, spostati: 0, rimossi: 0, aggiunti: 0 },
+      menzioni: { prima: 20, dopo: 20, uguali: 10, cambio_tipo: 9, cambio_entita: 1, rimosse: 0, aggiunte: 0,
+        passaggi_di_tipo: { 'person→place': 9 }, gruppi_cambio_tipo: Array.from({ length: 10 }, (_, i) => gruppo(i)),
+        gruppi_cambio_entita: [] },
+      entita: { prima: 3, dopo: 3, identificativi_persi: [{ entita: { id: 'p1', etichetta: 'Manfredi', tipo: 'person' },
+        ora: { id: 'p1', etichetta: 'Manfredi', tipo: 'person' }, persi: ['Q2'] }] },
+      indicatori: [{ codice: 'luoghi', etichetta: 'Luoghi identificati', prima: 0.9, dopo: 0.8, tolleranza: 0.01 }],
+    }
+    const schema: api.EsitoSchema = { file_controllati: 2, file_validi: 1, file_senza_schema: 1, conformita: 0.5,
+      schemi: [{ href: 's.rng', tipo: 'relaxng', file: 2, non_validi: 1, stato: 'verificato', sostituto: true,
+                 origine: 'https://tei', nota: 'ultima TEI' },
+               { href: 's.sch', tipo: 'schematron', file: 2, non_validi: 0, stato: 'non verificabile', motivo: 'XSLT 2' }],
+      errori: [{ file: 'a.xml', schema: 's.rng', riga: 3, messaggio: 'elemento inatteso' }] }
+    const { wrapper } = await monta(ConfrontoVersione, { versione: versione({ schema, confronto: conf }) })
+    const t = wrapper.text()
+    expect(t).toContain('File controllati: 2, validi: 1')
+    expect(t).toContain('usato https://tei')
+    expect(t).toContain('non verificabile: XSLT 2')
+    expect(t).toContain('riga 3')
+    expect(t).toContain('persona → luogo: 9')
+    expect(wrapper.findAll('tbody tr')).toHaveLength(8)
+    expect(t).toContain('e altri 2 gruppi')
+    expect(wrapper.find('.avviso').text()).toContain('d3')
+    expect(t).toContain('Manfredi (Q2)')
+    expect(t).toContain('Luoghi identificati da 0.9 a 0.8')
+  })
+
+  it('REQ-VAL-11 REQ-VAL-16 prima versione, senza schema, errori', async () => {
+    const { wrapper } = await monta(ConfrontoVersione, { versione: versione({ confronto: {} }) })
+    expect(wrapper.text()).toContain('non dichiara uno schema')
+    expect(wrapper.text()).toContain('È la prima versione importata')
+    const { wrapper: w2 } = await monta(ConfrontoVersione, { versione: versione({
+      schema: { conformita: null, errore: 'file assente' },
+      confronto: { precedente: 5, precedente_etichetta: '5', errore: 'non si legge' } as unknown as api.Confronto }) })
+    expect(w2.text()).toContain('Controllo non riuscito: file assente')
+    expect(w2.text()).toContain('Confronto con 5 non riuscito: non si legge')
+  })
+})

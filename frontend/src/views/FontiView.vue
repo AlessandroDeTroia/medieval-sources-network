@@ -1,12 +1,14 @@
 <!-- Fonti e corpus: edizioni importate, esito del corpus e indicatori di qualità. -->
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { get, type Corpus, type Page, type Source, type SourceVersion } from '../api'
+import { get, type Corpus, type Page, type Source, type SourceVersion, type StatoVersioni } from '../api'
+import ConfrontoVersione from '../components/ConfrontoVersione.vue'
 
 const corpora = ref<Corpus[]>([])
 const sources = ref<Source[]>([])
 const versions = ref<SourceVersion[]>([])
 const selected = ref<SourceVersion | null>(null)
+const inUso = ref<Map<number, StatoVersioni>>(new Map())
 const error = ref('')
 
 const versionsBySource = computed(() => {
@@ -25,6 +27,9 @@ onMounted(async () => {
     ])
     corpora.value = c.results; sources.value = s.results; versions.value = v.results
   } catch (e) { error.value = (e as Error).message }
+  try {   // quale versione usano reti ed Esplora: l'ultima, o una precedente fissata (REQ-AGG-08)
+    inUso.value = new Map((await get<StatoVersioni[]>('fonti/versioni-in-uso/')).map(x => [x.fonte, x]))
+  } catch { /* lo stato si mostra solo se c'è */ }
 })
 </script>
 
@@ -43,7 +48,9 @@ onMounted(async () => {
           <td><strong v-if="i === 0">{{ s.title }}</strong></td>
           <td>{{ i === 0 ? s.portal : '' }}</td>
           <td>{{ i === 0 ? s.kind : '' }}</td>
-          <td><code v-if="v" :title="v.sha256">{{ v.label || v.sha256.slice(0, 12) }}</code><span v-else class="muted">non importata</span></td>
+          <td><code v-if="v" :title="v.sha256">{{ v.label || v.sha256.slice(0, 12) }}</code><span v-else class="muted">non importata</span>
+            <span v-if="v && inUso.get(s.id)?.in_uso === v.id" class="tag accettato"
+                  :title="inUso.get(s.id)?.fissata ? `Fissata: ${inUso.get(s.id)?.motivo}` : 'Ultima versione importata'">in uso</span></td>
           <td><span v-if="v" class="tag" :class="outcomeClass(v.outcome)">{{ v.outcome }}</span></td>
           <td v-if="v">
             <button class="secondary" @click="selected = v">Qualità</button>
@@ -73,5 +80,6 @@ onMounted(async () => {
         </tr>
       </tbody>
     </table>
+    <ConfrontoVersione :versione="selected" />
   </section>
 </template>

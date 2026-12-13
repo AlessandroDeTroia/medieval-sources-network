@@ -188,6 +188,61 @@
       "severity": "media",
       "decision": "accettare",
       "note": "La fonte dice figlio di una persona che Wikidata non indica tra padre e madre, entrambi noti: da controllare; la fonte resta (REQ-VAL-G7)"
+    },
+    "schema_non_valido": {
+      "severity": "media",
+      "decision": "rinviare",
+      "note": "Il file non rispetta lo schema che dichiara (REQ-VAL-11): i dati si importano, la conformità scende e un amministratore decide se l'errore tocca ciò che il portale usa"
+    },
+    "schema_non_verificabile": {
+      "severity": "info",
+      "decision": "accettare",
+      "note": "Lo schema dichiarato non si è potuto eseguire (rete, schema assente, Schematron in XSLT 2): non conta né come valido né come non valido"
+    },
+    "schema_sostituito": {
+      "severity": "info",
+      "decision": "accettare",
+      "note": "Lo schema dichiarato con un percorso relativo non è nel pacchetto: si è validato con la versione pubblicata indicata in config/schemi.json"
+    },
+    "regressione_documento_rimosso": {
+      "severity": "alta",
+      "decision": "rinviare",
+      "note": "Un documento della versione precedente manca (REQ-VAL-16)"
+    },
+    "regressione_testo_cambiato": {
+      "severity": "media",
+      "decision": "rinviare",
+      "note": "Il testo di alcuni segmenti è cambiato: le annotazioni sui passi toccati vanno ricontrollate"
+    },
+    "regressione_segmenti_rimossi": {
+      "severity": "media",
+      "decision": "rinviare",
+      "note": "Segmenti della versione precedente mancano in questa"
+    },
+    "regressione_menzioni_rimosse": {
+      "severity": "media",
+      "decision": "rinviare",
+      "note": "Menzioni della versione precedente mancano in questa"
+    },
+    "cambio_tipo_menzioni": {
+      "severity": "media",
+      "decision": "rinviare",
+      "note": "Le menzioni passano a una voce di un altro tipo (es. da persona a luogo): può essere una correzione o un errore, decide un amministratore"
+    },
+    "cambio_voce_menzioni": {
+      "severity": "bassa",
+      "decision": "rinviare",
+      "note": "Le menzioni passano a un'altra voce dello stesso tipo"
+    },
+    "regressione_identificativi": {
+      "severity": "media",
+      "decision": "rinviare",
+      "note": "Una voce perde identificativi esterni che aveva nella versione precedente"
+    },
+    "regressione_indicatore": {
+      "severity": "media",
+      "decision": "rinviare",
+      "note": "Un indicatore di qualità peggiora oltre la tolleranza rispetto alla versione precedente (Schelter et al. 2018)"
     }
   },
   "date_bounds": {
@@ -210,6 +265,14 @@
       "soglia_possibile": 0.5,
       "distanza_massima_km": 50,
       "note": "Luoghi e gruppi: soglia di somiglianza e chiave di blocco (Winkler 1990; Christen 2012); i luoghi con coordinate solo entro la distanza massima. Persone: probabilità stimata con rfm.abbinamento (Fellegi e Sunter 1969); sopra la soglia «probabile» (e con un campo oltre al nome che concorda) gravità media, tra le due soglie gravità bassa. Le probabilità m si possono cambiare con la chiave «m», per campo e livello"
+    },
+    "confronto_versioni": {
+      "tolleranza_rapporti": 0.01,
+      "tolleranza_numeri": 0.1,
+      "indicatori_esclusi": [
+        "ritardo_giorni"
+      ],
+      "note": "Un indicatore è peggiorato se scende (o sale, per quelli da tenere bassi) di più della tolleranza: assoluta per i rapporti, relativa e almeno 1 per i numeri. Il ritardo dipende dalla data dell'importazione e non si confronta"
     }
   }
 }

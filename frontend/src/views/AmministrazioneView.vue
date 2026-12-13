@@ -1,10 +1,11 @@
-<!-- Amministrazione: attribuzione, pannello Django, catalogo delle edizioni, arricchimenti (REQ-ARR-25), moduli installati. -->
+<!-- Amministrazione: attribuzione, pannello Django, catalogo delle edizioni, versioni in uso (REQ-AGG-08), arricchimenti (REQ-ARR-25), moduli installati. -->
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { STATIC, get, type Project } from '../api'
 import ArricchimentiPannello from '../components/ArricchimentiPannello.vue'
 import CatalogoEdizioni from '../components/CatalogoEdizioni.vue'
 import ProposteSchede from '../components/ProposteSchede.vue'
+import VersioniInUso from '../components/VersioniInUso.vue'
 import { sessione } from '../sessione'
 
 const project = ref<Project | null>(null)
@@ -33,6 +34,7 @@ onMounted(async () => { try { project.value = await get<Project>('progetto/') } 
     <p class="muted">L'elenco delle edizioni dei portali, con l'importazione e gli aggiornamenti notturni, è riservato agli
       amministratori: <RouterLink to="/accedi?dopo=/amministrazione">accedere</RouterLink> con un account di amministratore.</p>
   </section>
+  <VersioniInUso />
   <ArricchimentiPannello v-if="!STATIC && sessione.amministratore" />
   <section v-else class="card">
     <h2>Arricchimenti</h2>

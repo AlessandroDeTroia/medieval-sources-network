@@ -190,9 +190,8 @@ def without_mentions() -> list[Finding]:
 
 
 def stale_networks() -> list[Finding]:
-    newest: dict[int, SourceVersion] = {}
-    for v in SourceVersion.objects.order_by("source_id", "retrieved_at", "pk"):
-        newest[v.source_id] = v
+    from apps.sources.versioni import versioni_in_uso          # l'ultima, o quella fissata da un amministratore
+    newest: dict[int, SourceVersion] = {v.source_id: v for v in versioni_in_uso()}
     out = []
     for run in NetworkRun.objects.prefetch_related("versions__source").select_related("spec").order_by("pk"):
         old = [v for v in run.versions.all() if newest[v.source_id].pk != v.pk]

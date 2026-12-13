@@ -109,10 +109,9 @@ def scope_sources(p: dict):
 
 
 def latest_versions(sources) -> list[SourceVersion]:
-    latest: dict[int, SourceVersion] = {}
-    for v in SourceVersion.objects.filter(source__in=sources).order_by("source_id", "retrieved_at", "pk"):
-        latest[v.source_id] = v
-    return list(latest.values())
+    """La versione in uso di ogni fonte: l'ultima importata, o quella fissata da un amministratore (REQ-AGG-08)."""
+    from apps.sources.versioni import versioni_in_uso
+    return versioni_in_uso(sources)
 
 
 def spec_for(p: dict, name: str = "Esplorazione") -> NetworkSpec:

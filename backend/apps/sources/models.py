@@ -48,6 +48,15 @@ class Source(models.Model):
     redazione_a = models.DateField(null=True, blank=True, help_text="Ultimo giorno possibile della redazione")
     datazione_nota = models.TextField(blank=True, help_text="Chi dichiara copertura e redazione, con il riferimento")
 
+    # Versione in uso (REQ-AGG-08): vuota vuol dire «l'ultima importata», che è la regola. Un amministratore può
+    # fissare una versione precedente, con il motivo; le reti, Esplora e i controlli del portale usano quella.
+    versione_in_uso = models.ForeignKey("SourceVersion", null=True, blank=True, on_delete=models.SET_NULL, related_name="+",
+                                        help_text="Vuoto: vale l'ultima versione importata")
+    versione_motivo = models.TextField(blank=True, help_text="Perché si usa una versione diversa dall'ultima")
+    versione_scelta_da = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+                                           related_name="+")
+    versione_scelta_il = models.DateTimeField(null=True, blank=True)
+
     def __str__(self):
         return self.title
 
@@ -71,6 +80,9 @@ class SourceVersion(models.Model):
     diagnosis = models.JSONField(default=list, blank=True)
     indicators = models.JSONField(default=dict, blank=True)
     evaluation = models.JSONField(default=dict, blank=True)
+    # validità rispetto agli schemi dichiarati (REQ-VAL-11) e confronto con la versione precedente (REQ-VAL-16)
+    schema = models.JSONField(default=dict, blank=True)
+    confronto = models.JSONField(default=dict, blank=True)
     outcome = models.CharField(max_length=30, choices=Outcome.choices, default=Outcome.IN_ATTESA)
     outcome_reason = models.TextField(blank=True, help_text="Motivazione obbligatoria per riammissione o rifiuto")
     outcome_decided_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,

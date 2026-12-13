@@ -21,6 +21,7 @@ from apps.factoids.models import Mention
 from apps.prosopography.models import Entity, ExternalId
 from apps.quality.controls import findings_from_validator, start_run, sync
 from apps.quality.models import MappingRule, Threshold, ThresholdProfile, ValidationRun
+from apps.sources import versioni
 from apps.sources.models import Document, Segment, Source, SourceVersion
 from rfm import plugins
 from rfm.diagnosis import diagnose
@@ -132,9 +133,16 @@ def _analizza(version: SourceVersion, corpus, connector, stored: Path):
     source = version.source
     # diagnosi propria del connettore se c'è (fonti documentarie, archivi zip), altrimenti quella generale
     profile_rows = connector.diagnose(corpus, stored) if hasattr(connector, "diagnose") else diagnose(corpus, str(stored))
+    # schema dichiarato e confronto con la versione precedente: le loro segnalazioni passano dalla politica
+    schema, conf = versioni.prepara(version, corpus, connector, stored)
     validator = Validator(settings.RFM_CONFIG_DIR / "policy.json").run(corpus)
     indicators = compute_indicators(corpus, validator, profile_rows)
-    evaluation = evaluate(indicators, current_thresholds(list(source.corpora.values_list("id", flat=True))))
+    indicators["conformita_schema"] = schema.get("conformita")
+    thresholds = current_thresholds(list(source.corpora.values_list("id", flat=True)))
+    versioni.regressioni_indicatori(version, indicators, thresholds, validator, conf,
+                                    validator.policy.get("parametri", {}).get("confronto_versioni"))
+    evaluation = evaluate(indicators, thresholds)
+    version.schema, version.confronto = schema, conf
     return profile_rows, validator, indicators, evaluation
 
 
