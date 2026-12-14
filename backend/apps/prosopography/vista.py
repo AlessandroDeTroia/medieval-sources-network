@@ -221,3 +221,43 @@ def applica_proposta(proposta: Proposta, amministratore, accetta: bool, motivazi
     proposta.decisa_il = timezone.now()
     proposta.save()
     return proposta
+
+
+# ------------------------------------------------------------------ correggere un'unione della base comune (REQ-MOD-11)
+def _storia(e: Entity, **voce) -> None:
+    e.attrs.setdefault("storia", []).append({**voce, "il": timezone.now().isoformat(timespec="seconds")})
+
+
+def separa_comune(entita: Entity, amministratore, motivo: str) -> Entity:
+    """Annulla l'unione di ``entita`` nella base comune: torna una scheda a sé. Solo un amministratore, con il motivo;
+    la storia della scheda ricorda da dove era ricondotta, così l'operazione si può rifare."""
+    if entita.merged_into_id is None:
+        raise ValueError("la scheda non è ricondotta a nessuna")
+    if not motivo.strip():
+        raise ValueError("serve il motivo")
+    _storia(entita, tipo="separa", bersaglio=entita.merged_into_id, da=amministratore.get_username(), motivo=motivo.strip())
+    entita.merged_into = None
+    entita.save()
+    return entita
+
+
+def inverti_unione(entita: Entity, amministratore, motivo: str) -> Entity:
+    """Rovescia un'unione A → B in B → A: ``entita`` (A) diventa la scheda principale. Le altre varianti ricondotte a B
+    passano ad A, così nessuna resta appesa a una variante. Restituisce A."""
+    principale = entita.merged_into
+    if principale is None:
+        raise ValueError("la scheda non è ricondotta a nessuna")
+    if not motivo.strip():
+        raise ValueError("serve il motivo")
+    chi = amministratore.get_username()
+    for v in Entity.objects.filter(merged_into=principale).exclude(pk=entita.pk):
+        _storia(v, tipo="sposta", da_scheda=principale.pk, bersaglio=entita.pk, da=chi, motivo=motivo.strip())
+        v.merged_into = entita
+        v.save()
+    _storia(principale, tipo="inverti", bersaglio=entita.pk, da=chi, motivo=motivo.strip())
+    principale.merged_into = entita
+    principale.save()
+    _storia(entita, tipo="inverti", da_scheda=principale.pk, da=chi, motivo=motivo.strip())
+    entita.merged_into = None
+    entita.save()
+    return entita

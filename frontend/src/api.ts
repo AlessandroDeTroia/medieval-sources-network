@@ -87,7 +87,7 @@ export interface Menzione {
 }
 /** Profilo della scheda (REQ-UI-25): conteggi nelle versioni in uso, vicini negli stessi passi, relazioni. */
 export interface ProfiloScheda {
-  scheda: number; ricondotte: number[]
+  scheda: number; ricondotte: { id: number; label: string }[]
   menzioni: { totale: number; dal_testo: number; inferite: number; per_provenienza: Record<string, number> }
   forme: { forma: string; n: number }[]
   fonti: { id: number; titolo: string; versione: number; n: number }[]

@@ -273,6 +273,53 @@ describe('Schede', () => {
     expect(wrapper.text()).toContain('non identificata')
   })
 
+  it('REQ-MOD-11 un amministratore rovescia o annulla un\'unione sbagliata, con il motivo', async () => {
+    const carlo = { ...d.manfredi, id: 12, label: "Carlo I d'Angiò", merged_into: 13, external_ids: [] }
+    const karolus = { ...d.manfredi, id: 13, label: 'Karolus', merged_into: null }
+    simulaApi(api as never, { 'entita/12/': carlo, 'entita/13/': karolus, 'entita/12/menzioni/': d.page([]), 'entita/13/menzioni/': d.page([]),
+      'entita/13/profilo/': { ...d.profilo, ricondotte: [{ id: 12, label: "Carlo I d'Angiò" }] }, 'sessione/': { autenticato: true, utente: 'admin', amministratore: true, accesso_riservato: false } })
+    sessione.value = { autenticato: true, utente: 'admin', amministratore: true, accesso_riservato: false }
+    const { wrapper, router } = await monta(SchedaView, { id: '12' }, '/schede/12')
+    const correggi = wrapper.find('.profilo .correggi-unione')
+    expect(correggi.exists()).toBe(true)
+    await correggi.findAll('button').find(b => b.text().includes('Rendi principale'))!.trigger('click')
+    expect(correggi.find('.conferma').text()).toContain("«Carlo I d'Angiò» diventerà la scheda principale; «Karolus» e le altre sue varianti")
+    await correggi.find('form').trigger('submit')                                          // senza motivo non parte
+    expect(post).not.toHaveBeenCalled()
+    expect(correggi.find('.error').text()).toContain('Scrivi il motivo')
+    post.mockResolvedValueOnce({ ...carlo, merged_into: null })
+    await correggi.find('textarea').setValue('unione nel verso sbagliato')
+    await correggi.find('form').trigger('submit'); await flushPromises()
+    expect(post).toHaveBeenCalledWith('entita/12/inverti/', { motivo: 'unione nel verso sbagliato' })
+    expect(wrapper.find('.esito').text()).toBe("«Carlo I d'Angiò» è ora la scheda principale.")
+    // dalla scheda principale, nella sezione Decisioni: le varianti con le stesse azioni
+    await router.push('/schede/13?vista=decisioni')
+    await wrapper.setProps({ id: '13' }); await flushPromises()
+    const varianti = wrapper.find('.varianti')
+    expect(varianti.text()).toContain("Varianti ricondotte a questa scheda (1)")
+    await varianti.findAll('button').find(b => b.text().includes("Annulla l'unione"))!.trigger('click')
+    expect(varianti.find('.conferma').text()).toContain("non sarà più ricondotta a «Karolus»")
+    await varianti.findAll('.conferma button')[1].trigger('click')                       // «Lascia com'è»
+    expect(varianti.find('.conferma').exists()).toBe(false)
+    await varianti.findAll('button').find(b => b.text().includes("Annulla l'unione"))!.trigger('click')
+    post.mockRejectedValueOnce(new Error('400 – la scheda non è ricondotta a nessuna'))
+    await varianti.find('textarea').setValue('persone diverse')
+    await varianti.find('form').trigger('submit'); await flushPromises()
+    expect(varianti.find('.error').text()).toContain('non è ricondotta')
+    post.mockResolvedValueOnce({ ...carlo, merged_into: null })
+    await varianti.find('form').trigger('submit'); await flushPromises()
+    expect(post).toHaveBeenLastCalledWith('entita/12/separa/', { motivo: 'persone diverse' })
+    expect(router.currentRoute.value.path).toBe('/schede/12')                             // si apre la scheda separata
+    azzeraSessione()
+  })
+
+  it('REQ-MOD-11 chi non amministra vede le varianti ma non le corregge', async () => {
+    simulaApi(api as never, { 'entita/11/': d.manfredi, 'entita/11/profilo/': d.profilo, 'entita/11/menzioni/': d.page([]) })
+    const { wrapper } = await monta(SchedaView, { id: '11' }, '/schede/11?vista=decisioni')
+    expect(wrapper.find('.varianti a').attributes('href')).toBe('/schede/12')
+    expect(wrapper.find('.correggi-unione').exists()).toBe(false)
+  })
+
   it('scheda inesistente', async () => {
     simulaApi(api as never, {})
     const { wrapper } = await monta(SchedaView, { id: '1' })

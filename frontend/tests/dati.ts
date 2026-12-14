@@ -30,7 +30,7 @@ export const manfredi: Entity = {
 export const rinaldo: Entity = { ...manfredi, id: 12, label: 'Rinaldo di Ostia', merged_into: 13, provisional: false,
   attrs: { escluso_dalle_reti: true }, external_ids: [{ scheme: 'wikidata', value: 'Q9', cert: 'high', ignored: true }] }
 export const profilo: ProfiloScheda = {
-  scheda: 11, ricondotte: [12],
+  scheda: 11, ricondotte: [{ id: 12, label: 'Rinaldo di Ostia' }],
   menzioni: { totale: 40, dal_testo: 35, inferite: 5, per_provenienza: { 'prov-editorial': 35, 'prov-inference': 5 } },
   forme: [{ forma: 'Manfredus', n: 30 }, { forma: 'Manfredi di Svevia', n: 6 }, { forma: 'Maynfredus', n: 4 }],
   fonti: [{ id: 1, titolo: 'Pseudo-Iamsilla, Historia', versione: 7, n: 30 }, { id: 2, titolo: 'Saba Malaspina, Chronica', versione: 8, n: 10 }],
