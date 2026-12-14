@@ -107,6 +107,14 @@ def sync(version: SourceVersion | None, findings: list[Finding], run: Validation
     run.stats = result
     run.finished_at = timezone.now()
     run.save(update_fields=["stats", "finished_at"])
+    gravi = sum(1 for a in new if a.severity == "alta")
+    if gravi:
+        from apps.notifications.models import Notifica
+        from apps.notifications.servizi import ad_amministratori
+        dove = f"«{version.source.title}»" if version is not None else "l'intera base"
+        ad_amministratori(Notifica.Tipo.ANOMALIE, f"{gravi} {'anomalia grave nuova' if gravi == 1 else 'anomalie gravi nuove'} in {dove}",
+                          collegamento=f"/revisione?versione={version.pk}&gravita=alta" if version is not None else "/revisione?gravita=alta",
+                          chiave=f"controllo:{run.pk}", esito=Notifica.Esito.ERRORE)
     return result
 
 

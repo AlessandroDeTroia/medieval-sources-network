@@ -1,60 +1,144 @@
-<!-- Amministrazione: attribuzione, pannello Django, catalogo delle edizioni, versioni in uso (REQ-AGG-08), arricchimenti (REQ-ARR-25), moduli installati. -->
+<!-- Amministrazione a schede (REQ-UI-20): panoramica, catalogo delle edizioni, versioni in uso (REQ-AGG-08),
+     arricchimenti (REQ-ARR-25), proposte (REQ-MOD-10), notifiche (REQ-UI-18), progetto e moduli installati.
+     Una scheda alla volta, aperta dall'indirizzo (?scheda=…) così si può tornare e condividere; si vedono solo le
+     schede che il proprio ruolo può usare. Schede con il modello ARIA (frecce, Home, Fine).
+     Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516). AGPL-3.0-or-later -->
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { BellRing, BookOpen, GitMerge, History, Info, LayoutDashboard, Sparkles } from 'lucide-vue-next'
+import { computed, nextTick, onMounted, ref, type Component } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { STATIC, get, type Project } from '../api'
 import ArricchimentiPannello from '../components/ArricchimentiPannello.vue'
 import CatalogoEdizioni from '../components/CatalogoEdizioni.vue'
+import PanoramicaAmministrazione from '../components/PanoramicaAmministrazione.vue'
+import PreferenzeNotifiche from '../components/PreferenzeNotifiche.vue'
 import ProposteSchede from '../components/ProposteSchede.vue'
 import VersioniInUso from '../components/VersioniInUso.vue'
 import { sessione } from '../sessione'
 
+interface Scheda { id: string; nome: string; icona: Component; per: 'tutti' | 'accesso' | 'amministratori' }
+const SCHEDE: Scheda[] = [
+  { id: 'panoramica', nome: 'Panoramica', icona: LayoutDashboard, per: 'amministratori' },
+  { id: 'edizioni', nome: 'Edizioni', icona: BookOpen, per: 'tutti' },
+  { id: 'versioni', nome: 'Versioni', icona: History, per: 'tutti' },
+  { id: 'arricchimenti', nome: 'Arricchimenti', icona: Sparkles, per: 'tutti' },
+  { id: 'proposte', nome: 'Proposte', icona: GitMerge, per: 'accesso' },
+  { id: 'notifiche', nome: 'Notifiche', icona: BellRing, per: 'accesso' },
+  { id: 'progetto', nome: 'Progetto', icona: Info, per: 'tutti' },
+]
+
+const route = useRoute()
+const router = useRouter()
 const project = ref<Project | null>(null)
 const error = ref('')
+const amministratore = computed(() => !STATIC && sessione.value.amministratore)
+const visibili = computed(() => SCHEDE.filter(s => s.per === 'tutti'
+  || (s.per === 'accesso' && !STATIC && sessione.value.autenticato) || (s.per === 'amministratori' && amministratore.value)))
+const attiva = computed(() => {
+  const q = String(route.query.scheda ?? '')
+  return visibili.value.find(s => s.id === q)?.id ?? visibili.value[0].id
+})
+const linguette = ref<HTMLElement[]>([])
+
+function apri(id: string, fuoco = false) {
+  const query = { ...route.query, scheda: id }
+  if (id !== 'edizioni') delete (query as Record<string, unknown>).q
+  void router.replace({ query })
+  if (fuoco) void nextTick(() => linguette.value[visibili.value.findIndex(s => s.id === id)]?.focus())
+}
+function tasti(ev: KeyboardEvent, i: number) {
+  const n = visibili.value.length
+  const j = ev.key === 'ArrowRight' ? (i + 1) % n : ev.key === 'ArrowLeft' ? (i - 1 + n) % n
+    : ev.key === 'Home' ? 0 : ev.key === 'End' ? n - 1 : -1
+  if (j < 0) return
+  ev.preventDefault()
+  apri(visibili.value[j].id, true)
+}
+
 onMounted(async () => { try { project.value = await get<Project>('progetto/') } catch (e) { error.value = (e as Error).message } })
 </script>
 
 <template>
   <h1>Amministrazione</h1>
   <p v-if="error" class="error">{{ error }}</p>
-  <section v-if="project" class="card">
-    <h2>{{ project.name }}</h2>
-    <p>Opera di <strong>{{ project.author }}</strong> · <a :href="`mailto:${project.email}`">{{ project.email }}</a> ·
-      ORCID <a :href="project.orcid">{{ project.orcid.replace('https://orcid.org/', '') }}</a> · licenza {{ project.license }}</p>
-  </section>
-  <section class="card">
-    <h2>Pannello di amministrazione</h2>
-    <p>Soglie degli indicatori, esiti dei corpus, regole di corrispondenza e utenti si gestiscono nel pannello Django.
-      Ogni modifica di soglia viene registrata con autore, data e motivazione.</p>
-    <a v-if="!STATIC" href="/admin/"><button>Apri il pannello</button></a>
-    <p v-else class="muted">Il pannello non è disponibile nella versione dimostrativa.</p>
-  </section>
-  <CatalogoEdizioni v-if="!STATIC && sessione.amministratore" />
-  <section v-else-if="!STATIC" class="card">
-    <h2>Catalogo delle edizioni</h2>
-    <p class="muted">L'elenco delle edizioni dei portali, con l'importazione e gli aggiornamenti notturni, è riservato agli
-      amministratori: <RouterLink to="/accedi?dopo=/amministrazione">accedere</RouterLink> con un account di amministratore.</p>
-  </section>
-  <VersioniInUso />
-  <ArricchimentiPannello v-if="!STATIC && sessione.amministratore" />
-  <section v-else class="card">
-    <h2>Arricchimenti</h2>
-    <p class="muted">Relazioni dalle formule, dati da Wikidata, coordinate e GeoNames dei luoghi, proposte di concordanza,
-      presenze dai Regesta Imperii: si avviano da qui, in coda, con un registro di chi li ha avviati e com'è andata.
-      <template v-if="STATIC">Non disponibili nella versione dimostrativa.</template>
-      <template v-else>Riservati agli amministratori: <RouterLink to="/accedi?dopo=/amministrazione">accedere</RouterLink>
-        con un account di amministratore.</template></p>
-  </section>
-  <ProposteSchede v-if="!STATIC && sessione.autenticato" />
-  <section v-if="project" class="card">
-    <h2>Moduli installati</h2>
-    <table>
-      <thead><tr><th>Tipo</th><th>Nome</th><th>Versione</th><th>Descrizione</th><th>Riferimenti</th></tr></thead>
-      <tbody>
-        <tr v-for="p in project.plugins" :key="p.nome">
-          <td>{{ p.tipo }}</td><td><code>{{ p.nome }}</code></td><td>{{ p.versione }}</td><td>{{ p.descrizione }}</td>
-          <td><ul style="margin:0; padding-left:1rem"><li v-for="r in p.riferimenti" :key="r">{{ r }}</li></ul></td>
-        </tr>
-      </tbody>
-    </table>
-  </section>
+  <div class="schede" role="tablist" aria-label="Sezioni dell'amministrazione">
+    <button v-for="(s, i) in visibili" :id="`linguetta-${s.id}`" :key="s.id" ref="linguette" type="button" role="tab"
+            :aria-selected="attiva === s.id" :aria-controls="`scheda-${s.id}`" :tabindex="attiva === s.id ? 0 : -1"
+            :title="s.nome" :class="{ attiva: attiva === s.id }" @click="apri(s.id)" @keydown="tasti($event, i)">
+      <component :is="s.icona" :size="18" aria-hidden="true" /><span class="nome">{{ s.nome }}</span>
+    </button>
+  </div>
+
+  <div :id="`scheda-${attiva}`" role="tabpanel" :aria-labelledby="`linguetta-${attiva}`" class="pannello-scheda">
+    <PanoramicaAmministrazione v-if="attiva === 'panoramica'" @apri="apri" />
+
+    <template v-else-if="attiva === 'edizioni'">
+      <CatalogoEdizioni v-if="amministratore" />
+      <section v-else class="card">
+        <h2>Catalogo delle edizioni</h2>
+        <p class="muted">L'elenco delle edizioni dei portali, con l'importazione e gli aggiornamenti notturni, è riservato agli
+          amministratori<template v-if="STATIC">; non è disponibile nella versione dimostrativa.</template><template v-else>:
+            <RouterLink to="/accedi?dopo=/amministrazione">accedere</RouterLink> con un account di amministratore.</template></p>
+      </section>
+    </template>
+
+    <VersioniInUso v-else-if="attiva === 'versioni'" />
+
+    <template v-else-if="attiva === 'arricchimenti'">
+      <ArricchimentiPannello v-if="amministratore" />
+      <section v-else class="card">
+        <h2>Arricchimenti</h2>
+        <p class="muted">Relazioni dalle formule, dati da Wikidata, coordinate e GeoNames dei luoghi, proposte di concordanza,
+          presenze dai Regesta Imperii: si avviano da qui, in coda, con un registro di chi li ha avviati e com'è andata.
+          <template v-if="STATIC">Non disponibili nella versione dimostrativa.</template>
+          <template v-else>Riservati agli amministratori: <RouterLink to="/accedi?dopo=/amministrazione">accedere</RouterLink>
+            con un account di amministratore.</template></p>
+      </section>
+    </template>
+
+    <ProposteSchede v-else-if="attiva === 'proposte'" />
+    <PreferenzeNotifiche v-else-if="attiva === 'notifiche'" />
+
+    <template v-else>
+      <section v-if="project" class="card">
+        <h2>{{ project.name }}</h2>
+        <p>Opera di <strong>{{ project.author }}</strong> · <a :href="`mailto:${project.email}`">{{ project.email }}</a> ·
+          ORCID <a :href="project.orcid">{{ project.orcid.replace('https://orcid.org/', '') }}</a> · licenza {{ project.license }}</p>
+      </section>
+      <section class="card">
+        <h2>Pannello di amministrazione</h2>
+        <p>Soglie degli indicatori, esiti dei corpus, regole di corrispondenza e utenti si gestiscono nel pannello Django.
+          Ogni modifica di soglia viene registrata con autore, data e motivazione.</p>
+        <a v-if="!STATIC" href="/admin/"><button>Apri il pannello</button></a>
+        <p v-else class="muted">Il pannello non è disponibile nella versione dimostrativa.</p>
+      </section>
+      <section v-if="project" class="card">
+        <h2>Moduli installati</h2>
+        <div class="tabella">
+          <table>
+            <thead><tr><th>Tipo</th><th>Nome</th><th>Versione</th><th>Descrizione</th><th>Riferimenti</th></tr></thead>
+            <tbody>
+              <tr v-for="p in project.plugins" :key="p.nome">
+                <td>{{ p.tipo }}</td><td><code>{{ p.nome }}</code></td><td>{{ p.versione }}</td><td>{{ p.descrizione }}</td>
+                <td><ul style="margin:0; padding-left:1rem"><li v-for="r in p.riferimenti" :key="r">{{ r }}</li></ul></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </template>
+  </div>
 </template>
+
+<style scoped>
+.schede { display: flex; gap: .2rem; border-bottom: 1px solid var(--line); margin-bottom: 1rem; overflow-x: auto; scrollbar-width: thin; }
+.schede button { display: inline-flex; align-items: center; gap: .4rem; padding: .55rem .9rem; background: none; border: 0;
+  border-bottom: 3px solid transparent; color: var(--muted); font: inherit; cursor: pointer; white-space: nowrap; border-radius: 6px 6px 0 0; }
+.schede button:hover { background: var(--highlight); color: var(--ink); }
+.schede button.attiva { color: var(--ink); border-bottom-color: var(--rubric); font-weight: 600; }
+.tabella { overflow-x: auto; }
+@media (max-width: 899px) {
+  .schede .nome { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .schede button { padding: .6rem .75rem; }
+}
+</style>

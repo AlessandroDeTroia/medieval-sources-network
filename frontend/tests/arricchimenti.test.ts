@@ -114,11 +114,11 @@ describe('Arricchimenti dal pannello', () => {
   })
 
   it('REQ-ARR-25 nella pagina Amministrazione il pannello è solo per gli amministratori', async () => {
-    let { wrapper } = await monta(AmministrazioneView)
+    let { wrapper } = await monta(AmministrazioneView, {}, '/amministrazione?scheda=arricchimenti')
     expect(wrapper.text()).toContain('Riservati agli amministratori')
     expect(wrapper.find('.modulo').exists()).toBe(false)
     sessione.value = { autenticato: true, utente: 'admin', amministratore: true, accesso_riservato: false };
-    ({ wrapper } = await monta(AmministrazioneView))
+    ({ wrapper } = await monta(AmministrazioneView, {}, '/amministrazione?scheda=arricchimenti'))
     expect(wrapper.findAll('.modulo')).toHaveLength(2)
   })
 })

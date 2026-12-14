@@ -50,6 +50,7 @@ INSTALLED_APPS = [
     "apps.factoids",
     "apps.quality",
     "apps.networks",
+    "apps.notifications",
 ]
 
 MIDDLEWARE = [

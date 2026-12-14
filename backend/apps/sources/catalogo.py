@@ -88,6 +88,11 @@ def importa_edizione(ed: Edizione, fetch: Fetch | None = None, adesso=None) -> t
     except Exception as exc:
         ed.controllata_il, ed.esito = adesso, f"errore: {exc}"[:500]
         ed.save(update_fields=["controllata_il", "esito"])
+        from apps.notifications.models import Notifica
+        from apps.notifications.servizi import ad_amministratori
+        ad_amministratori(Notifica.Tipo.IMPORTAZIONE, f"Importazione non riuscita: «{ed.titolo}»", testo=str(exc)[:300],
+                          collegamento=f"/amministrazione?scheda=edizioni&q={ed.codice}", esito=Notifica.Esito.ERRORE,
+                          chiave=f"errore-importazione:{ed.pk}:{adesso:%Y-%m-%d}")
         raise
     nuova = versione.pk not in prima
     ed.fonte, ed.controllata_il = fonte, adesso

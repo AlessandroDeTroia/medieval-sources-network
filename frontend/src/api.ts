@@ -449,3 +449,12 @@ export const TIPI_DECISIONE: Record<TipoDecisione, string> = {
 }
 
 export const DECISIONS = ['accettare', 'tenere entrambi', 'adattare', 'rifiutare', 'rinviare'] as const
+
+// ------------------------------------------------------------------ notifiche (REQ-UI-18)
+export type TipoNotifica = 'arricchimento' | 'importazione' | 'segnalazione' | 'anomalie' | 'proposta' | 'versione'
+export interface Notifica {
+  id: number; tipo: TipoNotifica; esito: 'info' | 'ok' | 'errore'; titolo: string; testo: string
+  collegamento: string; creata_il: string; letta: boolean
+}
+export interface ElencoNotifiche { non_lette: number; notifiche: Notifica[] }
+export interface PreferenzeNotifiche { spenti: TipoNotifica[]; tipi: { tipo: TipoNotifica; etichetta: string }[] }

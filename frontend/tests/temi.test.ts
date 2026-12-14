@@ -56,6 +56,8 @@ describe('Temi tipografici', () => {
     await router.push('/amministrazione'); await router.isReady()
     const w = mount(App, { global: { plugins: [router], stubs: { RouterView: true } } })
     await flushPromises()
+    expect(w.find('select[aria-label="Tema tipografico"]').exists()).toBe(false)   // nel menu dell'utente
+    await w.find('.avatar').trigger('click')
     const sel = w.find('select[aria-label="Tema tipografico"]')
     expect(sel.findAll('option').map(o => o.text())).toEqual(['Rubrica', 'Leggibile', 'Notturno', 'Classico'])
     await sel.setValue('notturno')
