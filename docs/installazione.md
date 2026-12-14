@@ -278,12 +278,13 @@ I due file vanno conservati lontano dal server. Contengono anche gli utenti, con
 
 Il ripristino sostituisce tutti i dati presenti. La copia va caricata in una base **vuota**: se il portale è già
 stato avviato, la base ha lo schema della versione installata, e caricarci sopra una copia fatta con una versione
-precedente produce errori di vincoli. Per questo si ferma il portale e si svuota lo schema prima di caricare:
+precedente produce errori di vincoli. Per questo si ferma il portale e si svuota la base prima di caricare (con
+l'immagine PostGIS anche gli schemi `tiger`, `tiger_data` e `topology` che crea da sé e che la copia contiene già):
 
 ```sh
 docker compose up -d --wait db                # solo la base di dati, attendendo che sia pronta
 docker compose stop frontend web worker beat  # se il portale era già avviato
-docker compose exec -T db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "DROP SCHEMA public CASCADE; CREATE SCHEMA public;"'
+docker compose exec -T db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "DROP SCHEMA IF EXISTS public, tiger, tiger_data, topology CASCADE; CREATE SCHEMA public;"'
 docker compose exec -T db sh -c 'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --no-owner --no-acl' < msn-db-AAAA-MM-GG.dump
 docker compose up -d                          # migrate porta la copia allo schema attuale, poi partono gli altri
 docker compose exec -T web tar -xzf - -C /data/fonti < msn-originali-AAAA-MM-GG.tar.gz
