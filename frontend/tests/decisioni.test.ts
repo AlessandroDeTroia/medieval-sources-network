@@ -143,11 +143,11 @@ describe('Le mie decisioni nella scheda', () => {
       if (path === 'entita/1/menzioni/') return { ...d.menzioni, count: params.vista === 'personale' ? 7 : 2 }
       return base(path, params)
     })
-    const { wrapper } = await monta(SchedaView, { id: '1' })
-    expect(wrapper.text()).toContain('Menzioni nelle fonti (2)')
+    const { wrapper } = await monta(SchedaView, { id: '1' }, '/schede/1?vista=menzioni')
+    expect(wrapper.find('.filtri [role=status]').text()).toBe('2 menzioni')
     await wrapper.find('label.check input').setValue(true)
     await flushPromises()
-    expect(wrapper.text()).toContain('Menzioni nelle fonti (7)')
+    expect(wrapper.find('.filtri [role=status]').text()).toBe('7 menzioni')
   })
 })
 

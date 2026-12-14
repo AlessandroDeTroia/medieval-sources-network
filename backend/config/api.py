@@ -13,6 +13,7 @@ from apps.networks import explore as exploration
 from apps.networks.services import export_run
 from apps.networks.tasks import compute_network, verify_network
 from apps.factoids.models import Mention
+from apps.prosopography import schede
 from apps.prosopography.models import (Arricchimento, DatoEsterno, DecisionePersonale, Entity, ExternalId,
                                          Proposta)
 from apps.prosopography.regesta import tappe_da_presenze
@@ -54,12 +55,31 @@ class ExternalIdSerializer(serializers.ModelSerializer):
 
 class EntitySerializer(serializers.ModelSerializer):
     external_ids = ExternalIdSerializer(many=True, read_only=True)
-    mention_count = serializers.IntegerField(source="mentions.count", read_only=True)
+    mention_count = serializers.SerializerMethodField()
+    fonti = serializers.SerializerMethodField()
+    anni = serializers.SerializerMethodField()
 
     class Meta:
         model = Entity
         fields = ["id", "kind", "label", "attrs", "latitude", "longitude", "provisional", "merged_into",
-                  "external_ids", "mention_count"]
+                  "external_ids", "mention_count", "fonti", "anni"]
+
+    def get_mention_count(self, obj):
+        """Menzioni nelle versioni in uso (l'elenco le conta già nella query)."""
+        if hasattr(obj, "n_menzioni"):
+            return obj.n_menzioni
+        return obj.mentions.filter(segment__document__version_id__in=schede.id_versioni_in_uso()).count()
+
+    def _riassunto(self, obj):
+        return (self.context.get("riassunti") or {}).get(obj.pk)
+
+    def get_fonti(self, obj):
+        r = self._riassunto(obj)
+        return r["fonti"] if r else None
+
+    def get_anni(self, obj):
+        r = self._riassunto(obj)
+        return r["anni"] if r else None
 
 
 class SegnalazioneSerializer(serializers.ModelSerializer):
@@ -275,21 +295,53 @@ class SourceVersionViewSet(viewsets.ReadOnlyModelViewSet):
 
 
 class EntityViewSet(viewsets.ReadOnlyModelViewSet):
+    """Schede di persone, luoghi e gruppi (REQ-UI-03, REQ-UI-24, REQ-UI-25).
+
+    Elenco: `q` (nome o forma), `kind`, `stato` (rivista, non-rivista, ricondotta, esclusa; senza, le ricondotte
+    restano nella scheda principale), `identificata` (si/no), `fonte`, `ordine` (menzioni o nome). Ogni riga dice
+    in quali fonti compare la scheda e in che anni. `faccette/` dà i conteggi, `<id>/profilo/` il riassunto.
+    """
     serializer_class = EntitySerializer
+
+    def list(self, request, *args, **kwargs):
+        qs = self.filter_queryset(self.get_queryset())
+        page = self.paginate_queryset(qs)
+        righe = page if page is not None else list(qs)
+        context = {**self.get_serializer_context(), "riassunti": schede.riassunti([e.pk for e in righe])}
+        data = EntitySerializer(righe, many=True, context=context).data
+        return self.get_paginated_response(data) if page is not None else Response(data)
+
+    @action(detail=False)
+    def faccette(self, request):
+        return Response(schede.faccette(request.query_params))
+
+    @action(detail=True)
+    def profilo(self, request, pk=None):
+        return Response(schede.profilo(self.get_object()))
 
     @action(detail=True)
     def menzioni(self, request, pk=None):
+        """Le menzioni della scheda nelle versioni in uso (`versioni=tutte` per tutte), filtrabili per fonte e forma."""
         entity = self.get_object()
         if request.query_params.get("vista") == "personale":       # le schede ricondotte nella vista personale
             ids = list(Vista.di_utente(request.user).alias({entity.pk}))
         else:
             ids = [entity.pk, *Entity.objects.filter(merged_into=entity).values_list("pk", flat=True)]
-        qs = (Mention.objects.filter(entity_id__in=ids)
-              .select_related("segment__document__version__source").order_by("segment__document", "segment__index"))
+        qs = Mention.objects.filter(entity_id__in=ids)
+        if request.query_params.get("versioni") != "tutte":
+            qs = qs.filter(segment__document__version_id__in=schede.id_versioni_in_uso())
+        if fonte := request.query_params.get("fonte"):
+            qs = qs.filter(segment__document__version__source_id=fonte)
+        if forma := request.query_params.get("forma"):
+            qs = qs.filter(surface=forma)
+        qs = qs.select_related("segment__document__version__source").order_by("segment__document", "segment__index")
         page = self.paginate_queryset(qs)
         data = [{"surface": m.surface, "provenance": m.provenance, "cert": m.cert,
-                 "fonte": m.segment.document.version.source.title, "versione": m.segment.document.version_id,
-                 "documento": m.segment.document_id, "testo": m.segment.text[:400]} for m in page]
+                 "fonte": m.segment.document.version.source.title, "fonte_id": m.segment.document.version.source_id,
+                 "versione": m.segment.document.version_id, "documento": m.segment.document_id,
+                 "titolo": m.segment.document.title,
+                 "data": m.segment.document.date_not_before.isoformat() if m.segment.document.date_not_before else None,
+                 "testo": m.segment.text[:400]} for m in page]
         return self.get_paginated_response(data)
 
     @action(detail=True)
@@ -319,12 +371,12 @@ class EntityViewSet(viewsets.ReadOnlyModelViewSet):
         return Response({"archivio": "regesta-imperii", "presenze": voci, "tappe": tappe_da_presenze(voci)})
 
     def get_queryset(self):
-        qs = Entity.objects.prefetch_related("external_ids").order_by("label")
-        if kind := self.request.query_params.get("kind"):
-            qs = qs.filter(kind=kind)
-        if q := self.request.query_params.get("q"):
-            qs = qs.filter(label__icontains=q)
-        return qs
+        qs = Entity.objects.prefetch_related("external_ids")
+        if self.action != "list":
+            return qs.order_by("label")
+        versioni = schede.id_versioni_in_uso()
+        qs = schede.con_menzioni(schede.filtra(qs, self.request.query_params, versioni=versioni), versioni)
+        return schede.ordina(qs, self.request.query_params.get("ordine"))
 
 
 class AnomalyViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.GenericViewSet):
