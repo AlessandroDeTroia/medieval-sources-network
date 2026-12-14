@@ -176,20 +176,19 @@ describe('REQ-UI-23 che cosa si può fare', () => {
     expect(motivoBlocco('amministratori', 'studioso')).toBe('solo un amministratore')
   })
 
-  it('REQ-UI-23 il riquadro dice il ruolo, conta le azioni possibili e resta chiuso se lo si chiude', async () => {
+  it('REQ-UI-23 il riquadro è piccolo e sempre chiuso all\'inizio; dice il ruolo e conta le azioni possibili', async () => {
     const router = createRouter({ history: createMemoryHistory(), routes })
     await router.push('/revisione'); await router.isReady()
     sessione.value = { autenticato: true, utente: 'studioso', amministratore: false, accesso_riservato: false }
     const w = mount(CosaPuoiFare, { props: { sezione: 'prova', voci: PERMESSI_REVISIONE }, global: { plugins: [router] } })
-    expect(w.find('summary').text()).toContain('con accesso')
-    expect(w.find('summary').text()).toContain('2 su 6')
+    expect(w.find('details').attributes('open')).toBeUndefined()                   // chiuso, anche alla prima visita
+    expect(w.find('summary').text()).toContain('con accesso · 2 su 6')
     expect(w.findAll('li.no')).toHaveLength(4)
-    expect(w.find('details').attributes('open')).toBeDefined()
-    ;(w.find('details').element as HTMLDetailsElement).open = false
+    ;(w.find('details').element as HTMLDetailsElement).open = true
     await w.find('details').trigger('toggle')
-    expect(localStorage.getItem('msn-cosa-puoi-fare-prova')).toBe('chiuso')
+    expect(w.find('details').attributes('open')).toBeDefined()
     const di_nuovo = mount(CosaPuoiFare, { props: { sezione: 'prova', voci: PERMESSI_REVISIONE }, global: { plugins: [router] } })
-    expect(di_nuovo.find('details').attributes('open')).toBeUndefined()
+    expect(di_nuovo.find('details').attributes('open')).toBeUndefined()            // ogni pagina riparte chiusa
     sessione.value = { autenticato: true, utente: 'admin', amministratore: true, accesso_riservato: false }
     const admin = mount(CosaPuoiFare, { props: { sezione: 'fonti', voci: PERMESSI_FONTI }, global: { plugins: [router] } })
     expect(admin.find('summary').text()).toContain('5 su 5')
