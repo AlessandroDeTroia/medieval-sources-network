@@ -1,84 +1,452 @@
-<!-- Scheda di un'entità: identificatori, varianti ricondotte e menzioni nelle fonti. -->
+<!-- Scheda come profilo (REQ-UI-25). In alto chi è: nome, tipo, forme lette nelle fonti, segni e quattro numeri; poi le
+     azioni come icone. Sotto, a schede: Panoramica, Menzioni, Relazioni, Archivi esterni, Decisioni.
+     Segue il modello a fattoidi della prosopografia: ogni cosa detta della persona è l'affermazione di un passo, con
+     il suo rimando (Bradley e Short 2005, doi:10.1093/llc/fqi022; Pasin e Bradley 2015, doi:10.1093/llc/fqt037).
+     Le menzioni sono la parola chiave nel suo contesto (Luhn 1960, doi:10.1002/asi.5090110403). «Citata con» conta i
+     passi in comune, non i rapporti: lo si dice accanto.
+     Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516), AGPL-3.0-or-later -->
 <script setup lang="ts">
-import { SCHEMA_ID, TIPO_ENTITA, attributi, valoreId } from '../etichette'
-import { onMounted, ref, watch } from 'vue'
-import { get, type Entity, type Page } from '../api'
+import {
+  ArrowLeft, ArrowUpRight, BadgeCheck, BookOpen, CircleDashed, Copy, ExternalLink, EyeOff, FileText, GitBranch, GitMerge,
+  LayoutDashboard, Library, Link, MapPin, Network, Quote, Scale, Sparkles, User, Users, X,
+} from 'lucide-vue-next'
+import { computed, onMounted, ref, watch, type Component } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { STATIC, get, type Entity, type Menzione, type Page, type ProfiloScheda, type VicinoScheda } from '../api'
+import CosaPuoiFare from '../components/CosaPuoiFare.vue'
 import DatiWikidata from '../components/DatiWikidata.vue'
-import PresenzeRegesta from '../components/PresenzeRegesta.vue'
 import DecisioniScheda from '../components/DecisioniScheda.vue'
-import { STATIC } from '../api'
-import { sessione } from '../sessione'
+import IconaAzione from '../components/IconaAzione.vue'
+import PresenzeRegesta from '../components/PresenzeRegesta.vue'
+import { SCHEMA_ID, TIPO_ENTITA, attributi, valoreId } from '../etichette'
+import { PERMESSI_SCHEDA } from '../permessi'
+import { anniDi, evidenzia, iniziale } from '../schede'
+import { caricaSessione, sessione } from '../sessione'
 
 const props = defineProps<{ id: string }>()
-type Occ = { surface: string; provenance: string; cert: string; fonte: string; versione: number; documento: number; testo: string }
+const route = useRoute()
+const router = useRouter()
 const entity = ref<Entity | null>(null)
-const mentions = ref<Page<Occ> | null>(null)
+const profilo = ref<ProfiloScheda | null>(null)
+const principale = ref<Entity | null>(null)
+const menzioni = ref<Menzione[]>([])
+const contaMenzioni = ref(0)
+const paginaMenzioni = ref(1)
+const altreMenzioni = ref(false)
 const error = ref('')
+const esito = ref('')
 /** Menzioni nella vista personale: comprendono quelle delle schede che ho ricondotto a questa. */
 const personale = ref(false)
-watch(personale, load)
+const fonte = ref('')
+const forma = ref('')
 
-async function load() {
+type Vista = 'panoramica' | 'menzioni' | 'relazioni' | 'archivi' | 'decisioni'
+const VISTE: { id: Vista; nome: string; icona: Component }[] = [
+  { id: 'panoramica', nome: 'Panoramica', icona: LayoutDashboard }, { id: 'menzioni', nome: 'Menzioni', icona: Quote },
+  { id: 'relazioni', nome: 'Relazioni', icona: GitBranch }, { id: 'archivi', nome: 'Archivi esterni', icona: Library },
+  { id: 'decisioni', nome: 'Decisioni', icona: Scale },
+]
+const vista = computed<Vista>(() => VISTE.some(v => v.id === route.query.vista) ? route.query.vista as Vista : 'panoramica')
+function apri(v: Vista, extra: Record<string, string> = {}) {
+  void router.replace({ query: { ...(v === 'panoramica' ? {} : { vista: v }), ...extra } })
+}
+function tasti(e: KeyboardEvent, i: number) {
+  const k = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: VISTE.length - 1 }[e.key]
+  if (k === undefined) return
+  e.preventDefault()
+  const v = VISTE[(k + VISTE.length) % VISTE.length]
+  apri(v.id)
+  requestAnimationFrame(() => document.getElementById(`scheda-${v.id}`)?.focus())
+}
+
+const ICONA_TIPO: Record<string, Component> = { person: User, place: MapPin, group: Users }
+const n = (x: number) => x.toLocaleString('it-IT', { maximumFractionDigits: 1 })
+const forme = computed(() => (profilo.value?.forme ?? []).filter(f => f.forma !== entity.value?.label))
+const identificativi = computed(() => (entity.value?.external_ids ?? []).filter(x => x.scheme !== 'source'))
+const chiaviFonte = computed(() => (entity.value?.external_ids ?? []).filter(x => x.scheme === 'source'))
+const wikidata = computed(() => identificativi.value.find(x => x.scheme === 'wikidata' && !x.ignored))
+const urlWikidata = computed(() => wikidata.value ? (wikidata.value.value.startsWith('http') ? wikidata.value.value : `https://www.wikidata.org/wiki/${wikidata.value.value}`) : '')
+const NASCOSTI = new Set(['forme', 'chiave', 'identita', 'documento'])
+const attrs = computed(() => attributi(Object.fromEntries(Object.entries(entity.value?.attrs ?? {}).filter(([k]) => !NASCOSTI.has(k)))))
+const vaInEsplora = computed(() => entity.value?.kind === 'person' && !entity.value.merged_into && !entity.value.attrs.escluso_dalle_reti)
+const vicini = computed(() => (profilo.value?.persone.length ?? 0) + (profilo.value?.luoghi.length ?? 0) + (profilo.value?.gruppi.length ?? 0))
+
+// ------------------------------------------------------------------ dati
+async function carica() {
+  error.value = ''; profilo.value = null; principale.value = null
   try {
     entity.value = await get<Entity>(`entita/${props.id}/`)
-    mentions.value = await get<Page<Occ>>(`entita/${props.id}/menzioni/`, personale.value ? { vista: 'personale' } : {})
-  } catch (e) { error.value = (e as Error).message }
+    if (entity.value.merged_into) principale.value = await get<Entity>(`entita/${entity.value.merged_into}/`).catch(() => null)
+  } catch (e) { error.value = (e as Error).message; return }
+  try {
+    const p = await get<ProfiloScheda>(`entita/${props.id}/profilo/`)
+    profilo.value = p && Array.isArray(p.fonti) && p.menzioni ? p : null        // un server più vecchio non ha il profilo
+  } catch { profilo.value = null }
+  await caricaMenzioni()
 }
-onMounted(load)
-watch(() => props.id, load)
+async function caricaMenzioni(aggiungi = false) {
+  const p = aggiungi ? paginaMenzioni.value + 1 : 1
+  const r = await get<Page<Menzione>>(`entita/${props.id}/menzioni/`, {
+    ...(personale.value ? { vista: 'personale' } : {}), fonte: fonte.value || undefined, forma: forma.value || undefined, page: p > 1 ? p : undefined,
+  }).catch(e => { error.value = (e as Error).message; return null })
+  if (!r) return
+  const voci = r.results ?? []
+  menzioni.value = aggiungi ? [...menzioni.value, ...voci] : voci
+  contaMenzioni.value = r.count; paginaMenzioni.value = p; altreMenzioni.value = !!r.next
+}
+onMounted(() => { void caricaSessione(); void carica() })
+watch(() => props.id, carica)
+watch([personale, fonte, forma], () => caricaMenzioni())
+function filtraMenzioni(campo: 'fonte' | 'forma', valore: string) {
+  if (campo === 'fonte') { fonte.value = valore; forma.value = '' } else { forma.value = valore; fonte.value = '' }
+  apri('menzioni')
+}
+
+// ------------------------------------------------------------------ attività negli anni (date proprie dei documenti)
+const serie = computed(() => {
+  const s = profilo.value?.anni.serie ?? []
+  if (!s.length) return []
+  const mappa = new Map(s.map(x => [x.anno, x.menzioni]))
+  const da = s[0].anno, a = s[s.length - 1].anno
+  return Array.from({ length: a - da + 1 }, (_, i) => ({ anno: da + i, menzioni: mappa.get(da + i) ?? 0 }))
+})
+const massimo = computed(() => Math.max(1, ...serie.value.map(x => x.menzioni)))
+const massimoFonte = computed(() => Math.max(1, ...(profilo.value?.fonti ?? []).map(x => x.n)))
+
+// ------------------------------------------------------------------ citazione e indirizzo
+const indirizzo = computed(() => { try { return window.location.href.split('?')[0] } catch { return '' } })
+const citazione = computed(() => entity.value
+  ? `«${entity.value.label}», scheda ${entity.value.id}, in Medieval Sources Network, a cura di Alessandro De Troia, ${indirizzo.value} (consultata il ${new Date().toLocaleDateString('it-IT')}).`
+  : '')
+async function copia(testo: string, cosa: string) {
+  try { await navigator.clipboard.writeText(testo); esito.value = `${cosa} copiata.` } catch { esito.value = `Copia non riuscita: ${testo}` }
+}
+const PROVENIENZA: Record<string, string> = {
+  'prov-edition': 'testo della fonte', 'prov-editorial': 'intervento del curatore', 'prov-tradition': 'tradizione',
+  'prov-normalization': 'normalizzazione', 'prov-inference': 'inferenza', 'prov-interpretation': 'interpretazione dello studioso',
+  'prov-external': 'fonte esterna',
+}
+const inferita = (p: string) => p === 'prov-inference'
+/** Il titolo del documento, se non ripete il passo (nei registri il titolo è il regesto stesso); accorciato. */
+function titoloUtile(m: Menzione): string {
+  const t = (m.titolo ?? '').trim()
+  if (!t || m.testo.replace(/^\W+/, '').startsWith(t.slice(0, 30))) return ''
+  return t.length > 70 ? `${t.slice(0, 68)}…` : t
+}
+const CATEGORIE: Record<string, string> = { parentela: 'Parentela', ufficio: 'Uffici e signorie', origine: 'Origine' }
+const relazioniPerCategoria = computed(() => {
+  const m = new Map<string, ProfiloScheda['relazioni']>()
+  for (const r of profilo.value?.relazioni ?? []) m.set(r.categoria || 'altro', [...(m.get(r.categoria || 'altro') ?? []), r])
+  return [...m.entries()]
+})
+const gruppiVicini = computed<{ titolo: string; voci: VicinoScheda[]; classe: string }[]>(() => [
+  { titolo: 'Persone', voci: profilo.value?.persone ?? [], classe: 'person' },
+  { titolo: 'Luoghi', voci: profilo.value?.luoghi ?? [], classe: 'place' },
+  { titolo: 'Gruppi', voci: profilo.value?.gruppi ?? [], classe: 'group' },
+].filter(g => g.voci.length))
 </script>
 
 <template>
-  <p v-if="error" class="error">{{ error }}</p>
+  <p class="indietro"><RouterLink :to="{ name: 'schede' }"><ArrowLeft :size="16" aria-hidden="true" /> Schede</RouterLink></p>
+  <p v-if="error" class="error" role="alert">{{ error }}</p>
   <template v-if="entity">
-    <h1>{{ entity.label }}</h1>
-    <p class="muted">{{ TIPO_ENTITA[entity.kind] ?? entity.kind }} · scheda {{ entity.id }}
-      <template v-if="entity.merged_into"> · ricondotta a <RouterLink :to="{ name: 'scheda', params: { id: entity.merged_into } }">entità {{ entity.merged_into }}</RouterLink></template>
-    </p>
-    <p v-if="entity.kind === 'person' && !entity.merged_into && !entity.attrs.escluso_dalle_reti">
-      <RouterLink class="ego" :to="{ name: 'esplora', query: { persona: String(entity.id) } }">Rete ego e cronologia in Esplora</RouterLink>
-    </p>
-    <DecisioniScheda :entity="entity" @cambiate="load" />
-    <div class="grid2">
-      <section class="card">
-        <h2>Identificatori</h2>
-        <ul>
-          <li v-for="x in entity.external_ids" :key="x.scheme + x.value">
-            <strong>{{ SCHEMA_ID[x.scheme] ?? x.scheme }}</strong>:
-            <a v-if="x.value.startsWith('http')" :href="x.value" rel="noopener" target="_blank">{{ valoreId(x.scheme, x.value) }}</a><span v-else>{{ valoreId(x.scheme, x.value) }}</span>
-            <span v-if="x.ignored" class="tag critico">ignorato dopo la validazione</span>
-          </li>
-        </ul>
-      </section>
-      <section class="card">
-        <h2>Attributi</h2>
-        <dl v-if="attributi(entity.attrs).length" class="attributi">
-          <template v-for="[k, v] in attributi(entity.attrs)" :key="k"><dt>{{ k }}</dt><dd>{{ v }}</dd></template>
-        </dl>
-        <p v-else class="muted">Nessun attributo oltre al nome.</p>
-        <p v-if="entity.latitude != null && entity.longitude != null" class="muted">Coordinate: {{ entity.latitude }}, {{ entity.longitude }}</p>
-      </section>
+    <!-- testata del profilo -->
+    <header class="profilo" :class="entity.kind">
+      <span class="avatar" aria-hidden="true">{{ iniziale(entity.label) }}<component :is="ICONA_TIPO[entity.kind] ?? User" class="tipo" :size="16" /></span>
+      <div class="chi">
+        <h1>{{ entity.label }}</h1>
+        <p class="sotto">
+          <span class="tipo-chip"><component :is="ICONA_TIPO[entity.kind] ?? User" :size="14" aria-hidden="true" /> {{ TIPO_ENTITA[entity.kind] ?? entity.kind }}</span>
+          <span v-if="wikidata" class="segno ok" :title="`Identificata in Wikidata: ${valoreId('wikidata', wikidata.value)}`"><BadgeCheck :size="15" aria-hidden="true" /> identificata</span>
+          <span v-else-if="identificativi.some(x => !x.ignored)" class="segno ok"><BadgeCheck :size="15" aria-hidden="true" /> identificata</span>
+          <span v-else class="segno" title="Nessun archivio di autorità: gli omonimi vanno distinti a mano">non identificata</span>
+          <span v-if="entity.provisional" class="segno" title="Creata da un'importazione e non ancora rivista"><CircleDashed :size="15" aria-hidden="true" /> da rivedere</span>
+          <span v-else class="segno ok"><BadgeCheck :size="15" aria-hidden="true" /> rivista</span>
+          <span v-if="entity.attrs.escluso_dalle_reti" class="segno attenzione"><EyeOff :size="15" aria-hidden="true" /> esclusa dalle reti</span>
+          <span class="muted">scheda {{ entity.id }}</span>
+        </p>
+        <p v-if="forme.length" class="forme">Nelle fonti anche:
+          <button v-for="f in forme.slice(0, 6)" :key="f.forma" type="button" class="forma" :title="`${f.n} menzioni con questa forma: mostrale`"
+                  @click="filtraMenzioni('forma', f.forma)">{{ f.forma }}</button><span v-if="forme.length > 6" class="muted"> e altre {{ forme.length - 6 }}</span></p>
+        <p v-if="entity.merged_into" class="avviso-blu"><GitMerge :size="15" aria-hidden="true" /> Variante ricondotta a
+          <RouterLink :to="{ name: 'scheda', params: { id: entity.merged_into } }">{{ principale?.label ?? `scheda ${entity.merged_into}` }}</RouterLink>:
+          le sue menzioni contano là.</p>
+      </div>
+      <div class="azioni">
+        <IconaAzione v-if="vaInEsplora" :icona="Network" testo="Rete" variante="primaria" lato="destra"
+                     :etichetta="`Rete e cronologia intorno a ${entity.label} in Esplora`" :to="{ name: 'esplora', query: { persona: String(entity.id) } }" />
+        <IconaAzione :icona="Quote" etichetta="Copia la citazione della scheda" lato="destra" @click="copia(citazione, 'Citazione')" />
+        <IconaAzione :icona="Link" etichetta="Copia l'indirizzo della scheda" lato="destra" @click="copia(indirizzo, 'Indirizzo')" />
+        <a v-if="urlWikidata" class="esterno" :href="urlWikidata" target="_blank" rel="noopener" :title="`Apri in Wikidata (${valoreId('wikidata', wikidata!.value)})`"
+           :aria-label="`Apri in Wikidata (${valoreId('wikidata', wikidata!.value)})`"><ExternalLink :size="18" aria-hidden="true" /></a>
+      </div>
+    </header>
+    <p v-if="esito" class="esito small" role="status">{{ esito }}</p>
+
+    <!-- i quattro numeri -->
+    <dl v-if="profilo" class="numeri">
+      <div><dt>menzioni</dt><dd>{{ n(profilo.menzioni.totale) }}</dd>
+        <span v-if="profilo.menzioni.inferite" class="nota" :title="'Menzioni non lette nel testo ma dedotte (identificazioni della fonte o del portale)'">{{ n(profilo.menzioni.inferite) }} inferite</span></div>
+      <div><dt>{{ profilo.fonti.length === 1 ? 'fonte' : 'fonti' }}</dt><dd>{{ profilo.fonti.length }}</dd></div>
+      <div><dt>anni</dt><dd>{{ anniDi(profilo.anni) || '–' }}</dd>
+        <span v-if="profilo.anni.senza_data" class="nota">{{ n(profilo.anni.senza_data) }} senza data</span></div>
+      <div><dt>citata con</dt><dd>{{ vicini }}</dd><span class="nota">persone, luoghi, gruppi</span></div>
+    </dl>
+
+    <!-- schede -->
+    <div class="schede" role="tablist" aria-label="Sezioni della scheda">
+      <button v-for="(v, i) in VISTE" :id="`scheda-${v.id}`" :key="v.id" type="button" role="tab" :aria-selected="vista === v.id"
+              :aria-controls="`pannello-${v.id}`" :tabindex="vista === v.id ? 0 : -1" :title="v.nome" @click="apri(v.id)" @keydown="tasti($event, i)">
+        <component :is="v.icona" :size="17" aria-hidden="true" /><span class="etichetta">{{ v.nome }}</span>
+        <span v-if="v.id === 'menzioni' && profilo" class="n">{{ n(profilo.menzioni.totale) }}</span>
+        <span v-if="v.id === 'relazioni' && profilo?.relazioni_totale" class="n">{{ profilo.relazioni_totale }}</span>
+      </button>
     </div>
-    <DatiWikidata v-if="entity.kind === 'person'" :entita="entity.id" />
-    <PresenzeRegesta v-if="entity.kind === 'person'" :entita="entity.id" />
-    <h2>Menzioni nelle fonti ({{ mentions?.count ?? 0 }})</h2>
-    <label v-if="!STATIC && sessione.autenticato" class="check"><input v-model="personale" type="checkbox" /> <span>comprese le schede che ho ricondotto a questa</span></label>
-    <table v-if="mentions">
-      <thead><tr><th>Forma</th><th>Fonte</th><th>Contesto</th><th>Provenienza</th></tr></thead>
-      <tbody>
-        <tr v-for="(m, i) in mentions.results" :key="i">
-          <td>{{ m.surface }}</td>
-          <td><RouterLink :to="{ name: 'lettore', params: { version: m.versione }, query: m.documento ? { documento: String(m.documento) } : {} }">{{ m.fonte }}</RouterLink></td>
-          <td class="testo-fonte">{{ m.testo }}</td>
-          <td><code>{{ m.provenance }}</code></td>
-        </tr>
-      </tbody>
-    </table>
+
+    <section :id="`pannello-${vista}`" role="tabpanel" :aria-labelledby="`scheda-${vista}`" class="pannello">
+      <!-- Panoramica -->
+      <template v-if="vista === 'panoramica'">
+        <p v-if="!profilo" class="muted">Il riassunto della scheda non è disponibile.</p>
+        <div v-else class="griglia">
+          <section class="card">
+            <h2>Negli anni</h2>
+            <template v-if="serie.length">
+              <svg class="barre" :viewBox="`0 0 ${serie.length * 10} 40`" preserveAspectRatio="none" role="img"
+                   :aria-label="`Menzioni per anno dal ${serie[0].anno} al ${serie[serie.length - 1].anno}`">
+                <rect v-for="(x, i) in serie" :key="x.anno" :x="i * 10 + 1" :width="8" :y="40 - (x.menzioni / massimo) * 38" :height="(x.menzioni / massimo) * 38">
+                  <title>{{ x.anno }}: {{ n(x.menzioni) }} menzioni</title></rect>
+              </svg>
+              <p class="asse"><span>{{ serie[0].anno }}</span><span>{{ serie[serie.length - 1].anno }}</span></p>
+            </template>
+            <p class="muted small">{{ serie.length ? 'Menzioni per anno, dalle date proprie dei documenti; un atto datato a più anni pesa per la sua parte.' : 'Nessuna menzione in documenti datati: nelle cronache il tempo è l\'ordine del racconto.' }}
+              <template v-if="profilo.anni.senza_data && serie.length"> {{ n(profilo.anni.senza_data) }} menzioni sono in documenti senza data.</template></p>
+          </section>
+
+          <section class="card">
+            <h2>Nelle fonti</h2>
+            <ul class="fonti">
+              <li v-for="x in profilo.fonti" :key="x.versione">
+                <button type="button" class="link" :title="`Mostra le menzioni in ${x.titolo}`" @click="filtraMenzioni('fonte', String(x.id))">{{ x.titolo }}</button>
+                <span class="barra" aria-hidden="true"><span :style="{ width: `${(x.n / massimoFonte) * 100}%` }"></span></span>
+                <span class="num">{{ n(x.n) }}</span>
+              </li>
+            </ul>
+            <p v-if="!profilo.fonti.length" class="muted small">Nessuna menzione nelle versioni in uso.</p>
+          </section>
+
+          <section class="card largo">
+            <h2>Citata con</h2>
+            <p class="muted small">Nominati negli stessi passi, con il numero di passi in comune. Non vuol dire che si conoscessero:
+              l'autore può nominarli insieme per molte ragioni.</p>
+            <div v-for="g in gruppiVicini" :key="g.titolo" class="vicini">
+              <h3>{{ g.titolo }}</h3>
+              <ul>
+                <li v-for="v in g.voci" :key="v.id"><RouterLink :to="{ name: 'scheda', params: { id: v.id } }" class="persona-chip" :class="g.classe">
+                  <span class="mini" aria-hidden="true">{{ iniziale(v.label) }}</span>{{ v.label }} <span class="n">{{ v.n }}</span></RouterLink></li>
+              </ul>
+            </div>
+            <p v-if="!gruppiVicini.length" class="muted small">Non compare mai con altri nello stesso passo.</p>
+          </section>
+
+          <section v-if="profilo.relazioni.length" class="card">
+            <h2>Relazioni</h2>
+            <ul class="relazioni">
+              <li v-for="r in profilo.relazioni.slice(0, 5)" :key="r.id">{{ r.lettura }}
+                <RouterLink v-if="r.altro" :to="{ name: 'scheda', params: { id: r.altro.id } }">{{ r.altro.label }}</RouterLink>
+                <Sparkles v-if="inferita(r.provenienza)" :size="13" class="inferita" aria-label="inferita" /></li>
+            </ul>
+            <button v-if="profilo.relazioni_totale > 5" type="button" class="link small" @click="apri('relazioni')">Tutte le {{ profilo.relazioni_totale }} relazioni</button>
+          </section>
+
+          <section v-if="attrs.length || entity.latitude != null" class="card">
+            <h2>Attributi</h2>
+            <dl class="attributi">
+              <template v-for="[k, v] in attrs" :key="k"><dt>{{ k }}</dt><dd>{{ v }}</dd></template>
+              <template v-if="entity.latitude != null && entity.longitude != null"><dt>coordinate</dt><dd>{{ entity.latitude }}, {{ entity.longitude }}</dd></template>
+            </dl>
+          </section>
+        </div>
+      </template>
+
+      <!-- Menzioni: parola chiave nel contesto -->
+      <template v-else-if="vista === 'menzioni'">
+        <div class="filtri">
+          <label class="chip"><BookOpen :size="15" aria-hidden="true" /><span class="sr-only">Fonte</span>
+            <select v-model="fonte" aria-label="Fonte"><option value="">tutte le fonti</option>
+              <option v-for="x in profilo?.fonti ?? []" :key="x.versione" :value="String(x.id)">{{ x.titolo }} ({{ n(x.n) }})</option></select></label>
+          <label class="chip"><Quote :size="15" aria-hidden="true" /><span class="sr-only">Forma</span>
+            <select v-model="forma" aria-label="Forma del nome"><option value="">tutte le forme</option>
+              <option v-for="x in profilo?.forme ?? []" :key="x.forma" :value="x.forma">{{ x.forma }} ({{ n(x.n) }})</option></select></label>
+          <button v-if="fonte || forma" type="button" class="togli" @click="fonte = ''; forma = ''"><X :size="14" aria-hidden="true" /> Togli i filtri</button>
+          <label v-if="!STATIC && sessione.autenticato" class="check"><input v-model="personale" type="checkbox" /> <span>comprese le schede che ho ricondotto a questa</span></label>
+          <span class="muted small conto" role="status">{{ n(contaMenzioni) }} {{ contaMenzioni === 1 ? 'menzione' : 'menzioni' }}</span>
+        </div>
+        <ol class="feed">
+          <li v-for="(m, i) in menzioni" :key="i" class="voce">
+            <p class="capo">
+              <span class="fonte-chip"><BookOpen :size="13" aria-hidden="true" /> {{ m.fonte }}</span>
+              <span v-if="titoloUtile(m)" class="muted">{{ titoloUtile(m) }}</span>
+              <span v-if="m.data" class="muted">· {{ m.data.slice(0, 4) }}</span>
+            </p>
+            <blockquote class="kwic"><template v-for="(p, j) in evidenzia(m.testo, m.surface)" :key="j"><mark v-if="p.m">{{ p.t }}</mark><template v-else>{{ p.t }}</template></template></blockquote>
+            <p class="piede">
+              <span :class="{ inferita: inferita(m.provenance) }" :title="PROVENIENZA[m.provenance] ?? m.provenance">
+                <component :is="inferita(m.provenance) ? Sparkles : FileText" :size="13" aria-hidden="true" /> {{ PROVENIENZA[m.provenance] ?? m.provenance }}</span>
+              <span class="muted">forma «{{ m.surface }}»</span>
+              <RouterLink class="apri" :to="{ name: 'lettore', params: { version: m.versione }, query: m.documento ? { documento: String(m.documento) } : {} }">
+                Apri nel testo <ArrowUpRight :size="14" aria-hidden="true" /></RouterLink>
+            </p>
+          </li>
+        </ol>
+        <p v-if="!menzioni.length" class="muted">Nessuna menzione con queste scelte.</p>
+        <p v-if="altreMenzioni" class="altre"><button type="button" class="secondary" @click="caricaMenzioni(true)">Mostra altre
+          <span class="muted">· ne restano {{ n(contaMenzioni - menzioni.length) }}</span></button></p>
+      </template>
+
+      <!-- Relazioni -->
+      <template v-else-if="vista === 'relazioni'">
+        <p class="muted small">Relazioni lette nelle formule dei testi («fratello di», «castellano di»…) dal modulo delle relazioni, oppure dichiarate
+          dalla fonte. Quelle con <Sparkles :size="13" aria-label="la stella" /> sono inferenze da verificare.</p>
+        <section v-for="[cat, voci] in relazioniPerCategoria" :key="cat" class="card">
+          <h2>{{ CATEGORIE[cat] ?? (cat === 'altro' ? 'Altre' : cat) }}</h2>
+          <ul class="relazioni lunga">
+            <li v-for="r in voci" :key="r.id">
+              <span class="lettura">{{ r.lettura }}</span>
+              <RouterLink v-if="r.altro" :to="{ name: 'scheda', params: { id: r.altro.id } }">{{ r.altro.label }}</RouterLink>
+              <span class="muted small">· {{ r.stato }}<template v-if="inferita(r.provenienza)"> · <Sparkles :size="13" class="inferita" aria-hidden="true" /> inferita</template></span>
+              <RouterLink class="apri small" :to="{ name: 'lettore', params: { version: r.versione }, query: { documento: String(r.documento) } }">{{ r.fonte }} <ArrowUpRight :size="13" aria-hidden="true" /></RouterLink>
+            </li>
+          </ul>
+        </section>
+        <p v-if="!profilo?.relazioni.length" class="muted">Nessuna relazione letta nelle fonti per questa scheda.</p>
+        <p v-else-if="profilo.relazioni_totale > profilo.relazioni.length" class="muted small">Si mostrano le prime {{ profilo.relazioni.length }} di {{ profilo.relazioni_totale }}.</p>
+      </template>
+
+      <!-- Archivi esterni -->
+      <template v-else-if="vista === 'archivi'">
+        <section class="card">
+          <h2>Identificatori</h2>
+          <ul class="identificatori">
+            <li v-for="x in identificativi" :key="x.scheme + x.value">
+              <strong>{{ SCHEMA_ID[x.scheme] ?? x.scheme }}</strong>
+              <a v-if="x.value.startsWith('http')" :href="x.value" rel="noopener" target="_blank">{{ valoreId(x.scheme, x.value) }} <ExternalLink :size="13" aria-hidden="true" /></a>
+              <a v-else-if="x.scheme === 'wikidata'" :href="`https://www.wikidata.org/wiki/${x.value}`" rel="noopener" target="_blank">{{ x.value }} <ExternalLink :size="13" aria-hidden="true" /></a>
+              <span v-else>{{ valoreId(x.scheme, x.value) }}</span>
+              <span v-if="x.ignored" class="tag critico">ignorato dopo la validazione</span>
+            </li>
+          </ul>
+          <p v-if="!identificativi.length" class="muted small">Nessun archivio di autorità collegato.</p>
+          <details v-if="chiaviFonte.length" class="small"><summary>Chiavi nella fonte ({{ chiaviFonte.length }})</summary>
+            <ul><li v-for="x in chiaviFonte" :key="x.value"><code>{{ x.value }}</code></li></ul></details>
+        </section>
+        <DatiWikidata v-if="entity.kind === 'person'" :entita="entity.id" />
+        <PresenzeRegesta v-if="entity.kind === 'person'" :entita="entity.id" />
+      </template>
+
+      <!-- Decisioni -->
+      <template v-else>
+        <CosaPuoiFare sezione="scheda" :voci="PERMESSI_SCHEDA" />
+        <DecisioniScheda :entity="entity" @cambiate="carica" />
+      </template>
+    </section>
   </template>
 </template>
 
 <style scoped>
-.attributi { display: grid; grid-template-columns: max-content 1fr; gap: .2rem .8rem; margin: 0; }
+.indietro { margin: 0 0 .5rem; font-size: .9rem; }
+.indietro a { display: inline-flex; align-items: center; gap: .25rem; text-decoration: none; }
+.profilo { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 1rem; align-items: start; background: var(--surface);
+  border: 1px solid var(--line); border-radius: 12px; padding: 1.1rem 1.2rem; }
+.avatar { position: relative; width: 4.6rem; height: 4.6rem; border-radius: 50%; display: grid; place-items: center;
+  font-family: var(--font-display); font-weight: 700; font-size: 2.1rem; background: var(--pers-bg); color: var(--pers); }
+.place .avatar { background: var(--place-bg); color: var(--place); }
+.group .avatar { background: color-mix(in srgb, var(--group) 18%, var(--surface)); color: var(--group); }
+.avatar .tipo { position: absolute; right: 0; bottom: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 50%; padding: 3px; box-sizing: content-box; }
+.chi h1 { margin: 0 0 .25rem; line-height: 1.15; overflow-wrap: anywhere; }
+.sotto { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .7rem; margin: 0; font-size: .88rem; }
+.tipo-chip { display: inline-flex; align-items: center; gap: .25rem; background: var(--highlight); border-radius: 999px; padding: .05rem .55rem; }
+.segno { display: inline-flex; align-items: center; gap: .2rem; color: var(--muted); }
+.segno.ok { color: var(--ok); }
+.segno.attenzione { color: var(--warn); }
+.forme { margin: .5rem 0 0; font-size: .88rem; color: var(--muted); display: flex; flex-wrap: wrap; gap: .3rem; align-items: center; }
+.forma { border: 1px dashed var(--line); background: transparent; border-radius: 999px; padding: .05rem .55rem; font: inherit; font-style: italic; color: var(--ink); cursor: pointer; }
+.forma:hover { border-color: var(--accent); color: var(--accent); }
+.avviso-blu { display: flex; align-items: center; gap: .3rem; flex-wrap: wrap; background: var(--place-bg); border-radius: 6px; padding: .35rem .6rem; margin: .5rem 0 0; font-size: .88rem; }
+.azioni { display: flex; gap: .3rem; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+.esterno { display: inline-grid; place-items: center; width: 2.1rem; height: 2.1rem; border: 1px solid var(--line); border-radius: var(--radius); color: var(--ink); }
+.esterno:hover { border-color: var(--accent); color: var(--accent); }
+.esito { margin: .4rem 0 0; color: var(--ok); }
+.numeri { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .6rem; margin: .8rem 0; }
+.numeri > div { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: .55rem .8rem; display: flex; flex-direction: column; }
+.numeri dt { order: 2; color: var(--muted); font-size: .8rem; }
+.numeri dd { order: 1; margin: 0; font-family: var(--font-data); font-size: 1.35rem; line-height: 1.2; }
+.numeri .nota { order: 3; font-size: .72rem; color: var(--muted); }
+.schede { display: flex; gap: .2rem; border-bottom: 1px solid var(--line); overflow-x: auto; }
+.schede button { display: inline-flex; align-items: center; gap: .35rem; border: 0; border-bottom: 3px solid transparent; background: transparent;
+  color: var(--muted); padding: .5rem .8rem; font: inherit; cursor: pointer; white-space: nowrap; }
+.schede button[aria-selected='true'] { color: var(--ink); border-bottom-color: var(--rubric); font-weight: 700; }
+.schede button:hover { color: var(--ink); }
+.schede .n { font-family: var(--font-data); font-size: .75rem; background: var(--highlight); border-radius: 999px; padding: 0 .4rem; }
+.pannello { padding-top: .9rem; }
+.griglia { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .8rem; }
+.griglia .card { margin: 0; }
+.griglia .largo { grid-column: 1 / -1; }
+.card h2 { font-size: 1.05rem; margin: 0 0 .5rem; }
+.vicini h3 { font-size: .85rem; color: var(--muted); margin: .6rem 0 .3rem; font-family: var(--font-body); }
+.vicini ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: .35rem; }
+.persona-chip { display: inline-flex; align-items: center; gap: .35rem; border: 1px solid var(--line); border-radius: 999px; padding: .15rem .6rem .15rem .2rem;
+  text-decoration: none; color: var(--ink); font-size: .88rem; background: var(--surface); }
+.persona-chip:hover { border-color: var(--accent); }
+.mini { width: 1.5rem; height: 1.5rem; border-radius: 50%; display: grid; place-items: center; font-size: .78rem; font-weight: 700; background: var(--pers-bg); color: var(--pers); }
+.persona-chip.place .mini { background: var(--place-bg); color: var(--place); }
+.persona-chip.group .mini { background: color-mix(in srgb, var(--group) 18%, var(--surface)); color: var(--group); }
+.persona-chip .n, .num { font-family: var(--font-data); font-size: .75rem; color: var(--muted); }
+.barre { width: 100%; height: 70px; display: block; }
+.barre rect { fill: var(--accent); }
+.asse { display: flex; justify-content: space-between; margin: .1rem 0 .3rem; font-size: .75rem; color: var(--muted); font-family: var(--font-data); }
+.fonti { list-style: none; margin: 0; padding: 0; display: grid; gap: .35rem; }
+.fonti li { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto; gap: .5rem; align-items: center; font-size: .9rem; }
+.fonti .barra { height: 6px; background: var(--highlight); border-radius: 3px; overflow: hidden; }
+.fonti .barra span { display: block; height: 100%; background: var(--accent); }
+.relazioni { margin: 0; padding-left: 1.1rem; font-size: .92rem; display: grid; gap: .2rem; }
+.relazioni.lunga { list-style: none; padding: 0; gap: .45rem; }
+.relazioni.lunga li { display: flex; flex-wrap: wrap; gap: .4rem; align-items: baseline; }
+.lettura { color: var(--muted); }
+.inferita { color: var(--warn); }
+.attributi { display: grid; grid-template-columns: max-content 1fr; gap: .2rem .8rem; margin: 0; font-size: .9rem; }
 .attributi dt { color: var(--muted); }
-.attributi dd { margin: 0; }
+.attributi dd { margin: 0; overflow-wrap: anywhere; }
+.filtri { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; margin-bottom: .8rem; }
+.chip { display: inline-flex; flex-direction: row; margin: 0; align-items: center; gap: .3rem; border: 1px solid var(--line); border-radius: 999px; padding: .1rem .3rem .1rem .6rem; background: var(--surface); font-size: .85rem; }
+.chip select { border: 0; background: transparent; font: inherit; color: inherit; max-width: 15rem; min-height: 0; }
+.togli { display: inline-flex; align-items: center; gap: .2rem; border: 0; background: none; color: var(--link); cursor: pointer; font: inherit; font-size: .85rem; }
+.conto { margin-left: auto; }
+.check { flex-direction: row; align-items: center; gap: .35rem; font-size: .85rem; }
+.feed { list-style: none; margin: 0; padding: 0; display: grid; gap: .6rem; max-width: 62rem; }
+.feed p, .feed blockquote { max-width: none; }
+.voce { max-width: none; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: .65rem .85rem; }
+.capo { margin: 0 0 .3rem; display: flex; flex-wrap: wrap; gap: .45rem; align-items: center; font-size: .82rem; }
+.fonte-chip { display: inline-flex; align-items: center; gap: .25rem; background: var(--highlight); border-radius: 4px; padding: .05rem .45rem; }
+.kwic { margin: 0; font-family: var(--font-text, var(--font-body)); line-height: 1.55; border-left: 3px solid var(--line); padding-left: .7rem; overflow-wrap: anywhere; }
+.kwic mark { background: var(--pers-bg); color: inherit; border-bottom: 2px solid var(--pers); padding: 0 .1rem; }
+.piede { margin: .4rem 0 0; display: flex; flex-wrap: wrap; gap: .3rem .8rem; align-items: center; font-size: .78rem; color: var(--muted); }
+.piede > span { display: inline-flex; align-items: center; gap: .2rem; }
+.apri { display: inline-flex; align-items: center; gap: .15rem; margin-left: auto; }
+.altre { text-align: center; }
+.link { background: none; border: 0; padding: 0; color: var(--link); cursor: pointer; font: inherit; text-align: left; }
+.link:hover { text-decoration: underline; }
+.identificatori { list-style: none; margin: 0 0 .5rem; padding: 0; display: grid; gap: .3rem; }
+.identificatori li { display: flex; gap: .6rem; flex-wrap: wrap; align-items: baseline; }
+.identificatori a { display: inline-flex; align-items: center; gap: .2rem; }
+.small { font-size: .82rem; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+@media (max-width: 760px) {
+  .profilo { grid-template-columns: auto minmax(0, 1fr); }
+  .profilo .azioni { grid-column: 1 / -1; justify-content: flex-start; }
+  .avatar { width: 3.6rem; height: 3.6rem; font-size: 1.6rem; }
+  .numeri { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .griglia { grid-template-columns: minmax(0, 1fr); }
+  .schede .etichetta { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .schede button { padding: .5rem .7rem; }
+}
 </style>

@@ -114,50 +114,163 @@ describe('Lettore del testo', () => {
 })
 
 describe('Schede', () => {
-  it('REQ-UI-03 cerca le entità e ne mostra lo stato', async () => {
-    simulaApi(api as never, { 'entita/': (p: { q?: string }) => d.page(p.q ? [d.manfredi] : [d.manfredi, d.rinaldo]) })
-    const { wrapper } = await monta(SchedeView)
-    expect(wrapper.text()).toContain('2 risultati')
-    expect(wrapper.text()).toContain('ricondotta')
+  const conFonti = (e: typeof d.manfredi, extra = {}) => ({ ...e, mention_count: 40, fonti: [{ id: 1, titolo: 'Pseudo-Iamsilla, Historia', n: 30 }, { id: 2, titolo: 'Saba', n: 6 }, { id: 3, titolo: 'Registri', n: 4 }], anni: { da: 1258, a: 1266 }, ...extra })
+  const faccette = { tipi: { person: 2, place: 1 }, stati: { rivista: 1, 'non-rivista': 2, esclusa: 0, ricondotta: 1 }, identificata: { si: 1, no: 2 }, fonti: [{ id: 1, titolo: 'Pseudo-Iamsilla, Historia', n: 3 }] }
+
+  it('REQ-UI-03 REQ-UI-24 carte con menzioni, fonti, anni e segni; ricerca e filtri nell\'indirizzo', async () => {
+    simulaApi(api as never, { 'entita/': (p: { q?: string }) => d.page(p.q ? [conFonti(d.manfredi)] : [conFonti(d.manfredi), d.lucera]), 'entita/faccette/': faccette })
+    const { wrapper, router } = await monta(SchedeView, {}, '/schede')
+    expect(wrapper.find('[role=status]').text()).toBe('2 schede')
+    const carta = wrapper.findAll('li.carta')[0]
+    expect(carta.find('a.nome').attributes('href')).toBe('/schede/11')
+    expect(carta.text()).toContain('40 menzioni · 1258–1266')
+    expect(carta.findAll('.fonte-chip').map(x => x.text())).toEqual(['Pseudo-Iamsilla, Historia', 'Saba'])
+    expect(carta.text()).toContain('+1')
+    expect(carta.find('.segno.ok').text()).toContain('Q1')                              // identificata in Wikidata
+    expect(carta.text()).toContain('da rivedere')
+    expect(carta.find('a[aria-label^="Rete intorno a Manfredi"]').attributes('href')).toBe('/esplora?persona=11')
+    expect(wrapper.findAll('li.carta')[1].classes()).toContain('place')
+    expect(wrapper.findAll('li.carta')[1].find('a[aria-label^="Rete"]').exists()).toBe(false)
+    expect(wrapper.find('.tipi').text()).toContain('Persone 2')
+    await wrapper.find('.cerca input').setValue('Manfr')
+    await new Promise(r => setTimeout(r, 300)); await flushPromises()
+    expect(get).toHaveBeenCalledWith('entita/', { q: 'Manfr', page: undefined })
+    expect(router.currentRoute.value.query).toEqual({ q: 'Manfr' })
+    expect(wrapper.find('[role=status]').text()).toBe('1 scheda con queste scelte')
+    const rivista = wrapper.findAll('.filtri button').find(b => b.text().startsWith('riviste'))!
+    await rivista.trigger('click'); await flushPromises()
+    expect(get).toHaveBeenLastCalledWith('entita/faccette/', { q: 'Manfr', stato: 'rivista' })
+    expect(rivista.attributes('aria-pressed')).toBe('true')
+    await rivista.trigger('click'); await flushPromises()                          // un secondo clic toglie il filtro
+    expect(router.currentRoute.value.query).toEqual({ q: 'Manfr' })
+    await wrapper.findAll('.tipi button')[2].trigger('click'); await flushPromises()
+    expect(router.currentRoute.value.query).toEqual({ q: 'Manfr', tipo: 'place' })
+    await wrapper.find('button[aria-label="In ordine alfabetico"]').trigger('click'); await flushPromises()
+    expect(get).toHaveBeenLastCalledWith('entita/faccette/', { q: 'Manfr', kind: 'place', ordine: 'nome' })
+    await wrapper.find('.chip.fonte select').setValue('1'); await flushPromises()
+    expect(router.currentRoute.value.query.fonte).toBe('1')
+    await wrapper.find('.togli').trigger('click')
+    await new Promise(r => setTimeout(r, 300)); await flushPromises()
+    expect(router.currentRoute.value.query).toEqual({ tipo: 'place', ordine: 'nome' })
+  })
+
+  it('REQ-UI-24 varianti ricondotte ed escluse, filtri dall\'indirizzo, nessun risultato', async () => {
+    simulaApi(api as never, { 'entita/': (p: { stato?: string }) => d.page(p.stato === 'ricondotta' ? [d.rinaldo] : []), 'entita/faccette/': faccette })
+    const { wrapper } = await monta(SchedeView, {}, '/schede?stato=ricondotta&identificata=no')
+    expect(get).toHaveBeenCalledWith('entita/', { stato: 'ricondotta', identificata: 'no', page: undefined })
+    const carta = wrapper.find('li.carta')
+    expect(carta.find('a.segno').attributes('href')).toBe('/schede/13')                 // alla scheda principale
+    expect(carta.text()).toContain('esclusa dalle reti')
+    expect(carta.text()).not.toContain('da rivedere')
+    await wrapper.findAll('.filtri button').find(b => b.text().startsWith('varianti'))!.trigger('click')
+    await flushPromises()
+    expect(wrapper.find('.vuoto').text()).toContain('Nessuna scheda con queste scelte')
+    await wrapper.find('.vuoto button').trigger('click')
+    await flushPromises()
+    expect(get).toHaveBeenLastCalledWith('entita/faccette/', {})
+  })
+
+  it('REQ-UI-24 mostra altre e segnala gli errori', async () => {
+    simulaApi(api as never, { 'entita/': (p: { page?: number }) => ({ ...d.page(p.page === 2 ? [d.lucera] : [d.manfredi]), count: 2, next: p.page === 2 ? null : 'x' }) })
+    const { wrapper } = await monta(SchedeView, {}, '/schede')
+    expect(wrapper.find('.altre').text()).toContain('ne restano 1')
+    await wrapper.find('.altre button').trigger('click'); await flushPromises()
+    expect(wrapper.findAll('li.carta')).toHaveLength(2)
+    expect(wrapper.find('.altre').exists()).toBe(false)
+    simulaApi(api as never, {})
+    await wrapper.find('button[aria-label="In ordine alfabetico"]').trigger('click'); await flushPromises()
+    expect(wrapper.find('.error').text()).toContain('404')
+  })
+
+  it('REQ-UI-03 REQ-UI-25 REQ-ANA-06 la scheda come profilo: testata, numeri, panoramica, rete', async () => {
+    simulaApi(api as never, { 'entita/11/': d.manfredi, 'entita/11/profilo/': d.profilo, 'entita/11/menzioni/': d.page([]) })
+    const { wrapper } = await monta(SchedaView, { id: '11' }, '/schede/11')
+    expect(wrapper.find('h1').text()).toBe('Manfredi di Svevia')
+    expect(wrapper.find('.sotto').text()).toContain('persona')
+    expect(wrapper.find('.sotto').text()).toContain('identificata')
+    expect(wrapper.findAll('.forma').map(x => x.text())).toEqual(['Manfredus', 'Maynfredus'])       // il nome preferito non si ripete
+    const numeri = Object.fromEntries(wrapper.findAll('.numeri > div').map(x => [x.find('dt').text(), x.find('dd').text()]))
+    expect(numeri).toEqual({ menzioni: '40', fonti: '2', anni: '1258–1260', 'citata con': '2' })
+    expect(wrapper.find('.numeri').text()).toContain('5 inferite')
+    expect(wrapper.findAll('.profilo .azioni a').find(a => a.text() === 'Rete')!.attributes('href')).toBe('/esplora?persona=11')
+    expect(wrapper.find('a.esterno').attributes('href')).toBe('https://www.wikidata.org/wiki/Q1')
+    expect(wrapper.findAll('.barre rect')).toHaveLength(3)                              // 1258, 1259 a zero, 1260
+    expect(wrapper.find('.fonti').text()).toContain('Saba Malaspina, Chronica')
+    expect(wrapper.find('.vicini a').attributes('href')).toBe('/schede/12')
+    expect(wrapper.text()).toContain('Non vuol dire che si conoscessero')
+    expect(wrapper.find('.relazioni').text()).toContain('fratello o sorella di Galvano Lancia')
+    expect(wrapper.find('dl.attributi').text()).toContain('categoria')
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: vi.fn(async () => {}) }, configurable: true })
+    await wrapper.find('button[aria-label="Copia la citazione della scheda"]').trigger('click'); await flushPromises()
+    expect((navigator.clipboard.writeText as ReturnType<typeof vi.fn>).mock.calls[0][0]).toContain('«Manfredi di Svevia», scheda 11, in Medieval Sources Network, a cura di Alessandro De Troia')
+    expect(wrapper.find('.esito').text()).toBe('Citazione copiata.')
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: vi.fn(async () => { throw new Error('no') }) }, configurable: true })
+    await wrapper.find('button[aria-label="Copia l\'indirizzo della scheda"]').trigger('click'); await flushPromises()
+    expect(wrapper.find('.esito').text()).toContain('Copia non riuscita')
+  })
+
+  it('REQ-UI-25 menzioni come parola nel contesto, filtri per fonte e forma, altre pagine', async () => {
+    const occ = { surface: 'Manfredus', provenance: 'prov-inference', cert: 'high', fonte: 'Historia', fonte_id: 1, versione: 7, documento: 1, titolo: 'Libro I', data: '1258-08-10', testo: 'Tunc Manfredus princeps venit' }
+    simulaApi(api as never, { 'entita/11/': d.manfredi, 'entita/11/profilo/': d.profilo,
+      'entita/11/menzioni/': (p: { page?: number }) => ({ ...d.page([occ]), count: 2, next: p.page === 2 ? null : 'x' }) })
+    const { wrapper, router } = await monta(SchedaView, { id: '11' }, '/schede/11')
+    await wrapper.find('.forma').trigger('click'); await flushPromises()                // dalla forma nella testata
+    expect(router.currentRoute.value.query).toEqual({ vista: 'menzioni' })
+    expect(get).toHaveBeenLastCalledWith('entita/11/menzioni/', { fonte: undefined, forma: 'Manfredus', page: undefined })
+    await flushPromises()
+    const voce = wrapper.find('.voce')
+    expect(voce.find('mark').text()).toBe('Manfredus')
+    expect(voce.find('.kwic').text()).toBe('Tunc Manfredus princeps venit')
+    expect(voce.text()).toContain('Libro I')
+    expect(voce.text()).toContain('1258')
+    expect(voce.find('.inferita').text()).toContain('inferenza')
+    expect(voce.find('a.apri').attributes('href')).toBe('/lettore/7?documento=1')
+    await wrapper.find('.altre button').trigger('click'); await flushPromises()
+    expect(wrapper.findAll('.voce')).toHaveLength(2)
+    await wrapper.findAll('.filtri select')[0].setValue('2'); await flushPromises()
+    expect(get).toHaveBeenLastCalledWith('entita/11/menzioni/', { fonte: '2', forma: 'Manfredus', page: undefined })
+    await wrapper.find('.filtri .togli').trigger('click'); await flushPromises()
+    expect(get).toHaveBeenLastCalledWith('entita/11/menzioni/', { fonte: undefined, forma: undefined, page: undefined })
+  })
+
+  it('REQ-UI-25 schede da tastiera, relazioni, archivi esterni e decisioni', async () => {
+    simulaApi(api as never, { 'entita/11/': d.manfredi, 'entita/11/profilo/': d.profilo, 'entita/11/menzioni/': d.page([]),
+      'entita/11/esterni/': [], 'entita/11/presenze/': { archivio: 'regesta-imperii', presenze: [], tappe: [] }, 'decisioni/': [] })
+    const { wrapper, router } = await monta(SchedaView, { id: '11' }, '/schede/11')
+    const schede = () => wrapper.findAll('[role=tab]')
+    expect(schede().map(t => t.attributes('title'))).toEqual(['Panoramica', 'Menzioni', 'Relazioni', 'Archivi esterni', 'Decisioni'])
+    expect(schede()[0].attributes('aria-selected')).toBe('true')
+    await schede()[0].trigger('keydown', { key: 'ArrowRight' }); await flushPromises()
+    expect(router.currentRoute.value.query).toEqual({ vista: 'menzioni' })
+    await schede()[1].trigger('keydown', { key: 'End' }); await flushPromises()
+    expect(router.currentRoute.value.query).toEqual({ vista: 'decisioni' })
+    expect(wrapper.find('.cosa-puoi-fare').text()).toContain('Unire la scheda a un\'altra')
+    await schede()[4].trigger('keydown', { key: 'ArrowRight' }); await flushPromises()      // si torna all'inizio
+    expect(router.currentRoute.value.query).toEqual({})
+    await schede()[0].trigger('keydown', { key: 'a' })
+    await schede()[2].trigger('click'); await flushPromises()
+    expect(wrapper.find('[role=tabpanel]').text()).toContain('Parentela')
+    expect(wrapper.find('[role=tabpanel] a.apri').attributes('href')).toBe('/lettore/7?documento=1')
+    await schede()[3].trigger('click'); await flushPromises()
+    expect(wrapper.find('.identificatori a').attributes('href')).toBe('https://www.wikidata.org/wiki/Q1')
+    expect(wrapper.find('details').text()).toContain('iamsilla#persona-1')
+  })
+
+  it('REQ-UI-25 variante ricondotta, luogo, profilo assente', async () => {
+    simulaApi(api as never, { 'entita/12/': d.rinaldo, 'entita/13/': { ...d.manfredi, id: 13, label: 'Rinaldo, vescovo di Ostia' },
+      'entita/12/menzioni/': d.page([]), 'entita/21/': d.lucera, 'entita/21/menzioni/': d.page([]),
+      'entita/21/profilo/': { ...d.profilo, persone: [], luoghi: [], gruppi: [], relazioni: [], relazioni_totale: 0, fonti: [], anni: { serie: [], da: null, a: null, senza_data: 0 } } })
+    const { wrapper } = await monta(SchedaView, { id: '12' }, '/schede/12')
+    expect(wrapper.find('.avviso-blu').text()).toContain('Variante ricondotta a Rinaldo, vescovo di Ostia')
+    expect(wrapper.findAll('.profilo .azioni a').some(a => a.text() === 'Rete')).toBe(false)   // ricondotta ed esclusa dalle reti
     expect(wrapper.text()).toContain('esclusa dalle reti')
-    expect(wrapper.text()).toContain('non rivista')
-    await wrapper.find('input').setValue('Manfr')
-    await wrapper.find('form').trigger('submit')
-    await flushPromises()
-    expect(get).toHaveBeenLastCalledWith('entita/', { q: 'Manfr', kind: 'person' })
-    expect(wrapper.text()).toContain('1 risultati')
-  })
-
-  it('REQ-UI-03 pagina successiva', async () => {
-    simulaApi(api as never, { 'entita/': d.page([d.manfredi], '/api/entita/?page=2') })
-    globalThis.fetch = vi.fn().mockResolvedValue({ json: async () => d.page([d.rinaldo]) }) as never
-    const { wrapper } = await monta(SchedeView)
-    const [, successivi] = wrapper.findAll('button.secondary')
-    await successivi.trigger('click')
-    await flushPromises()
-    expect(wrapper.text()).toContain('Rinaldo di Ostia')
-  })
-
-  it('REQ-UI-03 REQ-ANA-06 la scheda mostra identificatori e menzioni', async () => {
-    const occ = { surface: 'Manfredus', provenance: 'prov-editorial', cert: 'high', fonte: 'Historia', versione: 7, documento: 1, testo: 'Manfredus venit' }
-    simulaApi(api as never, { 'entita/12/': d.rinaldo, 'entita/12/menzioni/': d.page([occ]) })
-    const { wrapper } = await monta(SchedaView, { id: '12' })
-    expect(wrapper.find('h1').text()).toBe('Rinaldo di Ostia')
-    expect(wrapper.text()).toContain('ricondotta a')
-    expect(wrapper.text()).toContain('ignorato dopo la validazione')
-    expect(wrapper.text()).toContain('Menzioni nelle fonti (1)')
-    simulaApi(api as never, { 'entita/11/': d.manfredi, 'entita/11/menzioni/': d.page([]) })
-    await wrapper.setProps({ id: '11' })
-    await flushPromises()
-    expect(wrapper.find('a[href^="https://www.wikidata"]').exists()).toBe(true)
-  })
-
-  it('REQ-ANA-06 collegamento alla rete ego e alla cronologia della persona', async () => {
-    simulaApi(api as never, { 'entita/11/': d.manfredi, 'entita/11/menzioni/': d.page([]), 'entita/12/': d.rinaldo, 'entita/12/menzioni/': d.page([]) })
-    const { wrapper } = await monta(SchedaView, { id: '11' })
-    expect(wrapper.find('a.ego').attributes('href')).toBe('/esplora?persona=11')
-    const esclusa = await monta(SchedaView, { id: '12' })
-    expect(esclusa.wrapper.find('a.ego').exists()).toBe(false)            // ricondotta ed esclusa dalle reti
+    expect(wrapper.text()).toContain('Il riassunto della scheda non è disponibile')
+    await wrapper.setProps({ id: '21' }); await flushPromises()
+    expect(wrapper.find('.profilo').classes()).toContain('place')
+    expect(wrapper.find('dl.attributi').text()).toContain('41.5, 15.3')
+    expect(wrapper.text()).toContain('Nessuna menzione in documenti datati')
+    expect(wrapper.text()).toContain('Non compare mai con altri nello stesso passo')
+    expect(wrapper.text()).toContain('non identificata')
   })
 
   it('scheda inesistente', async () => {

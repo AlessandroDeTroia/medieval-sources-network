@@ -1,5 +1,6 @@
 // Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516), AGPL-3.0-or-later
 // Accesso all'API REST del backend Django.
+import { faccetteSchede, filtraSchede, ordinaSchede, paginaSchede, type FiltriSchede } from './schede'
 
 export interface Page<T> { count: number; next: string | null; previous: string | null; results: T[] }
 
@@ -75,6 +76,29 @@ export interface Entity {
   latitude: number | null; longitude: number | null; provisional: boolean; merged_into: number | null
   external_ids: ExternalId[]
   mention_count?: number
+  /** nell'elenco: fonti in cui compare e anni delle date proprie dei documenti (REQ-UI-24) */
+  fonti?: { id: number; titolo: string; n: number }[] | null
+  anni?: { da: number; a: number } | null
+}
+/** Una menzione della scheda, con il passo (REQ-UI-25). */
+export interface Menzione {
+  surface: string; provenance: string; cert: string; fonte: string; fonte_id?: number; versione: number
+  documento: number; titolo?: string; data?: string | null; testo: string
+}
+/** Profilo della scheda (REQ-UI-25): conteggi nelle versioni in uso, vicini negli stessi passi, relazioni. */
+export interface ProfiloScheda {
+  scheda: number; ricondotte: number[]
+  menzioni: { totale: number; dal_testo: number; inferite: number; per_provenienza: Record<string, number> }
+  forme: { forma: string; n: number }[]
+  fonti: { id: number; titolo: string; versione: number; n: number }[]
+  anni: { serie: { anno: number; menzioni: number }[]; da: number | null; a: number | null; senza_data: number }
+  persone: VicinoScheda[]; luoghi: VicinoScheda[]; gruppi: VicinoScheda[]
+  relazioni: RelazioneScheda[]; relazioni_totale: number
+}
+export interface VicinoScheda { id: number; label: string; n: number }
+export interface RelazioneScheda {
+  id: number; tipo: string; lettura: string; categoria: string; altro: { id: number; label: string } | null
+  fonte: string; versione: number; documento: number; provenienza: string; stato: string
 }
 export interface Anomaly {
   id: number; version: number | null; ambito: 'versione' | 'portale'; code: string; level: string; rule: string
@@ -321,8 +345,24 @@ async function staticGet(path: string, params: Record<string, string | number | 
     return all[id] ?? []
   }
   if (res === 'entita' && sub === 'menzioni') {
-    const all = await load<Record<string, unknown[]>>('menzioni.json')
-    return asPage(all[id] ?? [])
+    const all = await load<Record<string, Menzione[]>>('menzioni.json')
+    const q = Object.fromEntries(filters.map(([k, v]) => [k, String(v)]))
+    const scelte = (all[id] ?? []).filter(m => (!q.fonte || String(m.fonte_id) === q.fonte) && (!q.forma || m.surface === q.forma))
+    return paginaSchede(scelte as never[], Number(q.page || 1))
+  }
+  if (res === 'entita' && sub === 'profilo') {
+    const parte = await load<Record<string, unknown>>(`profili/${(Number(id) % 16).toString(16)}.json`).catch(() => ({} as Record<string, unknown>))
+    if (!parte[id]) throw new Error(`404 – ${path}`)
+    return parte[id]
+  }
+  if (res === 'entita' && !id) {                             // elenco e faccette: si filtra qui, come fa il server
+    const tutte = await load<Entity[]>('entita.json')
+    const f = Object.fromEntries(filters.map(([k, v]) => [k, String(v)])) as FiltriSchede & { page?: string }
+    return paginaSchede(ordinaSchede(filtraSchede(tutte, f), f.ordine), Number(f.page || 1))
+  }
+  if (res === 'entita' && id === 'faccette') {
+    const tutte = await load<Entity[]>('entita.json')
+    return faccetteSchede(tutte, Object.fromEntries(filters.map(([k, v]) => [k, String(v)])) as FiltriSchede)
   }
   const list = await load<Record<string, unknown>[]>(`${res}.json`)
   if (id) {

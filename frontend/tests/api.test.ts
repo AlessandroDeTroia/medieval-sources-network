@@ -82,7 +82,9 @@ describe('API del server', () => {
 describe('Versione dimostrativa statica', () => {
   const file: Record<string, unknown> = {
     'progetto.json': d.progetto, 'entita.json': [d.manfredi, d.rinaldo, d.lucera], 'testo-7-1.json': d.testo, 'testo-7-2.json': { ...d.testo, pagina: 2 }, 'indice-7.json': d.indice,
-    'rete-2.json': d.rete, 'reti.json': d.reti, 'menzioni.json': { 11: [{ surface: 'Manfredus' }] },
+    'rete-2.json': d.rete, 'reti.json': d.reti,
+    'menzioni.json': { 11: [{ surface: 'Manfredus', fonte_id: 1 }, { surface: 'Manfredi', fonte_id: 2 }] },
+    'b.json': { 11: d.profilo },                                                        // profili/b.json: 11 = 0xb
     'anomalie.json': d.anomalie,
   }
 
@@ -116,10 +118,19 @@ describe('Versione dimostrativa statica', () => {
     const luoghi = await api.get<{ results: { label: string }[] }>('entita/', { kind: 'place' })
     expect(luoghi.results.map(e => e.label)).toEqual(['Lucera'])
     const ricerca = await api.get<{ results: { label: string }[] }>('entita/', { q: 'RINALDO', kind: '' })
-    expect(ricerca.results.map(e => e.label)).toEqual(['Rinaldo di Ostia'])
+    expect(ricerca.results).toEqual([])                                                 // REQ-UI-24: ricondotta, sta nella principale
+    const ricondotte = await api.get<{ results: { label: string }[] }>('entita/', { q: 'RINALDO', stato: 'ricondotta' })
+    expect(ricondotte.results.map(e => e.label)).toEqual(['Rinaldo di Ostia'])
+    const faccette = await api.get<{ tipi: Record<string, number>; stati: Record<string, number> }>('entita/faccette/', {})
+    expect(faccette.tipi).toEqual({ person: 1, place: 1 })
+    expect(faccette.stati.ricondotta).toBe(1)
     expect(await api.get('entita/21/')).toEqual(d.lucera)
-    expect((await api.get<{ count: number }>('entita/11/menzioni/')).count).toBe(1)
+    expect((await api.get<{ count: number }>('entita/11/menzioni/')).count).toBe(2)
+    expect((await api.get<{ count: number }>('entita/11/menzioni/', { fonte: 2 })).count).toBe(1)
+    expect((await api.get<{ count: number }>('entita/11/menzioni/', { forma: 'Manfredus' })).count).toBe(1)
     expect((await api.get<{ count: number }>('entita/99/menzioni/')).count).toBe(0)
+    expect(await api.get('entita/11/profilo/')).toEqual(d.profilo)
+    await expect(api.get('entita/27/profilo/')).rejects.toThrow('404 – entita/27/profilo')
     expect(await api.get('entita/11/presenze/')).toEqual({ archivio: 'regesta-imperii', presenze: [], tappe: [] })   // REQ-ARR-23: non ridistribuite
     expect((await api.get<{ count: number }>('anomalie/', { severity: 'alta' })).count).toBe(0)
     await expect(api.get('entita/404/')).rejects.toThrow('404 – entita/404')

@@ -26,16 +26,17 @@ describe('Etichette', () => {
   })
 
   it('REQ-UI-03 la scheda mostra tipo, identificatori e attributi leggibili', async () => {
-    simulaApi(api as never, { 'entita/11/': d.manfredi, 'entita/11/menzioni/': d.page([]), 'entita/21/': { ...d.lucera, attrs: {} }, 'entita/21/menzioni/': d.page([]) })
+    simulaApi(api as never, { 'entita/11/': { ...d.manfredi, attrs: { categoria: 'sovrano', forme: ['Manfredus'], chiave: 'x' } }, 'entita/11/profilo/': d.profilo, 'entita/11/menzioni/': d.page([]) })
     const SchedaView = (await import('../src/views/SchedaView.vue')).default
-    const { wrapper } = await monta(SchedaView, { id: '11' })
+    const { wrapper } = await monta(SchedaView, { id: '11' }, '/schede/11?vista=archivi')
     await flushPromises()
-    expect(wrapper.text()).toContain('persona · scheda 11')
-    expect(wrapper.text()).toContain('nella fonte: persona-1')
-    expect(wrapper.find('a[href="https://www.wikidata.org/wiki/Q1"]').text()).toBe('Q1')
+    expect(wrapper.find('.sotto').text()).toContain('persona')
+    expect(wrapper.find('.sotto').text()).toContain('scheda 11')
+    expect(wrapper.find('.identificatori').text()).toContain('Wikidata')
+    expect(wrapper.find('.identificatori a').text()).toBe('Q1')
+    expect(wrapper.find('details').text()).toContain('persona-1')
+    await wrapper.vm.$router.replace({ query: {} }); await flushPromises()
     expect(wrapper.find('dl.attributi').text()).toContain('categoria')
-    const luogo = await monta(SchedaView, { id: '21' })
-    expect(luogo.wrapper.text()).toContain('Nessun attributo oltre al nome.')
-    expect(luogo.wrapper.text()).toContain('Coordinate: 41.5, 15.3')
+    expect(wrapper.find('dl.attributi').text()).not.toContain('chiave')               // campi interni nascosti
   })
 })

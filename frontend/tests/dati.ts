@@ -1,5 +1,5 @@
 // Dati di prova per i test dell'interfaccia (sintetici, sul modello della Pseudo-Iamsilla).
-import type { Anomaly, Corpus, DocIndexEntry, Entity, Exploration, NetworkRun, Page, Project, ScopeOptions, Source, SourceVersion, StatisticheEdizione, TextDocument, TextPage } from '../src/api'
+import type { Anomaly, Corpus, DocIndexEntry, Entity, Exploration, NetworkRun, Page, ProfiloScheda, Project, ScopeOptions, Source, SourceVersion, StatisticheEdizione, TextDocument, TextPage } from '../src/api'
 
 export const page = <T>(results: T[], next: string | null = null): Page<T> =>
   ({ count: results.length, next, previous: null, results })
@@ -29,6 +29,17 @@ export const manfredi: Entity = {
 }
 export const rinaldo: Entity = { ...manfredi, id: 12, label: 'Rinaldo di Ostia', merged_into: 13, provisional: false,
   attrs: { escluso_dalle_reti: true }, external_ids: [{ scheme: 'wikidata', value: 'Q9', cert: 'high', ignored: true }] }
+export const profilo: ProfiloScheda = {
+  scheda: 11, ricondotte: [12],
+  menzioni: { totale: 40, dal_testo: 35, inferite: 5, per_provenienza: { 'prov-editorial': 35, 'prov-inference': 5 } },
+  forme: [{ forma: 'Manfredus', n: 30 }, { forma: 'Manfredi di Svevia', n: 6 }, { forma: 'Maynfredus', n: 4 }],
+  fonti: [{ id: 1, titolo: 'Pseudo-Iamsilla, Historia', versione: 7, n: 30 }, { id: 2, titolo: 'Saba Malaspina, Chronica', versione: 8, n: 10 }],
+  anni: { serie: [{ anno: 1258, menzioni: 3 }, { anno: 1260, menzioni: 1.5 }], da: 1258, a: 1260, senza_data: 35.5 },
+  persone: [{ id: 12, label: 'Galvano Lancia', n: 9 }], luoghi: [{ id: 21, label: 'Lucera', n: 4 }], gruppi: [],
+  relazioni: [{ id: 1, tipo: 'fratello o sorella di', lettura: 'fratello o sorella di', categoria: 'parentela', altro: { id: 12, label: 'Galvano Lancia' },
+    fonte: 'Pseudo-Iamsilla, Historia', versione: 7, documento: 1, provenienza: 'prov-inference', stato: 'non verificato' }],
+  relazioni_totale: 1,
+}
 export const lucera: Entity = { ...manfredi, id: 21, kind: 'place', label: 'Lucera', latitude: 41.5, longitude: 15.3,
   external_ids: [] }
 export const testo: TextPage = {

@@ -17,6 +17,7 @@ from django.test.utils import override_settings
 
 from apps.factoids.models import Mention
 from apps.networks.models import NetworkRun
+from apps.prosopography import schede
 from apps.prosopography.models import Entity
 from apps.networks import explore as exploration
 from apps.networks.services import fingerprint
@@ -78,8 +79,10 @@ class Command(BaseCommand):
                 (out / name).write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
                 return data
 
-            for name in ("progetto", "corpora", "fonti", "versioni", "anomalie", "controlli", "specifiche-rete", "reti", "entita"):
+            for name in ("progetto", "corpora", "fonti", "versioni", "anomalie", "controlli", "specifiche-rete", "reti"):
                 dump(f"{name}/", f"{name}.json")
+            # tutte le schede, comprese le ricondotte, in ordine di menzioni: l'interfaccia filtra e conta da sé
+            dump("entita/?stato=tutte", "entita.json")
             dump("versioni/revisione/", "revisione-edizioni.json")
             dump("fonti/versioni-in-uso/", "versioni-in-uso.json")
             self.texts(dump)
@@ -87,15 +90,17 @@ class Command(BaseCommand):
                 dump(f"reti/{pk}/", f"rete-{pk}.json")
             self.explorations(out, fetch, dump)
 
-        # menzioni per entità, comprese quelle delle entità ricondotte
+        # menzioni per entità nelle versioni in uso, comprese quelle delle entità ricondotte (come entita/<id>/menzioni/)
         canonical = dict(Entity.objects.exclude(merged_into=None).values_list("pk", "merged_into"))
         by_entity = defaultdict(list)
-        qs = (Mention.objects.select_related("segment__document__version__source")
-              .order_by("segment__document", "segment__index"))
+        qs = (Mention.objects.filter(segment__document__version_id__in=schede.id_versioni_in_uso())
+              .select_related("segment__document__version__source").order_by("segment__document", "segment__index"))
         for m in qs.iterator(chunk_size=5000):
+            doc = m.segment.document
             row = {"surface": m.surface, "provenance": m.provenance, "cert": m.cert,
-                   "fonte": m.segment.document.version.source.title, "versione": m.segment.document.version_id,
-                   "documento": m.segment.document_id, "testo": m.segment.text[:400]}
+                   "fonte": doc.version.source.title, "fonte_id": doc.version.source_id, "versione": doc.version_id,
+                   "documento": doc.pk, "titolo": doc.title,
+                   "data": doc.date_not_before.isoformat() if doc.date_not_before else None, "testo": m.segment.text[:400]}
             by_entity[m.entity_id].append(row)
             if m.entity_id in canonical:
                 by_entity[canonical[m.entity_id]].append(row)
@@ -112,6 +117,14 @@ class Command(BaseCommand):
                 esterni[canonical[d.entita_id]].append(row)
         (out / "esterni.json").write_text(json.dumps(esterni, ensure_ascii=False, separators=(",", ":"), default=str),
                                           encoding="utf-8")
+        # profili delle schede (entita/<id>/profilo/), in 16 file per ultima cifra esadecimale dell'identificativo
+        profili = defaultdict(dict)
+        for ent in Entity.objects.filter(merged_into=None).iterator(chunk_size=1000):
+            profili[f"{ent.pk % 16:x}"][str(ent.pk)] = schede.profilo(ent)
+        (out / "profili").mkdir(exist_ok=True)
+        for k, v in profili.items():
+            (out / "profili" / f"{k}.json").write_text(json.dumps(v, ensure_ascii=False, separators=(",", ":")),
+                                                       encoding="utf-8")
         files = sorted(p.name for p in out.glob("*.json"))
         n = len(list((out / "esplora").glob("*.json")))
         self.stdout.write(f"Esplorazioni precalcolate: {n}")
