@@ -165,7 +165,8 @@ accesso, amministratore, oppure versione dimostrativa in sola lettura. Elenca le
   Edizioni»);
 - **le altre**, con il lucchetto e chi può farle. Quando basta un account c'è anche «Accedi».
 
-Il riquadro si chiude e resta chiuso per chi l'ha già letto.
+Il riquadro è una riga piccola, sempre chiusa quando si apre la pagina, con il ruolo e il conto («con accesso · 2 su 6»).
+Si apre a richiesta, così aiuta senza ingombrare la vista (scelta di Alessandro De Troia, 14 dicembre 2026).
 
 Nelle pagine, le azioni non permesse **non spariscono**: restano al loro posto con il lucchetto. Al clic non fanno nulla
 e mostrano il motivo, per esempio «Decidi l'esito dell'edizione — solo un amministratore». Così chi guarda sa prima
