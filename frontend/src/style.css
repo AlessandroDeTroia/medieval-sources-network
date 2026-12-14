@@ -85,19 +85,20 @@ img, svg, canvas { max-width: 100%; }
 
 .attribution { background: var(--band); color: var(--band-ink); font-size: .82rem; padding: .35rem 1rem; text-align: center; }
 .attribution a { color: var(--band-link); }
+/* Barra superiore (REQ-UI-19): marchio, sezioni con icona ed etichetta, campanella e menu dell'utente */
 header.site {
-  display: flex; flex-wrap: wrap; gap: .6rem 2rem; align-items: center; padding: .8rem 1.5rem;
+  position: sticky; top: 0; z-index: 40;
+  display: flex; gap: .6rem 1.5rem; align-items: center; padding: .35rem 1.5rem;
   border-bottom: 1px solid var(--line); background: var(--surface);
 }
-.brand { font-family: var(--font-display); font-size: 1.3rem; font-weight: var(--display-weight); letter-spacing: var(--display-spacing); text-decoration: none; color: var(--ink); }
-nav { display: flex; flex-wrap: wrap; gap: .3rem 1.1rem; }
-nav a { text-decoration: none; color: var(--muted); padding: .2rem 0; border-bottom: 2px solid transparent; }
-nav a.router-link-exact-active, nav a.router-link-active { color: var(--ink); border-color: var(--rubric); }
-.tema { margin-left: auto; flex-direction: row; align-items: center; gap: .4rem; }
-.tema select { padding: .2rem .4rem; }
-.utente { margin-left: auto; display: flex; align-items: center; gap: .5rem; color: var(--muted); font-size: .9rem; }
-.utente button { padding: .15rem .6rem; }
-.utente + .tema { margin-left: 0; }
+.brand { font-family: var(--font-display); font-size: 1.25rem; font-weight: var(--display-weight); letter-spacing: var(--display-spacing); text-decoration: none; color: var(--ink); white-space: nowrap; }
+.brand-corto { display: none; }
+nav.principale { display: flex; gap: .2rem; flex: 1; justify-content: center; }
+nav.principale a { display: inline-flex; flex-direction: column; align-items: center; gap: .1rem; min-width: 4.5rem;
+  text-decoration: none; color: var(--muted); padding: .35rem .6rem .3rem; border-bottom: 3px solid transparent; font-size: .82rem; border-radius: 6px 6px 0 0; }
+nav.principale a:hover { background: var(--highlight); color: var(--ink); }
+nav.principale a.attiva { color: var(--ink); border-color: var(--rubric); }
+.azioni { display: flex; align-items: center; gap: .4rem; margin-left: auto; }
 main { max-width: 1240px; margin: 0 auto; padding: 1.5rem; min-height: 60vh; }
 main.largo { max-width: 1720px; }   /* Esplora: banco di lavoro a tre zone */
 footer.site { border-top: 1px solid var(--line); padding: 1rem 1.5rem; font-size: .85rem; color: var(--muted); text-align: center; background: var(--surface); }
@@ -144,11 +145,7 @@ button:disabled { opacity: .5; cursor: default; }
 /* ------------------------------------------------------------------ schermi stretti */
 @media (max-width: 760px) {
   main { padding: 1rem; }
-  header.site { padding: .6rem 1rem; gap: .4rem 1rem; }
-  nav { flex-wrap: nowrap; overflow-x: auto; width: 100%; gap: 1rem; scrollbar-width: none; order: 3; }
-  nav a { white-space: nowrap; }
-  .tema { margin-left: auto; font-size: 0; gap: 0; }      /* accanto al nome: resta solo il menu */
-  .tema select { font-size: .85rem; }
+  header.site { padding: .35rem 1rem; gap: .4rem; }
   .attribution { font-size: .75rem; }
   .demo { padding: .4rem 1rem; font-size: .8rem; }
   .lettura { grid-template-columns: 1fr; }
@@ -160,8 +157,23 @@ button:disabled { opacity: .5; cursor: default; }
 }
 @media (pointer: coarse) {
   input, select, button { min-height: 44px; }
-  nav a { padding: .55rem 0; }
 }
 @media (prefers-reduced-motion: reduce) {
   * { scroll-behavior: auto !important; transition: none !important; animation: none !important; }
+}
+
+/* Schermi medi: solo icone, con nome accessibile e suggerimento (REQ-UI-19) */
+@media (max-width: 899px) {
+  nav.principale .etichetta { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  nav.principale a { min-width: 2.9rem; padding: .5rem .55rem; }
+  .brand-lungo { display: none; }
+  .brand-corto { display: inline; }
+}
+/* Telefono: le sezioni scendono in una barra fissa in basso, a portata di pollice */
+@media (max-width: 640px) {
+  nav.principale { position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; justify-content: space-around;
+    background: var(--surface); border-top: 1px solid var(--line); padding: .15rem 0 calc(.15rem + env(safe-area-inset-bottom)); }
+  nav.principale a { border-bottom: 0; border-top: 3px solid transparent; border-radius: 0; flex: 1; }
+  nav.principale a.attiva { border-top-color: var(--rubric); }
+  body { padding-bottom: 3.6rem; }
 }

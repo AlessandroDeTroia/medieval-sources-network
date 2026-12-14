@@ -15,7 +15,9 @@ const edizioni = ref<EdizioneRevisione[]>([])
 const scelta = computed<number | null>(() => (route.query.versione ? Number(route.query.versione) : null))
 const edizione = computed(() => edizioni.value.find(e => e.id === scelta.value) ?? null)
 
-const filters = reactive({ severity: '', decision_status: 'automatica, non rivista', rule: '', ambito: '', attiva: 'true', segnalate: '' })
+// gravità e segnalazioni si possono aprire dall'indirizzo (collegamenti delle notifiche, REQ-UI-18)
+const filters = reactive({ severity: String(route.query.gravita ?? ''), decision_status: 'automatica, non rivista', rule: '',
+  ambito: '', attiva: 'true', segnalate: route.query.segnalate === 'true' ? 'true' : '' })
 const page = ref<Page<Anomaly> | null>(null)
 const editing = ref<number | null>(null)
 const form = reactive({ decision: 'adattare', reason: '' })

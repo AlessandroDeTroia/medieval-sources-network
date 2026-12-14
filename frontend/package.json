@@ -25,6 +25,7 @@
     "graphology-layout-forceatlas2": "^0.10.1",
     "graphology-layout-noverlap": "^0.4.2",
     "leaflet": "^1.9.4",
+    "lucide-vue-next": "^1.0.0",
     "sigma": "^3.0.3",
     "vue": "^3.5.46",
     "vue-router": "^4.6.5"

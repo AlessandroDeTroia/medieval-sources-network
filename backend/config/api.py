@@ -8,6 +8,7 @@ from rest_framework.decorators import action, api_view, permission_classes
 from rest_framework.response import Response
 
 from apps.networks.models import NetworkCheck, NetworkRun, NetworkSpec
+from apps.notifications.api import NotificaViewSet
 from apps.networks import explore as exploration
 from apps.networks.services import export_run
 from apps.networks.tasks import compute_network, verify_network
@@ -878,3 +879,4 @@ router.register("decisioni", DecisioneViewSet, basename="decisioni")
 router.register("proposte", PropostaViewSet, basename="proposte")
 router.register("dati-esterni", DatoEsternoViewSet, basename="dati-esterni")
 router.register("concordanze", ConcordanzaViewSet, basename="concordanze")
+router.register("notifiche", NotificaViewSet, basename="notifiche")

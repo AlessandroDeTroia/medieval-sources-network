@@ -1,13 +1,31 @@
 <!-- Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516), AGPL-3.0-or-later -->
 <script setup lang="ts">
-import AttributionBand from './components/AttributionBand.vue'
+// Navigazione (REQ-UI-19): icona ed etichetta sugli schermi larghi, solo icona (con nome accessibile e suggerimento)
+// su quelli stretti, dove la barra scende in basso come nelle applicazioni per telefono. Le etichette restano
+// sugli schermi larghi perché icone con etichetta si imparano e si ricordano meglio delle sole icone
+// (Wiedenbeck 1999, doi:10.1080/014492999119129); la pagina attiva è sempre evidente (Nielsen e Molich 1990).
+import { ClipboardCheck, Library, Network, Settings, Users } from 'lucide-vue-next'
+import { watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import AttributionBand from './components/AttributionBand.vue'
+import CampanellaNotifiche from './components/CampanellaNotifiche.vue'
+import MenuUtente from './components/MenuUtente.vue'
 import { STATIC } from './api'
+import { avviaControllo, fermaControllo } from './notifiche'
 import { esci, sessione } from './sessione'
-import { TEMI, applicaTema, tema, type Tema } from './tema'
+
+const VOCI = [
+  { a: '/', nome: 'Fonti', titolo: 'Fonti e corpus', icona: Library, esatto: true },
+  { a: '/schede', nome: 'Schede', titolo: 'Schede di persone e gruppi', icona: Users, esatto: false },
+  { a: '/esplora', nome: 'Esplora', titolo: 'Esplora le reti', icona: Network, esatto: false },
+  { a: '/revisione', nome: 'Revisione', titolo: 'Coda di revisione', icona: ClipboardCheck, esatto: false },
+  { a: '/amministrazione', nome: 'Amministrazione', titolo: 'Amministrazione', icona: Settings, esatto: false },
+]
 
 const router = useRouter()
 const route = useRoute()
+watch(() => sessione.value.autenticato, a => (a ? avviaControllo() : fermaControllo()), { immediate: true })
+
 async function chiudiSessione() {
   await esci()
   await router.push(sessione.value.accesso_riservato ? { name: 'accedi' } : '/')
@@ -17,26 +35,17 @@ async function chiudiSessione() {
 <template>
   <AttributionBand />
   <header class="site">
-    <RouterLink to="/" class="brand">Medieval Sources Network</RouterLink>
-    <nav v-if="!sessione.accesso_riservato || sessione.autenticato">
-      <RouterLink to="/">Fonti e corpus</RouterLink>
-      <RouterLink to="/schede">Schede</RouterLink>
-      <RouterLink to="/esplora">Esplora</RouterLink>
-      <RouterLink to="/revisione">Revisione</RouterLink>
-      <RouterLink to="/amministrazione">Amministrazione</RouterLink>
+    <RouterLink to="/" class="brand"><span class="brand-lungo">Medieval Sources Network</span><span class="brand-corto" aria-hidden="true">MSN</span></RouterLink>
+    <nav v-if="!sessione.accesso_riservato || sessione.autenticato" class="principale" aria-label="Sezioni del portale">
+      <RouterLink v-for="v in VOCI" :key="v.a" :to="v.a" :title="v.titolo" :aria-label="v.titolo"
+                  :class="{ attiva: v.esatto ? route.path === v.a || route.path.startsWith('/lettore') : route.path.startsWith(v.a) }">
+        <component :is="v.icona" :size="22" aria-hidden="true" /><span class="etichetta">{{ v.nome }}</span>
+      </RouterLink>
     </nav>
-    <div v-if="!STATIC" class="utente">
-      <template v-if="sessione.autenticato">
-        <span>{{ sessione.utente }}</span>
-        <button type="button" @click="chiudiSessione">Esci</button>
-      </template>
-      <RouterLink v-else to="/accedi">Accedi</RouterLink>
+    <div class="azioni">
+      <CampanellaNotifiche v-if="!STATIC && sessione.autenticato" />
+      <MenuUtente @esci="chiudiSessione" />
     </div>
-    <label class="tema">Tema
-      <select :value="tema" aria-label="Tema tipografico" @change="applicaTema(($event.target as HTMLSelectElement).value as Tema)">
-        <option v-for="t in TEMI" :key="t.id" :value="t.id" :title="t.descrizione">{{ t.nome }}</option>
-      </select>
-    </label>
   </header>
   <div v-if="STATIC" class="demo">
     Versione dimostrativa in sola lettura: un'istantanea dei dati del portale.

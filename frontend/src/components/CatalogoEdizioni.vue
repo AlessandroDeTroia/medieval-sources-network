@@ -1,37 +1,57 @@
 <!-- Catalogo delle edizioni dei portali: aggiornare l'elenco, importare, seguire ogni notte (REQ-CON-07, REQ-CON-08).
+     Con oltre mille edizioni: panoramica per portale, filtri a faccette con i conteggi, ricerca, ordine e pagine da 25;
+     le importate e le seguite vengono prima (REQ-UI-20, vedi src/catalogo.ts per la letteratura).
      Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516), AGPL-3.0-or-later -->
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { Bell, BellOff, ChevronLeft, ChevronRight, Download, ExternalLink, RefreshCw, Search, X } from 'lucide-vue-next'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { get, post } from '../api'
+import {
+  NOMI_PORTALI, STATI, conteggi, filtra, ordina, pagina, type Edizione, type Faccetta, type Filtri, type Ordine,
+} from '../catalogo'
 
-export interface Edizione {
-  id: number; portale: string; codice: string; titolo: string; url: string; gruppo: string; curatori: string
-  periodo: string; consistenza: string; doi: string; dimensione: string; note: string; tipo: string
-  presente: boolean; fonte: number | null; fonte_slug: string | null; versioni: number; segui: boolean
-  controllata_il: string | null; esito: string
-}
+export type { Edizione }
 
-const NOMI: Record<string, string> = { textor: 'Textor', 'mezzogiorno-medievale': 'Mezzogiorno medievale' }
-
+const route = useRoute()
 const edizioni = ref<Edizione[]>([])
+const caricato = ref(false)
 const errore = ref('')
 const messaggio = ref('')
 const inCorso = ref<Set<number | 'catalogo'>>(new Set())
-const portale = ref('')
-const gruppo = ref('')
-const stato = ref('')
-const testo = ref('')
+const filtri = reactive<Filtri>({ portale: '', gruppo: '', stato: '', tipo: '', secolo: '', q: String(route?.query.q ?? '') })
+const ordine = ref<Ordine>('importate')
+const n = ref(1)
 
 async function carica() {
   try { edizioni.value = await get<Edizione[]>('catalogo/') } catch (e) { errore.value = (e as Error).message }
+  caricato.value = true
 }
 onMounted(carica)
+watch(filtri, () => { n.value = 1 })
+watch(() => filtri.portale, () => { filtri.gruppo = '' })
 
-const gruppi = computed(() => [...new Set(edizioni.value.filter(e => !portale.value || e.portale === portale.value).map(e => e.gruppo))])
-const visibili = computed(() => edizioni.value.filter(e =>
-  (!portale.value || e.portale === portale.value) && (!gruppo.value || e.gruppo === gruppo.value)
-  && (!stato.value || (stato.value === 'importate' ? e.fonte !== null : stato.value === 'seguite' ? e.segui : e.fonte === null))
-  && (!testo.value || `${e.titolo} ${e.codice} ${e.curatori}`.toLowerCase().includes(testo.value.toLowerCase()))))
+const FACCETTE: { f: Faccetta; nome: string; etichetta?: (v: string) => string }[] = [
+  { f: 'stato', nome: 'Stato', etichetta: v => STATI[v as keyof typeof STATI] ?? v },
+  { f: 'portale', nome: 'Portale', etichetta: v => NOMI_PORTALI[v] ?? v },
+  { f: 'gruppo', nome: 'Gruppo' },
+  { f: 'tipo', nome: 'Tipo di fonte' },
+  { f: 'secolo', nome: 'Secolo', etichetta: v => (v === 'non indicato' ? v : `sec. ${v}`) },
+]
+const conti = computed(() => Object.fromEntries(FACCETTE.map(x => [x.f, conteggi(edizioni.value, filtri, x.f)])))
+const visibili = computed(() => ordina(filtra(edizioni.value, filtri), ordine.value))
+const pag = computed(() => pagina(visibili.value, n.value))
+const attivi = computed(() => FACCETTE.filter(x => filtri[x.f]).map(x => ({ ...x, valore: filtri[x.f] })))
+
+/** Panoramica: per portale, quante edizioni, quante importate e seguite */
+const panoramica = computed(() => Object.keys(NOMI_PORTALI).map(p => {
+  const del = edizioni.value.filter(e => e.portale === p)
+  return { p, nome: NOMI_PORTALI[p], tutte: del.length, importate: del.filter(e => e.fonte !== null).length,
+    seguite: del.filter(e => e.segui).length }
+}).filter(x => x.tutte))
+
+function scegli(f: Faccetta, v: string) { filtri[f] = filtri[f] === v ? '' : v }
+function azzera() { Object.assign(filtri, { portale: '', gruppo: '', stato: '', tipo: '', secolo: '', q: '' }) }
 
 async function lavoro(chiave: number | 'catalogo', fn: () => Promise<string>) {
   errore.value = ''; messaggio.value = ''
@@ -46,7 +66,7 @@ function aggiornaCatalogo() {
     const r = await post<{ esito?: Record<string, { edizioni: number; nuove: number; cambiate: number; non_piu_elencate: number }> }>('catalogo/aggiorna/', {})
     await carica()
     if (!r.esito) return 'Aggiornamento del catalogo in coda: ricaricare la pagina tra poco.'
-    return Object.entries(r.esito).map(([p, x]) => `${NOMI[p] ?? p}: ${x.edizioni} edizioni, ${x.nuove} nuove, ${x.cambiate} cambiate, ${x.non_piu_elencate} non più elencate`).join(' · ')
+    return Object.entries(r.esito).map(([p, x]) => `${NOMI_PORTALI[p] ?? p}: ${x.edizioni} edizioni, ${x.nuove} nuove, ${x.cambiate} cambiate, ${x.non_piu_elencate} non più elencate`).join(' · ')
   })
 }
 
@@ -54,7 +74,7 @@ function importa(e: Edizione) {
   return lavoro(e.id, async () => {
     const r = await post<{ esito?: { versione: number; nuova: boolean } }>(`catalogo/${e.id}/importa/`, {})
     await carica()
-    if (!r.esito) return `«${e.titolo}»: importazione in coda; l'esito compare nella tabella.`
+    if (!r.esito) return `«${e.titolo}»: importazione in coda; l'esito compare nella tabella e tra le notifiche.`
     return r.esito.nuova ? `«${e.titolo}»: importata la versione ${r.esito.versione}.` : `«${e.titolo}»: nessuna novità rispetto alla versione ${r.esito.versione}.`
   })
 }
@@ -66,61 +86,157 @@ function segui(e: Edizione, valore: boolean) {
     return valore ? `«${e.titolo}» sarà controllata ogni notte.` : `«${e.titolo}» non sarà più controllata.`
   })
 }
+const azione = (e: Edizione) => (e.fonte ? `Aggiorna «${e.titolo}» dal portale` : `Importa «${e.titolo}»`)
 </script>
 
 <template>
   <section class="card catalogo">
-    <h2>Catalogo delle edizioni</h2>
-    <p class="muted">Le edizioni elencate da Textor e da Mezzogiorno medievale. «Importa» scarica l'edizione dal portale
-      con gli authority file aggiornati e crea una versione nuova solo se il contenuto è cambiato; le edizioni seguite
-      si controllano ogni notte.</p>
-    <div class="filtri">
-      <button type="button" :disabled="inCorso.has('catalogo')" @click="aggiornaCatalogo">
+    <div class="testa">
+      <h2>Catalogo delle edizioni</h2>
+      <button type="button" class="aggiorna" :disabled="inCorso.has('catalogo')" @click="aggiornaCatalogo">
+        <RefreshCw :size="16" aria-hidden="true" :class="{ gira: inCorso.has('catalogo') }" />
         {{ inCorso.has('catalogo') ? 'Aggiornamento…' : 'Aggiorna il catalogo dai portali' }}</button>
-      <label>Portale <select v-model="portale" @change="gruppo = ''"><option value="">tutti</option>
-        <option v-for="(n, k) in NOMI" :key="k" :value="k">{{ n }}</option></select></label>
-      <label>Gruppo <select v-model="gruppo"><option value="">tutti</option>
-        <option v-for="g in gruppi" :key="g" :value="g">{{ g }}</option></select></label>
-      <label>Stato <select v-model="stato"><option value="">tutte</option><option value="importate">importate</option>
-        <option value="da-importare">da importare</option><option value="seguite">seguite</option></select></label>
-      <label>Cerca <input v-model="testo" type="search" placeholder="titolo, sigla, curatore"></label>
     </div>
+    <p class="muted">Le edizioni elencate da Textor e da Mezzogiorno medievale. «Importa» scarica l'edizione con gli
+      authority file aggiornati e crea una versione nuova solo se il contenuto è cambiato; le edizioni seguite si
+      controllano ogni notte.</p>
     <p v-if="messaggio" class="ok" role="status">{{ messaggio }}</p>
     <p v-if="errore" class="error" role="alert">{{ errore }}</p>
-    <p v-if="!edizioni.length && !errore" class="muted">Il catalogo è vuoto: aggiornarlo dai portali.</p>
-    <p v-else class="muted">{{ visibili.length }} edizioni su {{ edizioni.length }}</p>
-    <div class="tabella">
-      <table v-if="visibili.length">
-        <thead><tr><th>Edizione</th><th>Periodo</th><th>Consistenza</th><th>Nel portale</th><th>Segui</th><th></th></tr></thead>
-        <tbody>
-          <tr v-for="e in visibili" :key="e.id" :class="{ assente: !e.presente }">
-            <td><a :href="e.url">{{ e.titolo }}</a> <code>{{ e.codice }}</code>
-              <div class="muted">{{ NOMI[e.portale] }} · {{ e.gruppo }}<template v-if="e.curatori"> · {{ e.curatori }}</template>
-                <template v-if="e.doi"> · DOI <a :href="`https://doi.org/${e.doi}`">{{ e.doi }}</a></template>
-                <template v-if="e.note"> · {{ e.note }}</template><template v-if="!e.presente"> · non più elencata dal portale</template></div>
-            </td>
-            <td>{{ e.periodo }}</td>
-            <td>{{ e.consistenza }}<template v-if="e.dimensione"> · {{ e.dimensione }}</template></td>
-            <td>
-              <template v-if="e.fonte_slug"><code>{{ e.fonte_slug }}</code>, {{ e.versioni }} {{ e.versioni === 1 ? 'versione' : 'versioni' }}</template>
-              <span v-else class="muted">non importata</span>
-              <div v-if="e.esito" class="muted esito">{{ e.esito }}</div>
-            </td>
-            <td><input type="checkbox" :checked="e.segui" :disabled="inCorso.has(e.id)" :aria-label="`Segui ${e.titolo}`"
-              @change="segui(e, ($event.target as HTMLInputElement).checked)"></td>
-            <td><button type="button" :disabled="inCorso.has(e.id) || !e.presente" @click="importa(e)">
-              {{ inCorso.has(e.id) ? 'In corso…' : e.fonte ? 'Aggiorna' : 'Importa' }}</button></td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
+    <p v-if="caricato && !edizioni.length && !errore" class="muted">Il catalogo è vuoto: aggiornarlo dai portali.</p>
+
+    <template v-if="edizioni.length">
+      <div class="panoramica">
+        <button v-for="x in panoramica" :key="x.p" type="button" class="riquadro" :class="{ scelto: filtri.portale === x.p }"
+                :aria-pressed="filtri.portale === x.p" @click="scegli('portale', x.p)">
+          <strong>{{ x.nome }}</strong>
+          <span><b>{{ x.tutte.toLocaleString('it-IT') }}</b> edizioni</span>
+          <span><b>{{ x.importate }}</b> importate · <b>{{ x.seguite }}</b> seguite</span>
+        </button>
+      </div>
+
+      <div class="corpo">
+        <aside class="faccette" aria-label="Filtri">
+          <label class="cerca"><Search :size="16" aria-hidden="true" />
+            <input v-model="filtri.q" type="search" placeholder="Titolo, sigla, curatore" aria-label="Cerca nel catalogo"></label>
+          <details v-for="x in FACCETTE" :key="x.f" :open="x.f !== 'gruppo' || !!filtri.portale">
+            <summary>{{ x.nome }}</summary>
+            <ul>
+              <li v-for="[v, c] in conti[x.f]" :key="v">
+                <button type="button" :class="{ scelto: filtri[x.f] === v }" :aria-pressed="filtri[x.f] === v" @click="scegli(x.f, v)">
+                  <span>{{ x.etichetta ? x.etichetta(v) : v }}</span><span class="conta">{{ c.toLocaleString('it-IT') }}</span></button>
+              </li>
+            </ul>
+          </details>
+        </aside>
+
+        <div class="risultati">
+          <div class="barra">
+            <p class="muted" aria-live="polite">{{ visibili.length.toLocaleString('it-IT') }} edizioni su {{ edizioni.length.toLocaleString('it-IT') }}</p>
+            <div v-if="attivi.length || filtri.q" class="etichette">
+              <button v-for="a in attivi" :key="a.f" type="button" class="chip" :aria-label="`Togli il filtro ${a.nome}`" @click="filtri[a.f] = ''">
+                {{ a.etichetta ? a.etichetta(a.valore) : a.valore }} <X :size="14" aria-hidden="true" /></button>
+              <button v-if="filtri.q" type="button" class="chip" aria-label="Togli la ricerca" @click="filtri.q = ''">«{{ filtri.q }}» <X :size="14" aria-hidden="true" /></button>
+              <button type="button" class="leggero" @click="azzera">Togli tutti i filtri</button>
+            </div>
+            <label class="ordine">Ordina <select v-model="ordine">
+              <option value="importate">importate prima</option><option value="titolo">per titolo</option>
+              <option value="periodo">per periodo</option></select></label>
+          </div>
+
+          <p v-if="!visibili.length" class="muted">Nessuna edizione con questi filtri.</p>
+          <ul v-else class="righe">
+            <li v-for="e in pag.righe" :key="e.id" :class="{ assente: !e.presente, importata: e.fonte !== null }">
+              <div class="info">
+                <div class="titolo"><a :href="e.url" target="_blank" rel="noopener">{{ e.titolo }}</a>
+                  <ExternalLink :size="13" aria-hidden="true" class="muted" /> <code>{{ e.codice }}</code></div>
+                <div class="muted">{{ NOMI_PORTALI[e.portale] }} · {{ e.gruppo }}<template v-if="e.periodo"> · {{ e.periodo }}</template>
+                  <template v-if="e.consistenza"> · {{ e.consistenza }}</template><template v-if="e.dimensione"> · {{ e.dimensione }}</template>
+                  <template v-if="e.curatori"> · {{ e.curatori }}</template>
+                  <template v-if="e.doi"> · DOI <a :href="`https://doi.org/${e.doi}`">{{ e.doi }}</a></template>
+                  <template v-if="e.note"> · {{ e.note }}</template><template v-if="!e.presente"> · non più elencata dal portale</template></div>
+                <div v-if="e.fonte_slug" class="nel-portale"><span class="tag accettato">nel portale</span>
+                  <code>{{ e.fonte_slug }}</code>, {{ e.versioni }} {{ e.versioni === 1 ? 'versione' : 'versioni' }}
+                  <span v-if="e.esito" class="muted esito"> · {{ e.esito }}</span></div>
+                <div v-else-if="e.esito" class="muted esito">{{ e.esito }}</div>
+              </div>
+              <div class="azioni">
+                <button type="button" class="icona" :class="{ acceso: e.segui }" :aria-pressed="e.segui" :disabled="inCorso.has(e.id)"
+                        :aria-label="`${e.segui ? 'Non seguire più' : 'Segui ogni notte'} «${e.titolo}»`"
+                        :title="e.segui ? 'Seguita ogni notte: clic per smettere' : 'Segui ogni notte'" @click="segui(e, !e.segui)">
+                  <Bell v-if="e.segui" :size="18" aria-hidden="true" /><BellOff v-else :size="18" aria-hidden="true" /></button>
+                <button type="button" class="icona primaria" :disabled="inCorso.has(e.id) || !e.presente" :aria-label="azione(e)"
+                        :title="azione(e)" @click="importa(e)">
+                  <RefreshCw v-if="inCorso.has(e.id) || e.fonte" :size="18" aria-hidden="true" :class="{ gira: inCorso.has(e.id) }" />
+                  <Download v-else :size="18" aria-hidden="true" /></button>
+              </div>
+            </li>
+          </ul>
+
+          <nav v-if="pag.pagine > 1" class="pagine" aria-label="Pagine del catalogo">
+            <button type="button" :disabled="pag.n === 1" aria-label="Pagina precedente" @click="n = pag.n - 1"><ChevronLeft :size="18" aria-hidden="true" /></button>
+            <span>Pagina {{ pag.n }} di {{ pag.pagine }}</span>
+            <button type="button" :disabled="pag.n === pag.pagine" aria-label="Pagina successiva" @click="n = pag.n + 1"><ChevronRight :size="18" aria-hidden="true" /></button>
+          </nav>
+        </div>
+      </div>
+    </template>
   </section>
 </template>
 
 <style scoped>
-.filtri { display: flex; flex-wrap: wrap; gap: .6rem 1rem; align-items: end; margin: .8rem 0; }
-.tabella { overflow-x: auto; }
-.esito { font-size: .85rem; }
-tr.assente { opacity: .6; }
+.testa { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .5rem; }
+.testa h2 { margin: 0; }
+.aggiorna { display: inline-flex; align-items: center; gap: .4rem; }
 .ok { color: var(--ok); background: var(--ok-bg); padding: .4rem .6rem; border-radius: var(--radius); }
+.panoramica { display: flex; flex-wrap: wrap; gap: .6rem; margin: .8rem 0 1rem; }
+.riquadro { display: flex; flex-direction: column; align-items: flex-start; gap: .1rem; padding: .6rem .9rem; min-width: 13rem;
+  background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; cursor: pointer; text-align: left; font: inherit; }
+.riquadro:hover { border-color: var(--accent); }
+.riquadro.scelto { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); background: var(--highlight); }
+.riquadro span { color: var(--muted); font-size: .88rem; }
+.riquadro b { color: var(--ink); }
+.corpo { display: grid; grid-template-columns: 15rem 1fr; gap: 1.2rem; align-items: start; }
+.faccette { position: sticky; top: 4.5rem; display: flex; flex-direction: column; gap: .5rem; }
+.cerca { display: flex; flex-direction: row; align-items: center; gap: .35rem; border: 1px solid var(--line); border-radius: 999px; padding: .2rem .6rem; background: var(--surface); }
+.cerca input { border: 0; background: transparent; padding: .2rem 0; width: 100%; outline-offset: 2px; }
+details { border-top: 1px solid var(--line); padding-top: .35rem; }
+summary { cursor: pointer; font-weight: 600; font-size: .92rem; padding: .15rem 0; }
+details ul { list-style: none; margin: .2rem 0 0; padding: 0; max-height: 14rem; overflow: auto; }
+details li button { display: flex; justify-content: space-between; gap: .5rem; width: 100%; padding: .2rem .4rem; background: none; border: 0;
+  border-radius: 4px; color: inherit; font: inherit; font-size: .88rem; text-align: left; cursor: pointer; }
+details li button:hover { background: var(--highlight); }
+details li button.scelto { background: var(--accent); color: var(--accent-ink); }
+.conta { font-variant-numeric: tabular-nums; opacity: .75; }
+.barra { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; margin-bottom: .4rem; }
+.barra p { margin: 0; }
+.etichette { display: flex; flex-wrap: wrap; gap: .35rem; align-items: center; }
+.chip { display: inline-flex; align-items: center; gap: .25rem; padding: .1rem .55rem; border-radius: 999px; border: 1px solid var(--accent);
+  background: var(--highlight); color: var(--ink); font: inherit; font-size: .85rem; cursor: pointer; }
+.leggero { background: none; border: 0; color: var(--link); cursor: pointer; font: inherit; font-size: .85rem; padding: 0; }
+.ordine { margin-left: auto; flex-direction: row; align-items: center; gap: .35rem; font-size: .88rem; }
+.righe { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+.righe li { display: flex; gap: .8rem; align-items: flex-start; padding: .65rem .2rem; border-bottom: 1px solid var(--line); }
+.righe li.importata { background: color-mix(in srgb, var(--ok-bg) 45%, transparent); }
+.righe li.assente { opacity: .6; }
+.info { flex: 1; min-width: 0; }
+.titolo { font-weight: 600; }
+.info .muted { font-size: .86rem; overflow-wrap: anywhere; }
+.nel-portale { font-size: .86rem; margin-top: .2rem; }
+.esito { font-size: .85rem; }
+.azioni { display: flex; gap: .3rem; flex: none; }
+.icona { display: grid; place-items: center; width: 2.2rem; height: 2.2rem; padding: 0; border-radius: 50%; border: 1px solid var(--line);
+  background: var(--surface); color: var(--muted); cursor: pointer; }
+.icona:hover:not(:disabled) { border-color: var(--accent); color: var(--ink); }
+.icona.acceso { color: var(--accent); border-color: var(--accent); }
+.icona.primaria { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.icona:disabled { opacity: .45; cursor: not-allowed; }
+.gira { animation: gira 1s linear infinite; }
+@keyframes gira { to { transform: rotate(360deg); } }
+.pagine { display: flex; justify-content: center; align-items: center; gap: .8rem; margin-top: .8rem; }
+.pagine button { display: grid; place-items: center; padding: .3rem; }
+@media (max-width: 860px) {
+  .corpo { grid-template-columns: 1fr; }
+  .faccette { position: static; }
+  .riquadro { min-width: 0; flex: 1; }
+}
 </style>

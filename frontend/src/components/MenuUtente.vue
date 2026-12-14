@@ -1,0 +1,70 @@
+<!-- Menu dell'utente (REQ-UI-19): iniziale del nome come avatar; nel menu il ruolo, il tema, le preferenze delle
+     notifiche, il pannello Django per gli amministratori e l'uscita. Senza accesso: «Accedi» e il tema.
+     Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516). AGPL-3.0-or-later -->
+<script setup lang="ts">
+import { BellRing, LogIn, LogOut, Palette, Settings2 } from 'lucide-vue-next'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { STATIC } from '../api'
+import { sessione } from '../sessione'
+import { TEMI, applicaTema, tema, type Tema } from '../tema'
+
+const emit = defineEmits<{ esci: [] }>()
+const aperto = ref(false)
+const radice = ref<HTMLElement | null>(null)
+const iniziale = computed(() => (sessione.value.utente ?? '?').slice(0, 1).toUpperCase())
+const titolo = computed(() => sessione.value.autenticato ? `Menu di ${sessione.value.utente}` : 'Tema e accesso')
+
+function fuori(ev: MouseEvent) {
+  if (aperto.value && radice.value && !radice.value.contains(ev.target as Node)) aperto.value = false
+}
+function tasto(ev: KeyboardEvent) { if (ev.key === 'Escape') aperto.value = false }
+onMounted(() => { document.addEventListener('click', fuori); document.addEventListener('keydown', tasto) })
+onBeforeUnmount(() => { document.removeEventListener('click', fuori); document.removeEventListener('keydown', tasto) })
+</script>
+
+<template>
+  <div ref="radice" class="menu-utente">
+    <RouterLink v-if="!STATIC && !sessione.autenticato" to="/accedi" class="accedi" title="Accedi">
+      <LogIn :size="20" aria-hidden="true" /><span class="etichetta">Accedi</span></RouterLink>
+    <button type="button" class="avatar" :class="{ anonimo: !sessione.autenticato }" :aria-label="titolo" :title="titolo"
+            :aria-expanded="aperto" aria-controls="menu-utente" @click.stop="aperto = !aperto">
+      <template v-if="sessione.autenticato">{{ iniziale }}</template><Palette v-else :size="20" aria-hidden="true" />
+    </button>
+    <div v-if="aperto" id="menu-utente" class="tendina">
+      <div v-if="sessione.autenticato" class="chi">
+        <strong>{{ sessione.utente }}</strong>
+        <span class="muted">{{ sessione.amministratore ? 'amministratore' : 'studioso' }}</span>
+      </div>
+      <label class="voce tema"><Palette :size="18" aria-hidden="true" /> Tema
+        <select :value="tema" aria-label="Tema tipografico" @change="applicaTema(($event.target as HTMLSelectElement).value as Tema)">
+          <option v-for="t in TEMI" :key="t.id" :value="t.id" :title="t.descrizione">{{ t.nome }}</option>
+        </select>
+      </label>
+      <template v-if="sessione.autenticato">
+        <RouterLink class="voce" to="/amministrazione?scheda=notifiche" @click="aperto = false">
+          <BellRing :size="18" aria-hidden="true" /> Preferenze delle notifiche</RouterLink>
+        <a v-if="sessione.amministratore" class="voce" href="/admin/"><Settings2 :size="18" aria-hidden="true" /> Pannello Django</a>
+        <button type="button" class="voce" @click="aperto = false; emit('esci')"><LogOut :size="18" aria-hidden="true" /> Esci</button>
+      </template>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.menu-utente { position: relative; display: flex; align-items: center; gap: .4rem; }
+.accedi { display: inline-flex; align-items: center; gap: .3rem; text-decoration: none; color: var(--ink); padding: .3rem .5rem; border-radius: 999px; }
+.accedi:hover { background: var(--highlight); }
+.avatar { width: 2.1rem; height: 2.1rem; border-radius: 50%; border: 0; cursor: pointer; display: grid; place-items: center;
+  background: var(--accent); color: var(--accent-ink); font: 700 1rem var(--font-body); padding: 0; }
+.avatar.anonimo { background: none; color: var(--ink); }
+.avatar.anonimo:hover { background: var(--highlight); }
+.tendina { position: absolute; right: 0; top: calc(100% + .4rem); z-index: 50; min-width: 15rem; padding: .3rem 0;
+  background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 10px 30px rgb(0 0 0 / .18); }
+.chi { display: flex; flex-direction: column; padding: .6rem .9rem; border-bottom: 1px solid var(--line); }
+.voce { display: flex; align-items: center; gap: .6rem; width: 100%; padding: .55rem .9rem; background: none; border: 0; color: inherit;
+  font: inherit; text-decoration: none; cursor: pointer; text-align: left; }
+.voce:hover { background: var(--highlight); }
+.tema { flex-direction: row; }
+.tema select { margin-left: auto; padding: .15rem .3rem; }
+@media (max-width: 899px) { .etichetta { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); } }
+</style>

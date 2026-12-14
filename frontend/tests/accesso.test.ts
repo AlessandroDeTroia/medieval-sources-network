@@ -103,10 +103,14 @@ describe('Portale riservato', () => {
     sessione.value = { ...TESTER }
     await flushPromises()
     expect(app.find('nav').exists()).toBe(true)
-    expect(app.find('.utente').text()).toContain('tester')
+    expect(app.find('.avatar').attributes('aria-label')).toBe('Menu di tester')
+    expect(app.find('.avatar').text()).toBe('T')
+    expect(app.find('.campanella').exists()).toBe(true)          // le notifiche, solo con l'accesso
+    await app.find('.avatar').trigger('click')
+    expect(app.find('.chi').text()).toContain('studioso')
 
     fetchMock.mockReturnValueOnce(risposta(200, ANONIMO))
-    await app.find('.utente button').trigger('click')
+    await app.findAll('.tendina button').find(b => b.text() === 'Esci')!.trigger('click')
     await flushPromises()
     expect(sessione.value.autenticato).toBe(false)
     expect(router.currentRoute.value.name).toBe('accedi')
@@ -117,6 +121,12 @@ describe('Portale riservato', () => {
     await router.push('/schede')
     expect(router.currentRoute.value.name).toBe('schede')
     const app = mount(App, { global: { plugins: [router], stubs: { RouterView: true } } })
-    expect(app.find('.utente a').text()).toBe('Accedi')
+    expect(app.find('.accedi').text()).toBe('Accedi')
+    expect(app.find('.campanella').exists()).toBe(false)
+    // menu con icone: il nome della sezione resta come etichetta e come nome accessibile
+    const voci = app.findAll('nav.principale a')
+    expect(voci.map(v => v.attributes('aria-label'))).toEqual(
+      ['Fonti e corpus', 'Schede di persone e gruppi', 'Esplora le reti', 'Coda di revisione', 'Amministrazione'])
+    expect(voci[1].classes()).toContain('attiva')
   })
 })

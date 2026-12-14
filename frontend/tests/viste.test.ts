@@ -833,7 +833,7 @@ describe('Coda di revisione', () => {
 describe('Amministrazione', () => {
   it('REQ-UI-07 REQ-NF-01 REQ-NF-02 mostra attribuzione e moduli con riferimenti', async () => {
     simulaApi(api as never, { 'progetto/': d.progetto })
-    const { wrapper } = await monta(AmministrazioneView)
+    const { wrapper } = await monta(AmministrazioneView, {}, '/amministrazione?scheda=progetto')
     expect(wrapper.text()).toContain('Alessandro De Troia')
     expect(wrapper.text()).toContain('0009-0004-0661-6516')
     expect(wrapper.text()).toContain('Bradley e Short 2005')
