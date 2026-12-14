@@ -114,4 +114,9 @@ test "$(api fonti/ | conta)" = 2
 test "$(api reti/ | conta)" = 1
 dc exec -T web python manage.py esegui_controlli --solo-versioni
 
+passo "web ricreato (nuovo indirizzo interno) senza riavviare l'interfaccia: nginx deve ritrovarlo"
+dc up -d --force-recreate --no-deps web
+attendi_portale
+test "$(api fonti/ | conta)" = 2
+
 echo; echo "Installazione, copia e ripristino: tutto a posto."
