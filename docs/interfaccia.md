@@ -1,7 +1,8 @@
 # Navigazione, notifiche e amministrazione a schede
 
 Requisiti: REQ-UI-18 (notifiche), REQ-UI-19 (navigazione con icone, campanella, menu dell'utente),
-REQ-UI-20 (amministrazione a schede, catalogo con panoramica, faccette e pagine).
+REQ-UI-20 (amministrazione a schede, catalogo con panoramica, faccette e pagine), REQ-UI-21 (stato dell'aggiornamento in
+Esplora), REQ-UI-22 (icone con suggerimento), REQ-UI-23 (che cosa si può fare in Fonti e Revisione).
 Richiesta di Alessandro De Troia del 14 dicembre 2026: rendere usabile l'amministrazione con oltre mille edizioni,
 dividerla in schede, e dare al portale un menu e una navigazione «simil social network», con notifiche e icone.
 
@@ -105,6 +106,86 @@ Il catalogo segue la sequenza panoramica, poi filtro, poi dettaglio su richiesta
   importa o aggiorna (freccia o giro). Si ripetono su ogni riga: per questo sono solo icone.
 
 Codice: `frontend/src/catalogo.ts` per faccette, conteggi, secoli, ordine e pagine; `CatalogoEdizioni.vue`.
+
+## Esplora: la rete si sta aggiornando
+
+Richiesta del 14 dicembre: la piccola scritta «aggiornamento…» non bastava. Mentre la rete si ricalcola, chi guarda va
+avanti sulla rete vecchia; se la rete non cambia, resta sorpreso.
+
+- **Subito.** Appena si cambia una scelta compare la barra «Ricalcolo la rete · grafo, mappa e lettura mostrano ancora
+  quella di prima», prima ancora che parta la richiesta. Un riscontro entro un decimo di secondo fa sentire che il
+  sistema ha risposto ([Card, Robertson e Mackinlay 1991](https://doi.org/10.1145/108844.108874)). La barra scorre
+  finché il calcolo dura: un'indicazione di avanzamento rende l'attesa più tollerabile e dice che il lavoro procede
+  ([Myers 1985](https://doi.org/10.1145/317456.317459)).
+- **La rete vecchia si vela.** Grafo, mappa, linea del tempo e pannello di lettura si schiariscono e non rispondono ai clic
+  (attributo `inert`) finché il calcolo non finisce. Il velo compare dopo 0,15 secondi, così le risposte rapide non
+  lampeggiano. I filtri restano liberi: un nuovo cambio annulla il calcolo precedente.
+- **Alla fine, che cosa è cambiato.** «Aggiornata: 280 persone (prima 312), 1.010 legami (prima 1.204)», e il conteggio
+  in alto si illumina per un momento. Se la rete è identica (stessa impronta) si dice «Nessun cambiamento: con queste
+  scelte la rete è la stessa di prima». Un ridisegno senza segnale passa inosservato, anche quando la differenza è grande
+  ([Rensink, O'Regan e Clark 1997](https://doi.org/10.1111/j.1467-9280.1997.tb00427.x)). Lo stesso vale per i
+  cambiamenti nelle visualizzazioni di dati ([Nowell, Hetzler e Tanasse 2001](https://doi.org/10.1109/INFVIS.2001.963274)).
+  L'avviso si spegne da solo dopo 6 secondi (9 se non è cambiato nulla). Resta sempre annunciato ai lettori di schermo
+  (`role="status"`).
+- **Dopo un errore.** «Rete non aggiornata: … Si vede ancora quella di prima», con **Riprova**. Il velo resta finché la
+  rete non è di nuovo calcolata.
+- Al primo caricamento non si annuncia nulla. Con «Movimento ridotto» attivo nel sistema, barra e icona non si muovono.
+
+Codice: `frontend/src/esplora.ts` (`esitoAggiornamento`, `reteSuperata`) e `EsploraView.vue`.
+
+## Icone con suggerimento
+
+Le azioni che si ripetono, o che occupano spazio prezioso, diventano icone.
+
+| Sezione | Azioni |
+|---|---|
+| Fonti | indicatori di qualità, testo, revisione |
+| Revisione | rivedi un'edizione, decidi, segnala, cambia o ritira la segnalazione, usa una segnalazione, pagine |
+| Esplora | Indietro e Avanti, Esporta, Grafo, Mappa, Grafo e mappa, Matrice, apri e chiudi i filtri |
+
+Restano parole i comandi che sono il contenuto della pagina: le domande di Esplora, Base e Avanzata, i moduli con la
+motivazione. Le icone sole si capiscono meno delle icone con etichetta
+([Wiedenbeck 1999](https://doi.org/10.1080/014492999119129)), quindi ogni icona ha il suo suggerimento.
+
+Il componente `IconaAzione.vue`:
+
+- il nome accessibile è l'etichetta completa, per esempio «Indicatori di qualità di Saba Malaspina 6»;
+- il suggerimento compare al passaggio del mouse, dopo 0,35 secondi, e subito al fuoco da tastiera;
+- si chiude con Esc e resta mentre il puntatore ci sta sopra (WCAG 2.1, criterio 1.4.13);
+- come scheda usa `aria-selected`, come interruttore `aria-pressed`.
+
+Gli esiti delle edizioni e le gravità delle anomalie hanno colore, icona e parola. Il colore da solo non basta.
+
+## Che cosa puoi fare qui
+
+Fonti e Revisione si aprono con il riquadro «Che cosa puoi fare qui». Dice il ruolo di chi guarda: senza accesso, con
+accesso, amministratore, oppure versione dimostrativa in sola lettura. Elenca le azioni della sezione:
+
+- **quelle permesse**, con il segno di spunta e, se si fanno altrove, il collegamento (per esempio «Amministrazione →
+  Edizioni»);
+- **le altre**, con il lucchetto e chi può farle. Quando basta un account c'è anche «Accedi».
+
+Il riquadro si chiude e resta chiuso per chi l'ha già letto.
+
+Nelle pagine, le azioni non permesse **non spariscono**: restano al loro posto con il lucchetto. Al clic non fanno nulla
+e mostrano il motivo, per esempio «Decidi l'esito dell'edizione — solo un amministratore». Così chi guarda sa prima
+del clic che cosa succederà, e se non succede sa perché
+([Vermeulen et al. 2013](https://doi.org/10.1145/2470654.2466255);
+[Hutchins, Hollan e Norman 1985](https://doi.org/10.1207/s15327051hci0104_2)).
+
+| Azione | Senza accesso | Con accesso | Amministratore |
+|---|---|---|---|
+| Vedere edizioni, qualità, testo, anomalie, statistiche | sì | sì | sì |
+| Costruire, leggere ed esportare le reti in Esplora | sì | sì | sì |
+| Segnalare che cosa fare di un'anomalia, ritirare la segnalazione | no | sì | sì |
+| Salvare una rete in Esplora | no | sì | sì |
+| Decidere un'anomalia, decidere in blocco | no | no | sì |
+| Ricontrollare un'edizione, rieseguire i controlli | no | no | sì |
+| Decidere l'esito di un'edizione | no | no | sì |
+| Importare o aggiornare edizioni, fissare la versione in uso | no | no | sì |
+
+Nella versione dimostrativa si può soltanto leggere. Le regole restano decise dal server: l'interfaccia le anticipa
+soltanto (`frontend/src/permessi.ts`).
 
 ## Che cosa manca
 

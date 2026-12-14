@@ -33,6 +33,9 @@ function api_(edizioni = EDIZIONI) {
 }
 const bottone = (w: { findAll: (s: string) => { text: () => string; trigger: (e: string) => Promise<void> }[] }, testo: string) =>
   w.findAll('button').find(b => b.text() === testo)!
+/** Pulsanti con sola icona: si trovano per nome accessibile (REQ-UI-22). */
+const perNome = (w: { find: (s: string) => { trigger: (e: string) => Promise<void>; attributes: (a: string) => string | undefined } }, inizio: string) =>
+  w.find(`button[aria-label^="${inizio}"]`)
 
 beforeEach(() => { get.mockReset(); post.mockReset(); azzeraSessione() })
 
@@ -53,8 +56,11 @@ describe('Revisione per edizione', () => {
     expect(wrapper.find('.edizione h2').text()).toContain('Registri angioini IV')
     expect(wrapper.text()).toContain('1261 documenti')
     expect(wrapper.text()).toContain('rielaborata il 2026-12-06')
-    expect(wrapper.text()).toContain('Accedere per segnalare')                       // senza accesso
-    expect(wrapper.findAll('button').some(b => ['Decidi', 'Segnala'].includes(b.text()))).toBe(false)
+    expect(wrapper.find('.cosa-puoi-fare').text()).toContain('senza accesso')            // senza accesso (REQ-UI-23)
+    expect(wrapper.find('.cosa-puoi-fare').text()).toContain('serve un account')
+    expect(wrapper.find('.cosa-puoi-fare a[href^="/accedi"]').exists()).toBe(true)
+    expect(perNome(wrapper as never, 'Segnala che cosa fare').attributes('aria-disabled')).toBe('true')
+    expect(wrapper.find('button[aria-label^="Decidi l\'anomalia"]').exists()).toBe(false)
     expect(wrapper.find('.qualita').text()).toContain('Qualità della fonte')          // statistiche: REQ-VAL-G6
     await wrapper.find('table.edizioni tbody tr').find('button').trigger('click')       // «Tutte»
     await flushPromises()
@@ -67,7 +73,7 @@ describe('Revisione per edizione', () => {
     sessione.value = { autenticato: true, utente: 'admin', amministratore: true, accesso_riservato: false }
     const { wrapper } = await monta(RevisioneView, {}, '/revisione?versione=3')
     post.mockResolvedValueOnce({ controllo: 9, stats: { nuove: 1, ancora_presenti: 171, non_piu_rilevate: 0 } })
-    await bottone(wrapper as never, 'Ricontrolla questa edizione').trigger('click')
+    await bottone(wrapper as never, 'Ricontrolla').trigger('click')
     await flushPromises()
     expect(post).toHaveBeenCalledWith('versioni/3/ricontrolla/', {})
     expect(wrapper.find('[role=status]').text()).toContain('1 nuove, 171 ancora presenti')
@@ -90,9 +96,14 @@ describe('Revisione per edizione', () => {
     sessione.value = { autenticato: true, utente: 'studioso', amministratore: false, accesso_riservato: false }
     const { wrapper } = await monta(RevisioneView, {}, '/revisione?versione=3')
     expect(wrapper.find('.azioni').exists()).toBe(false)                              // né blocco, né ricontrollo, né esito
-    expect(wrapper.text()).toContain('spettano a un amministratore')
-    expect(wrapper.findAll('button').some(b => b.text() === 'Decidi')).toBe(false)
-    await bottone(wrapper as never, 'Segnala').trigger('click')
+    const bloccate = wrapper.findAll('.azioni-bloccate button')                         // restano visibili, con il lucchetto
+    expect(bloccate).toHaveLength(3)
+    expect(bloccate.every(b => b.attributes('aria-disabled') === 'true')).toBe(true)
+    expect(wrapper.find('.azioni-bloccate').text()).toContain('solo un amministratore')
+    await bloccate[0].trigger('click')
+    expect(post).not.toHaveBeenCalled()
+    expect(wrapper.find('button[aria-label^="Decidi l\'anomalia"]').exists()).toBe(false)
+    await perNome(wrapper as never, 'Segnala che cosa fare').trigger('click')
     expect(wrapper.text()).toContain('Che cosa fare')
     await wrapper.findAll('select').at(-1)!.setValue('rifiutare')
     await wrapper.find('td input[required]').setValue('È un rinvio corretto')
@@ -103,15 +114,15 @@ describe('Revisione per edizione', () => {
     expect(post).toHaveBeenLastCalledWith('anomalie/1/segnala/', { decision: 'rifiutare', reason: 'È un rinvio corretto' })
     expect(wrapper.find('ul.segnalazioni').text()).toContain('studioso propone rifiutare')
     expect(wrapper.findAll('ul.segnalazioni button')).toHaveLength(0)                   // «Usa» solo per l'amministratore
-    await bottone(wrapper as never, 'Cambia segnalazione').trigger('click')
+    await perNome(wrapper as never, 'Cambia la tua segnalazione').trigger('click')
     expect((wrapper.find('td input[required]').element as HTMLInputElement).value).toBe('È un rinvio corretto')
     post.mockResolvedValueOnce({ ...d.anomalie[0], segnalazioni: [] })
-    await bottone(wrapper as never, 'Ritira la segnalazione').trigger('click')
+    await perNome(wrapper as never, 'Ritira la tua segnalazione').trigger('click')
     await flushPromises()
     expect(post).toHaveBeenLastCalledWith('anomalie/1/segnala/', { ritira: true })
     expect(wrapper.find('ul.segnalazioni').exists()).toBe(false)
     post.mockRejectedValueOnce(new Error('la motivazione è obbligatoria'))             // errore del server
-    await bottone(wrapper as never, 'Segnala').trigger('click')
+    await perNome(wrapper as never, 'Segnala che cosa fare').trigger('click')
     await wrapper.findAll('form').at(-1)!.trigger('submit')
     await flushPromises()
     expect(wrapper.find('[role=alert]').text()).toContain('obbligatoria')
@@ -154,7 +165,7 @@ describe('Revisione per edizione', () => {
     expect(post).toHaveBeenLastCalledWith('versioni/3/esito/', { esito: 'accettato con riserva', motivazione: 'Toponimi rivisti, persone da identificare' })
     expect(wrapper.find('[role=status]').text()).toBe('Esito dell\'edizione: accettato con riserva.')
     post.mockRejectedValueOnce(new Error('la motivazione è obbligatoria'))
-    await bottone(wrapper as never, 'Ricontrolla questa edizione').trigger('click')
+    await bottone(wrapper as never, 'Ricontrolla').trigger('click')
     await flushPromises()
     expect(wrapper.find('[role=alert]').text()).toContain('obbligatoria')
   })

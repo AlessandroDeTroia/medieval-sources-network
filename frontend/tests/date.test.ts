@@ -65,7 +65,7 @@ describe('Date ereditate in Esplora', () => {
     const anno = wrapper.findAll('input[type=number]')[0]
     expect(anno.attributes('min')).toBe('1210')
     expect(wrapper.findComponent(TimeLine).props('ereditate')).toBe(true)
-    await wrapper.find('button.esporta').trigger('click')
+    await wrapper.find('button[aria-label^="Esporta"]').trigger('click')
     await vi.waitFor(() => expect(wrapper.find('dl.scheda').exists()).toBe(true))
     expect(wrapper.find('dl.scheda').text()).toContain('Nel periodo il 99% del peso viene da date ereditate dalla fonte o dalla raccolta (7 documenti)')
   })

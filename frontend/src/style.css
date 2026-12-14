@@ -141,7 +141,7 @@ button:disabled { opacity: .5; cursor: default; }
 .estremi { margin: .2rem 0; padding-left: 1.4rem; }
 .sezioni { margin: .6rem 0 0; }
 
-.scorri { overflow-x: auto; }
+.scorri { overflow-x: auto; position: relative; }
 /* ------------------------------------------------------------------ schermi stretti */
 @media (max-width: 760px) {
   main { padding: 1rem; }
@@ -153,7 +153,9 @@ button:disabled { opacity: .5; cursor: default; }
 }
 @media (max-width: 1024px) {
   /* le tabelle larghe scorrono in sé, non la pagina (WCAG 1.4.10) */
-  table { display: block; overflow-x: auto; }
+  /* position: relative tiene dentro la tabella anche i testi nascosti per i lettori di schermo (posizione assoluta):
+     altrimenti allargano la pagina e la barra in basso finisce fuori dallo schermo del telefono */
+  table { display: block; overflow-x: auto; position: relative; }
 }
 @media (pointer: coarse) {
   input, select, button { min-height: 44px; }

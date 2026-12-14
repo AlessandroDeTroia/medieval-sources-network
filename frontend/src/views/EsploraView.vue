@@ -8,7 +8,11 @@
      Ogni combinazione sta nell'indirizzo, così si può citare; salvata, diventa una rete riproducibile con impronta.
      Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516). -->
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import {
+  BookOpenText, CircleCheck, Columns2, Download, Grid3x3, Info, LoaderCircle, Map as IconaMappa, MousePointerClick, Network,
+  PanelLeftClose, PanelLeftOpen, Redo2, RotateCw, Save, Sigma, TriangleAlert, Undo2,
+} from 'lucide-vue-next'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch, type Component } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   EMPTY_QUERY, NotPrecomputed, STATIC, exploreKey, exploreParams, get, parseExplore, post,
@@ -17,11 +21,14 @@ import {
 import GraphCanvas from '../components/GraphCanvas.vue'
 import { DEFINIZIONI, MISURE_EVIDENZA, NODI_MOLTI, evidenze, filtra, spiegazioni } from '../rete'
 import {
-  Cronologia, DOMANDE, NOTE_MODO, VISTE, adiacenze, breve, connessioneComune, effettoSenza, legamiPersonaLuogo, lettura,
-  luoghiDi, matriceAmmessa, misuraDellaDomanda, personeDi, senzaNodo, vistaDaIndirizzo, vistaEffettiva, vistaInIndirizzo,
-  type Domanda, type Modo, type Mostra, type OrdineMatrice, type StatoVista,
+  Cronologia, DOMANDE, NOTE_MODO, VISTE, adiacenze, breve, connessioneComune, effettoSenza, esitoAggiornamento, improntaDi,
+  legamiPersonaLuogo, lettura, luoghiDi, matriceAmmessa, misuraDellaDomanda, personeDi, reteSuperata, senzaNodo,
+  vistaDaIndirizzo, vistaEffettiva, vistaInIndirizzo,
+  type Domanda, type FaseAggiornamento, type Impronta, type Modo, type Mostra, type OrdineMatrice, type StatoVista,
 } from '../esplora'
 import TermineSpiegato from '../components/TermineSpiegato.vue'
+import IconaAzione from '../components/IconaAzione.vue'
+import { motivoBlocco, ruoloDi } from '../permessi'
 import PlacesMap from '../components/PlacesMap.vue'
 import MatriceRete from '../components/MatriceRete.vue'
 import NetworkChecks from '../components/NetworkChecks.vue'
@@ -40,6 +47,22 @@ const saved = ref<NetworkRun | null>(null)
 const runs = ref<NetworkRunSummary[]>([])
 const demoIndex = ref<{ k: string; l: string }[]>([])
 const loading = ref(false)
+/** Stato dell'aggiornamento (REQ-UI-21): in attesa, calcolo, esito. */
+const fase = ref<FaseAggiornamento>('fermo')
+const esitoAgg = ref('')
+const appenaAggiornato = ref(false)
+let primaDelCambio: Impronta | null = null
+let annuncia = false
+let spegni: ReturnType<typeof setTimeout> | undefined
+function inAttesa() {
+  clearTimeout(spegni)
+  if (fase.value !== 'in-attesa' && fase.value !== 'calcolo') primaDelCambio = improntaDi(result.value)
+  fase.value = 'in-attesa'; esitoAgg.value = ''
+}
+function chiudiEsito(fra: number) {
+  clearTimeout(spegni)
+  spegni = setTimeout(() => { if (fase.value === 'fatto' || fase.value === 'uguale') fase.value = 'fermo'; appenaAggiornato.value = false }, fra)
+}
 const error = ref('')
 const missing = ref(false)                 // versione dimostrativa: combinazione non precalcolata
 const personFilter = ref('')
@@ -220,6 +243,7 @@ watch(q, () => {
   if (key === applied) return
   applied = key
   saveStatus.value = ''
+  inAttesa()
   clearTimeout(timer)
   timer = setTimeout(() => {
     const extra: Record<string, string> = {}
@@ -266,19 +290,25 @@ const conMappa = computed(() => vistaEff.value === 'mappa' || vistaEff.value ===
 let requestId = 0
 async function explore() {
   const id = ++requestId
-  loading.value = true; error.value = ''; missing.value = false
+  if (fase.value !== 'in-attesa' && fase.value !== 'calcolo') primaDelCambio = improntaDi(result.value)
+  loading.value = true; error.value = ''; missing.value = false; fase.value = 'calcolo'; clearTimeout(spegni)
   try {
     const r = await get<Exploration>('esplora/', exploreParams(q))
     if (id !== requestId) return                       // è arrivata una risposta più recente
+    const e = esitoAggiornamento(primaDelCambio, improntaDi(r), nomeNodi.value as [string, string])
     result.value = r
+    if (annuncia) {
+      fase.value = e.fase; esitoAgg.value = e.testo; appenaAggiornato.value = e.fase === 'fatto'
+      chiudiEsito(e.fase === 'uguale' ? 9000 : 6000)
+    } else fase.value = 'fermo'
     forseInferenze(r)
     if (selected.value && !r.nodes.some(n => String(n[0]) === selected.value)) selected.value = null
     if (luogo.value !== null && !r.luoghi.some(l => l.id === luogo.value)) luogo.value = null
     if (senza.value !== null && !r.nodes.some(n => n[0] === senza.value)) senza.value = null
   } catch (e) {
     if (id !== requestId) return
-    if (e instanceof NotPrecomputed) { missing.value = true; result.value = saved.value ? result.value : null }
-    else error.value = (e as Error).message
+    if (e instanceof NotPrecomputed) { missing.value = true; result.value = saved.value ? result.value : null; fase.value = 'mancante' }
+    else { error.value = (e as Error).message; fase.value = 'errore' }
   } finally { if (id === requestId) loading.value = false }
 }
 
@@ -288,6 +318,7 @@ async function explore() {
 const collegamenti = ref<Exploration | null>(null)
 const collegamentiSenzaPeriodo = ref(false)
 let chiaveCollegamenti = ''
+const caricandoCollegamenti = ref(false)
 const servonoCollegamenti = computed(() => conMappa.value || vs.domanda === 'dove' || selected.value !== null || luogo.value !== null)
 async function caricaCollegamenti() {
   if (!servonoCollegamenti.value || !result.value) return
@@ -296,6 +327,7 @@ async function caricaCollegamenti() {
   const chiave = exploreKey(p)
   if (chiave === chiaveCollegamenti) return
   chiaveCollegamenti = chiave
+  caricandoCollegamenti.value = true
   try {
     collegamenti.value = await get<Exploration>('esplora/', p)
     collegamentiSenzaPeriodo.value = false
@@ -309,7 +341,7 @@ async function caricaCollegamenti() {
       } catch { /* si ricade sotto */ }
     }
     collegamenti.value = null
-  }
+  } finally { if (chiave === chiaveCollegamenti) caricandoCollegamenti.value = false }
 }
 watch([servonoCollegamenti, result], caricaCollegamenti)
 const legamiPL = computed(() => legamiPersonaLuogo(collegamenti.value))
@@ -593,6 +625,13 @@ function openDemo(key: string) {
 }
 
 let pronto = false
+const superata = computed(() => reteSuperata(fase.value) && !!graph.value)
+const ICONE_VISTE: Record<Mostra, Component> = { grafo: Network, insieme: Columns2, mappa: IconaMappa, matrice: Grid3x3 }
+const SPIEGA_VISTE: Record<Mostra, string> = {
+  grafo: 'Grafo: chi è citato con chi', insieme: 'Grafo e mappa affiancati, collegati nei due sensi',
+  mappa: 'Mappa dei luoghi citati', matrice: 'Matrice dei legami, per gruppi',
+}
+const bloccoSalva = computed(() => motivoBlocco('account', ruoloDi(sessione.value, STATIC)))
 onMounted(async () => {
   window.addEventListener('keydown', tasto)
   void contaDecisioni()
@@ -610,6 +649,7 @@ onMounted(async () => {
   else { applyRoute(); await explore() }
   await nextTick()
   pronto = true
+  annuncia = true
 })
 onBeforeUnmount(() => window.removeEventListener('keydown', tasto))
 </script>
@@ -627,14 +667,13 @@ onBeforeUnmount(() => window.removeEventListener('keydown', tasto))
         <button type="button" :class="{ scelto: !avanzata }" :aria-pressed="!avanzata" @click="scegliModo('base')">Base</button>
         <button type="button" :class="{ scelto: avanzata }" :aria-pressed="avanzata" @click="scegliModo('avanzata')">Avanzata</button>
       </div>
-      <button type="button" class="esporta" :disabled="!graph" @click="apriEsporta">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14" /></svg>
-        Esporta</button>
+      <IconaAzione :icona="Download" etichetta="Esporta ciò che vedi: citazione, indirizzo, nodi e legami" lato="destra"
+                   :disabilitato="!graph" @click="apriEsporta" />
     </div>
   </div>
   <div class="scelte-attive">
-    <button type="button" class="passo" :disabled="!quantiIndietro" title="Torna al passo precedente" @click="indietro">← Indietro</button>
-    <button type="button" class="passo" :disabled="!quantiAvanti" title="Rifai il passo annullato" @click="avanti">Avanti →</button>
+    <IconaAzione :icona="Undo2" etichetta="Indietro: torna al passo precedente" lato="sinistra" :disabilitato="!quantiIndietro" @click="indietro" />
+    <IconaAzione :icona="Redo2" etichetta="Avanti: rifai il passo annullato" lato="sinistra" :disabilitato="!quantiAvanti" @click="avanti" />
     <span class="muted">Stai guardando:</span>
     <ul class="etichette" aria-label="Scelte attive">
       <li v-for="e in etichette" :key="e.testo" :class="e.tipo">
@@ -642,16 +681,17 @@ onBeforeUnmount(() => window.removeEventListener('keydown', tasto))
         <button v-if="e.togli" type="button" class="togli" :aria-label="e.aria" :title="e.aria" @click="e.togli">×</button>
       </li>
     </ul>
-    <span v-if="graph" class="muted conteggio">· {{ num(nodiConLegami) }} {{ nodiConLegami === 1 ? nomeNodi[0] : nomeNodi[1] }} con legami, {{ num(archiVisibili) }} legami</span>
-    <span v-if="loading" class="muted"> · aggiornamento…</span>
+    <span v-if="graph" class="muted conteggio" :class="{ appena: appenaAggiornato, superato: superata }">· {{ num(nodiConLegami) }} {{ nodiConLegami === 1 ? nomeNodi[0] : nomeNodi[1] }} con legami, {{ num(archiVisibili) }} legami</span>
+    <span v-if="loading" class="muted aggiorno"><LoaderCircle class="gira" :size="14" aria-hidden="true" /> aggiorno</span>
   </div>
   <p v-if="notaModo" class="nota-modo" role="status"><span>{{ notaModo }}</span>
     <button type="button" class="togli" aria-label="Chiudi l'avviso" @click="notaModo = ''">×</button></p>
 
   <div class="banco" :class="{ chiuso: !filtersOpen }">
     <aside class="pannello" aria-label="Filtri">
-      <button type="button" class="apri-filtri" :aria-expanded="filtersOpen" @click="filtersOpen = !filtersOpen">
-        {{ filtersOpen ? '◂ Filtri' : '▸' }}<span v-if="!filtersOpen" class="sr-only">Apri i filtri</span></button>
+      <button type="button" class="apri-filtri" :aria-expanded="filtersOpen" :aria-label="filtersOpen ? 'Chiudi i filtri' : 'Apri i filtri'"
+              :title="filtersOpen ? 'Chiudi i filtri' : 'Apri i filtri'" @click="filtersOpen = !filtersOpen">
+        <component :is="filtersOpen ? PanelLeftClose : PanelLeftOpen" :size="18" aria-hidden="true" /><span v-if="filtersOpen" aria-hidden="true">Filtri</span></button>
       <template v-if="filtersOpen">
       <!-- base: una fonte o tutte -->
       <section v-if="!avanzata" class="card">
@@ -786,8 +826,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', tasto))
         </select>
         <template v-if="!saved">
           <label>Nome<input v-model="saveName" placeholder="es. Manfredi 1258-1266" /></label>
-          <button :disabled="STATIC || !saveName.trim() || !result?.nodes.length" @click="save">Salva questa combinazione</button>
-          <p class="muted small">{{ STATIC ? 'Disattivato nella versione dimostrativa.' : 'Per salvare serve l\'accesso come studioso: si registrano ambito, filtri, versioni delle fonti e impronta.' }}</p>
+          <IconaAzione :icona="Save" testo="Salva" variante="primaria" lato="sinistra" :bloccato="bloccoSalva"
+                       :disabilitato="!saveName.trim() || !result?.nodes.length"
+                       :etichetta="saveName.trim() ? 'Salva questa combinazione: ambito, filtri, versioni delle fonti e impronta' : 'Dai un nome alla rete per salvarla'" @click="save" />
           <p v-if="saveStatus" class="small">{{ saveStatus }}</p>
         </template>
       </section>
@@ -808,12 +849,25 @@ onBeforeUnmount(() => window.removeEventListener('keydown', tasto))
           <label class="check vista-check"><input v-model="vista.soloComponentePrincipale" type="checkbox" /> <span>solo la componente principale</span></label>
         </template>
         <div class="viste" role="tablist" aria-label="Vista">
-          <button v-for="v in visteDisponibili" :key="v.id" type="button" role="tab" :aria-selected="vistaEff === v.id" :class="{ scelto: vistaEff === v.id }"
-                  @click="vs.mostra = v.id">{{ v.etichetta }}</button>
+          <IconaAzione v-for="v in visteDisponibili" :key="v.id" ruolo="tab" :icona="ICONE_VISTE[v.id]" :etichetta="SPIEGA_VISTE[v.id]"
+                       :premuto="vistaEff === v.id" lato="destra" @click="vs.mostra = v.id" />
         </div>
       </div>
 
-      <p v-if="error" class="error">{{ error }}</p>
+      <div class="stato-calcolo" :class="fase" role="status" aria-live="polite">
+        <template v-if="fase === 'in-attesa' || fase === 'calcolo'">
+          <LoaderCircle class="gira" :size="18" aria-hidden="true" />
+          <span><strong>Ricalcolo la rete</strong><template v-if="graph"> · grafo, mappa e lettura mostrano ancora quella di prima</template>.</span>
+          <span class="barra" aria-hidden="true"></span>
+        </template>
+        <template v-else-if="fase === 'fatto'"><CircleCheck :size="18" aria-hidden="true" /><span>{{ esitoAgg }}</span></template>
+        <template v-else-if="fase === 'uguale'"><Info :size="18" aria-hidden="true" /><span>{{ esitoAgg }}</span></template>
+        <template v-else-if="fase === 'errore'"><TriangleAlert :size="18" aria-hidden="true" />
+          <span><strong>Rete non aggiornata</strong>: {{ error }}<template v-if="graph"> Si vede ancora quella di prima.</template></span>
+          <IconaAzione :icona="RotateCw" testo="Riprova" etichetta="Ricalcola la rete con le scelte attuali" lato="destra" @click="explore" />
+        </template>
+      </div>
+      <p v-if="error && fase !== 'errore'" class="error" role="alert">{{ error }}</p>
       <div v-if="missing" class="card avviso">
         <p><strong>Combinazione non precalcolata nella versione dimostrativa.</strong>
           La versione dimostrativa non ha il server che calcola al volo: contiene una selezione di combinazioni.
@@ -851,7 +905,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', tasto))
           <p v-if="avvisoGrafo" class="avviso-blu small">{{ avvisoGrafo }}</p>
         </div>
 
-        <div class="viste-corpo" :class="vistaEff">
+        <div class="viste-corpo" :class="[vistaEff, { superata }]" :inert="superata || undefined">
           <div v-if="conGrafo" class="riquadro-grafo">
             <GraphCanvas v-if="visibile?.nodes.length" :run="visibile" :size-by="dimensione" :color-by="colore" :focus="q.persone" :selected="selected"
                          :accesi="accesiGrafo" :anelli="comuni" :primi="primiDomanda" :semplice="!avanzata" @select="scegliNodo" />
@@ -860,6 +914,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', tasto))
           </div>
           <div v-if="conMappa" class="riquadro-mappa">
             <p class="guida-mappa small">{{ guidaMappa }}</p>
+            <p v-if="caricandoCollegamenti" class="muted small aggiorno"><LoaderCircle class="gira" :size="14" aria-hidden="true" /> Carico i legami tra persone e luoghi…</p>
             <PlacesMap v-if="luoghiMappa.length" :places="luoghiMappa" :accesi="accesiMappa" :scelto="luogo" :note="noteMappa" @select="scegliLuogo" />
             <p v-else class="muted small">
               Nessun luogo con coordinate nell'ambito{{ q.persone.length ? ` citato insieme ${q.persone.length === 1 ? 'alla persona' : 'alle persone scelte'}` : '' }}{{ q.dal !== null || q.al !== null ? ' nel periodo' : '' }}.
@@ -880,7 +935,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', tasto))
         </p>
       </template>
 
-      <div class="striscia-tempo">
+      <div class="striscia-tempo" :class="{ superata }">
         <TimeLine v-if="avail?.anni || avail?.anni_con_ereditate" :series="avail.linea_del_tempo" :persona="result?.persona_nel_tempo" :quante="q.persone.length" :dal="q.dal" :al="q.al" :ereditate="q.ereditate" @period="setPeriod" />
         <p v-else-if="avail" class="muted small">Linea del tempo: le fonti scelte non hanno documenti datati. Nelle cronache il tempo è l'ordine del racconto.</p>
       </div>
@@ -888,11 +943,11 @@ onBeforeUnmount(() => window.removeEventListener('keydown', tasto))
 
     <aside class="riquadro-lettura" aria-label="Lettura">
       <div class="schede" role="tablist" aria-label="Pannello">
-        <button type="button" role="tab" :aria-selected="pannello === 'lettura'" :class="{ scelto: pannello === 'lettura' }" @click="pannello = 'lettura'">Lettura</button>
-        <button type="button" role="tab" :aria-selected="pannello === 'nodo'" :class="{ scelto: pannello === 'nodo' }" @click="pannello = 'nodo'">Selezione</button>
-        <button v-if="avanzata" type="button" role="tab" :aria-selected="pannello === 'misure'" :class="{ scelto: pannello === 'misure' }" @click="pannello = 'misure'">Misure</button>
+        <button type="button" role="tab" :aria-selected="pannello === 'lettura'" :class="{ scelto: pannello === 'lettura' }" title="Lettura in parole della rete" @click="pannello = 'lettura'"><BookOpenText :size="16" aria-hidden="true" /> Lettura</button>
+        <button type="button" role="tab" :aria-selected="pannello === 'nodo'" :class="{ scelto: pannello === 'nodo' }" title="La persona o il luogo scelto" @click="pannello = 'nodo'"><MousePointerClick :size="16" aria-hidden="true" /> Selezione</button>
+        <button v-if="avanzata" type="button" role="tab" :aria-selected="pannello === 'misure'" :class="{ scelto: pannello === 'misure' }" title="Statistiche e primi per misura" @click="pannello = 'misure'"><Sigma :size="16" aria-hidden="true" /> Misure</button>
       </div>
-      <div class="corpo">
+      <div class="corpo" :class="{ superata }" :inert="superata || undefined">
         <template v-if="pannello === 'lettura'">
           <template v-if="letturaDomanda">
             <h2 class="rubrica">{{ letturaDomanda.titolo }}</h2>
@@ -1070,6 +1125,30 @@ onBeforeUnmount(() => window.removeEventListener('keydown', tasto))
 </template>
 
 <style scoped>
+/* ---- stato dell'aggiornamento (REQ-UI-21) */
+.stato-calcolo { position: relative; display: flex; align-items: center; gap: .5rem; min-height: 0; border-radius: 4px; font-size: .88rem;
+  margin-bottom: 0; overflow: hidden; }
+.stato-calcolo:not(.fermo):not(.mancante) { padding: .4rem .6rem; margin-bottom: .5rem; }
+.stato-calcolo span { flex: 1; }
+.stato-calcolo.in-attesa, .stato-calcolo.calcolo { background: var(--highlight); color: var(--ink); }
+.stato-calcolo.fatto { background: var(--ok-bg); color: var(--ok); }
+.stato-calcolo.uguale { background: var(--place-bg); color: var(--ink); }
+.stato-calcolo.errore { background: var(--crit-bg); color: var(--crit); }
+.stato-calcolo .barra { position: absolute; left: 0; bottom: 0; height: 3px; width: 35%; flex: none; background: var(--accent); animation: scorre 1.1s ease-in-out infinite; }
+@keyframes scorre { from { transform: translateX(-100%); } to { transform: translateX(300%); } }
+.gira { animation: gira 1s linear infinite; flex: none; }
+@keyframes gira { to { transform: rotate(360deg); } }
+.aggiorno { display: inline-flex; align-items: center; gap: .25rem; }
+/* la rete superata si vela solo se il calcolo dura più di un istante, così le risposte rapide non lampeggiano */
+.viste-corpo, .corpo, .striscia-tempo { transition: opacity .15s ease, filter .15s ease; }
+.viste-corpo.superata, .corpo.superata, .striscia-tempo.superata { opacity: .35; filter: grayscale(.8); transition: opacity .2s ease .15s, filter .2s ease .15s; }
+.conteggio.appena { background: var(--ok-bg); color: var(--ok); border-radius: 4px; padding: 0 .3rem; }
+.conteggio.superato { text-decoration: line-through; }
+@media (prefers-reduced-motion: reduce) {
+  .gira, .stato-calcolo .barra { animation: none; }
+  .stato-calcolo .barra { width: 100%; opacity: .5; }
+  .superata, .viste-corpo, .corpo, .striscia-tempo { transition: none; }
+}
 /* ---- testata: domanda, modalità, esporta */
 .testata { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; margin-bottom: .4rem; }
 .testata h1 { margin: 0; font-size: 1.5rem; }
@@ -1079,14 +1158,11 @@ onBeforeUnmount(() => window.removeEventListener('keydown', tasto))
 .modo { display: flex; }
 .modo button:first-child { border-radius: var(--radius) 0 0 var(--radius); }
 .modo button:last-child { border-radius: 0 var(--radius) var(--radius) 0; margin-left: -1px; }
-.testata button, .viste button, .schede button, .passo { background: var(--surface); color: var(--ink); border: 1px solid var(--line); cursor: pointer; }
-.testata button:hover, .viste button:hover { border-color: var(--accent); color: var(--accent); }
-button.scelto, .testata button.scelto:hover, .viste button.scelto:hover { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
-.esporta { display: inline-flex; gap: .35rem; align-items: center; }
+.testata button, .schede button { background: var(--surface); color: var(--ink); border: 1px solid var(--line); cursor: pointer; }
+.testata button:hover { border-color: var(--accent); color: var(--accent); }
+button.scelto, .testata button.scelto:hover { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 /* ---- scelte attive */
 .scelte-attive { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .5rem; font-size: .9rem; }
-.passo { font-size: .82rem; padding: .15rem .55rem; }
-.passo:disabled { opacity: .45; cursor: default; }
 .etichette { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: .3rem; }
 .etichette li { display: inline-flex; align-items: center; gap: .1rem; background: var(--place-bg); color: var(--ink); border-radius: var(--radius); padding: .1rem .25rem .1rem .55rem; }
 .etichette li.persona, .etichette li.senza { background: var(--pers-bg); }
@@ -1103,7 +1179,7 @@ button.scelto, .testata button.scelto:hover, .viste button.scelto:hover { backgr
 .pannello { position: sticky; top: .5rem; max-height: calc(100vh - 1rem); overflow-y: auto; }
 /* con la lettura sotto (fino a 1200 px), la colonna dei filtri non resta appiccicata: scorrendo copriva il pannello */
 @media (max-width: 1200px) { .pannello { position: static; max-height: none; overflow: visible; } }
-.apri-filtri { background: transparent; border: 0; color: var(--ink); font-family: var(--font-display); font-weight: var(--display-weight); padding: .2rem .1rem .5rem; cursor: pointer; }
+.apri-filtri { display: inline-flex; align-items: center; gap: .35rem; background: transparent; border: 0; color: var(--ink); font-family: var(--font-display); font-weight: var(--display-weight); padding: .2rem .1rem .5rem; cursor: pointer; }
 .pannello .card { padding: .8rem; margin-bottom: .7rem; }
 .pannello h2 { margin: 0 0 .5rem; font-size: 1.05rem; }
 .pannello legend h2 { margin: 0; }
@@ -1127,10 +1203,7 @@ legend { font-size: .85rem; color: var(--muted); margin-bottom: .2rem; padding: 
 .comandi label { font-size: .8rem; color: var(--muted); }
 .comandi input[type=number] { width: 5rem; }
 .comandi .vista-check { align-self: flex-end; margin-bottom: .3rem; }
-.viste { margin-left: auto; display: flex; }
-.viste button { border-radius: 0; margin-left: -1px; font-size: .88rem; }
-.viste button:first-child { border-radius: var(--radius) 0 0 var(--radius); }
-.viste button:last-child { border-radius: 0 var(--radius) var(--radius) 0; }
+.viste { margin-left: auto; display: flex; gap: .2rem; }
 .sintesi p { margin: .2rem 0; }
 .viste-corpo { display: grid; grid-template-columns: minmax(0, 1fr); gap: .7rem; margin-top: .4rem; }
 .viste-corpo.insieme { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); --altezza-mappa: clamp(320px, 62vh, 560px); }
@@ -1152,7 +1225,7 @@ legend { font-size: .85rem; color: var(--muted); margin-bottom: .2rem; padding: 
 .riquadro-lettura .corpo { overflow-y: auto; }
 @media (max-width: 1200px) { .riquadro-lettura { position: static; max-height: none; } }
 .schede { display: flex; border-bottom: 1px solid var(--line); }
-.schede button { flex: 1; border: 0; border-bottom: 3px solid transparent; border-radius: 0; background: transparent; color: var(--ink); padding: .45rem .3rem; }
+.schede button { display: inline-flex; align-items: center; justify-content: center; gap: .3rem; flex: 1; border: 0; border-bottom: 3px solid transparent; border-radius: 0; background: transparent; color: var(--ink); padding: .45rem .3rem; }
 .schede button.scelto { border-bottom-color: var(--rubric); background: transparent; color: var(--ink); font-weight: 700; }
 .corpo { padding: .8rem; display: flex; flex-direction: column; gap: .55rem; }
 .corpo h2 { margin: 0; font-size: 1.15rem; }
