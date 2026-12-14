@@ -13,6 +13,7 @@ import {
 import { computed, onMounted, ref, watch, type Component } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { STATIC, get, type Entity, type Menzione, type Page, type ProfiloScheda, type VicinoScheda } from '../api'
+import CorreggiUnione from '../components/CorreggiUnione.vue'
 import CosaPuoiFare from '../components/CosaPuoiFare.vue'
 import DatiWikidata from '../components/DatiWikidata.vue'
 import DecisioniScheda from '../components/DecisioniScheda.vue'
@@ -69,6 +70,13 @@ const urlWikidata = computed(() => wikidata.value ? (wikidata.value.value.starts
 const NASCOSTI = new Set(['forme', 'chiave', 'identita', 'documento'])
 const attrs = computed(() => attributi(Object.fromEntries(Object.entries(entity.value?.attrs ?? {}).filter(([k]) => !NASCOSTI.has(k)))))
 const vaInEsplora = computed(() => entity.value?.kind === 'person' && !entity.value.merged_into && !entity.value.attrs.escluso_dalle_reti)
+/** Correzione delle unioni della base comune: solo amministratori, non nella demo (REQ-MOD-11). */
+const correggeUnioni = computed(() => !STATIC && sessione.value.amministratore)
+function unioneCorretta(e: { azione: 'separa' | 'inverti'; scheda: Entity }) {
+  esito.value = e.azione === 'separa' ? `«${e.scheda.label}» è di nuovo una scheda a sé.` : `«${e.scheda.label}» è ora la scheda principale.`
+  if (String(e.scheda.id) === props.id) void carica()
+  else void router.push({ name: 'scheda', params: { id: e.scheda.id } })
+}
 const vicini = computed(() => (profilo.value?.persone.length ?? 0) + (profilo.value?.luoghi.length ?? 0) + (profilo.value?.gruppi.length ?? 0))
 
 // ------------------------------------------------------------------ dati
@@ -171,6 +179,8 @@ const gruppiVicini = computed<{ titolo: string; voci: VicinoScheda[]; classe: st
         <p v-if="entity.merged_into" class="avviso-blu"><GitMerge :size="15" aria-hidden="true" /> Variante ricondotta a
           <RouterLink :to="{ name: 'scheda', params: { id: entity.merged_into } }">{{ principale?.label ?? `scheda ${entity.merged_into}` }}</RouterLink>:
           le sue menzioni contano là.</p>
+        <CorreggiUnione v-if="entity.merged_into && correggeUnioni" class="correggi" :variante="{ id: entity.id, label: entity.label }"
+                        :principale="principale?.label ?? `scheda ${entity.merged_into}`" @fatto="unioneCorretta" />
       </div>
       <div class="azioni">
         <IconaAzione v-if="vaInEsplora" :icona="Network" testo="Rete" variante="primaria" lato="destra"
@@ -346,6 +356,16 @@ const gruppiVicini = computed<{ titolo: string; voci: VicinoScheda[]; classe: st
       <!-- Decisioni -->
       <template v-else>
         <CosaPuoiFare sezione="scheda" :voci="PERMESSI_SCHEDA" />
+        <section v-if="profilo?.ricondotte.length" class="card varianti">
+          <h2>Varianti ricondotte a questa scheda ({{ profilo.ricondotte.length }})</h2>
+          <p class="muted small">Le loro menzioni contano qui.<template v-if="correggeUnioni"> Se un'unione è sbagliata, o è nel verso sbagliato, si corregge da qui, con il motivo.</template></p>
+          <ul>
+            <li v-for="v in profilo.ricondotte" :key="v.id">
+              <RouterLink :to="{ name: 'scheda', params: { id: v.id } }">{{ v.label }}</RouterLink>
+              <CorreggiUnione v-if="correggeUnioni" :variante="v" :principale="entity.label" @fatto="unioneCorretta" />
+            </li>
+          </ul>
+        </section>
         <DecisioniScheda :entity="entity" @cambiate="carica" />
       </template>
     </section>
@@ -439,6 +459,9 @@ const gruppiVicini = computed<{ titolo: string; voci: VicinoScheda[]; classe: st
 .identificatori li { display: flex; gap: .6rem; flex-wrap: wrap; align-items: baseline; }
 .identificatori a { display: inline-flex; align-items: center; gap: .2rem; }
 .small { font-size: .82rem; }
+.correggi { margin-top: .5rem; }
+.varianti ul { list-style: none; margin: 0; padding: 0; display: grid; gap: .6rem; }
+.varianti li { display: grid; gap: .3rem; max-width: none; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 @media (max-width: 760px) {
   .profilo { grid-template-columns: auto minmax(0, 1fr); }

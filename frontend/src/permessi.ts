@@ -59,4 +59,5 @@ export const PERMESSI_SCHEDA: Permesso[] = [
   { testo: 'Leggere la scheda, le menzioni con il loro passo, le relazioni e i dati degli archivi esterni', chi: 'tutti' },
   { testo: 'Unire la scheda a un\'altra, separarla o escluderla dalle reti nella propria vista, e proporlo per tutti', chi: 'account' },
   { testo: 'Accettare una proposta e cambiare la base comune', chi: 'amministratori', dove: { to: '/amministrazione?scheda=proposte', testo: 'Amministrazione → Proposte' } },
+  { testo: 'Annullare o rovesciare un\'unione della base comune, con il motivo', chi: 'amministratori' },
 ]

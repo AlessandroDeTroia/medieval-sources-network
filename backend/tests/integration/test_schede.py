@@ -86,7 +86,7 @@ def test_le_ricondotte_contano_con_la_scheda_principale(anonimo, v1):
     riga = next(e for e in anonimo.get("/api/entita/", {"q": "Manfredi"}).json()["results"])
     assert riga["fonti"][0]["n"] == 2                                # la menzione della variante conta qui
     p = anonimo.get(f"/api/entita/{manfredi.pk}/profilo/").json()
-    assert p["ricondotte"] == [variante.pk] and p["menzioni"]["totale"] == 2
+    assert p["ricondotte"] == [{"id": variante.pk, "label": "Manfredus princeps"}] and p["menzioni"]["totale"] == 2
     assert anonimo.get(f"/api/entita/{variante.pk}/").status_code == 200   # la variante si apre ancora
     galvano = anonimo.get(f"/api/entita/{Entity.objects.get(label='Galvano Lancia').pk}/profilo/").json()
     assert galvano["persone"][0] == {"id": manfredi.pk, "label": "Manfredi di Svevia", "n": 1}

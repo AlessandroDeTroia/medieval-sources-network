@@ -96,3 +96,25 @@ La versione dimostrativa non ha accesso, quindi non mostra queste funzioni.
   Prosopographical Research (Prosopographica et Genealogica 13).
 - Pasin, M., Bradley, J. (2015). Factoid-based prosopography and computer ontologies: towards an integrated approach.
   *Digital Scholarship in the Humanities* 30(1), 86–97. [doi:10.1093/llc/fqt037](https://doi.org/10.1093/llc/fqt037)
+
+## Correggere un'unione della base comune (REQ-MOD-11)
+
+Un'unione accettata nella base comune può essere sbagliata. Può riguardare due persone diverse, oppure essere fatta nel
+verso sbagliato: per esempio Carlo I d'Angiò ricondotto a «Karolus» invece del contrario. Un amministratore la corregge
+dalla scheda, sempre con un motivo:
+
+- **Annulla l'unione.** La variante torna una scheda a sé, con le sue menzioni.
+- **Rendi principale.** L'unione si rovescia: la variante diventa la scheda principale, e la vecchia principale diventa
+  una sua variante. Anche le altre varianti della vecchia principale passano alla nuova, così nessuna resta ricondotta
+  a una variante.
+
+I comandi stanno in due punti:
+- nella scheda della variante, sotto l'avviso «Variante ricondotta a…»;
+- nella scheda principale, alla voce **Decisioni → Varianti ricondotte a questa scheda**.
+
+Ogni passo resta nella storia (`attrs.storia`) di tutte le schede toccate: chi, quando, perché e da quale scheda
+principale. Così l'operazione si può rifare a ritroso. Le reti e le pagine delle schede usano subito la nuova base
+comune. Le decisioni personali degli utenti restano come sono.
+
+API, solo amministratori: `POST /api/entita/<id>/separa/` e `POST /api/entita/<id>/inverti/`, con `{"motivo": "…"}`.
+Rispondono `400` se la scheda non è ricondotta a nessuna o se manca il motivo.

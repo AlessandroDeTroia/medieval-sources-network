@@ -189,7 +189,8 @@ def profilo(entity: Entity) -> dict:
     n_rel = (Factoid.objects.filter(Q(subject_id__in=ids) | Q(obj_id__in=ids), kind=Factoid.Kind.RELATION,
                                     segment__document__version_id__in=versioni).count())
     return {
-        "scheda": entity.pk, "ricondotte": ids[1:],
+        "scheda": entity.pk,
+        "ricondotte": [{"id": pk, "label": lab} for pk, lab in Entity.objects.filter(pk__in=ids[1:]).order_by("label").values_list("pk", "label")],
         "menzioni": {"totale": totale, "dal_testo": totale - per_prov.get(Provenance.INFERENCE, 0),
                      "inferite": per_prov.get(Provenance.INFERENCE, 0), "per_provenienza": per_prov},
         "forme": forme, "fonti": fonti,

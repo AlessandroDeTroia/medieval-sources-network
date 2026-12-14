@@ -19,7 +19,7 @@ from apps.prosopography.models import (Arricchimento, DatoEsterno, DecisionePers
 from apps.prosopography.regesta import tappe_da_presenze
 from apps.sources.datazione import per_documento
 from apps.prosopography.wikidata import decidi as decidi_dato
-from apps.prosopography.vista import Vista, applica_proposta, verifica
+from apps.prosopography.vista import Vista, applica_proposta, inverti_unione, separa_comune, verifica
 from apps.quality.models import Anomaly, Segnalazione, ValidationRun
 from apps.quality.tasks import run_checks
 from apps.sources.concordanze import decidi as decidi_concordanza
@@ -310,6 +310,24 @@ class EntityViewSet(viewsets.ReadOnlyModelViewSet):
         context = {**self.get_serializer_context(), "riassunti": schede.riassunti([e.pk for e in righe])}
         data = EntitySerializer(righe, many=True, context=context).data
         return self.get_paginated_response(data) if page is not None else Response(data)
+
+    @action(detail=True, methods=["post"], permission_classes=[permissions.IsAdminUser])
+    def separa(self, request, pk=None):
+        """Annulla l'unione nella base comune (REQ-MOD-11): la scheda torna a sé. Serve il motivo."""
+        try:
+            e = separa_comune(self.get_object(), request.user, request.data.get("motivo") or "")
+        except ValueError as err:
+            return Response({"errore": str(err)}, status=400)
+        return Response(EntitySerializer(e).data)
+
+    @action(detail=True, methods=["post"], permission_classes=[permissions.IsAdminUser])
+    def inverti(self, request, pk=None):
+        """Rovescia l'unione (REQ-MOD-11): questa variante diventa la scheda principale, la principale una sua variante."""
+        try:
+            e = inverti_unione(self.get_object(), request.user, request.data.get("motivo") or "")
+        except ValueError as err:
+            return Response({"errore": str(err)}, status=400)
+        return Response(EntitySerializer(e).data)
 
     @action(detail=False)
     def faccette(self, request):
