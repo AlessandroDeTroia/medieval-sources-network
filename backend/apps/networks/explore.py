@@ -18,7 +18,7 @@ from __future__ import annotations
 from collections import Counter, defaultdict
 from datetime import date
 
-from django.db.models import Count, Max, Min
+from django.db.models import Count, Max, Min, Q
 
 from apps.factoids.models import Mention, Provenance
 from apps.networks.models import NetworkSpec
@@ -96,7 +96,7 @@ def parse(query, utente=None) -> dict:
 
 
 def scope_sources(p: dict):
-    qs = Source.objects.all()
+    qs = Source.objects.filter(attiva=True)                     # le disattivate non contano (REQ-AGG-09)
     if p["fonti"]:
         qs = qs.filter(pk__in=p["fonti"])
     if p["portale"]:
@@ -128,7 +128,8 @@ def spec_for(p: dict, name: str = "Esplorazione") -> NetworkSpec:
 # ------------------------------------------------------------------ opzioni dell'ambito
 def scope_options() -> dict:
     """Portali, edizioni e raccolte tra cui scegliere l'ambito."""
-    sources = Source.objects.annotate(versioni=Count("versions")).filter(versioni__gt=0).order_by("portal", "title")
+    sources = (Source.objects.filter(attiva=True)                 # le fonti disattivate non si propongono (REQ-AGG-09)
+               .annotate(versioni=Count("versions")).filter(versioni__gt=0).order_by("portal", "title"))
     portals = defaultdict(list)
     for s in sources:
         portals[s.portal].append({"id": s.pk, "titolo": s.title, "tipo": s.kind})
@@ -138,7 +139,8 @@ def scope_options() -> dict:
                        for k, n in sorted(Counter(s.kind for s in sources).items())],
         "portali": [{"nome": name, "edizioni": items} for name, items in sorted(portals.items())],
         "raccolte": [{"slug": c.slug, "nome": c.name, "edizioni": c.n}
-                     for c in Corpus.objects.annotate(n=Count("sources", distinct=True)).filter(n__gt=0).order_by("name")],
+                     for c in Corpus.objects.annotate(n=Count("sources", distinct=True, filter=Q(sources__attiva=True)))
+                     .filter(n__gt=0).order_by("name")],
     }
 
 

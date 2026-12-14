@@ -2,7 +2,7 @@
      (REQ-UI-23); le azioni di ogni versione sono icone con suggerimento (REQ-UI-22).
      Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516), AGPL-3.0-or-later -->
 <script setup lang="ts">
-import { BookOpen, CircleCheck, CircleX, ClipboardCheck, Gauge, Pin, ShieldAlert, TriangleAlert, X } from 'lucide-vue-next'
+import { BookOpen, CircleCheck, CircleX, ClipboardCheck, Gauge, Pin, PowerOff, ShieldAlert, TriangleAlert, X } from 'lucide-vue-next'
 import { computed, onMounted, ref, type Component } from 'vue'
 import { get, type Corpus, type Page, type Source, type SourceVersion, type StatoVersioni } from '../api'
 import ConfrontoVersione from '../components/ConfrontoVersione.vue'
@@ -60,7 +60,9 @@ onMounted(async () => {
       <tbody>
         <template v-for="s in sources" :key="s.id">
           <tr v-for="(v, i) in versionsBySource.get(s.id) ?? [null]" :key="v?.id ?? `s${s.id}`" :class="{ scelta: v && selected?.id === v.id }">
-            <td><strong v-if="i === 0">{{ s.title }}</strong></td>
+            <td><strong v-if="i === 0">{{ s.title }}</strong>
+              <span v-if="i === 0 && s.attiva === false" class="tag rifiutato spenta" :title="`Disattivata: ${s.disattivata_motivo}`">
+                <PowerOff :size="12" aria-hidden="true" /> disattivata</span></td>
             <td>{{ i === 0 ? s.portal : '' }}</td>
             <td>{{ i === 0 ? s.kind : '' }}</td>
             <td><code v-if="v" :title="v.sha256">{{ nomeVersione(v) }}</code><span v-else class="muted">non importata</span>
@@ -108,6 +110,7 @@ onMounted(async () => {
 <style scoped>
 .scorri { overflow-x: auto; }
 .azioni { display: flex; gap: .3rem; white-space: nowrap; }
+.tag.spenta { display: inline-flex; align-items: center; gap: .2rem; margin-left: .3rem; }
 .tag.esito, .tag.in-uso { display: inline-flex; align-items: center; gap: .25rem; }
 .tag.in-uso { margin-left: .3rem; }
 .tag.corpus { margin-right: .3rem; }

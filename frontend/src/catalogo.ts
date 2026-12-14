@@ -8,6 +8,8 @@ export interface Edizione {
   id: number; portale: string; codice: string; titolo: string; url: string; gruppo: string; curatori: string
   periodo: string; consistenza: string; doi: string; dimensione: string; note: string; tipo: string
   presente: boolean; fonte: number | null; fonte_slug: string | null; versioni: number; segui: boolean
+  /** la fonte importata è disattivata (REQ-AGG-09): non conta e non si aggiorna di notte */
+  fonte_attiva?: boolean | null
   controllata_il: string | null; esito: string
 }
 
@@ -45,14 +47,16 @@ export function secoli(periodo: string): string[] {
   return Array.from({ length: b - a + 1 }, (_, i) => romano(a + i))
 }
 
-export type Stato = 'importate' | 'seguite' | 'da-importare' | 'non-elencate'
+export type Stato = 'importate' | 'seguite' | 'da-importare' | 'non-elencate' | 'disattivate'
 export const STATI: Record<Stato, string> = {
   importate: 'importate', seguite: 'seguite ogni notte', 'da-importare': 'da importare', 'non-elencate': 'non più elencate',
+  disattivate: 'disattivate',
 }
 export function stati(e: Edizione): Stato[] {
   const s: Stato[] = [e.fonte !== null ? 'importate' : 'da-importare']
   if (e.segui) s.push('seguite')
   if (!e.presente) s.push('non-elencate')
+  if (e.fonte_attiva === false) s.push('disattivate')
   return s
 }
 

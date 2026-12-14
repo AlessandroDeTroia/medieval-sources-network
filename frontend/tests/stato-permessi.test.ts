@@ -191,13 +191,15 @@ describe('REQ-UI-23 che cosa si può fare', () => {
     expect(di_nuovo.find('details').attributes('open')).toBeUndefined()            // ogni pagina riparte chiusa
     sessione.value = { autenticato: true, utente: 'admin', amministratore: true, accesso_riservato: false }
     const admin = mount(CosaPuoiFare, { props: { sezione: 'fonti', voci: PERMESSI_FONTI }, global: { plugins: [router] } })
-    expect(admin.find('summary').text()).toContain('5 su 5')
+    expect(admin.find('summary').text()).toContain('6 su 6')
     expect(admin.find('a[href="/amministrazione?scheda=edizioni"]').exists()).toBe(true)
   })
 
-  it('REQ-UI-23 REQ-UI-22 Fonti: che cosa si può fare, azioni come icone, qualità che si apre e si chiude', async () => {
-    simulaApi(api as never, { 'corpora/': d.page(d.corpora), 'fonti/': d.page(d.fonti), 'versioni/': d.page(d.versioni) })
+  it('REQ-UI-23 REQ-UI-22 REQ-AGG-09 Fonti: che cosa si può fare, azioni come icone, qualità che si apre e si chiude', async () => {
+    simulaApi(api as never, { 'corpora/': d.page(d.corpora), 'versioni/': d.page(d.versioni),
+      'fonti/': d.page([{ ...d.fonti[0], attiva: false, disattivata_motivo: 'da rivedere' }, ...d.fonti.slice(1)]) })
     const { wrapper } = await monta(FontiView)
+    expect(wrapper.find('.tag.spenta').attributes('title')).toBe('Disattivata: da rivedere')       // REQ-AGG-09
     expect(wrapper.find('.cosa-puoi-fare').text()).toContain('senza accesso')
     expect(wrapper.find('.cosa-puoi-fare').text()).toContain('Importare o aggiornare un\'edizione dai portali')
     const qualita = wrapper.find('button[aria-label^="Indicatori di qualità"]')

@@ -156,7 +156,9 @@ const azione = (e: Edizione) => (e.fonte ? `Aggiorna «${e.titolo}» dal portale
                   <template v-if="e.note"> · {{ e.note }}</template><template v-if="!e.presente"> · non più elencata dal portale</template></div>
                 <div v-if="e.fonte_slug" class="nel-portale"><span class="tag accettato">nel portale</span>
                   <code>{{ e.fonte_slug }}</code>, {{ e.versioni }} {{ e.versioni === 1 ? 'versione' : 'versioni' }}
-                  <span v-if="e.esito" class="muted esito"> · {{ e.esito }}</span></div>
+                  <span v-if="e.esito" class="muted esito"> · {{ e.esito }}</span>
+                  <span v-if="e.fonte_attiva === false" class="tag rifiutato" title="Fonte disattivata in Amministrazione → Versioni: non conta e non si aggiorna di notte">
+                    disattivata<template v-if="e.segui">: aggiornamento sospeso</template></span></div>
                 <div v-else-if="e.esito" class="muted esito">{{ e.esito }}</div>
               </div>
               <div class="azioni">

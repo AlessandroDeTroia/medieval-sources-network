@@ -66,6 +66,7 @@ sezioni:
       - {id: REQ-AGG-06, stato: implementato, titolo: "Ogni rete registra le versioni delle fonti usate"}
       - {id: REQ-AGG-07, stato: parziale, titolo: "Cruscotto dei cambiamenti e delle reti toccate (i cambiamenti di ogni versione si vedono nel pannello «Versioni in uso»; mancano le reti toccate)"}
       - {id: REQ-AGG-08, stato: implementato, titolo: "Vale sempre l'ultima versione importata di ogni fonte; un amministratore può fissarne una precedente, con il motivo, nel pannello «Versioni in uso»: reti, Esplora e controlli del portale usano quella, e il pannello avvisa che ce n'è una più recente (docs/versioni-e-schema.md)"}
+      - {id: REQ-AGG-09, stato: implementato, titolo: "Un amministratore disattiva una fonte sincronizzata, con il motivo, e la riattiva: disattivata resta nella base con tutte le versioni, ma non conta da nessuna parte (schede, profili, reti, Esplora, mappe, date, controlli, concordanze) e non si aggiorna più di notte; «segui» resta e riprende alla riattivazione; gli altri amministratori ricevono una notifica (richiesta di Alessandro De Troia, 14 dicembre 2026)"}
 
   - id: VAL
     titolo: Validazione e controllo delle anomalie

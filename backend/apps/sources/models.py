@@ -57,6 +57,13 @@ class Source(models.Model):
                                            related_name="+")
     versione_scelta_il = models.DateTimeField(null=True, blank=True)
 
+    # Fonte disattivata (REQ-AGG-09): resta nella base con tutte le versioni, ma non conta da nessuna parte (schede,
+    # reti, Esplora, mappe, date, controlli) e non si aggiorna più di notte. Solo un amministratore, con il motivo.
+    attiva = models.BooleanField(default=True, help_text="Spenta: la fonte non conta da nessuna parte e non si aggiorna di notte")
+    disattivata_motivo = models.TextField(blank=True)
+    disattivata_da = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    disattivata_il = models.DateTimeField(null=True, blank=True)
+
     def __str__(self):
         return self.title
 

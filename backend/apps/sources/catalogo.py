@@ -107,7 +107,8 @@ def importa_edizione(ed: Edizione, fetch: Fetch | None = None, adesso=None) -> t
 def aggiorna_seguite(fetch: Fetch | None = None, adesso=None) -> list[dict]:
     """Ogni edizione seguita e ancora elencata: scaricamento e importazione; un errore non ferma le altre."""
     esiti = []
-    for ed in Edizione.objects.filter(segui=True, presente=True):
+    # una fonte disattivata non si aggiorna (REQ-AGG-09): «segui» resta, e riprende quando la fonte si riattiva
+    for ed in Edizione.objects.filter(segui=True, presente=True).exclude(fonte__attiva=False):
         try:
             versione, nuova = importa_edizione(ed, fetch, adesso)
             esiti.append({"edizione": ed.pk, "versione": versione.pk, "nuova": nuova})

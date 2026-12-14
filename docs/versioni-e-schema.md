@@ -21,6 +21,33 @@ delle euristiche di Nielsen e Molich, visibilità dello stato del sistema e prev
 Le reti salvate restano legate alle versioni con cui sono state calcolate (REQ-AGG-06): fissare una versione
 non le cambia.
 
+
+## Fonti disattivate (REQ-AGG-09)
+
+Un amministratore può disattivare una fonte sincronizzata dai portali, sempre con un motivo, e riattivarla quando vuole
+(richiesta di Alessandro De Troia, 14 dicembre 2026). Il comando sta in **Amministrazione → Versioni**, sopra le
+versioni di ciascuna fonte.
+
+**Quando la fonte è disattivata:**
+- **Resta nella base**, con tutte le versioni, le menzioni e le anomalie. Non si cancella nulla.
+- **Non conta da nessuna parte.** È fuori da:
+  - versioni in uso, schede e loro profili;
+  - Esplora, quindi anche reti, mappe, linea del tempo e date;
+  - controlli del portale e concordanze.
+
+  Le schede che compaiono solo in fonti disattivate non si mostrano più nell'elenco. Le reti già salvate restano
+  quelle che erano: registrano le versioni usate.
+- **Non si aggiorna di notte.** Il segno «segui» dell'edizione nel catalogo resta e l'aggiornamento riprende quando la
+  fonte si riattiva. Nel catalogo la riga dice «disattivata: aggiornamento sospeso».
+- **Si vede sempre.** In Fonti c'è l'etichetta «disattivata», con il motivo. Nel pannello si leggono chi l'ha
+  disattivata, quando e perché. Gli altri amministratori ricevono una notifica.
+
+API: `POST /api/fonti/<id>/attiva/`, solo amministratori.
+- Per disattivare: `{"attiva": false, "motivo": "…"}`. Il motivo è obbligatorio.
+- Per riattivare: `{"attiva": true}`.
+
+Per le ricerche ci sono `versioni_in_uso(anche_disattivate=True)` e il campo `attiva` della fonte.
+
 ## Confronto con la versione precedente (REQ-VAL-16)
 
 A ogni importazione, rielaborazione e ricontrollo la versione si confronta con quella importata subito prima
