@@ -223,6 +223,7 @@ docker compose exec web python manage.py aggiorna_fonte pseudo-iamsilla-historia
 
 Le stesse operazioni si fanno dall'interfaccia: *Amministrazione → Catalogo delle edizioni*, con un account di amministratore. Lì si trovano i filtri per portale, gruppo e stato, i pulsanti «Importa»/«Aggiorna» e la casella «Segui». Le fanno anche le azioni della lista *Edizioni* in `/admin/`.
 
+- **Textor:** l'elenco si legge dalla biblioteca (`/textor/biblioteca`, circa mille edizioni dal rinnovo del sito di dicembre 2026), con la pagina principale come riserva. Il titolo unisce autore e opera; il tipo proposto viene dal genere («epistolografia» → epistolare, «fonti documentarie» → documentaria, il resto narrativa) e si corregge nella scheda della fonte.
 - **Mezzogiorno medievale:** con l'archivio dell'edizione si scaricano anche `luoghi.xml` e `persone.xml` del giorno, che si conservano accanto all'originale.
 - **Versioni:** una versione nuova nasce solo se il contenuto è cambiato. Per Textor si ignora la data di generazione che il portale cambia a ogni scaricamento. L'esito dell'ultimo controllo compare nel catalogo.
 - **Aggiornamento notturno:** ogni notte (alle 2:41, ora cambiabile con `MSN_ORA_AGGIORNAMENTO_FONTI`) Celery beat aggiorna il catalogo e le edizioni seguite. Dopo una novità partono i controlli sull'intera base.
