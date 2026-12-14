@@ -58,22 +58,23 @@ sezioni:
     titolo: Aggiornamento continuo
     requisiti:
       - {id: REQ-AGG-01, stato: previsto, titolo: "Controllo pianificato dei cambiamenti delle fonti"}
-      - {id: REQ-AGG-02, stato: parziale, titolo: "Confronto tra versioni: una versione identica non si reimporta"}
+      - {id: REQ-AGG-02, stato: implementato, titolo: "Confronto tra versioni: una versione identica non si reimporta; una versione nuova si confronta con la precedente oggetto per oggetto (documenti, segmenti, menzioni, voci, identificativi, indicatori) e il riassunto si vede in Fonti e nel pannello «Versioni in uso» (docs/versioni-e-schema.md)"}
       - {id: REQ-AGG-03, stato: previsto, titolo: "Riancoraggio delle annotazioni ai passi modificati"}
       - {id: REQ-AGG-04, stato: previsto, titolo: "Rielaborazione mirata dei soli documenti cambiati"}
       - {id: REQ-AGG-05, stato: previsto, titolo: "Risoluzione dei conflitti tra fonte aggiornata e convalide"}
       - {id: REQ-AGG-06, stato: implementato, titolo: "Ogni rete registra le versioni delle fonti usate"}
-      - {id: REQ-AGG-07, stato: previsto, titolo: "Cruscotto dei cambiamenti e delle reti toccate"}
+      - {id: REQ-AGG-07, stato: parziale, titolo: "Cruscotto dei cambiamenti e delle reti toccate (i cambiamenti di ogni versione si vedono nel pannello «Versioni in uso»; mancano le reti toccate)"}
+      - {id: REQ-AGG-08, stato: implementato, titolo: "Vale sempre l'ultima versione importata di ogni fonte; un amministratore può fissarne una precedente, con il motivo, nel pannello «Versioni in uso»: reti, Esplora e controlli del portale usano quella, e il pannello avvisa che ce n'è una più recente (docs/versioni-e-schema.md)"}
 
   - id: VAL
     titolo: Validazione e controllo delle anomalie
     requisiti:
-      - {id: REQ-VAL-11, stato: previsto, titolo: "Validità rispetto allo schema dichiarato dalla fonte"}
+      - {id: REQ-VAL-11, stato: implementato, titolo: "Validità rispetto allo schema dichiarato dalla fonte (xml-model): RELAX NG, XML Schema e Schematron in XSLT 1; schemi conservati con impronta; sostituti dichiarati; Schematron in XSLT 2 segnalato come non verificabile; indicatore conformità allo schema (docs/versioni-e-schema.md)"}
       - {id: REQ-VAL-12, stato: implementato, titolo: "Integrità dei riferimenti e voci orfane"}
       - {id: REQ-VAL-13, stato: implementato, titolo: "Identificativi esterni duplicati o contraddittori"}
       - {id: REQ-VAL-14, stato: implementato, titolo: "Marcature di tipo sbagliato e figure non storiche"}
       - {id: REQ-VAL-15, stato: parziale, titolo: "Metadati mancanti (licenza, DOI, versione, data)"}
-      - {id: REQ-VAL-16, stato: previsto, titolo: "Regressioni rispetto alla versione precedente"}
+      - {id: REQ-VAL-16, stato: implementato, titolo: "Regressioni rispetto alla versione precedente: documenti, segmenti e menzioni rimossi, testo cambiato, menzioni che cambiano tipo o voce, identificativi esterni persi, indicatori peggiorati oltre la tolleranza; ogni gruppo è un'anomalia con le prove, decisa da un amministratore (docs/versioni-e-schema.md)"}
       - {id: REQ-VAL-21, stato: parziale, titolo: "Validazione dei dati estratti: date, tempo, spazio, relazioni (date e coordinate; relazioni con se stesse e parentele in cerchio dopo le riconduzioni; altre regole previste)"}
       - {id: REQ-VAL-31, stato: implementato, titolo: "Riconciliazione delle persone tra fonti per identificativo esterno: un solo nodo"}
       - {id: REQ-VAL-32, stato: parziale, titolo: "Abbinamento dei documenti tra portali e tavole di concordanza (tavole importate, proposte su data, luogo, persone e testo decise da un amministratore; manca l'uso nelle reti e nel Lettore)"}

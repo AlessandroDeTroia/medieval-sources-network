@@ -78,3 +78,13 @@ def fixture_path() -> Path:
 @pytest.fixture
 def catalogue() -> dict[str, dict]:
     return load_catalogue()
+
+
+@pytest.fixture(autouse=True)
+def _schemi_senza_rete(monkeypatch):
+    """I collaudi non scaricano schemi: uno schema remoto risulta «non verificabile», salvo test che lo forniscono."""
+    import rfm.schema
+
+    def offline(url, timeout=60):
+        raise OSError("rete disattivata nei collaudi")
+    monkeypatch.setattr(rfm.schema, "scarica", offline)

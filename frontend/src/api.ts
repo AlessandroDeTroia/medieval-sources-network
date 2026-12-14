@@ -14,7 +14,47 @@ export interface SourceVersion {
   id: number; source: number; label: string; doi: string; sha256: string; retrieved_at: string
   meta: Record<string, unknown>; diagnosis: Record<string, unknown>
   indicators: Record<string, number | null>; evaluation: Evaluation
+  /** validità rispetto agli schemi dichiarati dalla fonte (REQ-VAL-11) */
+  schema?: EsitoSchema
+  /** confronto con la versione importata prima (REQ-VAL-16); vuoto per la prima versione */
+  confronto?: Confronto | Record<string, never>
   outcome: string; outcome_reason: string
+}
+export interface SchemaUsato {
+  href: string; tipo: string; file: number; non_validi: number; stato?: 'verificato' | 'non verificabile'
+  motivo?: string; origine?: string; sostituto?: boolean; nota?: string; sha256?: string
+}
+export interface EsitoSchema {
+  file_controllati?: number; file_validi?: number; file_senza_schema?: number; file_non_leggibili?: number
+  schemi?: SchemaUsato[]; errori?: { file: string; schema: string; riga: number | null; messaggio: string }[]
+  file_non_validi?: string[]; conformita: number | null; errore?: string
+}
+export interface VoceConfronto { id: string; etichetta: string; tipo: string }
+export interface GruppoCambio { da: VoceConfronto; a: VoceConfronto; n: number; forme: string[] }
+export interface Confronto {
+  precedente: number; precedente_etichetta: string; errore?: string; stesso_testo: boolean
+  documenti: { prima: number; dopo: number; rimossi: string[]; aggiunti: string[] }
+  segmenti: { prima: number; dopo: number; uguali: number; testo_cambiato: number; spostati: number
+              rimossi: number; aggiunti: number }
+  menzioni: { prima: number; dopo: number; uguali: number; cambio_tipo: number; cambio_entita: number
+              rimosse: number; aggiunte: number; passaggi_di_tipo: Record<string, number>
+              gruppi_cambio_tipo: GruppoCambio[]; gruppi_cambio_entita: GruppoCambio[] }
+  entita: { prima: number; dopo: number; identificativi_persi: { entita: VoceConfronto; ora: VoceConfronto; persi: string[] }[] }
+  indicatori?: { codice: string; etichetta: string; prima: number; dopo: number; tolleranza: number }[]
+}
+/** Riassunto del confronto con la versione precedente, per gli elenchi. */
+export interface RiassuntoConfronto {
+  precedente: string; errore?: string; stesso_testo?: boolean; documenti_rimossi?: number; documenti_aggiunti?: number
+  segmenti_cambiati?: number; segmenti_rimossi?: number; segmenti_aggiunti?: number; menzioni_rimosse?: number
+  menzioni_aggiunte?: number; cambio_tipo?: number; cambio_voce?: number; identificativi_persi?: number
+  indicatori_peggiorati?: number
+}
+/** Versione in uso di una fonte: l'ultima, o una precedente fissata con il motivo (REQ-AGG-08). */
+export interface StatoVersioni {
+  fonte: number; titolo: string; slug: string; portale: string; in_uso: number | null; ultima: number | null
+  fissata: boolean; motivo: string; scelta_il: string | null; scelta_da: string | null
+  versioni: { id: number; etichetta: string; importata: string; esito: string; conformita_schema: number | null
+              confronto: RiassuntoConfronto | null }[]
 }
 /** Stato della revisione di un'edizione (versione importata). */
 export interface EdizioneRevisione {
@@ -259,6 +299,7 @@ async function staticGet(path: string, params: Record<string, string | number | 
     const hash = fnv1a(key)                               // 16 file, per prima cifra dell'hash
     return (await load<Record<string, unknown>>(`esplora/${hash[0]}.json`))[hash]
   }
+  if (res === 'fonti' && id === 'versioni-in-uso') return load('versioni-in-uso.json')
   if (res === 'versioni' && id === 'revisione') return load('revisione-edizioni.json')
   if (res === 'versioni' && sub === 'indice') return load(`indice-${id}.json`)
   if (res === 'versioni' && sub === 'statistiche') return load(`statistiche-${id}.json`)

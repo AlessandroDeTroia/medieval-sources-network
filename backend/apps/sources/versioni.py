@@ -1,0 +1,152 @@
+"""Versioni di una fonte: quale si usa, com'è rispetto alla precedente, se rispetta lo schema dichiarato.
+
+- Vale l'ultima versione importata di ogni fonte. Un amministratore può fissarne una precedente, con il
+  motivo (``Source.versione_in_uso``): reti, Esplora e controlli del portale usano allora quella, e il
+  pannello avvisa che ne esiste una più recente (REQ-AGG-08).
+- A ogni importazione, rielaborazione e ricontrollo la versione si confronta con quella importata prima
+  (``rfm.confronto``) e si valida contro gli schemi che dichiara (``rfm.schema``); i cambiamenti e i file
+  non validi diventano anomalie che un amministratore decide (REQ-VAL-16, REQ-VAL-11).
+
+Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516). AGPL-3.0-or-later.
+"""
+from __future__ import annotations
+
+from pathlib import Path
+
+from django.conf import settings
+from django.utils import timezone
+
+from apps.sources.models import Source, SourceVersion
+from rfm import confronto as rfm_confronto
+from rfm import plugins
+from rfm import schema as rfm_schema
+
+
+# ---------------------------------------------------------------- versione in uso
+def ultima(source: Source) -> SourceVersion | None:
+    return SourceVersion.objects.filter(source=source).order_by("-retrieved_at", "-pk").first()
+
+
+def in_uso(source: Source) -> SourceVersion | None:
+    v = source.versione_in_uso
+    return v if v is not None and v.source_id == source.pk else ultima(source)
+
+
+def versioni_in_uso(sources=None) -> list[SourceVersion]:
+    """La versione da usare per ogni fonte (tutte, o quelle indicate): la fissata, altrimenti l'ultima."""
+    qs = SourceVersion.objects.select_related("source").order_by("source_id", "retrieved_at", "pk")
+    if sources is not None:
+        qs = qs.filter(source__in=sources)
+    per_fonte: dict[int, SourceVersion] = {}
+    for v in qs:
+        per_fonte[v.source_id] = v
+    fissate = dict(Source.objects.filter(pk__in=per_fonte, versione_in_uso__isnull=False)
+                   .values_list("pk", "versione_in_uso"))
+    if fissate:
+        scelte = {v.pk: v for v in SourceVersion.objects.select_related("source").filter(pk__in=fissate.values())}
+        for sid, vid in fissate.items():
+            if vid in scelte and scelte[vid].source_id == sid:
+                per_fonte[sid] = scelte[vid]
+    return list(per_fonte.values())
+
+
+def fissa(source: Source, version: SourceVersion | None, motivo: str, user=None) -> Source:
+    """Fissa una versione (con motivo obbligatorio se non è l'ultima) o torna all'ultima con ``None``."""
+    if version is not None and version.source_id != source.pk:
+        raise ValueError("la versione non appartiene a questa fonte")
+    if version is not None and version == ultima(source):
+        version = None                               # scegliere l'ultima equivale a seguire la regola
+    if version is not None and not (motivo or "").strip():
+        raise ValueError("serve il motivo per usare una versione diversa dall'ultima")
+    source.versione_in_uso = version
+    source.versione_motivo = (motivo or "").strip() if version else ""
+    source.versione_scelta_da = user if getattr(user, "is_authenticated", False) else None
+    source.versione_scelta_il = timezone.now()
+    source.save(update_fields=["versione_in_uso", "versione_motivo", "versione_scelta_da", "versione_scelta_il"])
+    return source
+
+
+def stato(source: Source) -> dict:
+    """Per il pannello: tutte le versioni, quale è in uso e perché."""
+    versioni = list(SourceVersion.objects.filter(source=source).order_by("-retrieved_at", "-pk"))
+    usata = in_uso(source)
+    return {
+        "fonte": source.pk, "titolo": source.title, "slug": source.slug, "portale": source.portal,
+        "in_uso": usata.pk if usata else None, "ultima": versioni[0].pk if versioni else None,
+        "fissata": source.versione_in_uso_id is not None and usata is not None and usata.pk != versioni[0].pk,
+        "motivo": source.versione_motivo, "scelta_il": source.versione_scelta_il,
+        "scelta_da": source.versione_scelta_da.get_username() if source.versione_scelta_da else None,
+        "versioni": [{"id": v.pk, "etichetta": v.label or v.sha256[:12], "importata": v.retrieved_at,
+                      "esito": v.outcome, "conformita_schema": (v.indicators or {}).get("conformita_schema"),
+                      "confronto": riassunto(v.confronto)} for v in versioni],
+    }
+
+
+# ---------------------------------------------------------------- confronto e schema
+def precedente(version: SourceVersion) -> SourceVersion | None:
+    """La versione della stessa fonte importata subito prima (per una nuova versione: l'ultima esistente)."""
+    qs = SourceVersion.objects.filter(source=version.source)
+    if version.pk:
+        qs = qs.exclude(pk=version.pk)
+        if version.retrieved_at:
+            qs = qs.filter(retrieved_at__lte=version.retrieved_at)
+    return qs.order_by("-retrieved_at", "-pk").first()
+
+
+def cartella_schemi() -> Path:
+    return Path(settings.SOURCE_STORE) / "_schemi"
+
+
+def verifica_schema(stored: Path) -> dict:
+    try:
+        return rfm_schema.verifica(stored, rfm_schema.Schemi(cartella=cartella_schemi()))
+    except Exception as exc:                          # file non leggibile: si registra, non si blocca
+        return {"errore": f"{type(exc).__name__}: {exc}"[:300], "conformita": None}
+
+
+def confronta(version: SourceVersion, corpus, connector) -> dict:
+    prima = precedente(version)
+    if prima is None:
+        return {}
+    base = {"precedente": prima.pk, "precedente_etichetta": prima.label or prima.sha256[:12]}
+    try:
+        vecchio = connector.load(prima.stored_path, prima.source.slug)
+    except Exception as exc:
+        return {**base, "errore": f"la versione precedente non si legge più: {type(exc).__name__}: {exc}"[:300]}
+    return {**base, **rfm_confronto.confronta(vecchio, corpus)}
+
+
+def prepara(version: SourceVersion, corpus, connector, stored: Path) -> tuple[dict, dict]:
+    """Schema e confronto della versione; aggiunge le segnalazioni al corpus prima della validazione."""
+    schema = verifica_schema(stored)
+    conf = confronta(version, corpus, connector)
+    corpus.issues = list(corpus.issues) + rfm_schema.segnalazioni(schema) + rfm_confronto.segnalazioni(
+        conf, conf.get("precedente_etichetta", ""))
+    return schema, conf
+
+
+def regressioni_indicatori(version: SourceVersion, indicatori: dict, soglie: list[dict], validator, conf: dict,
+                           parametri: dict | None = None) -> None:
+    """Indicatori peggiorati rispetto alla versione precedente: nel confronto e tra le anomalie."""
+    prima = SourceVersion.objects.filter(pk=conf.get("precedente")).first() if conf else None
+    if prima is None:
+        return
+    righe = rfm_confronto.regressioni_indicatori(prima.indicators, indicatori, soglie, parametri)
+    conf["indicatori"] = righe
+    for s in rfm_confronto.segnalazioni_indicatori(righe, conf.get("precedente_etichetta", "")):
+        validator._add(s["level"], s["rule"], s["target"], s["message"], **s["evidence"])
+
+
+def riassunto(conf: dict) -> dict | None:
+    """Poche cifre per gli elenchi: che cosa cambia rispetto alla precedente."""
+    if not conf:
+        return None
+    if "errore" in conf:
+        return {"precedente": conf.get("precedente_etichetta"), "errore": conf["errore"]}
+    m, s, d = conf["menzioni"], conf["segmenti"], conf["documenti"]
+    return {"precedente": conf.get("precedente_etichetta"), "stesso_testo": conf["stesso_testo"],
+            "documenti_rimossi": len(d["rimossi"]), "documenti_aggiunti": len(d["aggiunti"]),
+            "segmenti_cambiati": s["testo_cambiato"], "segmenti_rimossi": s["rimossi"], "segmenti_aggiunti": s["aggiunti"],
+            "menzioni_rimosse": m["rimosse"], "menzioni_aggiunte": m["aggiunte"], "cambio_tipo": m["cambio_tipo"],
+            "cambio_voce": m["cambio_entita"], "identificativi_persi": len(conf["entita"]["identificativi_persi"]),
+            "indicatori_peggiorati": len(conf.get("indicatori", []))}

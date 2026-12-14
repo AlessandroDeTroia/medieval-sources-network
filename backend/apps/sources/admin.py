@@ -37,7 +37,12 @@ class SourceAdmin(admin.ModelAdmin):
                      "description": "Il periodo coperto (fatti narrati o atti registrati) passa ai documenti senza data "
                                     "propria; la redazione si mostra e non si eredita. Non scrivere qui l'anno della "
                                     "pubblicazione moderna dell'edizione. Indicare sempre chi lo dice.",
-                     "fields": ["copertura_da", "copertura_a", "redazione_da", "redazione_a", "datazione_nota"]})]
+                     "fields": ["copertura_da", "copertura_a", "redazione_da", "redazione_a", "datazione_nota"]}),
+                 ("Versione in uso", {
+                     "description": "Vale l'ultima versione importata. Per usarne una precedente servono il motivo "
+                                    "e il pannello «Versioni in uso» dell'amministrazione: qui si legge soltanto.",
+                     "fields": ["versione_in_uso", "versione_motivo", "versione_scelta_da", "versione_scelta_il"]})]
+    readonly_fields = ["versione_in_uso", "versione_motivo", "versione_scelta_da", "versione_scelta_il"]
 
 
 @admin.register(Edizione)
@@ -73,9 +78,10 @@ class SourceVersionAdmin(admin.ModelAdmin):
     form = SourceVersionForm
     list_display = ["source", "label", "retrieved_at", "outcome"]
     list_filter = ["outcome", "source"]
-    readonly_fields = ["sha256", "file_path", "retrieved_at", "meta", "diagnosis", "indicators", "evaluation"]
+    readonly_fields = ["sha256", "file_path", "retrieved_at", "meta", "diagnosis", "indicators", "evaluation",
+                       "schema", "confronto"]
     fields = ["source", "label", "doi", "outcome", "outcome_reason", "sha256", "file_path", "retrieved_at",
-              "meta", "diagnosis", "indicators", "evaluation"]
+              "meta", "diagnosis", "indicators", "evaluation", "schema", "confronto"]
 
 
 @admin.register(Document)

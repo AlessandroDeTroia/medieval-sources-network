@@ -132,7 +132,16 @@ def revalidate_version(version: SourceVersion, trigger: str = ValidationRun.Trig
         connector = plugins.get("connector", version.source.connector).factory()
         corpus = connector.load(version.stored_path, version.source.slug)
         corpus.meta.update({k: v for k, v in version.meta.items() if k not in corpus.meta})
+        from apps.sources import versioni
+        schema, conf = versioni.prepara(version, corpus, connector, version.stored_path)
         validator = Validator(policy_path()).run(corpus)
+        # gli indicatori della versione non si ricalcolano qui: si confrontano quelli registrati all'importazione
+        from apps.sources.services import current_thresholds
+        versioni.regressioni_indicatori(version, version.indicators, current_thresholds(
+            list(version.source.corpora.values_list("id", flat=True))), validator, conf,
+            validator.policy.get("parametri", {}).get("confronto_versioni"))
+        version.schema, version.confronto = schema, conf
+        version.save(update_fields=["schema", "confronto"])
     except Exception as exc:                            # file assente o non leggibile: si registra, non si blocca
         run.error = f"{type(exc).__name__}: {exc}"
         run.finished_at = timezone.now()
@@ -152,13 +161,11 @@ def validate_portal(trigger: str = ValidationRun.Trigger.REQUEST, user=None) -> 
 
 def run_all(trigger: str = ValidationRun.Trigger.REQUEST, user=None, versions: bool = True,
             portal: bool = True) -> list[ValidationRun]:
-    """Tutti i controlli: ogni versione più recente di ciascuna fonte, poi l'intera base."""
+    """Tutti i controlli: la versione in uso di ciascuna fonte (l'ultima, o quella fissata), poi l'intera base."""
     runs = []
     if versions:
-        latest = {}
-        for v in SourceVersion.objects.select_related("source").order_by("source_id", "retrieved_at", "pk"):
-            latest[v.source_id] = v
-        runs += [revalidate_version(v, trigger, user) for v in latest.values()]
+        from apps.sources.versioni import versioni_in_uso
+        runs += [revalidate_version(v, trigger, user) for v in versioni_in_uso()]
     if portal:
         runs.append(validate_portal(trigger, user))
     return runs

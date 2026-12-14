@@ -1,0 +1,146 @@
+# Versioni di una fonte: quale si usa, che cosa cambia, se rispetta lo schema
+
+Requisiti: REQ-AGG-08 (versione in uso), REQ-VAL-16 (regressioni rispetto alla versione precedente),
+REQ-VAL-11 (validità rispetto allo schema dichiarato dalla fonte), REQ-AGG-02 (confronto tra versioni).
+
+## Quale versione si usa
+
+Vale sempre **l'ultima versione importata** di ogni fonte. Reti, Esplora, controlli del portale e
+avviso delle reti calcolate su versioni superate seguono questa regola.
+
+Un amministratore può fissare una versione precedente nel pannello **Amministrazione → Versioni in uso**,
+per esempio mentre si verifica che cosa ha cambiato la nuova. Servono sempre il motivo e un account di
+amministratore; il pannello registra chi ha scelto e quando, e finché la scelta resta mostra che esiste
+una versione più recente. Scegliere di nuovo l'ultima equivale a tornare alla regola. Nel pannello Django
+la scelta si legge soltanto.
+
+Il pannello mostra sempre lo stato (quale versione, chi, perché) e chiede il motivo prima di salvare: sono due
+delle euristiche di Nielsen e Molich, visibilità dello stato del sistema e prevenzione degli errori
+([Nielsen e Molich 1990](https://doi.org/10.1145/97243.97281)).
+
+Le reti salvate restano legate alle versioni con cui sono state calcolate (REQ-AGG-06): fissare una versione
+non le cambia.
+
+## Confronto con la versione precedente (REQ-VAL-16)
+
+A ogni importazione, rielaborazione e ricontrollo la versione si confronta con quella importata subito prima
+della stessa fonte (`rfm/confronto.py`). Non si guarda solo se il file è diverso: si dice che cosa è cambiato,
+oggetto per oggetto. È la distinzione tra revisione del file e cambiamento dei dati proposta per i dati
+versionati da [Klump et al. 2021](https://doi.org/10.5334/dsj-2021-012).
+
+| Oggetto | Come si appaia | Che cosa si conta |
+|---|---|---|
+| Documenti | chiave della sezione o dell'unità | rimossi, nuovi |
+| Segmenti | identificativo; se manca, stesso testo a spazi normalizzati | uguali, testo cambiato, spostati, rimossi, nuovi |
+| Menzioni | segmento appaiato, posizione e forma; se il testo è cambiato, forma e ordine di comparsa | uguali, cambio di tipo, cambio di voce, rimosse, nuove |
+| Voci | identificativo; una voce scomparsa le cui menzioni vanno tutte a un'altra è la stessa voce rinominata | identificativi esterni persi |
+| Indicatori | codice | peggiorati oltre la tolleranza |
+
+Ogni gruppo di cambiamenti diventa un'anomalia di livello «confronto», con le prove: esempi di testo prima e
+dopo, forme, voci di partenza e di arrivo. Un cambiamento può essere una correzione o un errore, quindi la
+decisione predefinita è sempre «rinviare» e decide un amministratore. Le regole e le gravità sono in
+`rfm/config/policy.json`:
+
+- `regressione_documento_rimosso` (alta);
+- `regressione_testo_cambiato` e `regressione_segmenti_rimossi` (media);
+- `regressione_menzioni_rimosse` (media);
+- `cambio_tipo_menzioni` (media);
+- `cambio_voce_menzioni` (bassa);
+- `regressione_identificativi` (media);
+- `regressione_indicatore` (media).
+
+Queste anomalie non escludono voci dalle reti, perché il loro oggetto non è una voce.
+
+Un indicatore è peggiorato se scende, o sale per quelli da tenere bassi, di più della tolleranza. La
+tolleranza è assoluta per i rapporti (0,01) e relativa per i numeri (10 %, almeno 1). Il peggioramento di una
+misura di qualità tra una consegna e la successiva è un controllo esplicito, con una soglia dichiarata
+([Schelter et al. 2018](https://doi.org/10.14778/3229863.3229867)). Il ritardo sulla fonte dipende dalla data
+dell'importazione e non si confronta. Le tolleranze sono in `parametri.confronto_versioni` della politica.
+
+Se la versione precedente non si legge più (file conservato mancante), il confronto registra l'errore e non
+blocca nulla.
+
+### Prova sui dati reali (13 dicembre 2026, base temporanea poi cancellata)
+
+Saba Malaspina, versione 6 rispetto alla 5:
+
+| | Risultato |
+|---|---|
+| Testo | lo stesso: 181 documenti e 2.033 segmenti uguali |
+| Menzioni | 2.329 in entrambe; 1.529 uguali |
+| Cambio di tipo | 556 menzioni (523 da persona a luogo, 33 da luogo a persona), in 44 gruppi |
+| Cambio di voce | 244 menzioni, in 19 gruppi |
+| Identificativi persi | nessuno |
+| Indicatori peggiorati | nessuno |
+
+I cambi di tipo sono soprattutto etnonimi ricondotti a un luogo. Per esempio *Gallicus* (persona) diventa
+*Francia* (luogo) in 161 menzioni, *Catalanus* diventa *Catalogna*, *Syculus* diventa *Sicilia*. I cambi di
+voce sono aggettivi ricondotti alla città, per esempio *Romanus* → *Roma* e *Messanensis* → *Messina*.
+
+Leggere «i Francesi» come il luogo Francia cambia le reti. Un etnonimo indica un gruppo di persone, non un
+luogo: per questo il confronto lo mostra e un amministratore decide. Intanto può fissare la versione 5.
+
+Pseudo-Iamsilla, versione 4 rispetto alla 1: stesso testo e 910 menzioni nuove.
+
+## Validità rispetto allo schema dichiarato (REQ-VAL-11)
+
+Un file TEI dichiara i suoi schemi con `<?xml-model href="…" schematypens="…"?>`. Per ogni file XML della
+versione conservata (un file, ogni XML di un archivio zip o di una cartella) `rfm/schema.py` controlla:
+
+- **RELAX NG** e **XML Schema**: con lxml (libxml2);
+- **Schematron in XSLT 1** (o senza `queryBinding`): con lxml;
+- **Schematron in XSLT 2 o 3**: non verificabile, perché il portale non ha un processore XSLT 2 libero già
+  integrato. Lo si dice come anomalia informativa (`schema_non_verificabile`) e non conta né come valido né
+  come non valido.
+
+Gli schemi remoti si scaricano una volta e si conservano con impronta e data in `<archivio>/_schemi/`, così i
+ricontrolli non dipendono dalla rete e si sa contro quale testo si è validato. Una connessione interrotta si
+ritenta tre volte; se lo schema resta irraggiungibile è «non verificabile».
+
+Uno schema con percorso relativo che il pacchetto non contiene si cerca in `rfm/config/schemi.json`. Per
+esempio `tei_all.rng` → `tei_all.rng` dell'ultima versione delle Linee guida TEI P5. Il sostituto si dichiara
+(`schema_sostituito`, informativa), perché la versione esatta usata dalla fonte non è nota.
+
+La **conformità allo schema** è la quota di file validi rispetto a tutti gli schemi verificabili che dichiarano.
+Senza schemi dichiarati o verificabili vale «non misurato» e non incide sull'esito. Ogni file non valido è
+un'anomalia `schema_non_valido` (media) con i primi errori e la riga.
+
+### Che cosa la validità non dice
+
+Un file valido rispetta le regole che il suo autore si è dato, niente di più. Due codifiche TEI entrambe valide
+possono rappresentare la stessa cosa in modi diversi: la validità permette lo scambio, non garantisce
+l'interoperabilità ([Bauman 2011](https://doi.org/10.4242/BalisageVol7.Bauman01);
+[Cummings 2019](https://doi.org/10.1093/llc/fqy071)). Per questo i connettori restano necessari, e la
+conformità è un indicatore tra gli altri, non un giudizio sulla qualità scientifica dell'edizione.
+
+### Prova sui dati reali
+
+| Fonte | Schemi | Esito |
+|---|---|---|
+| Textor (Saba Malaspina 5 e 6, Pseudo-Iamsilla 1 e 4) | `textor.rng`, `textor.sch` (XSLT 2) | RELAX NG valido; Schematron non verificabile |
+| Mezzogiorno medievale (ra04, 1.261 file) | `../../schema/tei_all.rng`, assente dal pacchetto | tutti validi rispetto a `tei_all` P5 4.12.0, dichiarato come sostituto |
+
+Le prove sono del 13 dicembre 2026. Conformità: 1,0 per tutte le versioni.
+
+## Dove si vede
+
+- **Fonti → Qualità**: per la versione scelta, schema dichiarato (file controllati e validi, schemi verificati,
+  sostituiti o non verificabili, primi errori) e confronto con la precedente (cifre, passaggi di tipo, gruppi,
+  identificativi persi, indicatori peggiorati). L'etichetta «in uso» indica la versione usata da reti ed Esplora.
+- **Amministrazione → Versioni in uso**: tutte le versioni di ogni fonte con l'esito, la conformità allo schema
+  e i cambiamenti rispetto alla precedente; per gli amministratori, la scelta della versione.
+- **Revisione**: le anomalie del confronto e dello schema, da decidere come le altre.
+
+API:
+
+- `GET /api/fonti/versioni-in-uso/`;
+- `POST /api/fonti/<id>/versione-in-uso/` con `versione` e `motivo`, solo amministratori;
+- `GET /api/versioni/<id>/`, con i campi `schema` e `confronto`.
+
+## Che cosa manca
+
+- Schematron in XSLT 2: servirebbe un processore libero (per esempio SaxonC-HE, MPL 2.0, o la libreria
+  pyschematron, GPL-3.0-or-later). Va valutato a parte, per peso delle dipendenze.
+- Riancoraggio delle annotazioni ai passi cambiati (REQ-AGG-03).
+- Rielaborazione dei soli documenti cambiati (REQ-AGG-04).
+- Cruscotto delle reti toccate da una nuova versione (REQ-AGG-07).

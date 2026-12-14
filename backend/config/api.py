@@ -42,7 +42,7 @@ class SourceVersionSerializer(serializers.ModelSerializer):
     class Meta:
         model = SourceVersion
         fields = ["id", "source", "label", "doi", "sha256", "retrieved_at", "meta", "diagnosis",
-                  "indicators", "evaluation", "outcome", "outcome_reason", "outcome_decided_at"]
+                  "indicators", "evaluation", "schema", "confronto", "outcome", "outcome_reason", "outcome_decided_at"]
 
 
 class ExternalIdSerializer(serializers.ModelSerializer):
@@ -133,6 +133,28 @@ class CorpusViewSet(viewsets.ReadOnlyModelViewSet):
 class SourceViewSet(viewsets.ReadOnlyModelViewSet):
     queryset = Source.objects.order_by("title")
     serializer_class = SourceSerializer
+
+    @action(detail=False, url_path="versioni-in-uso")
+    def versioni_in_uso(self, request):
+        """Per ogni fonte: le versioni, quella in uso (l'ultima o la fissata) e il motivo (REQ-AGG-08)."""
+        from apps.sources import versioni
+        return Response([versioni.stato(s) for s in
+                         Source.objects.select_related("versione_in_uso", "versione_scelta_da").order_by("title")])
+
+    @action(detail=True, methods=["post"], url_path="versione-in-uso", permission_classes=[permissions.IsAdminUser])
+    def versione_in_uso(self, request, pk=None):
+        """Fissa una versione (``versione``, con ``motivo``) o torna all'ultima (``versione`` vuota). Solo amministratori."""
+        from apps.sources import versioni
+        source = self.get_object()
+        vid = request.data.get("versione")
+        v = SourceVersion.objects.filter(pk=vid, source=source).first() if vid else None
+        if vid and v is None:
+            return Response({"errore": "versione non trovata per questa fonte"}, status=400)
+        try:
+            versioni.fissa(source, v, request.data.get("motivo", ""), request.user)
+        except ValueError as exc:
+            return Response({"errore": str(exc)}, status=400)
+        return Response(versioni.stato(source))
 
 
 class SourceVersionViewSet(viewsets.ReadOnlyModelViewSet):
