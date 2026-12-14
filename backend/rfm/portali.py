@@ -101,8 +101,27 @@ class Textor:
         return f"{self.base}sito.php?{urllib.parse.urlencode({'e': codice, 'data': 'tei'})}"
 
     def catalogo(self, fetch: Fetch) -> list[VoceCatalogo]:
-        """Le edizioni della pagina principale: ogni scheda `div.ed-body` con titolo, curatori e dati."""
-        doc = lhtml.fromstring(fetch(self.base))
+        """Le edizioni della biblioteca (`/textor/biblioteca`, dal rinnovo del sito di dicembre 2026) o, se manca,
+        della pagina principale: ogni scheda `div.ed-body` con titolo, autore, genere, curatori e dati."""
+        for url in (f"{self.base}biblioteca", self.base):
+            try:
+                voci = self._schede(fetch(url))
+            except ErrorePortale:
+                continue
+            if voci:
+                return voci
+        raise ErrorePortale("Textor: nessuna edizione riconosciuta nella biblioteca né nella pagina principale")
+
+    @staticmethod
+    def _tipo(titolo: str, codice: str, genere: str) -> str:
+        if "fonti documentarie" in genere:
+            return "documentaria"
+        if "epistolografia" in genere or EPISTOLARE.search(f"{titolo} {codice.replace('-', ' ')}"):
+            return "epistolare"
+        return "narrativa"
+
+    def _schede(self, pagina: bytes) -> list[VoceCatalogo]:
+        doc = lhtml.fromstring(pagina)
         voci = []
         for body in doc.xpath('//div[contains(concat(" ", normalize-space(@class), " "), " ed-body ")]'):
             a = body.xpath(".//h3/a[@href]")
@@ -117,16 +136,20 @@ class Textor:
             doi = body.xpath('.//p[contains(@class, "ed-meta")]//a[contains(@href, "doi.org/")]/@href')
             parti = [p.strip() for p in meta_txt.split("·")]
             curatori = _testo(next(iter(body.xpath('.//p[contains(@class, "ed-ed")]')), None))
+            genere = _testo(next(iter(body.xpath('.//p[contains(@class, "ed-genre")]')), None)).lower()
+            autore_el = next(iter(body.xpath('.//p[contains(@class, "ed-author")]')), None)
+            autore = re.sub(r"\s+", " ", autore_el.text or "").strip() if autore_el is not None else ""
+            titolo = _testo(a[0])
+            if autore and autore.lower() not in titolo.lower():
+                titolo = f"{autore}, {titolo}"
             voci.append(VoceCatalogo(
-                portale=self.nome, codice=codice, titolo=_testo(a[0]), url=f"{self.base}{codice}",
+                portale=self.nome, codice=codice, titolo=titolo, url=f"{self.base}{codice}",
                 gruppo="Edizioni", curatori=re.sub(r"^a cura di\s+", "", curatori),
                 periodo=next((p for p in parti if p.startswith("sec.")), ""),
                 consistenza=next((p for p in parti if re.search(r"\btest[oi]\b", p)), ""),
                 doi=doi[0].split("doi.org/", 1)[1] if doi else "",
                 note=_testo(next(iter(body.xpath('.//p[contains(@class, "ed-sub")]')), None)),
-                tipo="epistolare" if EPISTOLARE.search(f"{_testo(a[0])} {codice.replace('-', ' ')}") else "narrativa"))
-        if not voci:
-            raise ErrorePortale("Textor: nessuna edizione riconosciuta nella pagina principale")
+                tipo=self._tipo(_testo(a[0]), codice, genere)))
         return voci
 
     def scarica(self, voce: VoceCatalogo, cartella: Path, fetch: Fetch) -> Path:

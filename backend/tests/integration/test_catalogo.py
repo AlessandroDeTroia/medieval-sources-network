@@ -69,6 +69,27 @@ def test_catalogo_textor(portale):
 
 
 @pytest.mark.req("REQ-CON-07")
+def test_catalogo_textor_biblioteca(portale):
+    """Dal rinnovo del sito (dicembre 2026) le edizioni sono in /textor/biblioteca, con autore e genere."""
+    portale.risposte[f"{TEXTOR_BASE}biblioteca"] = (PORTALI / "textor_biblioteca.html").read_bytes()
+    voci = Textor().catalogo(portale)
+    assert portale.richieste == [f"{TEXTOR_BASE}biblioteca"]
+    assert [v.codice for v in voci] == ["cronaca-di-prova", "lettere-di-pietro", "carte-di-prova"]
+    c, e, d = voci
+    assert c.titolo == "Anonimo di prova, Cronaca di prova" and c.tipo == "narrativa"
+    assert (c.periodo, c.consistenza, c.doi) == ("sec. XIII", "3 testi", "10.5281/zenodo.1234567")
+    assert e.titolo == "Pietro di prova, Liber" and e.tipo == "epistolare"
+    assert d.titolo == "Carte di prova" and d.tipo == "documentaria"
+
+
+@pytest.mark.req("REQ-CON-07")
+def test_catalogo_textor_biblioteca_vuota_usa_la_pagina_principale(portale):
+    portale.risposte[f"{TEXTOR_BASE}biblioteca"] = b"<html><body>in allestimento</body></html>"
+    assert [v.codice for v in Textor().catalogo(portale)] == ["cronaca-di-prova", "epistole-di-prova"]
+    assert portale.richieste == [f"{TEXTOR_BASE}biblioteca", TEXTOR_BASE]
+
+
+@pytest.mark.req("REQ-CON-07")
 def test_catalogo_mezzogiorno(portale):
     voci = Mezzogiorno().catalogo(portale)
     assert [v.codice for v in voci] == ["ed01", "ed02", "st01"]
