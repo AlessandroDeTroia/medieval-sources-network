@@ -18,13 +18,18 @@ cd "$(dirname "$0")/.."
 export COMPOSE_PROJECT_NAME=msn-prova
 export MSN_ENV_FILE=.env.prova
 export MSN_PORT="${MSN_PROVA_PORT:-8090}"
-URL="http://localhost:${MSN_PORT}"
+# Come in produzione: un solo nome pubblico (più «web» per i controlli interni), senza localhost tra gli host
+# ammessi. curl raggiunge quel nome sulla macchina locale.
+NOME="portale.prova"
+URL="http://${NOME}:${MSN_PORT}"
+curl() { command curl --resolve "${NOME}:${MSN_PORT}:127.0.0.1" "$@"; }
 LAVORO="$(mktemp -d)"
 
 chiave=$(python3 -c "import secrets; print(secrets.token_urlsafe(64))")
 sed -e "s|^DJANGO_SECRET_KEY=.*|DJANGO_SECRET_KEY=${chiave}|" \
     -e "s|^POSTGRES_PASSWORD=.*|POSTGRES_PASSWORD=$(python3 -c 'import secrets; print(secrets.token_hex(16))')|" \
     -e "s|^DJANGO_CSRF_TRUSTED_ORIGINS=.*|DJANGO_CSRF_TRUSTED_ORIGINS=${URL}|" \
+    -e "s|^DJANGO_ALLOWED_HOSTS=.*|DJANGO_ALLOWED_HOSTS=${NOME},web|" \
     -e "s|^MSN_PORT=.*|MSN_PORT=${MSN_PORT}|" \
     -e "s|^MSN_ACCESSO_RISERVATO=.*|MSN_ACCESSO_RISERVATO=True|" \
     .env.example > "$MSN_ENV_FILE"
@@ -87,15 +92,17 @@ passo "Worker Celery raggiungibile"
 dc exec -T worker celery -A config inspect ping --timeout 10
 
 passo "Copia: base di dati e archivio degli originali"
-dc exec -T db pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc --no-owner --no-acl > "$LAVORO/msn.dump"
+dc exec -T db sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc --no-owner --no-acl' > "$LAVORO/msn.dump"
 dc exec -T web tar -czf - -C /data/fonti . > "$LAVORO/originali.tar.gz"
 ls -l "$LAVORO"
 
-passo "Installazione azzerata (volumi cancellati) e ripristino"
+passo "Installazione nuova già avviata (volumi cancellati, migrazioni applicate), poi ripristino come nella guida"
 dc down -v
-dc up -d db
-attendi_db
-dc exec -T db pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --no-owner --no-acl --clean --if-exists < "$LAVORO/msn.dump"
+dc up -d
+attendi_portale
+dc stop frontend web worker beat
+dc exec -T db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1 -c "DROP SCHEMA public CASCADE; CREATE SCHEMA public;"'
+dc exec -T db sh -c 'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --no-owner --no-acl' < "$LAVORO/msn.dump"
 dc up -d
 attendi_portale
 dc exec -T web tar -xzf - -C /data/fonti < "$LAVORO/originali.tar.gz"

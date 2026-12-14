@@ -36,7 +36,7 @@ In `.env` vanno cambiati almeno:
 | `POSTGRES_PASSWORD` | Una password robusta per la base di dati |
 | `DJANGO_ALLOWED_HOSTS` | I nomi con cui si raggiunge il portale, più `web` (per i controlli interni): `fonti.example.org,web` |
 | `DJANGO_CSRF_TRUSTED_ORIGINS` | L'indirizzo completo del portale: `https://fonti.example.org` |
-| `MSN_PORT` | La porta dell'interfaccia sull'host (8080 se non indicata) |
+| `MSN_PORT` | La porta dell'interfaccia sull'host (8080 se non indicata). Con un proxy HTTPS sulla stessa macchina: `127.0.0.1:8080`, vedi sotto |
 
 Con `DJANGO_DEBUG=False`, il valore predefinito, gunicorn e i processi Celery **non partono** se la chiave segreta è quella di esempio o è debole. Nei registri compare «Avvio in produzione rifiutato» con il motivo. I criteri sono quelli del controllo di sicurezza di Django (almeno 50 caratteri e almeno 5 caratteri diversi) più i valori di esempio del progetto. La chiave firma sessioni, token CSRF e collegamenti di reimpostazione delle password: chi la conosce può falsificarli.
 
@@ -103,7 +103,14 @@ Poi, in `.env`:
 MSN_HTTPS=True
 DJANGO_ALLOWED_HOSTS=fonti.example.org,web
 DJANGO_CSRF_TRUSTED_ORIGINS=https://fonti.example.org
+MSN_PORT=127.0.0.1:8080
 ```
+
+`MSN_PORT=127.0.0.1:8080` pubblica l'interfaccia solo sulla macchina stessa, dove la raggiunge il proxy. Docker apre
+le porte pubblicate scavalcando il firewall del sistema (ufw, iptables): con il solo `8080` il portale sarebbe
+raggiungibile anche in chiaro su `http://<IP>:8080`, aggirando l'HTTPS.
+
+`web` deve restare in `DJANGO_ALLOWED_HOSTS`: la verifica di salute di Docker interroga Django con quel nome.
 
 e `docker compose up -d` per applicare. `MSN_HTTPS=True` attiva:
 
@@ -153,6 +160,7 @@ Per i tester, a costo zero. Le VM gratuite Ampere A1 sono ARM. L'immagine `postg
    MSN_DB_IMAGE=postgres:16
    MSN_ACCESSO_RISERVATO=True
    MSN_PROXY_INTERMEDI=2
+   MSN_PORT=127.0.0.1:8080
    ```
    Poi si crea un account per ogni tester con `crea_tester` (vedi «Installazione di prova con accesso riservato»).
 6. **HTTPS.** Prima si crea, nel pannello del registrar, un record DNS di tipo A per il nome scelto, per esempio `portale.example.it`, con l'IP pubblico della VM. Poi si installa Caddy (https://caddyserver.com/docs/install#debian-ubuntu-raspbian) e in `/etc/caddy/Caddyfile` si scrive:
@@ -163,6 +171,43 @@ Per i tester, a costo zero. Le VM gratuite Ampere A1 sono ARM. L'immagine `postg
    ```
    Si applica con `sudo systemctl reload caddy` e si procede come al passo 3 (`MSN_HTTPS=True`, host e origini CSRF con il nome scelto).
 7. **Copie fuori da Oracle.** L'istanza gratuita va trattata come sacrificabile: copie periodiche, come descritto sotto, su uno spazio esterno, per esempio Backblaze B2 nella regione EU Central.
+
+## 3ter. Esempio: Aruba Cloud VPS (x86_64, datacenter in Italia)
+
+Provato il 14 dicembre 2026 su un **Cloud VPS** OpenStack H.2-4 (2 vCPU, 4 GB, 40 GB, IPv4 incluso), datacenter IT3
+(Bergamo). Attenzione a scegliere la linea *Cloud VPS* a prezzo fisso, non *Cloud Server*, che è a consumo orario
+e costa molto di più. Sulle macchine x86_64 va bene l'immagine predefinita `postgis/postgis`.
+
+1. **Accesso e utente di lavoro.** Si entra come `root` con la password ricevuta (o la chiave SSH indicata
+   nell'ordine) e si crea un utente con `sudo`:
+   ```sh
+   adduser msn && usermod -aG sudo msn
+   mkdir -p /home/msn/.ssh && cp ~/.ssh/authorized_keys /home/msn/.ssh/ 2>/dev/null; chown -R msn:msn /home/msn/.ssh
+   ```
+2. **Sistema, swap e firewall.** Con 4 GB conviene uno swap di 4 GB per i lavori pesanti (esportazioni,
+   arricchimenti):
+   ```sh
+   apt update && apt upgrade -y && timedatectl set-timezone Europe/Rome
+   fallocate -l 4G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile
+   echo '/swapfile none swap sw 0 0' >> /etc/fstab
+   ufw allow OpenSSH && ufw allow 80/tcp && ufw allow 443/tcp && ufw enable
+   ```
+3. **Docker e Caddy.** `curl -fsSL https://get.docker.com | sh`, poi `usermod -aG docker msn` e
+   `apt install -y caddy`. Si rientra come `msn`.
+4. **Portale.** Passi 1 e 2 di questa guida, con in `.env` (oltre a chiave e password generate):
+   ```
+   DJANGO_ALLOWED_HOSTS=portale.example.it,web
+   DJANGO_CSRF_TRUSTED_ORIGINS=https://portale.example.it
+   MSN_PORT=127.0.0.1:8080
+   MSN_HTTPS=True
+   MSN_ACCESSO_RISERVATO=True
+   MSN_PROXY_INTERMEDI=2
+   ```
+   Per una prova senza dominio si può usare un nome che rimanda all'IP, per esempio `80-211-93-156.sslip.io`
+   per l'indirizzo 80.211.93.156: Caddy ottiene comunque un certificato valido.
+5. **HTTPS.** In `/etc/caddy/Caddyfile` il blocco del passo 3 con il nome scelto, poi `sudo systemctl reload caddy`.
+6. **Copie.** Il Cloud VPS non include backup: copie periodiche (vedi sotto) fuori dal server, ed eventualmente il
+   servizio di backup di Aruba.
 
 ## 4. Importare una fonte
 
@@ -219,28 +264,36 @@ Nella base di dati i percorsi degli originali sono relativi all'archivio (REQ-NF
 ### Fare una copia
 
 ```sh
-set -a; . ./.env; set +a
-docker compose exec -T db pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc --no-owner --no-acl > msn-db-$(date +%F).dump
+docker compose exec -T db sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc --no-owner --no-acl' > msn-db-$(date +%F).dump
 docker compose exec -T web tar -czf - -C /data/fonti . > msn-originali-$(date +%F).tar.gz
 ```
+
+Nome utente e base di dati si leggono dentro il contenitore (`sh -c '…'` con gli apici semplici). Non caricare `.env`
+nella sessione con `set -a; . ./.env`: Compose dà la precedenza alle variabili della sessione rispetto al file, e
+dopo una modifica di `.env` continuerebbe a usare i valori vecchi.
 
 I due file vanno conservati lontano dal server. Contengono anche gli utenti, con le password cifrate.
 
 ### Ripristinare una copia
 
-Il ripristino va fatto in un'installazione nuova, oppure accettando che i dati presenti vengano sostituiti:
+Il ripristino sostituisce tutti i dati presenti. La copia va caricata in una base **vuota**: se il portale è già
+stato avviato, la base ha lo schema della versione installata, e caricarci sopra una copia fatta con una versione
+precedente produce errori di vincoli. Per questo si ferma il portale e si svuota lo schema prima di caricare:
 
 ```sh
-set -a; . ./.env; set +a
 docker compose up -d --wait db                # solo la base di dati, attendendo che sia pronta
-docker compose exec -T db pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" \
-    --no-owner --no-acl --clean --if-exists < msn-db-AAAA-MM-GG.dump
-docker compose up -d                          # migrate applica le migrazioni più recenti della copia
+docker compose stop frontend web worker beat  # se il portale era già avviato
+docker compose exec -T db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "DROP SCHEMA public CASCADE; CREATE SCHEMA public;"'
+docker compose exec -T db sh -c 'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --no-owner --no-acl' < msn-db-AAAA-MM-GG.dump
+docker compose up -d                          # migrate porta la copia allo schema attuale, poi partono gli altri
 docker compose exec -T web tar -xzf - -C /data/fonti < msn-originali-AAAA-MM-GG.tar.gz
 docker compose exec web python manage.py esegui_controlli --solo-versioni
 ```
 
-L'ultimo comando rilegge ogni originale dall'archivio ripristinato e ricalcola le anomalie. Se il conteggio coincide con quello della copia («0 nuove … 0 non più rilevate»), il ripristino è completo.
+L'ultimo comando rilegge ogni originale dall'archivio ripristinato e ricalcola le anomalie. Con la stessa versione del
+portale che ha fatto la copia, il conteggio coincide («0 nuove … 0 non più rilevate») e il ripristino è completo.
+Con una versione più recente le differenze vengono dalle regole e dalle letture cambiate nel frattempo; per
+saperlo, si ripete la stessa prova in una base temporanea con il codice attuale.
 
 Se la copia è stata fatta senza utenti, dopo il ripristino si crea l'amministratore con `createsuperuser`.
 
