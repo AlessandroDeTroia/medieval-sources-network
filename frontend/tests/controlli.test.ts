@@ -75,6 +75,10 @@ describe('Controlli successivi nella coda di revisione', () => {
     sessione.value = { ...ADMIN, utente: 'studioso', amministratore: false }
     const { wrapper } = await monta(RevisioneView)
     expect(wrapper.find('section.controls tbody tr').exists()).toBe(true)
-    expect(wrapper.find('section.controls button').exists()).toBe(false)
+    const riesegui = wrapper.find('section.controls button')                     // visibile, con il motivo (REQ-UI-23)
+    expect(riesegui.attributes('aria-disabled')).toBe('true')
+    expect(wrapper.find('section.controls').text()).toContain('solo un amministratore')
+    await riesegui.trigger('click')
+    expect(api.post).not.toHaveBeenCalled()
   })
 })

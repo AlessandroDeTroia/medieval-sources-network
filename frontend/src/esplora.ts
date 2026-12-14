@@ -319,3 +319,32 @@ export class Cronologia<T> {
     return p
   }
 }
+
+// ------------------------------------------------------------------ stato dell'aggiornamento (REQ-UI-21)
+// Lo stato del sistema deve essere sempre visibile (Nielsen e Molich 1990, doi:10.1145/97243.97281): entro un
+// decimo di secondo da un cambio di filtro si dice che la rete va ricalcolata, e grafo, mappa e lettura si
+// velano finché il calcolo non finisce, perché mostrano ancora la rete precedente (Card et al. 1991,
+// doi:10.1145/108844.108874; Myers 1985, doi:10.1145/317456.317459). Alla fine si dice che cosa è cambiato,
+// anche quando non è cambiato nulla: un ridisegno senza segnale passa inosservato (Rensink et al. 1997,
+// doi:10.1111/j.1467-9280.1997.tb00427.x; Nowell et al. 2001, doi:10.1109/INFVIS.2001.963274).
+export type FaseAggiornamento = 'fermo' | 'in-attesa' | 'calcolo' | 'fatto' | 'uguale' | 'errore' | 'mancante'
+export interface Impronta { sha: string; nodi: number; legami: number }
+export const improntaDi = (r: { sha256: string; nodes: unknown[]; edges: unknown[] } | null | undefined): Impronta | null =>
+  r ? { sha: r.sha256, nodi: r.nodes.length, legami: r.edges.length } : null
+
+const n = (v: number) => v.toLocaleString('it-IT')
+const variazione = (a: number, b: number, uno: string, molti: string) =>
+  a === b ? `${n(b)} ${b === 1 ? uno : molti}` : `${n(b)} ${b === 1 ? uno : molti} (prima ${n(a)})`
+
+/** Esito di un aggiornamento finito: rete nuova, uguale alla precedente o vuota. */
+export function esitoAggiornamento(prima: Impronta | null, dopo: Impronta | null, nomi: [string, string]): { fase: 'fatto' | 'uguale'; testo: string } {
+  if (!dopo) return { fase: 'fatto', testo: 'Aggiornata: nessuna rete con queste scelte.' }
+  if (prima && prima.sha === dopo.sha) return { fase: 'uguale', testo: 'Nessun cambiamento: con queste scelte la rete è la stessa di prima.' }
+  if (!prima) return { fase: 'fatto', testo: `Aggiornata: ${n(dopo.nodi)} ${dopo.nodi === 1 ? nomi[0] : nomi[1]}, ${n(dopo.legami)} ${dopo.legami === 1 ? 'legame' : 'legami'}.` }
+  if (prima.nodi === dopo.nodi && prima.legami === dopo.legami)
+    return { fase: 'fatto', testo: `Aggiornata: stessi numeri (${n(dopo.nodi)} ${nomi[1]}, ${n(dopo.legami)} legami), pesi o nodi diversi.` }
+  return { fase: 'fatto', testo: `Aggiornata: ${variazione(prima.nodi, dopo.nodi, nomi[0], nomi[1])}, ${variazione(prima.legami, dopo.legami, 'legame', 'legami')}.` }
+}
+
+/** Le viste mostrano una rete superata mentre si aspetta o si calcola, e dopo un errore. */
+export const reteSuperata = (f: FaseAggiornamento) => f === 'in-attesa' || f === 'calcolo' || f === 'errore'

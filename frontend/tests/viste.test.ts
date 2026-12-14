@@ -197,7 +197,7 @@ describe('Esplora', () => {
     expect(wrapper.find('.riquadro-lettura h2').text()).toBe('Chi sta al centro')
     // la mappa è una vista della stessa selezione
     expect(wrapper.findComponent({ name: 'PlacesMap' }).exists()).toBe(false)
-    await wrapper.findAll('.viste button').find(b => b.text() === 'Mappa')!.trigger('click')
+    await wrapper.find('.viste button[aria-label="Mappa dei luoghi citati"]').trigger('click')
     expect(wrapper.findComponent({ name: 'PlacesMap' }).props('places')[0].label).toBe('Lucera')
     expect(wrapper.findComponent({ name: 'GraphCanvas' }).exists()).toBe(false)
   })
@@ -475,28 +475,32 @@ describe('Esplora', () => {
 
   it('REQ-UI-04 REQ-RET-06 salva la combinazione come rete riproducibile', async () => {
     simulaApi(api as never, risposte({ 'reti/9/': { ...d.rete, id: 9, spec_name: 'Manfredi' } }))
+    sessione.value = { autenticato: true, utente: 'studioso', amministratore: false, accesso_riservato: false }   // salvare chiede un account
     post.mockResolvedValueOnce({ task: 't', run: 9 })
     const { wrapper, router } = await monta(EsploraView, {}, '/esplora?portale=Textor&modo=avanzata')
-    const salva = wrapper.findAll('button').find(b => b.text() === 'Salva questa combinazione')!
-    expect(salva.attributes('disabled')).toBeDefined()
+    const salva = wrapper.findAll('button').find(b => b.text() === 'Salva')!
+    expect(salva.attributes('aria-disabled')).toBe('true')                              // senza nome
     await wrapper.find('.pannello input[placeholder^="es."]').setValue('Manfredi')
     await salva.trigger('click')
     await flushPromises()
     expect(post).toHaveBeenCalledWith('esplora/salva/', { portale: 'Textor', nome: 'Manfredi' })
     expect(router.currentRoute.value.query.rete).toBe('9')
     expect(wrapper.text()).toContain('Rete salvata «Manfredi»')
+    azzeraSessione()
   })
 
   it('REQ-UI-04 salvataggio accodato ed errore', async () => {
     simulaApi(api as never, risposte())
+    sessione.value = { autenticato: true, utente: 'studioso', amministratore: false, accesso_riservato: false }
     post.mockResolvedValueOnce({ task: 'abc' }).mockRejectedValueOnce(new Error('Credenziali assenti'))
     const { wrapper } = await monta(EsploraView, {}, '/esplora?modo=avanzata')
     await wrapper.find('.pannello input[placeholder^="es."]').setValue('X')
-    const salva = () => wrapper.findAll('button').find(b => b.text() === 'Salva questa combinazione')!
+    const salva = () => wrapper.findAll('button').find(b => b.text() === 'Salva')!
     await salva().trigger('click'); await flushPromises()
     expect(wrapper.text()).toContain('lavoro abc')
     await salva().trigger('click'); await flushPromises()
     expect(wrapper.find('.error').text()).toBe('Credenziali assenti')
+    azzeraSessione()
   })
 
   it('REQ-ESP-05 combinazione non precalcolata nella versione dimostrativa', async () => {
@@ -509,7 +513,8 @@ describe('Esplora', () => {
   it('errore dell\'API', async () => {
     simulaApi(api as never, { 'esplora/ambito/': d.ambito, 'reti/': d.page([]), 'versioni/': d.page([]) })
     const { wrapper } = await monta(EsploraView, {}, '/esplora')
-    expect(wrapper.find('.error').text()).toContain('404 – esplora/')
+    expect(wrapper.find('.stato-calcolo.errore').text()).toContain('404 – esplora/')     // REQ-UI-21
+    expect(wrapper.find('.stato-calcolo.errore').text()).toContain('Rete non aggiornata')
   })
 })
 
@@ -528,7 +533,8 @@ describe('Esplora, banco di lavoro', () => {
     expect(grafo().props('sizeBy')).toBe('grado')
     expect(grafo().props('colorBy')).toBe('evidenza')
     expect(grafo().props('primi')).toEqual([11, 12, 21])
-    expect(wrapper.findAll('.viste button').map(b => b.text())).toEqual(['Grafo', 'Grafo e mappa', 'Mappa'])
+    expect(wrapper.findAll('.viste button').map(b => b.attributes('aria-label'))).toEqual([
+      'Grafo: chi è citato con chi', 'Grafo e mappa affiancati, collegati nei due sensi', 'Mappa dei luoghi citati'])
     await bottone(wrapper, 'Chi fa da ponte').trigger('click')
     expect(wrapper.find('.riquadro-lettura h2').text()).toBe('Chi fa da ponte')
     expect(wrapper.find('.riquadro-lettura').text()).toContain('Il ponte principale è Manfredi di Svevia')
@@ -537,7 +543,7 @@ describe('Esplora, banco di lavoro', () => {
     expect(router.currentRoute.value.query).toEqual({ domanda: 'ponte' })
     await bottone(wrapper, 'Quali gruppi').trigger('click')
     expect(grafo().props('colorBy')).toBe('comunita')
-    await wrapper.findAll('.viste button').find(b => b.text() === 'Matrice')!.trigger('click')
+    await wrapper.find('.viste button[aria-label^="Matrice"]').trigger('click')
     expect(wrapper.findComponent({ name: 'MatriceRete' }).exists()).toBe(true)
     expect(wrapper.find('.matrice').text()).toContain('Le 3 persone più collegate su 3')
     expect(wrapper.find('select[aria-label="Ordine della matrice"]').exists()).toBe(false)     // l'ordine si sceglie nell'avanzata
@@ -548,7 +554,7 @@ describe('Esplora, banco di lavoro', () => {
     expect(grafo().exists()).toBe(true)
     // un luogo dalla lettura di «Dove»
     await bottone(wrapper, 'Dove').trigger('click')
-    expect(wrapper.find('.viste button[aria-selected=true]').text()).toBe('Grafo e mappa')
+    expect(wrapper.find('.viste button[aria-selected=true]').attributes('aria-label')).toMatch(/^Grafo e mappa/)
     await wrapper.find('.riquadro-lettura .primi button').trigger('click')
     expect(wrapper.find('.riquadro-lettura h2.luogo').text()).toBe('Lucera')
   })
@@ -587,15 +593,15 @@ describe('Esplora, banco di lavoro', () => {
   it('REQ-UI-17 Indietro e Avanti sui passi di significato', async () => {
     simulaApi(api as never, risposte())
     const { wrapper } = await monta(EsploraView, {}, '/esplora')
-    const indietro = () => bottone(wrapper, '← Indietro'), avanti = () => bottone(wrapper, 'Avanti →')
-    expect(indietro().attributes('disabled')).toBeDefined()
-    expect(avanti().attributes('disabled')).toBeDefined()
+    const indietro = () => wrapper.find('button[aria-label^="Indietro"]'), avanti = () => wrapper.find('button[aria-label^="Avanti"]')
+    expect(indietro().attributes('aria-disabled')).toBe('true')
+    expect(avanti().attributes('aria-disabled')).toBe('true')
     await bottone(wrapper, 'Chi fa da ponte').trigger('click')
     await flushPromises()
     await wrapper.findAll('.pannello input[type=radio]')[2].setValue(true)                // una fonte sola
     await attendi()
     expect(chiamate().at(-1)).toEqual({ fonti: '1' })
-    expect(indietro().attributes('disabled')).toBeUndefined()
+    expect(indietro().attributes('aria-disabled')).toBeUndefined()
     await indietro().trigger('click')
     await attendi()
     expect(chiamate().at(-1)).toEqual({})
@@ -603,17 +609,17 @@ describe('Esplora, banco di lavoro', () => {
     await indietro().trigger('click')
     await flushPromises()
     expect(wrapper.find('.riquadro-lettura h2').text()).toBe('Chi sta al centro')
-    expect(indietro().attributes('disabled')).toBeDefined()
+    expect(indietro().attributes('aria-disabled')).toBe('true')
     await avanti().trigger('click')
     await avanti().trigger('click')
     await attendi()
     expect(chiamate().at(-1)).toEqual({ fonti: '1' })
-    expect(avanti().attributes('disabled')).toBeDefined()
+    expect(avanti().attributes('aria-disabled')).toBe('true')
     await indietro().trigger('click')                                                     // la fonte dalle etichette
     await attendi()
     await bottone(wrapper, 'Chi sta al centro').trigger('click')                          // un passo nuovo cancella il futuro
     await flushPromises()
-    expect(avanti().attributes('disabled')).toBeDefined()
+    expect(avanti().attributes('aria-disabled')).toBe('true')
     await wrapper.findAll('.pannello input[type=radio]')[1].setValue(true)
     await attendi()
     await wrapper.find('button[aria-label="Torna a tutte le fonti"]').trigger('click')
@@ -736,7 +742,7 @@ describe('Esplora, banco di lavoro', () => {
     const crea = vi.fn(() => 'blob:x'), revoca = vi.fn()
     Object.assign(URL, { createObjectURL: crea, revokeObjectURL: revoca })
     const clic = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
-    await bottone(wrapper, 'Esporta').trigger('click')
+    await wrapper.find('button[aria-label^="Esporta"]').trigger('click')
     const dialogo = wrapper.find('[role=dialog]')
     const voci = Object.fromEntries(dialogo.findAll('dt').map((dt, i) => [dt.text(), dialogo.findAll('dd')[i].text()]))
     expect(voci.Domanda).toBe('Chi sta al centro')
@@ -769,7 +775,7 @@ describe('Esplora, banco di lavoro', () => {
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
     await flushPromises()
     expect(wrapper.find('[role=dialog]').exists()).toBe(false)
-    await bottone(wrapper, 'Esporta').trigger('click')
+    await wrapper.find('button[aria-label^="Esporta"]').trigger('click')
     await wrapper.find('.velo').trigger('click')
     expect(wrapper.find('[role=dialog]').exists()).toBe(false)
     clic.mockRestore()
@@ -785,7 +791,7 @@ describe('Coda di revisione', () => {
     const { wrapper } = await monta(RevisioneView)
     expect(get).toHaveBeenCalledWith('anomalie/', expect.objectContaining({ decision_status: 'automatica, non rivista', attiva: 'true' }))
     expect(wrapper.text()).toContain('1 anomalie')
-    await wrapper.findAll('button').find(b => b.text() === 'Decidi')!.trigger('click')
+    await wrapper.find('button[aria-label^="Decidi l\'anomalia"]').trigger('click')
     expect(wrapper.find('input[required]').exists()).toBe(true)
     await wrapper.findAll('select').at(-1)!.setValue('rifiutare')
     await wrapper.find('input[required]').setValue('Marcatura errata')
@@ -804,10 +810,10 @@ describe('Coda di revisione', () => {
     await wrapper.find('form').trigger('submit')
     await flushPromises()
     expect(get).toHaveBeenLastCalledWith('anomalie/', expect.objectContaining({ severity: 'alta' }))
-    await wrapper.findAll('button').find(b => b.text() === 'Decidi')!.trigger('click')
-    await wrapper.findAll('button').find(b => b.text() === 'Annulla')!.trigger('click')
+    await wrapper.find('button[aria-label^="Decidi l\'anomalia"]').trigger('click')
+    await wrapper.find('button[aria-label="Annulla"]').trigger('click')
     expect(wrapper.find('input[required]').exists()).toBe(false)
-    await wrapper.findAll('button').find(b => b.text() === 'Successive')!.trigger('click')
+    await wrapper.find('button[aria-label="Anomalie successive"]').trigger('click')
     await flushPromises()
     expect(wrapper.text()).toContain('0 anomalie')
   })
@@ -816,7 +822,7 @@ describe('Coda di revisione', () => {
     simulaApi(api as never, { 'anomalie/': d.page(d.anomalie), 'controlli/': d.page(d.controlli) })
     post.mockRejectedValue(new Error('la motivazione è obbligatoria'))
     const { wrapper } = await monta(RevisioneView)
-    await wrapper.findAll('button').find(b => b.text() === 'Decidi')!.trigger('click')
+    await wrapper.find('button[aria-label^="Decidi l\'anomalia"]').trigger('click')
     await wrapper.find('input[required]').setValue(' ')
     await wrapper.findAll('form').at(-1)!.trigger('submit')
     await flushPromises()

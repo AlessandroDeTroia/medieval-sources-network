@@ -1,8 +1,11 @@
 <!-- Registro dei controlli: ultime esecuzioni e avvio di una nuova, solo amministratori (REQ-VAL-G1, REQ-VAL-G3, REQ-VAL-G5). -->
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { RefreshCw } from 'lucide-vue-next'
+import { computed, onMounted, ref } from 'vue'
 import { STATIC, get, post, type Page, type ValidationRun } from '../api'
+import { motivoBlocco, ruoloDi } from '../permessi'
 import { sessione } from '../sessione'
+import IconaAzione from './IconaAzione.vue'
 
 const emit = defineEmits<{ updated: [] }>()
 const runs = ref<ValidationRun[]>([])
@@ -20,6 +23,7 @@ async function riesegui() {
   catch (e) { error.value = (e as Error).message }
   finally { busy.value = false }
 }
+const blocco = computed(() => motivoBlocco('amministratori', ruoloDi(sessione.value, STATIC)))
 const when = (s: string) => new Date(s).toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' })
 onMounted(load)
 </script>
@@ -28,7 +32,8 @@ onMounted(load)
   <section class="card controls">
     <div class="row" style="justify-content: space-between">
       <h2 style="margin: 0">Controlli</h2>
-      <button v-if="!STATIC && sessione.amministratore" :disabled="busy" @click="riesegui">{{ busy ? 'Controlli in corso…' : 'Riesegui i controlli' }}</button>
+      <IconaAzione :icona="RefreshCw" :testo="busy ? 'In corso…' : 'Riesegui'" lato="destra" :disabilitato="busy" :bloccato="blocco"
+                   etichetta="Riesegue i controlli su tutta la base; le decisioni prese restano" @click="riesegui" />
     </div>
     <p class="muted">I controlli girano dopo ogni importazione, ogni notte e su richiesta. Una nuova esecuzione non tocca le decisioni prese: aggiunge le anomalie nuove e chiude quelle non più rilevate.</p>
     <table v-if="runs.length">
