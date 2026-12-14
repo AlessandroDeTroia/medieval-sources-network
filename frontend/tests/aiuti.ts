@@ -34,3 +34,9 @@ export async function monta(component: Component, props: Record<string, unknown>
   await flushPromises()
   return { wrapper, router }
 }
+
+/** Esplora: cerca una fonte per nome e la aggiunge alle scelte (REQ-UI-26). */
+export async function aggiungiFonte(w: { find: (s: string) => { setValue: (v: string) => Promise<void>; trigger: (e: string) => Promise<void> } }, testo: string) {
+  await w.find('.scegli-fonti input').setValue(testo)
+  await w.find('.scegli-fonti .trovate button').trigger('click')
+}

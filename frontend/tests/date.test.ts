@@ -34,11 +34,11 @@ const risposte = () => ({ 'esplora/ambito/': d.ambito, 'reti/': d.page(d.reti), 
   'esplora/': (p: Record<string, string>) => conEreditate(p) })
 
 describe('Date ereditate in Esplora', () => {
-  it('REQ-ARR-26 REQ-ANA-26 la scelta c\'è, spenta; con il periodo si dice che cosa resta fuori', async () => {
+  it('REQ-ARR-26 REQ-ANA-26 REQ-UI-26 la scelta c\'è, spenta; con il periodo si dice che cosa resta fuori', async () => {
     simulaApi(api as never, risposte())
     const { wrapper } = await monta(EsploraView, {}, '/esplora?dal=1268&al=1268')
     const t = wrapper.text()
-    expect(t).toContain('usa anche le date ereditate')
+    expect(wrapper.find('.periodo-ereditate.aggiungi').text()).toBe('+ date ereditate')       // REQ-UI-26: si aggiunge
     expect(t).toContain('7 documenti senza data propria hanno la data della fonte o della raccolta, larga in media 9,7 anni')
     expect(t).toContain('Nella linea del tempo sono in chiaro; nel periodo non entrano')
     expect(t).toContain('Con le date ereditate ne entrerebbero alcuni')
@@ -50,8 +50,7 @@ describe('Date ereditate in Esplora', () => {
   it('REQ-ARR-26 REQ-ANA-26 accese: richiesta, indirizzo, avvertenze, quota del peso, etichetta e scheda esportata', async () => {
     simulaApi(api as never, risposte())
     const { wrapper, router } = await monta(EsploraView, {}, '/esplora?dal=1268&al=1268')
-    const box = wrapper.findAll('.check input').find(i => (i.element.parentElement?.textContent ?? '').includes('date ereditate'))!
-    await box.setValue(true)
+    await wrapper.find('.periodo-ereditate.aggiungi').trigger('click')
     await vi.waitFor(() => expect(router.currentRoute.value.query.date).toBe('ereditate'))
     await vi.waitFor(() => expect(wrapper.find('.problemi-date').exists()).toBe(true))
     expect(wrapper.findAll('.problemi-date li')).toHaveLength(5)

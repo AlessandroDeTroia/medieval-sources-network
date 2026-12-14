@@ -14,7 +14,7 @@ import RevisioneView from '../src/views/RevisioneView.vue'
 import SchedaView from '../src/views/SchedaView.vue'
 import SchedeView from '../src/views/SchedeView.vue'
 import { azzeraSessione, sessione } from '../src/sessione'
-import { monta, simulaApi } from './aiuti'
+import { aggiungiFonte, monta, simulaApi } from './aiuti'
 import * as d from './dati'
 
 const get = api.get as unknown as ReturnType<typeof vi.fn>
@@ -301,9 +301,13 @@ describe('Esplora', () => {
     expect(wrapper.findComponent({ name: 'GraphCanvas' }).props('semplice')).toBe(true)
     expect(wrapper.findComponent({ name: 'TimeLine' }).props('series')).toHaveLength(3)
     expect(wrapper.text()).toContain('4 documenti datati tra 1250 e 1270; 1 senza data')
-    // base: una fonte o tutte; niente misure né verifiche, che restano all'avanzata
-    expect(wrapper.findAll('.pannello fieldset').at(0)!.findAll('label').map(l => l.text())).toEqual(
-      ['Tutte le fonti', 'Codice diplomatico di prova · documentaria · Mezzogiorno medievale', 'Pseudo-Iamsilla, Historia · narrativa · Textor'])
+    // base: le fonti si cercano per nome e si aggiungono (REQ-UI-26); niente misure né verifiche, che restano all'avanzata
+    expect(wrapper.find('.scegli-fonti').text()).toContain('Tutte le fonti (2)')
+    await wrapper.find('.scegli-fonti input').setValue('mezzogiorno')                     // anche per portale
+    expect(wrapper.findAll('.scegli-fonti .trovate button').map(b => b.text())).toEqual(['Codice diplomatico di prova · documentaria · Mezzogiorno medievale'])
+    await wrapper.find('.scegli-fonti input').setValue('nulla del genere')
+    expect(wrapper.find('.scegli-fonti').text()).toContain('Nessuna fonte con queste parole tra le 2 disponibili')
+    await wrapper.find('.scegli-fonti input').setValue('')
     expect(wrapper.find('.evidenza').exists()).toBe(false)
     expect(wrapper.find('details.misure').exists()).toBe(false)
     expect(wrapper.text()).not.toContain('Robustezza e modello nullo')
@@ -337,7 +341,7 @@ describe('Esplora', () => {
     expect(misure.find('table').exists()).toBe(false)
   })
 
-  it('REQ-ANA-09 ambito per portale e tipo di fonte: le edizioni si restringono e l\'indirizzo cambia', async () => {
+  it('REQ-ANA-09 REQ-UI-26 ambito per portale e tipo di fonte: le edizioni si restringono e l\'indirizzo cambia', async () => {
     simulaApi(api as never, risposte())
     const { wrapper, router } = await monta(EsploraView, {}, '/esplora?modo=avanzata')
     const [portale, tipo] = wrapper.findAll('.pannello select')
@@ -345,9 +349,14 @@ describe('Esplora', () => {
     await attendi()
     expect(chiamate().at(-1)).toEqual({ portale: 'Textor' })
     expect(router.currentRoute.value.query).toEqual({ portale: 'Textor', modo: 'avanzata' })
-    const edizioni = wrapper.findAll('.pannello fieldset').at(0)!.findAll('input')
-    expect(edizioni).toHaveLength(1)
-    await edizioni[0].setValue(true)
+    await wrapper.find('.scegli-fonti input').setValue('a')                              // si restringono al portale
+    expect(wrapper.findAll('.scegli-fonti .trovate button')).toHaveLength(1)
+    await wrapper.find('.scegli-fonti input').trigger('keydown', { key: 'Enter' })        // Invio aggiunge la prima
+    expect(wrapper.findAll('.scegli-fonti .scelte li').map(l => l.text())).toEqual(['Pseudo-Iamsilla, Historia×'])
+    await wrapper.find('.scegli-fonti input').setValue('pseudo')
+    expect(wrapper.find('.scegli-fonti .trovate').exists()).toBe(false)                  // già scelta: non si ripropone
+    await wrapper.find('.scegli-fonti input').trigger('keydown', { key: 'Enter' })        // nulla da aggiungere
+    await wrapper.find('.scegli-fonti input').setValue('')
     await tipo.setValue('narrativa')
     await attendi()
     expect(chiamate().at(-1)).toEqual({ fonti: '1', portale: 'Textor', tipo_fonte: 'narrativa' })
@@ -355,7 +364,7 @@ describe('Esplora', () => {
     await tipo.setValue('documentaria')               // l'edizione scelta non è documentaria: esce dall'ambito
     await attendi()
     expect(chiamate().at(-1)).toEqual({ portale: 'Textor', tipo_fonte: 'documentaria' })
-    expect(wrapper.text()).toContain('Nessuna edizione con questi criteri')
+    expect(wrapper.find('.scegli-fonti').text()).toContain('Tutte le fonti (0)')
   })
 
   it('REQ-ANA-10 REQ-ANA-05 periodo dagli anni dell\'ambito, dalla linea del tempo, con gli esclusi dichiarati', async () => {
@@ -461,7 +470,7 @@ describe('Esplora', () => {
     expect(wrapper.text()).toContain('Nessuna persona con questo nome')
   })
 
-  it('REQ-ANA-10 REQ-RET-03 REQ-RET-09 avviso sulle menzioni inferite e unità di co-presenza', async () => {
+  it('REQ-ANA-10 REQ-RET-03 REQ-RET-09 REQ-UI-26 avviso sulle menzioni inferite e unità di co-presenza', async () => {
     const tutte = d.esplorazione({ nodes: [], edges: [], measures: {}, stats: { nodi: 0, archi: 0 } })
     tutte.disponibili = { ...tutte.disponibili, menzioni: { totali: 38, inferite: 38 } }
     simulaApi(api as never, risposte({ 'esplora/': () => tutte }))
@@ -470,12 +479,13 @@ describe('Esplora', () => {
     await attendi()
     expect(chiamate().at(-1)).toEqual({ inferenze: '1' })
     expect(wrapper.find('.avviso.automatico').text()).toContain('100% delle menzioni sono inferenze dichiarate dalla fonte')
-    await wrapper.find('.avviso.automatico a').trigger('click')       // escluse di proposito: la scelta resta
+    expect(wrapper.findAll('.etichette li').find(l => l.text().startsWith('con menzioni inferite'))!.find('button').attributes('aria-label')).toBe('Togli le menzioni inferite')
+    await wrapper.find('.scelta-filtro.accesa .togli').trigger('click')   // escluse di proposito: la scelta resta (REQ-UI-26)
     await attendi()
     expect(chiamate().at(-1)).toEqual({})
     expect(wrapper.find('.avviso.forte').text()).toContain('38 delle 38 menzioni nell\'ambito sono inferenze')
     expect(wrapper.text()).toContain('Nessun legame con questi filtri')
-    await wrapper.find('.avviso.forte a').trigger('click')
+    await wrapper.find('.scelta-filtro.aggiungi').trigger('click')
     await wrapper.findAll('.modo button').find(b => b.text() === 'Avanzata')!.trigger('click')
     const unita = wrapper.findAll('.pannello select').find(s => s.html().includes('value="document"'))!
     await unita.setValue('document')
@@ -711,7 +721,7 @@ describe('Esplora, banco di lavoro', () => {
     expect(avanti().attributes('aria-disabled')).toBe('true')
     await bottone(wrapper, 'Chi fa da ponte').trigger('click')
     await flushPromises()
-    await wrapper.findAll('.pannello input[type=radio]')[2].setValue(true)                // una fonte sola
+    await aggiungiFonte(wrapper as never, 'pseudo')                                       // una fonte sola
     await attendi()
     expect(chiamate().at(-1)).toEqual({ fonti: '1' })
     expect(indietro().attributes('aria-disabled')).toBeUndefined()
@@ -733,7 +743,7 @@ describe('Esplora, banco di lavoro', () => {
     await bottone(wrapper, 'Chi sta al centro').trigger('click')                          // un passo nuovo cancella il futuro
     await flushPromises()
     expect(avanti().attributes('aria-disabled')).toBe('true')
-    await wrapper.findAll('.pannello input[type=radio]')[1].setValue(true)
+    await aggiungiFonte(wrapper as never, 'codice')
     await attendi()
     await wrapper.find('button[aria-label="Torna a tutte le fonti"]').trigger('click')
     await attendi()

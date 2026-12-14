@@ -27,6 +27,8 @@ import {
   type Domanda, type FaseAggiornamento, type Impronta, type Modo, type Mostra, type OrdineMatrice, type StatoVista,
 } from '../esplora'
 import TermineSpiegato from '../components/TermineSpiegato.vue'
+import ScegliFonti from '../components/ScegliFonti.vue'
+import SceltaInFiltro from '../components/SceltaInFiltro.vue'
 import IconaAzione from '../components/IconaAzione.vue'
 import { motivoBlocco, ruoloDi } from '../permessi'
 import PlacesMap from '../components/PlacesMap.vue'
@@ -123,13 +125,17 @@ watch(() => [q.portale, q.tipo_fonte], () => {
   const ok = new Set(editions.value.map(e => e.id))
   if (q.fonti.some(id => !ok.has(id))) q.fonti = q.fonti.filter(id => ok.has(id))
 })
-/** Modalità base: una fonte sola o tutte; l'ambito per portale, tipo e raccolta resta all'avanzata. */
-const fonteBase = computed(() => !q.portale && !q.tipo_fonte && !q.raccolta && q.fonti.length <= 1 ? (q.fonti[0] ?? 0) : null)
 function scegliFonte(id: number) {
   Object.assign(q, { fonti: id ? [id] : [], portale: '', tipo_fonte: '', raccolta: '' })
   selected.value = null; luogo.value = null; senza.value = null
 }
 function togliAmbito() { scegliFonte(0) }
+/** Una fonte in più nell'ambito, cercata per nome (REQ-UI-26); si toglie con la ×. */
+function aggiungiFonte(id: number) {
+  if (!q.fonti.includes(id)) q.fonti = [...q.fonti, id]
+  selected.value = null; luogo.value = null; senza.value = null
+}
+function togliFonte(id: number) { q.fonti = q.fonti.filter(x => x !== id) }
 
 // ------------------------------------------------------------------ filtri dipendenti
 const avail = computed(() => result.value?.disponibili)
@@ -513,7 +519,7 @@ const etichette = computed<Etichetta[]>(() => {
   if (q.persone.length && q.raggio !== 1) out.push({ testo: `${q.raggio} passi`, togli: () => { q.raggio = 1 }, aria: 'Un passo solo' })
   if (luogoScelto.value) out.push({ testo: `luogo: ${luogoScelto.value.label}`, togli: () => { luogo.value = null }, aria: `Togli il luogo ${luogoScelto.value.label}`, tipo: 'luogo' })
   if (senza.value !== null) out.push({ testo: `senza ${breve(nomeDi(senza.value))}`, togli: () => { senza.value = null }, aria: `Rimetti ${nomeDi(senza.value)}`, tipo: 'senza' })
-  if (q.inferenze) out.push({ testo: 'con menzioni inferite' })
+  if (q.inferenze) out.push({ testo: 'con menzioni inferite', togli: () => scegliInferenze(false), aria: 'Togli le menzioni inferite', tipo: 'inferite' })
   if (q.ereditate) out.push({ testo: 'con date ereditate', togli: () => { q.ereditate = false }, aria: 'Solo date proprie', tipo: 'ereditate' })
   if (q.personale) out.push({ testo: result.value?.vista?.tipo === 'personale' ? `con le mie ${result.value.vista.decisioni} decisioni` : 'con le mie decisioni',
     togli: () => { q.personale = false }, aria: 'Senza le mie decisioni', tipo: 'personale' })
@@ -693,42 +699,27 @@ onBeforeUnmount(() => window.removeEventListener('keydown', tasto))
               :title="filtersOpen ? 'Chiudi i filtri' : 'Apri i filtri'" @click="filtersOpen = !filtersOpen">
         <component :is="filtersOpen ? PanelLeftClose : PanelLeftOpen" :size="18" aria-hidden="true" /><span v-if="filtersOpen" aria-hidden="true">Filtri</span></button>
       <template v-if="filtersOpen">
-      <!-- base: una fonte o tutte -->
-      <section v-if="!avanzata" class="card">
-        <fieldset>
-          <legend><h2>Fonte</h2></legend>
-          <label class="check"><input type="radio" name="fonte" :checked="fonteBase === 0" @change="scegliFonte(0)" />
-            <span>Tutte le fonti</span></label>
-          <label v-for="e in tutteLeEdizioni" :key="e.id" class="check">
-            <input type="radio" name="fonte" :checked="fonteBase === e.id" @change="scegliFonte(e.id)" />
-            <span>{{ e.titolo }} <small class="muted">· {{ kindName(e.tipo).toLowerCase() }} · {{ e.portale }}</small></span>
+      <!-- fonti: un campo che cerca tra le edizioni, le scelte come etichette con la × (REQ-UI-26) -->
+      <section class="card">
+        <h2>{{ avanzata ? 'Ambito' : 'Fonti' }}</h2>
+        <template v-if="avanzata">
+          <label>Portale di provenienza
+            <select v-model="q.portale"><option value="">tutti</option>
+              <option v-for="p in options?.portali ?? []" :key="p.nome" :value="p.nome">{{ p.nome }} ({{ p.edizioni.length }})</option></select>
           </label>
-          <p v-if="fonteBase === null" class="muted small">Ambito scelto nella modalità avanzata: {{ scopeLabel }}.</p>
-        </fieldset>
-      </section>
-      <!-- avanzata: ambito completo -->
-      <section v-else class="card">
-        <h2>Ambito</h2>
-        <label>Portale di provenienza
-          <select v-model="q.portale"><option value="">tutti</option>
-            <option v-for="p in options?.portali ?? []" :key="p.nome" :value="p.nome">{{ p.nome }} ({{ p.edizioni.length }})</option></select>
-        </label>
-        <label>Tipo di fonte
-          <select v-model="q.tipo_fonte"><option value="">tutti</option>
-            <option v-for="t in options?.tipi_fonte ?? []" :key="t.valore" :value="t.valore">{{ t.nome }} ({{ t.edizioni }})</option></select>
-        </label>
-        <label v-if="options?.raccolte.length">Raccolta
-          <select v-model="q.raccolta"><option value="">tutte</option>
-            <option v-for="r in options.raccolte" :key="r.slug" :value="r.slug">{{ r.nome }} ({{ r.edizioni }})</option></select>
-        </label>
-        <fieldset>
-          <legend>Edizioni <span class="muted">(nessuna scelta: tutte quelle sopra)</span></legend>
-          <label v-for="e in editions" :key="e.id" class="check">
-            <input v-model="q.fonti" type="checkbox" :value="e.id" />
-            <span>{{ e.titolo }} <small class="muted">· {{ kindName(e.tipo).toLowerCase() }} · {{ e.portale }}</small></span>
+          <label>Tipo di fonte
+            <select v-model="q.tipo_fonte"><option value="">tutti</option>
+              <option v-for="t in options?.tipi_fonte ?? []" :key="t.valore" :value="t.valore">{{ t.nome }} ({{ t.edizioni }})</option></select>
           </label>
-          <p v-if="!editions.length" class="muted">Nessuna edizione con questi criteri.</p>
-        </fieldset>
+          <label v-if="options?.raccolte.length">Raccolta
+            <select v-model="q.raccolta"><option value="">tutte</option>
+              <option v-for="r in options.raccolte" :key="r.slug" :value="r.slug">{{ r.nome }} ({{ r.edizioni }})</option></select>
+          </label>
+          <p class="etichetta-campo">Edizioni <span class="muted">(nessuna scelta: tutte quelle sopra)</span></p>
+        </template>
+        <ScegliFonti :edizioni="editions" :scelte="q.fonti" :nome-tipo="kindName" @aggiungi="aggiungiFonte" @togli="togliFonte" />
+        <p v-if="!avanzata && (q.portale || q.tipo_fonte || q.raccolta)" class="muted small">Ambito scelto nella modalità avanzata: {{ scopeLabel }}.
+          <a href="#" @click.prevent="togliAmbito">Tutte le fonti</a>.</p>
       </section>
 
       <section v-if="avanzata" class="card">
@@ -743,8 +734,6 @@ onBeforeUnmount(() => window.removeEventListener('keydown', tasto))
             <span>{{ KIND_LABEL[k] }} <small v-if="avail?.tipi[k]" class="muted">({{ avail.tipi[k] }} menzioni)</small></span>
           </label>
         </fieldset>
-        <label class="check"><input :checked="q.inferenze" type="checkbox" @change="scegliInferenze(($event.target as HTMLInputElement).checked)" />
-          <span>includere le menzioni inferite</span></label>
       </section>
 
       <div class="avvisi">
@@ -753,15 +742,15 @@ onBeforeUnmount(() => window.removeEventListener('keydown', tasto))
           <span>con le mie decisioni sulle schede <small class="muted">({{ mieDecisioni }})</small></span></label>
         <p v-if="q.personale && result?.vista?.tipo === 'comune'" class="avviso small">
           Non ci sono decisioni personali da applicare: la rete è quella della base comune.</p>
+        <SceltaInFiltro v-if="(avail && avail.menzioni.inferite) || q.inferenze" :attiva="q.inferenze" testo="con menzioni inferite"
+                        aggiungi="menzioni inferite" togli="Togli le menzioni inferite" @cambia="scegliInferenze" />
         <p v-if="avail && avail.menzioni.inferite && !q.inferenze" :class="inferredShare === 1 ? 'avviso forte' : 'avviso'">
           {{ avail.menzioni.inferite }} delle {{ avail.menzioni.totali }} menzioni nell'ambito sono inferenze
           (dichiarate dalla fonte o ricavate dal portale) e sono escluse.<template v-if="inferredShare === 1"> Senza di esse la rete è vuota.</template>
-          <a href="#" @click.prevent="scegliInferenze(true)">Includile</a>.
         </p>
         <p v-if="inferenzeAutomatiche && q.inferenze && avail" class="avviso automatico">
           Qui {{ pct(inferredShare) }} delle menzioni sono inferenze dichiarate dalla fonte (nei registri, le identificazioni
           delle persone fatte dalla conversione in TEI): senza di esse la rete delle persone sarebbe vuota, perciò sono incluse.
-          <a href="#" @click.prevent="scegliInferenze(false)">Escludile</a>.
         </p>
       </div>
 
@@ -781,8 +770,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', tasto))
         <p v-if="avail && !avail.anni" class="muted small">Nessun documento con data propria nell'ambito<template v-if="!conEreditate">: il periodo non
           si può applicare. Le cronache di Textor non hanno date per capitolo</template>.</p>
         <template v-if="avail && conEreditate">
-          <label class="check"><input v-model="q.ereditate" type="checkbox" />
-            usa anche le <TermineSpiegato t="date ereditate" :valore="`${conEreditate} documenti`" :spiega="DEFINIZIONE_EREDITATE" /></label>
+          <SceltaInFiltro class="periodo-ereditate" :attiva="!!q.ereditate" testo="con date ereditate" aggiungi="date ereditate" togli="Togli le date ereditate: solo date proprie"
+                          @cambia="q.ereditate = $event">con <TermineSpiegato t="date ereditate" :valore="`${conEreditate} documenti`" :spiega="DEFINIZIONE_EREDITATE" /></SceltaInFiltro>
           <p class="muted small">{{ conEreditate }} documenti senza data propria hanno la data della fonte o della raccolta<template
             v-if="riepilogoDate?.ampiezza_media_ereditate_anni">, larga in media {{ riepilogoDate.ampiezza_media_ereditate_anni.toLocaleString('it-IT') }} anni</template>.
             <template v-if="!q.ereditate">Nella linea del tempo sono in chiaro; nel periodo non entrano.</template></p>
@@ -1190,6 +1179,7 @@ fieldset { border: 0; padding: 0; margin: .3rem 0 .5rem; }
 legend { font-size: .85rem; color: var(--muted); margin-bottom: .2rem; padding: 0; }
 .check { flex-direction: row; align-items: flex-start; gap: .45rem; color: var(--ink); font-size: .88rem; margin-bottom: .25rem; }
 .check input { margin-top: .25rem; }
+.etichetta-campo { font-size: .85rem; color: var(--muted); margin: .3rem 0 .25rem; }
 .small { font-size: .8rem; }
 .altro { margin: 0 .2rem; }
 .avvisi { margin-bottom: .7rem; }

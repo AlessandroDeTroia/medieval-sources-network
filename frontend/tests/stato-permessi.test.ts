@@ -15,7 +15,7 @@ import { PERMESSI_FONTI, PERMESSI_REVISIONE, chiPuo, motivoBlocco, ruoloDi } fro
 import { azzeraSessione, sessione } from '../src/sessione'
 import EsploraView from '../src/views/EsploraView.vue'
 import FontiView from '../src/views/FontiView.vue'
-import { monta, routes, simulaApi } from './aiuti'
+import { aggiungiFonte, monta, routes, simulaApi } from './aiuti'
 import * as d from './dati'
 import { createMemoryHistory, createRouter } from 'vue-router'
 
@@ -56,7 +56,7 @@ describe('REQ-UI-21 Esplora durante l\'aggiornamento', () => {
       : d.esplorazione()))
     const { wrapper } = await monta(EsploraView, {}, '/esplora')
     expect(wrapper.find('.stato-calcolo').text()).toBe('')                       // primo caricamento: nessun annuncio
-    await wrapper.findAll('.pannello input[type=radio]')[1].setValue(true)       // una fonte sola
+    await aggiungiFonte(wrapper as never, 'codice')                              // una fonte sola
     expect(wrapper.find('.stato-calcolo').text()).toContain('Ricalcolo la rete')  // subito, prima del calcolo
     expect(wrapper.find('.stato-calcolo').text()).toContain('mostrano ancora quella di prima')
     expect(wrapper.find('.viste-corpo').classes()).toContain('superata')
@@ -75,11 +75,11 @@ describe('REQ-UI-21 Esplora durante l\'aggiornamento', () => {
     let falla = false
     simulaApi(api as never, risposte(() => { if (falla) throw new Error('500 – esplora/'); return d.esplorazione() }))
     const { wrapper } = await monta(EsploraView, {}, '/esplora')
-    await wrapper.findAll('.pannello input[type=radio]')[1].setValue(true)
+    await aggiungiFonte(wrapper as never, 'codice')
     await new Promise(r => setTimeout(r, 300)); await flushPromises()
     expect(wrapper.find('.stato-calcolo.uguale').text()).toContain('Nessun cambiamento')
     falla = true
-    await wrapper.findAll('.pannello input[type=radio]')[0].setValue(true)
+    await wrapper.find('.scegli-fonti .togli').trigger('click')                   // di nuovo tutte le fonti
     await new Promise(r => setTimeout(r, 300)); await flushPromises()
     const errore = wrapper.find('.stato-calcolo.errore')
     expect(errore.text()).toContain('Rete non aggiornata')
@@ -96,7 +96,7 @@ describe('REQ-UI-21 Esplora durante l\'aggiornamento', () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     simulaApi(api as never, risposte(p => p.fonti ? d.esplorazione({ sha256: 'f'.repeat(64) }) : d.esplorazione()))
     const { wrapper } = await monta(EsploraView, {}, '/esplora')
-    await wrapper.findAll('.pannello input[type=radio]')[1].setValue(true)
+    await aggiungiFonte(wrapper as never, 'codice')
     await vi.advanceTimersByTimeAsync(300); await flushPromises()
     expect(wrapper.find('.stato-calcolo.fatto').exists()).toBe(true)
     await vi.advanceTimersByTimeAsync(6100)

@@ -17,6 +17,19 @@ filtri della vista e riquadro «In evidenza». Così questi calcoli non pesano s
 Seguendo i «dettagli a richiesta» di Shneiderman, la tabella «Misure per nodo» è chiusa all'apertura della pagina:
 si apre con un clic sul titolo, e solo allora viene ordinata e disegnata (i primi 100 nodi per la misura scelta).
 
+## Fonti: cercare e aggiungere
+
+Le edizioni sono ormai troppe per un elenco di caselle (richiesta del 14 dicembre 2026, REQ-UI-26). Le fonti si
+scelgono come le persone:
+- un solo campo cerca tra le edizioni dell'ambito, per titolo, portale o tipo;
+- Invio o un clic aggiungono una fonte, che compare come etichetta con la ×;
+- se non c'è nessuna scelta, la rete usa tutte le fonti dell'ambito.
+
+Nella modalità avanzata portale, tipo e raccolta restringono le edizioni che il campo propone.
+
+Allo stesso modo, menzioni inferite e date ereditate sono etichette con la × quando sono accese e «+ menzioni inferite»
+o «+ date ereditate» quando sono spente. Si tolgono anche da «Stai guardando», senza riaprire i filtri.
+
 ## Persone e reti ego
 
 In un ambito grande le persone sono migliaia: non c'è un elenco da scorrere. Si scrive un nome (almeno due lettere)
@@ -114,7 +127,7 @@ della fonte. Il portale le registra quindi come inferenze dichiarate, e di norma
 esse, però, la rete delle sole persone sarebbe vuota.
 
 La regola è questa. Se senza inferenze la rete è vuota, o le inferenze sono almeno il 90% delle menzioni dell'ambito,
-Esplora le include da sé e lo dice, con il collegamento «Escludile». Chi le esclude mantiene la sua scelta finché non
+Esplora le include da sé e lo dice; si tolgono con la × dell'etichetta «con menzioni inferite». Chi le esclude mantiene la sua scelta finché non
 cambia ambito. L'indirizzo registra `inferenze=1`, quindi la combinazione citata si riapre uguale.
 
 ## Mappa dei luoghi
