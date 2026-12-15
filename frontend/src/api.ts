@@ -38,6 +38,8 @@ export interface FonteInElenco {
   id: number; slug: string; nome: string; titolo_portale: string; nome_scelto: boolean; portale: string; indirizzo: string
   tipo: string; curatori: string; licenza: string; corpus: string[]
   copertura: [string | null, string | null]; redazione: [string | null, string | null]
+  /** da dove vengono le date (REQ-ARR-30): '' | manuale | tei | catalogo | documenti | testo; nota con chi lo dice */
+  datazione?: { copertura: string; redazione: string; nota: string }
   gruppo: number | null; ordine: number | null; attiva: boolean; disattivata_motivo: string; versioni: number
   in_uso: { id: number; etichetta: string; importata: string; esito: string; fissata: boolean } | null
   contenuto: { documenti: number; menzioni: number; persone: number; luoghi: number }

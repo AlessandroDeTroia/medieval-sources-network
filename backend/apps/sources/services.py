@@ -230,6 +230,9 @@ def _costruisci(version: SourceVersion, corpus, connector, stored: Path, trigger
     # primo controllo della versione: registrato, con le anomalie e le decisioni predefinite
     run = start_run(ValidationRun.Scope.VERSION, trigger, version)
     sync(version, findings_from_validator(validator), run)
+    # periodo coperto e redazione della fonte inferiti dal connettore (REQ-ARR-30), se è la versione in uso
+    from apps.sources.datazione import dalla_versione
+    dalla_versione(version)
 
 
 # ------------------------------------------------------------------ rielaborazione (REQ-ARR-05)

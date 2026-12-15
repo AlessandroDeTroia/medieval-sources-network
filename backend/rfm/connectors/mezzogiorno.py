@@ -44,6 +44,7 @@ from pathlib import Path
 from lxml import etree
 
 from rfm import abbinamento
+from rfm import datazione_fonte as dz_fonte
 from rfm.dates import (STILI_INDIZIONE, anni_di_regno, anno_di_regno_citato, anno_di_regno_in_testo, deduci_data, indiction_in_text,
                         indictions_in, interval)
 from rfm.model import Corpus, Entity, Mention, Segment
@@ -653,6 +654,12 @@ class MezzogiornoConnector:
                 "chiavi_persone": len({e.attrs.get("chiave") for e in corpus.entities.values() if e.kind == "person"}),
             },
         }
+        # periodo coperto (REQ-ARR-30): ogni file è un documento, e le date nelle intestazioni sono le sue; per la
+        # fonte valgono gli anni del volume dichiarati dall'edizione a stampa, poi le date dei documenti
+        corpus.meta["datazione"] = dz_fonte.inferisci(
+            documenti=corpus.documents, anni_edizione=edition_meta.get("arco_cronologico"),
+            nota_edizione=f"anni del volume nell'edizione a stampa dichiarata nell'intestazione TEI "
+                          f"(«{edition_meta.get('volume') or edition_meta.get('title') or ''}»)")
         return corpus
 
     def _indiction_style(self, edition_meta: dict) -> str:
@@ -674,6 +681,7 @@ class MezzogiornoConnector:
             title = re.split(e["title_cut"], bibl)[0].strip()
         return {
             "title": (f"{title}, {volume}" if title and volume else title)[:300],
+            "volume": volume[:300],
             "edition": bibl[:1000],
             "editor": self._xp(root, e["editor"]).strip(),
             "project_editor": self._xp(root, e["project_editor"]).strip(),

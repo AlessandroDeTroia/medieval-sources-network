@@ -136,6 +136,60 @@ volta sola (REQ-VAL-32).
 confronti tra anni e per le reti dinamiche conviene restare alle date proprie, oppure leggere la quota del peso
 ereditato prima di trarre conclusioni.
 
+## Il periodo della fonte inferito dai connettori (REQ-ARR-30)
+
+Richiesta di Alessandro De Troia del 15 dicembre 2026. Il periodo coperto della fonte è il livello da cui eredita
+la maggior parte dei documenti. Prima arrivava solo dal catalogo del portale o da chi lo scriveva a mano. Ora lo
+ricava anche ogni connettore dal file, mentre lo legge (`rfm/datazione_fonte.py`).
+
+**Ordine.** Si prende la prima di queste fonti che dà un risultato:
+1. **l'intestazione TEI dell'opera**:
+   - periodo coperto: le date dell'ambientazione (`profileDesc/settingDesc`), quelle dichiarate come periodo
+     (`date[@type='coverage' | 'temporal' | 'period' | 'periodo' | 'copertura']`) e il periodo nella
+     classificazione (`textClass//term[@type='period']`);
+   - redazione: la data di creazione dell'opera (`profileDesc/creation`) o, in mancanza, quella del testimone
+     manoscritto (`origDate` in `msDesc` o `history`);
+   - non si guardano mai pubblicazione, edizione moderna, revisioni e codifica;
+2. **gli anni dichiarati dall'edizione a stampa**, per esempio «IV (1266-1270)» nel volume dei Registri;
+3. **le date dei documenti**, dal più antico al più recente;
+4. **le date marcate nel testo**, per le opere narrative senza documenti.
+
+**Come si leggono le date.** Prima gli attributi normalizzati di TEI (`@when`, `@notBefore`, `@notAfter`,
+`@from`, `@to` e le varianti `-iso`), altrimenti gli anni scritti nel contenuto:
+- un anno vale dal 1° gennaio al 31 dicembre, un mese dal primo all'ultimo giorno;
+- gli estremi scritti al contrario si raddrizzano;
+- le date fuori dagli anni plausibili della politica (`date_bounds`, oggi 500–1600) si scartano e si contano.
+
+**Per connettore.**
+- **Textor**: l'intestazione del corpus e, se il testo è uno solo, anche la sua. In una raccolta con più testi, le
+  date di creazione di ciascun testo valgono come date di documenti.
+- **Mezzogiorno medievale**: ogni file è un documento, e le date nelle intestazioni sono già le date dei
+  documenti. Per la fonte valgono gli anni del volume, poi le date dei documenti.
+
+**Origine e precedenza.** La fonte registra l'origine di periodo coperto e redazione: scritto a mano, intestazione
+TEI, catalogo del portale, date dei documenti, date nel testo. Le regole sono queste:
+- una data **scritta a mano** (nell'admin) non si tocca mai; per tornare all'automatico si sceglie l'origine
+  «nessuna»;
+- un'origine più affidabile sostituisce una meno affidabile, mai il contrario: TEI > catalogo > documenti > testo;
+- la stessa origine si aggiorna con una nuova versione;
+- vale solo la versione in uso.
+
+La nota della datazione ha una riga per ciascuno dei due campi, che dice da dove viene il dato; il resto della nota,
+scritto a mano, resta com'è. In Fonti e corpus il periodo compare con l'origine, per esempio «1258–1266
+(dall'intestazione TEI)», e la nota completa compare passando sopra il periodo.
+
+**Quando succede.** A ogni importazione e rielaborazione. Per le versioni già importate c'è
+`python manage.py aggiorna_coperture`: rilegge i file delle versioni in uso che non hanno ancora la datazione nei
+metadati, con `--rileggi` tutti, poi applica il catalogo.
+
+**Prova sui file locali.**
+
+| Fonte | Periodo inferito | Origine |
+|---|---|---|
+| Registri angioini IV | 1266–1270 | anni del volume nell'edizione a stampa |
+| Pseudo-Iamsilla | 13 dicembre 1250 – 1265 | 10 date marcate nel testo |
+| Saba Malaspina | nessuna data nel file | resta il periodo del catalogo |
+
 ## Prova sui dati veri
 
 Copia temporanea della base dimostrativa, poi cancellata, 12 dicembre 2026.

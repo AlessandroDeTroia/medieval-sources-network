@@ -168,6 +168,7 @@ def panoramica() -> dict:
             "nome_scelto": s.nome_scelto, "portale": s.portal, "indirizzo": s.portal_url, "tipo": s.kind,
             "curatori": s.editor, "licenza": s.licence, "corpus": [c.name for c in s.corpora.all()],
             "copertura": [s.copertura_da, s.copertura_a], "redazione": [s.redazione_da, s.redazione_a],
+            "datazione": {"copertura": s.copertura_origine, "redazione": s.redazione_origine, "nota": s.datazione_nota},
             "gruppo": s.gruppo_id, "ordine": s.ordine_nel_gruppo,
             "attiva": s.attiva, "disattivata_motivo": s.disattivata_motivo,
             "versioni": versioni.get(s.pk, 0),

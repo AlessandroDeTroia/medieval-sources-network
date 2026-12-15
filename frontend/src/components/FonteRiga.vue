@@ -9,7 +9,7 @@ import {
 } from 'lucide-vue-next'
 import { computed, ref } from 'vue'
 import { post, type FonteInElenco, type GruppoFonti } from '../api'
-import { anni, numero, quotaRivista, statoRevisione } from '../fonti'
+import { datazione, numero, quotaRivista, statoRevisione } from '../fonti'
 import IconaAzione from './IconaAzione.vue'
 import RimuoviFonti from './RimuoviFonti.vue'
 import RinominaFonte from './RinominaFonte.vue'
@@ -19,7 +19,8 @@ const emit = defineEmits<{ qualita: [number]; cambiata: [] }>()
 
 const f = computed(() => props.fonte)
 const stato = computed(() => statoRevisione(f.value))
-const periodo = computed(() => anni(f.value.copertura))
+/** Periodo coperto e redazione con l'origine (REQ-ARR-30); la nota completa nel suggerimento. */
+const periodo = computed(() => datazione(f.value))
 const pannello = ref<'' | 'nome' | 'gruppo' | 'rimuovi'>('')
 const gruppoScelto = ref<number | ''>(f.value.gruppo ?? '')
 const errore = ref('')
@@ -43,7 +44,7 @@ async function sposta() {
         <span v-if="f.nome_scelto" class="tag tenue" :title="`Nome scelto da un amministratore. Dal portale: «${f.titolo_portale}»`">nome scelto</span>
         <span v-if="!f.attiva" class="tag rifiutato segno" :title="`Disattivata: ${f.disattivata_motivo}`"><PowerOff :size="12" aria-hidden="true" /> disattivata</span>
       </h3>
-      <p class="riga">{{ f.portale }} · {{ f.tipo }}<template v-if="periodo"> · {{ periodo }}</template><template v-if="f.curatori"> · {{ f.curatori }}</template><template v-if="f.licenza"> · {{ f.licenza }}</template></p>
+      <p class="riga">{{ f.portale }} · {{ f.tipo }}<template v-if="periodo.testo"> · <span class="periodo" :title="periodo.nota || undefined">{{ periodo.testo }}</span></template><template v-if="f.curatori"> · {{ f.curatori }}</template><template v-if="f.licenza"> · {{ f.licenza }}</template></p>
       <p v-if="f.in_uso" class="riga">
         <span class="tag segno" :class="{ accettato: f.in_uso.esito === 'accettato', riserva: f.in_uso.esito === 'accettato con riserva', quarantena: f.in_uso.esito === 'in quarantena', rifiutato: f.in_uso.esito === 'rifiutato' }"
               title="Esito della versione in uso">{{ f.in_uso.esito }}</span>

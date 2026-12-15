@@ -87,5 +87,19 @@ export function anni([da, a]: [string | null, string | null]): string {
   return x === y || !y ? String(Number(x)) : !x ? `–${Number(y)}` : `${Number(x)}–${Number(y)}`
 }
 
+/** Da dove vengono le date della fonte (REQ-ARR-30), in parole brevi. */
+export const ORIGINI_DATA: Record<string, string> = {
+  manuale: 'scritto a mano', tei: "dall'intestazione TEI", catalogo: 'dal catalogo del portale',
+  documenti: 'dalle date dei documenti', testo: 'dalle date nel testo',
+}
+
+/** «1258–1266 (dall'intestazione TEI)» e, se c'è, «redatta 1285»: periodo coperto e redazione con l'origine. */
+export function datazione(f: Pick<FonteInElenco, 'copertura' | 'redazione' | 'datazione'>): { testo: string; nota: string } {
+  const c = anni(f.copertura), r = anni(f.redazione)
+  const oc = ORIGINI_DATA[f.datazione?.copertura ?? ''], or = ORIGINI_DATA[f.datazione?.redazione ?? '']
+  const parti = [c && (oc ? `${c} (${oc})` : c), r && `redatta ${r}${or && or !== oc ? ` (${or})` : ''}`].filter(Boolean)
+  return { testo: parti.join(', '), nota: f.datazione?.nota ?? '' }
+}
+
 /** Numero con il punto delle migliaia, come si scrive in italiano (indipendente dalla lingua del browser). */
 export const numero = (n: number) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.')
