@@ -67,6 +67,18 @@ class Source(models.Model):
     redazione_a = models.DateField(null=True, blank=True, help_text="Ultimo giorno possibile della redazione")
     datazione_nota = models.TextField(blank=True, help_text="Chi dichiara copertura e redazione, con il riferimento")
 
+    class OrigineData(models.TextChoices):
+        """Da dove vengono copertura e redazione (REQ-ARR-30); una data scritta a mano non si tocca mai."""
+        NESSUNA = "", "nessuna"
+        MANUALE = "manuale", "scritta a mano"
+        TEI = "tei", "intestazione TEI"
+        CATALOGO = "catalogo", "catalogo del portale"
+        DOCUMENTI = "documenti", "date dei documenti"
+        TESTO = "testo", "date marcate nel testo"
+
+    copertura_origine = models.CharField(max_length=10, choices=OrigineData.choices, blank=True, default="")
+    redazione_origine = models.CharField(max_length=10, choices=OrigineData.choices, blank=True, default="")
+
     # Versione in uso (REQ-AGG-08): vuota vuol dire «l'ultima importata», che è la regola. Un amministratore può
     # fissare una versione precedente, con il motivo; le reti, Esplora e i controlli del portale usano quella.
     versione_in_uso = models.ForeignKey("SourceVersion", null=True, blank=True, on_delete=models.SET_NULL, related_name="+",

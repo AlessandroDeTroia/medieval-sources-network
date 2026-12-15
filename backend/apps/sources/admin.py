@@ -36,13 +36,23 @@ class SourceAdmin(admin.ModelAdmin):
                  ("Datazione dell'opera (docs/date-ereditate.md)", {
                      "description": "Il periodo coperto (fatti narrati o atti registrati) passa ai documenti senza data "
                                     "propria; la redazione si mostra e non si eredita. Non scrivere qui l'anno della "
-                                    "pubblicazione moderna dell'edizione. Indicare sempre chi lo dice.",
-                     "fields": ["copertura_da", "copertura_a", "redazione_da", "redazione_a", "datazione_nota"]}),
+                                    "pubblicazione moderna dell'edizione. Indicare sempre chi lo dice. Le date "
+                                    "cambiate qui diventano «scritte a mano» e il portale non le tocca più; per tornare "
+                                    "a quelle inferite dai connettori (REQ-ARR-30) scegliere l'origine «nessuna».",
+                     "fields": ["copertura_da", "copertura_a", "copertura_origine", "redazione_da", "redazione_a",
+                                "redazione_origine", "datazione_nota"]}),
                  ("Versione in uso", {
                      "description": "Vale l'ultima versione importata. Per usarne una precedente servono il motivo "
                                     "e il pannello «Versioni in uso» dell'amministrazione: qui si legge soltanto.",
                      "fields": ["versione_in_uso", "versione_motivo", "versione_scelta_da", "versione_scelta_il"]})]
     readonly_fields = ["versione_in_uso", "versione_motivo", "versione_scelta_da", "versione_scelta_il"]
+
+    def save_model(self, request, obj, form, change):
+        """Date cambiate a mano: origine «scritta a mano», salvo che l'origine sia stata scelta esplicitamente."""
+        for campo in ("copertura", "redazione"):
+            if ({f"{campo}_da", f"{campo}_a"} & set(form.changed_data)) and f"{campo}_origine" not in form.changed_data:
+                setattr(obj, f"{campo}_origine", Source.OrigineData.MANUALE)
+        super().save_model(request, obj, form, change)
 
 
 @admin.register(Edizione)

@@ -14,6 +14,7 @@ from pathlib import Path
 
 from lxml import etree
 
+from rfm import datazione_fonte as dz_fonte
 from rfm.dates import data_italiana
 from rfm.model import Corpus, Entity, Mention, Segment
 
@@ -226,4 +227,24 @@ class TextorConnector:
                         seg_index += 1
         corpus.meta["statistiche"] = {**stats, "documenti_con_regesto": len(corpus.documents),
                                       "date_editore": sum(1 for d in corpus.documents.values() if d["not_before"] or d["not_after"])}
+        corpus.meta["datazione"] = self.datazione(root, corpus.documents)
         return corpus
+
+    def datazione(self, root, documenti: dict) -> dict:
+        """Periodo coperto e redazione della fonte (REQ-ARR-30): intestazione del corpus e, se il testo è uno solo,
+        anche la sua; con più testi (una raccolta) le loro date di creazione valgono come date di documenti."""
+        testi = (root.xpath(self.cfg["texts"], namespaces=self.ns) if self.cfg.get("texts") else []) \
+            or root.xpath("tei:TEI", namespaces=self.ns)
+        intestazioni = root.xpath("/tei:teiCorpus/tei:teiHeader | /tei:TEI/tei:teiHeader", namespaces=self.ns)
+        documenti = dict(documenti)
+        if len(testi) == 1:
+            intestazioni += testi[0].xpath("tei:teiHeader", namespaces=self.ns)
+        else:
+            for i, t in enumerate(testi):
+                for el in t.xpath("tei:teiHeader/tei:profileDesc/tei:creation//tei:date", namespaces=self.ns):
+                    da = el.get("from") or el.get("notBefore") or el.get("when")
+                    a = el.get("to") or el.get("notAfter") or el.get("when")
+                    if da or a:
+                        documenti[f"testo {t.get('n') or i + 1}"] = {"not_before": da, "not_after": a}
+        corpi = [b for _, b in self._texts(root)]
+        return dz_fonte.inferisci(intestazioni, documenti, corpi, ns=self.ns)

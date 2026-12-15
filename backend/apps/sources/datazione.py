@@ -1,9 +1,18 @@
 """Datazione ereditata dei documenti e dei segmenti nella base di dati (REQ-ARR-26).
 
 ``per_documento`` dà, per ogni documento, la data propria o quella ereditata dalla fonte o dalla raccolta, con
-l'origine; ``per_segmento`` aggiunge la data propria del segmento, quando c'è. ``coperture_dal_catalogo``
-riempie il periodo coperto delle fonti importate da un portale con il periodo dichiarato dal catalogo, se la
-fonte non ne ha già uno; non tocca mai un periodo scritto a mano.
+l'origine; ``per_segmento`` aggiunge la data propria del segmento, quando c'è.
+
+Il periodo coperto e la redazione della fonte arrivano da più parti (REQ-ARR-30), ciascuna con la sua origine:
+scritti a mano, intestazione TEI, catalogo del portale, date dei documenti, date marcate nel testo. ``applica``
+li aggiorna dopo ogni importazione o rielaborazione della versione in uso, con quest'ordine di affidabilità:
+
+- una data **scritta a mano** non si tocca mai (per tornare all'automatico si cancella l'origine nell'admin);
+- un'origine più affidabile sostituisce una meno affidabile, mai il contrario: TEI > catalogo > documenti > testo;
+- la stessa origine si aggiorna (una nuova versione con più documenti allarga il periodo);
+- se la nuova versione non dà nulla, resta quello che c'era.
+
+``coperture_dal_catalogo`` passa dalla stessa regola con l'origine «catalogo».
 
 Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516). AGPL-3.0-or-later.
 """
@@ -11,6 +20,8 @@ from __future__ import annotations
 
 from collections import Counter
 from collections.abc import Iterable
+from datetime import date
+from pathlib import Path
 
 from apps.sources.models import Document, Edizione, Segment, Source
 from rfm import datazione as dz
@@ -62,21 +73,103 @@ def riepilogo(datazioni: Iterable[dz.Datazione | None]) -> dict:
             "ampiezza_media_ereditate_anni": round(sum(ampiezze) / len(ampiezze), 1) if ampiezze else None}
 
 
+AFFIDABILITA = {"": 0, "testo": 1, "documenti": 2, "catalogo": 3, "tei": 4}
+ETICHETTE = {"copertura": "Periodo coperto", "redazione": "Redazione"}
+
+
+def _riga(campo: str, origine: str, nota: str) -> str:
+    return f"{ETICHETTE[campo]} ({Source.OrigineData(origine).label}): {nota}"
+
+
+def _nota(fonte: Source, campo: str, riga: str) -> str:
+    """Sostituisce la riga automatica di quel campo nella nota, lasciando com'è tutto ciò che è stato scritto a mano."""
+    prefisso = f"{ETICHETTE[campo]} ("
+    righe, posto = [], None
+    for r in (fonte.datazione_nota or "").splitlines():
+        if not r.strip():
+            continue
+        if r.startswith(prefisso) or (campo == "copertura" and r.startswith("periodo «")):
+            posto = len(righe) if posto is None else posto      # la riga nuova prende il posto della vecchia
+            continue
+        righe.append(r)
+    righe.insert(len(righe) if posto is None else posto, riga)
+    return "\n".join(righe)
+
+
+def applica(fonte: Source, datazione: dict | None, salva: bool = True) -> list[str]:
+    """Copertura e redazione inferite (``corpus.meta["datazione"]`` o il catalogo) secondo le regole sopra.
+    Restituisce i campi cambiati."""
+    cambiati: list[str] = []
+    for campo in ("copertura", "redazione"):
+        nuovo = (datazione or {}).get(campo)
+        if not nuovo:
+            continue
+        attuale = getattr(fonte, f"{campo}_origine") or ""
+        if attuale == Source.OrigineData.MANUALE:
+            continue
+        if AFFIDABILITA.get(nuovo["origine"], 0) < AFFIDABILITA.get(attuale, 0):
+            continue
+        da, a = date.fromisoformat(nuovo["da"]), date.fromisoformat(nuovo["a"])
+        nota = _nota(fonte, campo, _riga(campo, nuovo["origine"], nuovo.get("nota") or ""))
+        if (getattr(fonte, f"{campo}_da"), getattr(fonte, f"{campo}_a"), attuale, fonte.datazione_nota) == \
+                (da, a, nuovo["origine"], nota):
+            continue
+        setattr(fonte, f"{campo}_da", da)
+        setattr(fonte, f"{campo}_a", a)
+        setattr(fonte, f"{campo}_origine", nuovo["origine"])
+        fonte.datazione_nota = nota
+        cambiati += [f"{campo}_da", f"{campo}_a", f"{campo}_origine", "datazione_nota"]
+    if cambiati and salva:
+        fonte.save(update_fields=sorted(set(cambiati)))
+    return cambiati
+
+
+def dalla_versione(versione) -> list[str]:
+    """Dopo un'importazione o una rielaborazione: vale solo se è la versione in uso della fonte."""
+    from apps.sources.versioni import in_uso
+    fonte = versione.source
+    if in_uso(fonte) != versione:
+        return []
+    return applica(fonte, (versione.meta or {}).get("datazione"))
+
+
+def dalle_versioni_in_uso(rileggi: bool = False) -> dict:
+    """Per ogni fonte attiva, la datazione inferita dal connettore sulla versione in uso. Le versioni importate
+    prima di REQ-ARR-30 non l'hanno nei metadati: si rilegge il file conservato (o sempre, con ``rileggi``)."""
+    from django.conf import settings
+
+    from apps.sources import opzioni
+    from apps.sources.versioni import versioni_in_uso
+    esito: Counter = Counter()
+    for v in versioni_in_uso():
+        meta = v.meta or {}
+        if rileggi or "datazione" not in meta:
+            try:
+                corpus = opzioni.connettore(v.source.connector).load(Path(settings.SOURCE_STORE) / v.file_path, v.source.slug)
+            except Exception as exc:                 # file mancante o connettore cambiato: si dice e si va avanti
+                esito["file_non_leggibili"] += 1
+                esito.setdefault("errori", []).append(f"{v.source.slug}: {type(exc).__name__}: {exc}"[:300])
+                continue
+            v.meta = {**meta, "datazione": corpus.meta.get("datazione")}
+            v.save(update_fields=["meta"])
+            esito["rilette"] += 1
+        esito["aggiornate" if applica(v.source, v.meta.get("datazione")) else "invariate"] += 1
+    return dict(esito)
+
+
 def coperture_dal_catalogo() -> dict:
-    """Periodo coperto delle fonti dal campo «periodo» del catalogo del portale (solo dove manca)."""
+    """Periodo coperto delle fonti dal campo «periodo» del catalogo del portale, con l'origine «catalogo»: riempie
+    dove manca e sostituisce date dei documenti o del testo, mai l'intestazione TEI o una data scritta a mano."""
     esito: Counter = Counter()
     for ed in Edizione.objects.filter(fonte__isnull=False).select_related("fonte"):
         f = ed.fonte
-        if f.copertura_da or f.copertura_a:
-            esito["gia_presenti"] += 1
-            continue
         p = dz.periodo(ed.periodo)
         if not p:
             esito["senza_periodo_leggibile"] += 1
             continue
-        f.copertura_da, f.copertura_a = p
-        f.datazione_nota = (f"periodo «{ed.periodo}» dichiarato nel catalogo del portale {ed.portale} "
-                            f"per l'edizione {ed.codice}")
-        f.save(update_fields=["copertura_da", "copertura_a", "datazione_nota"])
-        esito["aggiornate"] += 1
+        nota = f"«{ed.periodo}» dichiarato nel catalogo del portale {ed.portale} per l'edizione {ed.codice}"
+        if applica(f, {"copertura": {"da": p[0].isoformat(), "a": p[1].isoformat(), "origine": "catalogo", "nota": nota}}):
+            esito["aggiornate"] += 1
+        else:
+            esito["gia_presenti"] += 1
     return dict(esito)
