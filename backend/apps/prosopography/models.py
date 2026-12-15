@@ -181,18 +181,21 @@ class Arricchimento(models.Model):
     """Un'esecuzione di un modulo di arricchimento avviata da un amministratore dal pannello (REQ-ARR-25).
 
     Registra chi l'ha avviata, con quali parametri e quale file, quando è partita e finita e com'è andata: gli
-    stessi conteggi che il modulo scrive dal terminale, oppure l'errore.
+    stessi conteggi che il modulo scrive dal terminale, oppure l'errore. Il modulo gira in una sola transazione:
+    se si interrompe o va in errore, non resta nulla di ciò che aveva scritto (REQ-ARR-29).
     """
     class Stato(models.TextChoices):
         IN_CODA = "in coda"
         IN_CORSO = "in corso"
         FINITO = "finito"
         ERRORE = "errore"
+        INTERROTTO = "interrotto"
 
     modulo = models.CharField(max_length=60)
     parametri = models.JSONField(default=dict, blank=True)
     file = models.CharField(max_length=500, blank=True, help_text="File caricato, relativo all'archivio delle fonti")
     nome_file = models.CharField(max_length=300, blank=True)
+    task_id = models.CharField(max_length=100, blank=True, help_text="Lavoro in coda che lo esegue (REQ-ARR-29)")
     stato = models.CharField(max_length=10, choices=Stato.choices, default=Stato.IN_CODA)
     esito = models.JSONField(default=dict, blank=True)
     errore = models.TextField(blank=True)

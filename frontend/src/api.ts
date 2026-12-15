@@ -5,10 +5,17 @@ import { faccetteSchede, filtraSchede, ordinaSchede, paginaSchede, type FiltriSc
 export interface Page<T> { count: number; next: string | null; previous: string | null; results: T[] }
 
 /** Un lavoro in coda o in corso (REQ-UI-29). */
+/** Dove è arrivato un lavoro lungo (REQ-ARR-29): quota da 0 a 1, fase, passi per livello, secondi trascorsi e
+ *  stima di quelli che restano (null finché non c'è abbastanza strada fatta per stimarli). */
+export interface Avanzamento {
+  quota: number; fase: string; passi: [number, number][]; trascorsi_s: number; restano_s: number | null
+  interruzione_chiesta?: boolean
+}
 export interface Attivita {
   id: number; tipo: string; titolo: string; oggetto: string; collegamento: string
-  stato: 'in coda' | 'in corso' | 'finita' | 'errore'; esito: string; avviata_da: string | null; task_id: string
+  stato: 'in coda' | 'in corso' | 'finita' | 'errore' | 'interrotta'; esito: string; avviata_da: string | null; task_id: string
   creata_il: string; iniziata_il: string | null; finita_il: string | null; senza_notizie: boolean
+  avanzamento?: Avanzamento | null; interrompibile?: boolean
 }
 export interface Corpus { id: number; slug: string; name: string; area: string; description: string }
 export interface Source {
@@ -507,8 +514,9 @@ export interface ModuloArricchimento {
 /** Un'esecuzione di un modulo, con chi l'ha avviata e com'è andata. */
 export interface Arricchimento {
   id: number; modulo: string; parametri: Record<string, unknown>; nome_file: string
-  stato: 'in coda' | 'in corso' | 'finito' | 'errore'; esito: Record<string, unknown>; errore: string
+  stato: 'in coda' | 'in corso' | 'finito' | 'errore' | 'interrotto'; esito: Record<string, unknown>; errore: string
   avviato_da: string | null; creato_il: string; iniziato_il: string | null; finito_il: string | null
+  avanzamento?: Avanzamento | null
 }
 export interface Avviso { codice: string; livello: 'alto' | 'medio' | 'info'; messaggio: string; valore: unknown }
 export interface Decisione {

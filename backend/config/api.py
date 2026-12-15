@@ -1012,11 +1012,17 @@ class EdizioneViewSet(viewsets.ReadOnlyModelViewSet):
 
 class ArricchimentoSerializer(serializers.ModelSerializer):
     avviato_da = serializers.SlugRelatedField(slug_field="username", read_only=True)
+    avanzamento = serializers.SerializerMethodField()
 
     class Meta:
         model = Arricchimento
         fields = ["id", "modulo", "parametri", "nome_file", "stato", "esito", "errore", "avviato_da", "creato_il",
-                  "iniziato_il", "finito_il"]
+                  "iniziato_il", "finito_il", "avanzamento"]
+
+    def get_avanzamento(self, a):
+        """Dove è arrivato il modulo in corso, con la stima del tempo che resta (REQ-ARR-29)."""
+        from apps.notifications.avanzamento import leggi
+        return leggi(a.task_id) if a.stato == Arricchimento.Stato.IN_CORSO else None
 
 
 class SoloAmministratoriSempre(permissions.BasePermission):
@@ -1030,7 +1036,8 @@ class ArricchimentoViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, vie
     """Moduli di arricchimento avviati dal pannello e loro registro (REQ-ARR-25); solo amministratori.
 
     GET arricchimenti/moduli/ elenca i moduli con parametri, file richiesto e avvisi; POST arricchimenti/ con
-    ``modulo``, i parametri e, se serve, ``file`` (multipart) mette il lavoro in coda.
+    ``modulo``, i parametri e, se serve, ``file`` (multipart) mette il lavoro in coda; POST
+    arricchimenti/<id>/interrompi/ lo ferma e ne annulla le modifiche (REQ-ARR-29).
     """
     serializer_class = ArricchimentoSerializer
     permission_classes = [SoloAmministratoriSempre]
@@ -1051,8 +1058,19 @@ class ArricchimentoViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, vie
         file, nome = ar.conserva(modulo, request.FILES["file"]) if modulo.file else ("", "")
         lavoro = Arricchimento.objects.create(modulo=modulo.nome, parametri=parametri, file=file, nome_file=nome,
                                               avviato_da=request.user)
-        avviata_da(esegui_arricchimento.delay(lavoro.pk).id, request.user)
+        tid = esegui_arricchimento.delay(lavoro.pk).id
+        Arricchimento.objects.filter(pk=lavoro.pk, task_id="").update(task_id=tid or "")
+        avviata_da(tid, request.user)
         lavoro.refresh_from_db()
+        return Response(ArricchimentoSerializer(lavoro).data, status=202)
+
+    @action(detail=True, methods=["post"])
+    def interrompi(self, request, pk=None):
+        from apps.prosopography.arricchimenti import interrompi
+        lavoro = self.get_object()
+        if lavoro.stato not in (Arricchimento.Stato.IN_CODA, Arricchimento.Stato.IN_CORSO):
+            return Response({"errore": f"il lavoro è già {lavoro.stato}"}, status=409)
+        lavoro = interrompi(lavoro)
         return Response(ArricchimentoSerializer(lavoro).data, status=202)
 
 

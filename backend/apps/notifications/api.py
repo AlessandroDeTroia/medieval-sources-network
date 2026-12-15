@@ -13,6 +13,7 @@ from rest_framework.decorators import action
 from rest_framework.response import Response
 
 from apps.notifications.attivita import senza_notizie
+from apps.notifications.avanzamento import leggi
 from apps.notifications.models import Attivita, Notifica, PreferenzeNotifiche
 
 QUANTE = 50
@@ -78,14 +79,23 @@ class NotificaViewSet(viewsets.GenericViewSet):
 class AttivitaSerializer(serializers.ModelSerializer):
     avviata_da = serializers.SlugRelatedField(slug_field="username", read_only=True)
     senza_notizie = serializers.SerializerMethodField()
+    avanzamento = serializers.SerializerMethodField()
+    interrompibile = serializers.SerializerMethodField()
 
     class Meta:
         model = Attivita
         fields = ["id", "tipo", "titolo", "oggetto", "collegamento", "stato", "esito", "avviata_da", "task_id",
-                  "creata_il", "iniziata_il", "finita_il", "senza_notizie"]
+                  "creata_il", "iniziata_il", "finita_il", "senza_notizie", "avanzamento", "interrompibile"]
 
     def get_senza_notizie(self, a):
         return senza_notizie(a)
+
+    def get_avanzamento(self, a):
+        return leggi(a.task_id) if a.stato == Attivita.Stato.IN_CORSO else None
+
+    def get_interrompibile(self, a):
+        """Per ora si fermano gli arricchimenti, che girano in una sola transazione (REQ-ARR-29)."""
+        return a.tipo == "arricchimento" and a.stato in (Attivita.Stato.IN_CODA, Attivita.Stato.IN_CORSO)
 
 
 class AttivitaViewSet(viewsets.GenericViewSet):
@@ -93,7 +103,11 @@ class AttivitaViewSet(viewsets.GenericViewSet):
 
     - ``GET attivita/``: quelle in coda o in corso (le più vecchie di qualche ora sono «senza notizie»), poi le
       ultime finite, al massimo ``QUANTE``; con ``in_corso``, il loro numero;
-    - ``GET attivita/?task=<id>``: una sola, per seguire un lavoro appena messo in coda.
+    - ``GET attivita/?task=<id>``: una sola, per seguire un lavoro appena messo in coda;
+    - ``POST attivita/<id>/interrompi/``: ferma un arricchimento e ne annulla le modifiche (REQ-ARR-29).
+
+    Le attività in corso portano l'avanzamento (quota, fase, tempo trascorso e stima di quello che resta) se il
+    lavoro lo segnala.
     """
     serializer_class = AttivitaSerializer
     permission_classes = [permissions.IsAdminUser]
@@ -107,7 +121,27 @@ class AttivitaViewSet(viewsets.GenericViewSet):
         attive = [a for a in Attivita.objects.filter(stato__in=[Attivita.Stato.IN_CODA, Attivita.Stato.IN_CORSO])
                   .select_related("avviata_da")]
         vive = [a for a in attive if not senza_notizie(a)]
-        finite = list(Attivita.objects.filter(stato__in=[Attivita.Stato.FINITA, Attivita.Stato.ERRORE])
+        finite = list(Attivita.objects.filter(stato__in=[Attivita.Stato.FINITA, Attivita.Stato.ERRORE,
+                                                         Attivita.Stato.INTERROTTA])
                       .select_related("avviata_da")[:max(QUANTE - len(attive), 10)])
         return Response({"in_corso": len(vive), "attivita": AttivitaSerializer(vive + [a for a in attive if a not in vive] + finite,
                                                                                  many=True).data})
+
+    @action(detail=True, methods=["post"])
+    def interrompi(self, request, pk=None):
+        """Ferma un lavoro interrompibile (un arricchimento) e ne annulla le modifiche (REQ-ARR-29)."""
+        from apps.prosopography.arricchimenti import interrompi
+        from apps.prosopography.models import Arricchimento
+        a = Attivita.objects.filter(pk=pk).first()
+        if a is None:
+            return Response({"errore": "attività inesistente"}, status=404)
+        if not AttivitaSerializer().get_interrompibile(a):
+            return Response({"errore": "questa attività non si può interrompere"}, status=409)
+        lavoro = Arricchimento.objects.filter(pk=a.oggetto.partition(":")[2] or 0).first()
+        if lavoro is None:
+            return Response({"errore": "arricchimento inesistente"}, status=404)
+        if not lavoro.task_id and a.task_id:
+            lavoro.task_id = a.task_id
+        interrompi(lavoro)
+        a.refresh_from_db()
+        return Response(AttivitaSerializer(a).data, status=202)

@@ -24,6 +24,7 @@ from apps.factoids.models import Event, Factoid, Mention, Provenance, RelationTy
 from apps.prosopography.models import Entity
 from apps.sources.models import Document, Segment, SourceVersion
 from rfm import relazioni as regole
+from rfm.avanzamento import ciclo
 
 TIPO_ATTO = "atto"
 
@@ -78,7 +79,7 @@ def applica(version: SourceVersion, path: str | Path = regole.CONFIG) -> dict:
     segmenti = (Segment.objects.filter(document__version=version).select_related("document")
                 .prefetch_related("mentions").order_by("document_id", "index"))
     per_documento: dict[int, list[tuple[Segment, list[regole.M]]]] = {}
-    for seg in segmenti.iterator(chunk_size=2000):
+    for seg in ciclo(segmenti.iterator(chunk_size=2000), totale=segmenti.count(), fase="frasi"):
         ms = [regole.M(m.start, m.end, kinds.get(m.entity_id, ""), m.entity_id) for m in seg.mentions.all()
               if not m.resp.startswith("rfm.") and m.status != ReviewStatus.REJECTED]
         per_documento.setdefault(seg.document_id, []).append((seg, ms))
@@ -91,7 +92,7 @@ def applica(version: SourceVersion, path: str | Path = regole.CONFIG) -> dict:
 
     luoghi = set(Entity.objects.filter(kind=Entity.Kind.PLACE).values_list("pk", flat=True))
     atti_esistenti = {e.document_id: e for e in Event.objects.filter(document__version=version, resp__startswith=modulo)}
-    for doc in Document.objects.filter(version=version).order_by("pk"):
+    for doc in ciclo(list(Document.objects.filter(version=version).order_by("pk")), fase="atti"):
         luogo = (doc.attrs or {}).get("luogo")
         luogo = luogo if luogo in luoghi else None
         dest = None

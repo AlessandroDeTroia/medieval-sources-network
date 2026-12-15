@@ -21,6 +21,7 @@ from django.utils import timezone
 from apps.factoids.models import Factoid, ReviewStatus
 from apps.prosopography.models import DatoEsterno, Entity, ExternalId
 from rfm import geo
+from rfm.avanzamento import ciclo
 from rfm import wikidata as wd
 
 # parentela di Wikidata → tipo di relazione del portale, con il verso: (codice, la scheda è soggetto?)
@@ -71,7 +72,7 @@ def aggiorna(fetch=wd.http_fetch, pause: float = 1.0) -> dict:
     for dd in decisi.values():                  # una parentela già decisa non torna in coda da nessuna delle due schede
         if dd.oggetto_id and dd.proprieta in CORRISPONDENZE:
             proposte_viste.add(_chiave_parentela(dd.proprieta, dd.entita_id, dd.oggetto_id))
-    for q, entita in schede.items():
+    for q, entita in ciclo(list(schede.items()), fase="schede su Wikidata"):
         letto = letti.get(q)
         if letto is None:
             conteggi["elementi_mancanti"] += 1

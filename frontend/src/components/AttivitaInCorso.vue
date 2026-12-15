@@ -3,11 +3,12 @@
      andata. Esc o un clic fuori chiudono il pannello. Solo per gli amministratori.
      Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516). AGPL-3.0-or-later -->
 <script setup lang="ts">
-import { Activity, CircleAlert, CircleCheck, CircleHelp, Clock, LoaderCircle } from 'lucide-vue-next'
+import { Activity, CircleAlert, CircleCheck, CircleHelp, CircleStop, Clock, LoaderCircle } from 'lucide-vue-next'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, type Component } from 'vue'
 import { useRouter } from 'vue-router'
 import type { Attivita } from '../api'
-import { aggiornaAttivita, attivita, durata, inCorso } from '../attivita'
+import { aggiornaAttivita, attivita, durata, inCorso, interrompiAttivita } from '../attivita'
+import AvanzamentoLavoro from './AvanzamentoLavoro.vue'
 import { quando } from '../notifiche'
 
 const router = useRouter()
@@ -21,6 +22,7 @@ const STATI: Record<string, { icona: Component; classe: string; parola: string }
   'in corso': { icona: LoaderCircle, classe: 'corso', parola: 'in corso' },
   finita: { icona: CircleCheck, classe: 'ok', parola: 'finita' },
   errore: { icona: CircleAlert, classe: 'errore', parola: 'errore' },
+  interrotta: { icona: CircleStop, classe: 'muto', parola: 'interrotta' },
 }
 const stato = (a: Attivita) => a.senza_notizie ? { icona: CircleHelp, classe: 'muto', parola: 'senza notizie' } : STATI[a.stato] ?? STATI['in coda']
 const vive = computed(() => attivita.value.filter(a => !a.senza_notizie && (a.stato === 'in coda' || a.stato === 'in corso')))
@@ -36,6 +38,11 @@ async function apri() {
 async function vai(a: Attivita) {
   aperto.value = false
   if (a.collegamento) await router.push(a.collegamento)
+}
+const errore = ref('')
+async function interrompi(a: Attivita) {
+  errore.value = ''
+  try { await interrompiAttivita(a) } catch (e) { errore.value = (e as Error).message }
 }
 function fuori(ev: MouseEvent) {
   if (aperto.value && radice.value && !radice.value.contains(ev.target as Node)) aperto.value = false
@@ -57,6 +64,7 @@ onBeforeUnmount(() => { document.removeEventListener('click', fuori); document.r
         <strong>Attività</strong>
         <span class="muted piccolo" role="status">{{ inCorso ? `${inCorso} in corso` : 'Nulla in corso: puoi passare ad altre operazioni.' }}</span>
       </div>
+      <p v-if="errore" class="error piccolo" role="alert">{{ errore }}</p>
       <p v-if="!attivita.length" class="vuoto"><Activity :size="20" aria-hidden="true" /> Nessuna attività registrata.</p>
       <ul v-else>
         <li v-for="a in [...vive, ...altre]" :key="a.id" :class="stato(a).classe">
@@ -70,6 +78,8 @@ onBeforeUnmount(() => { document.removeEventListener('click', fuori); document.r
               <span v-if="a.senza_notizie" class="esito">Nessuna notizia da ore: probabilmente si è interrotta (per esempio un riavvio). Si può riavviare.</span>
             </span>
           </button>
+          <AvanzamentoLavoro v-if="a.avanzamento || a.interrompibile" class="sotto" :avanzamento="a.avanzamento"
+                             :interrompibile="a.interrompibile" :in-coda="a.stato === 'in coda'" @interrompi="interrompi(a)" />
         </li>
       </ul>
     </div>
@@ -102,6 +112,7 @@ li.errore .tipo { color: var(--crit); }
 .dettagli { color: var(--muted); font-size: .8rem; }
 .esito { font-size: .86rem; overflow-wrap: anywhere; }
 li.errore .esito { color: var(--crit); }
+.sotto { padding: 0 .9rem .65rem 2.6rem; }
 .vuoto { display: flex; gap: .5rem; align-items: center; color: var(--muted); padding: 1rem .9rem; margin: 0; }
 .gira { animation: gira 1.1s linear infinite; }
 @keyframes gira { to { transform: rotate(360deg); } }

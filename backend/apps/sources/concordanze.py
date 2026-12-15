@@ -20,6 +20,7 @@ from django.utils import timezone
 from apps.factoids.models import Mention
 from apps.sources.models import Concordanza, Document, Segment, Source
 from rfm import abbinamento, concordanze
+from rfm.avanzamento import ciclo, fasi
 
 
 class TavolaNonValida(ValueError):
@@ -69,11 +70,16 @@ def importa_tavola(percorso: str | Path, nome: str, relazione: str = Concordanza
 def _atti(versioni: list[int]) -> list[concordanze.Atto]:
     docs = list(Document.objects.filter(version_id__in=versioni).select_related("version__source"))
     persone: dict[int, set[str]] = defaultdict(set)
-    for doc_id, label in (Mention.objects.filter(segment__document__in=docs, entity__kind="person")
-                          .values_list("segment__document_id", "entity__label")):
-        persone[doc_id].add(abbinamento.analizza(label).chiave)
+    chiavi: dict[str, str] = {}
+    menzioni = (Mention.objects.filter(segment__document__in=docs, entity__kind="person")
+                .values_list("segment__document_id", "entity__label"))
+    for doc_id, label in ciclo(menzioni.iterator(chunk_size=5000), totale=menzioni.count(), fase="persone negli atti"):
+        if label not in chiavi:                       # lo stesso nome torna in molte menzioni: si analizza una volta
+            chiavi[label] = abbinamento.analizza(label).chiave
+        persone[doc_id].add(chiavi[label])
     testi: dict[int, list[str]] = defaultdict(list)
-    for doc_id, testo in Segment.objects.filter(document__in=docs).order_by("document", "index").values_list("document_id", "text"):
+    frasi = Segment.objects.filter(document__in=docs).order_by("document", "index").values_list("document_id", "text")
+    for doc_id, testo in ciclo(frasi.iterator(chunk_size=5000), totale=frasi.count(), fase="testi degli atti"):
         testi[doc_id].append(testo)
     return [concordanze.Atto(d.pk, d.version.source.slug, d.date_not_before, d.date_not_after,
                              str(d.attrs.get("luogo") or ""), frozenset(persone[d.pk]), " ".join(testi[d.pk]))
@@ -83,7 +89,10 @@ def _atti(versioni: list[int]) -> list[concordanze.Atto]:
 @transaction.atomic
 def proponi(**soglie) -> dict:
     """Nuove proposte sulle versioni più recenti; le coppie già decise o già proposte non cambiano."""
-    proposte = concordanze.proponi(_atti(_ultime_versioni()), **soglie)
+    with fasi("lettura degli atti", "ricerca delle concordanze", pesi=(2, 3)) as fase:
+        atti = _atti(_ultime_versioni())
+        fase("ricerca delle concordanze")
+        proposte = concordanze.proponi(atti, **soglie)
     gia = {(c.documento_a_id, c.documento_b_id) for c in Concordanza.objects.all()}
     narrative = set(Document.objects.filter(version__source__kind=Source.Kind.NARRATIVA).values_list("pk", flat=True))
     nuove = 0

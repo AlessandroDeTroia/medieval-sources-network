@@ -88,6 +88,8 @@ def riassumi(compito: str, risultato) -> str:
     if compito.endswith("aggiorna_catalogo_dei_portali") and isinstance(risultato, dict):
         return " · ".join(f"{p}: {x.get('edizioni')} edizioni, {x.get('nuove')} nuove, {x.get('cambiate')} cambiate"
                           for p, x in risultato.items() if isinstance(x, dict))
+    if compito.endswith("esegui_arricchimento") and isinstance(risultato, dict) and risultato.get("stato") == "interrotto":
+        return "Interrotto da un amministratore: le modifiche sono state annullate"
     if compito.endswith("esegui_arricchimento") and isinstance(risultato, dict):
         return str(risultato.get("errore") or risultato.get("esito") or risultato.get("stato") or "")[:500]
     if risultato is None:
@@ -122,7 +124,8 @@ def _finita(sender=None, result=None, **kw):
     tid = sender.request.id if sender is not None else None
     a = Attivita.objects.filter(task_id=tid).first() if tid else None
     if a:
-        a.stato, a.finita_il, a.esito = S.FINITA, timezone.now(), riassumi(a.compito, result)
+        interrotta = isinstance(result, dict) and result.get("stato") == "interrotto"
+        a.stato, a.finita_il, a.esito = (S.INTERROTTA if interrotta else S.FINITA), timezone.now(), riassumi(a.compito, result)
         a.save(update_fields=["stato", "finita_il", "esito"])
 
 

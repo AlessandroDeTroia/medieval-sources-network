@@ -20,6 +20,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from collections.abc import Callable, Iterable
+from rfm.avanzamento import ciclo
 
 API = "https://www.wikidata.org/w/api.php"
 PROJECT = "https://github.com/AlessandroDeTroia/medieval-sources-network"
@@ -86,7 +87,7 @@ def lookup(qids: Iterable[str], fetch: Fetch = http_fetch, pause: float = 1.0, e
     """Coordinate per QID (o ciò che ``estrai`` legge dall'elemento); None per gli elementi mancanti."""
     todo = sorted({q for q in qids if q})
     out: dict[str, dict | None] = {}
-    for i in range(0, len(todo), BATCH):
+    for i in ciclo(range(0, len(todo), BATCH), fase="richieste a Wikidata"):
         batch = todo[i:i + BATCH]
         if i and pause:
             time.sleep(pause)                       # una richiesta alla volta, con una pausa (politica Wikimedia)
