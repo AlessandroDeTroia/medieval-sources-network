@@ -235,6 +235,6 @@ def test_rielaborazione_con_gli_authority_conservati(versione_mm, settings):
     settings.MEZZOGIORNO_AUTHORITY_DIR = None
     prima = versione_mm.documents.count()
     r = rielabora_versione(versione_mm)
-    assert r["dopo"]["documenti"] == prima and r["connettore"] == "mezzogiorno-medievale 0.2.0"
+    assert r["dopo"]["documenti"] == prima and r["connettore"] == "mezzogiorno-medievale 0.3.0"
     versione_mm.refresh_from_db()
     assert versione_mm.meta["authority"]["luoghi"]["file"] == "luoghi.xml"

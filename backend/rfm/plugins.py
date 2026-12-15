@@ -126,7 +126,7 @@ def _mezzogiorno():
 
 
 register(PluginInfo(
-    kind="connector", name="mezzogiorno-medievale", version="0.2.0", factory=_mezzogiorno,
+    kind="connector", name="mezzogiorno-medievale", version="0.3.0", factory=_mezzogiorno,
     description="Edizioni TEI P5 di Mezzogiorno medievale: un file per documento, provenienza prov-* (@ana, @resp, "
                 "@cert), persone per @key, luoghi da luoghi.xml (Wikidata, GeoNames, coordinate), data come intervallo "
                 "e clausola, tipologia, tradizione",
@@ -207,7 +207,7 @@ def _abbinamento():
 
 
 register(PluginInfo(
-    kind="rule", name="abbinamento-persone", version="0.1.0", factory=_abbinamento,
+    kind="rule", name="abbinamento-persone", version="0.2.0", factory=_abbinamento,
     description="Duplicati candidati tra fonti: persone confrontate su nome di battesimo (secondo la rarità), "
                 "cognome o origine, titolo e persone citate accanto, con la probabilità stimata e il peso di "
                 "ogni campo nell'evidenza; luoghi omonimi solo se vicini",
