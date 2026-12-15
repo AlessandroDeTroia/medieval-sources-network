@@ -152,7 +152,7 @@ describe('Amministrazione a schede', () => {
   it('REQ-UI-20 le schede dipendono dal ruolo; panoramica per gli amministratori; frecce e indirizzo', async () => {
     let { wrapper, router } = await monta(AmministrazioneView, {}, '/amministrazione')
     const nomi = () => wrapper.findAll('[role=tab]').map(t => t.text())
-    expect(nomi()).toEqual(['Edizioni', 'Versioni', 'Arricchimenti', 'Progetto'])      // senza accesso
+    expect(nomi()).toEqual(['Edizioni', 'Versioni', 'Arricchimenti', 'Moduli', 'Progetto'])      // senza accesso
     sessione.value = { ...ADMIN, amministratore: false };
     ({ wrapper, router } = await monta(AmministrazioneView, {}, '/amministrazione?scheda=sconosciuta'))
     expect(nomi()).toContain('Notifiche')

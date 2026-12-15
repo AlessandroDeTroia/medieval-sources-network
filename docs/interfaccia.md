@@ -292,3 +292,24 @@ Gli altri vedono la scheda «Decidi» con il lucchetto e il motivo. Un amministr
 
 - Notifiche per email: oggi solo nel portale.
 - Verifica dell'usabilità con gli storici (REQ-CMP-11), anche per la nuova navigazione.
+
+## Moduli: elenco, opzioni e bibliografia (REQ-UI-30)
+
+Richiesta di Alessandro De Troia del 15 dicembre 2026. La scheda **Moduli** dell'amministrazione elenca connettori, arricchimenti, regole dei controlli e misure delle reti, raccolti per tipo e con una ricerca per nome, metodo o autore. Prima l'elenco, poi i dettagli a richiesta (Shneiderman 1996, doi:10.1109/VL.1996.545307).
+
+Ogni modulo si apre con:
+- la descrizione;
+- il collegamento alla documentazione;
+- la bibliografia, con i DOI come collegamenti;
+- le opzioni.
+
+Per ogni opzione si vedono il valore in vigore, una spiegazione e il valore predefinito. Le opzioni cambiate sono segnate e tornano al predefinito una per una o tutte insieme (Nielsen, Molich 1990, doi:10.1145/97243.97281). Tutti vedono le opzioni; le cambiano gli amministratori, e resta chi le ha cambiate e quando. Valgono dalla prossima esecuzione del modulo. Le opzioni di un criterio ordinato (per esempio il verso delle unioni) si riordinano con le frecce.
+
+Nella scheda Arricchimenti i moduli sono chiusi e si aprono uno alla volta, ciascuno con il collegamento alle sue opzioni e alla sua bibliografia.
+
+**API:**
+- `GET moduli/`;
+- `GET`, `POST` e `DELETE` su `moduli/<tipo>/<nome>/`; `DELETE ?chiave=` riporta al predefinito una sola opzione.
+
+Il codice è in `rfm.plugins.Opzione` e `apps/sources/opzioni.py`.
+

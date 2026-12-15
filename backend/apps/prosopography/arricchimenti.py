@@ -30,7 +30,7 @@ class ParametriNonValidi(ValueError):
 @dataclass(frozen=True)
 class Parametro:
     nome: str
-    tipo: str                    # "anno" oppure "si/no"
+    tipo: str                    # "anno", "si/no" oppure "fonte" (una fonte del portale, obbligatoria)
     etichetta: str
     predefinito: object = None
 
@@ -82,7 +82,18 @@ def _relazioni(lavoro: Arricchimento) -> dict:
             for pk in _ultime_versioni()}
 
 
+def _confronto(lavoro: Arricchimento) -> dict:
+    from apps.prosopography.confronto import confronta
+    return confronta(lavoro)
+
+
 MODULI: dict[str, Modulo] = {m.nome: m for m in [
+    Modulo("confronto-fonte-schede", "Confronto di una fonte con le schede",
+           "Cerca ogni persona della fonte tra tutte le schede del portale (altre fonti e altri documenti della stessa "
+           "fonte) e propone unioni e identificazioni, con il verso dei criteri scelti; segnala i probabili errori di "
+           "individuazione (luoghi, etnici o parole comuni marcati come persone). Tutto diventa una proposta da "
+           "decidere in Amministrazione → Proposte; un nome senza cognome, epiteti o ruoli non basta mai.",
+           _confronto, parametri=(Parametro("fonte", "fonte", "Fonte"),), documentazione="docs/abbinamento.md"),
     Modulo("relazioni-formule", "Relazioni dalle formule",
            "Parentele, uffici e signorie, origine e atti con luogo di emissione e destinatario, letti dalle formule "
            "del testo nell'ultima versione di ogni fonte. Conserva ciò che è già stato rivisto.",
@@ -144,6 +155,14 @@ def valida(nome: str, dati: dict, file=None) -> tuple[Modulo, dict]:
                 raise ParametriNonValidi(f"{p.etichetta}: anno fuori misura ({v})")
         elif p.tipo == "si/no":
             v = v in (True, "true", "1", "si", "on", 1)
+        elif p.tipo == "fonte":
+            from apps.sources.models import Source
+            try:
+                v = int(v)
+            except (TypeError, ValueError):
+                raise ParametriNonValidi(f"{p.etichetta}: scegli una fonte") from None
+            if not Source.objects.filter(pk=v).exists():
+                raise ParametriNonValidi(f"{p.etichetta}: la fonte {v} non esiste")
         puliti[p.nome] = v
     if puliti.get("da") is not None and puliti.get("a") is not None and puliti["da"] > puliti["a"]:
         raise ParametriNonValidi("il primo anno viene dopo l'ultimo")

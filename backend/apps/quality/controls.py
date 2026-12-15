@@ -137,7 +137,8 @@ def revalidate_version(version: SourceVersion, trigger: str = ValidationRun.Trig
     """
     run = start_run(ValidationRun.Scope.VERSION, trigger, version, user)
     try:
-        connector = plugins.get("connector", version.source.connector).factory()
+        from apps.sources.opzioni import connettore
+        connector = connettore(version.source.connector)
         corpus = connector.load(version.stored_path, version.source.slug)
         corpus.meta.update({k: v for k, v in version.meta.items() if k not in corpus.meta})
         from apps.sources import versioni

@@ -525,6 +525,8 @@ class AnomalyViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.
             return Response({"errore": "indicare l'edizione (version)"}, status=400)
         if decision != "conferma" and decision not in Anomaly.Decision.values:
             return Response({"errore": f"decisione non valida: {decision}"}, status=400)
+        if decision == Anomaly.Decision.MERGE:
+            return Response({"errore": "«unire» si decide una coppia alla volta, non in blocco"}, status=400)
         if not reason:
             return Response({"errore": "la motivazione è obbligatoria"}, status=400)
         qs = Anomaly.objects.filter(version=version, active=True, decision_status=Anomaly.DecisionStatus.AUTO)
@@ -565,6 +567,20 @@ class AnomalyViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.
             return Response({"errore": f"decisione non valida: {decision}"}, status=400)
         if not reason:
             return Response({"errore": "la motivazione è obbligatoria"}, status=400)
+        if decision == Anomaly.Decision.MERGE:
+            # «unire» un duplicato candidato: le schede si uniscono subito, con il verso dei criteri (REQ-ARR-28)
+            ids = (anomaly.evidence or {}).get("entita") or []
+            if anomaly.rule != "duplicato_candidato" or len(ids) != 2:
+                return Response({"errore": "«unire» vale solo per i duplicati candidati tra due schede"}, status=400)
+            from apps.prosopography.unioni import unisci
+            schede = {e.pk: e for e in Entity.objects.filter(pk__in=ids)}
+            if len(schede) != 2:
+                return Response({"errore": "una delle due schede non esiste più"}, status=400)
+            try:
+                p, v, criterio = unisci(schede[ids[0]], schede[ids[1]], request.user.get_username(), reason)
+            except ValueError as exc:
+                return Response({"errore": str(exc)}, status=400)
+            anomaly.evidence = {**anomaly.evidence, "unione": {"principale": p.pk, "variante": v.pk, "criterio": criterio}}
         anomaly.decision = decision
         anomaly.reason = reason
         anomaly.decision_status = Anomaly.DecisionStatus.REVIEWED
@@ -1057,3 +1073,43 @@ router.register("dati-esterni", DatoEsternoViewSet, basename="dati-esterni")
 router.register("concordanze", ConcordanzaViewSet, basename="concordanze")
 router.register("notifiche", NotificaViewSet, basename="notifiche")
 router.register("attivita", AttivitaViewSet, basename="attivita")
+
+
+# ----------------------------------------------------------------- moduli e opzioni (REQ-UI-30)
+TIPI_MODULO = ("connector", "enricher", "rule", "measure")
+
+
+@api_view(["GET"])
+@permission_classes([permissions.AllowAny])
+def moduli(request):
+    """Tutti i moduli (connettori, arricchimenti, regole, misure) con opzioni, bibliografia e documentazione."""
+    from apps.sources.opzioni import scheda
+    return Response([scheda(p) for p in plugins.available()])
+
+
+@api_view(["GET", "POST", "DELETE"])
+@permission_classes([permissions.AllowAny])
+def modulo(request, tipo, nome):
+    """``GET``: il modulo; ``POST`` con le opzioni da cambiare (solo amministratori); ``DELETE``: tutte le opzioni
+    tornano ai valori predefiniti (con ``?chiave=`` solo quella)."""
+    from apps.sources import opzioni
+    if tipo not in TIPI_MODULO:
+        return Response({"errore": f"tipo di modulo sconosciuto: {tipo}"}, status=404)
+    try:
+        info = plugins.get(tipo, nome)
+    except KeyError as exc:
+        return Response({"errore": str(exc).strip('"')}, status=404)
+    if request.method != "GET":
+        if not (request.user.is_authenticated and request.user.is_staff):
+            return Response({"errore": "solo un amministratore cambia le opzioni dei moduli"}, status=403)
+        if request.method == "POST":
+            if not isinstance(request.data, dict):
+                return Response({"errore": "servono le opzioni come oggetto"}, status=400)
+            try:
+                opzioni.salva(tipo, nome, dict(request.data), request.user)
+            except ValueError as exc:
+                return Response({"errore": str(exc)}, status=400)
+        else:
+            chiave = request.query_params.get("chiave")
+            opzioni.ripristina(tipo, nome, [chiave] if chiave else None)
+    return Response(opzioni.scheda(info))

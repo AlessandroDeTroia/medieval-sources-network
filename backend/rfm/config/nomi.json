@@ -7,6 +7,10 @@
     "Keats-Rohan 1999, https://doi.org/10.1017/9781846153105.003 (descrittori territoriali nell'identificazione)"
   ],
   "nomi": {
+    "angelo": [
+      "angelus",
+      "angelo"
+    ],
     "andrea": [
       "andreas",
       "andrea"
@@ -391,6 +395,10 @@
     "grecus",
     "saracenus"
   ],
+  "non_persone": ["cisterciensis", "cisterciense", "ordinis", "ordo", "ecclesia", "ecclesie", "monasterium", "monasterii",
+    "universitas", "universitatis", "homines", "hominum", "civitas", "civitatis", "castrum", "castri", "casale", "terra",
+    "curia", "curie", "regnum", "regni", "fiscus", "camera", "capitulum", "conventus", "hospitale", "templi", "templarii",
+    "hospitalarii", "fratres", "milites", "comune", "commune", "populus", "clerus", "abbatia", "episcopatus", "diocesis"],
   "parentela": [
     "figlio",
     "figlia",

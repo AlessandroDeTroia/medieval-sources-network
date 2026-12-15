@@ -43,6 +43,7 @@ from pathlib import Path
 
 from lxml import etree
 
+from rfm import abbinamento
 from rfm.dates import (STILI_INDIZIONE, anni_di_regno, anno_di_regno_citato, anno_di_regno_in_testo, deduci_data, indiction_in_text,
                         indictions_in, interval)
 from rfm.model import Corpus, Entity, Mention, Segment
@@ -138,6 +139,25 @@ class MezzogiornoConnector:
         self.person_ref = re.compile(self.cfg["persons"]["authority_ref"])
         self.placeholder = re.compile(pl["placeholder_uri"])
         self.year_range = re.compile(self.cfg["edition"]["year_range"])
+        self.opzioni: dict = {}
+
+    def configura(self, opzioni: dict) -> None:
+        """Opzioni scelte nel pannello «Moduli» (REQ-UI-30, ``rfm.plugins``): identità delle persone, identificazione
+        dei nomi di una parola, finestra del contesto, forme del controllo dei luoghi."""
+        self.opzioni = dict(opzioni)
+        pe = self.cfg["persons"]
+        if "persone_nomi_pieni" in opzioni:
+            pe["identity"] = "qualified_name" if opzioni["persone_nomi_pieni"] == "edizione" else "document_key"
+        if "persone_nomi_nudi" in opzioni:
+            pe["bare_names"] = "mention" if opzioni["persone_nomi_nudi"] == "menzione" else "document_key"
+        ic = pe.get("identification")
+        if ic is not None:
+            if "identifica_nomi_singoli" in opzioni:
+                ic["single_names"] = bool(opzioni["identifica_nomi_singoli"])
+            if "finestra_contesto" in opzioni:
+                ic["window"] = int(opzioni["finestra_contesto"])
+        if "luoghi_controllo_forme" in opzioni:
+            self.cfg["places"]["type_check_forms"] = opzioni["luoghi_controllo_forme"]
 
     # ------------------------------------------------------------------ input
     def _authority_names(self) -> set[str]:
@@ -622,6 +642,7 @@ class MezzogiornoConnector:
             "connector": self.name, "documenti": len(members),
             "authority": {"luoghi": places_info, "persone": persons_info},
             "identita_persone": identity,
+            "opzioni_connettore": self.opzioni,
             "statistiche": {
                 **stats, "provenienza": dict(prov_counter), "tipologie": dict(typologies),
                 "identificazione_persone": dict(esiti_ident),
@@ -696,6 +717,19 @@ class MezzogiornoConnector:
                     info["documenti"].append(doc_id)
             self._add_form(ent, surface)
             return eid
+        if identity == "qualified_name":
+            # nome pieno (cognome, origine, ordinale, o almeno un titolo): la stessa persona in tutta l'edizione;
+            # nome nudo: come dice l'opzione, mai oltre il documento (Winchester 1970; Keats-Rohan 1999)
+            n = abbinamento.analizza(surface)
+            if n.nome and not n.generico and (n.aggiunte or n.titoli):
+                chiave = "|".join([n.nome, *sorted(n.aggiunte)] if n.aggiunte else [n.nome, "titolo", *sorted(n.titoli)])
+                eid = f"{source_id}#nome/{chiave}"
+                if eid not in corpus.entities:
+                    corpus.entities[eid] = Entity(eid, "person", surface, source_id, [], {
+                        "chiave": key or "", "identita": "nome pieno", "nome_pieno": chiave, "documento": "", "forme": []})
+                self._add_form(corpus.entities[eid], surface)
+                return eid
+            identity = self.cfg["persons"].get("bare_names", "document_key")
         slug = re.sub(r"\s+", "_", key.strip()) if key else None
         if identity == "corpus_key" and slug:
             eid = f"{source_id}#chiave/{slug}"
@@ -740,8 +774,8 @@ class MezzogiornoConnector:
             return None
         pid = next(iter(pids))
         regola = ic["context_rules"].get(pid)
-        if " " not in f and not regola:
-            esiti["nome_singolo_senza_regola"] += 1
+        if " " not in f and (not regola or not ic.get("single_names", True)):
+            esiti["nome_singolo_senza_regola"] += 1      # un nome di una parola vale solo con una regola di contesto
             return None
         if regola and (not re.search(regola["require"], contesto, re.I) or re.search(regola["exclude"], contesto, re.I)):
             esiti["escluse_dal_contesto"] += 1

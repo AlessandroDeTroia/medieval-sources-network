@@ -43,6 +43,7 @@ class Anomaly(models.Model):
         ADAPT = "adattare"
         REJECT = "rifiutare"
         DEFER = "rinviare"
+        MERGE = "unire"              # solo per i duplicati candidati: le due schede si uniscono (REQ-ARR-28)
 
     class DecisionStatus(models.TextChoices):
         AUTO = "automatica, non rivista"

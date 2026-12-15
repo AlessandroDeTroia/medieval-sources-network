@@ -3,6 +3,10 @@
 Ogni plugin dichiara nome, versione e riferimenti bibliografici dei metodi.
 Aggiungere una fonte significa registrare un nuovo connettore, senza toccare
 il resto del sistema.
+
+Le **opzioni** (REQ-UI-30) sono le poche scelte che un amministratore può tarare dal pannello «Moduli», ciascuna
+con un valore predefinito motivato: il valore salvato vale finché non lo si riporta al predefinito. ``rfm`` dichiara
+le opzioni ma non le conserva: le legge e le salva il portale (``apps.sources.opzioni``).
 """
 from __future__ import annotations
 
@@ -13,6 +17,51 @@ from typing import Callable
 CONFIG_DIR = Path(__file__).parent / "config"
 
 
+@dataclass(frozen=True)
+class Opzione:
+    """Una scelta tarabile di un modulo. ``tipo``: si/no, intero, numero, scelta (una tra ``scelte``) oppure ordine
+    (tutte le ``scelte`` in un ordine di preferenza)."""
+    chiave: str
+    tipo: str
+    etichetta: str
+    predefinito: object
+    aiuto: str = ""
+    scelte: dict = field(default_factory=dict)      # valore → etichetta
+    minimo: float | None = None
+    massimo: float | None = None
+
+    def come_dict(self) -> dict:
+        return {"chiave": self.chiave, "tipo": self.tipo, "etichetta": self.etichetta, "predefinito": self.predefinito,
+                "aiuto": self.aiuto, "scelte": [{"valore": k, "etichetta": v} for k, v in self.scelte.items()],
+                "minimo": self.minimo, "massimo": self.massimo}
+
+    def pulisci(self, v):
+        """Il valore controllato e convertito; ``ValueError`` con un messaggio per il pannello."""
+        if self.tipo == "si/no":
+            if isinstance(v, bool):
+                return v
+            raise ValueError(f"{self.etichetta}: serve sì o no")
+        if self.tipo in ("intero", "numero"):
+            try:
+                n = int(v) if self.tipo == "intero" else float(v)
+            except (TypeError, ValueError):
+                raise ValueError(f"{self.etichetta}: serve un numero") from None
+            if isinstance(v, bool) or (self.tipo == "intero" and float(v) != n):
+                raise ValueError(f"{self.etichetta}: serve un numero intero")
+            if (self.minimo is not None and n < self.minimo) or (self.massimo is not None and n > self.massimo):
+                raise ValueError(f"{self.etichetta}: tra {self.minimo:g} e {self.massimo:g}")
+            return n
+        if self.tipo == "scelta":
+            if v not in self.scelte:
+                raise ValueError(f"{self.etichetta}: scelta non prevista ({v})")
+            return v
+        if self.tipo == "ordine":
+            if not isinstance(v, list) or sorted(v) != sorted(self.scelte):
+                raise ValueError(f"{self.etichetta}: servono tutte le voci, ciascuna una volta")
+            return list(v)
+        raise ValueError(f"{self.etichetta}: tipo di opzione sconosciuto")
+
+
 @dataclass
 class PluginInfo:
     kind: str                      # connector | enricher | rule | measure
@@ -21,6 +70,11 @@ class PluginInfo:
     factory: Callable
     description: str = ""
     references: list[str] = field(default_factory=list)
+    opzioni: list[Opzione] = field(default_factory=list)
+    documentazione: str = ""       # pagina della documentazione, es. docs/abbinamento.md
+
+    def predefinite(self) -> dict:
+        return {o.chiave: o.predefinito for o in self.opzioni}
 
 
 _REGISTRY: dict[tuple[str, str], PluginInfo] = {}
@@ -79,6 +133,30 @@ register(PluginInfo(
     references=["TEI Consortium, P5 Guidelines, cap. 13 e 21", "Bradley e Short 2005", "Winchester 1970",
                 "Grossner, Janowicz e Keßler 2016", "Simon et al. 2016", "Brunner 1880", "Bresslau 1912-1931",
                 "Pratesi 1979", "Cappelli 1930", "Stotz 1996-2004", "Ratcliffe 2000", "Library of Congress, EDTF 2019"],
+    documentazione="docs/connettore-mezzogiorno.md",
+    opzioni=[
+        Opzione("persone_nomi_pieni", "scelta", "Persone con cognome, origine o titolo", "edizione",
+                "«Riccardi de Rebursa» o «Karolus rex» in più documenti della stessa edizione: con «una scheda per "
+                "edizione» stesso nome di battesimo e stessa aggiunta (o, senza aggiunta, stesso titolo) sono la "
+                "stessa persona; con «una scheda per documento» restano separate. Vale dalla prossima importazione "
+                "o rielaborazione.",
+                {"edizione": "una scheda per edizione", "documento": "una scheda per documento"}),
+        Opzione("persone_nomi_nudi", "scelta", "Persone con il solo nome di battesimo", "documento",
+                "«Roberto», «Philippo»: un nome senza cognome, epiteti o ruoli non basta a dire che è la stessa "
+                "persona. Con «una scheda per documento» lo stesso nome nello stesso documento è la stessa persona "
+                "(record linkage nominale entro il documento: Winchester 1970); con «una scheda per menzione» ogni "
+                "occorrenza è a sé. Non si uniscono mai tra documenti o fonti.",
+                {"documento": "una scheda per documento", "menzione": "una scheda per menzione"}),
+        Opzione("identifica_nomi_singoli", "si/no", "Identificare un nome di una sola parola con persone.xml", True,
+                "Solo con una regola di contesto dichiarata (per esempio «Karolus» accanto a «rex» è Carlo I): il "
+                "ruolo vicino fa le veci dell'aggiunta. Spento, un nome di una parola non si identifica mai."),
+        Opzione("finestra_contesto", "intero", "Ampiezza del contesto delle regole (caratteri)", 60,
+                "Quanti caratteri prima e dopo il nome guardano le regole di contesto.", minimo=10, massimo=400),
+        Opzione("luoghi_controllo_forme", "scelta", "Persone marcate con un nome di luogo: con che cosa si confrontano",
+                "all", "Con «nome italiano e forme attestate» si trovano più errori (es. «Forchalquerii» marcato come "
+                "persona), con qualche falso allarme sulle forme latine flesse; con «solo il nome italiano» meno "
+                "segnalazioni.", {"all": "nome italiano e forme attestate", "label": "solo il nome italiano"}),
+    ],
 ))
 
 
@@ -133,8 +211,65 @@ register(PluginInfo(
     description="Duplicati candidati tra fonti: persone confrontate su nome di battesimo (secondo la rarità), "
                 "cognome o origine, titolo e persone citate accanto, con la probabilità stimata e il peso di "
                 "ogni campo nell'evidenza; luoghi omonimi solo se vicini",
-    references=["Fellegi e Sunter 1969", "Jaro 1989", "Winkler 1990", "Bhattacharya e Getoor 2007",
-                "Keats-Rohan 1999", "Bloothooft 1998", "Mandemakers 2026"],
+    references=["Fellegi e Sunter 1969, doi:10.1080/01621459.1969.10501049", "Jaro 1989, doi:10.1080/01621459.1989.10478785",
+                "Winkler 1990", "Bhattacharya e Getoor 2007", "Keats-Rohan 1999", "Bloothooft 1998",
+                "Mandemakers 2026"],
+    documentazione="docs/abbinamento.md",
+    opzioni=[
+        Opzione("soglia_probabile", "numero", "Soglia di «probabile»", 0.9,
+                "Probabilità sopra la quale una coppia è «probabilmente la stessa persona» (gravità media in revisione).",
+                minimo=0.5, massimo=0.999),
+        Opzione("soglia_possibile", "numero", "Soglia di «possibile»", 0.5,
+                "Probabilità sopra la quale una coppia si segnala come possibile duplicato.", minimo=0.05, massimo=0.99),
+        Opzione("nomi_nudi", "scelta", "Nomi senza cognome, epiteti o ruoli", "esclusi",
+                "«Carlo» e «Carlo I d'Angiò», o due «Roberto»: un nome di battesimo da solo non dice chi è. Con "
+                "«mai proposti» la coppia non diventa un duplicato candidato; con «al più possibili» si segnala ma "
+                "non oltre «possibile».", {"esclusi": "mai proposti", "possibili": "al più possibili"}),
+        Opzione("verso_unione", "ordine", "Quale scheda resta principale quando si uniscono", 
+                ["lingua", "identificativi", "menzioni", "fonti", "anzianita"],
+                "I criteri, nell'ordine: il primo che distingue le due schede decide. Vale quando un amministratore "
+                "sceglie «unire» in revisione e per l'unione automatica.",
+                {"lingua": "nome nella lingua preferita", "identificativi": "con identificativi esterni (Wikidata, VIAF…)",
+                 "menzioni": "con più menzioni", "fonti": "in più fonti", "anzianita": "creata prima"}),
+        Opzione("lingua_preferita", "scelta", "Lingua preferita per il nome della scheda principale", "italiano",
+                "La forma italiana («Carlo I d'Angiò») è quella che lo storico cerca; la latina («Karolus») resta tra "
+                "le forme della scheda.", {"italiano": "italiano", "latino": "latino"}),
+        Opzione("unione_automatica", "si/no", "Unire da sole le coppie molto probabili", False,
+                "Spenta, decide sempre un amministratore. Accesa, le coppie sopra la soglia qui sotto, con nome "
+                "pieno su entrambe le schede, si uniscono al controllo successivo con il verso dei criteri; ogni "
+                "unione resta nella storia della scheda e si annulla dalla scheda."),
+        Opzione("soglia_unione_automatica", "numero", "Soglia dell'unione automatica", 0.99, "", minimo=0.9, massimo=0.9999),
+    ],
+))
+
+
+def _confronto():
+    from apps.prosopography.confronto import confronta   # import tardivo: rfm non dipende da Django
+    return confronta
+
+
+register(PluginInfo(
+    kind="enricher", name="confronto-fonte-schede", version="0.1.0", factory=_confronto,
+    description="Confronta le persone di una fonte con tutte le schede del portale: propone unioni e "
+                "identificazioni (stessa persona in un'altra scheda, della stessa fonte o di altre) e segnala i "
+                "probabili errori di individuazione (nomi di luogo, etnici, istituzioni o parole comuni marcati come "
+                "persone); tutto diventa una proposta da decidere",
+    references=["Fellegi e Sunter 1969, doi:10.1080/01621459.1969.10501049", "Bhattacharya e Getoor 2007",
+                "Keats-Rohan 1999", "Winchester 1970"],
+    documentazione="docs/abbinamento.md",
+    opzioni=[
+        Opzione("soglia_proposta", "numero", "Probabilità minima per proporre un'unione", 0.6,
+                "Le coppie sotto questa probabilità non diventano proposte.", minimo=0.3, massimo=0.999),
+        Opzione("anche_possibili", "si/no", "Proporre anche le coppie solo «possibili»", False,
+                "Spento, si propongono solo le coppie «probabili», con un altro campo che concorda oltre al nome. "
+                "Acceso, anche quelle che si reggono sulle persone citate accanto: più proposte, più da scartare."),
+        Opzione("stessa_fonte", "si/no", "Confrontare anche le schede della stessa fonte", True,
+                "Utile per le schede rimaste separate documento per documento."),
+        Opzione("errori_individuazione", "si/no", "Segnalare i probabili errori di individuazione", True,
+                "Persone il cui nome è un luogo del portale, un etnico o una parola comune (es. «Cisterciensis», "
+                "«Napoli»): diventano proposte di esclusione dalle reti. Le parole comuni e gli etnici sono nella tavola "
+                "«non_persone» di config/nomi.json, che si può ampliare."),
+    ],
 ))
 
 

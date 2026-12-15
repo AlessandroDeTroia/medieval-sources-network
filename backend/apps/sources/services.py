@@ -21,7 +21,7 @@ from apps.factoids.models import Mention
 from apps.prosopography.models import Entity, ExternalId
 from apps.quality.controls import findings_from_validator, start_run, sync
 from apps.quality.models import MappingRule, Threshold, ThresholdProfile, ValidationRun
-from apps.sources import versioni
+from apps.sources import opzioni, versioni
 from apps.sources.models import Document, Segment, Source, SourceVersion
 from rfm import plugins
 from rfm.diagnosis import diagnose
@@ -93,7 +93,7 @@ def _resolve_entity(e, connector: str, existing_by_source: dict, existing_by_wik
 @transaction.atomic
 def import_version(source: Source, path: str | Path) -> SourceVersion:
     path = Path(path)
-    connector = plugins.get("connector", source.connector).factory()
+    connector = opzioni.connettore(source.connector)
     file_sha = _sha256(path)
     # il connettore può dare un'impronta del contenuto che ignora le parti rigenerate a ogni esportazione
     sha = (connector.content_fingerprint(path) if hasattr(connector, "content_fingerprint") and path.is_file()
@@ -284,7 +284,7 @@ def rielabora_versione(version: SourceVersion) -> dict:
     from apps.sources.enrichment import apply_coreference_rule
 
     source = version.source
-    connector = plugins.get("connector", source.connector).factory()
+    connector = opzioni.connettore(source.connector)
     stored = version.stored_path
     mentions = Mention.objects.filter(segment__document__version=version)
     prima = {"documenti": version.documents.count(), "menzioni": mentions.count(),
@@ -326,7 +326,8 @@ def rielabora_versione(version: SourceVersion) -> dict:
     dopo = {"documenti": version.documents.count(), "menzioni": nuove.count(),
             "entita": nuove.values("entity").distinct().count()}
     plugin = plugins.get("connector", source.connector)
-    voce = {"quando": date.today().isoformat(), "connettore": f"{plugin.name} {plugin.version}", "prima": prima,
+    voce = {"quando": date.today().isoformat(), "connettore": f"{plugin.name} {plugin.version}",
+            "opzioni": opzioni.valori("connector", plugin.name) if plugin.opzioni else {}, "prima": prima,
             "dopo": dopo, "coreferenza": riapplicate, "relazioni": relazioni, "stati_ripristinati": ripristinati,
             "stati_non_ritrovati": len(stati) - ripristinati}
     version.meta = {**version.meta, "rielaborazioni": storia + [voce], "rielaborata_il": voce["quando"]}

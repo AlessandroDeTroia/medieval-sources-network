@@ -105,8 +105,10 @@
   },
 
   "persons": {
-    "identity": "document_key",
+    "identity": "qualified_name",
+    "bare_names": "document_key",
     "identity_options": {
+      "qualified_name": "nome pieno (cognome, origine, ordinale o titolo) = stessa persona in tutta l'edizione; nome nudo come «bare_names» (document_key o mention), mai oltre il documento (opzione del pannello «Moduli»)",
       "mention": "ogni menzione è una persona distinta",
       "document_key": "stessa @key nello stesso documento = stessa persona (record linkage nominale entro il documento)",
       "corpus_key": "stessa @key in tutto il corpus = stessa persona (sconsigliato: @key è la chiave lessicale del nome di battesimo, non un'identificazione)"
