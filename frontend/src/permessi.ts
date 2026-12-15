@@ -44,6 +44,7 @@ export const PERMESSI_FONTI: Permesso[] = [
   { testo: 'Segnalare che cosa fare delle anomalie di un\'edizione', chi: 'account', dove: { to: { name: 'revisione' }, testo: 'Revisione' } },
   { testo: 'Importare o aggiornare un\'edizione dai portali', chi: 'amministratori', dove: { to: '/amministrazione?scheda=edizioni', testo: 'Amministrazione → Edizioni' } },
   { testo: 'Fissare quale versione di una fonte usano reti ed Esplora', chi: 'amministratori', dove: { to: '/amministrazione?scheda=versioni', testo: 'Amministrazione → Versioni' } },
+  { testo: 'Disattivare una fonte, che non conta più da nessuna parte e non si aggiorna, e riattivarla', chi: 'amministratori', dove: { to: '/amministrazione?scheda=versioni', testo: 'Amministrazione → Versioni' } },
 ]
 
 export const PERMESSI_REVISIONE: Permesso[] = [

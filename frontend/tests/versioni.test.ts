@@ -151,3 +151,42 @@ describe('Schema e confronto di una versione', () => {
     expect(w2.text()).toContain('Confronto con 5 non riuscito: non si legge')
   })
 })
+
+describe('Fonti disattivate', () => {
+  it('REQ-AGG-09 un amministratore disattiva una fonte con il motivo e la riattiva', async () => {
+    sessione.value = { autenticato: true, utente: 'admin', amministratore: true, accesso_riservato: false }
+    get.mockResolvedValue([stato({ attiva: true })])
+    const { wrapper } = await monta(VersioniInUso)
+    expect(wrapper.find('h2').text()).toBe('Fonti e versioni in uso')
+    await wrapper.find('.spegni').trigger('click')
+    expect(wrapper.find('.attiva-fonte .conferma').text()).toContain('resta nella base con tutte le versioni')
+    await wrapper.find('.attiva-fonte form').trigger('submit')                     // senza motivo non parte
+    expect(post).not.toHaveBeenCalled()
+    expect(wrapper.find('.attiva-fonte .error').text()).toContain('Scrivi il motivo')
+    post.mockResolvedValueOnce(stato({ attiva: false, disattivata_motivo: 'importata per errore', disattivata_da: 'admin', disattivata_il: '2026-12-14T21:00:00Z' }))
+    await wrapper.find('.attiva-fonte textarea').setValue('importata per errore')
+    await wrapper.find('.attiva-fonte form').trigger('submit'); await new Promise(r => setTimeout(r, 0))
+    expect(post).toHaveBeenCalledWith('fonti/3/attiva/', { attiva: false, motivo: 'importata per errore' })
+    const avviso = wrapper.find('.attiva-fonte .avviso')
+    expect(avviso.text()).toContain('Fonte disattivata da admin il 14/12/2026')
+    expect(avviso.text()).toContain('«importata per errore»')
+    post.mockRejectedValueOnce(new Error('500 – errore'))
+    await avviso.find('button').trigger('click'); await new Promise(r => setTimeout(r, 0))
+    expect(wrapper.find('.attiva-fonte .error').text()).toContain('500')
+    post.mockResolvedValueOnce(stato({ attiva: true }))
+    await wrapper.find('.attiva-fonte .avviso button').trigger('click'); await new Promise(r => setTimeout(r, 0))
+    expect(post).toHaveBeenLastCalledWith('fonti/3/attiva/', { attiva: true })
+    expect(wrapper.find('.attiva-fonte .avviso').exists()).toBe(false)
+    await wrapper.find('.spegni').trigger('click')
+    await wrapper.findAll('.attiva-fonte .conferma button')[1].trigger('click')    // «Lascia attiva»
+    expect(wrapper.find('.attiva-fonte .conferma').exists()).toBe(false)
+  })
+
+  it('REQ-AGG-09 chi non amministra vede lo stato ma non lo cambia', async () => {
+    get.mockResolvedValue([stato({ attiva: false, disattivata_motivo: 'da rivedere', disattivata_da: null, disattivata_il: null })])
+    const { wrapper } = await monta(VersioniInUso)
+    expect(wrapper.find('.attiva-fonte .avviso').text()).toContain('Fonte disattivata: «da rivedere»')
+    expect(wrapper.find('.attiva-fonte button').exists()).toBe(false)
+    expect(wrapper.find('.spegni').exists()).toBe(false)
+  })
+})

@@ -18,6 +18,7 @@ from django.db.models import Count, Exists, Max, Min, OuterRef, Q, QuerySet
 
 from apps.factoids.models import Factoid, Mention, Provenance
 from apps.prosopography.models import Entity, ExternalId
+from apps.sources.models import Source
 from apps.sources.versioni import versioni_in_uso
 
 #: chiavi della fonte stessa, non di un archivio di autorità: non contano come identificazione
@@ -67,6 +68,12 @@ def filtra(qs: QuerySet, p, salta: str | None = None, versioni: list[int] | None
                 qs = qs.filter(attrs__escluso_dalle_reti=True)
     if salta != "identificata" and (ident := p.get("identificata")) in ("si", "no"):
         qs = qs.filter(identificata()) if ident == "si" else qs.exclude(identificata())
+    # le schede che compaiono solo in fonti disattivate non si mostrano (REQ-AGG-09)
+    if Source.objects.filter(attiva=False).exists():
+        versioni = versioni if versioni is not None else id_versioni_in_uso()
+        spente = Mention.objects.filter(entity=OuterRef("pk"), segment__document__version__source__attiva=False)
+        accese = Mention.objects.filter(entity=OuterRef("pk"), segment__document__version_id__in=versioni)
+        qs = qs.exclude(Q(Exists(spente)) & ~Q(Exists(accese)))
     if salta != "fonte" and (fonte := p.get("fonte")):
         versioni = versioni if versioni is not None else id_versioni_in_uso()
         qs = qs.filter(pk__in=Mention.objects.filter(segment__document__version_id__in=versioni,

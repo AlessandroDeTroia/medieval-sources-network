@@ -32,9 +32,12 @@ def in_uso(source: Source) -> SourceVersion | None:
     return v if v is not None and v.source_id == source.pk else ultima(source)
 
 
-def versioni_in_uso(sources=None) -> list[SourceVersion]:
-    """La versione da usare per ogni fonte (tutte, o quelle indicate): la fissata, altrimenti l'ultima."""
+def versioni_in_uso(sources=None, anche_disattivate: bool = False) -> list[SourceVersion]:
+    """La versione da usare per ogni fonte (tutte, o quelle indicate): la fissata, altrimenti l'ultima.
+    Le fonti disattivate non hanno versione in uso (REQ-AGG-09), salvo ``anche_disattivate``."""
     qs = SourceVersion.objects.select_related("source").order_by("source_id", "retrieved_at", "pk")
+    if not anche_disattivate:
+        qs = qs.filter(source__attiva=True)
     if sources is not None:
         qs = qs.filter(source__in=sources)
     per_fonte: dict[int, SourceVersion] = {}
@@ -66,6 +69,24 @@ def fissa(source: Source, version: SourceVersion | None, motivo: str, user=None)
     return source
 
 
+def attiva(source: Source, accesa: bool, motivo: str, user=None) -> Source:
+    """Disattiva (con il motivo) o riattiva una fonte (REQ-AGG-09). Disattivata, la fonte resta con le sue versioni ma
+    non conta da nessuna parte e non si aggiorna di notte; riattivata, torna com'era."""
+    if not accesa and not (motivo or "").strip():
+        raise ValueError("serve il motivo per disattivare una fonte")
+    source.attiva = accesa
+    source.disattivata_motivo = "" if accesa else motivo.strip()
+    source.disattivata_da = None if accesa or not getattr(user, "is_authenticated", False) else user
+    source.disattivata_il = None if accesa else timezone.now()
+    source.save(update_fields=["attiva", "disattivata_motivo", "disattivata_da", "disattivata_il"])
+    from apps.notifications.servizi import ad_amministratori
+    chi = user.get_username() if getattr(user, "is_authenticated", False) else "il sistema"
+    ad_amministratori("versione", f"{'Riattivata' if accesa else 'Disattivata'} «{source.title}»",
+                      testo=f"{chi}: {motivo.strip()}" if motivo.strip() else chi,
+                      collegamento="/amministrazione?scheda=versioni", escludi=user)
+    return source
+
+
 def stato(source: Source) -> dict:
     """Per il pannello: tutte le versioni, quale è in uso e perché."""
     versioni = list(SourceVersion.objects.filter(source=source).order_by("-retrieved_at", "-pk"))
@@ -75,6 +96,8 @@ def stato(source: Source) -> dict:
         "in_uso": usata.pk if usata else None, "ultima": versioni[0].pk if versioni else None,
         "fissata": source.versione_in_uso_id is not None and usata is not None and usata.pk != versioni[0].pk,
         "motivo": source.versione_motivo, "scelta_il": source.versione_scelta_il,
+        "attiva": source.attiva, "disattivata_motivo": source.disattivata_motivo, "disattivata_il": source.disattivata_il,
+        "disattivata_da": source.disattivata_da.get_username() if source.disattivata_da else None,
         "scelta_da": source.versione_scelta_da.get_username() if source.versione_scelta_da else None,
         "versioni": [{"id": v.pk, "etichetta": v.label or v.sha256[:12], "importata": v.retrieved_at,
                       "esito": v.outcome, "conformita_schema": (v.indicators or {}).get("conformita_schema"),

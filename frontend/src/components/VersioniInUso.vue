@@ -7,6 +7,7 @@
 import { onMounted, reactive, ref } from 'vue'
 import { STATIC, get, post, type StatoVersioni } from '../api'
 import { sessione } from '../sessione'
+import AttivaFonte from './AttivaFonte.vue'
 import { cambiamenti, piuRecente } from '../versioni'
 
 const fonti = ref<StatoVersioni[]>([])
@@ -26,6 +27,8 @@ onMounted(async () => {
   } catch (e) { errore.value = (e as Error).message }
 })
 
+const amministra = () => !STATIC && sessione.value.amministratore
+function aggiorna(nuovo: StatoVersioni) { fonti.value = fonti.value.map(x => (x.fonte === nuovo.fonte ? nuovo : x)) }
 const modifica = (f: StatoVersioni) => !STATIC && sessione.value.amministratore && f.versioni.length > 1
 const cambiata = (f: StatoVersioni) => scelta[f.fonte] !== f.in_uso
 const serveMotivo = (f: StatoVersioni) => scelta[f.fonte] !== f.ultima
@@ -46,14 +49,16 @@ async function salva(f: StatoVersioni, versione: number | null) {
 
 <template>
   <section class="card versioni-in-uso">
-    <h2>Versioni in uso</h2>
+    <h2>Fonti e versioni in uso</h2>
     <p class="muted">Reti, Esplora e controlli del portale usano l'ultima versione importata di ogni fonte. Un amministratore
-      può fissarne una precedente, per esempio mentre si verifica che cosa ha cambiato la nuova; serve sempre il motivo.
+      può fissarne una precedente, per esempio mentre si verifica che cosa ha cambiato la nuova, oppure disattivare
+      la fonte del tutto; serve sempre il motivo.
       <template v-if="STATIC">Nella versione dimostrativa si può solo consultare.</template>
       <template v-else-if="!sessione.amministratore">Solo gli amministratori possono cambiarla.</template></p>
     <p v-if="errore" class="error">{{ errore }}</p>
     <article v-for="f in fonti" :key="f.fonte" class="fonte">
       <h3>{{ f.titolo }} <span class="muted">· {{ f.portale }}</span></h3>
+      <AttivaFonte :fonte="f" :modifica="amministra()" @cambiata="aggiorna" />
       <p v-if="!f.versioni.length" class="muted">Nessuna versione importata.</p>
       <p v-else-if="f.fissata" class="avviso forte" role="status">
         In uso una versione precedente, scelta da {{ f.scelta_da ?? 'un amministratore' }} il {{ data(f.scelta_il) }}:

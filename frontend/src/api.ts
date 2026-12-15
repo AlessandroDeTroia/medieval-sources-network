@@ -8,6 +8,7 @@ export interface Corpus { id: number; slug: string; name: string; area: string; 
 export interface Source {
   id: number; slug: string; title: string; portal: string; portal_url: string; connector: string
   kind: string; editor: string; licence: string; corpora: number[]
+  attiva?: boolean; disattivata_motivo?: string; disattivata_il?: string | null
 }
 export interface Indicator { code: string; label: string; valore: number | null; livello: string; solo_pubblicazione: boolean }
 export interface Evaluation { esito: string; pubblicabile: boolean; indicatori: Indicator[] }
@@ -54,6 +55,8 @@ export interface RiassuntoConfronto {
 export interface StatoVersioni {
   fonte: number; titolo: string; slug: string; portale: string; in_uso: number | null; ultima: number | null
   fissata: boolean; motivo: string; scelta_il: string | null; scelta_da: string | null
+  /** fonte disattivata (REQ-AGG-09): non conta da nessuna parte e non si aggiorna */
+  attiva?: boolean; disattivata_motivo?: string; disattivata_il?: string | null; disattivata_da?: string | null
   versioni: { id: number; etichetta: string; importata: string; esito: string; conformita_schema: number | null
               confronto: RiassuntoConfronto | null }[]
 }

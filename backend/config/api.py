@@ -37,7 +37,8 @@ class CorpusSerializer(serializers.ModelSerializer):
 class SourceSerializer(serializers.ModelSerializer):
     class Meta:
         model = Source
-        fields = ["id", "slug", "title", "portal", "portal_url", "connector", "kind", "editor", "licence", "corpora"]
+        fields = ["id", "slug", "title", "portal", "portal_url", "connector", "kind", "editor", "licence", "corpora",
+                  "attiva", "disattivata_motivo", "disattivata_il"]
 
 
 class SourceVersionSerializer(serializers.ModelSerializer):
@@ -173,6 +174,21 @@ class SourceViewSet(viewsets.ReadOnlyModelViewSet):
             return Response({"errore": "versione non trovata per questa fonte"}, status=400)
         try:
             versioni.fissa(source, v, request.data.get("motivo", ""), request.user)
+        except ValueError as exc:
+            return Response({"errore": str(exc)}, status=400)
+        return Response(versioni.stato(source))
+
+
+    @action(detail=True, methods=["post"], permission_classes=[permissions.IsAdminUser])
+    def attiva(self, request, pk=None):
+        """Disattiva (``attiva: false``, con ``motivo``) o riattiva una fonte (REQ-AGG-09). Solo amministratori."""
+        from apps.sources import versioni
+        accesa = request.data.get("attiva")
+        if not isinstance(accesa, bool):
+            return Response({"errore": "attiva deve essere true o false"}, status=400)
+        source = self.get_object()
+        try:
+            versioni.attiva(source, accesa, request.data.get("motivo") or "", request.user)
         except ValueError as exc:
             return Response({"errore": str(exc)}, status=400)
         return Response(versioni.stato(source))
@@ -822,12 +838,13 @@ class ConcordanzaViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
 router = routers.DefaultRouter()
 class EdizioneSerializer(serializers.ModelSerializer):
     fonte_slug = serializers.CharField(source="fonte.slug", default=None, read_only=True)
+    fonte_attiva = serializers.BooleanField(source="fonte.attiva", default=None, read_only=True)
     versioni = serializers.SerializerMethodField()
 
     class Meta:
         model = Edizione
         fields = ["id", "portale", "codice", "titolo", "url", "gruppo", "curatori", "periodo", "consistenza", "doi",
-                  "dimensione", "note", "tipo", "presente", "visto_il", "fonte", "fonte_slug", "versioni", "segui",
+                  "dimensione", "note", "tipo", "presente", "visto_il", "fonte", "fonte_slug", "fonte_attiva", "versioni", "segui",
                   "controllata_il", "esito"]
 
     def get_versioni(self, ed):

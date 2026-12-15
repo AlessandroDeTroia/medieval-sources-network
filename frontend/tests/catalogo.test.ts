@@ -41,7 +41,7 @@ beforeEach(() => {
 })
 
 describe('Funzioni del catalogo', () => {
-  it('REQ-UI-20 secoli dal periodo, numeri romani, stati, ordine e pagine', () => {
+  it('REQ-UI-20 REQ-AGG-09 secoli dal periodo, numeri romani, stati, ordine e pagine', () => {
     expect(c.secoli('sec. XIII')).toEqual(['XIII'])
     expect(c.secoli('secoli XII-XIV')).toEqual(['XII', 'XIII', 'XIV'])
     expect(c.secoli('1266-1270')).toEqual(['XIII'])
@@ -51,6 +51,7 @@ describe('Funzioni del catalogo', () => {
     expect(c.romano(1994)).toBe('MCMXCIV')
     expect(c.stati(CATALOGO[2])).toEqual(['importate', 'seguite'])
     expect(c.stati(CATALOGO[3])).toEqual(['da-importare', 'non-elencate'])
+    expect(c.stati(ed({ fonte: 9, fonte_attiva: false, segui: true }))).toEqual(['importate', 'seguite', 'disattivate'])   // REQ-AGG-09
     expect(c.ordina(CATALOGO, 'importate').map(e => e.id)[0]).toBe(3)
     expect(c.ordina(CATALOGO, 'titolo').map(e => e.id)).toEqual([2, 3, 1, 4])
     expect(c.ordina(CATALOGO, 'periodo').map(e => e.id).at(-1)).toBe(4)          // senza periodo in fondo
@@ -197,5 +198,16 @@ describe('Catalogo delle edizioni', () => {
     ({ wrapper } = await monta(AmministrazioneView, {}, '/amministrazione?scheda=edizioni&q=st28'))
     expect(wrapper.find('.catalogo').exists()).toBe(true)
     expect(codici(wrapper)).toEqual(['st28'])
+  })
+})
+
+describe('Edizioni di fonti disattivate', () => {
+  it('REQ-AGG-09 la riga dice che la fonte è disattivata e l\'aggiornamento sospeso', async () => {
+    sessione.value = { autenticato: true, utente: 'admin', amministratore: true, accesso_riservato: false }
+    get.mockResolvedValue([ed({ fonte: 9, fonte_slug: 'saba', versioni: 2, segui: true, fonte_attiva: false })])
+    const w = mount(CatalogoEdizioni, { global: { stubs: { RouterLink: true } } })
+    await flushPromises()
+    expect(w.find('.nel-portale .tag.rifiutato').text()).toBe('disattivata: aggiornamento sospeso')
+    azzeraSessione()
   })
 })
