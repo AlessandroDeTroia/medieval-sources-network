@@ -1,9 +1,12 @@
 <!-- Coda di revisione: edizione per edizione o sull'intera base (REQ-VAL-G4). La vedono tutti; chi ha un account
      segnala che cosa fare, decide un amministratore (REQ-VAL-G5). Per ogni edizione, le statistiche di qualità (REQ-VAL-G6).
+     Due viste (REQ-UI-28): «Consulta», per tutti, mostra lo stato e le decisioni prese; «Decidi», solo per gli
+     amministratori e loro vista di partenza, raccoglie ciò che cambia la base (decisioni, decisioni in blocco, esito,
+     controlli). Separare consultazione e azioni riduce gli errori di modo (Norman 1983, doi:10.1145/2163.358092).
      Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516), AGPL-3.0-or-later -->
 <script setup lang="ts">
 import {
-  Check, ChevronLeft, ChevronRight, CornerDownLeft, Eye, Filter, Flag, FlagOff, Gavel, Info, ListChecks, OctagonAlert, Pencil,
+  BookOpenCheck, Check, ChevronLeft, ChevronRight, CornerDownLeft, Eye, Filter, Flag, FlagOff, Gavel, Info, ListChecks, OctagonAlert, Pencil,
   RefreshCw, Send, TriangleAlert, X,
 } from 'lucide-vue-next'
 import { computed, onMounted, reactive, ref, watch, type Component } from 'vue'
@@ -13,6 +16,7 @@ import ControlRuns from '../components/ControlRuns.vue'
 import CosaPuoiFare from '../components/CosaPuoiFare.vue'
 import IconaAzione from '../components/IconaAzione.vue'
 import { PERMESSI_REVISIONE, motivoBlocco, ruoloDi } from '../permessi'
+import type { RouteLocationRaw } from 'vue-router'
 import StatisticheEdizione from '../components/StatisticheEdizione.vue'
 import { sessione } from '../sessione'
 
@@ -49,8 +53,18 @@ async function load(url?: string) {
     page.value = url ? await (await fetch(url, { credentials: 'same-origin' })).json() : await get<Page<Anomaly>>('anomalie/', query.value)
   } catch (e) { error.value = (e as Error).message }
 }
+/** Vista: «decidi» solo per gli amministratori, ed è la loro vista di partenza; gli altri consultano (REQ-UI-28). */
+const decide = computed(() => !STATIC && sessione.value.amministratore && route.query.vista !== 'consulta')
+const conVista = (q: Record<string, string>): RouteLocationRaw =>
+  ({ query: { ...q, ...(route.query.vista ? { vista: String(route.query.vista) } : {}) } })
 function scegli(id: number | null) {
-  void router.replace({ query: id ? { versione: String(id) } : {} })
+  void router.replace(conVista(id ? { versione: String(id) } : {}))
+}
+function vista(v: 'consulta' | 'decidi') {
+  editing.value = null
+  const q: Record<string, string> = scelta.value ? { versione: String(scelta.value) } : {}
+  if (v === 'consulta') q.vista = 'consulta'
+  void router.replace({ query: q })
 }
 const mia = (a: Anomaly) => a.segnalazioni?.find(x => x.autore === sessione.value.utente)
 function open(a: Anomaly) {
@@ -106,6 +120,8 @@ const puoAgire = computed(() => !STATIC && sessione.value.autenticato)
 const ruolo = computed(() => ruoloDi(sessione.value, STATIC))
 const bloccoSegnala = computed(() => motivoBlocco('account', ruolo.value))
 const bloccoAmministratore = computed(() => motivoBlocco('amministratori', ruolo.value))
+/** Esito con lo stesso colore di «Fonti e corpus». */
+const CLASSE_ESITO: Record<string, string> = { accettato: 'accettato', 'accettato con riserva': 'riserva', 'in quarantena': 'quarantena', rifiutato: 'rifiutato' }
 /** Gravità con icona, colore e parola. */
 const GRAVITA: Record<string, Component> = { alta: OctagonAlert, media: TriangleAlert, bassa: Info }
 const etichettaAzione = (a: Anomaly) => sessione.value.amministratore ? `Decidi l'anomalia ${a.code}`
@@ -122,6 +138,14 @@ onMounted(async () => { await caricaEdizioni(); await load() })
   <p class="muted">Le anomalie trovate dai controlli, edizione per edizione, con le decisioni prese e le statistiche di qualità.</p>
   <CosaPuoiFare sezione="revisione" :voci="PERMESSI_REVISIONE" />
 
+  <div class="viste" role="tablist" aria-label="Vista della revisione">
+    <IconaAzione :icona="BookOpenCheck" testo="Consulta" ruolo="tab" :premuto="!decide" lato="sinistra"
+                 etichetta="Lo stato della revisione, le anomalie e le decisioni prese: per tutti. Chi ha un account segnala." @click="vista('consulta')" />
+    <IconaAzione :icona="Gavel" testo="Decidi" ruolo="tab" :premuto="decide" :bloccato="bloccoAmministratore"
+                 etichetta="Decidere anomalie ed esiti, in blocco o una alla volta, e rieseguire i controlli: solo amministratori" @click="vista('decidi')" />
+  </div>
+  <p v-if="decide" class="muted nota-vista">Qui le decisioni cambiano la base comune; ogni decisione chiede la motivazione.</p>
+
   <section class="card">
     <h2>Edizioni</h2>
     <div class="tabella">
@@ -131,7 +155,7 @@ onMounted(async () => { await caricaEdizioni(); await load() })
         <tbody>
           <tr v-for="e in edizioni" :key="e.id" :class="{ scelta: e.id === scelta }">
             <td>{{ e.fonte }} <span class="muted">· {{ e.versione || `versione ${e.id}` }} · {{ e.portale }}</span></td>
-            <td><span class="tag" :class="{ ok: e.esito === 'accettato', crit: e.esito === 'rifiutato' }">{{ e.esito }}</span>
+            <td><span class="tag" :class="CLASSE_ESITO[e.esito]">{{ e.esito }}</span>
               <div v-if="e.esito_deciso_da" class="muted piccolo">deciso da {{ e.esito_deciso_da }}</div></td>
             <td class="num"><strong>{{ e.anomalie.da_rivedere }}</strong></td>
             <td class="num">{{ e.anomalie.alta }}</td><td class="num">{{ e.anomalie.media }}</td><td class="num">{{ e.anomalie.bassa }}</td>
@@ -160,7 +184,7 @@ onMounted(async () => { await caricaEdizioni(); await load() })
 
     <StatisticheEdizione :edizione="edizione" />
 
-    <div v-if="!STATIC && sessione.amministratore" class="azioni">
+    <div v-if="decide" class="azioni">
       <IconaAzione :icona="RefreshCw" testo="Ricontrolla" etichetta="Riesegue i controlli su questa edizione; le decisioni prese restano"
                    lato="sinistra" :disabilitato="occupato" @click="ricontrolla" />
 
@@ -180,12 +204,6 @@ onMounted(async () => { await caricaEdizioni(); await load() })
         <IconaAzione :icona="Gavel" testo="Decidi l'esito" tipo="submit" variante="primaria" etichetta="Fissa l'esito dell'edizione con la motivazione" :disabilitato="occupato" />
         <p v-if="restanoGravi" class="avviso">Restano {{ restanoGravi }} anomalie di gravità alta o media non ancora riviste.</p>
       </form>
-    </div>
-    <div v-else class="azioni-bloccate" role="group" aria-label="Azioni degli amministratori">
-      <span class="muted piccolo">Azioni degli amministratori:</span>
-      <IconaAzione :icona="RefreshCw" etichetta="Ricontrolla questa edizione" :bloccato="bloccoAmministratore" lato="sinistra" />
-      <IconaAzione :icona="ListChecks" etichetta="Decidi in blocco" :bloccato="bloccoAmministratore" />
-      <IconaAzione :icona="Gavel" etichetta="Decidi l'esito dell'edizione" :bloccato="bloccoAmministratore" />
     </div>
   </section>
 
@@ -218,14 +236,16 @@ onMounted(async () => { await caricaEdizioni(); await load() })
               <ul v-if="a.segnalazioni?.length" class="segnalazioni" :aria-label="`Segnalazioni sull'anomalia ${a.code}`">
                 <li v-for="x in a.segnalazioni" :key="x.id">
                   <strong>{{ x.autore }}</strong> propone <em>{{ x.decision }}</em>: «{{ x.reason }}» <span class="muted">{{ quando(x.aggiornata_il) }}</span>
-                  <IconaAzione v-if="puoAgire && sessione.amministratore" :icona="CornerDownLeft" variante="tenue"
+                  <IconaAzione v-if="decide" :icona="CornerDownLeft" variante="tenue"
                                :etichetta="`Decidi partendo dalla segnalazione di ${x.autore}`" @click="usaSegnalazione(a, x)" />
                 </li>
               </ul>
             </td>
             <td>{{ a.decision }}<br><span class="muted">{{ a.decision_status }}<template v-if="a.decisa_da"> da {{ a.decisa_da }}</template></span></td>
-            <td><IconaAzione v-if="puoAgire" :icona="sessione.amministratore ? Gavel : mia(a) ? Pencil : Flag" :etichetta="etichettaAzione(a)"
+            <td><IconaAzione v-if="decide || (puoAgire && !sessione.amministratore)" :icona="decide ? Gavel : mia(a) ? Pencil : Flag" :etichetta="etichettaAzione(a)"
                              :premuto="editing === a.id" lato="destra" @click="open(a)" />
+              <IconaAzione v-else-if="puoAgire" :icona="Gavel" variante="tenue" lato="destra" :etichetta="`Decidi l'anomalia ${a.code} nella vista «Decidi»`"
+                           :to="{ query: { ...(scelta ? { versione: String(scelta) } : {}) } }" />
               <IconaAzione v-else :icona="Flag" variante="tenue" lato="destra" :etichetta="`Segnala che cosa fare dell'anomalia ${a.code}`" :bloccato="bloccoSegnala" /></td>
           </tr>
           <tr v-if="editing === a.id">
@@ -261,7 +281,8 @@ tr.scelta td { background: var(--highlight); }
 .tag.crit { color: var(--crit); background: var(--crit-bg); }
 .segnalazioni { margin: .35rem 0 0; padding-left: 1rem; font-size: .85rem; }
 .segnalazioni li { margin-bottom: .2rem; }
-.azioni-bloccate { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; margin-top: .6rem; }
+.viste { display: flex; gap: .3rem; margin: .2rem 0 .6rem; border-bottom: 1px solid var(--line); padding-bottom: .4rem; }
+.nota-vista { margin: -.2rem 0 .8rem; font-size: .88rem; }
 .tag.gravita { display: inline-flex; align-items: center; gap: .25rem; }
 th .icona-alta { color: var(--crit); } th .icona-media { color: var(--warn); } th .icona-bassa { color: var(--muted); }
 th svg { vertical-align: -2px; margin-right: .15rem; }

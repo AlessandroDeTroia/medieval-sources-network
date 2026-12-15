@@ -9,7 +9,21 @@ export interface Source {
   id: number; slug: string; title: string; portal: string; portal_url: string; connector: string
   kind: string; editor: string; licence: string; corpora: number[]
   attiva?: boolean; disattivata_motivo?: string; disattivata_il?: string | null
+  gruppo?: number | null; ordine_nel_gruppo?: number | null; titolo_portale?: string; nome_scelto?: boolean
 }
+/** Una fonte nell'elenco di «Fonti e corpus» (REQ-UI-27): informazioni generali e stato della revisione. */
+export interface FonteInElenco {
+  id: number; slug: string; nome: string; titolo_portale: string; nome_scelto: boolean; portale: string; indirizzo: string
+  tipo: string; curatori: string; licenza: string; corpus: string[]
+  copertura: [string | null, string | null]; redazione: [string | null, string | null]
+  gruppo: number | null; ordine: number | null; attiva: boolean; disattivata_motivo: string; versioni: number
+  in_uso: { id: number; etichetta: string; importata: string; esito: string; fissata: boolean } | null
+  contenuto: { documenti: number; menzioni: number; persone: number; luoghi: number }
+  revisione: { totale: number; riviste: number; da_rivedere: number; alta: number; media: number; bassa: number; segnalate: number }
+}
+export interface GruppoFonti { id: number; slug: string; nome: string; descrizione: string }
+export interface Panoramica { fonti: FonteInElenco[]; gruppi: GruppoFonti[] }
+export interface PropostaGruppo { portale: string; gruppo_catalogo: string; fonti: number[] }
 export interface Indicator { code: string; label: string; valore: number | null; livello: string; solo_pubblicazione: boolean }
 export interface Evaluation { esito: string; pubblicabile: boolean; indicatori: Indicator[] }
 export interface SourceVersion {
@@ -197,6 +211,8 @@ export interface ScopeOptions {
   tipi_fonte: { valore: string; nome: string; edizioni: number }[]
   portali: { nome: string; edizioni: { id: number; titolo: string; tipo: string }[] }[]
   raccolte: { slug: string; nome: string; edizioni: number }[]
+  /** gruppi di fonti (REQ-UI-27): si aggiungono tutte insieme */
+  gruppi?: { id: number; nome: string; edizioni: number[] }[]
 }
 export interface Exploration {
   params: NetworkParams & { filtri: Record<string, unknown> }
@@ -327,6 +343,7 @@ async function staticGet(path: string, params: Record<string, string | number | 
     return (await load<Record<string, unknown>>(`esplora/${hash[0]}.json`))[hash]
   }
   if (res === 'fonti' && id === 'versioni-in-uso') return load('versioni-in-uso.json')
+  if (res === 'fonti' && id === 'panoramica') return load('fonti-panoramica.json')
   if (res === 'versioni' && id === 'revisione') return load('revisione-edizioni.json')
   if (res === 'versioni' && sub === 'indice') return load(`indice-${id}.json`)
   if (res === 'versioni' && sub === 'statistiche') return load(`statistiche-${id}.json`)
@@ -418,6 +435,18 @@ export async function post<T>(path: string, body: unknown): Promise<T> {
     body: modulo ? body : JSON.stringify(body),
   })
   if (!path.startsWith('sessione/')) controlla401(res)
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok) throw new ErroreApi(res.status, (data as { errore?: string; detail?: string }).errore ?? (data as { detail?: string }).detail ?? `${res.status}`, data as Record<string, unknown>)
+  return data as T
+}
+
+export async function modifica<T>(path: string, body: unknown): Promise<T> {
+  if (STATIC) throw new Error('Nella versione dimostrativa le modifiche sono disattivate.')
+  const res = await fetch(`/api/${path}`, {
+    method: 'PATCH', credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRFToken': csrf() }, body: JSON.stringify(body),
+  })
+  controlla401(res)
   const data = await res.json().catch(() => ({}))
   if (!res.ok) throw new ErroreApi(res.status, (data as { errore?: string; detail?: string }).errore ?? (data as { detail?: string }).detail ?? `${res.status}`, data as Record<string, unknown>)
   return data as T

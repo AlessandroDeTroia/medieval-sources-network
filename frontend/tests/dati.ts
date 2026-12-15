@@ -1,5 +1,5 @@
 // Dati di prova per i test dell'interfaccia (sintetici, sul modello della Pseudo-Iamsilla).
-import type { Anomaly, Corpus, DocIndexEntry, Entity, Exploration, NetworkRun, Page, ProfiloScheda, Project, ScopeOptions, Source, SourceVersion, StatisticheEdizione, TextDocument, TextPage } from '../src/api'
+import type { Anomaly, Corpus, DocIndexEntry, Entity, Exploration, NetworkRun, Page, Panoramica, ProfiloScheda, Project, ScopeOptions, Source, SourceVersion, StatisticheEdizione, TextDocument, TextPage } from '../src/api'
 
 export const page = <T>(results: T[], next: string | null = null): Page<T> =>
   ({ count: results.length, next, previous: null, results })
@@ -11,6 +11,30 @@ export const fonti: Source[] = [
   { id: 2, slug: 'vuota', title: 'Fonte non importata', portal: 'MM', portal_url: '', connector: 'mm',
     kind: 'documentaria', editor: '', licence: '', corpora: [1] },
 ]
+const r0 = { totale: 0, riviste: 0, da_rivedere: 0, alta: 0, media: 0, bassa: 0, segnalate: 0 }
+const c0 = { documenti: 0, menzioni: 0, persone: 0, luoghi: 0 }
+const base = { slug: '', indirizzo: '', curatori: '', licenza: '', corpus: ['Mezzogiorno'], copertura: [null, null] as [string | null, string | null],
+  redazione: [null, null] as [string | null, string | null], attiva: true, disattivata_motivo: '', versioni: 1, nome_scelto: false, ordine: null, gruppo: null }
+/** Elenco di «Fonti e corpus» (REQ-UI-27): una fonte libera, una non importata e due volumi in un gruppo. */
+export const panoramica: Panoramica = {
+  gruppi: [{ id: 5, slug: 'registri', nome: 'Registri della cancelleria angioina', descrizione: 'Un volume per fonte' }],
+  fonti: [
+    { ...base, id: 1, nome: 'Pseudo-Iamsilla, Historia', titolo_portale: 'Pseudo-Iamsilla, Historia', portale: 'Textor', tipo: 'narrativa',
+      curatori: 'F. Delle Donne', licenza: 'CC BY-NC-SA', indirizzo: 'https://example.org/iamsilla', copertura: ['1210-01-01', '1258-12-31'], versioni: 2,
+      in_uso: { id: 7, etichetta: '1.0.94', importata: '', esito: 'accettato con riserva', fissata: true },
+      contenuto: { documenti: 12, menzioni: 1520, persone: 140, luoghi: 60 },
+      revisione: { totale: 10, riviste: 4, da_rivedere: 6, alta: 1, media: 2, bassa: 3, segnalate: 1 } },
+    { ...base, id: 2, nome: 'Fonte non importata', titolo_portale: 'Fonte non importata', portale: 'MM', tipo: 'documentaria', versioni: 0,
+      in_uso: null, contenuto: c0, revisione: r0 },
+    { ...base, id: 3, nome: 'Reg. Ang. IV', titolo_portale: 'Registri angioini IV (1266-1270)', nome_scelto: true, portale: 'Mezzogiorno medievale',
+      tipo: 'documentaria', gruppo: 5, ordine: 2, in_uso: { id: 8, etichetta: 'ra04', importata: '', esito: 'accettato', fissata: false },
+      contenuto: { documenti: 300, menzioni: 900, persone: 80, luoghi: 40 }, revisione: { ...r0, totale: 3, riviste: 3 } },
+    { ...base, id: 4, nome: 'Registri angioini II', titolo_portale: 'Registri angioini II', portale: 'Mezzogiorno medievale', tipo: 'documentaria',
+      gruppo: 5, ordine: 1, attiva: false, disattivata_motivo: 'da rivedere', in_uso: { id: 9, etichetta: 'ra02', importata: '', esito: 'in quarantena', fissata: false },
+      contenuto: { documenti: 10, menzioni: 20, persone: 5, luoghi: 2 }, revisione: r0 },
+  ],
+}
+
 export const versioni: SourceVersion[] = [{
   id: 7, source: 1, label: '1.0.94', doi: '', sha256: 'a'.repeat(64), retrieved_at: '', meta: {}, diagnosis: {},
   indicators: {}, outcome: 'accettato con riserva', outcome_reason: 'Da rivedere',

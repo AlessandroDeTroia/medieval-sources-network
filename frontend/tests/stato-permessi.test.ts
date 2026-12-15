@@ -191,27 +191,28 @@ describe('REQ-UI-23 che cosa si può fare', () => {
     expect(di_nuovo.find('details').attributes('open')).toBeUndefined()            // ogni pagina riparte chiusa
     sessione.value = { autenticato: true, utente: 'admin', amministratore: true, accesso_riservato: false }
     const admin = mount(CosaPuoiFare, { props: { sezione: 'fonti', voci: PERMESSI_FONTI }, global: { plugins: [router] } })
-    expect(admin.find('summary').text()).toContain('6 su 6')
+    expect(admin.find('summary').text()).toContain('7 su 7')
     expect(admin.find('a[href="/amministrazione?scheda=edizioni"]').exists()).toBe(true)
   })
 
   it('REQ-UI-23 REQ-UI-22 REQ-AGG-09 Fonti: che cosa si può fare, azioni come icone, qualità che si apre e si chiude', async () => {
-    simulaApi(api as never, { 'corpora/': d.page(d.corpora), 'versioni/': d.page(d.versioni),
-      'fonti/': d.page([{ ...d.fonti[0], attiva: false, disattivata_motivo: 'da rivedere' }, ...d.fonti.slice(1)]) })
+    simulaApi(api as never, { 'fonti/panoramica/': d.panoramica, 'versioni/9/': d.versioni[0] })
     const { wrapper } = await monta(FontiView)
-    expect(wrapper.find('.tag.spenta').attributes('title')).toBe('Disattivata: da rivedere')       // REQ-AGG-09
+    await wrapper.find('button.apri').trigger('click')                                // apre il gruppo
+    expect(wrapper.find('.tag.rifiutato.segno').attributes('title')).toBe('Disattivata: da rivedere')   // REQ-AGG-09
     expect(wrapper.find('.cosa-puoi-fare').text()).toContain('senza accesso')
     expect(wrapper.find('.cosa-puoi-fare').text()).toContain('Importare o aggiornare un\'edizione dai portali')
+    expect(wrapper.find('button[aria-label^="Cambia il nome"]').exists()).toBe(false)          // solo agli amministratori
     const qualita = wrapper.find('button[aria-label^="Indicatori di qualità"]')
     expect(wrapper.find('a[aria-label^="Leggi il testo"]').attributes('href')).toMatch(/^\/lettore\//)
     expect(wrapper.find('a[aria-label^="Revisione:"]').attributes('href')).toMatch(/^\/revisione\?versione=/)
-    expect(wrapper.find('.tag.esito').attributes('title')).toBeTruthy()
-    await qualita.trigger('click')
+    await qualita.trigger('click'); await flushPromises()
     expect(qualita.attributes('aria-pressed')).toBe('true')
     expect(wrapper.find('.qualita').exists()).toBe(true)
     await wrapper.find('button[aria-label="Chiudi gli indicatori"]').trigger('click')
     expect(wrapper.find('.qualita').exists()).toBe(false)
-    await qualita.trigger('click'); await qualita.trigger('click')                 // un secondo clic chiude
+    await qualita.trigger('click'); await flushPromises(); await qualita.trigger('click')       // un secondo clic chiude
     expect(wrapper.find('.qualita').exists()).toBe(false)
   })
+
 })

@@ -45,6 +45,7 @@ export const PERMESSI_FONTI: Permesso[] = [
   { testo: 'Importare o aggiornare un\'edizione dai portali', chi: 'amministratori', dove: { to: '/amministrazione?scheda=edizioni', testo: 'Amministrazione → Edizioni' } },
   { testo: 'Fissare quale versione di una fonte usano reti ed Esplora', chi: 'amministratori', dove: { to: '/amministrazione?scheda=versioni', testo: 'Amministrazione → Versioni' } },
   { testo: 'Disattivare una fonte, che non conta più da nessuna parte e non si aggiorna, e riattivarla', chi: 'amministratori', dove: { to: '/amministrazione?scheda=versioni', testo: 'Amministrazione → Versioni' } },
+  { testo: 'Raccogliere più fonti in un gruppo, cambiarlo o scioglierlo, e scegliere il nome di una fonte o riportarlo a quello del portale', chi: 'amministratori' },
 ]
 
 export const PERMESSI_REVISIONE: Permesso[] = [

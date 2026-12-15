@@ -188,6 +188,79 @@ del clic che cosa succederà, e se non succede sa perché
 Nella versione dimostrativa si può soltanto leggere. Le regole restano decise dal server: l'interfaccia le anticipa
 soltanto (`frontend/src/permessi.ts`).
 
+## Fonti e corpus: elenco per gruppi (REQ-UI-27)
+
+Richiesta di Alessandro De Troia del 15 dicembre 2026. La pagina «Fonti e corpus» è un elenco per tutti, che parte dal riepilogo e mostra i dettagli a richiesta (Shneiderman 1996, doi:10.1109/VL.1996.545307).
+
+**Che cosa si vede di ogni fonte:**
+- nome, portale, tipo, anni coperti, curatori, licenza;
+- versione in uso, con il suo esito, se è fissata e quante versioni ci sono;
+- che cosa contiene: documenti, menzioni, persone, luoghi;
+- stato della revisione:
+  - una barra con le anomalie riviste sul totale;
+  - quelle da rivedere per gravità e le segnalazioni in attesa.
+
+  Il bordo della riga dice lo stato in breve: da rivedere, rivista, senza anomalie.
+- azioni a icone:
+  - indicatori di qualità e confronto con la versione precedente;
+  - lettura del testo;
+  - revisione;
+  - apertura nel portale.
+
+**Come si trova una fonte:**
+- Un campo cerca per nome, titolo del portale, curatore o gruppo.
+- Filtri per stato: da rivedere, riviste, senza anomalie, non importate, disattivate.
+
+**Gruppi.** Un gruppo raccoglie più fonti che lo storico riconosce come una sola opera o serie, come i volumi dei Registri della cancelleria angioina (Pasin, Bradley 2015, doi:10.1093/llc/fqt037).
+- Nella pagina:
+  - i gruppi restano chiusi, con il numero di fonti e una barra della revisione di tutto il gruppo;
+  - si aprono con un clic, oppure da sé quando una ricerca o un filtro vi trova qualcosa.
+- Regole:
+  - una fonte sta in un solo gruppo;
+  - un gruppo non è un corpus: non porta date e non entra nella datazione ereditata.
+- In Esplora un gruppo si cerca per nome tra le fonti e aggiunge in un colpo tutte le sue fonti.
+
+**Che cosa fanno gli amministratori:**
+- **Creano un gruppo** con «Nuovo gruppo»:
+  - nome e descrizione;
+  - le fonti, cercate come in Esplora;
+  - l'ordine, proposto per numero di volume (romano o arabo) e cambiato con le frecce.
+
+  Quando il catalogo di un portale raccoglie già più fonti importate (per Mezzogiorno medievale «I Registri, un archivio per volume»), la pagina lo propone: il gruppo si crea con un clic e si controlla prima di salvarlo.
+- **Cambiano o sciolgono un gruppo** dalla sua testata. Lo scioglimento chiede conferma, e le fonti restano.
+- **Spostano una fonte** in un gruppo o fuori dalla sua riga.
+- **Scelgono il nome di una fonte** dalla sua riga:
+  - il titolo del portale resta sempre visibile;
+  - «Torna al nome del portale» annulla la scelta (Nielsen, Molich 1990, doi:10.1145/97243.97281);
+  - finché il nome non è scelto, segue il catalogo quando il portale lo cambia; scelto, resta, e il nuovo titolo del portale si registra comunque.
+
+**API:**
+- `GET fonti/panoramica/`
+- `POST fonti/<id>/nome/`
+- `POST fonti/<id>/gruppo/`
+- `gruppi/`: elenco, creazione, `PATCH`, `DELETE`
+- `GET gruppi/proposte/`
+
+## Revisione: consultare e decidere (REQ-UI-28)
+
+La revisione ha due viste. Separare consultazione e azioni riduce gli errori di modo (Norman 1983, doi:10.1145/2163.358092).
+
+**Consulta**, per tutti. Si vedono:
+- le edizioni con lo stato della revisione;
+- le statistiche;
+- le anomalie, con le decisioni prese e le segnalazioni;
+- il registro dei controlli.
+
+Chi ha un account segnala che cosa fare di un'anomalia e ritira la propria segnalazione.
+
+**Decidi**, solo per gli amministratori, ed è la loro vista di partenza. Qui si trovano:
+- la decisione su un'anomalia, anche partendo da una segnalazione;
+- le decisioni in blocco;
+- l'esito dell'edizione;
+- il ricontrollo.
+
+Gli altri vedono la scheda «Decidi» con il lucchetto e il motivo. Un amministratore può passare a «Consulta» per vedere la pagina come gli altri: la vista resta nell'indirizzo (`?vista=consulta`).
+
 ## Che cosa manca
 
 - Notifiche per email: oggi solo nel portale.
