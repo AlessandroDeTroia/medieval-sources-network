@@ -124,6 +124,19 @@ class Vista:
             return False
         return bool(entity.attrs.get("escluso_dalle_reti"))
 
+    @staticmethod
+    def esclusi_comuni() -> set[int]:
+        """Le schede escluse dalle reti nella base comune (per leggere le menzioni senza caricare le schede)."""
+        return set(Entity.objects.filter(attrs__escluso_dalle_reti=True).values_list("pk", flat=True))
+
+    def esclusa_id(self, eid: int, canonico: int, esclusi_comuni: set[int]) -> bool:
+        """Come :meth:`esclusa`, con le esclusioni comuni già lette."""
+        if eid in self.escludi or canonico in self.escludi:
+            return True
+        if eid in self.includi or canonico in self.includi:
+            return False
+        return eid in esclusi_comuni
+
     def alias(self, canonici) -> set[int]:
         """Tutte le schede che in questa vista sono ricondotte a una delle schede date (comprese)."""
         canonici = set(canonici)

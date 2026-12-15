@@ -35,15 +35,12 @@ def livelli_della_fonte(fonte: Source) -> list[tuple]:
 
 def per_documento(documenti: Iterable[Document] | None = None, ids: Iterable[int] | None = None) -> dict[int, dz.Datazione | None]:
     qs = documenti if documenti is not None else Document.objects.filter(pk__in=list(ids or []))
-    qs = qs.select_related("version__source").prefetch_related("version__source__corpora")
-    fonti: dict[int, list] = {}
-    out = {}
-    for d in qs:
-        s = d.version.source
-        if s.pk not in fonti:
-            fonti[s.pk] = livelli_della_fonte(s)
-        out[d.pk] = dz.eredita([("documento", d.date_not_before, d.date_not_after, ""), *fonti[s.pk]])
-    return out
+    if not hasattr(qs, "values_list"):                  # un elenco di documenti già letti
+        qs = Document.objects.filter(pk__in=[d.pk for d in qs])
+    righe = list(qs.values_list("pk", "date_not_before", "date_not_after", "version__source_id"))
+    fonti = {s.pk: livelli_della_fonte(s) for s in
+             Source.objects.filter(pk__in={r[3] for r in righe}).prefetch_related("corpora")}
+    return {pk: dz.eredita([("documento", dnb, dna, ""), *fonti[sid]]) for pk, dnb, dna, sid in righe}
 
 
 def per_segmento(segmento: Segment) -> dz.Datazione | None:

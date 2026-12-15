@@ -90,6 +90,30 @@ Chi ha chiesto al sistema di ridurre il movimento vede le disposizioni comparire
 I filtri della vista non ricalcolano la rete: statistiche e misure restano quelle della rete intera, e la pagina lo
 ricorda accanto al grafo.
 
+### Rete ridotta ai nodi più legati (REQ-NF-06)
+
+Con decine di edizioni la rete del portale arriva a decine di migliaia di persone: troppe per un browser e per una
+lettura. Il server allora manda **i nodi più legati** (per forza, cioè la somma dei pesi dei legami, calcolata sulla
+rete intera) fino a un limite, **1.500** se non si sceglie altro, e sempre le persone scelte per la rete ego. Sopra
+il grafo l'avviso «Rete ridotta» dice quanti nodi e legami si vedono su quanti, e permette di mostrarne 500, 1.500,
+3.000 o 5.000; la scelta va nell'indirizzo («limite=3000») solo se è diversa da quella solita. Per il resto della
+rete si restringe l'ambito: fonti, periodo, persone. È la strada di van Ham e Perer (2009): partire da una parte
+rilevante e allargare a richiesta, invece di disegnare tutto.
+
+Sulla rete mostrata le misure sono calcolate e dichiarate così:
+
+- **betweenness** e **closeness** stimate da pochi pivot (24 in Esplora; per le reti salvate da 32 a 100 secondo la
+  dimensione), con seme fisso, e la scheda esportata dice quanti. La closeness stimata segue Eppstein e Wang (2004):
+  le distanze da un campione di nodi bastano a stimarla con errore piccolo; le componenti piccole si calcolano esatte;
+- comunità di Louvain e modularità come sempre;
+- il coefficiente di aggregazione medio si omette nella rete ridotta.
+
+La **rete salvata** si calcola sempre intera, in un lavoro in coda.
+
+Il risultato di una combinazione resta in cache per sei ore e vale finché i dati non cambiano: ogni modifica a schede,
+fonti, versioni o menzioni lo invalida. Dopo ogni importazione il server prepara l'esplorazione di partenza (tutto il
+portale, persone, frase), che compare tra le **Attività in corso**, così chi apre Esplora la trova pronta.
+
 ## Riquadro «In evidenza»
 
 È calcolato nel browser sulla rete disegnata e si aggiorna a ogni filtro:
@@ -147,6 +171,8 @@ accesso a internet (bastano quattro tessere non arrivate). Le terre emerse sono 
 - Bonacich, P. (1987). Power and centrality: a family of measures. *American Journal of Sociology* 92(5), 1170–1182.
   [doi:10.1086/228631](https://doi.org/10.1086/228631)
 - Burt, R. S. (1992). *Structural Holes: The Social Structure of Competition*. Cambridge (MA), Harvard University Press.
+- Eppstein, D., Wang, J. (2004). Fast approximation of centrality. *Journal of Graph Algorithms and Applications* 8(1),
+  39–45. [doi:10.7155/jgaa.00081](https://doi.org/10.7155/jgaa.00081)
 - Freeman, L. C. (1978). Centrality in social networks conceptual clarification. *Social Networks* 1(3), 215–239.
   [doi:10.1016/0378-8733(78)90021-7](https://doi.org/10.1016/0378-8733(78)90021-7)
 - Gould, R. V., Fernandez, R. M. (1989). Structures of mediation: a formal approach to brokerage in transaction
@@ -163,6 +189,9 @@ accesso a internet (bastano quattro tessere non arrivate). Le terre emerse sono 
   [doi:10.1073/pnas.0601602103](https://doi.org/10.1073/pnas.0601602103)
 - Shneiderman, B. (1996). The eyes have it: a task by data type taxonomy for information visualizations. *Proceedings
   1996 IEEE Symposium on Visual Languages*, 336–343. [doi:10.1109/VL.1996.545307](https://doi.org/10.1109/VL.1996.545307)
+- van Ham, F., Perer, A. (2009). «Search, show context, expand on demand»: supporting large graph exploration with
+  degree-of-interest. *IEEE Transactions on Visualization and Computer Graphics* 15(6), 953–960.
+  [doi:10.1109/TVCG.2009.108](https://doi.org/10.1109/TVCG.2009.108)
 - Wang, W., Wang, H., Dai, G., Wang, H. (2006). Visualization of large hierarchical data by circle packing. *CHI '06*,
   517–520. [doi:10.1145/1124772.1124851](https://doi.org/10.1145/1124772.1124851)
 - Wasserman, S., Faust, K. (1994). *Social Network Analysis: Methods and Applications*. Cambridge University Press.

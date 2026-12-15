@@ -10,15 +10,16 @@
 <script setup lang="ts">
 import {
   BookOpenText, CircleCheck, Columns2, Download, Grid3x3, Info, LoaderCircle, Map as IconaMappa, MousePointerClick, Network,
-  PanelLeftClose, PanelLeftOpen, Redo2, RotateCw, Save, Sigma, TriangleAlert, Undo2,
+  PanelLeftClose, PanelLeftOpen, Redo2, RotateCw, Save, Shrink, Sigma, TriangleAlert, Undo2,
 } from 'lucide-vue-next'
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch, type Component } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
-  EMPTY_QUERY, NotPrecomputed, STATIC, exploreKey, exploreParams, get, parseExplore, post,
+  EMPTY_QUERY, LIMITE_NODI, LIMITI_NODI, NotPrecomputed, STATIC, exploreKey, exploreParams, get, parseExplore, post,
   type Decisione, type Exploration, type ExploreQuery, type NetworkRun, type NetworkRunSummary, type Page, type ScopeOptions, type SourceVersion,
 } from '../api'
 import GraphCanvas from '../components/GraphCanvas.vue'
+import { numero } from '../fonti'
 import { DEFINIZIONI, MISURE_EVIDENZA, NODI_MOLTI, evidenze, filtra, spiegazioni } from '../rete'
 import {
   Cronologia, DOMANDE, NOTE_MODO, VISTE, adiacenze, breve, connessioneComune, effettoSenza, esitoAggiornamento, improntaDi,
@@ -413,6 +414,8 @@ const runNumber = computed({
 // ------------------------------------------------------------------ ciò che si vede
 /** La rete salvata, se è aperta, è quella di riferimento; altrimenti il calcolo al volo. */
 const graph = computed(() => saved.value ?? result.value)
+/** Rete ridotta ai nodi più legati (REQ-NF-06): solo nell'esplorazione, non nelle reti salvate. */
+const ridotta = computed(() => (saved.value ? null : result.value?.ridotta ?? null))
 const sameAsSaved = computed(() => !saved.value || !result.value || saved.value.sha256 === result.value.sha256)
 const soloPersone = computed(() => q.tipi.length === 1 && q.tipi[0] === 'person')
 const nomeNodi = computed(() => soloPersone.value ? ['persona', 'persone'] : ['nodo', 'nodi'])
@@ -857,6 +860,15 @@ onBeforeUnmount(() => window.removeEventListener('keydown', tasto))
         </template>
       </div>
       <p v-if="error && fase !== 'errore'" class="error" role="alert">{{ error }}</p>
+      <div v-if="ridotta" class="ridotta" role="note">
+        <Shrink :size="18" aria-hidden="true" />
+        <p><strong>Rete ridotta</strong>: si vedono i {{ numero(ridotta.nodi) }} nodi più legati su {{ numero(ridotta.nodi_totali) }}
+          ({{ numero(ridotta.archi) }} archi su {{ numero(ridotta.archi_totali) }}); le misure sono calcolate su quelli mostrati.
+          Per il resto restringi le fonti, il periodo o scegli delle persone, oppure mostra
+          <template v-for="(l, i) in LIMITI_NODI" :key="l"><button type="button" class="link limite" :aria-pressed="(q.limite ?? LIMITE_NODI) === l"
+            :disabled="(q.limite ?? LIMITE_NODI) === l" @click="q.limite = l === LIMITE_NODI ? undefined : l">{{ numero(l) }}</button>{{ i < LIMITI_NODI.length - 1 ? ' · ' : '' }}</template>
+          nodi. La rete salvata si calcola intera.</p>
+      </div>
       <div v-if="missing" class="card avviso">
         <p><strong>Combinazione non precalcolata nella versione dimostrativa.</strong>
           La versione dimostrativa non ha il server che calcola al volo: contiene una selezione di combinazioni.
@@ -1119,6 +1131,11 @@ onBeforeUnmount(() => window.removeEventListener('keydown', tasto))
   margin-bottom: 0; overflow: hidden; }
 .stato-calcolo:not(.fermo):not(.mancante) { padding: .4rem .6rem; margin-bottom: .5rem; }
 .stato-calcolo span { flex: 1; }
+.ridotta { display: flex; gap: .5rem; align-items: flex-start; background: var(--highlight); border-radius: 4px; padding: .45rem .6rem;
+  margin-bottom: .5rem; font-size: .88rem; }
+.ridotta p { margin: 0; max-width: none; }
+.ridotta .limite { background: none; border: 0; padding: 0; color: var(--link); text-decoration: underline; cursor: pointer; font: inherit; min-height: 0; }
+.ridotta .limite:disabled { color: var(--ink); font-weight: 700; text-decoration: none; cursor: default; opacity: 1; }
 .stato-calcolo.in-attesa, .stato-calcolo.calcolo { background: var(--highlight); color: var(--ink); }
 .stato-calcolo.fatto { background: var(--ok-bg); color: var(--ok); }
 .stato-calcolo.uguale { background: var(--place-bg); color: var(--ink); }
