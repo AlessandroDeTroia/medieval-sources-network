@@ -144,7 +144,7 @@ describe('confronto di una fonte con le schede', () => {
       if (path === 'arricchimenti/') return { results: [] }
       throw new Error(path)
     })
-    post.mockResolvedValue({ id: 1, stato: 'in coda' })
+    post.mockResolvedValue({ id: 1, modulo: 'confronto-fonte-schede', stato: 'in coda', parametri: { fonte: 3 }, nome_file: '', esito: {}, errore: '' })
     const { wrapper } = await monta(ArricchimentiPannello)
     const modulo = wrapper.find('details.modulo')
     expect(modulo.attributes('open')).toBeUndefined()

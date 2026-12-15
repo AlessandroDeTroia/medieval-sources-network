@@ -29,15 +29,16 @@ async function caricaRegistro() {
 }
 onMounted(async () => {
   try {
-    moduli.value = await get<ModuloArricchimento[]>('arricchimenti/moduli/')
-    if (moduli.value.some(m => m.parametri.some(p => p.tipo === 'fonte'))) {
-      const r = await get<Page<Source> | Source[]>('fonti/')
-      fonti.value = (Array.isArray(r) ? r : r.results ?? []).map(f => ({ id: f.id, title: f.title }))
-    }
-    for (const m of moduli.value) {
+    const elenco = await get<ModuloArricchimento[]>('arricchimenti/moduli/')
+    for (const m of elenco) {                    // i valori prima dei moduli: il modello li legge subito
       valori[m.nome] = Object.fromEntries(m.parametri.map(p => [p.nome, p.predefinito]))
       file[m.nome] = null
       letto[m.nome] = !m.avviso
+    }
+    moduli.value = elenco
+    if (elenco.some(m => m.parametri.some(p => p.tipo === 'fonte'))) {
+      const r = await get<Page<Source> | Source[]>('fonti/')
+      fonti.value = (Array.isArray(r) ? r : r.results ?? []).map(f => ({ id: f.id, title: f.title }))
     }
   } catch (e) { erroreGenerale.value = (e as Error).message }
   await caricaRegistro()
@@ -72,7 +73,7 @@ async function avvia(m: ModuloArricchimento) {
 
 /** I conteggi del modulo in una riga: «presenze 3726 · luogo collegato geonames 272». */
 function riassunto(esito: Record<string, unknown>, prefisso = ''): string {
-  return Object.entries(esito).map(([k, v]) => {
+  return Object.entries(esito ?? {}).map(([k, v]) => {
     const nome = `${prefisso}${k.replace(/_/g, ' ')}`
     return v && typeof v === 'object' ? riassunto(v as Record<string, unknown>, `${nome}: `) : `${nome} ${v}`
   }).join(' · ')
@@ -81,7 +82,7 @@ function quando(iso: string | null): string {
   return iso ? new Date(iso).toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' }) : '—'
 }
 function parametri(a: Arricchimento): string {
-  const p = Object.entries(a.parametri).filter(([, v]) => v !== null && v !== '')
+  const p = Object.entries(a.parametri ?? {}).filter(([, v]) => v !== null && v !== '')
     .map(([k, v]) => `${k} ${v === true ? 'sì' : v === false ? 'no' : v}`)
   return [...p, ...(a.nome_file ? [a.nome_file] : [])].join(', ')
 }
