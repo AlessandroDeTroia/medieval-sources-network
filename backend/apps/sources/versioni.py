@@ -69,7 +69,7 @@ def fissa(source: Source, version: SourceVersion | None, motivo: str, user=None)
     return source
 
 
-def attiva(source: Source, accesa: bool, motivo: str, user=None) -> Source:
+def attiva(source: Source, accesa: bool, motivo: str, user=None, avvisa: bool = True) -> Source:
     """Disattiva (con il motivo) o riattiva una fonte (REQ-AGG-09). Disattivata, la fonte resta con le sue versioni ma
     non conta da nessuna parte e non si aggiorna di notte; riattivata, torna com'era."""
     if not accesa and not (motivo or "").strip():
@@ -79,6 +79,8 @@ def attiva(source: Source, accesa: bool, motivo: str, user=None) -> Source:
     source.disattivata_da = None if accesa or not getattr(user, "is_authenticated", False) else user
     source.disattivata_il = None if accesa else timezone.now()
     source.save(update_fields=["attiva", "disattivata_motivo", "disattivata_da", "disattivata_il"])
+    if not avvisa:                               # un gruppo intero: una notifica sola, da chi chiama
+        return source
     from apps.notifications.servizi import ad_amministratori
     chi = user.get_username() if getattr(user, "is_authenticated", False) else "il sistema"
     ad_amministratori("versione", f"{'Riattivata' if accesa else 'Disattivata'} «{source.title}»",

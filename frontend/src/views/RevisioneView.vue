@@ -34,7 +34,7 @@ const editing = ref<number | null>(null)
 const form = reactive({ decision: 'adattare', reason: '' })
 /** «decidi» per gli amministratori, «segnala» per gli altri */
 const modo = ref<'decidi' | 'segnala'>('decidi')
-const blocco = reactive({ decision: 'conferma', reason: '' })
+const blocco = reactive({ decision: 'conferma', reason: '', gruppo: route.query.blocco === 'gruppo' })
 const esitoForm = reactive({ esito: '', motivazione: '' })
 const error = ref('')
 const messaggio = ref('')
@@ -102,17 +102,21 @@ const ricontrolla = () => azione(async () => {
   return `Controlli rieseguiti sull'edizione: ${r.stats.nuove ?? 0} nuove, ${r.stats.ancora_presenti ?? 0} ancora presenti, ${r.stats.non_piu_rilevate ?? 0} non più rilevate.`
 })
 const decidiInBlocco = () => azione(async () => {
-  const r = await post<{ decise: number }>('anomalie/decidi-in-blocco/', {
-    version: scelta.value, severity: filters.severity, rule: filters.rule, decision: blocco.decision, reason: blocco.reason })
+  const r = await post<{ decise: number; edizioni?: number }>('anomalie/decidi-in-blocco/', {
+    version: scelta.value, severity: filters.severity, rule: filters.rule, decision: blocco.decision, reason: blocco.reason,
+    ...(sulGruppo.value ? { gruppo: true } : {}) })
   blocco.reason = ''
-  return `${r.decise} anomalie segnate come riviste.`
+  return `${r.decise} anomalie segnate come riviste${sulGruppo.value ? ` in ${r.edizioni} edizioni del gruppo` : ''}.`
 })
 const decidiEsito = () => azione(async () => {
-  const r = await post<EdizioneRevisione>(`versioni/${scelta.value}/esito/`, { ...esitoForm })
+  const r = await post<EdizioneRevisione & { edizioni_decise?: number }>(`versioni/${scelta.value}/esito/`,
+    { ...esitoForm, ...(sulGruppo.value ? { gruppo: true } : {}) })
   esitoForm.motivazione = ''
-  return `Esito dell'edizione: ${r.esito}.`
+  return sulGruppo.value ? `Esito di ${r.edizioni_decise} edizioni del gruppo: ${r.esito}.` : `Esito dell'edizione: ${r.esito}.`
 })
 
+/** Decidere una volta sola su tutte le edizioni del gruppo (REQ-AGG-10): si sceglie qui, vale per i due moduli sotto. */
+const sulGruppo = computed(() => blocco.gruppo && !!edizione.value?.gruppo)
 const filtriBlocco = computed(() => [filters.severity && `gravità ${filters.severity}`, filters.rule && `regola ${filters.rule}`]
   .filter(Boolean).join(', ') || 'tutte le gravità e le regole')
 const restanoGravi = computed(() => (edizione.value?.anomalie.alta_da_rivedere ?? 0) + (edizione.value?.anomalie.media_da_rivedere ?? 0))
@@ -190,9 +194,14 @@ onMounted(async () => { await caricaEdizioni(); await load() })
       <IconaAzione :icona="RefreshCw" testo="Ricontrolla" etichetta="Riesegue i controlli su questa edizione; le decisioni prese restano"
                    lato="sinistra" :disabilitato="occupato" @click="ricontrolla" />
 
+      <p v-if="edizione.gruppo" class="row gruppo-blocco">
+        <label><input v-model="blocco.gruppo" type="checkbox" />
+          Decidi su tutte le {{ edizione.gruppo.edizioni }} edizioni del gruppo «{{ edizione.gruppo.nome }}», una volta sola</label>
+        <span class="muted">vale per la decisione in blocco e per l'esito qui sotto; le fonti scollegate restano fuori</span>
+      </p>
       <form class="row" @submit.prevent="decidiInBlocco">
         <strong>Decisione in blocco</strong>
-        <span class="muted">sulle anomalie aperte e non ancora riviste di questa edizione ({{ filtriBlocco }})</span>
+        <span class="muted">sulle anomalie aperte e non ancora riviste {{ sulGruppo ? 'di tutte le edizioni del gruppo' : 'di questa edizione' }} ({{ filtriBlocco }})</span>
         <label>Decisione<select v-model="blocco.decision"><option value="conferma">conferma la predefinita</option>
           <option v-for="d in DECISIONS" :key="d">{{ d }}</option></select></label>
         <label style="flex:1">Motivazione (obbligatoria)<input v-model="blocco.reason" required /></label>
@@ -200,7 +209,7 @@ onMounted(async () => { await caricaEdizioni(); await load() })
       </form>
 
       <form class="row" @submit.prevent="decidiEsito">
-        <strong>Esito dell'edizione</strong>
+        <strong>{{ sulGruppo ? 'Esito delle edizioni del gruppo' : "Esito dell'edizione" }}</strong>
         <label>Esito<select v-model="esitoForm.esito"><option v-for="x in ESITI" :key="x">{{ x }}</option></select></label>
         <label style="flex:1">Motivazione (obbligatoria)<input v-model="esitoForm.motivazione" required /></label>
         <IconaAzione :icona="Gavel" testo="Decidi l'esito" tipo="submit" variante="primaria" etichetta="Fissa l'esito dell'edizione con la motivazione" :disabilitato="occupato" />

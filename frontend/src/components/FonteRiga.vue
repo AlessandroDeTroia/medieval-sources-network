@@ -1,16 +1,17 @@
 <!-- Una fonte nell'elenco di «Fonti e corpus» (REQ-UI-27): le informazioni generali per tutti (portale, tipo, curatori,
      periodo, versione in uso, contenuto) e lo stato della revisione come barra e numeri, con le azioni a icone.
-     Le azioni degli amministratori (nome, gruppo) compaiono solo a loro.
+     Le azioni degli amministratori (nome, gruppo, scollegare o eliminare) compaiono solo a loro.
      Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516), AGPL-3.0-or-later -->
 <script setup lang="ts">
 import {
   AtSign, BookOpen, CircleCheck, ClipboardCheck, ExternalLink, FileText, Flag, FolderInput, Gauge, Info, MapPin, OctagonAlert,
-  Pencil, Pin, PowerOff, TriangleAlert, User,
+  Pencil, Pin, PowerOff, TriangleAlert, Unplug, User,
 } from 'lucide-vue-next'
 import { computed, ref } from 'vue'
 import { post, type FonteInElenco, type GruppoFonti } from '../api'
 import { anni, numero, quotaRivista, statoRevisione } from '../fonti'
 import IconaAzione from './IconaAzione.vue'
+import RimuoviFonti from './RimuoviFonti.vue'
 import RinominaFonte from './RinominaFonte.vue'
 
 const props = defineProps<{ fonte: FonteInElenco; amministra: boolean; gruppi: GruppoFonti[]; qualitaAperta?: boolean }>()
@@ -19,11 +20,11 @@ const emit = defineEmits<{ qualita: [number]; cambiata: [] }>()
 const f = computed(() => props.fonte)
 const stato = computed(() => statoRevisione(f.value))
 const periodo = computed(() => anni(f.value.copertura))
-const pannello = ref<'' | 'nome' | 'gruppo'>('')
+const pannello = ref<'' | 'nome' | 'gruppo' | 'rimuovi'>('')
 const gruppoScelto = ref<number | ''>(f.value.gruppo ?? '')
 const errore = ref('')
 const fmt = numero
-const apri = (p: 'nome' | 'gruppo') => { pannello.value = pannello.value === p ? '' : p; gruppoScelto.value = f.value.gruppo ?? '' }
+const apri = (p: 'nome' | 'gruppo' | 'rimuovi') => { pannello.value = pannello.value === p ? '' : p; gruppoScelto.value = f.value.gruppo ?? '' }
 
 async function sposta() {
   errore.value = ''
@@ -86,9 +87,11 @@ async function sposta() {
       <template v-if="amministra">
         <IconaAzione :icona="Pencil" :etichetta="`Cambia il nome: ${f.nome}`" lato="destra" :premuto="pannello === 'nome'" @click="apri('nome')" />
         <IconaAzione :icona="FolderInput" :etichetta="`Metti in un gruppo: ${f.nome}`" lato="destra" :premuto="pannello === 'gruppo'" @click="apri('gruppo')" />
+        <IconaAzione :icona="Unplug" :etichetta="`Scollega o elimina: ${f.nome}`" lato="destra" :premuto="pannello === 'rimuovi'" @click="apri('rimuovi')" />
       </template>
     </div>
 
+    <RimuoviFonti v-if="pannello === 'rimuovi'" class="sotto" tipo="fonte" :id="f.id" :nome="f.nome" @cambiata="emit('cambiata')" @chiudi="pannello = ''" />
     <RinominaFonte v-if="pannello === 'nome'" class="sotto" :fonte="f" @fatto="pannello = ''; emit('cambiata')" @chiudi="pannello = ''" />
     <form v-if="pannello === 'gruppo'" class="sotto sposta" @submit.prevent="sposta">
       <label :for="`gruppo-${f.id}`">Gruppo</label>

@@ -64,7 +64,7 @@ def test_decisioni_in_blocco_sull_edizione(due_edizioni, studioso, amministrator
     predefinite = dict(Anomaly.objects.filter(version=v1, severity=sev).values_list("pk", "decision"))
     r = c.post("/api/anomalie/decidi-in-blocco/", {"version": v1.pk, "severity": sev, "decision": "conferma",
                                                    "reason": "riviste una per una sul testo"})
-    assert r.json() == {"decise": quante}
+    assert r.json() == {"decise": quante, "edizioni": 1}
     for a in Anomaly.objects.filter(version=v1, severity=sev):
         assert (a.decision_status, a.decided_by, a.reason) == ("rivista", amministratore, "riviste una per una sul testo")
         assert a.decision == predefinite[a.pk]                          # «conferma» tiene la predefinita

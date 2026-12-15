@@ -268,6 +268,59 @@ Richiesta di Alessandro De Troia del 15 dicembre 2026. La pagina «Fonti e corpu
 - `gruppi/`: elenco, creazione, `PATCH`, `DELETE`
 - `GET gruppi/proposte/`
 
+### Scollegare o eliminare edizioni e gruppi (REQ-AGG-10)
+
+Richiesta di Alessandro De Troia del 15 dicembre 2026. Con una cinquantina di edizioni non era chiaro dove togliere
+un'edizione: la disattivazione stava in Amministrazione → Versioni, l'eliminazione non c'era, e per un gruppo bisognava
+ripetere tutto per ogni volume.
+
+**Un solo punto.** Gli amministratori trovano l'icona «Scollega o elimina» in due posti di «Fonti e corpus»:
+- sulla riga di ogni fonte;
+- sulla testata di ogni gruppo, per tutte le sue fonti in una volta.
+
+Il pannello si apre solo a richiesta.
+
+**Prima i numeri.** Il pannello dice che cosa cambierebbe:
+- versioni, documenti, menzioni e anomalie;
+- le schede coinvolte e quante di queste compaiono anche in altre fonti.
+
+Dire le conseguenze prima dell'azione evita errori che non si annullano (Norman 1983, doi:10.1145/2163.358092).
+
+Poi propone due strade affiancate.
+
+**Scollega (consigliato).** È la disattivazione di REQ-AGG-09:
+- la fonte resta con versioni, schede e decisioni, ma non conta più in schede, reti, Esplora, mappe, date e controlli;
+- non si aggiorna di notte;
+- serve un motivo, e si ricollega quando si vuole.
+
+Per un gruppo vale per tutte le fonti, con una sola notifica agli altri amministratori.
+
+**Elimina definitivamente.** Se ne vanno le versioni con documenti, frasi, menzioni, affermazioni e anomalie. Delle schede
+coinvolte:
+- quelle che restano senza menzioni si eliminano;
+- restano quelle su cui qualcuno ha lavorato: decisioni personali, proposte, dati esterni, regole di corrispondenza,
+  appartenenze, o un'altra scheda unita a loro che resta;
+- restano anche le reti salvate, ma senza quelle versioni non si possono ricalcolare.
+
+L'edizione resta nel catalogo, non più seguita, e si può reimportare. Per un gruppo si elimina anche il gruppo.
+
+Per confermare si scrive il nome esatto della fonte o del gruppo (Nielsen, Molich 1990, doi:10.1145/97243.97281).
+L'eliminazione è un lavoro in coda: compare tra le Attività in corso e il pannello ne dice l'esito.
+
+**Decidere una volta sola per il gruppo.** Dalla testata del gruppo, «Decidi in blocco anomalie ed esito di tutte le
+edizioni del gruppo» apre la vista Decidi della Revisione con la scelta già fatta. La stessa scelta c'è in Revisione
+per ogni edizione che appartiene a un gruppo. Vale per due decisioni:
+- la decisione in blocco sulle anomalie aperte, con gli stessi filtri;
+- l'esito delle edizioni.
+
+Riguarda le versioni in uso delle fonti collegate del gruppo. «Unire» resta una decisione da prendere coppia per coppia.
+
+**API:**
+- `GET fonti/<id>/rimozione/` e `GET gruppi/<id>/rimozione/`: il riepilogo;
+- `POST gruppi/<id>/attiva/`, con `attiva` e `motivo`;
+- `POST fonti/<id>/elimina/` e `POST gruppi/<id>/elimina/`, con `conferma` uguale al nome;
+- `gruppo: true` in `POST anomalie/decidi-in-blocco/` e in `POST versioni/<id>/esito/`.
+
 ## Revisione: consultare e decidere (REQ-UI-28)
 
 La revisione ha due viste. Separare consultazione e azioni riduce gli errori di modo (Norman 1983, doi:10.1145/2163.358092).

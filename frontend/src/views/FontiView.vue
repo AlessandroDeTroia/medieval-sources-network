@@ -4,7 +4,7 @@
      li si apre o una ricerca non vi trova qualcosa. Gli amministratori creano e cambiano i gruppi e scelgono i nomi.
      Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516), AGPL-3.0-or-later -->
 <script setup lang="ts">
-import { ChevronRight, FolderPlus, Library, Pencil, Search, Sparkles, Ungroup } from 'lucide-vue-next'
+import { ChevronRight, FolderPlus, Library, Pencil, Search, Sparkles, Ungroup, Unplug } from 'lucide-vue-next'
 import { computed, onMounted, ref } from 'vue'
 import { STATIC, elimina, get, type FonteInElenco, type GruppoFonti, type Panoramica, type PropostaGruppo, type SourceVersion } from '../api'
 import CosaPuoiFare from '../components/CosaPuoiFare.vue'
@@ -12,6 +12,7 @@ import FonteRiga from '../components/FonteRiga.vue'
 import GruppoFontiEditor from '../components/GruppoFontiEditor.vue'
 import IconaAzione from '../components/IconaAzione.vue'
 import QualitaVersione from '../components/QualitaVersione.vue'
+import RimuoviFonti from '../components/RimuoviFonti.vue'
 import { contaStati, filtraFonti, numero, ordinaVolumi, ordineNelGruppo, quotaRivista, riassunto, type FiltroStato } from '../fonti'
 import { PERMESSI_FONTI } from '../permessi'
 import { sessione } from '../sessione'
@@ -25,6 +26,8 @@ const stato = ref<FiltroStato>('')
 const aperti = ref<Set<number>>(new Set())
 const editor = ref<{ gruppo: GruppoFonti | null; iniziali?: number[]; nome?: string } | null>(null)
 const daSciogliere = ref<number | null>(null)
+/** Gruppo di cui si sta decidendo se scollegare o eliminare le fonti (REQ-AGG-10). */
+const daRimuovere = ref<number | null>(null)
 const qualita = ref<SourceVersion | null>(null)
 const qualitaDi = ref<number | null>(null)
 
@@ -133,6 +136,8 @@ onMounted(carica)
         <IconaAzione :icona="Pencil" :etichetta="`Cambia il gruppo: ${b.gruppo.nome}`" lato="destra" variante="tenue" @click="editor = { gruppo: b.gruppo }" />
         <IconaAzione :icona="Ungroup" :etichetta="`Sciogli il gruppo: ${b.gruppo.nome}`" lato="destra" variante="tenue" :premuto="daSciogliere === b.gruppo.id"
                      @click="daSciogliere = daSciogliere === b.gruppo.id ? null : b.gruppo.id" />
+        <IconaAzione v-if="b.tutte.length" :icona="Unplug" :etichetta="`Scollega o elimina tutte le fonti del gruppo: ${b.gruppo.nome}`" lato="destra"
+                     variante="tenue" :premuto="daRimuovere === b.gruppo.id" @click="daRimuovere = daRimuovere === b.gruppo.id ? null : b.gruppo.id" />
       </template>
     </div>
     <p v-if="daSciogliere === b.gruppo.id" class="conferma" role="alert">
@@ -140,6 +145,8 @@ onMounted(carica)
       <button type="button" class="pericolo" @click="sciogli(b.gruppo.id)">Sciogli</button>
       <button type="button" class="tenue" @click="daSciogliere = null">Annulla</button>
     </p>
+    <RimuoviFonti v-if="daRimuovere === b.gruppo.id" tipo="gruppo" :id="b.gruppo.id" :nome="b.gruppo.nome"
+                  :versione="b.tutte.find(f => f.in_uso && f.attiva)?.in_uso?.id ?? null" @cambiata="carica" @chiudi="daRimuovere = null" />
     <template v-if="aperto(b.gruppo.id)">
       <p v-if="b.gruppo.descrizione" class="muted descrizione">{{ b.gruppo.descrizione }}</p>
       <ul v-if="b.fonti.length" class="elenco">

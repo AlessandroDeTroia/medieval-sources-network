@@ -153,9 +153,51 @@ class CorpusViewSet(viewsets.ReadOnlyModelViewSet):
     serializer_class = CorpusSerializer
 
 
+def _del_gruppo(version: SourceVersion) -> list[SourceVersion]:
+    """Le versioni in uso delle fonti attive del gruppo dell'edizione (lei sola se non è in un gruppo)."""
+    from apps.sources.versioni import in_uso
+    s = version.source
+    if not s.gruppo_id:
+        return [version]
+    tutte = [in_uso(f) for f in Source.objects.filter(gruppo_id=s.gruppo_id, attiva=True)]
+    return [v for v in tutte if v is not None] or [version]
+
+
+def _elimina_in_coda(request, fonti: list, nome: str, gruppo: int | None = None):
+    """Elimina in coda dopo la conferma scritta (REQ-AGG-10); comune a una fonte e a un gruppo."""
+    from apps.notifications.attivita import avviata_da
+    from apps.sources.rimozione import ConfermaMancante, conferma
+    from apps.sources.tasks import elimina_fonti
+    try:
+        conferma(nome, request.data.get("conferma") or "")
+    except ConfermaMancante as exc:
+        return Response({"errore": str(exc)}, status=400)
+    r = elimina_fonti.delay([s.pk for s in fonti], request.user.pk, gruppo)
+    avviata_da(r.id, request.user)
+    payload = {"task": r.id}
+    if r.ready():                                  # esecuzione immediata (collaudo)
+        if r.failed():
+            return Response({"task": r.id, "errore": str(r.result)}, status=502)
+        payload["esito"] = r.get()
+    return Response(payload, status=202)
+
+
 class SourceViewSet(viewsets.ReadOnlyModelViewSet):
     queryset = Source.objects.order_by("title")
     serializer_class = SourceSerializer
+
+    @action(detail=True, permission_classes=[permissions.IsAdminUser])
+    def rimozione(self, request, pk=None):
+        """Che cosa cambierebbe scollegando o eliminando la fonte, con i numeri (REQ-AGG-10). Solo amministratori."""
+        from apps.sources.rimozione import riepilogo
+        return Response(riepilogo([self.get_object()]))
+
+    @action(detail=True, methods=["post"], permission_classes=[permissions.IsAdminUser])
+    def elimina(self, request, pk=None):
+        """Elimina la fonte con versioni, documenti, menzioni e schede rimaste senza menzioni; ``conferma`` deve
+        essere il nome della fonte. Lavoro in coda (REQ-AGG-10). Solo amministratori."""
+        s = self.get_object()
+        return _elimina_in_coda(request, [s], s.title)
 
     @action(detail=False, url_path="versioni-in-uso")
     def versioni_in_uso(self, request):
@@ -276,6 +318,37 @@ class GruppoViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Des
         from apps.sources.gruppi import proposte_di_gruppo
         return Response(proposte_di_gruppo())
 
+    @action(detail=True)
+    def rimozione(self, request, pk=None):
+        """Che cosa cambierebbe scollegando o eliminando tutte le fonti del gruppo (REQ-AGG-10)."""
+        from apps.sources.rimozione import riepilogo
+        g = self.get_object()
+        return Response({"gruppo": {"id": g.pk, "nome": g.nome},
+                         **riepilogo(list(g.fonti.order_by("ordine_nel_gruppo", "title")))})
+
+    @action(detail=True, methods=["post"])
+    def attiva(self, request, pk=None):
+        """Scollega (``attiva: false``, con ``motivo``) o ricollega tutte le fonti del gruppo, una volta sola."""
+        from apps.sources.rimozione import attiva_gruppo
+        accesa = request.data.get("attiva")
+        if not isinstance(accesa, bool):
+            return Response({"errore": "attiva deve essere true o false"}, status=400)
+        g = self.get_object()
+        try:
+            cambiate = attiva_gruppo(g, accesa, request.data.get("motivo") or "", request.user)
+        except ValueError as exc:
+            return Response({"errore": str(exc)}, status=400)
+        return Response({"cambiate": len(cambiate), "fonti": g.fonti.count()})
+
+    @action(detail=True, methods=["post"])
+    def elimina(self, request, pk=None):
+        """Elimina il gruppo e tutte le sue fonti; ``conferma`` deve essere il nome del gruppo. Lavoro in coda."""
+        g = self.get_object()
+        fonti = list(g.fonti.all())
+        if not fonti:
+            return Response({"errore": "il gruppo non ha fonti: per toglierlo, scioglilo"}, status=400)
+        return _elimina_in_coda(request, fonti, g.nome, g.pk)
+
 
 class SourceVersionViewSet(viewsets.ReadOnlyModelViewSet):
     """Versioni importate; /testo/ restituisce il testo segmentato con le menzioni (lettore)."""
@@ -286,7 +359,7 @@ class SourceVersionViewSet(viewsets.ReadOnlyModelViewSet):
 
     # ------------------------------------------------------------- revisione per edizione (REQ-VAL-G4)
     @staticmethod
-    def _revisione(v: SourceVersion) -> dict:
+    def _revisione(v: SourceVersion, per_gruppo: dict | None = None) -> dict:
         from django.db.models import Count, Q
         a = Anomaly.objects.filter(version=v)
         aperte = a.filter(active=True)
@@ -310,13 +383,20 @@ class SourceVersionViewSet(viewsets.ReadOnlyModelViewSet):
             "ultimo_controllo": ultimo.started_at if ultimo else None,
             "rielaborata_il": (v.meta or {}).get("rielaborata_il"),
             "indicatori": (v.evaluation or {}).get("indicatori", []),
+            # il gruppo della fonte, per decidere una volta sola su tutte le sue edizioni (REQ-AGG-10)
+            "gruppo": ({"id": v.source.gruppo_id, "nome": v.source.gruppo.nome,
+                        "edizioni": (per_gruppo or {}).get(v.source.gruppo_id) or v.source.gruppo.fonti.count()}
+                       if v.source.gruppo_id else None),
         }
 
     @action(detail=False)
     def revisione(self, request):
         """Le edizioni con lo stato della revisione: esito, anomalie aperte e da rivedere per gravità."""
-        return Response([self._revisione(v) for v in
-                         SourceVersion.objects.select_related("source", "outcome_decided_by").order_by("source__title", "-retrieved_at")])
+        from django.db.models import Count
+        per_gruppo = dict(GruppoFonti.objects.annotate(n=Count("fonti")).values_list("pk", "n"))
+        return Response([self._revisione(v, per_gruppo) for v in
+                         SourceVersion.objects.select_related("source__gruppo", "outcome_decided_by")
+                         .order_by("source__title", "-retrieved_at")])
 
     @action(detail=True)
     def statistiche(self, request, pk=None):
@@ -344,10 +424,12 @@ class SourceVersionViewSet(viewsets.ReadOnlyModelViewSet):
             return Response({"errore": f"esito non valido: {esito}"}, status=400)
         if not motivazione:
             return Response({"errore": "la motivazione è obbligatoria"}, status=400)
-        version.outcome, version.outcome_reason = esito, motivazione
-        version.outcome_decided_by, version.outcome_decided_at = request.user, timezone.now()
-        version.save(update_fields=["outcome", "outcome_reason", "outcome_decided_by", "outcome_decided_at"])
-        return Response(self._revisione(version))
+        tutte = _del_gruppo(version) if request.data.get("gruppo") else [version]
+        adesso = timezone.now()
+        SourceVersion.objects.filter(pk__in=[v.pk for v in tutte]).update(
+            outcome=esito, outcome_reason=motivazione, outcome_decided_by=request.user, outcome_decided_at=adesso)
+        version.refresh_from_db()
+        return Response({**self._revisione(version), "edizioni_decise": len(tutte)})
 
     @action(detail=True)
     def testo(self, request, pk=None):
@@ -529,7 +611,13 @@ class AnomalyViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.
             return Response({"errore": "«unire» si decide una coppia alla volta, non in blocco"}, status=400)
         if not reason:
             return Response({"errore": "la motivazione è obbligatoria"}, status=400)
-        qs = Anomaly.objects.filter(version=version, active=True, decision_status=Anomaly.DecisionStatus.AUTO)
+        versioni = [version]
+        if request.data.get("gruppo"):            # tutte le edizioni del gruppo, una volta sola (REQ-AGG-10)
+            v = SourceVersion.objects.select_related("source").filter(pk=version).first()
+            if v is None or not v.source.gruppo_id:
+                return Response({"errore": "l'edizione non è in un gruppo"}, status=400)
+            versioni = [x.pk for x in _del_gruppo(v)]
+        qs = Anomaly.objects.filter(version__in=versioni, active=True, decision_status=Anomaly.DecisionStatus.AUTO)
         for param in ("severity", "rule"):
             if value := request.data.get(param):
                 qs = qs.filter(**{param: value})
@@ -537,7 +625,7 @@ class AnomalyViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.
                   "decided_by": request.user, "decided_at": timezone.now()}
         if decision != "conferma":
             update["decision"] = decision
-        return Response({"decise": qs.update(**update)})
+        return Response({"decise": qs.update(**update), "edizioni": len(versioni)})
 
     @action(detail=True, methods=["post"], permission_classes=[permissions.IsAuthenticated])
     def segnala(self, request, pk=None):
