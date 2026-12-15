@@ -25,12 +25,12 @@ def test_importazione_registrata_con_esito_e_chi_l_ha_avviata(client_amministrat
     class V:
         pk = 41
     monkeypatch.setattr(catalogo, "importa_edizione", lambda ed: (V(), True))
-    monkeypatch.setattr("apps.sources.tasks.portal_checks_after_import.delay", lambda: None)
+    monkeypatch.setattr("apps.sources.tasks.controlli_dopo_importazione", lambda tid: {"controlli": 3})
     r = client_amministratore.post(f"/api/catalogo/{edizione.pk}/importa/", {}, format="json")
     assert r.status_code == 202
     a = Attivita.objects.get(task_id=r.json()["task"])
     assert a.tipo == "importazione" and a.titolo == "Importazione di «Cronaca di prova»" and a.oggetto == f"edizione:{edizione.pk}"
-    assert a.stato == "finita" and a.esito == "Nuova versione 41" and a.avviata_da.get_username() == "admin"
+    assert a.stato == "finita" and a.esito == "Nuova versione 41 · controlli sull'intera base fatti" and a.avviata_da.get_username() == "admin"
     assert a.iniziata_il and a.finita_il and a.collegamento == "/amministrazione?scheda=edizioni"
     d = client_amministratore.get("/api/attivita/", {"task": a.task_id}).json()["attivita"][0]
     assert d["stato"] == "finita" and d["avviata_da"] == "admin" and d["senza_notizie"] is False

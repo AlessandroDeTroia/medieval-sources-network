@@ -5,7 +5,7 @@
 // e solo con la pagina in primo piano.
 // Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516). AGPL-3.0-or-later.
 import { ref } from 'vue'
-import { STATIC, get, post, type Attivita } from './api'
+import { STATIC, get, post, type Attivita, type EsitoFermaTutto } from './api'
 
 export const VELOCE_MS = 3_000
 export const LENTO_MS = 30_000
@@ -88,9 +88,17 @@ export function restano(secondi: number | null | undefined): string {
   return `circa ${h} h${m ? ` ${m} min` : ''}`
 }
 
-/** Chiede di interrompere un'attività (solo gli arricchimenti, solo gli amministratori) e aggiorna l'elenco. */
-export async function interrompiAttivita(a: Pick<Attivita, 'id'>): Promise<Attivita> {
-  const r = await post<Attivita>(`attivita/${a.id}/interrompi/`, {})
+/** Ferma un'attività di qualsiasi tipo (solo gli amministratori, REQ-UI-31) e aggiorna l'elenco. ``subito``
+ *  termina anche un arricchimento senza aspettare che si fermi da sé. */
+export async function interrompiAttivita(a: Pick<Attivita, 'id'>, subito = false): Promise<Attivita> {
+  const r = await post<Attivita>(`attivita/${a.id}/interrompi/`, subito ? { subito } : {})
+  await aggiornaAttivita()
+  return r
+}
+
+/** «Ferma tutto»: svuota la coda e ferma tutto ciò che è in coda o in corso (REQ-UI-31). */
+export async function fermaTutto(): Promise<EsitoFermaTutto> {
+  const r = await post<EsitoFermaTutto>('attivita/ferma-tutto/', {})
   await aggiornaAttivita()
   return r
 }

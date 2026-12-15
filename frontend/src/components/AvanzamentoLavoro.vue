@@ -38,7 +38,7 @@ function interrompi() {
     <template v-if="interrompibile">
       <p v-if="chiesta" class="righe chiesta" role="status">Interruzione chiesta: si ferma al prossimo passo e annulla le modifiche.</p>
       <p v-else-if="conferma" class="conferma" role="group" aria-label="Conferma dell'interruzione">
-        Interrompere? Tutte le modifiche di questo lavoro saranno annullate.
+        Interrompere? Le modifiche ancora in corso saranno annullate; quelle già concluse restano.
         <button type="button" class="critico" @click="interrompi">Sì, interrompi</button>
         <button type="button" class="secondary" @click="conferma = false">No, continua</button>
       </p>

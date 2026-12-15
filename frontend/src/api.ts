@@ -11,6 +11,15 @@ export interface Avanzamento {
   quota: number; fase: string; passi: [number, number][]; trascorsi_s: number; restano_s: number | null
   interruzione_chiesta?: boolean
 }
+/** Il registro delle attività (REQ-UI-31): conteggi per stato e per tipo, una pagina di voci. */
+export interface RegistroAttivita {
+  conti: Record<string, number>; tipi: Record<string, number>; totale: number; pagina: number; per_pagina: number
+  attivita: Attivita[]
+}
+export interface EsitoFermaTutto {
+  annullate_in_coda: number; interrotte_in_corso: number; chiuse_senza_notizie: number; arricchimenti_chiusi: number
+  messaggi_tolti_dalla_coda: number | null
+}
 export interface Attivita {
   id: number; tipo: string; titolo: string; oggetto: string; collegamento: string
   stato: 'in coda' | 'in corso' | 'finita' | 'errore' | 'interrotta'; esito: string; avviata_da: string | null; task_id: string

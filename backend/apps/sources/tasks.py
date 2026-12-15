@@ -1,38 +1,50 @@
-"""Lavori in coda per le fonti."""
+"""Lavori in coda per le fonti.
+
+I controlli sull'intera base fanno parte dell'importazione: sono la sua ultima fase, non un'attività a sé, e si
+fanno una volta sola alla fine di una serie di importazioni (REQ-UI-31).
+"""
 from celery import shared_task
 
-from apps.quality.tasks import portal_checks_after_import
+from apps.quality.tasks import controlli_dopo_importazione
 from apps.sources.models import Source
 from apps.sources.services import import_version
+from rfm.avanzamento import fasi
+
+FASI = ("importazione", "controlli sull'intera base", "esplorazione di partenza")
 
 
-@shared_task
-def import_source_version(source_id: int, path: str) -> int:
-    version = import_version(Source.objects.get(pk=source_id), path)
-    portal_checks_after_import.delay()                  # controlli sull'intera base dopo l'importazione
-    return version.pk
+@shared_task(bind=True)
+def import_source_version(self, source_id: int, path: str) -> dict:
+    with fasi(*FASI, pesi=(3, 2, 1)) as fase:
+        version = import_version(Source.objects.get(pk=source_id), path)
+        fase(FASI[1])
+        controlli = controlli_dopo_importazione(self.request.id or "")
+    return {"versione": version.pk, "nuova": True, **controlli}
 
 
-@shared_task
-def importa_edizione_dal_portale(edizione_id: int) -> dict:
+@shared_task(bind=True)
+def importa_edizione_dal_portale(self, edizione_id: int) -> dict:
     """Importazione richiesta dall'interfaccia o dall'amministrazione; i controlli seguono se c'è una novità."""
     from apps.sources.catalogo import importa_edizione
     from apps.sources.models import Edizione
-    versione, nuova = importa_edizione(Edizione.objects.get(pk=edizione_id))
-    if nuova:
-        portal_checks_after_import.delay()
-    return {"versione": versione.pk, "nuova": nuova}
+    with fasi(*FASI, pesi=(3, 2, 1)) as fase:
+        versione, nuova = importa_edizione(Edizione.objects.get(pk=edizione_id))
+        fase(FASI[1])
+        controlli = controlli_dopo_importazione(self.request.id or "") if nuova else {}
+    return {"versione": versione.pk, "nuova": nuova, **controlli}
 
 
-@shared_task
-def aggiornamento_notturno_fonti() -> dict:
+@shared_task(bind=True)
+def aggiornamento_notturno_fonti(self) -> dict:
     """Catalogo dei portali, poi le edizioni seguite; dopo una novità, i controlli sull'intera base."""
     from apps.sources.catalogo import aggiorna_catalogo, aggiorna_seguite
-    catalogo = aggiorna_catalogo()
-    esiti = aggiorna_seguite()
-    if any(e.get("nuova") for e in esiti):
-        portal_checks_after_import.delay()
-    return {"catalogo": catalogo, "edizioni": esiti}
+    with fasi("catalogo", "edizioni seguite", "controlli sull'intera base", pesi=(1, 6, 2)) as fase:
+        catalogo = aggiorna_catalogo()
+        fase("edizioni seguite")
+        esiti = aggiorna_seguite()
+        fase("controlli sull'intera base")
+        controlli = controlli_dopo_importazione(self.request.id or "") if any(e.get("nuova") for e in esiti) else {}
+    return {"catalogo": catalogo, "edizioni": esiti, **controlli}
 
 
 @shared_task

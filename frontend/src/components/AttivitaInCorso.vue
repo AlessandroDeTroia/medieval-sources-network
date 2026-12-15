@@ -1,6 +1,7 @@
 <!-- Attività in corso (REQ-UI-29): accanto alla campanella, il numero dei lavori che girano; il pannello, che si apre
      solo a richiesta, elenca quelli in corso e gli ultimi finiti, con chi li ha avviati, da quanto girano e com'è
-     andata. Esc o un clic fuori chiudono il pannello. Solo per gli amministratori.
+     andata; ognuna in coda o in corso si può fermare (REQ-UI-31), e il registro completo, con «Ferma tutto», è in
+     Amministrazione. Esc o un clic fuori chiudono il pannello. Solo per gli amministratori.
      Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516). AGPL-3.0-or-later -->
 <script setup lang="ts">
 import { Activity, CircleAlert, CircleCheck, CircleHelp, CircleStop, Clock, LoaderCircle } from 'lucide-vue-next'
@@ -63,6 +64,7 @@ onBeforeUnmount(() => { document.removeEventListener('click', fuori); document.r
       <div class="testa">
         <strong>Attività</strong>
         <span class="muted piccolo" role="status">{{ inCorso ? `${inCorso} in corso` : 'Nulla in corso: puoi passare ad altre operazioni.' }}</span>
+        <RouterLink class="piccolo registro" to="/amministrazione?scheda=attivita" @click="aperto = false">Registro e «Ferma tutto»</RouterLink>
       </div>
       <p v-if="errore" class="error piccolo" role="alert">{{ errore }}</p>
       <p v-if="!attivita.length" class="vuoto"><Activity :size="20" aria-hidden="true" /> Nessuna attività registrata.</p>

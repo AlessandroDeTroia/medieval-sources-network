@@ -247,7 +247,7 @@ def test_aggiornamento_notturno(db, portale, monkeypatch, settings):
     from apps.sources import tasks
     monkeypatch.setattr(catalogo, "http_fetch", portale)
     controlli = []
-    monkeypatch.setattr(tasks.portal_checks_after_import, "delay", lambda: controlli.append(1))
+    monkeypatch.setattr(tasks, "controlli_dopo_importazione", lambda tid: controlli.append(1) or {"controlli": 1})
     assert "aggiornamento-fonti" in settings.CELERY_BEAT_SCHEDULE
     r = tasks.aggiornamento_notturno_fonti()
     assert r["catalogo"]["textor"]["nuove"] == 2 and r["edizioni"] == [] and controlli == []

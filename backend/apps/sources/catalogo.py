@@ -111,7 +111,9 @@ def aggiorna_seguite(fetch: Fetch | None = None, adesso=None) -> list[dict]:
     """Ogni edizione seguita e ancora elencata: scaricamento e importazione; un errore non ferma le altre."""
     esiti = []
     # una fonte disattivata non si aggiorna (REQ-AGG-09): «segui» resta, e riprende quando la fonte si riattiva
-    for ed in Edizione.objects.filter(segui=True, presente=True).exclude(fonte__attiva=False):
+    from rfm.avanzamento import ciclo
+    for ed in ciclo(list(Edizione.objects.filter(segui=True, presente=True).exclude(fonte__attiva=False)),
+                    fase="edizioni seguite"):
         try:
             versione, nuova = importa_edizione(ed, fetch, adesso)
             esiti.append({"edizione": ed.pk, "versione": versione.pk, "nuova": nuova})

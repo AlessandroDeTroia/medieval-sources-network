@@ -4,7 +4,7 @@
      schede che il proprio ruolo può usare. Schede con il modello ARIA (frecce, Home, Fine).
      Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516). AGPL-3.0-or-later -->
 <script setup lang="ts">
-import { BellRing, BookOpen, GitMerge, History, Info, LayoutDashboard, Puzzle, Sparkles } from 'lucide-vue-next'
+import { Activity, BellRing, BookOpen, GitMerge, History, Info, LayoutDashboard, Puzzle, Sparkles } from 'lucide-vue-next'
 import { computed, nextTick, onMounted, ref, type Component } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { STATIC, get, type Project } from '../api'
@@ -14,6 +14,7 @@ import ModuliPannello from '../components/ModuliPannello.vue'
 import PanoramicaAmministrazione from '../components/PanoramicaAmministrazione.vue'
 import PreferenzeNotifiche from '../components/PreferenzeNotifiche.vue'
 import ProposteSchede from '../components/ProposteSchede.vue'
+import RegistroAttivita from '../components/RegistroAttivita.vue'
 import VersioniInUso from '../components/VersioniInUso.vue'
 import { sessione } from '../sessione'
 
@@ -24,6 +25,7 @@ const SCHEDE: Scheda[] = [
   { id: 'versioni', nome: 'Versioni', icona: History, per: 'tutti' },
   { id: 'arricchimenti', nome: 'Arricchimenti', icona: Sparkles, per: 'tutti' },
   { id: 'moduli', nome: 'Moduli', icona: Puzzle, per: 'tutti' },
+  { id: 'attivita', nome: 'Attività', icona: Activity, per: 'amministratori' },
   { id: 'proposte', nome: 'Proposte', icona: GitMerge, per: 'accesso' },
   { id: 'notifiche', nome: 'Notifiche', icona: BellRing, per: 'accesso' },
   { id: 'progetto', nome: 'Progetto', icona: Info, per: 'tutti' },
@@ -99,6 +101,7 @@ onMounted(async () => { try { project.value = await get<Project>('progetto/') } 
     </template>
 
     <ModuliPannello v-else-if="attiva === 'moduli'" />
+    <RegistroAttivita v-else-if="attiva === 'attivita'" />
     <ProposteSchede v-else-if="attiva === 'proposte'" />
     <PreferenzeNotifiche v-else-if="attiva === 'notifiche'" />
 

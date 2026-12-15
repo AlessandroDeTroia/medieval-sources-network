@@ -5,12 +5,12 @@ from apps.networks.models import NetworkSpec
 from apps.networks.services import compute
 
 
-@shared_task
+@shared_task(atomico=True)
 def compute_network(spec_id: int, version_ids: list[int]) -> int:
     return compute(NetworkSpec.objects.get(pk=spec_id), version_ids).pk
 
 
-@shared_task
+@shared_task(atomico=True)
 def verify_network(run_id: int, samples: int = 100, seed: int = 42) -> list[int]:
     from apps.networks.checks import verify
     from apps.networks.models import NetworkRun

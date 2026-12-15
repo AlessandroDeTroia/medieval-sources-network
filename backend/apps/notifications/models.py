@@ -19,6 +19,7 @@ class Notifica(models.Model):
         ANOMALIE = "anomalie", "Anomalie gravi"
         PROPOSTA = "proposta", "Proposte sulle schede"
         VERSIONE = "versione", "Versioni"
+        ATTIVITA = "attivita", "Attività fermate"
 
     class Esito(models.TextChoices):
         INFO = "info"
