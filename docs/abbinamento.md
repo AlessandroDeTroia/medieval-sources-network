@@ -201,6 +201,11 @@ L'unione si annulla o si rovescia dalla scheda (REQ-MOD-11). Codice: `apps/proso
 
 Le coppie e le schede già proposte o decise non tornano. Codice: `apps/prosopography/confronto.py`.
 
+Si confrontano solo le coppie in cui almeno una scheda è della fonte scelta: sono le stesse coppie che il confronto
+avrebbe tenuto, ma il lavoro per blocco scende da n² a k·n, con k le persone della fonte. Su una base di prova con
+90.000 schede il confronto di una fonte passa da oltre mezz'ora a circa 30 secondi. L'avanzamento si vede nelle
+Attività in corso e il modulo si può interrompere (REQ-ARR-29).
+
 Prova su una copia temporanea dei dati del 2 dicembre, poi cancellata:
 - **Registri IV:** 2.440 persone, 583 proposte di unione «probabili», di cui 9 identificazioni con schede che hanno Wikidata; 19 errori di individuazione (Cisterciensis, Templi, Sarracenus, Lombardo, Gargano, Casale Barranerii…). Le proposte sono soprattutto le stesse persone rimaste in schede diverse documento per documento, come «Thomasio/Thomasius de Aquino» e «Radulfo/Radulphi de Cortiniaco»: con la nuova identità dei nomi pieni, alla prossima rielaborazione confluiscono già all'importazione.
 - **Saba Malaspina:** 8 proposte, tra cui «Galvanus Lancea → Galvano Lancia» e «Richardus Filangerius → Riccardo Filangieri» (identificazioni).

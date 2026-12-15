@@ -1,9 +1,11 @@
 <!-- Arricchimenti dal pannello (REQ-ARR-25): ogni modulo con descrizione, versione, riferimenti, parametri e, dove
-     serve, un avviso da confermare prima di avviarlo; il registro dice chi ha avviato che cosa, quando e com'è andata.
+     serve, un avviso da confermare prima di avviarlo; il registro dice chi ha avviato che cosa, quando e com'è andata,
+     e dei lavori in corso la quota, la fase e il tempo che resta, con il comando per interromperli (REQ-ARR-29).
      Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516). -->
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { get, post, type Arricchimento, type ModuloArricchimento, type Page, type Source } from '../api'
+import AvanzamentoLavoro from './AvanzamentoLavoro.vue'
 
 const REPO = 'https://github.com/AlessandroDeTroia/medieval-sources-network/blob/main/'
 const moduli = ref<ModuloArricchimento[]>([])
@@ -71,6 +73,15 @@ async function avvia(m: ModuloArricchimento) {
   finally { inviando.value = '' }
 }
 
+/** Ferma il lavoro (REQ-ARR-29): in coda non parte, in corso si ferma al passo dopo e annulla le modifiche. */
+async function interrompi(a: Arricchimento) {
+  erroreGenerale.value = ''
+  try {
+    const r = await post<Arricchimento>(`arricchimenti/${a.id}/interrompi/`, {})
+    registro.value = registro.value.map(x => (x.id === r.id ? r : x))
+  } catch (e) { erroreGenerale.value = (e as Error).message }
+}
+
 /** I conteggi del modulo in una riga: «presenze 3726 · luogo collegato geonames 272». */
 function riassunto(esito: Record<string, unknown>, prefisso = ''): string {
   return Object.entries(esito ?? {}).map(([k, v]) => {
@@ -92,7 +103,8 @@ function parametri(a: Arricchimento): string {
   <section class="card" aria-labelledby="titolo-arricchimenti">
     <h2 id="titolo-arricchimenti">Arricchimenti</h2>
     <p class="muted">Moduli che aggiungono dati alle schede e alle relazioni: tutto resta inferenza o dato esterno finché
-      non è rivisto. Ogni lavoro va in coda; il registro qui sotto dice chi l'ha avviato e com'è andato.</p>
+      non è rivisto. Ogni lavoro va in coda; il registro qui sotto dice chi l'ha avviato e com'è andato. Un lavoro in
+      corso si può interrompere: tutto ciò che aveva scritto viene annullato.</p>
     <p v-if="erroreGenerale" class="error">{{ erroreGenerale }}</p>
     <details v-for="m in moduli" :key="m.nome" class="modulo">
       <summary><h3>{{ m.titolo }} <span class="muted small"><code>{{ m.nome }}</code> v{{ m.versione }}</span></h3></summary>
@@ -134,7 +146,10 @@ function parametri(a: Arricchimento): string {
           <td class="small">{{ parametri(a) }}</td>
           <td><span class="tag" :class="{ ok: a.stato === 'finito', critico: a.stato === 'errore', attenzione: a.stato === 'in coda' || a.stato === 'in corso' }">{{ a.stato }}</span>
             <span v-if="a.finito_il" class="muted small"> {{ quando(a.finito_il) }}</span></td>
-          <td class="small">{{ a.stato === 'errore' ? a.errore : riassunto(a.esito) }}</td>
+          <td class="small">
+            <AvanzamentoLavoro v-if="a.stato === 'in coda' || a.stato === 'in corso'" :avanzamento="a.avanzamento"
+                               interrompibile :in-coda="a.stato === 'in coda'" @interrompi="interrompi(a)" />
+            <template v-else>{{ a.stato === 'errore' || a.stato === 'interrotto' ? a.errore : riassunto(a.esito) }}</template></td>
         </tr>
       </tbody>
     </table>

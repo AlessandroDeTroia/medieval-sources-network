@@ -29,6 +29,7 @@ from dataclasses import dataclass, field
 from datetime import date
 
 from rfm.abbinamento import ortografia
+from rfm.avanzamento import ciclo, fasi
 
 MODULO = "rfm.concordanze"
 VERSIONE = "0.1"
@@ -142,30 +143,34 @@ def frequenze_persone(atti: list[Atto]) -> dict[str, float]:
 def proponi(atti: list[Atto], **soglie) -> list[Proposta]:
     """Coppie di edizioni diverse. Blocchi: lo stesso mese (o il seguente), una persona poco comune, una
     sequenza di testo del campione; si confrontano solo le coppie che condividono un blocco."""
-    frequenze = frequenze_persone(atti)
-    candidate: set[tuple[int, int]] = set()
-    per_blocco: dict[object, list[int]] = {}
-    for i, x in enumerate(atti):
-        chiavi: set[object] = {("p", k) for k in x.persone if frequenze.get(k, 1) <= .05}
-        if x.inizio or x.fine:
-            d = x.inizio or x.fine
-            mese = d.year * 12 + d.month - 1
-            chiavi |= {("m", mese), ("m", mese + 1)}     # il mese e il seguente: atti a cavallo di due mesi
-        # campione coerente delle impronte (le sole con resto zero modulo 8): due testi che si contengono
-        # condividono il campione della parte comune (Broder 1997)
-        chiavi |= {("t", s) for s in sorted(x.impronte) if zlib.crc32(s.encode()) % 8 == 0}
-        for c in chiavi:
-            per_blocco.setdefault(c, []).append(i)
-    for membri in per_blocco.values():
-        if len(membri) > 200:                    # blocco troppo comune: non distingue
-            continue
-        for p, i in enumerate(membri):
-            for j in membri[p + 1:]:
-                if atti[i].edizione != atti[j].edizione:
-                    candidate.add((min(i, j), max(i, j)))
-    out = []
-    for i, j in sorted(candidate):
-        prop = confronta(atti[i], atti[j], frequenze, **soglie)
-        if prop:
-            out.append(prop)
-    return out
+    with fasi("impronte degli atti", "blocchi", "confronto delle coppie") as fase:
+        frequenze = frequenze_persone(atti)
+        candidate: set[tuple[int, int]] = set()
+        per_blocco: dict[object, list[int]] = {}
+        fase("impronte degli atti")
+        for i, x in ciclo(list(enumerate(atti)), fase="impronte degli atti"):
+            chiavi: set[object] = {("p", k) for k in x.persone if frequenze.get(k, 1) <= .05}
+            if x.inizio or x.fine:
+                d = x.inizio or x.fine
+                mese = d.year * 12 + d.month - 1
+                chiavi |= {("m", mese), ("m", mese + 1)}     # il mese e il seguente: atti a cavallo di due mesi
+            # campione coerente delle impronte (le sole con resto zero modulo 8): due testi che si contengono
+            # condividono il campione della parte comune (Broder 1997)
+            chiavi |= {("t", s) for s in sorted(x.impronte) if zlib.crc32(s.encode()) % 8 == 0}
+            for c in chiavi:
+                per_blocco.setdefault(c, []).append(i)
+        fase("blocchi")
+        for membri in ciclo(list(per_blocco.values()), fase="blocchi"):
+            if len(membri) > 200:                    # blocco troppo comune: non distingue
+                continue
+            for p, i in enumerate(membri):
+                for j in membri[p + 1:]:
+                    if atti[i].edizione != atti[j].edizione:
+                        candidate.add((min(i, j), max(i, j)))
+        out = []
+        fase("confronto delle coppie")
+        for i, j in ciclo(sorted(candidate), fase="confronto delle coppie"):
+            prop = confronta(atti[i], atti[j], frequenze, **soglie)
+            if prop:
+                out.append(prop)
+        return out

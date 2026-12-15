@@ -132,7 +132,35 @@ Il conteggio si aggiorna ogni 3 secondi mentre qualcosa gira e ogni 30 altriment
 
 **API:**
 - `GET attivita/`: in corso e ultime finite, solo amministratori;
-- `GET attivita/?task=<id>`: un solo lavoro.
+- `GET attivita/?task=<id>`: un solo lavoro;
+- `POST attivita/<id>/interrompi/`: ferma un arricchimento (REQ-ARR-29).
+
+### Arricchimenti lunghi: avanzamento e interruzione (REQ-ARR-29)
+
+Richiesta di Alessandro De Troia del 15 dicembre 2026: un arricchimento lungo non si poteva fermare né si sapeva quando
+sarebbe finito.
+
+**Avanzamento.** Ogni modulo segnala dove è arrivato. Nelle Attività in corso e nel registro degli arricchimenti si vedono:
+- una barra con la percentuale;
+- la fase, anche annidata («confronto delle schede · coppie candidate»);
+- da quanto gira;
+- quanto resta, arrotondato («circa 3 min»). La stima compare solo dopo il 2% del lavoro, prima dice «stima del tempo in corso».
+
+La percentuale tiene conto di fasi e cicli annidati: un ciclo interno riempie lo spazio di un passo di quello esterno.
+Mostrare avanzamento e tempo che resta riduce l'incertezza di chi aspetta (Myers 1985, doi:10.1145/317456.317459).
+
+**Interrompi.** Solo gli amministratori lo vedono, accanto all'avanzamento. Chiede una conferma nella pagina stessa,
+senza finestre di dialogo, perché annulla il lavoro:
+- un lavoro **in coda** non parte;
+- un lavoro **in corso** si ferma alla segnalazione successiva, di norma entro un secondo, o al più alla fine del passo in corso.
+
+**Annullamento.** Ogni modulo gira in **una sola transazione**: se si interrompe, o va in errore, nelle schede non resta
+nulla di ciò che aveva scritto. Prima, un errore a metà lasciava i dati scritti fino a quel punto. Il registro dice
+«interrotto» o «errore», e l'attività compare come «interrotta». Poter fermare un'azione lunga è uno dei controlli che
+l'utente deve avere (Nielsen e Molich 1990, doi:10.1145/97243.97281).
+
+**API:** `POST arricchimenti/<id>/interrompi/` (solo amministratori). Il registro (`GET arricchimenti/`) e le attività
+portano `avanzamento` con quota, fase, passi, secondi trascorsi e stima di quelli che restano.
 
 ## Esplora: la rete si sta aggiornando
 

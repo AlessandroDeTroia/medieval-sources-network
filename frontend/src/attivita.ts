@@ -5,7 +5,7 @@
 // e solo con la pagina in primo piano.
 // Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516). AGPL-3.0-or-later.
 import { ref } from 'vue'
-import { STATIC, get, type Attivita } from './api'
+import { STATIC, get, post, type Attivita } from './api'
 
 export const VELOCE_MS = 3_000
 export const LENTO_MS = 30_000
@@ -77,4 +77,20 @@ export function durata(a: Pick<Attivita, 'creata_il' | 'iniziata_il' | 'finita_i
   if (s < 60) return `${s} s`
   if (s < 3600) return `${Math.round(s / 60)} min`
   return `${Math.floor(s / 3600)} h ${Math.round((s % 3600) / 60)} min`
+}
+
+/** «circa 3 min», «meno di un minuto»: il tempo che resta, arrotondato perché è una stima (REQ-ARR-29). */
+export function restano(secondi: number | null | undefined): string {
+  if (secondi == null) return 'stima del tempo in corso'
+  if (secondi < 60) return 'meno di un minuto'
+  if (secondi < 3600) return `circa ${Math.round(secondi / 60)} min`
+  const h = Math.floor(secondi / 3600), m = Math.round((secondi % 3600) / 600) * 10
+  return `circa ${h} h${m ? ` ${m} min` : ''}`
+}
+
+/** Chiede di interrompere un'attività (solo gli arricchimenti, solo gli amministratori) e aggiorna l'elenco. */
+export async function interrompiAttivita(a: Pick<Attivita, 'id'>): Promise<Attivita> {
+  const r = await post<Attivita>(`attivita/${a.id}/interrompi/`, {})
+  await aggiornaAttivita()
+  return r
 }

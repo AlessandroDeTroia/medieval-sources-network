@@ -5,9 +5,9 @@ Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-
 from celery import shared_task
 
 
-@shared_task
-def esegui_arricchimento(lavoro_id: int) -> dict:
+@shared_task(bind=True)
+def esegui_arricchimento(self, lavoro_id: int) -> dict:
     from apps.prosopography.arricchimenti import esegui
     from apps.prosopography.models import Arricchimento
-    lavoro = esegui(Arricchimento.objects.get(pk=lavoro_id))
+    lavoro = esegui(Arricchimento.objects.get(pk=lavoro_id), self.request.id or "")
     return {"stato": lavoro.stato, "esito": lavoro.esito, "errore": lavoro.errore}

@@ -78,8 +78,10 @@ def _relazioni(lavoro: Arricchimento) -> dict:
     from apps.sources.concordanze import _ultime_versioni
     from apps.sources.models import SourceVersion
     applica = plugins.get("enricher", "relazioni-formule").factory()
+    from rfm.avanzamento import ciclo
+    versioni = list(_ultime_versioni())
     return {f"versione {pk}": {k: v for k, v in applica(SourceVersion.objects.get(pk=pk)).items() if k != "modulo"}
-            for pk in _ultime_versioni()}
+            for pk in ciclo(versioni, fase="edizioni")}
 
 
 def _confronto(lavoro: Arricchimento) -> dict:
@@ -186,14 +188,63 @@ def conserva(modulo: Modulo, file) -> tuple[str, str]:
     return str(relativo), Path(file.name).name[:300]
 
 
-def esegui(lavoro: Arricchimento) -> Arricchimento:
-    lavoro.stato, lavoro.iniziato_il = Arricchimento.Stato.IN_CORSO, timezone.now()
-    lavoro.save(update_fields=["stato", "iniziato_il"])
+def esegui(lavoro: Arricchimento, task_id: str = "") -> Arricchimento:
+    """Esegue il modulo in una sola transazione, seguendone l'avanzamento (REQ-ARR-29).
+
+    Se un amministratore chiede di interromperlo, o se va in errore, la transazione si annulla: nelle schede non
+    resta nulla di ciò che il modulo aveva scritto, e il registro dice com'è andata."""
+    from django.db import transaction
+
+    from apps.notifications import avanzamento as av
+    from rfm import avanzamento
+
+    task_id = task_id or lavoro.task_id
+    if av.interruzione_chiesta(task_id):               # fermato mentre era in coda
+        return _chiudi(lavoro, Arricchimento.Stato.INTERROTTO, task_id)
+    lavoro.stato, lavoro.iniziato_il, lavoro.task_id = Arricchimento.Stato.IN_CORSO, timezone.now(), task_id
+    lavoro.save(update_fields=["stato", "iniziato_il", "task_id"])
     try:
-        lavoro.esito = MODULI[lavoro.modulo].esegui(lavoro)
+        with avanzamento.segui(av.registro(task_id)), transaction.atomic():
+            lavoro.esito = MODULI[lavoro.modulo].esegui(lavoro)
+            avanzamento.controlla()                     # l'ultima occasione di fermarlo prima di confermare
         lavoro.stato = Arricchimento.Stato.FINITO
+    except avanzamento.Interrotto:
+        return _chiudi(lavoro, Arricchimento.Stato.INTERROTTO, task_id)
     except Exception as e:                       # l'errore resta nel registro, leggibile dal pannello
+        lavoro.esito = {}
         lavoro.stato, lavoro.errore = Arricchimento.Stato.ERRORE, f"{type(e).__name__}: {e}"[:2000]
     lavoro.finito_il = timezone.now()
     lavoro.save(update_fields=["esito", "stato", "errore", "finito_il"])
+    return lavoro
+
+
+def _chiudi(lavoro: Arricchimento, stato: str, task_id: str) -> Arricchimento:
+    lavoro.stato, lavoro.finito_il, lavoro.esito = stato, timezone.now(), {}
+    lavoro.errore = "Interrotto da un amministratore: tutte le modifiche del modulo sono state annullate."
+    lavoro.save(update_fields=["stato", "finito_il", "esito", "errore"])
+    return lavoro
+
+
+def interrompi(lavoro: Arricchimento) -> Arricchimento:
+    """Chiede di fermare un arricchimento (REQ-ARR-29). In coda: non partirà. In corso: si ferma alla prossima
+    segnalazione di avanzamento e annulla quanto aveva scritto. Finito: nulla da fare."""
+    from apps.notifications import avanzamento as av
+    from apps.notifications.models import Attivita
+
+    if lavoro.stato not in (Arricchimento.Stato.IN_CODA, Arricchimento.Stato.IN_CORSO):
+        return lavoro
+    task_id = lavoro.task_id or (Attivita.objects.filter(oggetto=f"arricchimento:{lavoro.pk}")
+                                 .values_list("task_id", flat=True).first() or "")
+    if task_id:
+        av.chiedi_interruzione(task_id)
+    if lavoro.stato == Arricchimento.Stato.IN_CODA:
+        if task_id:
+            try:                                            # non è necessario: il lavoro controlla la richiesta
+                from celery import current_app
+                current_app.control.revoke(task_id)
+            except Exception:
+                pass
+            Attivita.objects.filter(task_id=task_id, stato=Attivita.Stato.IN_CODA).update(
+                stato=Attivita.Stato.INTERROTTA, finita_il=timezone.now(), esito="Interrotto prima di partire")
+        return _chiudi(lavoro, Arricchimento.Stato.INTERROTTO, task_id)
     return lavoro

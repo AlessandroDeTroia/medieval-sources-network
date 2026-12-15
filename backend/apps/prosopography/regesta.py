@@ -29,6 +29,7 @@ from django.utils import timezone
 from apps.prosopography import wikidata as wdp
 from apps.prosopography.models import DatoEsterno, Entity, ExternalId
 from rfm import geo
+from rfm.avanzamento import ciclo
 from rfm import regesta as ri
 
 ARCHIVIO = "regesta-imperii"
@@ -92,7 +93,7 @@ def importa(regesti: Iterable[ri.Regesto], da: int | None = None, a: int | None 
         stato__in=[DatoEsterno.Stato.ACCETTATO, DatoEsterno.Stato.RIFIUTATO]).delete()
 
     nuovi = []
-    for r in scelti:
+    for r in ciclo(scelti, fase="presenze dei sovrani"):
         c = indice.trova(r)
         tempo = {**r.tempo(), "lat": r.lat, "lon": r.lon, "geonames": r.geonames, "url": r.url,
                  "sovrano_nei_dati": r.sovrano}

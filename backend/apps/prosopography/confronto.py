@@ -26,6 +26,7 @@ from apps.prosopography.models import Arricchimento, Entity, ExternalId, Propost
 from apps.prosopography.unioni import ESTERNI, principale
 from apps.sources.models import Source
 from rfm import abbinamento
+from rfm.avanzamento import ciclo, fasi
 
 
 def _canoniche(ids) -> dict[int, int]:
@@ -74,86 +75,95 @@ def confronta(lavoro: Arricchimento) -> dict:
         raise ValueError(f"«{fonte.title}» non ha versioni importate")
     cfg = abbinamento.carica()
 
-    # persone della fonte, con i documenti in cui compaiono
-    righe = list(Mention.objects.filter(segment__document__version=versione, entity__kind="person")
-                 .values_list("entity_id", "segment__document_id").distinct())
-    canon = _canoniche({e for e, _ in righe})
-    doc_di: dict[int, set[str]] = defaultdict(set)
-    for e, d in righe:
-        doc_di[canon[e]].add(f"documento:{d}")
-    della_fonte = set(doc_di)
+    with fasi("lettura delle menzioni", "confronto delle schede", "proposte di unione", "errori di individuazione",
+              pesi=(2, 20, 2, 1)) as fase:
+        # persone della fonte, con i documenti in cui compaiono
+        righe = list(Mention.objects.filter(segment__document__version=versione, entity__kind="person")
+                     .values_list("entity_id", "segment__document_id").distinct())
+        canon = _canoniche({e for e, _ in righe})
+        doc_di: dict[int, set[str]] = defaultdict(set)
+        for e, d in righe:
+            doc_di[canon[e]].add(f"documento:{d}")
+        della_fonte = set(doc_di)
 
-    # tutte le altre persone del portale, con le loro fonti
-    altre: dict[int, set[str]] = defaultdict(set)
-    for e, slug in (Mention.objects.filter(entity__kind="person", segment__document__version__source__attiva=True)
-                    .exclude(segment__document__version=versione)
-                    .values_list("entity_id", "segment__document__version__source__slug").distinct()):
-        altre[e].add(slug)
-    canon.update(_canoniche(set(altre) - set(canon)))
-    fonti_di: dict[int, set[str]] = defaultdict(set)
-    for e, slugs in altre.items():
-        fonti_di[canon[e]] |= slugs
-    for e in della_fonte:
-        fonti_di[e] |= doc_di[e] if op["stessa_fonte"] else {fonte.slug}
+        # tutte le altre persone del portale, con le loro fonti
+        altre: dict[int, set[str]] = defaultdict(set)
+        for e, slug in (Mention.objects.filter(entity__kind="person", segment__document__version__source__attiva=True)
+                        .exclude(segment__document__version=versione)
+                        .values_list("entity_id", "segment__document__version__source__slug").distinct()):
+            altre[e].add(slug)
+        canon.update(_canoniche(set(altre) - set(canon)))
+        fonti_di: dict[int, set[str]] = defaultdict(set)
+        for e, slugs in altre.items():
+            fonti_di[canon[e]] |= slugs
+        for e in della_fonte:
+            fonti_di[e] |= doc_di[e] if op["stessa_fonte"] else {fonte.slug}
 
-    schede_db = {e.pk: e for e in Entity.objects.filter(pk__in=fonti_di, merged_into__isnull=True)}
-    vicini: dict[int, set[int]] = defaultdict(set)
-    per_frase: dict[int, set[int]] = defaultdict(set)
-    for e, s in Mention.objects.filter(entity_id__in=list(canon)).values_list("entity_id", "segment_id"):
-        per_frase[s].add(canon.get(e, e))
-    for membri in per_frase.values():
-        for e in membri:
-            vicini[e] |= membri - {e}
-    chiavi = {i: abbinamento.analizza(e.label, cfg).chiave for i, e in schede_db.items()}
-    schede = [abbinamento.scheda(i, fonti_di[i] or {"?"}, e.label, {chiavi[v] for v in vicini[i] if v in chiavi}, cfg)
-              for i, e in schede_db.items()]
-    giudizi, _ = abbinamento.giudica(schede, float(regola["soglia_probabile"]), float(op["soglia_proposta"]),
-                                     nomi_nudi=regola["nomi_nudi"])
+        schede_db = {e.pk: e for e in Entity.objects.filter(pk__in=fonti_di, merged_into__isnull=True)}
+        vicini: dict[int, set[int]] = defaultdict(set)
+        per_frase: dict[int, set[int]] = defaultdict(set)
+        for e, s in Mention.objects.filter(entity_id__in=list(canon)).values_list("entity_id", "segment_id"):
+            per_frase[s].add(canon.get(e, e))
+        for membri in per_frase.values():
+            for e in membri:
+                vicini[e] |= membri - {e}
+        fase("confronto delle schede")
+        with fasi("lettura dei nomi", "schede da confrontare", "giudizio", pesi=(2, 3, 3)) as sotto:
+            chiavi = {i: abbinamento.analizza(e.label, cfg).chiave
+                      for i, e in ciclo(list(schede_db.items()), fase="lettura dei nomi")}
+            sotto("schede da confrontare")
+            schede = [abbinamento.scheda(i, fonti_di[i] or {"?"}, e.label, {chiavi[v] for v in vicini[i] if v in chiavi}, cfg)
+                      for i, e in ciclo(list(schede_db.items()), fase="schede da confrontare")]
+            sotto("giudizio")
+            giudizi, _ = abbinamento.giudica(schede, float(regola["soglia_probabile"]), float(op["soglia_proposta"]),
+                                             nomi_nudi=regola["nomi_nudi"], con=della_fonte)
 
-    gia = {(p.entita_id, p.bersaglio_id) for p in Proposta.objects.filter(tipo="unisci")}
-    gia |= {(b, a) for a, b in gia}
-    esterni = set(ExternalId.objects.filter(entity_id__in=schede_db, scheme__in=ESTERNI, ignored=False)
-                  .values_list("entity_id", flat=True))
-    esito = {"fonte": fonte.title, "versione": versione.pk, "persone_della_fonte": len(della_fonte),
-             "schede_confrontate": len(schede), "proposte_di_unione": 0, "di_cui_identificazioni": 0,
-             "errori_di_individuazione": 0, "gia_proposte_o_decise": 0}
-    for g in giudizi:
-        a, b = schede_db[g.a.id], schede_db[g.b.id]
-        if a.pk not in della_fonte and b.pk not in della_fonte:
-            continue                                     # coppia tra due altre fonti: non è compito di questo confronto
-        if g.esito != "probabile" and not op["anche_possibili"]:
-            continue
-        if any(c["campo"] == "aggiunta" and c["livello"] == "discorda" for c in g.campi):
-            continue                                     # cognomi o origini diversi: persone diverse, anche con compagni comuni
-        if (a.pk, b.pk) in gia:
-            esito["gia_proposte_o_decise"] += 1
-            continue
-        p, v, criterio = principale(a, b, list(regola["verso_unione"]), regola["lingua_preferita"])
-        identifica = p.pk in esterni and v.pk not in esterni
-        Proposta.objects.create(
-            autore=autore, entita=v, tipo="unisci", bersaglio=p,
-            nota=(f"{'Identificazione' if identifica else 'Stessa persona'} proposta dal confronto con «{fonte.title}»: "
-                  f"{abbinamento.descrivi(g)}" + (f"; resta principale per il criterio «{criterio}»" if criterio else "")),
-            avvisi=[{"modulo": "confronto-fonte-schede", "probabilita": g.probabilita, "campi": g.campi}])
-        gia |= {(a.pk, b.pk), (b.pk, a.pk)}
-        esito["proposte_di_unione"] += 1
-        esito["di_cui_identificazioni"] += identifica
-
-    if op["errori_individuazione"]:
-        luoghi = set()
-        for label, attrs in Entity.objects.filter(kind="place", merged_into__isnull=True).values_list("label", "attrs"):
-            luoghi |= {abbinamento.ortografia(x) for x in [label, *((attrs or {}).get("forme") or [])] if x and len(x) >= 4}
-        parole = {abbinamento.radice(x) for x in cfg.get("non_persone", [])} | {abbinamento.ortografia(x) for x in cfg.get("non_persone", [])}
-        generici = cfg["_generici"]
-        escluse = set(Proposta.objects.filter(tipo="escludi").values_list("entita_id", flat=True))
-        for i in sorted(della_fonte):
-            e = schede_db.get(i)
-            if e is None or e.attrs.get("escluso_dalle_reti") or i in escluse:
+        fase("proposte di unione")
+        gia = {(p.entita_id, p.bersaglio_id) for p in Proposta.objects.filter(tipo="unisci")}
+        gia |= {(b, a) for a, b in gia}
+        esterni = set(ExternalId.objects.filter(entity_id__in=schede_db, scheme__in=ESTERNI, ignored=False)
+                      .values_list("entity_id", flat=True))
+        esito = {"fonte": fonte.title, "versione": versione.pk, "persone_della_fonte": len(della_fonte),
+                 "schede_confrontate": len(schede), "proposte_di_unione": 0, "di_cui_identificazioni": 0,
+                 "errori_di_individuazione": 0, "gia_proposte_o_decise": 0}
+        for g in ciclo(giudizi, fase="proposte di unione"):
+            a, b = schede_db[g.a.id], schede_db[g.b.id]
+            if a.pk not in della_fonte and b.pk not in della_fonte:
+                continue                                     # coppia tra due altre fonti: non è compito di questo confronto
+            if g.esito != "probabile" and not op["anche_possibili"]:
                 continue
-            motivo = _non_persona(e, luoghi, parole, generici)
-            if motivo:
-                Proposta.objects.create(autore=autore, entita=e, tipo="escludi",
-                                        nota=f"Probabile errore di individuazione in «{fonte.title}»: {motivo}",
-                                        avvisi=[{"modulo": "confronto-fonte-schede", "motivo": motivo}])
-                esito["errori_di_individuazione"] += 1
-    return esito
+            if any(c["campo"] == "aggiunta" and c["livello"] == "discorda" for c in g.campi):
+                continue                                     # cognomi o origini diversi: persone diverse, anche con compagni comuni
+            if (a.pk, b.pk) in gia:
+                esito["gia_proposte_o_decise"] += 1
+                continue
+            p, v, criterio = principale(a, b, list(regola["verso_unione"]), regola["lingua_preferita"])
+            identifica = p.pk in esterni and v.pk not in esterni
+            Proposta.objects.create(
+                autore=autore, entita=v, tipo="unisci", bersaglio=p,
+                nota=(f"{'Identificazione' if identifica else 'Stessa persona'} proposta dal confronto con «{fonte.title}»: "
+                      f"{abbinamento.descrivi(g)}" + (f"; resta principale per il criterio «{criterio}»" if criterio else "")),
+                avvisi=[{"modulo": "confronto-fonte-schede", "probabilita": g.probabilita, "campi": g.campi}])
+            gia |= {(a.pk, b.pk), (b.pk, a.pk)}
+            esito["proposte_di_unione"] += 1
+            esito["di_cui_identificazioni"] += identifica
+
+        fase("errori di individuazione")
+        if op["errori_individuazione"]:
+            luoghi = set()
+            for label, attrs in Entity.objects.filter(kind="place", merged_into__isnull=True).values_list("label", "attrs"):
+                luoghi |= {abbinamento.ortografia(x) for x in [label, *((attrs or {}).get("forme") or [])] if x and len(x) >= 4}
+            parole = {abbinamento.radice(x) for x in cfg.get("non_persone", [])} | {abbinamento.ortografia(x) for x in cfg.get("non_persone", [])}
+            generici = cfg["_generici"]
+            escluse = set(Proposta.objects.filter(tipo="escludi").values_list("entita_id", flat=True))
+            for i in ciclo(sorted(della_fonte), fase="errori di individuazione"):
+                e = schede_db.get(i)
+                if e is None or e.attrs.get("escluso_dalle_reti") or i in escluse:
+                    continue
+                motivo = _non_persona(e, luoghi, parole, generici)
+                if motivo:
+                    Proposta.objects.create(autore=autore, entita=e, tipo="escludi",
+                                            nota=f"Probabile errore di individuazione in «{fonte.title}»: {motivo}",
+                                            avvisi=[{"modulo": "confronto-fonte-schede", "motivo": motivo}])
+                    esito["errori_di_individuazione"] += 1
+        return esito

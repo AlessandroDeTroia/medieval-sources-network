@@ -65,6 +65,7 @@ class Attivita(models.Model):
         IN_CORSO = "in corso"
         FINITA = "finita"
         ERRORE = "errore"
+        INTERROTTA = "interrotta"
 
     tipo = models.CharField(max_length=30)
     compito = models.CharField(max_length=200, help_text="Nome del lavoro in coda")
