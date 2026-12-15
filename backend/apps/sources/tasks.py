@@ -39,3 +39,12 @@ def aggiornamento_notturno_fonti() -> dict:
 def aggiorna_catalogo_dei_portali() -> dict:
     from apps.sources.catalogo import aggiorna_catalogo
     return aggiorna_catalogo()
+
+
+@shared_task
+def elimina_fonti(ids: list[int], user_id: int | None = None, gruppo: int | None = None) -> dict:
+    """Elimina le fonti e ciò che viene da loro (REQ-AGG-10): un lavoro in coda, perché può essere lungo."""
+    from django.contrib.auth import get_user_model
+    from apps.sources.rimozione import elimina
+    user = get_user_model().objects.filter(pk=user_id).first() if user_id else None
+    return elimina(ids, user, gruppo)

@@ -88,8 +88,18 @@ export interface StatoVersioni {
               confronto: RiassuntoConfronto | null }[]
 }
 /** Stato della revisione di un'edizione (versione importata). */
+/** Che cosa cambierebbe scollegando o eliminando una fonte o un gruppo (REQ-AGG-10). */
+export interface RiepilogoRimozione {
+  gruppo?: { id: number; nome: string }
+  fonti: { id: number; nome: string; attiva: boolean }[]; attive: number
+  versioni: number; documenti: number; frasi: number; menzioni: number; anomalie: number
+  schede: { coinvolte: number; anche_altrove: number; da_eliminare: number; conservate: number }
+  reti_salvate: number; edizioni_nel_catalogo: number
+}
 export interface EdizioneRevisione {
   id: number; fonte: string; slug: string; portale: string; versione: string; importata: string
+  /** il gruppo della fonte, per decidere una volta sola su tutte le sue edizioni (REQ-AGG-10) */
+  gruppo?: { id: number; nome: string; edizioni: number } | null
   esito: string; esito_proposto: string | null; motivazione: string
   esito_deciso_da: string | null; esito_deciso_il: string | null
   anomalie: { aperte: number; alta: number; media: number; bassa: number; da_rivedere: number
