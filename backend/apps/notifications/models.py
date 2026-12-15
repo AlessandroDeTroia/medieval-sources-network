@@ -52,3 +52,37 @@ class PreferenzeNotifiche(models.Model):
 
     class Meta:
         verbose_name_plural = "preferenze delle notifiche"
+
+
+class Attivita(models.Model):
+    """Un lavoro in coda o in corso: importazioni, catalogo, aggiornamento notturno, controlli, arricchimenti, reti
+    (REQ-UI-29). Si registra da sé dai lavori in coda (``apps.notifications.attivita``), perché chi amministra sappia
+    che cosa sta girando, da quanto e com'è finito, e se può passare ad altro (stato del sistema visibile: Nielsen,
+    Molich 1990, doi:10.1145/97243.97281; avanzamento mostrato: Myers 1985, doi:10.1145/317456.317459)."""
+
+    class Stato(models.TextChoices):
+        IN_CODA = "in coda"
+        IN_CORSO = "in corso"
+        FINITA = "finita"
+        ERRORE = "errore"
+
+    tipo = models.CharField(max_length=30)
+    compito = models.CharField(max_length=200, help_text="Nome del lavoro in coda")
+    task_id = models.CharField(max_length=100, blank=True, db_index=True)
+    titolo = models.CharField(max_length=300)
+    oggetto = models.CharField(max_length=100, blank=True, help_text="A che cosa si riferisce, es. edizione:12")
+    collegamento = models.CharField(max_length=300, blank=True)
+    stato = models.CharField(max_length=10, choices=Stato.choices, default=Stato.IN_CODA)
+    esito = models.TextField(blank=True)
+    avviata_da = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    creata_il = models.DateTimeField(auto_now_add=True)
+    iniziata_il = models.DateTimeField(null=True, blank=True)
+    finita_il = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-creata_il", "-pk"]
+        verbose_name = "attività"
+        verbose_name_plural = "attività"
+
+    def __str__(self):
+        return f"{self.titolo} ({self.stato})"

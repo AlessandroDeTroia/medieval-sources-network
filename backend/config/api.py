@@ -8,7 +8,7 @@ from rest_framework.decorators import action, api_view, permission_classes
 from rest_framework.response import Response
 
 from apps.networks.models import NetworkCheck, NetworkRun, NetworkSpec
-from apps.notifications.api import NotificaViewSet
+from apps.notifications.api import AttivitaViewSet, NotificaViewSet
 from apps.networks import explore as exploration
 from apps.networks.services import export_run
 from apps.networks.tasks import compute_network, verify_network
@@ -22,6 +22,7 @@ from apps.prosopography.wikidata import decidi as decidi_dato
 from apps.prosopography.vista import Vista, applica_proposta, inverti_unione, separa_comune, verifica
 from apps.quality.models import Anomaly, Segnalazione, ValidationRun
 from apps.quality.tasks import run_checks
+from apps.notifications.attivita import avviata_da
 from apps.sources.concordanze import decidi as decidi_concordanza
 from apps.sources.models import Concordanza, Corpus, Edizione, Source, SourceVersion
 from rfm import plugins
@@ -504,6 +505,7 @@ class ValidationRunViewSet(viewsets.ReadOnlyModelViewSet):
             return Response({"errore": f"ambito non previsto: {ambito}"}, status=400)
         result = run_checks.delay(ValidationRun.Trigger.REQUEST, request.user.pk,
                                   versions=ambito != "portale", portal=ambito != "versioni")
+        avviata_da(result.id, request.user)
         payload = {"task": result.id}
         if result.ready():
             payload["controlli"] = result.get()
@@ -522,6 +524,7 @@ class NetworkSpecViewSet(viewsets.ModelViewSet):
         if not ids or SourceVersion.objects.filter(pk__in=ids).count() != len(set(ids)):
             return Response({"errore": "indicare versioni esistenti delle fonti"}, status=400)
         result = compute_network.delay(spec.pk, ids)
+        avviata_da(result.id, request.user)
         payload = {"task": result.id}
         if result.ready():                       # in modalità sincrona (test, sviluppo)
             payload["run"] = result.get()
@@ -541,6 +544,7 @@ class NetworkRunViewSet(viewsets.ReadOnlyModelViewSet):
         if not 10 <= samples <= 1000:
             return Response({"errore": "i campioni del modello nullo vanno da 10 a 1000"}, status=400)
         result = verify_network.delay(self.get_object().pk, samples)
+        avviata_da(result.id, request.user)
         payload = {"task": result.id}
         if result.ready():
             payload["verifiche"] = result.get()
@@ -625,6 +629,7 @@ def explore_save(request):
     except exploration.ScopeError as exc:
         return Response({"errore": str(exc)}, status=400)
     result = compute_network.delay(spec.pk, ids)
+    avviata_da(result.id, request.user)
     payload = {"task": result.id, "specifica": spec.pk}
     if result.ready():
         payload["run"] = result.get()
@@ -880,7 +885,8 @@ class EdizioneViewSet(viewsets.ReadOnlyModelViewSet):
         return qs
 
     @staticmethod
-    def _in_coda(result):
+    def _in_coda(result, user=None):
+        avviata_da(result.id, user)               # nelle attività in corso (REQ-UI-29)
         payload = {"task": result.id}
         if result.ready():                      # esecuzione immediata (collaudo, CELERY_TASK_ALWAYS_EAGER)
             if result.failed():
@@ -891,12 +897,12 @@ class EdizioneViewSet(viewsets.ReadOnlyModelViewSet):
     @action(detail=False, methods=["post"])
     def aggiorna(self, request):
         from apps.sources.tasks import aggiorna_catalogo_dei_portali
-        return self._in_coda(aggiorna_catalogo_dei_portali.delay())
+        return self._in_coda(aggiorna_catalogo_dei_portali.delay(), request.user)
 
     @action(detail=True, methods=["post"])
     def importa(self, request, pk=None):
         from apps.sources.tasks import importa_edizione_dal_portale
-        return self._in_coda(importa_edizione_dal_portale.delay(self.get_object().pk))
+        return self._in_coda(importa_edizione_dal_portale.delay(self.get_object().pk), request.user)
 
     @action(detail=True, methods=["post"])
     def segui(self, request, pk=None):
@@ -947,7 +953,7 @@ class ArricchimentoViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, vie
         file, nome = ar.conserva(modulo, request.FILES["file"]) if modulo.file else ("", "")
         lavoro = Arricchimento.objects.create(modulo=modulo.nome, parametri=parametri, file=file, nome_file=nome,
                                               avviato_da=request.user)
-        esegui_arricchimento.delay(lavoro.pk)
+        avviata_da(esegui_arricchimento.delay(lavoro.pk).id, request.user)
         lavoro.refresh_from_db()
         return Response(ArricchimentoSerializer(lavoro).data, status=202)
 
@@ -967,3 +973,4 @@ router.register("proposte", PropostaViewSet, basename="proposte")
 router.register("dati-esterni", DatoEsternoViewSet, basename="dati-esterni")
 router.register("concordanze", ConcordanzaViewSet, basename="concordanze")
 router.register("notifiche", NotificaViewSet, basename="notifiche")
+router.register("attivita", AttivitaViewSet, basename="attivita")

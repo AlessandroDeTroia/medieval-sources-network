@@ -7,4 +7,4 @@ class NotificationsConfig(AppConfig):
     verbose_name = "Notifiche"
 
     def ready(self):
-        from apps.notifications import segnali  # noqa: F401 – collega i segnali
+        from apps.notifications import attivita, segnali  # noqa: F401 – collega i segnali (anche quelli di Celery)

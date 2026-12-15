@@ -3,6 +3,7 @@
 import { RefreshCw } from 'lucide-vue-next'
 import { computed, onMounted, ref } from 'vue'
 import { STATIC, get, post, type Page, type ValidationRun } from '../api'
+import { segui } from '../attivita'
 import { motivoBlocco, ruoloDi } from '../permessi'
 import { sessione } from '../sessione'
 import IconaAzione from './IconaAzione.vue'
@@ -17,11 +18,21 @@ async function load() {
   try { runs.value = (await get<Page<ValidationRun>>('controlli/')).results.slice(0, 6) }
   catch (e) { error.value = (e as Error).message }
 }
+/** In coda, il pulsante resta «In corso…» finché i controlli non finiscono (REQ-UI-29); poi si ricarica. */
 async function riesegui() {
   busy.value = true; error.value = ''
-  try { await post('controlli/', { ambito: 'tutto' }); await load(); emit('updated') }
-  catch (e) { error.value = (e as Error).message }
-  finally { busy.value = false }
+  let inCoda = false
+  try {
+    const r = await post<{ task?: string; controlli?: number[] }>('controlli/', { ambito: 'tutto' })
+    if (r?.task && !r.controlli) {
+      inCoda = true
+      segui(r.task, async a => {
+        if (a.stato === 'errore') error.value = a.esito || 'I controlli non sono riusciti.'
+        busy.value = false; await load(); emit('updated')
+      })
+    } else { await load(); emit('updated') }
+  } catch (e) { error.value = (e as Error).message }
+  finally { if (!inCoda) busy.value = false }
 }
 const blocco = computed(() => motivoBlocco('amministratori', ruoloDi(sessione.value, STATIC)))
 const when = (s: string) => new Date(s).toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' })
