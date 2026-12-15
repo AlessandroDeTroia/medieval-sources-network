@@ -339,6 +339,7 @@ async function staticGet(path: string, params: Record<string, string | number | 
   const [res, id, sub] = parts
   const filters = Object.entries(params).filter(([, v]) => v !== undefined && v !== '')
   if (res === 'progetto') return load('progetto.json')
+  if (res === 'moduli' && !id) return load('moduli.json')                 // pannello «Moduli» (REQ-UI-30)
   if (res === 'esplora') {
     if (id === 'ambito') return load('esplora-ambito.json')
     if (id === 'indice') return load('esplora-indice.json')
@@ -501,7 +502,7 @@ export interface Presenze { archivio: string; presenze: Presenza[]; tappe: Tappa
 export interface ModuloArricchimento {
   nome: string; titolo: string; descrizione: string; file: string; avviso: string; documentazione: string
   versione: string; riferimenti: string[]
-  parametri: { nome: string; tipo: 'anno' | 'si/no'; etichetta: string; predefinito: number | boolean | null }[]
+  parametri: { nome: string; tipo: 'anno' | 'si/no' | 'fonte'; etichetta: string; predefinito: number | boolean | null }[]
 }
 /** Un'esecuzione di un modulo, con chi l'ha avviata e com'è andata. */
 export interface Arricchimento {
@@ -527,6 +528,21 @@ export const TIPI_DECISIONE: Record<TipoDecisione, string> = {
 }
 
 export const DECISIONS = ['accettare', 'tenere entrambi', 'adattare', 'rifiutare', 'rinviare'] as const
+/** Solo per i duplicati candidati, una coppia alla volta: le due schede si uniscono subito (REQ-ARR-28). */
+export const UNIRE = 'unire'
+
+/** Un'opzione tarabile di un modulo (REQ-UI-30). */
+export interface OpzioneModulo {
+  chiave: string; tipo: 'si/no' | 'intero' | 'numero' | 'scelta' | 'ordine'; etichetta: string; aiuto: string
+  predefinito: unknown; valore: unknown; cambiata: boolean; scelte: { valore: string; etichetta: string }[]
+  minimo: number | null; massimo: number | null
+}
+/** Un modulo nel pannello «Moduli»: descrizione, bibliografia, documentazione, opzioni. */
+export interface SchedaModulo {
+  tipo: 'connector' | 'enricher' | 'rule' | 'measure'; nome: string; versione: string; descrizione: string
+  riferimenti: string[]; documentazione: string; opzioni: OpzioneModulo[]
+  aggiornate_da: string | null; aggiornate_il: string | null
+}
 
 // ------------------------------------------------------------------ notifiche (REQ-UI-18)
 export type TipoNotifica = 'arricchimento' | 'importazione' | 'segnalazione' | 'anomalie' | 'proposta' | 'versione'

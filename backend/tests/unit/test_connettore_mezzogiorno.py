@@ -62,7 +62,7 @@ def _custom(tmp_path, change) -> MezzogiornoConnector:
 def test_plugin_registrato_con_versione_e_riferimenti(monkeypatch):
     monkeypatch.setenv(ENV_AUTHORITY, str(FIXTURES / "mezzogiorno"))
     info = plugins.get("connector", "mezzogiorno-medievale")
-    assert info.version == "0.2.0" and "Bradley e Short 2005" in info.references
+    assert info.version == "0.3.0" and "Bradley e Short 2005" in info.references
     connector = info.factory()
     assert connector.authority_dir == FIXTURES / "mezzogiorno"
     assert len(connector.load(ED, "x").documents) == 7
@@ -451,3 +451,73 @@ def test_controllo_dell_anno_di_regno(connettore, tmp_path):
     # la validazione tiene fuori dalle analisi temporali la data discorde
     v = Validator(CONFIG.parent / "policy.json").run(corpus)
     assert disc[0]["target"] in v.dates_held
+
+
+# ------------------------------------------------------------------ opzioni del connettore e nomi pieni (REQ-UI-30, REQ-ARR-28)
+@pytest.fixture
+def edizione_nomi(tmp_path):
+    """Lo stesso «Rogerius de Neapoli» in due documenti, declinato diversamente; due «Iohannes» nudi nel primo."""
+    ed = tmp_path / "ed01"
+    ed.mkdir()
+    for f in ED.glob("*.xml"):
+        testo = f.read_text(encoding="utf-8")
+        if f.name == "ed01-2.xml":
+            testo = testo.replace('<persName key="ioan" ana="#prov-inference" resp="#conv">Giovanni</persName>',
+                                  '<persName key="rogeri de napol" ana="#prov-inference" resp="#conv">Rogerio de Neapoli</persName>')
+        (ed / f.name).write_text(testo, encoding="utf-8")
+    for name in ("luoghi.xml", "persone.xml"):
+        (tmp_path / name).write_bytes((FIXTURES / "mezzogiorno" / name).read_bytes())
+    return ed
+
+
+def _persone(corpus):
+    return {e.id: e for e in corpus.entities.values() if e.kind == "person"}
+
+
+@pytest.mark.req("REQ-ARR-28", "REQ-UI-30")
+def test_nome_pieno_una_scheda_per_edizione(connettore, edizione_nomi):
+    connettore.configura(plugins.get("connector", "mezzogiorno-medievale").predefinite())
+    corpus = connettore.load(edizione_nomi, "prova")
+    persone = _persone(corpus)
+    piene = [e for e in persone.values() if e.attrs.get("identita") == "nome pieno"]
+    assert len(piene) == 1
+    rogerio = piene[0]
+    assert rogerio.id.startswith("prova#nome/") and rogerio.attrs["forme"] == ["Rogerius de Neapoli", "Rogerio de Neapoli"]
+    assert persone["prova#ed01-1/ioan"].attrs["forme"] == ["Iohanni", "Iohannes"]     # nudi: nello stesso documento
+    assert corpus.meta["opzioni_connettore"]["persone_nomi_pieni"] == "edizione"
+
+
+@pytest.mark.req("REQ-ARR-28", "REQ-UI-30")
+def test_opzioni_per_documento_e_per_menzione(connettore, edizione_nomi):
+    connettore.configura({"persone_nomi_pieni": "documento", "persone_nomi_nudi": "menzione"})
+    persone = _persone(connettore.load(edizione_nomi, "prova"))
+    rogeri = [e for e in persone.values() if "Neapoli" in e.label]
+    assert len(rogeri) == 2                                                          # un documento, una scheda
+    assert not any(e.attrs.get("identita") == "nome pieno" for e in persone.values())
+    assert "prova#ed01-1/ioan" in persone                                            # documento: la @key nel documento
+    c2 = MezzogiornoConnector(CONFIG)
+    c2.configura({"persone_nomi_pieni": "edizione", "persone_nomi_nudi": "menzione"})
+    persone = _persone(c2.load(edizione_nomi, "prova"))
+    ioan = [e for e in persone.values() if e.label in ("Iohanni", "Iohannes")]
+    assert len(ioan) == 2 and all(e.attrs["identita"] == "mention" for e in ioan)   # ogni menzione a sé
+
+
+@pytest.mark.req("REQ-ARR-11", "REQ-UI-30")
+def test_nomi_singoli_finestra_e_controllo_dei_luoghi(edizione_persone):
+    c = MezzogiornoConnector(CONFIG)
+    c.configura({"identifica_nomi_singoli": False, "finestra_contesto": 120, "luoghi_controllo_forme": "label"})
+    assert c.cfg["persons"]["identification"]["window"] == 120 and c.cfg["places"]["type_check_forms"] == "label"
+    corpus = c.load(edizione_persone, "prova")
+    assert "mm-persone#p_carlo1" not in corpus.entities                              # «Karolo» accanto a «rege»: ora no
+    assert "mm-persone#p_gregorio" in corpus.entities                                # due parole: sì
+    c3 = _custom_senza_identificazione()
+    c3.configura({"identifica_nomi_singoli": False})                                 # senza identificazione: niente da fare
+    assert "identification" not in c3.cfg["persons"]
+
+
+def _custom_senza_identificazione():
+    cfg = json.loads(CONFIG.read_text(encoding="utf-8"))
+    cfg["persons"].pop("identification")
+    c = MezzogiornoConnector(CONFIG)
+    c.cfg = cfg
+    return c

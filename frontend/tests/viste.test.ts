@@ -1016,13 +1016,15 @@ describe('Coda di revisione', () => {
 })
 
 describe('Amministrazione', () => {
-  it('REQ-UI-07 REQ-NF-01 REQ-NF-02 mostra attribuzione e moduli con riferimenti', async () => {
-    simulaApi(api as never, { 'progetto/': d.progetto })
-    const { wrapper } = await monta(AmministrazioneView, {}, '/amministrazione?scheda=progetto')
+  it('REQ-UI-07 REQ-NF-01 REQ-NF-02 REQ-UI-30 mostra attribuzione; i moduli con i riferimenti sono nella loro scheda', async () => {
+    simulaApi(api as never, { 'progetto/': d.progetto, 'moduli/': [] })
+    const { wrapper, router } = await monta(AmministrazioneView, {}, '/amministrazione?scheda=progetto')
     expect(wrapper.text()).toContain('Alessandro De Troia')
     expect(wrapper.text()).toContain('0009-0004-0661-6516')
-    expect(wrapper.text()).toContain('Bradley e Short 2005')
     expect(wrapper.find('a[href="/admin/"]').exists()).toBe(true)
+    await wrapper.find('button.link').trigger('click'); await flushPromises()
+    expect(router.currentRoute.value.query.scheda).toBe('moduli')
+    expect(wrapper.find('section.moduli h2').text()).toBe('Moduli')
   })
 
   it('errore', async () => {

@@ -342,6 +342,20 @@ Esito:
   - 116 hanno «R. n. a.» senza numero. Il numero si è perso nella conversione del portale: per esempio n. 116, che nell'edizione a stampa ha «R. n. a. II». Il connettore lo segnala con `anno_di_regno_senza_numero` (gravità bassa) e conta queste clausole.
 - **Volume IV**: nessuna clausola con l'anno di regno. Le due occorrenze (p9-798, p9-822) stanno nel testo, fuori dalla clausola di datazione.
 
+## Opzioni del connettore (REQ-UI-30, 15 dicembre 2026)
+
+Si tarano in Amministrazione → Moduli e valgono dalla prossima importazione o rielaborazione. La mappatura JSON resta il riferimento; le opzioni la cambiano solo nei punti dichiarati.
+
+| Opzione | Predefinito | Che cosa fa |
+|---|---|---|
+| Persone con cognome, origine o titolo | una scheda per edizione | `identity: qualified_name`: stesso nome di battesimo e stesse aggiunte (o, senza aggiunte, stessi titoli) = stessa persona in tutta l'edizione. Altrimenti una scheda per documento (`document_key`). |
+| Persone con il solo nome di battesimo | una scheda per documento | `bare_names`: `document_key`, oppure `mention` (ogni occorrenza a sé). Mai oltre il documento. |
+| Identificare un nome di una sola parola | sì | Solo con una regola di contesto («Karolus» accanto a «rex»); spento, mai. |
+| Ampiezza del contesto delle regole | 60 caratteri | Quanti caratteri prima e dopo il nome guardano le regole. |
+| Persone marcate con un nome di luogo | nome italiano e forme attestate | `type_check_forms`: `all` oppure `label`. |
+
+Le opzioni usate restano nei metadati della versione (`opzioni_connettore`) e nel registro delle rielaborazioni.
+
 ## Riferimenti
 
 - Borgatti, S. P., Carley, K. M., Krackhardt, D. (2006). On the robustness of centrality measures under conditions of imperfect data. *Social Networks* 28(2), 124-136.

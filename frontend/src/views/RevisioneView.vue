@@ -11,7 +11,7 @@ import {
 } from 'lucide-vue-next'
 import { computed, onMounted, reactive, ref, watch, type Component } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { DECISIONS, ESITI, STATIC, get, post, type Anomaly, type EdizioneRevisione, type Page } from '../api'
+import { DECISIONS, ESITI, STATIC, UNIRE, get, post, type Anomaly, type EdizioneRevisione, type Page } from '../api'
 import ControlRuns from '../components/ControlRuns.vue'
 import CosaPuoiFare from '../components/CosaPuoiFare.vue'
 import IconaAzione from '../components/IconaAzione.vue'
@@ -122,6 +122,8 @@ const bloccoSegnala = computed(() => motivoBlocco('account', ruolo.value))
 const bloccoAmministratore = computed(() => motivoBlocco('amministratori', ruolo.value))
 /** Esito con lo stesso colore di «Fonti e corpus». */
 const CLASSE_ESITO: Record<string, string> = { accettato: 'accettato', 'accettato con riserva': 'riserva', 'in quarantena': 'quarantena', rifiutato: 'rifiutato' }
+/** «unire» si offre solo per un duplicato candidato tra due schede (REQ-ARR-28). */
+const decisioniPer = (a: Anomaly): string[] => (a.rule === 'duplicato_candidato' ? [...DECISIONS, UNIRE] : [...DECISIONS])
 /** Gravità con icona, colore e parola. */
 const GRAVITA: Record<string, Component> = { alta: OctagonAlert, media: TriangleAlert, bassa: Info }
 const etichettaAzione = (a: Anomaly) => sessione.value.amministratore ? `Decidi l'anomalia ${a.code}`
@@ -251,13 +253,17 @@ onMounted(async () => { await caricaEdizioni(); await load() })
           <tr v-if="editing === a.id">
             <td colspan="6">
               <form class="row" @submit.prevent="save(a)">
-                <label>{{ modo === 'decidi' ? 'Decisione' : 'Che cosa fare' }}<select v-model="form.decision"><option v-for="d in DECISIONS" :key="d">{{ d }}</option></select></label>
+                <label>{{ modo === 'decidi' ? 'Decisione' : 'Che cosa fare' }}<select v-model="form.decision"><option v-for="d in decisioniPer(a)" :key="d">{{ d }}</option></select></label>
                 <label style="flex:1">Motivazione (obbligatoria)<input v-model="form.reason" required /></label>
                 <IconaAzione :icona="modo === 'decidi' ? Check : Send" tipo="submit" variante="primaria"
                              :testo="modo === 'decidi' ? 'Salva' : 'Invia'" :etichetta="modo === 'decidi' ? 'Salva la decisione' : 'Invia la segnalazione agli amministratori'" />
                 <IconaAzione v-if="modo === 'segnala' && mia(a)" :icona="FlagOff" etichetta="Ritira la tua segnalazione" @click="ritira(a)" />
                 <IconaAzione :icona="X" etichetta="Annulla" lato="destra" @click="editing = null" />
               </form>
+              <p v-if="form.decision === UNIRE" class="muted unire">
+                {{ modo === 'decidi' ? 'Salvando, le due schede si uniscono subito.' : 'Chiedi agli amministratori di unire le due schede.' }}
+                Resta principale quella scelta dai criteri del controllo dei duplicati (per impostazione il nome in italiano), che si
+                ordinano in <RouterLink to="/amministrazione?scheda=moduli">Amministrazione → Moduli</RouterLink>; l'unione si annulla dalla scheda.</p>
             </td>
           </tr>
         </template>
@@ -287,4 +293,5 @@ tr.scelta td { background: var(--highlight); }
 th .icona-alta { color: var(--crit); } th .icona-media { color: var(--warn); } th .icona-bassa { color: var(--muted); }
 th svg { vertical-align: -2px; margin-right: .15rem; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.unire { font-size: .85rem; margin: .3rem 0 0; }
 </style>

@@ -152,6 +152,63 @@ Le decisioni restano e le coppie rifiutate non si ripropongono. Un amministrator
   (date, persone, luogo) si potrà misurare solo con un secondo archivio documentario, per esempio i Regesta
   Imperii.
 
+## Evitare le schede doppie senza unire persone diverse (REQ-ARR-28, 15 dicembre 2026)
+
+Richiesta di Alessandro De Troia: evitare centinaia di schede che sono sempre lo stesso personaggio, senza unire persone diverse.
+
+**Nomi nudi.** Un nome senza cognome, epiteti o ruoli («Roberto», «Philippo», «Carlo») non basta a dire chi è.
+- All'importazione è la stessa persona solo nello stesso documento, o, con l'opzione, in nessun caso (Winchester 1970).
+- Nel controllo dei duplicati e negli arricchimenti non diventa mai una coppia da unire. Con l'opzione «al più possibili» si segnala, ma non oltre «possibile».
+- `abbinamento.nudo()` lo riconosce: nessuna aggiunta e nessun titolo.
+
+**Nomi pieni.** Nome di battesimo con cognome, origine, ordinale o almeno un titolo («Riccardi de Rebursa», «Karolus rex»). Nel connettore Mezzogiorno medievale un nome pieno è la stessa persona in tutta l'edizione: stesso nome di battesimo normalizzato e stesse aggiunte, oppure, se non ci sono aggiunte, stessi titoli. Prima le schede restavano una per documento.
+
+Prova su una copia dei dati del 2 dicembre (Registri angioini IV, 1.261 documenti):
+
+| Identità delle persone | Schede |
+|---|---|
+| Una per documento (prima) | 2.440 |
+| Nomi pieni per edizione, nudi per documento (ora) | 2.215 |
+| Nomi pieni per edizione, nudi per menzione | 2.546 |
+
+Le varianti flesse confluiscono: «Riccardi», «Riccardo», «Riccardus de Rebursa».
+
+**«Unire» in revisione.** Per un duplicato candidato un amministratore sceglie «unire» e le due schede si uniscono subito; chi segnala può chiederlo. Quale scheda resta principale lo decidono i criteri del modulo, nell'ordine scelto nel pannello «Moduli». Il primo che distingue le due schede decide:
+1. nome nella lingua preferita: italiano per impostazione, quindi «Carlo I d'Angiò» e non «Karolus»;
+2. identificativi esterni;
+3. più menzioni;
+4. più fonti;
+5. creata prima.
+
+La lingua si riconosce dalle tavole di `config/nomi.json` (forme italiane e latine dei nomi, particelle «di/da/d'» contro «de», «filius»…) e dalle desinenze latine; quando i segni non bastano, il criterio non decide.
+
+Dopo l'unione:
+- le varianti già ricondotte passano alla principale;
+- il nome della variante resta tra le forme della principale;
+- la storia di entrambe le schede registra chi, quando, perché e con quale criterio.
+
+L'unione si annulla o si rovescia dalla scheda (REQ-MOD-11). Codice: `apps/prosopography/unioni.py`.
+
+**Unione automatica.** È spenta per impostazione. Accesa, le coppie sopra la soglia (0,99 per impostazione), con nome pieno su entrambe le schede, si uniscono al controllo dell'intera base con il verso dei criteri (`da: regola`); le coppie si ricalcolano dopo le unioni.
+
+**Confronto di una fonte con le schede (REQ-ARR-27).** È il modulo di arricchimento «confronto-fonte-schede». Per ogni persona della versione in uso di una fonte cerca la stessa persona tra tutte le schede del portale: nelle altre fonti e, con l'opzione, negli altri documenti della stessa fonte. Ne nascono proposte, mai cambiamenti diretti:
+- **unione**, con il verso dei criteri; si chiama **identificazione** quando l'altra scheda ha identificativi esterni. Per impostazione si propongono solo le coppie «probabili», mai i nomi nudi né le coppie con cognomi o origini diversi.
+- **esclusione dalle reti** per i probabili errori di individuazione:
+  - un nome che è un luogo del portale;
+  - un etnico da solo;
+  - una parola di istituzioni o uffici in prima posizione (tavola `non_persone` di `config/nomi.json`);
+  - un nome che comincia con la minuscola.
+
+Le coppie e le schede già proposte o decise non tornano. Codice: `apps/prosopography/confronto.py`.
+
+Prova su una copia temporanea dei dati del 2 dicembre, poi cancellata:
+- **Registri IV:** 2.440 persone, 583 proposte di unione «probabili», di cui 9 identificazioni con schede che hanno Wikidata; 19 errori di individuazione (Cisterciensis, Templi, Sarracenus, Lombardo, Gargano, Casale Barranerii…). Le proposte sono soprattutto le stesse persone rimaste in schede diverse documento per documento, come «Thomasio/Thomasius de Aquino» e «Radulfo/Radulphi de Cortiniaco»: con la nuova identità dei nomi pieni, alla prossima rielaborazione confluiscono già all'importazione.
+- **Saba Malaspina:** 8 proposte, tra cui «Galvanus Lancea → Galvano Lancia» e «Richardus Filangerius → Riccardo Filangieri» (identificazioni).
+
+**Opzioni (pannello «Moduli», REQ-UI-30):**
+- *abbinamento-persone*: soglie di «probabile» e «possibile», nomi nudi, criteri del verso, lingua preferita, unione automatica e la sua soglia;
+- *confronto-fonte-schede*: probabilità minima, anche le coppie solo «possibili», anche la stessa fonte, errori di individuazione.
+
 ## Codice e test
 
 - `backend/rfm/abbinamento.py`, `backend/rfm/config/nomi.json`, `backend/apps/quality/portal.py`;

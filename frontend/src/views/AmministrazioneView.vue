@@ -4,12 +4,13 @@
      schede che il proprio ruolo può usare. Schede con il modello ARIA (frecce, Home, Fine).
      Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516). AGPL-3.0-or-later -->
 <script setup lang="ts">
-import { BellRing, BookOpen, GitMerge, History, Info, LayoutDashboard, Sparkles } from 'lucide-vue-next'
+import { BellRing, BookOpen, GitMerge, History, Info, LayoutDashboard, Puzzle, Sparkles } from 'lucide-vue-next'
 import { computed, nextTick, onMounted, ref, type Component } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { STATIC, get, type Project } from '../api'
 import ArricchimentiPannello from '../components/ArricchimentiPannello.vue'
 import CatalogoEdizioni from '../components/CatalogoEdizioni.vue'
+import ModuliPannello from '../components/ModuliPannello.vue'
 import PanoramicaAmministrazione from '../components/PanoramicaAmministrazione.vue'
 import PreferenzeNotifiche from '../components/PreferenzeNotifiche.vue'
 import ProposteSchede from '../components/ProposteSchede.vue'
@@ -22,6 +23,7 @@ const SCHEDE: Scheda[] = [
   { id: 'edizioni', nome: 'Edizioni', icona: BookOpen, per: 'tutti' },
   { id: 'versioni', nome: 'Versioni', icona: History, per: 'tutti' },
   { id: 'arricchimenti', nome: 'Arricchimenti', icona: Sparkles, per: 'tutti' },
+  { id: 'moduli', nome: 'Moduli', icona: Puzzle, per: 'tutti' },
   { id: 'proposte', nome: 'Proposte', icona: GitMerge, per: 'accesso' },
   { id: 'notifiche', nome: 'Notifiche', icona: BellRing, per: 'accesso' },
   { id: 'progetto', nome: 'Progetto', icona: Info, per: 'tutti' },
@@ -96,6 +98,7 @@ onMounted(async () => { try { project.value = await get<Project>('progetto/') } 
       </section>
     </template>
 
+    <ModuliPannello v-else-if="attiva === 'moduli'" />
     <ProposteSchede v-else-if="attiva === 'proposte'" />
     <PreferenzeNotifiche v-else-if="attiva === 'notifiche'" />
 
@@ -112,19 +115,10 @@ onMounted(async () => { try { project.value = await get<Project>('progetto/') } 
         <a v-if="!STATIC" href="/admin/"><button>Apri il pannello</button></a>
         <p v-else class="muted">Il pannello non è disponibile nella versione dimostrativa.</p>
       </section>
-      <section v-if="project" class="card">
+      <section class="card">
         <h2>Moduli installati</h2>
-        <div class="tabella">
-          <table>
-            <thead><tr><th>Tipo</th><th>Nome</th><th>Versione</th><th>Descrizione</th><th>Riferimenti</th></tr></thead>
-            <tbody>
-              <tr v-for="p in project.plugins" :key="p.nome">
-                <td>{{ p.tipo }}</td><td><code>{{ p.nome }}</code></td><td>{{ p.versione }}</td><td>{{ p.descrizione }}</td>
-                <td><ul style="margin:0; padding-left:1rem"><li v-for="r in p.riferimenti" :key="r">{{ r }}</li></ul></td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
+        <p>Connettori, arricchimenti, regole e misure, con versione, bibliografia e opzioni, sono nella scheda
+          <button type="button" class="link" @click="apri('moduli')">Moduli</button>.</p>
       </section>
     </template>
   </div>
@@ -137,6 +131,7 @@ onMounted(async () => { try { project.value = await get<Project>('progetto/') } 
 .schede button:hover { background: var(--highlight); color: var(--ink); }
 .schede button.attiva { color: var(--ink); border-bottom-color: var(--rubric); font-weight: 600; }
 .tabella { overflow-x: auto; }
+.link { background: none; border: 0; color: var(--link); cursor: pointer; font: inherit; padding: 0; text-decoration: underline; min-height: 0; }
 @media (max-width: 899px) {
   .schede .nome { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
   .schede button { padding: .6rem .75rem; }

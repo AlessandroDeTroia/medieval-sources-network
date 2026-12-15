@@ -111,6 +111,11 @@ class Nome:
         return f"{self.nome}|{self.aggiunte[0] if self.aggiunte else ''}"
 
 
+def nudo(n: Nome) -> bool:
+    """Solo il nome di battesimo, senza cognome, origine, ordinale o titolo: da solo non dice chi è."""
+    return not n.aggiunte and not n.titoli
+
+
 def analizza(etichetta: str, cfg: dict | None = None) -> Nome:
     """Nome di battesimo, aggiunte (cognome, soprannome, origine, ordinale) e titoli di un'etichetta."""
     cfg = cfg or carica()
@@ -352,11 +357,16 @@ class Giudizio:
 
 
 def giudica(schede: list[Scheda], soglia_probabile: float = .9, soglia_possibile: float = .5,
-            modello: Modello | None = None) -> tuple[list[Giudizio], Modello]:
+            modello: Modello | None = None, nomi_nudi: str = "esclusi") -> tuple[list[Giudizio], Modello]:
+    """Le coppie sopra la soglia del «possibile». Un nome nudo da una delle due parti non diventa mai una coppia
+    (``nomi_nudi="esclusi"``), oppure resta al più «possibile» (``"possibili"``)."""
     coppie = candidate(schede)
     mod = modello or stima(schede)
     out = []
     for a, b, lv in coppie:
+        nudi = nudo(a.nome) or nudo(b.nome)
+        if nudi and nomi_nudi == "esclusi":
+            continue
         p = mod.probabilita(a, b, lv)
         if p < soglia_possibile:
             continue
@@ -364,7 +374,7 @@ def giudica(schede: list[Scheda], soglia_probabile: float = .9, soglia_possibile
         campi = [{"campo": c, "nome": NOMI_CAMPI[c], "livello": lv[c], "peso": round(pesi[c], 2),
                   "a": _valore(a, c), "b": _valore(b, c)} for c in CAMPI if lv[c] is not None]
         # il solo nome non basta mai per «probabile»: serve un altro campo che concordi
-        altro = lv["aggiunta"] == "concorda" or lv["titolo"] == "concorda" or lv["vicini"] in ("molti", "uno")
+        altro = (lv["aggiunta"] == "concorda" or lv["titolo"] == "concorda" or lv["vicini"] in ("molti", "uno")) and not nudi
         out.append(Giudizio(a, b, round(p, 3), round(sum(pesi.values()), 2), campi,
                             "probabile" if p >= soglia_probabile and altro else "possibile"))
     out.sort(key=lambda g: (-g.probabilita, str(g.a.id), str(g.b.id)))

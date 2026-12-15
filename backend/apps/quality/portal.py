@@ -82,7 +82,7 @@ def _persone(entities, sources, ext, params) -> list[Finding]:
                                  {chiavi[v] for v in vicini.get(e.pk, ()) if v in chiavi}) for e in persone]
     giudizi, modello = abbinamento.giudica(
         schede, float(params.get("soglia_probabile", .9)), float(params.get("soglia_possibile", .5)),
-        abbinamento.stima(schede, params.get("m")))
+        abbinamento.stima(schede, params.get("m")), params.get("nomi_nudi", "esclusi"))
     out, viste = [], set()
     for g in giudizi:
         a, b = sorted((g.a.id, g.b.id))
@@ -302,7 +302,15 @@ def wikidata_coherence() -> list[Finding]:
 
 
 def portal_findings(policy: dict) -> list[Finding]:
-    params = policy.get("parametri", {}).get("duplicati", {})
-    return (duplicates(params) + shared_identifiers() + merge_chains() + without_mentions() + stale_networks()
+    """Tutti i controlli dell'intera base. Le opzioni del modulo «abbinamento-persone» (pannello «Moduli», REQ-UI-30)
+    prevalgono sui parametri della politica; con l'unione automatica accesa, le coppie molto probabili si uniscono
+    prima di diventare anomalie (REQ-ARR-28)."""
+    from apps.prosopography.unioni import unioni_automatiche
+    from apps.sources.opzioni import valori
+    params = {**policy.get("parametri", {}).get("duplicati", {}), **valori("rule", "abbinamento-persone")}
+    doppi = duplicates(params)
+    if unioni_automatiche(doppi):                      # dopo le unioni le coppie si ricalcolano sulle schede rimaste
+        doppi = duplicates(params)
+    return (doppi + shared_identifiers() + merge_chains() + without_mentions() + stale_networks()
             + incoherent_relations() + wikidata_coherence())
 

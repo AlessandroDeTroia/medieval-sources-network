@@ -207,3 +207,37 @@ describe('Revisione per edizione', () => {
     expect(wrapper.find('.azioni').exists()).toBe(true)
   })
 })
+
+describe('Unire un duplicato candidato', () => {
+  it('REQ-ARR-28 «unire» c\'è solo per i duplicati candidati e dice che cosa succede', async () => {
+    const doppio = { ...d.anomalie[0], id: 30, code: 'DUP-1', rule: 'duplicato_candidato', message: 'forse la stessa persona' }
+    simulaApi(api as never, { 'versioni/revisione/': EDIZIONI, 'anomalie/': d.page([doppio, { ...d.anomalie[0], id: 31, code: 'A-2' }]), 'controlli/': d.page(d.controlli),
+      'versioni/3/statistiche/': d.statistiche })
+    sessione.value = { autenticato: true, utente: 'admin', amministratore: true, accesso_riservato: false }
+    post.mockResolvedValue({})
+    const { wrapper } = await monta(RevisioneView, {}, '/revisione?versione=3')
+    await wrapper.find('button[aria-label^="Decidi l\'anomalia DUP-1"]').trigger('click')
+    const opzioni = () => wrapper.findAll('tr form select option').map(o => o.text())
+    expect(opzioni()).toContain('unire')
+    await wrapper.find('tr form select').setValue('unire')
+    expect(wrapper.find('.unire').text()).toContain('le due schede si uniscono subito')
+    expect(wrapper.find('.unire a').attributes('href')).toBe('/amministrazione?scheda=moduli')
+    await wrapper.find('tr form input').setValue('stessa persona')
+    await wrapper.find('tr form').trigger('submit'); await flushPromises()
+    expect(post).toHaveBeenCalledWith('anomalie/30/decide/', { decision: 'unire', reason: 'stessa persona' })
+    await wrapper.find('button[aria-label^="Decidi l\'anomalia A-2"]').trigger('click')
+    expect(opzioni()).not.toContain('unire')                                        // altre regole: niente «unire»
+    expect(wrapper.findAll('select').filter(s => !s.element.closest('tr')).some(s => s.text().includes('unire'))).toBe(false)   // non in blocco
+  })
+
+  it('REQ-ARR-28 chi segnala può chiedere di unire', async () => {
+    const doppio = { ...d.anomalie[0], id: 30, code: 'DUP-1', rule: 'duplicato_candidato' }
+    simulaApi(api as never, { 'versioni/revisione/': EDIZIONI, 'anomalie/': d.page([doppio]), 'controlli/': d.page(d.controlli),
+      'versioni/3/statistiche/': d.statistiche })
+    sessione.value = { autenticato: true, utente: 'studioso', amministratore: false, accesso_riservato: false }
+    const { wrapper } = await monta(RevisioneView, {}, '/revisione?versione=3')
+    await wrapper.find('button[aria-label^="Segnala"]').trigger('click')
+    await wrapper.find('tr form select').setValue('unire')
+    expect(wrapper.find('.unire').text()).toContain('Chiedi agli amministratori di unire le due schede')
+  })
+})

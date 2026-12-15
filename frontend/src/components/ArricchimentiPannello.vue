@@ -3,11 +3,13 @@
      Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516). -->
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
-import { get, post, type Arricchimento, type ModuloArricchimento } from '../api'
+import { get, post, type Arricchimento, type ModuloArricchimento, type Page, type Source } from '../api'
 
 const REPO = 'https://github.com/AlessandroDeTroia/medieval-sources-network/blob/main/'
 const moduli = ref<ModuloArricchimento[]>([])
 const registro = ref<Arricchimento[]>([])
+/** Le fonti, per i moduli che ne chiedono una (es. il confronto con le schede, REQ-ARR-27). */
+const fonti = ref<{ id: number; title: string }[]>([])
 const valori = reactive<Record<string, Record<string, number | boolean | string | null>>>({})
 const file = reactive<Record<string, File | null>>({})
 const letto = reactive<Record<string, boolean>>({})
@@ -27,11 +29,16 @@ async function caricaRegistro() {
 }
 onMounted(async () => {
   try {
-    moduli.value = await get<ModuloArricchimento[]>('arricchimenti/moduli/')
-    for (const m of moduli.value) {
+    const elenco = await get<ModuloArricchimento[]>('arricchimenti/moduli/')
+    for (const m of elenco) {                    // i valori prima dei moduli: il modello li legge subito
       valori[m.nome] = Object.fromEntries(m.parametri.map(p => [p.nome, p.predefinito]))
       file[m.nome] = null
       letto[m.nome] = !m.avviso
+    }
+    moduli.value = elenco
+    if (elenco.some(m => m.parametri.some(p => p.tipo === 'fonte'))) {
+      const r = await get<Page<Source> | Source[]>('fonti/')
+      fonti.value = (Array.isArray(r) ? r : r.results ?? []).map(f => ({ id: f.id, title: f.title }))
     }
   } catch (e) { erroreGenerale.value = (e as Error).message }
   await caricaRegistro()
@@ -44,7 +51,10 @@ function segui() { if (!timer) timer = setInterval(caricaRegistro, 3000) }
 function scegliFile(m: ModuloArricchimento, ev: Event) {
   file[m.nome] = (ev.target as HTMLInputElement).files?.[0] ?? null
 }
-function pronto(m: ModuloArricchimento): boolean { return letto[m.nome] && (!m.file || !!file[m.nome]) && !inviando.value }
+function pronto(m: ModuloArricchimento): boolean {
+  return letto[m.nome] && (!m.file || !!file[m.nome]) && !inviando.value
+    && m.parametri.every(p => p.tipo !== 'fonte' || valori[m.nome]?.[p.nome] != null)
+}
 
 async function avvia(m: ModuloArricchimento) {
   errore[m.nome] = ''
@@ -63,7 +73,7 @@ async function avvia(m: ModuloArricchimento) {
 
 /** I conteggi del modulo in una riga: «presenze 3726 · luogo collegato geonames 272». */
 function riassunto(esito: Record<string, unknown>, prefisso = ''): string {
-  return Object.entries(esito).map(([k, v]) => {
+  return Object.entries(esito ?? {}).map(([k, v]) => {
     const nome = `${prefisso}${k.replace(/_/g, ' ')}`
     return v && typeof v === 'object' ? riassunto(v as Record<string, unknown>, `${nome}: `) : `${nome} ${v}`
   }).join(' · ')
@@ -72,7 +82,7 @@ function quando(iso: string | null): string {
   return iso ? new Date(iso).toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' }) : '—'
 }
 function parametri(a: Arricchimento): string {
-  const p = Object.entries(a.parametri).filter(([, v]) => v !== null && v !== '')
+  const p = Object.entries(a.parametri ?? {}).filter(([, v]) => v !== null && v !== '')
     .map(([k, v]) => `${k} ${v === true ? 'sì' : v === false ? 'no' : v}`)
   return [...p, ...(a.nome_file ? [a.nome_file] : [])].join(', ')
 }
@@ -84,8 +94,8 @@ function parametri(a: Arricchimento): string {
     <p class="muted">Moduli che aggiungono dati alle schede e alle relazioni: tutto resta inferenza o dato esterno finché
       non è rivisto. Ogni lavoro va in coda; il registro qui sotto dice chi l'ha avviato e com'è andato.</p>
     <p v-if="erroreGenerale" class="error">{{ erroreGenerale }}</p>
-    <div v-for="m in moduli" :key="m.nome" class="modulo">
-      <h3>{{ m.titolo }} <span class="muted small"><code>{{ m.nome }}</code> v{{ m.versione }}</span></h3>
+    <details v-for="m in moduli" :key="m.nome" class="modulo">
+      <summary><h3>{{ m.titolo }} <span class="muted small"><code>{{ m.nome }}</code> v{{ m.versione }}</span></h3></summary>
       <p>{{ m.descrizione }}
         <a v-if="m.documentazione" :href="REPO + m.documentazione" rel="noopener" target="_blank">Documentazione</a></p>
       <p v-if="m.riferimenti.length" class="muted small">Riferimenti: {{ m.riferimenti.join('; ') }}</p>
@@ -98,14 +108,19 @@ function parametri(a: Arricchimento): string {
         <label v-if="m.file">File <input type="file" accept=".rds,.csv" @change="scegliFile(m, $event)" />
           <span class="muted small">{{ m.file }}</span></label>
         <template v-for="p in m.parametri" :key="p.nome">
-          <label v-if="p.tipo === 'anno'">{{ p.etichetta }}
+          <label v-if="p.tipo === 'fonte'">{{ p.etichetta }}
+            <select v-model.number="valori[m.nome][p.nome]" required>
+              <option :value="null" disabled>scegli una fonte</option>
+              <option v-for="f in fonti" :key="f.id" :value="f.id">{{ f.title }}</option></select></label>
+          <label v-else-if="p.tipo === 'anno'">{{ p.etichetta }}
             <input v-model.number="valori[m.nome][p.nome]" type="number" min="1" max="2100" class="anno" /></label>
           <label v-else><input v-model="valori[m.nome][p.nome]" type="checkbox" /> {{ p.etichetta }}</label>
         </template>
         <button type="button" :disabled="!pronto(m)" @click="avvia(m)">{{ inviando === m.nome ? 'Avvio…' : 'Avvia' }}</button>
       </div>
       <p v-if="errore[m.nome]" class="error">{{ errore[m.nome] }}</p>
-    </div>
+      <p class="muted small"><RouterLink to="/amministrazione?scheda=moduli">Opzioni e bibliografia del modulo</RouterLink></p>
+    </details>
 
     <h3>Registro</h3>
     <p v-if="!registro.length" class="muted">Nessun lavoro avviato dal pannello.</p>
@@ -127,8 +142,10 @@ function parametri(a: Arricchimento): string {
 </template>
 
 <style scoped>
-.modulo { border-top: 1px solid var(--line); padding: .6rem 0; }
-.modulo h3 { margin: .2rem 0; }
+.modulo { border-top: 1px solid var(--line); padding: .4rem 0; }
+.modulo summary { cursor: pointer; list-style-position: outside; }
+.modulo summary h3 { display: inline; margin: .2rem 0; font-size: 1rem; }
+.modulo[open] summary { margin-bottom: .4rem; }
 .avviso { border-left: 4px solid var(--warn); background: var(--warn-bg); color: var(--ink);
   padding: .5rem .8rem; margin: .5rem 0; }
 .avviso p { margin: .3rem 0; }

@@ -208,3 +208,21 @@ class Arricchimento(models.Model):
 
     def __str__(self):
         return f"{self.modulo} · {self.stato}"
+
+
+class OpzioniModulo(models.Model):
+    """Le opzioni scelte per un modulo (connettore, arricchimento, regola, misura): REQ-UI-30. Solo quelle cambiate:
+    le altre valgono come dichiarate dal modulo (``rfm.plugins.Opzione``)."""
+    tipo = models.CharField(max_length=20)
+    nome = models.CharField(max_length=100)
+    valori = models.JSONField(default=dict, blank=True)
+    aggiornate_da = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    aggiornate_il = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["tipo", "nome"], name="opzioni_uniche_per_modulo")]
+        verbose_name = "opzioni di un modulo"
+        verbose_name_plural = "opzioni dei moduli"
+
+    def __str__(self):
+        return f"{self.tipo}/{self.nome}"

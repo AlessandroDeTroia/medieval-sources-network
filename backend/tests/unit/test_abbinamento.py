@@ -106,7 +106,8 @@ def test_giudizio_e_pesi():
 
 def test_solo_nome_mai_probabile():
     schede = [s(1, "c", "Davide"), s(2, "r", "David"), s(3, "r", "Gualterius"), s(4, "c", "Romualdus")]
-    giudizi, _ = ab.giudica(schede, soglia_possibile=.1)
+    assert ab.giudica(schede, soglia_possibile=.1)[0] == []                    # nomi nudi: mai proposti (REQ-ARR-28)
+    giudizi, _ = ab.giudica(schede, soglia_possibile=.1, nomi_nudi="possibili")
     assert [(g.a.etichetta, g.b.etichetta, g.esito) for g in giudizi] == [("Davide", "David", "possibile")]
     assert giudizi[0].probabilita > .5
 
@@ -149,5 +150,6 @@ def test_nome_raro_e_un_vicino_comune():
                      u={"nome": {"uguale": .01, "simile": .001, "diverso": .989}, "aggiunta": {"concorda": .004, "discorda": .996},
                         "titolo": {"concorda": .25, "discorda": .75}, "vicini": {"molti": .0003, "uno": .009, "nessuno": .99}},
                      frequenze={"manfredi": .002}, persone_per_fonte={"c": 128, "r": 230})
-    giudizi, _ = ab.giudica([a, b], modello=mod)
-    assert giudizi[0].esito == "probabile" and giudizi[0].probabilita > .9
+    assert ab.giudica([a, b], modello=mod)[0] == []                            # «Manfredus» da solo non dice chi è
+    giudizi, _ = ab.giudica([a, b], modello=mod, nomi_nudi="possibili")
+    assert giudizi[0].esito == "possibile" and giudizi[0].probabilita > .9    # al più «possibile», anche se molto probabile
