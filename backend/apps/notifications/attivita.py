@@ -62,7 +62,8 @@ DESCRIZIONI = {
     "apps.quality.tasks.run_checks": (
         "controlli", lambda a: "Controlli su tutta la base", lambda a: "controlli", "/revisione"),
     "apps.quality.tasks.portal_checks_after_import": (
-        "controlli", lambda a: "Controlli sull'intera base dopo un'importazione", lambda a: "controlli", "/revisione"),
+        "controlli", lambda a: "Controlli sull'intera base dopo un'importazione (lavoro rimasto in coda)",
+        lambda a: "controlli", "/revisione"),
     "apps.prosopography.tasks.esegui_arricchimento": (
         "arricchimento", lambda a: f"Arricchimento: {_arricchimento(a[0])}", lambda a: f"arricchimento:{a[0]}",
         "/amministrazione?scheda=arricchimenti"),
@@ -88,14 +89,21 @@ def descrivi(compito: str, args) -> dict:
 
 def riassumi(compito: str, risultato) -> str:
     """L'esito in una frase, dove lo si sa dire; altrimenti il risultato com'è, accorciato."""
-    if compito.endswith("importa_edizione_dal_portale") and isinstance(risultato, dict):
-        return (f"Nuova versione {risultato.get('versione')}" if risultato.get("nuova")
-                else f"Nessuna novità: il contenuto coincide con la versione {risultato.get('versione')}")
+    if isinstance(risultato, dict) and risultato.get("stato") == "interrotto":
+        return ("Interrotto da un amministratore: le modifiche sono state annullate" if compito.endswith("esegui_arricchimento")
+                else "Interrotta da un amministratore: le modifiche sono state annullate")
+    if compito.endswith(("importa_edizione_dal_portale", "import_source_version")) and isinstance(risultato, dict):
+        frase = (f"Nuova versione {risultato.get('versione')}" if risultato.get("nuova")
+                 else f"Nessuna novità: il contenuto coincide con la versione {risultato.get('versione')}")
+        return frase + _controlli(risultato)
+    if compito.endswith("aggiornamento_notturno_fonti") and isinstance(risultato, dict):
+        nuove = sum(1 for e in risultato.get("edizioni", []) if isinstance(e, dict) and e.get("nuova"))
+        errori = sum(1 for e in risultato.get("edizioni", []) if isinstance(e, dict) and e.get("errore"))
+        return (f"{len(risultato.get('edizioni', []))} edizioni seguite: {nuove} con novità, {errori} con errori"
+                + _controlli(risultato))
     if compito.endswith("aggiorna_catalogo_dei_portali") and isinstance(risultato, dict):
         return " · ".join(f"{p}: {x.get('edizioni')} edizioni, {x.get('nuove')} nuove, {x.get('cambiate')} cambiate"
                           for p, x in risultato.items() if isinstance(x, dict))
-    if compito.endswith("esegui_arricchimento") and isinstance(risultato, dict) and risultato.get("stato") == "interrotto":
-        return "Interrotto da un amministratore: le modifiche sono state annullate"
     if compito.endswith("esegui_arricchimento") and isinstance(risultato, dict):
         return str(risultato.get("errore") or risultato.get("esito") or risultato.get("stato") or "")[:500]
     if compito.endswith("elimina_fonti") and isinstance(risultato, dict):
@@ -104,6 +112,13 @@ def riassumi(compito: str, risultato) -> str:
     if risultato is None:
         return ""
     return json.dumps(risultato, ensure_ascii=False, default=str)[:500]
+
+
+def _controlli(risultato: dict) -> str:
+    c = risultato.get("controlli")
+    if c is None:
+        return ""
+    return f" · controlli sull'intera base {c}" if isinstance(c, str) else " · controlli sull'intera base fatti"
 
 
 def _voce(task_id: str, compito: str, args) -> Attivita:

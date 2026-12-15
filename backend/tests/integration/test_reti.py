@@ -88,7 +88,7 @@ def test_rete_ricostruita_dal_risultato_salvato(versione):
 
 @pytest.mark.req("REQ-RET-06", "REQ-AGG-06")
 def test_lavori_in_coda_importazione_e_calcolo(fonte, fixture_path):
-    vid = import_source_version(fonte.pk, str(fixture_path))
+    vid = import_source_version(fonte.pk, str(fixture_path))["versione"]
     spec = NetworkSpec.objects.create(name="coda", kinds=["person"])
     run = NetworkRun.objects.get(pk=compute_network(spec.pk, [vid]))
     assert run.params["versioni"] == {str(vid): run.versions.get().sha256}

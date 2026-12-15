@@ -39,7 +39,7 @@ describe('Avanzamento', () => {
     expect(barra.attributes('aria-valuenow')).toBe('43')
     expect(w.text()).toContain('43% · confronto delle schede · coppie candidate · da 2 min · circa 3 min')
     await w.find('button.ferma').trigger('click')
-    expect(w.find('.conferma').text()).toContain('Tutte le modifiche di questo lavoro saranno annullate')
+    expect(w.find('.conferma').text()).toContain('Le modifiche ancora in corso saranno annullate')
     await w.findAll('.conferma button')[1].trigger('click')               // ci ripensa
     expect(w.emitted('interrompi')).toBeUndefined()
     await w.find('button.ferma').trigger('click')

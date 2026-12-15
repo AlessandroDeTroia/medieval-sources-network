@@ -135,6 +135,62 @@ Il conteggio si aggiorna ogni 3 secondi mentre qualcosa gira e ogni 30 altriment
 - `GET attivita/?task=<id>`: un solo lavoro;
 - `POST attivita/<id>/interrompi/`: ferma un arricchimento (REQ-ARR-29).
 
+### Registro, interruzione di ogni lavoro e «Ferma tutto» (REQ-UI-31)
+
+Richiesta di Alessandro De Troia del 15 dicembre 2026. C'erano 15 attività, alcune in coda e altre in corso da ore,
+e si potevano fermare solo gli arricchimenti. Inoltre dopo ogni importazione partiva, staccato, un «controllo
+sull'intera base»: cinquanta importazioni accodavano cinquanta controlli.
+
+**Registro.** È la scheda «Attività» dell'Amministrazione, solo per gli amministratori; ci porta anche il pannello
+accanto alla campanella. Contiene:
+- i conteggi per stato, che fanno da filtri: attive, in corso, in coda, senza notizie, finite, interrotte, errori, tutte;
+- il filtro per tipo;
+- l'elenco a pagine, dal più recente, con chi ha avviato il lavoro, da quanto gira, l'esito e l'avanzamento.
+
+Il registro si aggiorna da solo ogni cinque secondi, ma solo quando la pagina è visibile.
+
+**Fermare un lavoro, di qualsiasi tipo.** Dalla riga, con conferma nella pagina:
+- **in coda**: non parte più. Il worker lo revoca, e se il messaggio arriva lo stesso, il lavoro guarda la richiesta
+  prima di cominciare e non fa nulla;
+- **in corso**: il worker termina il processo. PostgreSQL annulla la transazione aperta, perché la connessione si
+  chiude. Gli arricchimenti, che segnalano spesso l'avanzamento, prima si fermano da sé alla segnalazione successiva;
+  se non basta, «Ferma subito, senza aspettare» li termina;
+- **senza notizie** (fermati da un riavvio del worker): la voce si chiude.
+
+Che cosa si annulla:
+- i lavori di controlli e reti girano in una sola transazione: non resta nulla;
+- le importazioni annullano l'edizione in corso; quelle già finite restano;
+- l'aggiornamento notturno annulla l'edizione su cui si trova;
+- arricchimenti ed eliminazioni hanno già una transazione propria (REQ-ARR-29, REQ-AGG-10).
+
+**Ferma tutto.** Svuota la coda e ferma tutto ciò che è in coda o in corso, chiudendo anche i registri degli
+arricchimenti rimasti aperti. Prima di confermare, dice quante attività sono in coda, in corso e senza notizie. Gli
+altri amministratori ricevono una notifica di tipo «Attività fermate», che si può spegnere.
+
+**I controlli fanno parte dell'importazione.** Sono la sua ultima fase: importazione, poi controlli sull'intera base
+in una transazione, poi l'esplorazione di partenza preparata nella cache. Non sono più un'attività a sé.
+
+Se dopo un'importazione ce n'è un'altra in coda, o una partita più tardi, i controlli li fa quella: una serie di
+importazioni li fa una volta sola, alla fine. Quella partita per ultima li fa sempre, quindi non restano mai senza
+controlli. L'esito dice «controlli sull'intera base fatti» oppure «rimandati all'ultima importazione». Vale anche per
+l'aggiornamento notturno.
+
+**Come funziona.** Ogni compito nasce da `apps.notifications.lavori.Compito` (`config/celery.py`), che:
+- controlla la richiesta di interruzione prima di partire;
+- segue l'avanzamento;
+- se il compito è dichiarato `atomico`, lo esegue in una transazione.
+
+La prova con un worker vero (Redis e una base temporanea) ha dato:
+- un lavoro che non segnala nulla, terminato in corso: nulla resta;
+- uno che segnala: si ferma da sé e annulla;
+- uno in coda: scartato dal worker;
+- «Ferma tutto» con uno in corso e tre in coda: quattro interrotti, nessuna scheda rimasta, e il worker continua a lavorare.
+
+**API:**
+- `GET attivita/registro/`, con `stato`, `tipo`, `pagina`;
+- `POST attivita/<id>/interrompi/`, con `subito` facoltativo;
+- `POST attivita/ferma-tutto/`.
+
 ### Arricchimenti lunghi: avanzamento e interruzione (REQ-ARR-29)
 
 Richiesta di Alessandro De Troia del 15 dicembre 2026: un arricchimento lungo non si poteva fermare né si sapeva quando

@@ -147,9 +147,8 @@ def test_interrompere_dal_pannello_e_dalle_attivita(client_amministratore, clien
     # dalle attività: senza scheda di arricchimento, o di un altro tipo
     orfana = Attivita.objects.create(tipo="arricchimento", compito="x", titolo="?", oggetto="arricchimento:999999",
                                      stato="in corso")
-    assert client_amministratore.post(f"/api/attivita/{orfana.pk}/interrompi/").status_code == 404
-    altra = Attivita.objects.create(tipo="importazione", compito="x", titolo="?", stato="in corso")
-    assert client_amministratore.post(f"/api/attivita/{altra.pk}/interrompi/").status_code == 409
+    r = client_amministratore.post(f"/api/attivita/{orfana.pk}/interrompi/")     # senza registro: si ferma lo stesso
+    assert r.status_code == 202 and r.json()["come"] == "richiesta"
     senza_id = Arricchimento.objects.create(modulo="prova", stato="in corso")
     a3 = Attivita.objects.create(tipo="arricchimento", compito="x", titolo="?", oggetto=f"arricchimento:{senza_id.pk}",
                                  task_id="t-tre", stato="in corso")

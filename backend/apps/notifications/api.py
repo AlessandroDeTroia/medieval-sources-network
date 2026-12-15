@@ -17,6 +17,7 @@ from apps.notifications.avanzamento import leggi
 from apps.notifications.models import Attivita, Notifica, PreferenzeNotifiche
 
 QUANTE = 50
+PER_PAGINA = 50
 
 
 class NotificaSerializer(serializers.ModelSerializer):
@@ -94,8 +95,8 @@ class AttivitaSerializer(serializers.ModelSerializer):
         return leggi(a.task_id) if a.stato == Attivita.Stato.IN_CORSO else None
 
     def get_interrompibile(self, a):
-        """Per ora si fermano gli arricchimenti, che girano in una sola transazione (REQ-ARR-29)."""
-        return a.tipo == "arricchimento" and a.stato in (Attivita.Stato.IN_CODA, Attivita.Stato.IN_CORSO)
+        """Ogni attività in coda o in corso si può fermare (REQ-UI-31)."""
+        return a.stato in (Attivita.Stato.IN_CODA, Attivita.Stato.IN_CORSO)
 
 
 class AttivitaViewSet(viewsets.GenericViewSet):
@@ -104,7 +105,9 @@ class AttivitaViewSet(viewsets.GenericViewSet):
     - ``GET attivita/``: quelle in coda o in corso (le più vecchie di qualche ora sono «senza notizie»), poi le
       ultime finite, al massimo ``QUANTE``; con ``in_corso``, il loro numero;
     - ``GET attivita/?task=<id>``: una sola, per seguire un lavoro appena messo in coda;
-    - ``POST attivita/<id>/interrompi/``: ferma un arricchimento e ne annulla le modifiche (REQ-ARR-29).
+    - ``POST attivita/<id>/interrompi/``: ferma un'attività di qualsiasi tipo e ne annulla le modifiche (REQ-UI-31);
+    - ``POST attivita/ferma-tutto/``: il «reset», tutto ciò che è in coda o in corso;
+    - ``GET attivita/registro/``: il registro, con filtri, conteggi e pagine.
 
     Le attività in corso portano l'avanzamento (quota, fase, tempo trascorso e stima di quello che resta) se il
     lavoro lo segnala.
@@ -129,19 +132,62 @@ class AttivitaViewSet(viewsets.GenericViewSet):
 
     @action(detail=True, methods=["post"])
     def interrompi(self, request, pk=None):
-        """Ferma un lavoro interrompibile (un arricchimento) e ne annulla le modifiche (REQ-ARR-29)."""
-        from apps.prosopography.arricchimenti import interrompi
-        from apps.prosopography.models import Arricchimento
+        """Ferma un'attività in coda o in corso, di qualsiasi tipo, annullando le modifiche in corso (REQ-UI-31)."""
+        from apps.notifications.lavori import interrompi
         a = Attivita.objects.filter(pk=pk).first()
         if a is None:
             return Response({"errore": "attività inesistente"}, status=404)
         if not AttivitaSerializer().get_interrompibile(a):
-            return Response({"errore": "questa attività non si può interrompere"}, status=409)
-        lavoro = Arricchimento.objects.filter(pk=a.oggetto.partition(":")[2] or 0).first()
-        if lavoro is None:
-            return Response({"errore": "arricchimento inesistente"}, status=404)
-        if not lavoro.task_id and a.task_id:
-            lavoro.task_id = a.task_id
-        interrompi(lavoro)
+            return Response({"errore": "questa attività è già finita"}, status=409)
+        come = interrompi(a, forza=bool(request.data.get("subito")))
         a.refresh_from_db()
-        return Response(AttivitaSerializer(a).data, status=202)
+        return Response({**AttivitaSerializer(a).data, "come": come}, status=202)
+
+    @action(detail=False, methods=["post"], url_path="ferma-tutto")
+    def ferma_tutto(self, request):
+        """Il «reset»: svuota la coda e ferma tutto ciò che è in coda o in corso (REQ-UI-31)."""
+        from apps.notifications.lavori import ferma_tutto
+        return Response(ferma_tutto(request.user), status=202)
+
+    @action(detail=False)
+    def registro(self, request):
+        """Il registro delle attività (REQ-UI-31): filtri per stato e tipo, conteggi, pagine da ``PER_PAGINA``.
+
+        ``stato``: ``attive`` (in coda o in corso, le predefinite), ``in coda``, ``in corso``, ``senza notizie``,
+        ``finita``, ``interrotta``, ``errore``, ``tutte``."""
+        from django.db.models import Count
+        S = Attivita.Stato
+        tutte = Attivita.objects.select_related("avviata_da")
+        stato = request.query_params.get("stato") or "attive"
+        tipo = request.query_params.get("tipo") or ""
+        attive = [a for a in tutte.filter(stato__in=[S.IN_CODA, S.IN_CORSO])]
+        ferme = [a.pk for a in attive if senza_notizie(a)]
+        conti = {
+            "in coda": sum(1 for a in attive if a.stato == S.IN_CODA and a.pk not in ferme),
+            "in corso": sum(1 for a in attive if a.stato == S.IN_CORSO and a.pk not in ferme),
+            "senza notizie": len(ferme),
+            **dict(tutte.filter(stato__in=[S.FINITA, S.INTERROTTA, S.ERRORE]).values_list("stato").annotate(n=Count("pk"))),
+        }
+        if stato == "attive":
+            qs = tutte.filter(stato__in=[S.IN_CODA, S.IN_CORSO])
+        elif stato == "senza notizie":
+            qs = tutte.filter(pk__in=ferme)
+        elif stato in (S.IN_CODA, S.IN_CORSO):
+            qs = tutte.filter(stato=stato).exclude(pk__in=ferme)
+        elif stato in (S.FINITA, S.INTERROTTA, S.ERRORE):
+            qs = tutte.filter(stato=stato)
+        elif stato == "tutte":
+            qs = tutte
+        else:
+            return Response({"errore": "stato sconosciuto"}, status=400)
+        tipi = dict(qs.values_list("tipo").annotate(n=Count("pk")))
+        if tipo:
+            qs = qs.filter(tipo=tipo)
+        totale = qs.count()
+        try:
+            pagina = max(1, int(request.query_params.get("pagina") or 1))
+        except ValueError:
+            return Response({"errore": "pagina deve essere un numero"}, status=400)
+        voci = qs.order_by("-creata_il")[(pagina - 1) * PER_PAGINA:pagina * PER_PAGINA]
+        return Response({"conti": conti, "tipi": tipi, "totale": totale, "pagina": pagina, "per_pagina": PER_PAGINA,
+                         "attivita": AttivitaSerializer(voci, many=True).data})
