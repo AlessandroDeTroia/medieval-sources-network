@@ -6,7 +6,8 @@
 import { Bell, BellOff, ChevronLeft, ChevronRight, Download, ExternalLink, RefreshCw, Search, X } from 'lucide-vue-next'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { get, post } from '../api'
+import { get, post, type Attivita } from '../api'
+import { durata, segui as seguiLavoro, vivaPer } from '../attivita'
 import {
   NOMI_PORTALI, STATI, conteggi, filtra, ordina, pagina, type Edizione, type Faccetta, type Filtri, type Ordine,
 } from '../catalogo'
@@ -19,6 +20,25 @@ const caricato = ref(false)
 const errore = ref('')
 const messaggio = ref('')
 const inCorso = ref<Set<number | 'catalogo'>>(new Set())
+/** Lavori messi in coda da questa pagina e non ancora finiti: il pulsante resta in attesa (REQ-UI-29). */
+const attese = ref<Set<number | 'catalogo'>>(new Set())
+const oggettoDi = (k: number | 'catalogo') => (k === 'catalogo' ? 'catalogo' : `edizione:${k}`)
+/** Occupato: la richiesta parte, il lavoro aspetta in coda o gira (anche se l'ha avviato qualcun altro). */
+const occupato = (k: number | 'catalogo') => inCorso.value.has(k) || attese.value.has(k) || !!vivaPer(oggettoDi(k))
+const statoLavoro = (k: number | 'catalogo') => {
+  const a = vivaPer(oggettoDi(k))
+  return a ? (a.stato === 'in coda' ? 'in coda' : `in corso da ${durata(a)}`) : attese.value.has(k) ? 'in coda' : ''
+}
+/** Il lavoro è in coda: si aspetta la fine e se ne dice l'esito, senza tornare allo stato di prima in silenzio. */
+function aspetta(k: number | 'catalogo', task: string, titolo: string) {
+  attese.value = new Set([...attese.value, k])
+  seguiLavoro(task, async (a: Attivita) => {
+    const s = new Set(attese.value); s.delete(k); attese.value = s
+    if (a.stato === 'errore') { errore.value = `${titolo}: ${a.esito || 'il lavoro non è riuscito'}`; messaggio.value = '' }
+    else { messaggio.value = `${titolo}: ${a.esito || 'fatto'}.`; errore.value = '' }
+    await carica()
+  })
+}
 const filtri = reactive<Filtri>({ portale: '', gruppo: '', stato: '', tipo: '', secolo: '', q: String(route?.query.q ?? '') })
 const ordine = ref<Ordine>('importate')
 const n = ref(1)
@@ -63,18 +83,24 @@ async function lavoro(chiave: number | 'catalogo', fn: () => Promise<string>) {
 
 function aggiornaCatalogo() {
   return lavoro('catalogo', async () => {
-    const r = await post<{ esito?: Record<string, { edizioni: number; nuove: number; cambiate: number; non_piu_elencate: number }> }>('catalogo/aggiorna/', {})
+    const r = await post<{ task?: string; esito?: Record<string, { edizioni: number; nuove: number; cambiate: number; non_piu_elencate: number }> }>('catalogo/aggiorna/', {})
     await carica()
-    if (!r.esito) return 'Aggiornamento del catalogo in coda: ricaricare la pagina tra poco.'
+    if (!r.esito) {
+      if (r.task) aspetta('catalogo', r.task, 'Aggiornamento del catalogo')
+      return 'Aggiornamento del catalogo in coda: l\'esito compare qui quando finisce; intanto puoi fare altro.'
+    }
     return Object.entries(r.esito).map(([p, x]) => `${NOMI_PORTALI[p] ?? p}: ${x.edizioni} edizioni, ${x.nuove} nuove, ${x.cambiate} cambiate, ${x.non_piu_elencate} non più elencate`).join(' · ')
   })
 }
 
 function importa(e: Edizione) {
   return lavoro(e.id, async () => {
-    const r = await post<{ esito?: { versione: number; nuova: boolean } }>(`catalogo/${e.id}/importa/`, {})
+    const r = await post<{ task?: string; esito?: { versione: number; nuova: boolean } }>(`catalogo/${e.id}/importa/`, {})
     await carica()
-    if (!r.esito) return `«${e.titolo}»: importazione in coda; l'esito compare nella tabella e tra le notifiche.`
+    if (!r.esito) {
+      if (r.task) aspetta(e.id, r.task, `«${e.titolo}»`)
+      return `«${e.titolo}»: importazione in coda. Il pulsante resta in attesa finché non finisce; l'esito compare qui e tra le attività.`
+    }
     return r.esito.nuova ? `«${e.titolo}»: importata la versione ${r.esito.versione}.` : `«${e.titolo}»: nessuna novità rispetto alla versione ${r.esito.versione}.`
   })
 }
@@ -93,9 +119,9 @@ const azione = (e: Edizione) => (e.fonte ? `Aggiorna «${e.titolo}» dal portale
   <section class="card catalogo">
     <div class="testa">
       <h2>Catalogo delle edizioni</h2>
-      <button type="button" class="aggiorna" :disabled="inCorso.has('catalogo')" @click="aggiornaCatalogo">
-        <RefreshCw :size="16" aria-hidden="true" :class="{ gira: inCorso.has('catalogo') }" />
-        {{ inCorso.has('catalogo') ? 'Aggiornamento…' : 'Aggiorna il catalogo dai portali' }}</button>
+      <button type="button" class="aggiorna" :disabled="occupato('catalogo')" @click="aggiornaCatalogo">
+        <RefreshCw :size="16" aria-hidden="true" :class="{ gira: occupato('catalogo') }" />
+        {{ occupato('catalogo') ? `Aggiornamento ${statoLavoro('catalogo') || 'in corso'}…` : 'Aggiorna il catalogo dai portali' }}</button>
     </div>
     <p class="muted">Le edizioni elencate da Textor e da Mezzogiorno medievale. «Importa» scarica l'edizione con gli
       authority file aggiornati e crea una versione nuova solo se il contenuto è cambiato; le edizioni seguite si
@@ -160,15 +186,17 @@ const azione = (e: Edizione) => (e.fonte ? `Aggiorna «${e.titolo}» dal portale
                   <span v-if="e.fonte_attiva === false" class="tag rifiutato" title="Fonte disattivata in Amministrazione → Versioni: non conta e non si aggiorna di notte">
                     disattivata<template v-if="e.segui">: aggiornamento sospeso</template></span></div>
                 <div v-else-if="e.esito" class="muted esito">{{ e.esito }}</div>
+                <div v-if="statoLavoro(e.id)" class="lavoro" role="status">Importazione {{ statoLavoro(e.id) }}…</div>
               </div>
               <div class="azioni">
                 <button type="button" class="icona" :class="{ acceso: e.segui }" :aria-pressed="e.segui" :disabled="inCorso.has(e.id)"
                         :aria-label="`${e.segui ? 'Non seguire più' : 'Segui ogni notte'} «${e.titolo}»`"
                         :title="e.segui ? 'Seguita ogni notte: clic per smettere' : 'Segui ogni notte'" @click="segui(e, !e.segui)">
                   <Bell v-if="e.segui" :size="18" aria-hidden="true" /><BellOff v-else :size="18" aria-hidden="true" /></button>
-                <button type="button" class="icona primaria" :disabled="inCorso.has(e.id) || !e.presente" :aria-label="azione(e)"
-                        :title="azione(e)" @click="importa(e)">
-                  <RefreshCw v-if="inCorso.has(e.id) || e.fonte" :size="18" aria-hidden="true" :class="{ gira: inCorso.has(e.id) }" />
+                <button type="button" class="icona primaria" :disabled="occupato(e.id) || !e.presente"
+                        :aria-label="occupato(e.id) ? `«${e.titolo}»: importazione ${statoLavoro(e.id) || 'in corso'}` : azione(e)"
+                        :title="occupato(e.id) ? `Importazione ${statoLavoro(e.id) || 'in corso'}` : azione(e)" @click="importa(e)">
+                  <RefreshCw v-if="occupato(e.id) || e.fonte" :size="18" aria-hidden="true" :class="{ gira: occupato(e.id) }" />
                   <Download v-else :size="18" aria-hidden="true" /></button>
               </div>
             </li>
@@ -218,6 +246,7 @@ details li button.scelto { background: var(--accent); color: var(--accent-ink); 
 .ordine { margin-left: auto; flex-direction: row; align-items: center; gap: .35rem; font-size: .88rem; }
 .righe { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
 .righe li { display: flex; gap: .8rem; align-items: flex-start; padding: .65rem .2rem; border-bottom: 1px solid var(--line); }
+.lavoro { font-size: .85rem; color: var(--accent); }
 .righe li.importata { background: color-mix(in srgb, var(--ok-bg) 45%, transparent); }
 .righe li.assente { opacity: .6; }
 .info { flex: 1; min-width: 0; }

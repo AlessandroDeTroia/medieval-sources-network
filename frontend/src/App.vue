@@ -8,9 +8,11 @@ import { ClipboardCheck, Library, Network, Settings, Users } from 'lucide-vue-ne
 import { watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AttributionBand from './components/AttributionBand.vue'
+import AttivitaInCorso from './components/AttivitaInCorso.vue'
 import CampanellaNotifiche from './components/CampanellaNotifiche.vue'
 import MenuUtente from './components/MenuUtente.vue'
 import { STATIC } from './api'
+import { avviaAttivita, fermaAttivita } from './attivita'
 import { avviaControllo, fermaControllo } from './notifiche'
 import { esci, sessione } from './sessione'
 
@@ -25,6 +27,8 @@ const VOCI = [
 const router = useRouter()
 const route = useRoute()
 watch(() => sessione.value.autenticato, a => (a ? avviaControllo() : fermaControllo()), { immediate: true })
+// attività in corso (REQ-UI-29): solo per gli amministratori, che avviano importazioni, controlli e arricchimenti
+watch(() => sessione.value.amministratore, a => (a ? avviaAttivita() : fermaAttivita()), { immediate: true })
 
 async function chiudiSessione() {
   await esci()
@@ -43,6 +47,7 @@ async function chiudiSessione() {
       </RouterLink>
     </nav>
     <div class="azioni">
+      <AttivitaInCorso v-if="!STATIC && sessione.amministratore" />
       <CampanellaNotifiche v-if="!STATIC && sessione.autenticato" />
       <MenuUtente @esci="chiudiSessione" />
     </div>

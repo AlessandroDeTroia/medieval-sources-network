@@ -1,0 +1,145 @@
+"""Attività in corso (REQ-UI-29): ogni lavoro in coda si registra da sé, dalla messa in coda alla fine.
+
+I segnali di Celery coprono tutti i lavori, anche quelli che partono di notte senza nessuno davanti:
+- ``before_task_publish``: messo in coda (solo con un broker vero; in esecuzione immediata non scatta);
+- ``task_prerun``: iniziato (crea la voce se manca);
+- ``task_success`` e ``task_failure``: finito, con un riassunto dell'esito o il messaggio d'errore.
+
+Chi ha avviato il lavoro dall'interfaccia si registra con :func:`avviata_da` subito dopo la messa in coda.
+Un lavoro «in corso» da più di ``ORE_SENZA_NOTIZIE`` ore probabilmente si è interrotto (riavvio del worker):
+l'elenco lo dice, invece di mostrarlo per sempre come in corso.
+
+Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516). AGPL-3.0-or-later.
+"""
+from __future__ import annotations
+
+import json
+from datetime import timedelta
+
+from celery.signals import before_task_publish, task_failure, task_prerun, task_success
+from django.utils import timezone
+
+from apps.notifications.models import Attivita
+
+ORE_SENZA_NOTIZIE = 6
+S = Attivita.Stato
+
+
+def _edizione(eid):
+    from apps.sources.models import Edizione
+    ed = Edizione.objects.filter(pk=eid).first()
+    return ed.titolo if ed else f"edizione {eid}"
+
+
+def _fonte(sid):
+    from apps.sources.models import Source
+    s = Source.objects.filter(pk=sid).first()
+    return s.title if s else f"fonte {sid}"
+
+
+def _arricchimento(lid):
+    from apps.prosopography.models import Arricchimento
+    a = Arricchimento.objects.filter(pk=lid).first()
+    return getattr(a, "modulo", "") or f"lavoro {lid}"
+
+
+#: nome del lavoro → (tipo, titolo dagli argomenti, oggetto, collegamento)
+DESCRIZIONI = {
+    "apps.sources.tasks.importa_edizione_dal_portale": (
+        "importazione", lambda a: f"Importazione di «{_edizione(a[0])}»", lambda a: f"edizione:{a[0]}",
+        "/amministrazione?scheda=edizioni"),
+    "apps.sources.tasks.import_source_version": (
+        "importazione", lambda a: f"Importazione di una versione di «{_fonte(a[0])}»", lambda a: f"fonte:{a[0]}", "/"),
+    "apps.sources.tasks.aggiorna_catalogo_dei_portali": (
+        "catalogo", lambda a: "Aggiornamento del catalogo dei portali", lambda a: "catalogo", "/amministrazione?scheda=edizioni"),
+    "apps.sources.tasks.aggiornamento_notturno_fonti": (
+        "aggiornamento notturno", lambda a: "Aggiornamento notturno: catalogo ed edizioni seguite", lambda a: "catalogo",
+        "/amministrazione?scheda=edizioni"),
+    "apps.quality.tasks.run_checks": (
+        "controlli", lambda a: "Controlli su tutta la base", lambda a: "controlli", "/revisione"),
+    "apps.quality.tasks.portal_checks_after_import": (
+        "controlli", lambda a: "Controlli sull'intera base dopo un'importazione", lambda a: "controlli", "/revisione"),
+    "apps.prosopography.tasks.esegui_arricchimento": (
+        "arricchimento", lambda a: f"Arricchimento: {_arricchimento(a[0])}", lambda a: f"arricchimento:{a[0]}",
+        "/amministrazione?scheda=arricchimenti"),
+    "apps.networks.tasks.compute_network": (
+        "rete", lambda a: "Calcolo di una rete", lambda a: f"specifica:{a[0]}", "/esplora"),
+    "apps.networks.tasks.verify_network": (
+        "rete", lambda a: "Verifica di robustezza di una rete", lambda a: f"rete:{a[0]}", "/esplora"),
+}
+
+
+def descrivi(compito: str, args) -> dict:
+    tipo, titolo, oggetto, collegamento = DESCRIZIONI.get(
+        compito, ("altro", lambda a: compito.rsplit(".", 1)[-1].replace("_", " "), lambda a: "", ""))
+    args = list(args or [])
+    try:
+        return {"tipo": tipo, "titolo": titolo(args)[:300], "oggetto": oggetto(args)[:100], "collegamento": collegamento}
+    except Exception:                                      # argomenti inattesi: il titolo generico basta
+        return {"tipo": tipo, "titolo": compito.rsplit(".", 1)[-1].replace("_", " ")[:300], "oggetto": "",
+                "collegamento": collegamento}
+
+
+def riassumi(compito: str, risultato) -> str:
+    """L'esito in una frase, dove lo si sa dire; altrimenti il risultato com'è, accorciato."""
+    if compito.endswith("importa_edizione_dal_portale") and isinstance(risultato, dict):
+        return (f"Nuova versione {risultato.get('versione')}" if risultato.get("nuova")
+                else f"Nessuna novità: il contenuto coincide con la versione {risultato.get('versione')}")
+    if compito.endswith("aggiorna_catalogo_dei_portali") and isinstance(risultato, dict):
+        return " · ".join(f"{p}: {x.get('edizioni')} edizioni, {x.get('nuove')} nuove, {x.get('cambiate')} cambiate"
+                          for p, x in risultato.items() if isinstance(x, dict))
+    if compito.endswith("esegui_arricchimento") and isinstance(risultato, dict):
+        return str(risultato.get("errore") or risultato.get("esito") or risultato.get("stato") or "")[:500]
+    if risultato is None:
+        return ""
+    return json.dumps(risultato, ensure_ascii=False, default=str)[:500]
+
+
+def _voce(task_id: str, compito: str, args) -> Attivita:
+    a = Attivita.objects.filter(task_id=task_id).first() if task_id else None
+    return a or Attivita(task_id=task_id or "", compito=compito, **descrivi(compito, args))
+
+
+@before_task_publish.connect
+def _in_coda(sender=None, headers=None, body=None, **kw):
+    headers = headers or {}
+    tid = headers.get("id")
+    if not tid or Attivita.objects.filter(task_id=tid).exists():
+        return
+    args = body[0] if isinstance(body, (list, tuple)) and body else ()
+    _voce(tid, sender or headers.get("task", ""), args).save()
+
+
+@task_prerun.connect
+def _iniziata(task_id=None, task=None, args=None, **kw):
+    a = _voce(task_id, task.name, args)
+    a.stato, a.iniziata_il = S.IN_CORSO, timezone.now()
+    a.save()
+
+
+@task_success.connect
+def _finita(sender=None, result=None, **kw):
+    tid = sender.request.id if sender is not None else None
+    a = Attivita.objects.filter(task_id=tid).first() if tid else None
+    if a:
+        a.stato, a.finita_il, a.esito = S.FINITA, timezone.now(), riassumi(a.compito, result)
+        a.save(update_fields=["stato", "finita_il", "esito"])
+
+
+@task_failure.connect
+def _errore(sender=None, task_id=None, exception=None, args=None, **kw):
+    a = _voce(task_id, getattr(sender, "name", ""), args)
+    a.stato, a.finita_il, a.esito = S.ERRORE, timezone.now(), f"{type(exception).__name__}: {exception}"[:1000]
+    a.save()
+
+
+def avviata_da(task_id: str, user) -> None:
+    """Chi ha messo il lavoro in coda dall'interfaccia."""
+    if task_id and getattr(user, "is_authenticated", False):
+        Attivita.objects.filter(task_id=task_id).update(avviata_da=user)
+
+
+def senza_notizie(a: Attivita, adesso=None) -> bool:
+    adesso = adesso or timezone.now()
+    inizio = a.iniziata_il or a.creata_il
+    return a.stato in (S.IN_CODA, S.IN_CORSO) and inizio < adesso - timedelta(hours=ORE_SENZA_NOTIZIE)

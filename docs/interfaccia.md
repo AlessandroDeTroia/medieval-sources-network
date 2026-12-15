@@ -107,6 +107,33 @@ Il catalogo segue la sequenza panoramica, poi filtro, poi dettaglio su richiesta
 
 Codice: `frontend/src/catalogo.ts` per faccette, conteggi, secoli, ordine e pagine; `CatalogoEdizioni.vue`.
 
+## Attività in corso (REQ-UI-29)
+
+Richiesta di Alessandro De Troia del 15 dicembre 2026. Prima, un pulsante che metteva in coda un lavoro (importare, aggiornare il catalogo, rieseguire i controlli) girava finché la richiesta partiva, poi tornava com'era, senza dire che il lavoro era ancora in corso né com'era finito. Ora lo stato del sistema resta visibile (Nielsen, Molich 1990, doi:10.1145/97243.97281) e un lavoro lungo mostra che procede (Myers 1985, doi:10.1145/317456.317459).
+
+**Registro.** Ogni lavoro in coda si registra da sé, anche quelli notturni. Le fasi sono «in coda», «in corso», «finita» ed «errore». Per ognuno restano:
+- chi l'ha avviato, oppure «automatica»;
+- da quando gira;
+- l'esito in una frase («Nuova versione 9», «Textor: 20 edizioni, 1 nuove») o il messaggio d'errore.
+
+I lavori registrati sono: importazioni, catalogo, aggiornamento notturno, controlli, arricchimenti, calcolo e verifica delle reti. Un lavoro «in corso» senza notizie da più di sei ore probabilmente si è interrotto, per esempio con un riavvio: l'elenco lo dice, invece di mostrarlo in corso per sempre.
+
+**Icona accanto alla campanella.** È visibile solo agli amministratori:
+- mostra il numero dei lavori che girano, e gira anche lei finché ce n'è uno;
+- il pannello si apre solo a richiesta ed elenca prima i lavori in corso, poi gli ultimi finiti, con il collegamento al punto del portale;
+- quando non gira nulla, lo dice: si può passare ad altre operazioni.
+
+Il conteggio si aggiorna ogni 3 secondi mentre qualcosa gira e ogni 30 altrimenti, solo con la pagina in primo piano.
+
+**Pulsanti che aspettano.** «Importa», «Aggiorna dal portale», «Aggiorna il catalogo dai portali» e «Riesegui» dei controlli restano in attesa finché il lavoro non finisce:
+- mentre aspetta, il pulsante dice «in coda» o «in corso da 2 min»;
+- alla fine dicono com'è andata, o l'errore;
+- un'importazione avviata da un altro amministratore tiene occupato lo stesso pulsante.
+
+**API:**
+- `GET attivita/`: in corso e ultime finite, solo amministratori;
+- `GET attivita/?task=<id>`: un solo lavoro.
+
 ## Esplora: la rete si sta aggiornando
 
 Richiesta del 14 dicembre: la piccola scritta «aggiornamento…» non bastava. Mentre la rete si ricalcola, chi guarda va

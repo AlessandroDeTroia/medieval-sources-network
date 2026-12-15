@@ -4,6 +4,12 @@ import { faccetteSchede, filtraSchede, ordinaSchede, paginaSchede, type FiltriSc
 
 export interface Page<T> { count: number; next: string | null; previous: string | null; results: T[] }
 
+/** Un lavoro in coda o in corso (REQ-UI-29). */
+export interface Attivita {
+  id: number; tipo: string; titolo: string; oggetto: string; collegamento: string
+  stato: 'in coda' | 'in corso' | 'finita' | 'errore'; esito: string; avviata_da: string | null; task_id: string
+  creata_il: string; iniziata_il: string | null; finita_il: string | null; senza_notizie: boolean
+}
 export interface Corpus { id: number; slug: string; name: string; area: string; description: string }
 export interface Source {
   id: number; slug: string; title: string; portal: string; portal_url: string; connector: string

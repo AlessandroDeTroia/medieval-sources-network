@@ -12,7 +12,8 @@ from rest_framework import permissions, serializers, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
 
-from apps.notifications.models import Notifica, PreferenzeNotifiche
+from apps.notifications.attivita import senza_notizie
+from apps.notifications.models import Attivita, Notifica, PreferenzeNotifiche
 
 QUANTE = 50
 
@@ -72,3 +73,41 @@ class NotificaViewSet(viewsets.GenericViewSet):
             p.save(update_fields=["spenti"])
         return Response({"spenti": p.spenti,
                          "tipi": [{"tipo": v, "etichetta": str(l)} for v, l in Notifica.Tipo.choices]})
+
+
+class AttivitaSerializer(serializers.ModelSerializer):
+    avviata_da = serializers.SlugRelatedField(slug_field="username", read_only=True)
+    senza_notizie = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Attivita
+        fields = ["id", "tipo", "titolo", "oggetto", "collegamento", "stato", "esito", "avviata_da", "task_id",
+                  "creata_il", "iniziata_il", "finita_il", "senza_notizie"]
+
+    def get_senza_notizie(self, a):
+        return senza_notizie(a)
+
+
+class AttivitaViewSet(viewsets.GenericViewSet):
+    """Attività in corso e recenti (REQ-UI-29), per gli amministratori.
+
+    - ``GET attivita/``: quelle in coda o in corso (le più vecchie di qualche ora sono «senza notizie»), poi le
+      ultime finite, al massimo ``QUANTE``; con ``in_corso``, il loro numero;
+    - ``GET attivita/?task=<id>``: una sola, per seguire un lavoro appena messo in coda.
+    """
+    serializer_class = AttivitaSerializer
+    permission_classes = [permissions.IsAdminUser]
+    pagination_class = None
+
+    def list(self, request):
+        tid = request.query_params.get("task")
+        if tid:
+            a = Attivita.objects.filter(task_id=tid).first()
+            return Response({"attivita": [AttivitaSerializer(a).data] if a else []})
+        attive = [a for a in Attivita.objects.filter(stato__in=[Attivita.Stato.IN_CODA, Attivita.Stato.IN_CORSO])
+                  .select_related("avviata_da")]
+        vive = [a for a in attive if not senza_notizie(a)]
+        finite = list(Attivita.objects.filter(stato__in=[Attivita.Stato.FINITA, Attivita.Stato.ERRORE])
+                      .select_related("avviata_da")[:max(QUANTE - len(attive), 10)])
+        return Response({"in_corso": len(vive), "attivita": AttivitaSerializer(vive + [a for a in attive if a not in vive] + finite,
+                                                                                 many=True).data})

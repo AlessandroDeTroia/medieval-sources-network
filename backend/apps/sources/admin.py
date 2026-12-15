@@ -59,9 +59,10 @@ class EdizioneAdmin(admin.ModelAdmin):
 
     @admin.action(description="Importa ora dal portale (in coda)")
     def importa(self, request, queryset):
+        from apps.notifications.attivita import avviata_da
         from .tasks import importa_edizione_dal_portale
         for ed in queryset:
-            importa_edizione_dal_portale.delay(ed.pk)
+            avviata_da(importa_edizione_dal_portale.delay(ed.pk).id, request.user)
         self.message_user(request, f"{queryset.count()} edizioni in coda: l'esito compare nella colonna «Esito».")
 
     @admin.action(description="Segui: controlla ogni notte se c'è una versione nuova")

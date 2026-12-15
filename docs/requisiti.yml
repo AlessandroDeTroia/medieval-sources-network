@@ -245,6 +245,7 @@ sezioni:
       - {id: REQ-UI-08, stato: previsto, titolo: "Quattro ruoli: lettore, studioso, referente di corpus, amministratore"}
       - {id: REQ-UI-09, stato: implementato, titolo: "Temi tipografici con caratteri liberi (OFL) inclusi nel portale e impaginazione che si adatta fino a 320 px senza scorrimento orizzontale"}
       - {id: REQ-UI-10, stato: previsto, titolo: "Sezione di apprendimento per amministratori e ruoli avanzati: i concetti dell'analisi delle reti (nodi, archi, pesi, centralità, comunità, rete ego, modelli nulli, incertezza delle fonti) spiegati a chi ha formazione solo storica, con esempi dalle fonti del portale e rimandi alla bibliografia"}
+      - {id: REQ-UI-29, stato: implementato, titolo: "Attività in corso: ogni lavoro in coda (importazioni, catalogo, aggiornamento notturno, controlli, arricchimenti, reti) si registra da sé con chi l'ha avviato, da quando gira e com'è finito; un'icona accanto alla campanella dice quante attività girano e apre l'elenco con i dettagli; i pulsanti che mettono in coda un lavoro restano in attesa finché non finisce e dicono l'esito (richiesta di Alessandro De Troia, 15 dicembre 2026)"}
 
   - id: NF
     titolo: Requisiti non funzionali
