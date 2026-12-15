@@ -94,8 +94,9 @@ def collect_units(versions, kinds: list[str], unit: str = "sentence", include_in
     Con ``filters["date"] == "ereditate"`` un documento senza data propria usa quella della fonte o della
     raccolta (REQ-ARR-26); quali documenti l'hanno usata resta in ``Units.ereditate``.
     """
-    qs = (Mention.objects.filter(segment__document__version__in=versions, entity__kind__in=kinds or ["person"])
-          .select_related("entity", "segment", "segment__document"))
+    # Si leggono solo le colonne che servono, senza costruire oggetti: con decine di edizioni e centinaia di migliaia
+    # di menzioni la lettura degli oggetti completi era la parte più lenta dell'esplorazione (REQ-NF-06).
+    qs = Mention.objects.filter(segment__document__version__in=versions, entity__kind__in=kinds or ["person"])
     vista = Vista.da_filtri(filters)                # vista comune, o le decisioni personali registrate nei filtri
     if not include_inferred:
         qs = qs.exclude(provenance=Provenance.INFERENCE)
@@ -107,45 +108,50 @@ def collect_units(versions, kinds: list[str], unit: str = "sentence", include_in
         from apps.sources.datazione import per_documento
         from apps.sources.models import Document
         eredi = per_documento(Document.objects.filter(version__in=versions))
-    for m in qs.iterator(chunk_size=5000):
-        eid = vista.canonico(m.entity_id)
-        if vista.esclusa(m.entity, eid):
+    esclusi = vista.esclusi_comuni()
+    canonico: dict[int, int] = {}
+    righe = qs.values_list("entity_id", "entity__kind", "segment_id", "segment__paragraph", "segment__document_id",
+                           "segment__document__xml_id", "segment__document__version_id",
+                           "segment__document__date_not_before", "segment__document__date_not_after", "provenance")
+    for ent, kind, seg, par, doc, xml_id, ver, dnb, dna, prov in righe.iterator(chunk_size=20000):
+        eid = canonico.get(ent)
+        if eid is None:
+            eid = canonico[ent] = vista.canonico(ent)
+        if vista.esclusa_id(ent, eid, esclusi):
             continue
-        doc = m.segment.document
         w = 1
         if period:
-            if doc.pk not in doc_weight:
-                doc_weight[doc.pk] = aoristic_weight(doc.date_not_before, doc.date_not_after, period)
-                d = eredi.get(doc.pk) if eredi is not None and doc_weight[doc.pk] is None else None
+            if doc not in doc_weight:
+                doc_weight[doc] = aoristic_weight(dnb, dna, period)
+                d = eredi.get(doc) if eredi is not None and doc_weight[doc] is None else None
                 if d is not None:
-                    doc_weight[doc.pk] = aoristic_weight(d.da, d.a, period)
-                    if doc_weight[doc.pk]:
-                        u.ereditate[doc.pk] = d.origine
-            w = doc_weight[doc.pk]
+                    doc_weight[doc] = aoristic_weight(d.da, d.a, period)
+                    if doc_weight[doc]:
+                        u.ereditate[doc] = d.origine
+            w = doc_weight[doc]
             if w is None:
-                u.excluded["non_datati"].add(doc.pk)
+                u.excluded["non_datati"].add(doc)
                 continue
             if w == 0:
-                u.excluded["fuori_periodo"].add(doc.pk)
+                u.excluded["fuori_periodo"].add(doc)
                 continue
         if unit == "document":                          # fonti documentarie: co-presenza nello stesso atto
-            key = f"d{m.segment.document_id}"
+            key = f"d{doc}"
         elif unit == "sentence":
-            key = str(m.segment_id)
+            key = str(seg)
         else:
-            key = f"{m.segment.document_id}|{m.segment.paragraph}"
+            key = f"{doc}|{par}"
         u.units[key].add(eid)
         u.weight[key] = w
-        u.document[key] = doc.pk
-        u.section[key] = m.segment.document.xml_id
-        u.source[key] = m.segment.document.version_id
+        u.document[key] = doc
+        u.section[key] = xml_id
+        u.source[key] = ver
         u.counts[eid] += 1
-        u.inferred[eid] += m.provenance == Provenance.INFERENCE
-        if eid == m.entity_id:
-            u.labels[eid] = m.entity.label
-        u.kinds.setdefault(eid, m.entity.kind)
-    mancanti = [e for e in u.counts if e not in u.labels]     # schede canoniche senza menzioni proprie
-    u.labels.update(Entity.objects.filter(pk__in=mancanti).values_list("pk", "label"))
+        u.inferred[eid] += prov == Provenance.INFERENCE
+        u.kinds.setdefault(eid, kind)
+    ids = list(u.counts)
+    for i in range(0, len(ids), 20000):                 # il nome della scheda canonica
+        u.labels.update(Entity.objects.filter(pk__in=ids[i:i + 20000]).values_list("pk", "label"))
     return u
 
 
@@ -203,13 +209,35 @@ def build_graph(spec: NetworkSpec, versions, units: Units | None = None) -> nx.G
     return ego_filter(g, filters.get("persona"), int(filters.get("raggio") or 1))
 
 
-def analyse(spec: NetworkSpec, versions: list[SourceVersion], units: Units | None = None) -> dict:
+def riduci(g: nx.Graph, limite: int, da_tenere=()) -> tuple[nx.Graph, dict | None]:
+    """La rete mostrata: se supera ``limite`` nodi, i nodi più legati (forza, cioè la somma dei pesi dei legami,
+    sull'intera rete) con i legami tra loro, più le persone scelte. Prima il quadro e il contesto di ciò che
+    interessa, poi l'espansione a richiesta (van Ham e Perer 2009, doi:10.1109/TVCG.2009.108)."""
+    if limite <= 0 or g.number_of_nodes() <= limite:
+        return g, None
+    forza = dict(g.degree(weight="weight"))
+    scelti = [n for n in da_tenere if n in g]
+    ordine = sorted((n for n in g if n not in set(scelti)), key=lambda n: (-forza[n], n))
+    tenuti = set(scelti) | set(ordine[:max(0, limite - len(scelti))])
+    sub = g.subgraph(tenuti).copy()
+    info = {"nodi_totali": g.number_of_nodes(), "archi_totali": g.number_of_edges(), "nodi": sub.number_of_nodes(),
+            "archi": sub.number_of_edges(), "limite": limite, "criterio": "forza",
+            "forza_minima": min((forza[n] for n in tenuti if n not in set(scelti)), default=0)}
+    return sub, info
+
+
+def analyse(spec: NetworkSpec, versions: list[SourceVersion], units: Units | None = None, limite: int = 0,
+            pivot: int | None = None) -> dict:
     """Costruisce la rete e ne calcola misure, parametri e impronta, senza salvarla.
 
     ``units`` evita di rileggere le menzioni quando chi chiama le ha già raccolte con la stessa specifica.
+    Con ``limite`` (esplorazione) la rete oltre quella dimensione si riduce ai nodi più legati e le misure si
+    calcolano sulla rete mostrata, con ``pivot`` pivot per le stime: il risultato lo dichiara in ``ridotta``.
+    Le reti salvate si calcolano sempre intere (REQ-NF-06).
     """
     g = build_graph(spec, versions, units)
-    m = measures(g) if g.number_of_edges() else {}
+    g, ridotta = riduci(g, limite, persone_dei_filtri((spec.filters or {}).get("persona")))
+    m = measures(g, pivot=pivot, rapida=bool(limite)) if g.number_of_edges() else {}
     stats = {k: v for k, v in g.graph.items() if isinstance(v, (int, float))}
     stats.setdefault("nodi", g.number_of_nodes())
     stats.setdefault("archi", g.number_of_edges())
@@ -218,7 +246,7 @@ def analyse(spec: NetworkSpec, versions: list[SourceVersion], units: Units | Non
               "profilo": str(spec.profile) if spec.profile else None}
     edges = sorted([a, b, d["weight"]] for a, b, d in g.edges(data=True))
     nodes = [[n, d["label"], d["menzioni"], d["tipo"], d["menzioni_inferite"]] for n, d in g.nodes(data=True)]
-    return {"params": params, "stats": stats, "nodes": nodes, "edges": edges,
+    return {"params": params, "stats": stats, "nodes": nodes, "edges": edges, "ridotta": ridotta,
             "measures": {str(k): v for k, v in m.items()}, "sha256": fingerprint(params, edges)}
 
 
@@ -230,6 +258,7 @@ def fingerprint(params: dict, edges: list) -> str:
 def compute(spec: NetworkSpec, version_ids: list[int]) -> NetworkRun:
     versions = list(SourceVersion.objects.filter(pk__in=version_ids))
     result = analyse(spec, versions)
+    result.pop("ridotta", None)                         # la rete salvata è sempre intera
     run = NetworkRun.objects.create(spec=spec, **result)
     run.versions.set(versions)
     return run

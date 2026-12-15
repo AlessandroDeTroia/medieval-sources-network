@@ -208,7 +208,12 @@ export interface ExploreQuery {
   /** nel periodo, anche i documenti con la sola data ereditata dalla fonte o dalla raccolta (REQ-ARR-26);
    *  nell'indirizzo «date=ereditate» */
   ereditate?: boolean
+  /** nodi mostrati al massimo (REQ-NF-06): oltre, i più legati; nell'indirizzo «limite=…» se non è quello solito */
+  limite?: number
 }
+/** Nodi mostrati per impostazione: oltre, la rete si riduce ai più legati (REQ-NF-06). */
+export const LIMITE_NODI = 1500
+export const LIMITI_NODI = [500, 1500, 3000, 5000] as const
 export const EMPTY_QUERY: ExploreQuery = {
   fonti: [], portale: '', tipo_fonte: '', raccolta: '', tipi: ['person'], unita: 'sentence', inferenze: false,
   dal: null, al: null, persone: [], raggio: 1, personale: false, ereditate: false,
@@ -240,6 +245,10 @@ export interface Exploration {
     edizioni: { id: number; titolo: string; portale: string; tipo: string; versione: number; etichetta: string }[]
   }
   esclusi: { documenti_non_datati: number; documenti_fuori_periodo: number; periodo: boolean }
+  /** rete ridotta ai nodi più legati: misure calcolate sulla rete mostrata (REQ-NF-06) */
+  ridotta?: { nodi_totali: number; archi_totali: number; nodi: number; archi: number; limite: number; criterio: string; forza_minima: number } | null
+  /** risultato letto dalla cache: stessi dati, stessa combinazione */
+  dalla_cache?: boolean
   /** quanto della rete poggia su date ereditate (REQ-ARR-26) */
   date?: { modo: 'proprie' | 'ereditate'; documenti_con_data_ereditata: number; origini: Record<string, number>; quota_peso_ereditato: number }
   persona: { id: number; label: string; nella_rete: boolean } | null
@@ -274,6 +283,7 @@ export function exploreParams(q: ExploreQuery): Record<string, string> {
   if (q.personale) out.vista = 'personale'
   // conta solo con un periodo: senza, la rete è la stessa e la combinazione non deve cambiare chiave
   if (q.ereditate && (q.dal !== null || q.al !== null)) out.date = 'ereditate'
+  if (q.limite && q.limite !== LIMITE_NODI) out.limite = String(q.limite)
   return Object.fromEntries(Object.entries(out).sort(([a], [b]) => a.localeCompare(b)))
 }
 
@@ -288,6 +298,7 @@ export function parseExplore(raw: Record<string, unknown>): ExploreQuery {
     dal: num('dal'), al: num('al'), raggio: num('raggio') ?? 1,
     persone: [...new Set((str('persona') ?? '').split(',').filter(Boolean).map(Number).filter(n => !isNaN(n)))],
     personale: str('vista') === 'personale', ereditate: str('date') === 'ereditate',
+    ...(num('limite') ? { limite: num('limite')! } : {}),
   }
 }
 

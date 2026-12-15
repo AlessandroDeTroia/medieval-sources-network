@@ -18,5 +18,8 @@ def run_checks(trigger: str = ValidationRun.Trigger.SCHEDULED, user_id: int | No
 
 @shared_task
 def portal_checks_after_import() -> int:
+    from apps.networks.tasks import scalda_esplorazione
     from apps.quality.controls import validate_portal
-    return validate_portal(ValidationRun.Trigger.IMPORT).pk
+    pk = validate_portal(ValidationRun.Trigger.IMPORT).pk
+    scalda_esplorazione.delay()          # la prima esplorazione dopo un'importazione è già pronta (REQ-NF-06)
+    return pk

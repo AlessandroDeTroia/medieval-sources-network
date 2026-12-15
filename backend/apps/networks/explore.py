@@ -33,6 +33,9 @@ KINDS = ("person", "place", "group")
 MAX_PERSONS = 500
 MAX_PERSONS_EGO = 20                               # oltre, la rete ego smette di essere una rete «di qualcuno»
 MAX_SEARCH = 15
+LIMITE = 1500                                      # nodi mostrati per impostazione (REQ-NF-06)
+LIMITI = (300, 5000)                               # scelta di chi esplora; 0 = tutti, solo fino a LIMITI[1]
+PIVOT_ESPLORA = 24                                 # pivot delle stime nell'esplorazione: risposta in pochi secondi
 SCOPE_KEYS = ("fonti", "portale", "raccolta", "tipo_fonte")
 
 
@@ -78,6 +81,11 @@ def parse(query, utente=None) -> dict:
         raise ScopeError("«persona» e «raggio» vogliono numeri") from exc
     if len(persone) > MAX_PERSONS_EGO:
         raise ScopeError(f"al massimo {MAX_PERSONS_EGO} persone nella rete ego")
+    try:
+        limite = int(query.get("limite") or LIMITE)
+    except ValueError as exc:
+        raise ScopeError("«limite» vuole un numero di nodi") from exc
+    limite = LIMITI[1] if limite == 0 else max(LIMITI[0], min(limite, LIMITI[1]))
     tipo_fonte = (query.get("tipo_fonte") or "").strip()
     if tipo_fonte and tipo_fonte not in SOURCE_KINDS:
         raise ScopeError(f"tipo di fonte non previsto: {tipo_fonte}")
@@ -90,7 +98,7 @@ def parse(query, utente=None) -> dict:
         "dal": year("dal"), "al": year("al"),
         # una persona resta un numero, come nelle reti salvate prima: stessa combinazione, stessa impronta
         "persona": (persone[0] if len(persone) == 1 else persone) or None, "raggio": radius,
-        "persone": persone,
+        "persone": persone, "limite": limite,
         "vista": Vista.di_utente(utente) if str(query.get("vista", "")) == "personale" else Vista.comune(),
     }
 
@@ -215,18 +223,24 @@ def facets(versions: list[SourceVersion], p: dict) -> dict:
 
 
 def _persone(counts: dict[int, int], vista: Vista) -> dict[int, dict]:
-    """Menzioni per scheda canonica nella vista, con il nome canonico e le forme ricondotte."""
+    """Menzioni per scheda canonica nella vista, con il nome canonico e le forme ricondotte.
+    Si leggono solo numero e nome delle schede: con decine di migliaia di persone conta (REQ-NF-06)."""
     persons: dict[int, dict] = {}
-    entita = {e.pk: e for e in Entity.objects.filter(pk__in=counts)}
-    canonici = {pk: vista.canonico(pk) for pk in entita}
-    nomi = dict(Entity.objects.filter(pk__in=set(canonici.values())).values_list("pk", "label"))
-    for pk, e in entita.items():
+    ids = list(counts)
+    etichette: dict[int, str] = {}
+    for i in range(0, len(ids), 20000):
+        etichette.update(Entity.objects.filter(pk__in=ids[i:i + 20000]).values_list("pk", "label"))
+    canonici = {pk: vista.canonico(pk) for pk in etichette}
+    mancanti = set(canonici.values()) - set(etichette)
+    nomi = {**etichette, **dict(Entity.objects.filter(pk__in=mancanti).values_list("pk", "label"))}
+    esclusi = vista.esclusi_comuni()
+    for pk, label in etichette.items():
         cid = canonici[pk]
-        if vista.esclusa(e, cid):
+        if vista.esclusa_id(pk, cid, esclusi):
             continue
-        x = persons.setdefault(cid, {"id": cid, "label": nomi.get(cid, e.label), "menzioni": 0, "nomi": set()})
+        x = persons.setdefault(cid, {"id": cid, "label": nomi.get(cid, label), "menzioni": 0, "nomi": set()})
         x["menzioni"] += counts[pk]
-        x["nomi"].add(e.label.casefold())
+        x["nomi"].add(label.casefold())
     return persons
 
 
@@ -275,23 +289,46 @@ def person_timeline(versions, p: dict) -> list[dict]:
 
 
 # ------------------------------------------------------------------ esplorazione
+def _chiave(p: dict, versions) -> dict:
+    """Ciò che determina un'esplorazione: parametri, versioni in uso e decisioni della vista (REQ-NF-06)."""
+    return {**{k: v for k, v in p.items() if k != "vista"}, "versioni": sorted((v.pk, v.sha256) for v in versions),
+            "vista": None if p["vista"].vuota else p["vista"].impronta()}
+
+
 def explore(query, utente=None) -> dict:
+    """L'esplorazione, dalla cache se la stessa combinazione è già stata calcolata sugli stessi dati."""
+    from apps.networks.cache import memorizza
     p = parse(query, utente)
     sources = scope_sources(p)
     versions = latest_versions(sources)
     if not versions:
         raise ScopeError("nessuna edizione importata nell'ambito scelto")
+    risultato, in_cache = memorizza("rete", _chiave(p, versions), lambda: _explore(p, versions))
+    return {**risultato, "dalla_cache": in_cache}
+
+
+def _faccette(versions, p: dict) -> dict:
+    """I filtri disponibili dipendono solo da ambito, menzioni inferite e vista: cambiando periodo o persone
+    restano gli stessi e si leggono dalla cache."""
+    from apps.networks.cache import memorizza
+    chiave = {"versioni": sorted((v.pk, v.sha256) for v in versions), "inferenze": p["inferenze"],
+              "vista": None if p["vista"].vuota else p["vista"].impronta()}
+    return memorizza("faccette", chiave, lambda: facets(versions, p))[0]
+
+
+def _explore(p: dict, versions) -> dict:
     spec = spec_for(p)
     u = collect_units(versions, spec.kinds, spec.unit, spec.include_inferred, spec.filters)
-    result = analyse(spec, versions, u)
+    result = analyse(spec, versions, u, limite=p["limite"], pivot=PIVOT_ESPLORA)
     in_rete = {n[0] for n in result["nodes"]}
     labels = dict(Entity.objects.filter(pk__in=p["persone"]).values_list("pk", "label"))
     persone = [{"id": i, "label": labels.get(i, str(i)), "nella_rete": i in in_rete} for i in p["persone"]]
     return {
         **result,
         "ambito": {k: p[k] for k in SCOPE_KEYS},
-        "filtri": {k: p[k] for k in ("tipi", "unita", "inferenze", "dal", "al", "persona", "persone", "raggio", "date")},
-        "disponibili": facets(versions, p),
+        "filtri": {k: p[k] for k in ("tipi", "unita", "inferenze", "dal", "al", "persona", "persone", "raggio", "date",
+                                     "limite")},
+        "disponibili": _faccette(versions, p),
         "esclusi": {"documenti_non_datati": len(u.excluded["non_datati"]),
                     "documenti_fuori_periodo": len(u.excluded["fuori_periodo"]),
                     "periodo": period_bounds(spec.filters) is not None},

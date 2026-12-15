@@ -64,6 +64,8 @@ DESCRIZIONI = {
         "/amministrazione?scheda=arricchimenti"),
     "apps.networks.tasks.compute_network": (
         "rete", lambda a: "Calcolo di una rete", lambda a: f"specifica:{a[0]}", "/esplora"),
+    "apps.networks.tasks.scalda_esplorazione": (
+        "rete", lambda a: "Preparazione dell'esplorazione di partenza", lambda a: "esplora", "/esplora"),
     "apps.networks.tasks.verify_network": (
         "rete", lambda a: "Verifica di robustezza di una rete", lambda a: f"rete:{a[0]}", "/esplora"),
 }
