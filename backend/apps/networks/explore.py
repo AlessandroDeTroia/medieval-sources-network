@@ -25,7 +25,7 @@ from apps.networks.models import NetworkSpec
 from apps.prosopography.vista import Vista
 from apps.networks.services import aoristic_weight, analyse, collect_units, period_bounds, persone_dei_filtri
 from apps.prosopography.models import Entity
-from apps.sources.models import Corpus, Document, Source, SourceVersion
+from apps.sources.models import Corpus, Document, GruppoFonti, Source, SourceVersion
 
 UNITS = ("sentence", "paragraph", "document")
 SOURCE_KINDS = tuple(Source.Kind.values)          # documentaria, narrativa, epistolare
@@ -132,7 +132,11 @@ def scope_options() -> dict:
                .annotate(versioni=Count("versions")).filter(versioni__gt=0).order_by("portal", "title"))
     portals = defaultdict(list)
     for s in sources:
-        portals[s.portal].append({"id": s.pk, "titolo": s.title, "tipo": s.kind})
+        portals[s.portal].append({"id": s.pk, "titolo": s.title, "tipo": s.kind, "gruppo": s.gruppo_id})
+    gruppi = defaultdict(list)                                 # gruppi di fonti: si scelgono tutte insieme (REQ-UI-27)
+    for s in sorted(sources, key=lambda s: (s.ordine_nel_gruppo or 0, s.title)):
+        if s.gruppo_id:
+            gruppi[s.gruppo_id].append(s.pk)
     kinds = dict(Source.Kind.choices)
     return {
         "tipi_fonte": [{"valore": k, "nome": kinds.get(k, k), "edizioni": n}
@@ -141,6 +145,8 @@ def scope_options() -> dict:
         "raccolte": [{"slug": c.slug, "nome": c.name, "edizioni": c.n}
                      for c in Corpus.objects.annotate(n=Count("sources", distinct=True, filter=Q(sources__attiva=True)))
                      .filter(n__gt=0).order_by("name")],
+        "gruppi": [{"id": g.pk, "nome": g.nome, "edizioni": gruppi[g.pk]}
+                   for g in GruppoFonti.objects.filter(pk__in=gruppi).order_by("nome")],
     }
 
 

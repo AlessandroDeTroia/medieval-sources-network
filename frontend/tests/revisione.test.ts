@@ -91,16 +91,20 @@ describe('Revisione per edizione', () => {
     expect(wrapper.find('[role=status]').text()).toBe('151 anomalie segnate come riviste.')
   })
 
-  it('REQ-VAL-G5 chi non è amministratore vede la revisione e segnala che cosa fare, poi ritira la segnalazione', async () => {
+  it('REQ-VAL-G5 REQ-UI-28 chi non è amministratore consulta la revisione e segnala che cosa fare, poi ritira la segnalazione', async () => {
     api_()
     sessione.value = { autenticato: true, utente: 'studioso', amministratore: false, accesso_riservato: false }
-    const { wrapper } = await monta(RevisioneView, {}, '/revisione?versione=3')
+    const { wrapper, router } = await monta(RevisioneView, {}, '/revisione?versione=3')
     expect(wrapper.find('.azioni').exists()).toBe(false)                              // né blocco, né ricontrollo, né esito
-    const bloccate = wrapper.findAll('.azioni-bloccate button')                         // restano visibili, con il lucchetto
-    expect(bloccate).toHaveLength(3)
-    expect(bloccate.every(b => b.attributes('aria-disabled') === 'true')).toBe(true)
-    expect(wrapper.find('.azioni-bloccate').text()).toContain('solo un amministratore')
-    await bloccate[0].trigger('click')
+    const schede = wrapper.findAll('.viste button')                                    // la vista «Decidi» resta visibile, con il lucchetto
+    expect(schede.map(b => b.text())).toEqual(['Consulta', 'Decidi'])
+    expect(schede[0].attributes('aria-selected')).toBe('true')
+    expect(schede[1].attributes('aria-disabled')).toBe('true')
+    expect(wrapper.find('.viste').text()).toContain('solo un amministratore')
+    await schede[1].trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.query.vista).toBeUndefined()
+    expect(wrapper.find('.azioni').exists()).toBe(false)
     expect(post).not.toHaveBeenCalled()
     expect(wrapper.find('button[aria-label^="Decidi l\'anomalia"]').exists()).toBe(false)
     await perNome(wrapper as never, 'Segnala che cosa fare').trigger('click')
@@ -175,5 +179,31 @@ describe('Revisione per edizione', () => {
     const { wrapper } = await monta(RevisioneView, {}, '/revisione?versione=4')
     expect(wrapper.find('.edizione').text()).toContain('proposto dagli indicatori: accettato con riserva')
     expect(wrapper.find('.edizione').text()).toContain('«revisione completata»')
+  })
+
+  it('REQ-UI-28 l\'amministratore parte da «Decidi» e può consultare come gli altri', async () => {
+    api_()
+    sessione.value = { autenticato: true, utente: 'admin', amministratore: true, accesso_riservato: false }
+    const { wrapper, router } = await monta(RevisioneView, {}, '/revisione?versione=3')
+    const schede = () => wrapper.findAll('.viste button')
+    expect(schede()[1].attributes('aria-selected')).toBe('true')
+    expect(wrapper.find('.nota-vista').exists()).toBe(true)
+    expect(wrapper.find('.azioni').exists()).toBe(true)
+    await schede()[0].trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.query).toEqual({ versione: '3', vista: 'consulta' })
+    expect(wrapper.find('.azioni').exists()).toBe(false)
+    expect(wrapper.find('ul.segnalazioni button').exists()).toBe(false)
+    const vai = wrapper.find('a[aria-label^="Decidi l\'anomalia"]')                  // in «Consulta» si passa a «Decidi»
+    expect(vai.attributes('href')).toBe('/revisione?versione=3')
+    await wrapper.find('table.edizioni button').trigger('click')                       // scegliere un'altra edizione tiene la vista
+    await flushPromises()
+    expect(router.currentRoute.value.query.vista).toBe('consulta')
+    await router.replace({ query: { versione: '3', vista: 'consulta' } })
+    await flushPromises()
+    await schede()[1].trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.query).toEqual({ versione: '3' })
+    expect(wrapper.find('.azioni').exists()).toBe(true)
   })
 })

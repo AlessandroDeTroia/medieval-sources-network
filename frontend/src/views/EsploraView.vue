@@ -717,7 +717,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', tasto))
           </label>
           <p class="etichetta-campo">Edizioni <span class="muted">(nessuna scelta: tutte quelle sopra)</span></p>
         </template>
-        <ScegliFonti :edizioni="editions" :scelte="q.fonti" :nome-tipo="kindName" @aggiungi="aggiungiFonte" @togli="togliFonte" />
+        <ScegliFonti :edizioni="editions" :scelte="q.fonti" :gruppi="options?.gruppi" :nome-tipo="kindName" @aggiungi="aggiungiFonte" @togli="togliFonte" />
         <p v-if="!avanzata && (q.portale || q.tipo_fonte || q.raccolta)" class="muted small">Ambito scelto nella modalità avanzata: {{ scopeLabel }}.
           <a href="#" @click.prevent="togliAmbito">Tutte le fonti</a>.</p>
       </section>

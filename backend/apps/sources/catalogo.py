@@ -53,6 +53,9 @@ def aggiorna_catalogo(portali: list[str] | None = None, fetch: Fetch | None = No
                 for c in diverse:
                     if c != "tipo" or ed.fonte_id is None:
                         setattr(ed, c, getattr(v, c))
+                if "titolo" in diverse and ed.fonte_id:   # il nome della fonte segue il portale, se non è stato scelto
+                    from apps.sources.gruppi import segui_portale
+                    segui_portale(ed.fonte, ed.titolo)
             ed.presente, ed.visto_il = True, adesso
             if ed.fonte_id is None:
                 ed.fonte = _fonte_esistente(ed)

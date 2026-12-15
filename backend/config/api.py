@@ -23,7 +23,7 @@ from apps.prosopography.vista import Vista, applica_proposta, inverti_unione, se
 from apps.quality.models import Anomaly, Segnalazione, ValidationRun
 from apps.quality.tasks import run_checks
 from apps.sources.concordanze import decidi as decidi_concordanza
-from apps.sources.models import Concordanza, Corpus, Edizione, Source, SourceVersion
+from apps.sources.models import Concordanza, Corpus, Edizione, GruppoFonti, Source, SourceVersion
 from rfm import plugins
 
 
@@ -38,7 +38,7 @@ class SourceSerializer(serializers.ModelSerializer):
     class Meta:
         model = Source
         fields = ["id", "slug", "title", "portal", "portal_url", "connector", "kind", "editor", "licence", "corpora",
-                  "attiva", "disattivata_motivo", "disattivata_il"]
+                  "attiva", "disattivata_motivo", "disattivata_il", "gruppo", "ordine_nel_gruppo", "titolo_portale", "nome_scelto"]
 
 
 class SourceVersionSerializer(serializers.ModelSerializer):
@@ -192,6 +192,88 @@ class SourceViewSet(viewsets.ReadOnlyModelViewSet):
         except ValueError as exc:
             return Response({"errore": str(exc)}, status=400)
         return Response(versioni.stato(source))
+
+
+    @action(detail=False)
+    def panoramica(self, request):
+        """Elenco per tutti: informazioni generali e stato della revisione della versione in uso, con i gruppi (REQ-UI-27)."""
+        from apps.sources.gruppi import panoramica
+        return Response(panoramica())
+
+    @action(detail=True, methods=["post"], permission_classes=[permissions.IsAdminUser])
+    def nome(self, request, pk=None):
+        """Sceglie il nome mostrato (``nome``) o torna a quello del portale (``nome`` vuoto). Solo amministratori."""
+        from apps.sources.gruppi import rinomina
+        try:
+            s = rinomina(self.get_object(), request.data.get("nome") or "", request.user)
+        except ValueError as exc:
+            return Response({"errore": str(exc)}, status=400)
+        return Response({"id": s.pk, "nome": s.title, "titolo_portale": s.titolo_portale, "nome_scelto": s.nome_scelto})
+
+
+    @action(detail=True, methods=["post"], permission_classes=[permissions.IsAdminUser])
+    def gruppo(self, request, pk=None):
+        """Mette la fonte in un gruppo (``gruppo``: id) o la toglie dal suo (``gruppo`` vuoto). Solo amministratori."""
+        from apps.sources.gruppi import sposta
+        gid = request.data.get("gruppo")
+        g = GruppoFonti.objects.filter(pk=gid).first() if gid else None
+        if gid and g is None:
+            return Response({"errore": "gruppo non trovato"}, status=400)
+        s = sposta(self.get_object(), g)
+        return Response({"id": s.pk, "gruppo": s.gruppo_id, "ordine": s.ordine_nel_gruppo})
+
+
+class GruppoSerializer(serializers.ModelSerializer):
+    fonti = serializers.SerializerMethodField()
+
+    class Meta:
+        model = GruppoFonti
+        fields = ["id", "slug", "nome", "descrizione", "fonti"]
+
+    def get_fonti(self, g):
+        return list(g.fonti.order_by("ordine_nel_gruppo", "title").values_list("pk", flat=True))
+
+
+class GruppoViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.DestroyModelMixin, viewsets.GenericViewSet):
+    """Gruppi di fonti (REQ-UI-27): li vedono tutti, li creano, cambiano e sciolgono gli amministratori.
+    ``fonti`` è l'elenco ordinato delle fonti del gruppo (es. i volumi in ordine)."""
+    queryset = GruppoFonti.objects.order_by("nome")
+    serializer_class = GruppoSerializer
+
+    def get_permissions(self):
+        if self.action in ("list", "retrieve"):
+            return [permissions.AllowAny()]
+        return [permissions.IsAdminUser()]
+
+    def _salva(self, request, gruppo=None):
+        from apps.sources.gruppi import salva_gruppo
+        d = request.data
+        fonti = d.get("fonti")
+        if fonti is not None and not isinstance(fonti, list):
+            return Response({"errore": "fonti deve essere un elenco"}, status=400)
+        nome = d.get("nome") if "nome" in d or gruppo is None else gruppo.nome
+        descrizione = d.get("descrizione") if "descrizione" in d or gruppo is None else gruppo.descrizione
+        try:
+            g = salva_gruppo(nome or "", descrizione or "", fonti, gruppo, request.user)
+        except (ValueError, TypeError) as exc:
+            return Response({"errore": str(exc)}, status=400)
+        return Response(GruppoSerializer(g).data, status=200 if gruppo else 201)
+
+    def create(self, request):
+        return self._salva(request)
+
+    def partial_update(self, request, pk=None):
+        return self._salva(request, self.get_object())
+
+    def perform_destroy(self, instance):
+        from apps.sources.gruppi import sciogli_gruppo
+        sciogli_gruppo(instance)
+
+    @action(detail=False)
+    def proposte(self, request):
+        """Gruppi suggeriti dal catalogo del portale, da creare a mano."""
+        from apps.sources.gruppi import proposte_di_gruppo
+        return Response(proposte_di_gruppo())
 
 
 class SourceVersionViewSet(viewsets.ReadOnlyModelViewSet):
@@ -955,6 +1037,7 @@ class ArricchimentoViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, vie
 router.register("arricchimenti", ArricchimentoViewSet, basename="arricchimenti")
 router.register("corpora", CorpusViewSet)
 router.register("fonti", SourceViewSet)
+router.register("gruppi", GruppoViewSet, basename="gruppi")
 router.register("versioni", SourceVersionViewSet)
 router.register("catalogo", EdizioneViewSet, basename="catalogo")
 router.register("entita", EntityViewSet, basename="entita")

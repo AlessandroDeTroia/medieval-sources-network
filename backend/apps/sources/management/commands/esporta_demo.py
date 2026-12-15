@@ -85,6 +85,7 @@ class Command(BaseCommand):
             dump("entita/?stato=tutte", "entita.json")
             dump("versioni/revisione/", "revisione-edizioni.json")
             dump("fonti/versioni-in-uso/", "versioni-in-uso.json")
+            dump("fonti/panoramica/", "fonti-panoramica.json")         # elenco delle fonti per tutti (REQ-UI-27)
             self.texts(dump)
             for pk in NetworkRun.objects.values_list("pk", flat=True):
                 dump(f"reti/{pk}/", f"rete-{pk}.json")

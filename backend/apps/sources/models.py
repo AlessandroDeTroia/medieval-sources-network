@@ -23,6 +23,25 @@ class Corpus(models.Model):
         return self.name
 
 
+class GruppoFonti(models.Model):
+    """Più fonti che stanno insieme, come i volumi di una serie (es. i Registri della cancelleria angioina): REQ-UI-27.
+    Diverso dal corpus, che è una raccolta per area e porta una copertura che entra nella datazione ereditata: il
+    gruppo serve a mostrare e a scegliere le fonti insieme, e non cambia le date. Una fonte sta in un solo gruppo."""
+    slug = models.SlugField(unique=True)
+    nome = models.CharField(max_length=200)
+    descrizione = models.TextField(blank=True)
+    creato_da = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    creato_il = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["nome"]
+        verbose_name = "gruppo di fonti"
+        verbose_name_plural = "gruppi di fonti"
+
+    def __str__(self):
+        return self.nome
+
+
 class Source(models.Model):
     """Un'edizione o una collezione di un portale (es. Pseudo-Iamsilla in Textor)."""
     class Kind(models.TextChoices):
@@ -63,6 +82,23 @@ class Source(models.Model):
     disattivata_motivo = models.TextField(blank=True)
     disattivata_da = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
     disattivata_il = models.DateTimeField(null=True, blank=True)
+
+    # Gruppo e nome (REQ-UI-27). ``title`` è il nome che il portale mostra ovunque; ``titolo_portale`` è quello che
+    # arriva dal portale (catalogo o intestazione TEI). Un amministratore può scegliere un nome diverso e riportarlo
+    # al predefinito; finché non lo sceglie, il nome segue il portale.
+    gruppo = models.ForeignKey(GruppoFonti, null=True, blank=True, on_delete=models.SET_NULL, related_name="fonti")
+    ordine_nel_gruppo = models.PositiveIntegerField(null=True, blank=True, help_text="Posizione nel gruppo, es. il numero del volume")
+    titolo_portale = models.CharField(max_length=300, blank=True, help_text="Il titolo dato dal portale")
+    nome_scelto = models.BooleanField(default=False, help_text="Il nome mostrato è stato scelto da un amministratore")
+    nome_scelto_da = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    nome_scelto_il = models.DateTimeField(null=True, blank=True)
+
+    def save(self, *args, **kwargs):
+        if not self.titolo_portale:                  # alla creazione il titolo viene dal portale
+            self.titolo_portale = self.title
+            if kwargs.get("update_fields") is not None:
+                kwargs["update_fields"] = {*kwargs["update_fields"], "titolo_portale"}
+        super().save(*args, **kwargs)
 
     def __str__(self):
         return self.title
