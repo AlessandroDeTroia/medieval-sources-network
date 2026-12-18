@@ -10,7 +10,7 @@ from apps.networks.models import NetworkSpec
 from apps.networks.services import compute
 from apps.prosopography.models import Entity
 from apps.quality.models import ThresholdProfile
-from apps.sources.models import Document, Segment
+from apps.sources.models import Segment
 
 
 @pytest.fixture

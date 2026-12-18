@@ -28,7 +28,6 @@ from django.utils import timezone
 
 from apps.quality.models import Anomaly, ValidationRun
 from apps.sources.models import SourceVersion
-from rfm import plugins
 from rfm.validation import Validator
 
 
