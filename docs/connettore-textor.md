@@ -53,3 +53,68 @@ I cambiamenti valgono per le versioni importate da ora in poi. Una versione già
 
 - Library of Congress (2019). *Extended Date/Time Format (EDTF) Specification*.
 - TEI Consortium. *TEI P5: Guidelines for Electronic Text Encoding and Interchange*, capp. 12 (apparato critico), 13 (nomi) e 16 (`standOff`).
+
+## Proposte verso Textor (analisi del 18 dicembre 2026)
+
+Textor 2.0.26 documenta nella pagina [API](https://www.cesura.info/textor/api) un'interfaccia per **proporre**
+correzioni, marcature e suggerimenti ai curatori. Nessuna proposta cambia un'edizione da sola: i curatori la
+approvano, anche modificandola, o la rifiutano. Ciò che segue riassume quella pagina e le prove fatte senza chiave.
+Non abbiamo inviato proposte.
+
+**Accesso.** Serve una chiave del sistema, chiesta alla redazione di CESURA, inviata come
+`Authorization: Bearer txp_…`. Ogni chiave apre solo alcune funzioni (invio e consultazione, o solo
+consultazione) e può scadere. Senza chiave sia `GET` sia `POST /textor/api/v1/proposals` rispondono 401 con
+`{"error": "Chiave mancante o non valida…", "status": 401}` (verificato). Secondo la documentazione, una chiave
+scaduta, sospesa o non abilitata dà 403 con la spiegazione.
+
+**Invio.** `POST /textor/api/v1/proposals`, in JSON:
+
+```json
+{"edition": "…", "id": "…", "note": "…",
+ "items": [{"type": "correction|markup|suggestion", "document": "edizione/chiave", "ref": "1.2",
+            "find": "…", "replace": "…", "occurrence": 1, "note": "…"}]}
+```
+
+- `id` è l'identificativo della proposta nel sistema che la invia: la stessa proposta inviata due volte si
+  registra una volta sola.
+- `ref` è il passo come nell'API DTS: sezione e unità.
+- `find` è il testo TEI da sostituire e `replace` il nuovo testo. Per una marcatura, `replace` è lo stesso testo
+  con gli elementi TEI: le parole non devono cambiare.
+- `occurrence` sceglie tra più occorrenze nel passo.
+
+**Stato.** `GET /textor/api/v1/proposals?id=…`, `?ext=…` o `?since=AAAA-MM-GG` restituisce le proprie proposte con
+la decisione su ogni voce: `pending`, `applied`, `accepted`, `rejected`, `duplicate`, `already_applied`,
+`already_present`. Le voci uguali a proposte già applicate o in attesa non tornano ai curatori.
+
+### Che cosa manca al portale
+
+1. **Il riferimento del passo (REQ-CON-10).** Nell'API DTS il riferimento è la sezione più il numero dell'unità.
+   In Pietro da Eboli, per esempio, `I.1` è il verso `<l n="1">` della *particula* I, e
+   `dts.php?route=navigation&resource=pietro-da-eboli&down=2` elenca 1747 riferimenti, da `Guardia` a `I.1` e
+   oltre. Il connettore oggi divide il testo in frasi (`Segment`) e conserva solo un'etichetta di sezione
+   («book 3», «liber01 3»). Non conserva il numero dell'unità né la chiave del testo nelle edizioni con più
+   testi. Senza questi dati non si può indicare a Textor dove sta la parola.
+2. **Il testo TEI del passo.** `find` deve essere il TEI dell'unità, non il testo piano del portale. Per esempio
+   il verso I.1 contiene `<lb …/>` e i nomi già marcati. Il connettore dovrà prendere il frammento da
+   `dts.php?route=document&resource=…&ref=…` subito prima dell'invio e controllare che `find` vi compaia.
+3. **Il bersaglio della marcatura.** Le schede importate da Textor conservano già l'identificativo dello
+   `standOff` dell'edizione (`<fonte>#Rug2`). Una menzione inferita (docs/non-marcati.md) e convalidata si può
+   quindi proporre come `markup` con `<persName ref="#Rug2">…</persName>`. Per una scheda che non viene da
+   quell'edizione non c'è un `@ref` da usare: in quel caso si invia un `suggestion` con la nota e l'eventuale
+   Wikidata.
+4. **La chiave (REQ-CON-12).** Va tenuta come segreto del server (variabile d'ambiente), come le altre
+   credenziali di produzione.
+
+### Che cosa proporre, e che cosa no
+
+| Nel portale | Verso Textor |
+| --- | --- |
+| menzione inferita convalidata, scheda dello stesso `standOff` | `markup` |
+| menzione inferita convalidata, scheda di altra provenienza | `suggestion` |
+| data nel testo accettata (REQ-ARR-32) | `suggestion`, con la clausola e l'esito dell'indizione |
+| unione di schede accettata, identificazione Wikidata | `suggestion` |
+| correzione del testo | nessuna: il portale non modifica il testo delle fonti (REQ-CON-04) |
+
+Si invia solo ciò che un amministratore ha deciso, dopo l'anteprima della richiesta (REQ-CON-11). Lo stato si
+legge periodicamente (REQ-CON-13). Quando Textor applica una voce, la nuova versione dell'edizione si reimporta:
+la marcatura del curatore, con provenienza editoriale, prende il posto della menzione inferita.
