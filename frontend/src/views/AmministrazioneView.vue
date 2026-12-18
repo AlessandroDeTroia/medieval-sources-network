@@ -14,6 +14,7 @@ import ModuliPannello from '../components/ModuliPannello.vue'
 import PanoramicaAmministrazione from '../components/PanoramicaAmministrazione.vue'
 import PreferenzeNotifiche from '../components/PreferenzeNotifiche.vue'
 import ProposteSchede from '../components/ProposteSchede.vue'
+import DateNelTesto from '../components/DateNelTesto.vue'
 import RegistroAttivita from '../components/RegistroAttivita.vue'
 import VersioniInUso from '../components/VersioniInUso.vue'
 import { sessione } from '../sessione'
@@ -102,7 +103,7 @@ onMounted(async () => { try { project.value = await get<Project>('progetto/') } 
 
     <ModuliPannello v-else-if="attiva === 'moduli'" />
     <RegistroAttivita v-else-if="attiva === 'attivita'" />
-    <ProposteSchede v-else-if="attiva === 'proposte'" />
+    <template v-else-if="attiva === 'proposte'"><ProposteSchede /><DateNelTesto v-if="amministratore" /></template>
     <PreferenzeNotifiche v-else-if="attiva === 'notifiche'" />
 
     <template v-else>

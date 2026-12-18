@@ -210,14 +210,57 @@ Prova su una copia temporanea dei dati del 2 dicembre, poi cancellata:
 - **Registri IV:** 2.440 persone, 583 proposte di unione «probabili», di cui 9 identificazioni con schede che hanno Wikidata; 19 errori di individuazione (Cisterciensis, Templi, Sarracenus, Lombardo, Gargano, Casale Barranerii…). Le proposte sono soprattutto le stesse persone rimaste in schede diverse documento per documento, come «Thomasio/Thomasius de Aquino» e «Radulfo/Radulphi de Cortiniaco»: con la nuova identità dei nomi pieni, alla prossima rielaborazione confluiscono già all'importazione.
 - **Saba Malaspina:** 8 proposte, tra cui «Galvanus Lancea → Galvano Lancia» e «Richardus Filangerius → Riccardo Filangieri» (identificazioni).
 
+**Luoghi e gruppi (REQ-ARR-31, 18 dicembre 2026).** Lo stesso modulo confronta anche i luoghi e i gruppi della fonte
+con tutte le schede del portale (`rfm/abbinamento_luoghi.py`). Prima luoghi e gruppi arrivavano solo al controllo
+dei duplicati, sulla sola etichetta. Ogni coppia si confronta su più campi, con pesi dichiarati (logaritmo del
+rapporto di verosimiglianza, sommato e ricondotto a una probabilità, come nel modello di Fellegi e Sunter 1969):
+
+| Campo | Come si confronta | Peso |
+|---|---|---|
+| a priori | | −2,0 |
+| nome | etichetta e forme lette nelle fonti, stessa grafia e senza desinenza latina, parola per parola: «uguale» o «simile» (Jaro-Winkler ≥ 0,9 per parola) | +3,0 / +1,5 |
+| identificativi esterni | lo stesso identificativo; identificativi diversi dello stesso archivio escludono la coppia | +8,0 |
+| distanza (luoghi) | entro 5 km; oltre la distanza massima (50 km) la coppia si esclude: le due Troia | +2,5 |
+| schede citate accanto | almeno il 30% delle più piccole delle due liste, due o più: «molti»; la metà di quella quota: «uno» | +1,5 / +0,5 |
+| membri (gruppi) | almeno una persona membro di entrambi | +2,0 |
+| stessa fonte | due voci distinte dell'indice della stessa edizione sono di solito volute | −2,0 |
+
+Il nome si riconduce così:
+- «Lucerie», «Luceria» e «Lucera» diventano tutti «lucer»; «Fogia» e «Foggia» «fogi»;
+- «Sancti Severi» e «San Severo» si equivalgono («san» per sanctus, sancti, santo, san…);
+- per i luoghi cadono le parole che dicono che cosa è il luogo e non quale: civitas, castrum, terra, casale,
+  villa, locus, territorium, diocesis, burgus, insula. Così «civitas Neapolis» è «Neapolis» e «castrum Lucerie»
+  è «Lucera». «Castel» resta, perché fa parte del nome («Castel del Monte»);
+- per i gruppi il confronto è parola per parola: «milites Lucerie» e «milites Fogie» non si somigliano per il
+  solo «milites»;
+- i numeri restano tali e quali.
+
+Il solo nome resta «possibile» (probabilità 0,73): per «probabile» serve un identificativo comune, la vicinanza,
+compagni o membri in comune. Come per le persone, per impostazione si propongono solo le coppie «probabili». La nota
+della proposta e i suoi avvisi riportano ogni campo con il suo peso, per esempio: «Stesso luogo proposto dal
+confronto con «Cronaca di prova»: probabile, probabilità 0,97: nome uguale (Lucera / Lucerie) +3,0; distanza vicini
+(0,7 km) +2,5».
+
+**Ciò che è già deciso conta.** Non tornano:
+- le coppie già proposte, in attesa, accettate o rifiutate;
+- i duplicati candidati che un amministratore ha deciso nella revisione senza unirli («tenere entrambi»,
+  «rifiutare»…).
+
+Su una base di prova con 43.000 schede, di cui 3.000 luoghi tutti diversi, la fase dei luoghi e dei gruppi dura
+1,5 secondi e non propone nulla. Una prima versione univa «Luogo 2988» e «Luogo 2998» (le doppie scempie toccavano
+anche le cifre) e contava i compagni senza proporzione: due città molto citate hanno sempre qualche compagno in
+comune. Entrambe le cose sono corrette e coperte da test.
+
 **Opzioni (pannello «Moduli», REQ-UI-30):**
 - *abbinamento-persone*: soglie di «probabile» e «possibile», nomi nudi, criteri del verso, lingua preferita, unione automatica e la sua soglia;
-- *confronto-fonte-schede*: probabilità minima, anche le coppie solo «possibili», anche la stessa fonte, errori di individuazione.
+- *confronto-fonte-schede*: probabilità minima, anche le coppie solo «possibili», anche la stessa fonte, errori di individuazione, luoghi e gruppi, distanza massima tra luoghi omonimi.
 
 ## Codice e test
 
 - `backend/rfm/abbinamento.py`, `backend/rfm/config/nomi.json`, `backend/apps/quality/portal.py`;
   test in `tests/unit/test_abbinamento.py` e `tests/integration/test_controlli.py`.
+- `backend/rfm/abbinamento_luoghi.py` e `backend/apps/prosopography/confronto.py`; test in
+  `tests/unit/test_abbinamento_luoghi.py` e `tests/integration/test_confronto_luoghi.py`.
 - `backend/rfm/concordanze.py`, `backend/apps/sources/concordanze.py`, modello `Concordanza` (migrazione
   `sources.0006`), comandi `importa_concordanze` e `proponi_concordanze`, API `concordanze/`;
   test in `tests/unit/test_concordanze.py` e `tests/integration/test_concordanze.py`.

@@ -249,13 +249,13 @@ def _confronto():
 
 
 register(PluginInfo(
-    kind="enricher", name="confronto-fonte-schede", version="0.1.0", factory=_confronto,
-    description="Confronta le persone di una fonte con tutte le schede del portale: propone unioni e "
-                "identificazioni (stessa persona in un'altra scheda, della stessa fonte o di altre) e segnala i "
-                "probabili errori di individuazione (nomi di luogo, etnici, istituzioni o parole comuni marcati come "
-                "persone); tutto diventa una proposta da decidere",
+    kind="enricher", name="confronto-fonte-schede", version="0.2.0", factory=_confronto,
+    description="Confronta le persone, i luoghi e i gruppi di una fonte con tutte le schede del portale: propone "
+                "unioni e identificazioni (stessa persona, stesso luogo o stesso gruppo in un'altra scheda, della "
+                "stessa fonte o di altre) e segnala i probabili errori di individuazione (nomi di luogo, etnici, "
+                "istituzioni o parole comuni marcati come persone); tutto diventa una proposta da decidere",
     references=["Fellegi e Sunter 1969, doi:10.1080/01621459.1969.10501049", "Bhattacharya e Getoor 2007",
-                "Keats-Rohan 1999", "Winchester 1970"],
+                "Keats-Rohan 1999", "Winchester 1970", "Winkler 1990", "Christen 2012"],
     documentazione="docs/abbinamento.md",
     opzioni=[
         Opzione("soglia_proposta", "numero", "Probabilità minima per proporre un'unione", 0.6,
@@ -269,6 +269,42 @@ register(PluginInfo(
                 "Persone il cui nome è un luogo del portale, un etnico o una parola comune (es. «Cisterciensis», "
                 "«Napoli»): diventano proposte di esclusione dalle reti. Le parole comuni e gli etnici sono nella tavola "
                 "«non_persone» di config/nomi.json, che si può ampliare."),
+        Opzione("luoghi_e_gruppi", "si/no", "Confrontare anche luoghi e gruppi", True,
+                "Nomi e forme ricondotti alla stessa grafia e senza desinenza («Lucerie», «Lucera»), identificativi "
+                "esterni, distanza tra le coordinate, schede citate accanto e membri comuni dei gruppi."),
+        Opzione("distanza_massima_km", "numero", "Distanza oltre la quale due luoghi omonimi sono diversi (km)", 50,
+                "Due luoghi con coordinate più lontane di così non si propongono, salvo un identificativo comune.",
+                minimo=1, massimo=500),
+    ],
+))
+
+
+def _non_marcati():
+    from apps.sources.non_marcate import cerca   # import tardivo: rfm non dipende da Django
+    return cerca
+
+
+register(PluginInfo(
+    kind="enricher", name="non-marcati", version="0.1.0", factory=_non_marcati,
+    description="Cerca in una fonte i nomi di persone, luoghi e gruppi già noti al portale ma non marcati, e ne fa "
+                "menzioni inferite da convalidare; cerca le date scritte nel testo e non marcate (anno, mese, giorno, "
+                "indizione) e le propone come date dei passi",
+    references=["Nadeau e Sekine 2007, doi:10.1075/li.30.1.03nad", "Cappelli 1930", "Pratesi 1979",
+                "TEI P5 §13.4 (att.datable)"],
+    documentazione="docs/non-marcati.md",
+    opzioni=[
+        Opzione("nomi", "si/no", "Cercare i nomi non marcati", True,
+                "Solo forme già lette nelle fonti, di una sola scheda, di almeno quattro lettere; per le persone solo "
+                "nomi pieni. Diventano menzioni inferite, fuori dalle reti finché non si convalidano."),
+        Opzione("date", "si/no", "Cercare le date non marcate", True,
+                "Anno dopo una formula («anno Domini», «anno ab incarnatione», «nel»), in cifre, numeri romani o "
+                "parole latine, con giorno, mese e indizione della stessa clausola; date in italiano dei regesti."),
+        Opzione("anno_minimo", "intero", "Anno più antico accettato", 500, "", minimo=1, massimo=2000),
+        Opzione("anno_massimo", "intero", "Anno più recente accettato", 1600, "", minimo=1, massimo=2100),
+        Opzione("stile_indizione", "scelta", "Stile dell'indizione per il controllo", "bizantina",
+                "L'indizione citata si confronta con quella della data trovata: se concorda la certezza sale, se "
+                "discorda scende.", scelte={"bizantina": "bizantina (1° settembre)", "bedana": "bedana (24 settembre)",
+                                            "romana": "romana (1° gennaio)"}),
     ],
 ))
 
