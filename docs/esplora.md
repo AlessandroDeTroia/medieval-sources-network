@@ -61,10 +61,16 @@ cliccandolo sul grafo resta dov'è.
 
 ## Disposizioni
 
-- **Forze**: ForceAtlas2 (Jacomy et al. 2014), con il peso dei legami. Riparte dalle posizioni attuali e gira a fette
-  di circa 12 ms tra un disegno e l'altro, così la pagina resta reattiva anche con migliaia di nodi. Si ferma con
-  **Ferma** quando la figura basta.
-- **Da capo**: ricomincia la disposizione a forze da un cerchio.
+- **Forze**: ForceAtlas2 (Jacomy et al. 2014), con il peso dei legami. Riparte dalle posizioni attuali. Oltre 300 nodi
+  il calcolo gira in un Web Worker, fuori dal filo principale della pagina, su una copia del grafo: il disegno riceve
+  le posizioni ogni 150 ms, invece che a ogni iterazione. Oltre 1000 nodi usa l'approssimazione di Barnes e Hut
+  (1986), che costa n log n invece di n² per iterazione. Con più di 3000 legami, mentre le forze girano si disegnano
+  solo i nodi, come durante lo spostamento della vista, e i legami ricompaiono quando la disposizione si ferma: rifare
+  il disegno di decine di migliaia di legami a ogni passo occupava la pagina e rallentava anche il calcolo. Dove il
+  browser non ha i Web Worker si torna alle fette di circa 12 ms tra un disegno e l'altro. Si ferma con **Ferma**
+  quando la figura basta.
+- **Da capo**: ricomincia la disposizione a forze da un cerchio; oltre 300 nodi dalle comunità raccolte in dischi
+  (come **Comunità**), da cui le forze arrivano prima a una figura leggibile.
 - **Cerchio**: tutti i nodi su un cerchio. Quelli della stessa comunità (Louvain, calcolata dal server) stanno vicini e,
   dentro ogni comunità, i più grandi vengono per primi. Così si vedono i legami tra una comunità e l'altra.
 - **Comunità**: ogni comunità in un disco, con il metodo del circle packing (Wang et al. 2006). Il generatore casuale è
@@ -80,9 +86,13 @@ Chi ha chiesto al sistema di ridurre il movimento vede le disposizioni comparire
 
 ## Reti grandi
 
-- Una rete fino a 300 nodi si dispone prima di essere disegnata. Una più grande si dispone a fette sotto gli occhi di
-  chi guarda, per al massimo 300 iterazioni o 8 secondi, e si può fermare prima.
-- Con più di 3000 legami, i legami si nascondono mentre si sposta la vista.
+- Una rete fino a 300 nodi si dispone prima di essere disegnata. Una più grande si dispone sotto gli occhi di chi
+  guarda, per al massimo 300 iterazioni o 8 secondi, e si può fermare prima. La prima volta parte dalle comunità
+  raccolte in dischi e non da un solo cerchio: le forze hanno meno da sciogliere e non c'è la fase «a cono».
+- Con più di 3000 legami, i legami si nascondono mentre si sposta la vista e mentre girano le forze.
+- Misura su una rete sintetica di 1500 persone e 19.955 legami (Chromium senza scheda grafica, 18 dicembre 2026):
+  disposizione conclusa in circa 2,5 secondi invece di interrotta a 8; pagina bloccata per 0,26 secondi in tutto
+  invece di 3,1.
 - Ci sono tre filtri della sola vista: **peso minimo** dei legami, **solo la componente principale** e
   **nodi disegnati**, cioè i primi per forza. Con più di 1500 nodi la vista parte dai 1000 più forti e lo dice, con
   l'invito a disegnare tutto.
@@ -168,6 +178,8 @@ accesso a internet (bastano quattro tessere non arrivate). Le terre emerse sono 
 
 - Crossley, N., Bellotti, E., Edwards, G., Everett, M. G., Koskinen, J., Tranmer, M. (2015). *Social Network Analysis
   for Ego-Nets*. London, SAGE. [doi:10.4135/9781473911871](https://doi.org/10.4135/9781473911871)
+- Barnes, J., Hut, P. (1986). A hierarchical O(N log N) force-calculation algorithm. *Nature* 324, 446–449.
+  [doi:10.1038/324446a0](https://doi.org/10.1038/324446a0)
 - Bonacich, P. (1987). Power and centrality: a family of measures. *American Journal of Sociology* 92(5), 1170–1182.
   [doi:10.1086/228631](https://doi.org/10.1086/228631)
 - Burt, R. S. (1992). *Structural Holes: The Social Structure of Competition*. Cambridge (MA), Harvard University Press.

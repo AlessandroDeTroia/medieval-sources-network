@@ -107,3 +107,20 @@ def test_scaldare_l_esplorazione(fonte):
     r = scalda_esplorazione()
     assert r["nodi"] > 0 and r["dalla_cache"] is False
     assert scalda_esplorazione()["dalla_cache"] is True
+
+
+@pytest.mark.req("REQ-NF-06")
+def test_risposte_compresse_quando_il_browser_le_accetta(fonte):
+    import gzip
+    import json
+
+    from django.test import Client
+    import_version(fonte, FIXTURES / "textor_relazioni.xml")
+    c = Client(HTTP_HOST="localhost")
+    chiara = c.get("/api/esplora/")
+    compressa = c.get("/api/esplora/", HTTP_ACCEPT_ENCODING="gzip")
+    assert "Content-Encoding" not in chiara
+    assert compressa["Content-Encoding"] == "gzip" and "Accept-Encoding" in compressa["Vary"]
+    dati = json.loads(gzip.decompress(compressa.content))
+    assert dati["dalla_cache"] is True                             # la seconda richiesta viene dalla cache
+    assert {**dati, "dalla_cache": False} == chiara.json()
