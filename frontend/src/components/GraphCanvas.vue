@@ -1,7 +1,7 @@
 <!-- Disegno della rete con Sigma.js (WebGL, adatto a reti grandi) e comandi per muoverla (REQ-ANA-02, REQ-ANA-13).
      Il grafo resta lo stesso finché non cambia la rete: dimensione, colore, tema e nodo scelto aggiornano solo gli
      attributi, senza ricalcolare la disposizione. Le posizioni si ricordano per nodo, così filtrare o passare a una rete
-     vicina conserva la «mappa mentale» (Misue et al. 1995). ForceAtlas2 (Jacomy et al. 2014) gira a fette brevi, senza
+     vicina conserva la «mappa mentale» (Misue et al. 1995). ForceAtlas2 (Jacomy et al. 2014) gira in un Web Worker (o a fette brevi), senza
      bloccare la pagina, e si può fermare; le altre disposizioni (cerchio per comunità, comunità annidate, distanziamento)
      arrivano con un'animazione. Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516). -->
 <script setup lang="ts">
@@ -10,6 +10,7 @@ import Graph from 'graphology'
 import Sigma from 'sigma'
 import { animateNodes } from 'sigma/utils'
 import forceAtlas2 from 'graphology-layout-forceatlas2'
+import FA2Layout from 'graphology-layout-forceatlas2/worker'
 import circlepack from 'graphology-layout/circlepack'
 import noverlap from 'graphology-layout-noverlap'
 import type { GraphData } from '../api'
@@ -36,6 +37,8 @@ let g: Graph | null = null
 const SUBITO = 300
 /** Oltre questi archi, durante lo spostamento si nascondono: il disegno resta fluido. */
 const MOLTI_ARCHI = 3000
+/** Oltre questi nodi le forze usano l'approssimazione di Barnes e Hut (1986): n log n invece di n² per iterazione. */
+const BARNES_HUT = 1000
 
 // colori dal tema in uso (variabili CSS), con i valori della prima veste come ripiego
 const DEFAULT_PALETTE = '#7a2e1d,#1d5b7a,#2f6b3a,#a06a00,#5b3d7a,#7a5b1d,#1d7a6b,#7a1d4f'
@@ -96,6 +99,9 @@ function evidenzia() {
 // ------------------------------------------------------------------ sopra un nodo: i suoi vicini
 const sopra = ref<string | null>(null)
 let vicini = new Set<string>()
+/** Reti con molti legami: mentre le forze girano si disegnano solo i nodi (come nello spostamento della vista).
+ *  Disegnare decine di migliaia di legami a ogni passo occupa il filo principale e rallenta anche il worker. */
+const senzaArchi = ref(false)
 let accesi: Set<string> | null = null
 let anelli = new Set<string>()
 function nodeReducer(n: string, a: Record<string, unknown>) {
@@ -109,6 +115,7 @@ function nodeReducer(n: string, a: Record<string, unknown>) {
 }
 function edgeReducer(e: string, a: Record<string, unknown>) {
   if (!g) return a
+  if (senzaArchi.value) return { ...a, hidden: true }
   if (sopra.value) return g.hasExtremity(e, sopra.value) ? { ...a, size: Math.max(Number(a.size), 1.5) } : { ...a, hidden: true }
   if (accesi && !(accesi.has(g.source(e)) && accesi.has(g.target(e)))) return { ...a, hidden: true }
   return a
@@ -149,6 +156,12 @@ function costruisci() {
         x: noti.reduce((s, p) => s + p.x, 0) / noti.length + 0.01 * a.x, y: noti.reduce((s, p) => s + p.y, 0) / noti.length + 0.01 * a.y,
       })
     })
+  }
+  // rete grande vista per la prima volta: si parte dalle comunità raccolte in dischi invece che da un solo cerchio.
+  // Le forze hanno meno da sciogliere e la figura si assesta prima, senza la fase «a cono» dei nodi in fila.
+  if (mancanti === g.order && g.order > SUBITO) {
+    const seme = semeComunita()
+    g.updateEachNodeAttributes((n, a) => ({ ...a, ...seme[n] }))
   }
   if (mancanti && g.order > 1 && g.order <= SUBITO) {
     forceAtlas2.assign(g, { iterations: 300, settings: impostazioniForze() })
@@ -205,14 +218,47 @@ const iterazioni = ref(0)
 let corsa: { fermo: boolean } | null = null
 let timer: ReturnType<typeof setTimeout> | undefined
 let annullaAnimazione: (() => void) | null = null
+/** ForceAtlas2 in un Web Worker: il calcolo esce dal filo principale e la pagina resta pronta ai clic. */
+let supervisore: {
+  layout: FA2Layout; ombra: Graph; conta: () => void
+  scadenza: ReturnType<typeof setTimeout>; disegno: ReturnType<typeof setInterval>
+} | null = null
+/** Ogni quanto il grafo disegnato riceve le posizioni calcolate dal worker. */
+const OGNI_MS = 150
 
 function impostazioniForze() {
-  return { ...forceAtlas2.inferSettings(g!), edgeWeightInfluence: 1 }
+  return { ...forceAtlas2.inferSettings(g!), edgeWeightInfluence: 1, barnesHutOptimize: g!.order > BARNES_HUT }
+}
+/** Generatore fissato: stessa rete, stessa figura. */
+function generatore() {
+  let seme = 42
+  return () => { seme = (seme * 16807) % 2147483647; return (seme - 1) / 2147483646 }
+}
+/** Comunità (Louvain, dal server) in dischi con il circle packing: punto di partenza delle forze per le reti grandi. */
+function semeComunita() {
+  return circlepack(g!, { hierarchyAttributes: ['comunita'], rng: generatore() })
+}
+function copiaPosizioni(da: Graph) {
+  if (!g) return
+  g.updateEachNodeAttributes((n, a) => (da.hasNode(n) ? { ...a, x: da.getNodeAttribute(n, 'x'), y: da.getNodeAttribute(n, 'y') } : a))
+}
+function conWorker() {
+  return typeof Worker !== 'undefined' && !!g && g.order > SUBITO
 }
 function fermaForze() {
   if (corsa) corsa.fermo = true
   corsa = null
   clearTimeout(timer)
+  if (supervisore) {
+    const s = supervisore
+    supervisore = null
+    s.layout.kill()
+    s.ombra.off('eachNodeAttributesUpdated', s.conta)
+    clearTimeout(s.scadenza)
+    clearInterval(s.disegno)
+    copiaPosizioni(s.ombra)                   // l'ultima figura calcolata
+  }
+  if (senzaArchi.value) { senzaArchi.value = false; renderer?.refresh() }
   if (inCorso.value) salvaPosizioni()
   inCorso.value = false
 }
@@ -231,6 +277,25 @@ function forze({ maxIter = Infinity, maxMs = 30000 } = {}) {
   iterazioni.value = 0
   const settings = impostazioniForze()
   const inizio = performance.now()
+  senzaArchi.value = g.size > MOLTI_ARCHI
+  // Sigma rielabora i legami solo quando cambiano: il riduttore va riapplicato a tutti adesso
+  if (senzaArchi.value) renderer?.refresh()
+  if (conWorker()) {
+    // Il worker fa un'iterazione per messaggio e riscrive tutte le posizioni: su una copia, non sul grafo disegnato,
+    // altrimenti Sigma rielaborerebbe tutti i legami a ogni iterazione. Il disegno si aggiorna ogni OGNI_MS.
+    const ombra = g.copy()
+    const layout = new FA2Layout(ombra, { settings })
+    let fatte = 0
+    const conta = () => { if (++fatte >= maxIter) { iterazioni.value = fatte; fermaForze() } }
+    ombra.on('eachNodeAttributesUpdated', conta)
+    supervisore = {
+      layout, ombra, conta,
+      scadenza: setTimeout(fermaForze, maxMs),
+      disegno: setInterval(() => { iterazioni.value = fatte; copiaPosizioni(ombra) }, OGNI_MS),
+    }
+    layout.start()
+    return
+  }
   let k = 1
   const passo = () => {
     if (questa.fermo || !g) return
@@ -248,7 +313,13 @@ function daCapo() {
   if (!g) return
   const n = g.order
   let i = 0
-  g.updateEachNodeAttributes((_n, a) => { const t = (2 * Math.PI * i++) / n; return { ...a, x: Math.cos(t), y: Math.sin(t) } })
+  if (n > SUBITO) {
+    fermaTutto()
+    const seme = semeComunita()
+    g.updateEachNodeAttributes((nodo, a) => ({ ...a, ...seme[nodo] }))
+  } else {
+    g.updateEachNodeAttributes((_n, a) => { const t = (2 * Math.PI * i++) / n; return { ...a, x: Math.cos(t), y: Math.sin(t) } })
+  }
   forze({ maxIter: Math.max(300, Math.min(2000, n)) })
 }
 
@@ -283,10 +354,8 @@ function cerchio() {
 function comunita() {
   if (!g) return
   fermaTutto()
-  let seme = 42                                       // generatore fissato: stessa rete, stessa figura
-  const rng = () => { seme = (seme * 16807) % 2147483647; return (seme - 1) / 2147483646 }
   const r = estensione()
-  const target = circlepack(g, { hierarchyAttributes: ['comunita'], rng })
+  const target = semeComunita()
   // alla stessa scala della figura attuale: ripetere il comando non la allarga
   const e = Object.values(target).reduce((m, p) => Math.max(m, Math.abs(p.x), Math.abs(p.y)), 1e-9)
   for (const p of Object.values(target)) { p.x *= r / e; p.y *= r / e }
@@ -407,7 +476,7 @@ defineExpose({ forze, fermaForze, daCapo, cerchio, comunita, distanzia, adatta, 
       Misure, «In evidenza», linea del tempo e mappa restano disponibili qui sotto.</p>
     <div ref="el" class="grafo-canvas" tabindex="0" aria-label="Grafo della rete: frecce per spostare, + e − per lo zoom, 0 per adattare" @keydown="tasti"></div>
     <p class="aiuto muted">Trascina un nodo per spostarlo, lo sfondo per muovere la rete; rotella o pizzico per lo zoom.
-      Passando sopra un nodo restano in vista i suoi legami.<template v-if="inCorso"> Disposizione in corso: puoi fermarla quando la figura ti basta.</template></p>
+      Passando sopra un nodo restano in vista i suoi legami.<template v-if="inCorso"> Disposizione in corso: puoi fermarla quando la figura ti basta.<template v-if="senzaArchi"> Intanto si vedono solo i nodi: i legami ricompaiono quando si ferma.</template></template></p>
   </div>
 </template>
 

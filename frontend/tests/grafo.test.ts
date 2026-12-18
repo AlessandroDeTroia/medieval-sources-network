@@ -8,6 +8,19 @@ import GraphCanvas from '../src/components/GraphCanvas.vue'
 import type { GraphData } from '../src/api'
 import * as d from './dati'
 
+// Supervisore finto di ForceAtlas2 nel Web Worker: registra il grafo su cui lavora; il test fa le «iterazioni»
+type Supervisore = { graph: { updateEachNodeAttributes: (f: (n: string, a: Attr) => Attr) => void }; avviato: boolean; ucciso: boolean }
+const supervisori: Supervisore[] = []
+vi.mock('graphology-layout-forceatlas2/worker', () => ({
+  default: class {
+    avviato = false
+    ucciso = false
+    constructor(public graph: unknown) { supervisori.push(this as unknown as Supervisore) }
+    start() { this.avviato = true }
+    kill() { this.ucciso = true }
+  },
+}))
+
 type Attr = Record<string, unknown> & { x: number; y: number; size: number; color: string }
 type Grafo = { order: number; size: number; getNodeAttributes: (n: string) => Attr; edge: (a: string, b: string) => string; hasNode: (n: string) => boolean }
 type Finta = {
@@ -223,6 +236,35 @@ describe('Grafo: disposizioni', () => {
     expect(w.text()).not.toContain('Disposizione in corso')
     w.unmount()
     expect(s.killed).toBe(true)
+  })
+
+  it('REQ-ANA-13 rete grande con Web Worker: forze su una copia, disegno a intervalli, legami nascosti finché girano', async () => {
+    vi.stubGlobal('Worker', class {})
+    try {
+      const w = monta(reteGrande(3200))
+      const s = ultima()
+      await flushPromises()
+      const sup = supervisori.at(-1)!
+      expect(sup.avviato).toBe(true)
+      expect(sup.graph).not.toBe(s.graph)                          // il worker lavora su una copia
+      expect(forceAtlas2.assign).not.toHaveBeenCalled()             // niente calcolo sul filo principale
+      const arco = s.graph.edge('0', '1')
+      expect(s.settings.edgeReducer(arco, s.graph.getNodeAttributes('0')).hidden).toBe(true)
+      expect(w.text()).toContain('si vedono solo i nodi')
+      // un'iterazione del worker: il grafo disegnato la riceve al passo di disegno successivo, non subito
+      sup.graph.updateEachNodeAttributes((_n, a) => ({ ...a, x: 7, y: 8 }))
+      expect(s.graph.getNodeAttributes('0').x).not.toBe(7)
+      await attendi(200)
+      expect(s.graph.getNodeAttributes('0')).toMatchObject({ x: 7, y: 8 })
+      expect(w.text()).toMatch(/Ferma \(1\)/)
+      await pulsante(w, 'Ferma').trigger('click')
+      expect(sup.ucciso).toBe(true)
+      expect(s.settings.edgeReducer(arco, s.graph.getNodeAttributes('0')).hidden).toBeFalsy()
+      expect(w.text()).not.toContain('Disposizione in corso')
+      w.unmount()
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 
   it('reti di un solo nodo: nessuna disposizione a forze', async () => {
