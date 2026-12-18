@@ -18,7 +18,6 @@ from django.utils import timezone
 
 from apps.sources.models import Source, SourceVersion
 from rfm import confronto as rfm_confronto
-from rfm import plugins
 from rfm import schema as rfm_schema
 
 

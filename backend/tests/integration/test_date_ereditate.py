@@ -9,7 +9,7 @@ from django.core.management import call_command
 from django.http import QueryDict
 
 from apps.networks import explore
-from apps.prosopography.models import DatoEsterno, Entity, ExternalId
+from apps.prosopography.models import Entity
 from apps.prosopography.wikidata import aggiorna
 from apps.quality.portal import wikidata_coherence
 from apps.sources.datazione import coperture_dal_catalogo, per_documento, per_segmento, riepilogo

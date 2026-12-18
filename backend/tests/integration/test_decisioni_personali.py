@@ -40,8 +40,7 @@ def test_unione_personale_cambia_solo_la_vista_di_chi_la_decide(codice, studioso
     # altri utenti, chi non ha fatto l'accesso e la vista comune non vedono nulla di diverso
     for r in (exploration.explore(q, altro), exploration.explore(q), exploration.explore({**q, "vista": ""}, studioso)):
         assert "Ugo" in nomi(r) and r["vista"] == {"tipo": "comune", "decisioni": 0, "impronta": None}
-    Entity.objects.get(pk=p["Ugo"].pk).merged_into is None                  # base comune invariata
-    assert Entity.objects.get(pk=p["Ugo"].pk).merged_into_id is None
+    assert Entity.objects.get(pk=p["Ugo"].pk).merged_into_id is None       # base comune invariata
     # nella vista personale la ricerca trova Pietro anche cercando Ugo, con le menzioni sommate
     trovate = exploration.search_persons({"q": "ugo", "fonti": str(codice["cdb"].pk), "vista": "personale"}, studioso)
     assert trovate == [{"id": p["Pietro"].pk, "label": "Pietro", "menzioni": 3}]

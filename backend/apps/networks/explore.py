@@ -23,7 +23,7 @@ from django.db.models import Count, Max, Min, Q
 from apps.factoids.models import Mention, Provenance
 from apps.networks.models import NetworkSpec
 from apps.prosopography.vista import Vista
-from apps.networks.services import aoristic_weight, analyse, collect_units, period_bounds, persone_dei_filtri
+from apps.networks.services import aoristic_weight, analyse, collect_units, period_bounds
 from apps.prosopography.models import Entity
 from apps.sources.models import Corpus, Document, GruppoFonti, Source, SourceVersion
 

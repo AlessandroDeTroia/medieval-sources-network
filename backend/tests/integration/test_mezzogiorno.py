@@ -16,7 +16,7 @@ from django.core.management import call_command
 
 from apps.networks.models import NetworkSpec
 from apps.networks.services import compute
-from apps.prosopography.models import Entity, ExternalId
+from apps.prosopography.models import Entity
 from apps.quality.models import Anomaly
 from apps.sources.models import Document, Source, SourceVersion
 from apps.sources.services import import_version

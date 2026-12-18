@@ -20,7 +20,7 @@ from pathlib import Path
 
 from django.db import transaction
 
-from apps.factoids.models import Event, Factoid, Mention, Provenance, RelationType, ReviewStatus
+from apps.factoids.models import Event, Factoid, Provenance, RelationType, ReviewStatus
 from apps.prosopography.models import Entity
 from apps.sources.models import Document, Segment, SourceVersion
 from rfm import relazioni as regole
