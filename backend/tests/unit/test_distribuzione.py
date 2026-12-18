@@ -45,3 +45,13 @@ def test_prova_dell_installazione_nel_collaudo():
     for passo in ("carica_dati_di_prova", "pg_dump", "pg_restore", "down -v", "esegui_controlli --solo-versioni"):
         assert passo in script
     assert "COMPOSE_PROJECT_NAME=msn-prova" in script                    # non tocca un'installazione esistente
+
+
+@pytest.mark.req("REQ-NF-07", "REQ-NF-08")
+def test_il_portale_non_si_include_in_pagine_di_altri_siti():
+    """Protezione dal clickjacking: le pagine dell'interfaccia vietano l'inclusione in un frame."""
+    nginx = (ROOT / "frontend" / "nginx.conf").read_text(encoding="utf-8")
+    pagine = nginx[nginx.index("location / {"):]
+    pagine = pagine[:pagine.index("}")]
+    assert 'add_header X-Frame-Options "DENY" always;' in pagine
+    assert "add_header Content-Security-Policy \"frame-ancestors 'none'\" always;" in pagine
