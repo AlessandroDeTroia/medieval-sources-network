@@ -19,6 +19,7 @@ from apps.prosopography.models import (Arricchimento, DatoEsterno, DecisionePers
 from apps.prosopography.regesta import tappe_da_presenze
 from apps.sources.datazione import per_documento
 from apps.prosopography.wikidata import decidi as decidi_dato
+from apps.prosopography.tipo import cambia_tipo
 from apps.prosopography.vista import Vista, applica_proposta, inverti_unione, separa_comune, verifica
 from apps.quality.models import Anomaly, Segnalazione, ValidationRun
 from apps.quality.tasks import run_checks
@@ -485,12 +486,19 @@ class EntityViewSet(viewsets.ReadOnlyModelViewSet):
     serializer_class = EntitySerializer
 
     def list(self, request, *args, **kwargs):
-        qs = self.filter_queryset(self.get_queryset())
-        page = self.paginate_queryset(qs)
-        righe = page if page is not None else list(qs)
-        context = {**self.get_serializer_context(), "riassunti": schede.riassunti([e.pk for e in righe])}
+        # l'ordine delle schede viene dalla cache (schede.elenco); dal database si leggono solo quelle della pagina
+        versioni = schede.id_versioni_in_uso()
+        ids = schede.elenco(request.query_params, versioni)
+        pagina = self.paginate_queryset(ids)
+        scelte = pagina if pagina is not None else ids
+        trovate = Entity.objects.filter(pk__in=scelte).prefetch_related("external_ids").in_bulk()
+        righe = [trovate[pk] for pk in scelte if pk in trovate]
+        conteggi = schede.menzioni_per_scheda(versioni)
+        for e in righe:
+            e.n_menzioni = conteggi.get(e.pk, 0)
+        context = {**self.get_serializer_context(), "riassunti": schede.riassunti([e.pk for e in righe], versioni)}
         data = EntitySerializer(righe, many=True, context=context).data
-        return self.get_paginated_response(data) if page is not None else Response(data)
+        return self.get_paginated_response(data) if pagina is not None else Response(data)
 
     @action(detail=True, methods=["post"], permission_classes=[permissions.IsAdminUser])
     def separa(self, request, pk=None):
@@ -509,6 +517,17 @@ class EntityViewSet(viewsets.ReadOnlyModelViewSet):
         except ValueError as err:
             return Response({"errore": str(err)}, status=400)
         return Response(EntitySerializer(e).data)
+
+    @action(detail=True, methods=["post"], permission_classes=[permissions.IsAdminUser])
+    def tipo(self, request, pk=None):
+        """Cambia il tipo della scheda (persona, luogo, gruppo) e delle sue varianti (REQ-MOD-12). Serve il motivo;
+        la risposta porta gli avvisi su ciò che conviene guardare dopo (decisioni, proposte, coordinate)."""
+        try:
+            e, avvisi = cambia_tipo(self.get_object(), request.data.get("tipo") or "", request.user,
+                                    request.data.get("motivo") or "")
+        except ValueError as err:
+            return Response({"errore": str(err)}, status=400)
+        return Response({**EntitySerializer(e).data, "avvisi": avvisi})
 
     @action(detail=False)
     def faccette(self, request):
@@ -570,12 +589,8 @@ class EntityViewSet(viewsets.ReadOnlyModelViewSet):
         return Response({"archivio": "regesta-imperii", "presenze": voci, "tappe": tappe_da_presenze(voci)})
 
     def get_queryset(self):
-        qs = Entity.objects.prefetch_related("external_ids")
-        if self.action != "list":
-            return qs.order_by("label")
-        versioni = schede.id_versioni_in_uso()
-        qs = schede.con_menzioni(schede.filtra(qs, self.request.query_params, versioni=versioni), versioni)
-        return schede.ordina(qs, self.request.query_params.get("ordine"))
+        # l'elenco non passa di qui: filtri e ordine stanno in schede.elenco
+        return Entity.objects.prefetch_related("external_ids").order_by("label")
 
 
 class AnomalyViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.GenericViewSet):

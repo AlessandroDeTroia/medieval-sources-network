@@ -18,6 +18,7 @@ from django.conf import settings
 from django.db import transaction
 
 from apps.factoids.models import Mention
+from apps.networks.cache import invalida
 from apps.prosopography.models import Entity, ExternalId
 from apps.quality.controls import findings_from_validator, start_run, sync
 from apps.quality.models import MappingRule, Threshold, ThresholdProfile, ValidationRun
@@ -226,6 +227,7 @@ def _costruisci(version: SourceVersion, corpus, connector, stored: Path, trigger
         Mention(segment=seg_map[m.segment_id], entity=entity_map[m.entity_id], start=m.start, end=m.end,
                 surface=m.surface[:500], source_key=m.key or "", provenance=m.provenance, resp=m.resp, cert=m.cert)
         for m in corpus.mentions if m.entity_id in entity_map], batch_size=2000)
+    invalida()                                  # bulk_create non manda i segnali: le cache vanno rifatte
 
     # primo controllo della versione: registrato, con le anomalie e le decisioni predefinite
     run = start_run(ValidationRun.Scope.VERSION, trigger, version)

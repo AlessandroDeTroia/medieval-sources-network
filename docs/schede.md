@@ -91,6 +91,54 @@ Le azioni sono icone con suggerimento:
   Imperii.
 - **Decisioni.** «Che cosa puoi fare qui» e le decisioni personali sulla scheda (unire, separare, escludere, proporre).
 
+## Cambiare il tipo di una scheda
+
+Capita che l'importazione marchi un toponimo come persona, o un gruppo («milites Lucerie») come luogo. Un
+amministratore corregge il tipo dalla testata della scheda, con **Cambia tipo** (REQ-MOD-12): persona, luogo, gruppo, in
+ogni verso. Come per la correzione delle unioni, serve il motivo.
+
+- Il cambio passa alle varianti ricondotte alla scheda. Una variante non si cambia da sola: si cambia la principale.
+- Resta nella storia della scheda (`attrs.storia`, voce `cambia-tipo`, con tipo di prima, tipo nuovo, motivo, data e
+  amministratore). Per tornare indietro si rifà il cambio.
+- Le menzioni restano quelle che sono. Cambiano le reti di Esplora (i nodi sono per tipo), le faccette e la mappa.
+- Una nuova versione della fonte non rimette il tipo di prima: la scheda si ritrova per chiave, non per tipo.
+- Il cambio è rifiutato se la scheda ha appartenenze che col nuovo tipo non avrebbero senso (per esempio una persona
+  membro di un gruppo che diventa luogo). Prima si tolgono le appartenenze.
+- Dopo il cambio la pagina dice che cosa conviene guardare:
+  - decisioni personali di «unisci» e proposte in attesa che metterebbero insieme schede di tipo diverso;
+  - un luogo senza coordinate, che compare sulla mappa quando lo si georeferenzia;
+  - coordinate rimaste su una scheda che non è più un luogo.
+
+API: `POST /api/entita/<id>/tipo/` con `{tipo, motivo}`, solo amministratori. Risponde con la scheda e `avvisi`.
+Codice: `backend/apps/prosopography/tipo.py`, `frontend/src/components/CambiaTipo.vue`.
+
+## Velocità su basi grandi
+
+Ordinare l'elenco per numero di menzioni vuol dire contare le menzioni di tutte le schede, e le faccette contano
+tutte le schede per tipo, stato, identificazione e fonte. Su una base grande questo costa. Per questo i conteggi,
+l'ordine di ogni combinazione di filtri, le faccette, i riassunti di ogni pagina e la parte del profilo che viene dalle
+menzioni stanno nella cache condivisa (REQ-NF-06, la stessa di Esplora, `apps/networks/cache.py`). Valgono finché i
+dati non cambiano. Ogni modifica a schede, identificativi, fonti, versioni, documenti o menzioni fa salire la
+generazione della cache, che così si rifà. Lo fanno anche le scritture in blocco dell'importazione e delle regole di
+coreferenza, che i segnali di Django non vedono. Le relazioni del profilo, che si decidono una per una nella
+revisione, si leggono ogni volta.
+
+L'interfaccia chiede elenco e faccette insieme. Scorrendo le pagine non richiede le faccette. Se una ricerca è
+superata da un'altra, la sua risposta, se arriva tardi, non sovrascrive quella nuova.
+
+Misure su una base sintetica di 43.000 schede e 497.000 menzioni (PostgreSQL 16, stessa macchina, client di prova di
+Django):
+
+| Richiesta | Prima | Dopo, a freddo | Dopo, in cache |
+|---|---|---|---|
+| elenco, prima pagina | 876 ms | 440–460 ms | 11 ms |
+| faccette | 2.821 ms (prima volta), 360 ms | 180–220 ms | 3 ms |
+| elenco, pagina 50 | 465 ms | 36–41 ms | 11 ms |
+| elenco, solo persone | 539 ms | 55–245 ms | 10 ms |
+| profilo della scheda più citata | 447 ms | 320–410 ms | 9 ms |
+
+A freddo vuol dire subito dopo una modifica dei dati. Il primo che apre l'elenco paga il conto, gli altri no.
+
 ## API
 
 - `GET /api/entita/`, filtri:
