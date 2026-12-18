@@ -9,7 +9,7 @@
      Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516). -->
 <script setup lang="ts">
 import {
-  BookOpenText, CircleCheck, Columns2, Download, Grid3x3, Info, LoaderCircle, Map as IconaMappa, MousePointerClick, Network,
+  BookOpenText, CircleCheck, Columns2, Download, Grid3x3, Info, Layers, LoaderCircle, Map as IconaMappa, MousePointerClick, Network,
   PanelLeftClose, PanelLeftOpen, Redo2, RotateCw, Save, Shrink, Sigma, TriangleAlert, Undo2,
 } from 'lucide-vue-next'
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch, type Component } from 'vue'
@@ -36,6 +36,7 @@ import PlacesMap from '../components/PlacesMap.vue'
 import MatriceRete from '../components/MatriceRete.vue'
 import NetworkChecks from '../components/NetworkChecks.vue'
 import TimeLine from '../components/TimeLine.vue'
+import LivelliRelazioni from '../components/LivelliRelazioni.vue'
 import { caricaSessione, sessione } from '../sessione'
 
 const route = useRoute()
@@ -82,7 +83,7 @@ const selected = ref<string | null>(null)
 const luogo = ref<number | null>(null)
 /** «Che cosa succede senza…»: esperimento sulla vista, i dati non cambiano. */
 const senza = ref<number | null>(null)
-const pannello = ref<'lettura' | 'nodo' | 'misure'>('lettura')
+const pannello = ref<'lettura' | 'nodo' | 'misure' | 'livelli'>('lettura')
 const ordineMatrice = ref<OrdineMatrice>('gruppo')
 const notaModo = ref('')
 // su schermi stretti i filtri partono chiusi, così il grafo è subito visibile
@@ -277,7 +278,7 @@ function scegliModo(m: Modo) {
   vs.modo = m
   notaModo.value = NOTE_MODO[m]
   if (m === 'base') {
-    if (pannello.value === 'misure') pannello.value = 'lettura'
+    if (pannello.value === 'misure' || pannello.value === 'livelli') pannello.value = 'lettura'
     vista.pesoMinimo = 0; vista.soloComponentePrincipale = false; massimoScelto.value = null
   }
 }
@@ -931,7 +932,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', tasto))
 
         <p class="livelli small">
           <span class="campione" aria-hidden="true"></span> Legame disegnato: co-presenza {{ UNIT_LABEL[q.unita] }}, cioè chi è citato con chi,
-          non che rapporto c'era. Parentele, uffici e signorie, origine sono già estratti dal modulo delle relazioni e diventeranno livelli del grafo.
+          non che rapporto c'era. Parentele, uffici, signorie e origine, per livello, sono nel riquadro «Livelli»; sul grafo arriveranno come strati da accendere.
           <span v-if="narrativa" class="tag secondo">rete secondo l'autore della fonte</span>
         </p>
       </template>
@@ -947,6 +948,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', tasto))
         <button type="button" role="tab" :aria-selected="pannello === 'lettura'" :class="{ scelto: pannello === 'lettura' }" title="Lettura in parole della rete" @click="pannello = 'lettura'"><BookOpenText :size="16" aria-hidden="true" /> Lettura</button>
         <button type="button" role="tab" :aria-selected="pannello === 'nodo'" :class="{ scelto: pannello === 'nodo' }" title="La persona o il luogo scelto" @click="pannello = 'nodo'"><MousePointerClick :size="16" aria-hidden="true" /> Selezione</button>
         <button v-if="avanzata" type="button" role="tab" :aria-selected="pannello === 'misure'" :class="{ scelto: pannello === 'misure' }" title="Statistiche e primi per misura" @click="pannello = 'misure'"><Sigma :size="16" aria-hidden="true" /> Misure</button>
+        <button v-if="avanzata" type="button" role="tab" :aria-selected="pannello === 'livelli'" :class="{ scelto: pannello === 'livelli' }" title="Relazioni per livello: parentela, uffici, signorie, co-presenza" @click="pannello = 'livelli'"><Layers :size="16" aria-hidden="true" /> Livelli</button>
       </div>
       <div class="corpo" :class="{ superata }" :inert="superata || undefined">
         <template v-if="pannello === 'lettura'">
@@ -1025,6 +1027,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', tasto))
           </table>
           <p class="muted small">I primi 15 per {{ sortBy }}; la tabella completa è sotto, in «Misure per nodo».</p>
         </template>
+        <LivelliRelazioni v-else-if="pannello === 'livelli' && avanzata" :parametri="exploreParams(q)" @scegli="scegliNodo(String($event))" />
       </div>
     </aside>
   </div>

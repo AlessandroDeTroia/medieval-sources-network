@@ -56,6 +56,16 @@
       "simmetrico": true
     },
     {
+      "code": "affine-di",
+      "label": "affine di (per matrimonio)",
+      "inverso": "affine di (per matrimonio)",
+      "livelli": [
+        "parentela"
+      ],
+      "oggetto": "persona",
+      "simmetrico": true
+    },
+    {
       "code": "nipote-di",
       "label": "nipote di (nepos, neptis)",
       "inverso": "zio, zia, nonno o nonna di",

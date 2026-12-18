@@ -123,9 +123,10 @@ Entrambe le anomalie entrano con la decisione «rinviare».
 - **Possesso**: concessioni, «tenebat … ex dono».
 - **Altri ruoli nell'atto**: autore, esecutore, testimone.
 - **Relazioni delle cronache «chi fa che cosa a chi»** (REQ-ARR-22).
-- **Inferenze su inversi e composizioni** (REQ-ARR-19).
-- **Le relazioni nelle reti e in Esplora**: livelli accesi e spenti (REQ-RET-02, REQ-ANA-15).
-- **Una schermata di revisione dei fattoidi.**
+- **Inferenze su inversi e composizioni** (REQ-ARR-19): fratelli per genitore comune e affinità per matrimonio
+  calcolate nell'analisi a più livelli, non salvate (`docs/relazioni-multilivello.md`).
+- **Le relazioni sul grafo di Esplora**: livelli accesi e spenti (REQ-ANA-15). Le misure per livello ci sono già, nel
+  riquadro «Livelli» (`docs/relazioni-multilivello.md`).
 
 ## Riferimenti
 

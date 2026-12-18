@@ -4,7 +4,7 @@
      schede che il proprio ruolo può usare. Schede con il modello ARIA (frecce, Home, Fine).
      Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516). AGPL-3.0-or-later -->
 <script setup lang="ts">
-import { Activity, BellRing, BookOpen, GitMerge, History, Info, LayoutDashboard, Puzzle, Sparkles } from 'lucide-vue-next'
+import { Activity, BellRing, BookOpen, GitMerge, History, Info, LayoutDashboard, Puzzle, Sparkles, Waypoints } from 'lucide-vue-next'
 import { computed, nextTick, onMounted, ref, type Component } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { STATIC, get, type Project } from '../api'
@@ -15,6 +15,7 @@ import PanoramicaAmministrazione from '../components/PanoramicaAmministrazione.v
 import PreferenzeNotifiche from '../components/PreferenzeNotifiche.vue'
 import ProposteSchede from '../components/ProposteSchede.vue'
 import DateNelTesto from '../components/DateNelTesto.vue'
+import RelazioniRevisione from '../components/RelazioniRevisione.vue'
 import RegistroAttivita from '../components/RegistroAttivita.vue'
 import VersioniInUso from '../components/VersioniInUso.vue'
 import { sessione } from '../sessione'
@@ -29,6 +30,7 @@ const SCHEDE: Scheda[] = [
   { id: 'attivita', nome: 'Attività', icona: Activity, per: 'amministratori' },
   { id: 'proposte', nome: 'Proposte', icona: GitMerge, per: 'accesso' },
   { id: 'notifiche', nome: 'Notifiche', icona: BellRing, per: 'accesso' },
+  { id: 'relazioni', nome: 'Relazioni', icona: Waypoints, per: 'accesso' },
   { id: 'progetto', nome: 'Progetto', icona: Info, per: 'tutti' },
 ]
 
@@ -104,6 +106,7 @@ onMounted(async () => { try { project.value = await get<Project>('progetto/') } 
     <ModuliPannello v-else-if="attiva === 'moduli'" />
     <RegistroAttivita v-else-if="attiva === 'attivita'" />
     <template v-else-if="attiva === 'proposte'"><ProposteSchede /><DateNelTesto v-if="amministratore" /></template>
+    <RelazioniRevisione v-else-if="attiva === 'relazioni'" />
     <PreferenzeNotifiche v-else-if="attiva === 'notifiche'" />
 
     <template v-else>

@@ -1,0 +1,284 @@
+"""Raccolta delle relazioni per l'analisi a più livelli e loro revisione (REQ-ARR-17, 19, 21, REQ-RET-02, REQ-ANA-16).
+
+Si raccolgono, nello stesso ambito di Esplora (fonti, portale, raccolta, periodo, tipi di scheda, vista):
+
+- le **relazioni dei passi** (fattoidi di relazione): dichiarate dalla fonte, trovate dal modulo delle formule,
+  aggiunte da uno studioso. Le inferenze non ancora riviste restano fuori, se non si chiedono (REQ-RET-03);
+- le **parentele di Wikidata** che un amministratore ha accettato (REQ-ARR-21), tenute distinte: non vengono da
+  un passo. Su richiesta anche quelle non ancora decise;
+- la **co-presenza** nel testo, come livello a sé, con l'unità scelta (frase, paragrafo, atto).
+
+Ogni scheda è letta nella sua forma canonica e le schede escluse dalle reti restano fuori, come in Esplora.
+Le misure sono in ``rfm.multilivello``.
+
+Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516). AGPL-3.0-or-later.
+"""
+from __future__ import annotations
+
+from collections import Counter
+from dataclasses import asdict
+
+from django.db import transaction
+from django.db.models import Q
+from django.utils import timezone
+
+from apps.factoids.models import Cert, Factoid, Mention, Provenance, RelationType, ReviewStatus
+from apps.networks import explore as esplora
+from apps.networks.services import collect_units, graph_from_units, period_bounds
+from apps.prosopography.models import DatoEsterno, Entity
+from apps.sources.models import Segment
+from rfm import multilivello as mm
+from rfm import relazioni as regole
+
+#: rapporto di Wikidata -> (tipo, la scheda del dato è il soggetto?)
+WIKIDATA = {"padre": ("figlio-di", True), "madre": ("figlio-di", True), "figlio o figlia": ("figlio-di", False),
+            "coniuge": ("coniuge-di", True), "fratello o sorella": ("fratello-di", True)}
+ORIGINE = {Provenance.EDITION: "fonte", Provenance.EDITORIAL: "fonte", Provenance.TRADITION: "fonte",
+           Provenance.NORMALIZATION: "fonte", Provenance.INFERENCE: "modulo", Provenance.INTERPRETATION: "studioso",
+           Provenance.EXTERNAL: "esterno"}
+ESTERNI = ("no", "accettati", "tutti")
+
+
+def vocabolario() -> tuple[dict[str, str], dict[str, dict]]:
+    """Livelli (codice -> etichetta) e tipi del vocabolario comune."""
+    cfg = regole.carica(regole.CONFIG)
+    return {**cfg["livelli"], mm.COPRESENZA: "co-presenza nel testo"}, {t["code"]: t for t in cfg["tipi"]}
+
+
+def parametri(query, utente=None) -> dict:
+    """Ambito come in Esplora, più livelli, parentele esterne, deduzioni e co-presenza."""
+    p = esplora.parse(query, utente)
+    etichette, _ = vocabolario()
+    scelti = query.get("livelli") or ""
+    scelti = [x for x in (scelti if isinstance(scelti, list) else str(scelti).split(",")) if x.strip()]
+    ignoti = sorted(set(scelti) - set(etichette))
+    if ignoti:
+        raise esplora.ScopeError(f"livelli non previsti: {', '.join(ignoti)}")
+    esterni = (query.get("esterni") or "accettati").strip()
+    if esterni not in ESTERNI:
+        raise esplora.ScopeError(f"«esterni» vuole {', '.join(ESTERNI)}")
+    si = ("1", "true", "sì", "si")
+    p.update({
+        "livelli": scelti or list(etichette),
+        "esterni": esterni,
+        "deduzioni": str(query.get("deduzioni", "")).lower() in si,
+        "copresenza": str(query.get("copresenza", "1")).lower() in si,
+    })
+    if mm.COPRESENZA not in p["livelli"]:
+        p["copresenza"] = False
+    elif not p["copresenza"]:
+        p["livelli"] = [x for x in p["livelli"] if x != mm.COPRESENZA]
+    if not p["livelli"]:
+        raise esplora.ScopeError("scegliere almeno un livello")
+    return p
+
+
+def _nel_periodo(dnb, dna, periodo) -> bool | None:
+    if not periodo:
+        return True
+    if dnb is None and dna is None:
+        return None
+    da, a = dnb or dna, dna or dnb
+    return not (a < periodo[0] or da > periodo[1])
+
+
+def raccogli(p: dict) -> tuple[list[mm.Legame], dict[int, str], dict, dict]:
+    """Legami dell'ambito ``p``, nomi delle schede, conteggi di ciò che è rimasto fuori e il livello della
+    co-presenza già costruito (``{"copresenza": grafo}``, vuoto se non chiesto)."""
+    _, tipi = vocabolario()
+    sources = esplora.scope_sources(p)
+    versioni = esplora.latest_versions(sources)
+    vista = p["vista"]
+    esclusi = vista.esclusi_comuni()
+    periodo = period_bounds({k: p[k] for k in ("dal", "al") if p[k] is not None})
+    canonico: dict[int, int] = {}
+    tipo_scheda: dict[int, str] = {}
+    fuori = Counter()
+
+    def scheda(eid: int) -> int | None:
+        c = canonico.get(eid)
+        if c is None:
+            c = canonico[eid] = vista.canonico(eid)
+        return None if vista.esclusa_id(eid, c, esclusi) else c
+
+    legami: list[mm.Legame] = []
+    fatti = (Factoid.objects.filter(kind=Factoid.Kind.RELATION, obj__isnull=False, relation_type__isnull=False,
+                                    segment__document__version__in=versioni)
+             .exclude(status=ReviewStatus.REJECTED)
+             .values_list("pk", "subject_id", "subject__kind", "obj_id", "obj__kind", "relation_type__code",
+                          "provenance", "cert", "status", "not_before", "not_after",
+                          "segment__document__date_not_before", "segment__document__date_not_after"))
+    for pk, s, sk, o, ok, codice, prov, cert, stato, nb, na, dnb, dna in fatti.iterator(chunk_size=5000):
+        if sk not in p["tipi"] or ok not in p["tipi"]:
+            fuori["tipo_di_scheda"] += 1
+            continue
+        validato = stato != ReviewStatus.UNREVIEWED or prov != Provenance.INFERENCE
+        if not validato and not p["inferenze"]:
+            fuori["inferenze_non_riviste"] += 1
+            continue
+        dentro = _nel_periodo(nb or dnb, na or dna, periodo)
+        if not dentro:
+            fuori["non_datate" if dentro is None else "fuori_periodo"] += 1
+            continue
+        a, b = scheda(s), scheda(o)
+        if a is None or b is None:
+            fuori["schede_escluse"] += 1
+            continue
+        t = tipi.get(codice, {})
+        tipo_scheda[a], tipo_scheda[b] = sk, ok
+        legami.append(mm.Legame(a=a, b=b, tipo=codice, livelli=tuple(t.get("livelli") or ["altro"]),
+                                origine=ORIGINE.get(prov, "fonte"), certezza=cert or Cert.MEDIUM,
+                                simmetrico=bool(t.get("simmetrico")), prova=(f"f{pk}",), validato=validato))
+
+    if p["esterni"] != "no" and "person" in p["tipi"]:
+        nell_ambito = None
+        if any(p[k] for k in esplora.SCOPE_KEYS):
+            nell_ambito = {scheda(e) for e in Mention.objects.filter(segment__document__version__in=versioni)
+                           .values_list("entity_id", flat=True).distinct().iterator(chunk_size=20000)}
+        stati = [DatoEsterno.Stato.ACCETTATO] if p["esterni"] == "accettati" else \
+            [DatoEsterno.Stato.ACCETTATO, DatoEsterno.Stato.PROPOSTA, DatoEsterno.Stato.INFORMATIVO]
+        dati = (DatoEsterno.objects.filter(tipo=DatoEsterno.Tipo.PARENTELA, oggetto__isnull=False, stato__in=stati,
+                                           entita__kind="person", oggetto__kind="person")
+                .values_list("pk", "entita_id", "oggetto_id", "rapporto", "stato"))
+        visti = set()
+        for pk, e, o, rapporto, stato in dati:
+            if rapporto not in WIKIDATA:
+                continue
+            a, b = scheda(e), scheda(o)
+            if a is None or b is None or (nell_ambito is not None and (a not in nell_ambito or b not in nell_ambito)):
+                fuori["esterni_fuori_ambito"] += 1
+                continue
+            codice, soggetto = WIKIDATA[rapporto]
+            if not soggetto:
+                a, b = b, a
+            k = (codice, a, b) if not tipi[codice]["simmetrico"] else (codice, *sorted((a, b)))
+            if k in visti:                                   # padre di A e figlio di B: la stessa parentela due volte
+                continue
+            visti.add(k)
+            tipo_scheda[a] = tipo_scheda[b] = "person"
+            legami.append(mm.Legame(a=a, b=b, tipo=codice, livelli=tuple(tipi[codice]["livelli"]), origine="wikidata",
+                                    certezza=Cert.MEDIUM, simmetrico=tipi[codice]["simmetrico"], prova=(f"w{pk}",),
+                                    validato=stato == DatoEsterno.Stato.ACCETTATO))
+
+    unita = None
+    pronti: dict = {}
+    if p["copresenza"]:
+        spec = esplora.spec_for(p)
+        u = collect_units(versioni, p["tipi"], p["unita"], p["inferenze"], spec.filters)
+        g = graph_from_units(u)
+        g.graph["origini"] = g.graph["tipi"] = {mm.COPRESENZA: g.number_of_edges()} if g.number_of_edges() else {}
+        pronti[mm.COPRESENZA] = g
+        tipo_scheda.update(u.kinds)
+        unita = {"unita": p["unita"], "nodi": g.number_of_nodes(), "legami": g.number_of_edges(),
+                 "non_datati": len(u.excluded["non_datati"]), "fuori_periodo": len(u.excluded["fuori_periodo"])}
+
+    ids = {x.a for x in legami} | {x.b for x in legami}
+    nomi = dict(u.labels) if pronti else {}
+    ids -= set(nomi)
+    lista = list(ids)
+    for i in range(0, len(lista), 20000):
+        nomi.update(Entity.objects.filter(pk__in=lista[i:i + 20000]).values_list("pk", "label"))
+    info = {"fonti": [{"id": s.pk, "titolo": s.title} for s in sources], "versioni": [v.pk for v in versioni],
+            "fuori": dict(fuori), "copresenza": unita, "tipi_di_scheda": dict(Counter(tipo_scheda.values()))}
+    return legami, nomi, info, pronti
+
+
+def valuta(query, utente=None) -> dict:
+    """La valutazione, dalla cache se la stessa combinazione è già stata calcolata sugli stessi dati (REQ-NF-06)."""
+    from apps.networks.cache import memorizza
+    p = parametri(query, utente)
+    chiave = {**{k: p[k] for k in ("fonti", "portale", "tipo_fonte", "raccolta", "tipi", "unita", "dal", "al",
+                                   "date", "inferenze", "livelli", "esterni", "deduzioni", "copresenza")},
+              "vista": None if p["vista"].vuota else p["vista"].impronta(),
+              "versioni": sorted(v.pk for v in esplora.latest_versions(esplora.scope_sources(p)))}
+    risultato, in_cache = memorizza("multilivello", chiave, lambda: _valuta(p))
+    return {**risultato, "dalla_cache": in_cache}
+
+
+def _valuta(p: dict) -> dict:
+    etichette, _ = vocabolario()
+    legami, nomi, info, pronti = raccogli(p)
+    v = mm.valuta(legami, p["livelli"], etichette, nomi, deduzioni=p["deduzioni"], pronti=pronti)
+    return {
+        "modulo": f"{mm.MODULO} {mm.VERSIONE}",
+        "ambito": {k: p[k] for k in ("fonti", "portale", "tipo_fonte", "raccolta", "tipi", "unita", "dal", "al",
+                                      "inferenze", "livelli", "esterni", "deduzioni", "copresenza")},
+        "regole": mm.REGOLE if p["deduzioni"] else {},
+        "inferenze_incluse": sum(1 for x in legami if not x.validato),
+        **info, **asdict(v),
+    }
+
+
+# ------------------------------------------------------------------ revisione e raccolta a mano
+def _deve(cond: bool, messaggio: str) -> None:
+    if not cond:
+        raise ValueError(messaggio)
+
+
+@transaction.atomic
+def decidi(f: Factoid, utente, esito: str, nota: str, tipo: str | None = None) -> Factoid:
+    """Convalida, correzione del tipo o rifiuto di una relazione; la nota è obbligatoria per rifiutare o correggere."""
+    _deve(f.kind == Factoid.Kind.RELATION, "si decidono qui solo le relazioni")
+    _deve(esito in ("convalidato", "corretto", "rifiutato"), "esito: convalidato, corretto o rifiutato")
+    nota = (nota or "").strip()
+    _deve(esito == "convalidato" or bool(nota), "per rifiutare o correggere serve una nota")
+    if esito == "corretto":
+        _deve(bool(tipo), "per correggere serve il nuovo tipo")
+        rt = RelationType.objects.filter(code=tipo).first()
+        _deve(rt is not None, f"tipo di relazione sconosciuto: {tipo}")
+        f.relation_type = rt
+    f.status, f.nota, f.decisa_da, f.decisa_il = esito, nota, utente, timezone.now()
+    f.save(update_fields=["status", "nota", "decisa_da", "decisa_il", "relation_type"])
+    _invalida()
+    return f
+
+
+@transaction.atomic
+def aggiungi(utente, segmento: int, soggetto: int, oggetto: int, tipo: str, certezza: str, nota: str) -> Factoid:
+    """Relazione letta da uno studioso in un passo: interpretazione dichiarata, con chi l'ha registrata."""
+    seg = Segment.objects.filter(pk=segmento).first()
+    _deve(seg is not None, "passo inesistente")
+    rt = RelationType.objects.filter(code=tipo).first()
+    _deve(rt is not None, f"tipo di relazione sconosciuto: {tipo}")
+    a, b = Entity.objects.filter(pk=soggetto).first(), Entity.objects.filter(pk=oggetto).first()
+    _deve(a is not None and b is not None, "scheda inesistente")
+    _deve(a.pk != b.pk, "una relazione lega due schede diverse")
+    _deve(certezza in Cert.values, f"certezza: {', '.join(Cert.values)}")
+    attese = "place" if rt.oggetto == "luogo" else "person"
+    _deve(b.kind == attese or (rt.oggetto != "luogo" and b.kind == "group"),
+          f"«{rt.label}» vuole come oggetto {'un luogo' if attese == 'place' else 'una persona o un gruppo'}")
+    presenti = set(Mention.objects.filter(segment=seg).values_list("entity_id", flat=True))
+    _deve(a.pk in presenti or b.pk in presenti, "almeno una delle due schede deve essere citata nel passo")
+    f = Factoid.objects.create(
+        kind=Factoid.Kind.RELATION, segment=seg, subject=a, obj=b, relation_type=rt,
+        provenance=Provenance.INTERPRETATION, resp=f"studioso {utente.get_username()}", cert=certezza,
+        status=ReviewStatus.VALIDATED, nota=(nota or "").strip(), decisa_da=utente, decisa_il=timezone.now(),
+        not_before=seg.document.date_not_before, not_after=seg.document.date_not_after)
+    _invalida()
+    return f
+
+
+def _invalida() -> None:
+    from apps.networks.cache import invalida
+    invalida()
+
+
+def relazioni(filtri: dict):
+    """Le relazioni per la revisione, con passo e schede; filtri: stato, livello, tipo, fonte, entita, origine."""
+    qs = (Factoid.objects.filter(kind=Factoid.Kind.RELATION, obj__isnull=False)
+          .select_related("subject", "obj", "relation_type", "segment__document__version__source", "decisa_da")
+          .order_by("segment__document__version__source__title", "segment__document_id", "segment__index", "pk"))
+    if s := filtri.get("stato"):
+        qs = qs.filter(status=s)
+    if t := filtri.get("tipo"):
+        qs = qs.filter(relation_type__code=t)
+    if liv := filtri.get("livello"):
+        qs = qs.filter(relation_type__livelli__contains=[liv])
+    if f := filtri.get("fonte"):
+        qs = qs.filter(segment__document__version__source_id=f)
+    if e := filtri.get("entita"):
+        qs = qs.filter(Q(subject_id=e) | Q(obj_id=e))
+    if o := filtri.get("origine"):
+        provs = [k for k, v in ORIGINE.items() if v == o]
+        qs = qs.filter(provenance__in=provs)
+    return qs

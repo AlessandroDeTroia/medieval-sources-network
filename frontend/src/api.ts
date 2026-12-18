@@ -603,3 +603,33 @@ export interface Notifica {
 }
 export interface ElencoNotifiche { non_lette: number; notifiche: Notifica[] }
 export interface PreferenzeNotifiche { spenti: TipoNotifica[]; tipi: { tipo: TipoNotifica; etichetta: string }[] }
+
+// ---------------------------------------------------------------- relazioni a più livelli (REQ-ARR-17, REQ-ANA-16)
+export interface TipoRelazione { codice: string; etichetta: string; inverso: string; livelli: string[]; oggetto: 'persona' | 'luogo'; simmetrico: boolean }
+export interface Vocabolario { livelli: { codice: string; etichetta: string }[]; tipi: TipoRelazione[]; regole: Record<string, string> }
+export interface NodoPrimo { id: number; nome: string; grado: number }
+export interface MisureLivello {
+  codice: string; etichetta: string; nodi: number; legami: number; densita: number; componenti: number
+  componente_maggiore: number; primi: NodoPrimo[]; origini: Record<string, number>; tipi: Record<string, number>
+}
+export interface Multilivello {
+  modulo: string; livelli: MisureLivello[]
+  aggregata: Omit<MisureLivello, 'codice' | 'etichetta' | 'origini' | 'tipi'>
+  sovrapposizione: { coppie: { a: string; b: string; comuni: number; jaccard: number }[]; media: number; coppie_collegate: number; coppie_in_piu_livelli: number }
+  partecipazione: { id: number; nome: string; o: number; P: number; livelli: number; gradi: Record<string, number> }[]
+  distribuzione: Record<string, number>
+  contrasti: { id: number; nome: string; centrale_in: string; grado: number; senza_legami_in: string; legami_dell_altro_livello: number; nodi_dell_altro_livello: number }[]
+  deduzioni: { a: number; b: number; nome_a: string; nome_b: string; tipo: string; regola: string; certezza: string; prove: string[] }[]
+  deduzioni_totale: number; regole: Record<string, string>; avvertenze: string[]; inferenze_incluse: number
+  fuori: Record<string, number>; copresenza: { unita: string; nodi: number; legami: number } | null; dalla_cache?: boolean
+}
+export interface Relazione {
+  id: number; segment: number; soggetto: { id: number; label: string; kind: string }; oggetto: { id: number; label: string; kind: string }
+  tipo: string; tipo_etichetta: string; livelli: string[]; fonte: string; documento: string
+  origine: 'fonte' | 'modulo' | 'studioso' | 'esterno'; provenance: string; resp: string; cert: string
+  status: 'non verificato' | 'convalidato' | 'corretto' | 'rifiutato'; nota: string; decisa_da: string | null; decisa_il: string | null; contesto: string
+}
+export const ORIGINI_RELAZIONE: Record<string, string> = {
+  fonte: 'dichiarata dalla fonte', modulo: 'dalle formule (inferenza)', studioso: 'letta da uno studioso',
+  esterno: 'fonte esterna', wikidata: 'Wikidata (accettata)', deduzione: 'dedotta', copresenza: 'co-presenza',
+}

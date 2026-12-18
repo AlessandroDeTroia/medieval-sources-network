@@ -104,6 +104,8 @@ def aggiorna(fetch=wd.http_fetch, pause: float = 1.0) -> dict:
             nuovi.append(dato)
             conteggi[d["tipo"]] += 1
     DatoEsterno.objects.bulk_create(nuovi, batch_size=1000)
+    from apps.networks.cache import invalida
+    invalida()                                       # bulk_create non manda i segnali
     return dict(conteggi)
 
 

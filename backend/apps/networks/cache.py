@@ -62,10 +62,11 @@ def memorizza(tipo: str, dati: dict, calcola):
 
 
 def collega() -> None:
-    from apps.factoids.models import Mention
-    from apps.prosopography.models import Entity, ExternalId
+    from apps.factoids.models import Factoid, Mention
+    from apps.prosopography.models import DatoEsterno, Entity, ExternalId
     from apps.sources.models import Document, Source, SourceVersion
-    # gli identificativi contano per la faccetta «identificata» delle Schede, le date dei documenti per gli anni
-    for modello in (Entity, ExternalId, Source, SourceVersion, Document, Mention):
+    # gli identificativi contano per la faccetta «identificata» delle Schede, le date dei documenti per gli anni,
+    # relazioni e parentele esterne per la valutazione a più livelli
+    for modello in (Entity, ExternalId, Source, SourceVersion, Document, Mention, Factoid, DatoEsterno):
         post_save.connect(invalida, sender=modello, dispatch_uid=f"esplora-{modello.__name__}-salva")
         post_delete.connect(invalida, sender=modello, dispatch_uid=f"esplora-{modello.__name__}-elimina")

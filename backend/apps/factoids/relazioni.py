@@ -119,6 +119,8 @@ def applica(version: SourceVersion, path: str | Path = regole.CONFIG) -> dict:
                              cert=d.certezza), "destinatario")
 
     Factoid.objects.bulk_create(nuovi, batch_size=2000)
+    from apps.networks.cache import invalida
+    invalida()                                       # bulk_create non manda i segnali
     version.meta = {**(version.meta or {}), "relazioni": {"modulo": resp, **dict(conteggi)}}
     version.save(update_fields=["meta"])
     return {"modulo": resp, **dict(conteggi)}

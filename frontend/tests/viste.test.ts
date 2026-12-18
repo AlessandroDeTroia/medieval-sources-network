@@ -799,7 +799,7 @@ describe('Esplora, banco di lavoro', () => {
     await flushPromises()
     expect(wrapper.find('.nota-modo').text()).toContain('Modalità avanzata: in più la scelta della misura')
     expect(router.currentRoute.value.query).toEqual({ persona: '11', modo: 'avanzata' })
-    expect(wrapper.findAll('.schede button').map(b => b.text())).toEqual(['Lettura', 'Selezione', 'Misure'])
+    expect(wrapper.findAll('.schede button').map(b => b.text())).toEqual(['Lettura', 'Selezione', 'Misure', 'Livelli'])
     expect(wrapper.find('.evidenza').exists()).toBe(true)
     expect(wrapper.findComponent({ name: 'GraphCanvas' }).props('semplice')).toBe(false)
     await bottone(wrapper, 'Misure').trigger('click')
