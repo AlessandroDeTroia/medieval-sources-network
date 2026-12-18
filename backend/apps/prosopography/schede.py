@@ -17,6 +17,7 @@ from collections import Counter, defaultdict
 from django.db.models import Count, Exists, Max, Min, OuterRef, Q, QuerySet
 
 from apps.factoids.models import Factoid, Mention, Provenance
+from apps.networks.cache import memorizza
 from apps.prosopography.models import Entity, ExternalId
 from apps.sources.models import Source
 from apps.sources.versioni import versioni_in_uso
@@ -29,15 +30,23 @@ PRIMI_LUOGHI = 10
 PRIMI_GRUPPI = 6
 PRIMI_FORME = 10
 MASSIMO_RELAZIONI = 60
+#: i parametri che scelgono le schede dell'elenco e le faccette (la pagina no: si taglia dopo)
+FILTRI = ("q", "kind", "stato", "identificata", "fonte", "ordine")
 
 
 def id_versioni_in_uso() -> list[int]:
     return [v.pk for v in versioni_in_uso()]
 
 
-def con_menzioni(qs: QuerySet, versioni: list[int]) -> QuerySet:
-    """Aggiunge il numero di menzioni nelle versioni in uso (`n_menzioni`)."""
-    return qs.annotate(n_menzioni=Count("mentions", filter=Q(mentions__segment__document__version_id__in=versioni)))
+def menzioni_per_scheda(versioni: list[int]) -> dict[int, int]:
+    """Quante menzioni ha ogni scheda nelle versioni in uso (le schede senza menzioni mancano).
+
+    Un solo raggruppamento sulle menzioni, conservato nella cache finché i dati non cambiano: serve a tutti i filtri
+    e a tutte le pagine dell'elenco."""
+    def calcola() -> dict[int, int]:
+        return dict(Mention.objects.filter(segment__document__version_id__in=versioni).order_by()
+                    .values_list("entity_id").annotate(n=Count("pk")))
+    return memorizza("schede-menzioni", {"versioni": versioni}, calcola)[0]
 
 
 def identificata() -> Exists:
@@ -81,14 +90,40 @@ def filtra(qs: QuerySet, p, salta: str | None = None, versioni: list[int] | None
     return qs
 
 
-def ordina(qs: QuerySet, ordine: str | None) -> QuerySet:
-    return qs.order_by("label", "pk") if ordine == "nome" else qs.order_by("-n_menzioni", "label", "pk")
+def _chiave(p, versioni: list[int]) -> dict:
+    filtri = {k: (p.get(k) or "").strip() for k in FILTRI}
+    return {"filtri": {k: v for k, v in filtri.items() if v}, "versioni": versioni}
+
+
+def elenco(p, versioni: list[int] | None = None) -> list[int]:
+    """Gli id delle schede dell'elenco, nell'ordine scelto.
+
+    Ordinare per numero di menzioni vuol dire contare le menzioni di tutte le schede: su una base grande (decine di
+    migliaia di schede, centinaia di migliaia di menzioni) è il passo che costa. I conteggi e l'ordine si calcolano una
+    volta e si conservano nella cache insieme a quella di Esplora (REQ-NF-06): la stessa generazione lo invalida quando cambiano
+    schede, menzioni, fonti, versioni o identificativi. Le pagine successive e il ritorno all'elenco lo ritrovano.
+    """
+    versioni = versioni if versioni is not None else id_versioni_in_uso()
+
+    def calcola() -> list[int]:
+        ids = list(filtra(Entity.objects.all(), p, versioni=versioni).order_by("label", "pk").values_list("pk", flat=True))
+        if p.get("ordine") != "nome":                          # per menzioni; a parità resta l'ordine per nome
+            n = menzioni_per_scheda(versioni)                  # del database (l'ordinamento di Python è stabile)
+            ids.sort(key=lambda pk: -n.get(pk, 0))
+        return ids
+    return memorizza("schede-elenco", _chiave(p, versioni), calcola)[0]
 
 
 def faccette(p) -> dict:
-    """Conteggi per tipo, stato, identificazione e fonte; ciascuno con gli altri filtri attivi (Yee et al. 2003)."""
+    """Conteggi per tipo, stato, identificazione e fonte; ciascuno con gli altri filtri attivi (Yee et al. 2003).
+
+    In cache come l'elenco: cambiano solo quando cambiano i dati."""
     p = dict(p.items())                                        # QueryDict: un valore per chiave
     versioni = id_versioni_in_uso()
+    return memorizza("schede-faccette", _chiave(p, versioni), lambda: _faccette(p, versioni))[0]
+
+
+def _faccette(p: dict, versioni: list[int]) -> dict:
     base = Entity.objects.all()
     tipi = dict(filtra(base, p, "kind", versioni).values_list("kind").annotate(n=Count("pk")))
     per_stato = filtra(base, {**p, "stato": ""}, "stato", versioni)
@@ -101,17 +136,26 @@ def faccette(p) -> dict:
     per_ident = filtra(base, p, "identificata", versioni)
     ident = {"si": per_ident.filter(identificata()).count(), "no": per_ident.exclude(identificata()).count()}
     scelte = filtra(base, p, "fonte", versioni)
-    fonti = (Mention.objects.filter(segment__document__version_id__in=versioni, entity__in=scelte)
-             .values("segment__document__version__source_id", "segment__document__version__source__title")
-             .annotate(n=Count("entity_id", distinct=True)).order_by("-n"))
+    # coppie distinte (fonte, scheda) contate qui: COUNT(DISTINCT) in PostgreSQL ordina tutte le menzioni ed è
+    # più lento di un raggruppamento delle coppie
+    coppie = (Mention.objects.filter(segment__document__version_id__in=versioni, entity__in=scelte).order_by()
+              .values_list("segment__document__version__source_id", "entity_id").distinct())
+    per_fonte = Counter(fonte for fonte, _ in coppie)
+    titoli = dict(Source.objects.filter(pk__in=per_fonte).values_list("pk", "title"))
     return {"tipi": tipi, "stati": stati, "identificata": ident,
-            "fonti": [{"id": f["segment__document__version__source_id"],
-                       "titolo": f["segment__document__version__source__title"], "n": f["n"]} for f in fonti]}
+            "fonti": [{"id": f, "titolo": titoli[f], "n": n}
+                      for f, n in sorted(per_fonte.items(), key=lambda x: (-x[1], titoli[x[0]]))]}
 
 
 def riassunti(ids: list[int], versioni: list[int] | None = None) -> dict[int, dict]:
-    """Per ogni scheda dell'elenco: in quali fonti compare e in che anni (date proprie dei documenti)."""
+    """Per ogni scheda dell'elenco: in quali fonti compare e in che anni (date proprie dei documenti).
+
+    In cache per pagina: le prime schede dell'elenco sono le più citate, e riassumerle è il passo che costa."""
     versioni = versioni if versioni is not None else id_versioni_in_uso()
+    return memorizza("schede-riassunti", {"ids": ids, "versioni": versioni}, lambda: _riassunti(ids, versioni))[0]
+
+
+def _riassunti(ids: list[int], versioni: list[int]) -> dict[int, dict]:
     canon = {pk: pk for pk in ids}
     for pk, verso in Entity.objects.filter(merged_into__in=ids).values_list("pk", "merged_into"):
         canon[pk] = verso
@@ -154,10 +198,8 @@ def _vicini(segmenti: QuerySet, ids: list[int], kind: str, quanti: int) -> list[
     return sorted(uniti.values(), key=lambda v: (-v["n"], v["label"]))[:quanti]
 
 
-def profilo(entity: Entity) -> dict:
-    """Riassunto della scheda per la pagina di profilo (REQ-UI-25)."""
-    versioni = id_versioni_in_uso()
-    ids = [entity.pk, *Entity.objects.filter(merged_into=entity).values_list("pk", flat=True)]
+def _dalle_menzioni(ids: list[int], versioni: list[int]) -> dict:
+    """La parte del profilo che si ricava dalle menzioni: conteggi, forme, fonti, anni, compagni di passo."""
     men = Mention.objects.filter(entity_id__in=ids, segment__document__version_id__in=versioni)
     totale = men.count()
     per_prov = dict(men.values_list("provenance").annotate(n=Count("pk")))
@@ -177,6 +219,27 @@ def profilo(entity: Entity) -> dict:
         for anno in span:                                    # un atto datato a un intervallo pesa per la sua parte
             anni[anno] += 1 / len(span)
     segmenti = men.values("segment_id")
+    return {
+        "menzioni": {"totale": totale, "dal_testo": totale - per_prov.get(Provenance.INFERENCE, 0),
+                     "inferite": per_prov.get(Provenance.INFERENCE, 0), "per_provenienza": per_prov},
+        "forme": forme, "fonti": fonti,
+        "anni": {"serie": [{"anno": k, "menzioni": round(v, 2)} for k, v in sorted(anni.items())],
+                 "da": min(anni) if anni else None, "a": max(anni) if anni else None, "senza_data": senza_data},
+        "persone": _vicini(segmenti, ids, Entity.Kind.PERSON, PRIMI_COMPAGNI),
+        "luoghi": _vicini(segmenti, ids, Entity.Kind.PLACE, PRIMI_LUOGHI),
+        "gruppi": _vicini(segmenti, ids, Entity.Kind.GROUP, PRIMI_GRUPPI),
+    }
+
+
+def profilo(entity: Entity) -> dict:
+    """Riassunto della scheda per la pagina di profilo (REQ-UI-25).
+
+    Ciò che viene dalle menzioni (per una persona citata in migliaia di passi è la parte che costa) sta nella cache
+    finché i dati non cambiano; le relazioni, che si decidono una per una nella revisione, si leggono ogni volta."""
+    versioni = id_versioni_in_uso()
+    ids = [entity.pk, *Entity.objects.filter(merged_into=entity).values_list("pk", flat=True)]
+    dalle_menzioni, _ = memorizza("schede-profilo", {"ids": ids, "versioni": versioni},
+                                  lambda: _dalle_menzioni(ids, versioni))
     relazioni = []
     fatti = (Factoid.objects.filter(Q(subject_id__in=ids) | Q(obj_id__in=ids), kind=Factoid.Kind.RELATION,
                                     segment__document__version_id__in=versioni)
@@ -198,13 +261,6 @@ def profilo(entity: Entity) -> dict:
     return {
         "scheda": entity.pk,
         "ricondotte": [{"id": pk, "label": lab} for pk, lab in Entity.objects.filter(pk__in=ids[1:]).order_by("label").values_list("pk", "label")],
-        "menzioni": {"totale": totale, "dal_testo": totale - per_prov.get(Provenance.INFERENCE, 0),
-                     "inferite": per_prov.get(Provenance.INFERENCE, 0), "per_provenienza": per_prov},
-        "forme": forme, "fonti": fonti,
-        "anni": {"serie": [{"anno": k, "menzioni": round(v, 2)} for k, v in sorted(anni.items())],
-                 "da": min(anni) if anni else None, "a": max(anni) if anni else None, "senza_data": senza_data},
-        "persone": _vicini(segmenti, ids, Entity.Kind.PERSON, PRIMI_COMPAGNI),
-        "luoghi": _vicini(segmenti, ids, Entity.Kind.PLACE, PRIMI_LUOGHI),
-        "gruppi": _vicini(segmenti, ids, Entity.Kind.GROUP, PRIMI_GRUPPI),
+        **dalle_menzioni,
         "relazioni": relazioni, "relazioni_totale": n_rel,
     }

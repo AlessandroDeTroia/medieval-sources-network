@@ -13,6 +13,7 @@ import {
 import { computed, onMounted, ref, watch, type Component } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { STATIC, get, type Entity, type Menzione, type Page, type ProfiloScheda, type VicinoScheda } from '../api'
+import CambiaTipo from '../components/CambiaTipo.vue'
 import CorreggiUnione from '../components/CorreggiUnione.vue'
 import CosaPuoiFare from '../components/CosaPuoiFare.vue'
 import DatiWikidata from '../components/DatiWikidata.vue'
@@ -76,6 +77,12 @@ function unioneCorretta(e: { azione: 'separa' | 'inverti'; scheda: Entity }) {
   esito.value = e.azione === 'separa' ? `«${e.scheda.label}» è di nuovo una scheda a sé.` : `«${e.scheda.label}» è ora la scheda principale.`
   if (String(e.scheda.id) === props.id) void carica()
   else void router.push({ name: 'scheda', params: { id: e.scheda.id } })
+}
+/** Cambio del tipo: solo amministratori, dalla scheda principale, tra persona, luogo e gruppo (REQ-MOD-12). */
+const cambiaTipo = computed(() => correggeUnioni.value && !!entity.value && !entity.value.merged_into && entity.value.kind in TIPO_ENTITA)
+function tipoCambiato(e: { scheda: Entity; avvisi: string[] }) {
+  esito.value = [`«${e.scheda.label}» ora è ${TIPO_ENTITA[e.scheda.kind] === 'persona' ? 'una' : 'un'} ${TIPO_ENTITA[e.scheda.kind] ?? e.scheda.kind}.`, ...e.avvisi].join(' · ')
+  void carica()
 }
 const vicini = computed(() => (profilo.value?.persone.length ?? 0) + (profilo.value?.luoghi.length ?? 0) + (profilo.value?.gruppi.length ?? 0))
 
@@ -181,6 +188,8 @@ const gruppiVicini = computed<{ titolo: string; voci: VicinoScheda[]; classe: st
           le sue menzioni contano là.</p>
         <CorreggiUnione v-if="entity.merged_into && correggeUnioni" class="correggi" :variante="{ id: entity.id, label: entity.label }"
                         :principale="principale?.label ?? `scheda ${entity.merged_into}`" @fatto="unioneCorretta" />
+        <CambiaTipo v-if="cambiaTipo" class="correggi" :scheda="{ id: entity.id, label: entity.label, kind: entity.kind }"
+                    :varianti="profilo?.ricondotte.length ?? 0" @fatto="tipoCambiato" />
       </div>
       <div class="azioni">
         <IconaAzione v-if="vaInEsplora" :icona="Network" testo="Rete" variante="primaria" lato="destra"

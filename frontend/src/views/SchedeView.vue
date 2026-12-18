@@ -48,16 +48,26 @@ const parametri = computed(() => Object.fromEntries(Object.entries(f.value).filt
 const filtriAttivi = computed(() => !!(f.value.q || f.value.stato || f.value.identificata || f.value.fonte))
 const n = (x: number) => x.toLocaleString('it-IT')
 
+// ogni caricamento ha un numero: la risposta di una ricerca superata da un'altra non sovrascrive quella nuova
+let ultima = 0
+
 async function carica(aggiungi = false) {
+  const mia = ++ultima
   carico.value = true; error.value = ''
+  const p = aggiungi ? pagina.value + 1 : 1
+  // elenco e faccette insieme, non uno dopo l'altro; scorrendo le pagine le faccette non cambiano
+  const conti = aggiungi ? null : get<FaccetteSchede>('entita/faccette/', parametri.value).catch(() => null)
   try {
-    const p = aggiungi ? pagina.value + 1 : 1
     const r = await get<Page<Entity>>('entita/', { ...parametri.value, page: p > 1 ? p : undefined })
+    if (mia !== ultima) return
     schede.value = aggiungi ? [...schede.value, ...r.results] : r.results
     totale.value = r.count; pagina.value = p; altre.value = !!r.next
-  } catch (e) { error.value = (e as Error).message }
-  finally { carico.value = false }
-  try { faccette.value = await get<FaccetteSchede>('entita/faccette/', parametri.value) } catch { faccette.value = null }
+  } catch (e) { if (mia === ultima) error.value = (e as Error).message }
+  finally { if (mia === ultima) carico.value = false }
+  if (conti) {
+    const c = await conti
+    if (mia === ultima) faccette.value = c
+  }
 }
 
 let attesa: ReturnType<typeof setTimeout> | undefined

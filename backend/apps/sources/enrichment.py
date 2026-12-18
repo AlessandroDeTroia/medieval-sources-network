@@ -20,6 +20,7 @@ from pathlib import Path
 from django.db import transaction
 
 from apps.factoids.models import Mention, Provenance
+from apps.networks.cache import invalida
 from apps.sources.models import Segment, SourceVersion
 
 
@@ -47,4 +48,5 @@ def apply_coreference_rule(version: SourceVersion, rule_path: str | Path) -> int
                                surface=hit.group(0), source_key="", provenance=Provenance.INFERENCE,
                                resp=resp, cert=rule["cert"]))
     Mention.objects.bulk_create(new, batch_size=2000)
+    invalida()                                  # bulk_create non manda i segnali: le cache vanno rifatte
     return len(new)

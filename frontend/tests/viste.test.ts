@@ -148,14 +148,14 @@ describe('Schede', () => {
     expect(wrapper.find('[role=status]').text()).toBe('1 scheda con queste scelte')
     const rivista = wrapper.findAll('.filtri button').find(b => b.text().startsWith('riviste'))!
     await rivista.trigger('click'); await flushPromises()
-    expect(get).toHaveBeenLastCalledWith('entita/faccette/', { q: 'Manfr', stato: 'rivista' })
+    expect(get).toHaveBeenCalledWith('entita/faccette/', { q: 'Manfr', stato: 'rivista' })
     expect(rivista.attributes('aria-pressed')).toBe('true')
     await rivista.trigger('click'); await flushPromises()                          // un secondo clic toglie il filtro
     expect(router.currentRoute.value.query).toEqual({ q: 'Manfr' })
     await wrapper.findAll('.tipi button')[2].trigger('click'); await flushPromises()
     expect(router.currentRoute.value.query).toEqual({ q: 'Manfr', tipo: 'place' })
     await wrapper.find('button[aria-label="In ordine alfabetico"]').trigger('click'); await flushPromises()
-    expect(get).toHaveBeenLastCalledWith('entita/faccette/', { q: 'Manfr', kind: 'place', ordine: 'nome' })
+    expect(get).toHaveBeenCalledWith('entita/faccette/', { q: 'Manfr', kind: 'place', ordine: 'nome' })
     await wrapper.find('.chip.fonte select').setValue('1'); await flushPromises()
     expect(router.currentRoute.value.query.fonte).toBe('1')
     await wrapper.find('.togli').trigger('click')
@@ -176,14 +176,31 @@ describe('Schede', () => {
     expect(wrapper.find('.vuoto').text()).toContain('Nessuna scheda con queste scelte')
     await wrapper.find('.vuoto button').trigger('click')
     await flushPromises()
-    expect(get).toHaveBeenLastCalledWith('entita/faccette/', {})
+    expect(get).toHaveBeenCalledWith('entita/faccette/', {})
+  })
+
+  it('REQ-UI-24 REQ-NF-06 elenco e faccette partono insieme; una risposta superata non sovrascrive la nuova', async () => {
+    const attese: Record<string, (v: unknown) => void> = {}
+    get.mockImplementation((url: string, p: { q?: string } = {}) => new Promise(ok => { attese[`${url}|${p.q ?? ''}`] = ok }))
+    const { wrapper } = await monta(SchedeView, {}, '/schede')
+    expect(Object.keys(attese).sort()).toEqual(['entita/faccette/|', 'entita/|'])         // nessuna aspetta l'altra
+    await wrapper.find('.cerca input').setValue('Manfr')
+    await new Promise(r => setTimeout(r, 300)); await flushPromises()
+    attese['entita/|Manfr'](d.page([d.manfredi])); attese['entita/faccette/|Manfr']({ tipi: { person: 1 }, stati: {}, identificata: {}, fonti: [] })
+    await flushPromises()
+    attese['entita/|'](d.page([d.manfredi, d.lucera])); attese['entita/faccette/|']({ tipi: { person: 2, place: 1 }, stati: {}, identificata: {}, fonti: [] })
+    await flushPromises()                                                                    // la prima arriva tardi
+    expect(wrapper.findAll('li.carta')).toHaveLength(1)
+    expect(wrapper.find('.tipi').text()).toContain('Persone 1')
   })
 
   it('REQ-UI-24 mostra altre e segnala gli errori', async () => {
     simulaApi(api as never, { 'entita/': (p: { page?: number }) => ({ ...d.page(p.page === 2 ? [d.lucera] : [d.manfredi]), count: 2, next: p.page === 2 ? null : 'x' }) })
     const { wrapper } = await monta(SchedeView, {}, '/schede')
     expect(wrapper.find('.altre').text()).toContain('ne restano 1')
+    get.mockClear()
     await wrapper.find('.altre button').trigger('click'); await flushPromises()
+    expect(get.mock.calls.map(c => c[0])).toEqual(['entita/'])                           // le faccette non cambiano
     expect(wrapper.findAll('li.carta')).toHaveLength(2)
     expect(wrapper.find('.altre').exists()).toBe(false)
     simulaApi(api as never, {})
@@ -327,6 +344,43 @@ describe('Schede', () => {
     const { wrapper } = await monta(SchedaView, { id: '11' }, '/schede/11?vista=decisioni')
     expect(wrapper.find('.varianti a').attributes('href')).toBe('/schede/12')
     expect(wrapper.find('.correggi-unione').exists()).toBe(false)
+    expect(wrapper.find('.cambia-tipo').exists()).toBe(false)                            // né ne cambia il tipo
+  })
+
+  it('REQ-MOD-12 un amministratore cambia il tipo della scheda, con il motivo, e vede gli avvisi', async () => {
+    const lucera = { ...d.manfredi, id: 14, label: 'Lucera', kind: 'person', merged_into: null }
+    const profilo = { ...d.profilo, ricondotte: [{ id: 15, label: 'Luceria' }] }
+    simulaApi(api as never, { 'entita/14/': lucera, 'entita/14/profilo/': profilo, 'entita/14/menzioni/': d.page([]) })
+    sessione.value = { autenticato: true, utente: 'admin', amministratore: true, accesso_riservato: false }
+    const { wrapper } = await monta(SchedaView, { id: '14' }, '/schede/14')
+    const cambia = wrapper.find('.cambia-tipo')
+    await cambia.find('button.apri').trigger('click')
+    expect(cambia.find('legend').text()).toBe('«Lucera» è una persona. Diventa:')
+    expect(cambia.findAll('input[type=radio]').map(r => (r.element as HTMLInputElement).value)).toEqual(['place', 'group'])
+    expect(cambia.text()).toContain('Cambiano anche le 1 schede ricondotte a questa.')
+    await cambia.find('form').trigger('submit')                                            // senza motivo non parte
+    expect(post).not.toHaveBeenCalled()
+    expect(cambia.find('.error').text()).toContain('Scrivi il motivo')
+    post.mockRejectedValueOnce(new Error('400 – la scheda è membro di un gruppo'))
+    await cambia.find('textarea').setValue('toponimo marcato come persona')
+    await cambia.find('form').trigger('submit'); await flushPromises()
+    expect(cambia.find('.error').text()).toContain('membro di un gruppo')
+    post.mockResolvedValueOnce({ ...lucera, kind: 'place', avvisi: ['il luogo non ha coordinate: compare sulla mappa quando lo si georeferenzia'] })
+    simulaApi(api as never, { 'entita/14/': { ...lucera, kind: 'place' }, 'entita/14/profilo/': profilo, 'entita/14/menzioni/': d.page([]) })
+    await cambia.find('form').trigger('submit'); await flushPromises()
+    expect(post).toHaveBeenLastCalledWith('entita/14/tipo/', { tipo: 'place', motivo: 'toponimo marcato come persona' })
+    expect(wrapper.find('.esito').text()).toBe('«Lucera» ora è un luogo. · il luogo non ha coordinate: compare sulla mappa quando lo si georeferenzia')
+    expect(wrapper.find('.cambia-tipo form').exists()).toBe(false)
+    azzeraSessione()
+  })
+
+  it('REQ-MOD-12 una variante ricondotta non cambia tipo da sé: si cambia dalla scheda principale', async () => {
+    const variante = { ...d.manfredi, id: 12, merged_into: 13 }
+    simulaApi(api as never, { 'entita/12/': variante, 'entita/12/profilo/': d.profilo, 'entita/12/menzioni/': d.page([]) })
+    sessione.value = { autenticato: true, utente: 'admin', amministratore: true, accesso_riservato: false }
+    const { wrapper } = await monta(SchedaView, { id: '12' }, '/schede/12')
+    expect(wrapper.find('.cambia-tipo').exists()).toBe(false)
+    azzeraSessione()
   })
 
   it('scheda inesistente', async () => {

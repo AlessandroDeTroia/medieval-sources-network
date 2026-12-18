@@ -2,7 +2,7 @@
 
 Una stessa esplorazione (ambito, filtri, vista, versioni in uso) dà sempre lo stesso risultato finché i dati non
 cambiano: lo si conserva nella cache (Valkey in produzione) e lo si ricalcola solo quando serve. Ogni modifica a
-schede, fonti, versioni e menzioni fa salire una **generazione** comune che entra nella chiave: i risultati di
+schede, identificativi, fonti, versioni, documenti e menzioni fa salire una **generazione** comune che entra nella chiave: i risultati di
 prima non si leggono più e scadono da soli. Le decisioni personali entrano nella chiave con l'impronta della vista.
 
 Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516). AGPL-3.0-or-later.
@@ -13,6 +13,7 @@ import hashlib
 import json
 
 from django.core.cache import cache
+from django.db import transaction
 from django.db.models.signals import post_delete, post_save
 
 DURATA = 6 * 3600
@@ -28,6 +29,16 @@ def generazione() -> int:
 
 
 def invalida(**_kw) -> None:
+    """Fa salire la generazione. La chiamano i segnali e, a mano, chi scrive in blocco (bulk_create non li manda).
+
+    Dentro una transazione sale anche al commit: chi legge nel frattempo vede ancora i dati di prima e potrebbe
+    metterli in cache con la generazione nuova."""
+    _sali()
+    if transaction.get_connection().in_atomic_block:
+        transaction.on_commit(_sali)
+
+
+def _sali() -> None:
     try:
         cache.incr(CHIAVE_GENERAZIONE)
     except ValueError:                                # chiave assente (cache svuotata): si ricomincia
@@ -52,8 +63,9 @@ def memorizza(tipo: str, dati: dict, calcola):
 
 def collega() -> None:
     from apps.factoids.models import Mention
-    from apps.prosopography.models import Entity
-    from apps.sources.models import Source, SourceVersion
-    for modello in (Entity, Source, SourceVersion, Mention):
+    from apps.prosopography.models import Entity, ExternalId
+    from apps.sources.models import Document, Source, SourceVersion
+    # gli identificativi contano per la faccetta «identificata» delle Schede, le date dei documenti per gli anni
+    for modello in (Entity, ExternalId, Source, SourceVersion, Document, Mention):
         post_save.connect(invalida, sender=modello, dispatch_uid=f"esplora-{modello.__name__}-salva")
         post_delete.connect(invalida, sender=modello, dispatch_uid=f"esplora-{modello.__name__}-elimina")
