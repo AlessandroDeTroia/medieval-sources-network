@@ -209,7 +209,7 @@ e costa molto di più. Sulle macchine x86_64 va bene l'immagine predefinita `pos
 6. **Copie.** Il Cloud VPS non include backup: copie periodiche (vedi sotto) fuori dal server, ed eventualmente il
    servizio di backup di Aruba.
 
-## 3quater. Aggiungere un nome di dominio (REQ-NF-10)
+## 3quater. Aggiungere un nome di dominio (REQ-NF-11)
 
 Per raggiungere il portale anche con un altro nome, per esempio `network.cesura.info` accanto a
 `network.genscapitanatae.it`:

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Aggiunge un nome di dominio al portale già installato, in un comando solo (REQ-NF-10):
+# Aggiunge un nome di dominio al portale già installato, in un comando solo (REQ-NF-11):
 #   1. Caddy: il nome si aggiunge al blocco che inoltra al portale; Caddy chiede e rinnova da solo il certificato;
 #   2. Django: il nome entra in DJANGO_ALLOWED_HOSTS e https://nome in DJANGO_CSRF_TRUSTED_ORIGINS (.env);
 #   3. il portale riparte con docker compose, e si controlla che il nuovo indirizzo risponda in HTTPS.

@@ -1,4 +1,4 @@
-"""Aggiungere un nome di dominio al portale installato: Caddy, .env, riavvio e verifica (REQ-NF-10).
+"""Aggiungere un nome di dominio al portale installato: Caddy, .env, riavvio e verifica (REQ-NF-11).
 
 I comandi del server (caddy, systemctl, docker, curl, getent) sono sostituiti da finti che registrano le chiamate.
 
@@ -53,7 +53,7 @@ def server(tmp_path):
     return lancia
 
 
-@pytest.mark.req("REQ-NF-10")
+@pytest.mark.req("REQ-NF-11")
 def test_aggiunge_il_nome_a_caddy_e_a_django(server):
     r = server("Network.Cesura.info")
     assert r.returncode == 0, r.stderr
@@ -76,7 +76,7 @@ def test_aggiunge_il_nome_a_caddy_e_a_django(server):
     assert len(list(server.dir.glob(".env.bak-*"))) == 1 and (server.dir / "Caddyfile").read_text() == caddy
 
 
-@pytest.mark.req("REQ-NF-10")
+@pytest.mark.req("REQ-NF-11")
 def test_errori_e_prudenza(server):
     assert server().returncode == 2
     r = server("https://network.cesura.info")
@@ -100,7 +100,7 @@ def test_errori_e_prudenza(server):
     assert "Non trovo" in server("nuovo.cesura.info").stderr
 
 
-@pytest.mark.req("REQ-NF-10")
+@pytest.mark.req("REQ-NF-11")
 def test_senza_riavvio_verifica_che_non_risponde_e_variabili_assenti(server):
     (server.dir / ".env").write_text("DJANGO_SECRET_KEY=segreta\n")
     r = server("nuovo.cesura.info", "--senza-riavvio", CODICE="502")
