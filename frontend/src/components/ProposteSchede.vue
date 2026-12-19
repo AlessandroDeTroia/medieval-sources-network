@@ -2,6 +2,7 @@
      proposte; un amministratore vede le proposte in attesa e le accetta o le rifiuta con una motivazione. Solo
      l'accettazione cambia la base comune. Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516). -->
 <script setup lang="ts">
+import { aggiornaDaDecidere } from '../proposte'
 import { onMounted, reactive, ref } from 'vue'
 import { TIPI_DECISIONE, get, post, type Decisione, type Proposta } from '../api'
 import { sessione } from '../sessione'
@@ -21,7 +22,7 @@ onMounted(carica)
 
 async function esito(p: Proposta, e: 'accettata' | 'rifiutata') {
   errore.value = ''
-  try { await post(`proposte/${p.id}/esito/`, { esito: e, motivazione: motivazioni[p.id] ?? '' }); await carica() }
+  try { await post(`proposte/${p.id}/esito/`, { esito: e, motivazione: motivazioni[p.id] ?? '' }); void aggiornaDaDecidere(); await carica() }
   catch (err) { errore.value = (err as Error).message }
 }
 const data = (s: string | null) => s ? new Date(s).toLocaleDateString('it-IT') : ''

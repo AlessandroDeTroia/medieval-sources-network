@@ -328,13 +328,15 @@ def rielabora_versione(version: SourceVersion) -> dict:
             if chiave in stati:
                 Mention.objects.filter(pk=pk).update(status=stati[chiave])
                 ripristinati += 1
+    from apps.factoids.citazioni import riapplica as riapplica_proposte
+    proposte = riapplica_proposte(version)              # le marcature accettate dagli amministratori (REQ-MOD-13)
     dopo = {"documenti": version.documents.count(), "menzioni": nuove.count(),
             "entita": nuove.values("entity").distinct().count()}
     plugin = plugins.get("connector", source.connector)
     voce = {"quando": date.today().isoformat(), "connettore": f"{plugin.name} {plugin.version}",
             "opzioni": opzioni.valori("connector", plugin.name) if plugin.opzioni else {}, "prima": prima,
             "dopo": dopo, "coreferenza": riapplicate, "relazioni": relazioni, "stati_ripristinati": ripristinati,
-            "stati_non_ritrovati": len(stati) - ripristinati}
+            "stati_non_ritrovati": len(stati) - ripristinati, "proposte_citazioni": proposte}
     version.meta = {**version.meta, "rielaborazioni": storia + [voce], "rielaborata_il": voce["quando"]}
     version.save(update_fields=["meta"])
     return voce

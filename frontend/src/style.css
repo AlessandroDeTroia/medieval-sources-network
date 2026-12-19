@@ -98,6 +98,11 @@ nav.principale a { display: inline-flex; flex-direction: column; align-items: ce
   text-decoration: none; color: var(--muted); padding: .35rem .6rem .3rem; border-bottom: 3px solid transparent; font-size: .82rem; border-radius: 6px 6px 0 0; }
 nav.principale a:hover { background: var(--highlight); color: var(--ink); }
 nav.principale a.attiva { color: var(--ink); border-color: var(--rubric); }
+/* numero delle proposte da decidere sulla voce del menu (REQ-UI-32), come il contatore della campanella */
+.icona-voce { position: relative; display: inline-flex; }
+.contatore-voce, .contatore-scheda { min-width: 1.15rem; height: 1.15rem; padding: 0 .25rem; border-radius: 999px; background: var(--rubric);
+  color: var(--accent-ink); font: 600 .7rem/1.15rem var(--font-body); text-align: center; }
+.contatore-voce { position: absolute; top: -5px; right: -11px; }
 .azioni { display: flex; align-items: center; gap: .4rem; margin-left: auto; }
 main { max-width: 1240px; margin: 0 auto; padding: 1.5rem; min-height: 60vh; }
 main.largo { max-width: 1720px; }   /* Esplora: banco di lavoro a tre zone */
@@ -179,3 +184,5 @@ button:disabled { opacity: .5; cursor: default; }
   nav.principale a.attiva { border-top-color: var(--rubric); }
   body { padding-bottom: 3.6rem; }
 }
+/* testo per i lettori di schermo, nascosto alla vista */
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

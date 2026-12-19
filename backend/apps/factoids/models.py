@@ -7,7 +7,7 @@ from django.core.exceptions import ValidationError
 from django.db import models
 
 from apps.prosopography.models import Entity
-from apps.sources.models import Document, Segment
+from apps.sources.models import Document, Segment, SourceVersion
 
 
 class Provenance(models.TextChoices):
@@ -123,3 +123,51 @@ class Factoid(models.Model):
 
     def clean(self):
         check_interval(self.not_before, self.not_after)
+
+
+class PropostaMenzione(models.Model):
+    """Proposta di marcatura su un passo, da decidere per la base comune (REQ-MOD-13).
+
+    Chi ha un account sceglie un tratto del testo (anche più lungo o più corto di una menzione già marcata, o non
+    marcato affatto) e la scheda a cui ricondurlo, di qualunque tipo, oppure una scheda nuova da creare. Un
+    amministratore accetta o rifiuta; solo l'accettazione cambia le menzioni. Le menzioni toccate dal tratto
+    sono fotografate quando si propone (``prima``) e quando si accetta (``sostituite``), così la decisione si
+    rilegge e si può rifare a mano. Il passo è ritrovato anche dopo una rielaborazione con documento e indice.
+    """
+    class Stato(models.TextChoices):
+        IN_ATTESA = "in attesa"
+        ACCETTATA = "accettata"
+        RIFIUTATA = "rifiutata"
+
+    autore = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="proposte_menzioni")
+    versione = models.ForeignKey(SourceVersion, on_delete=models.CASCADE, related_name="proposte_menzioni")
+    segmento = models.ForeignKey(Segment, null=True, blank=True, on_delete=models.SET_NULL, related_name="proposte_menzioni")
+    documento_xml_id = models.CharField(max_length=200, help_text="Chiave stabile del documento nella versione")
+    indice_segmento = models.PositiveIntegerField()
+    start = models.PositiveIntegerField()
+    end = models.PositiveIntegerField()
+    testo = models.CharField(max_length=500)
+    entita = models.ForeignKey(Entity, null=True, blank=True, on_delete=models.CASCADE, related_name="proposte_menzioni")
+    nuova_label = models.CharField(max_length=300, blank=True, help_text="Scheda nuova da creare all'accettazione")
+    nuova_kind = models.CharField(max_length=20, blank=True, choices=Entity.Kind.choices)
+    menzione = models.ForeignKey(Mention, null=True, blank=True, on_delete=models.SET_NULL, related_name="+",
+                                 help_text="La menzione da cui si è partiti, se c'era")
+    prima = models.JSONField(default=list, blank=True, help_text="Menzioni toccate dal tratto quando si propone")
+    avvisi = models.JSONField(default=list, blank=True)
+    nota = models.TextField(blank=True)
+    stato = models.CharField(max_length=10, choices=Stato.choices, default=Stato.IN_ATTESA)
+    motivazione = models.TextField(blank=True)
+    sostituite = models.JSONField(default=list, blank=True, help_text="Menzioni tolte all'accettazione")
+    menzione_creata = models.ForeignKey(Mention, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    decisa_da = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+                                  related_name="proposte_menzioni_decise")
+    decisa_il = models.DateTimeField(null=True, blank=True)
+    creata_il = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name_plural = "proposte sulle menzioni"
+        ordering = ["-creata_il"]
+        indexes = [models.Index(fields=["stato"]), models.Index(fields=["versione", "documento_xml_id", "indice_segmento"])]
+
+    def __str__(self):
+        return f"«{self.testo}» → {self.entita or self.nuova_label} ({self.stato})"

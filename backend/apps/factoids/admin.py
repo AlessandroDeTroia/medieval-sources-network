@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import Event, Factoid, Mention, RelationType
+from .models import Event, Factoid, Mention, PropostaMenzione, RelationType
 
 
 @admin.register(Mention)
@@ -20,6 +20,13 @@ class FactoidAdmin(admin.ModelAdmin):
     list_display = ["kind", "subject", "relation_type", "obj", "provenance", "cert", "status"]
     list_filter = ["kind", "provenance", "status"]
     raw_id_fields = ["segment", "subject", "obj", "event"]
+
+
+@admin.register(PropostaMenzione)
+class PropostaMenzioneAdmin(admin.ModelAdmin):
+    list_display = ["testo", "entita", "nuova_label", "autore", "stato", "decisa_da", "creata_il"]
+    list_filter = ["stato"]
+    raw_id_fields = ["segmento", "entita", "menzione", "menzione_creata", "versione"]
 
 
 admin.site.register(Event)

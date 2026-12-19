@@ -13,11 +13,13 @@ import CatalogoEdizioni from '../components/CatalogoEdizioni.vue'
 import ModuliPannello from '../components/ModuliPannello.vue'
 import PanoramicaAmministrazione from '../components/PanoramicaAmministrazione.vue'
 import PreferenzeNotifiche from '../components/PreferenzeNotifiche.vue'
+import ProposteCitazioni from '../components/ProposteCitazioni.vue'
 import ProposteSchede from '../components/ProposteSchede.vue'
 import DateNelTesto from '../components/DateNelTesto.vue'
 import RelazioniRevisione from '../components/RelazioniRevisione.vue'
 import RegistroAttivita from '../components/RegistroAttivita.vue'
 import VersioniInUso from '../components/VersioniInUso.vue'
+import { cifra, daDecidere, descrivi } from '../proposte'
 import { sessione } from '../sessione'
 
 interface Scheda { id: string; nome: string; icona: Component; per: 'tutti' | 'accesso' | 'amministratori' }
@@ -46,6 +48,8 @@ const attiva = computed(() => {
   return visibili.value.find(s => s.id === q)?.id ?? visibili.value[0].id
 })
 const linguette = ref<HTMLElement[]>([])
+/** Il numero sulla scheda Proposte (REQ-UI-32): le proposte che aspettano un amministratore. */
+const contatore = (id: string) => (id === 'proposte' && amministratore.value ? daDecidere.value.totale : 0)
 
 function apri(id: string, fuoco = false) {
   const query = { ...route.query, scheda: id }
@@ -71,8 +75,10 @@ onMounted(async () => { try { project.value = await get<Project>('progetto/') } 
   <div class="schede" role="tablist" aria-label="Sezioni dell'amministrazione">
     <button v-for="(s, i) in visibili" :id="`linguetta-${s.id}`" :key="s.id" ref="linguette" type="button" role="tab"
             :aria-selected="attiva === s.id" :aria-controls="`scheda-${s.id}`" :tabindex="attiva === s.id ? 0 : -1"
-            :title="s.nome" :class="{ attiva: attiva === s.id }" @click="apri(s.id)" @keydown="tasti($event, i)">
+            :title="contatore(s.id) ? `${s.nome}: ${descrivi(daDecidere)}` : s.nome" :class="{ attiva: attiva === s.id }" @click="apri(s.id)" @keydown="tasti($event, i)">
       <component :is="s.icona" :size="18" aria-hidden="true" /><span class="nome">{{ s.nome }}</span>
+      <span v-if="contatore(s.id)" class="contatore-scheda"><span aria-hidden="true">{{ cifra(contatore(s.id)) }}</span><span
+        class="sr-only">{{ `, ${descrivi(daDecidere)}` }}</span></span>
     </button>
   </div>
 
@@ -105,7 +111,7 @@ onMounted(async () => { try { project.value = await get<Project>('progetto/') } 
 
     <ModuliPannello v-else-if="attiva === 'moduli'" />
     <RegistroAttivita v-else-if="attiva === 'attivita'" />
-    <template v-else-if="attiva === 'proposte'"><ProposteSchede /><DateNelTesto v-if="amministratore" /></template>
+    <template v-else-if="attiva === 'proposte'"><ProposteCitazioni /><ProposteSchede /><DateNelTesto v-if="amministratore" /></template>
     <RelazioniRevisione v-else-if="attiva === 'relazioni'" />
     <PreferenzeNotifiche v-else-if="attiva === 'notifiche'" />
 
