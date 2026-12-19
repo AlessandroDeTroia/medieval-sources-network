@@ -121,6 +121,18 @@ def test_attribuzione_nell_api_e_nell_amministrazione(anonimo):
     assert "Alessandro De Troia" in admin.site.index_title
 
 
+@pytest.mark.req("REQ-NF-12")
+def test_crediti_con_collaborazione_e_progetto(anonimo):
+    data = anonimo.get("/api/progetto/").json()
+    assert data["collaborazione"] == {"nome": "prof. Fulvio Delle Donne", "url": "https://www.fulviodelledonne.it"}
+    assert data["progetto"] == {"nome": "CESURA", "url": "https://cesura.info"}
+    for parte in ("Alessandro De Troia", "alessandrodetroia@gmail.com", "0009-0004-0661-6516",
+                  "Fulvio Delle Donne", "CESURA"):
+        assert parte in data["crediti"]
+    from django.contrib import admin
+    assert "Fulvio Delle Donne" in admin.site.index_title and "CESURA" in admin.site.index_title
+
+
 @pytest.mark.req("REQ-NF-07", "REQ-NF-08")
 def test_verifica_di_salute(db):
     from django.test import Client

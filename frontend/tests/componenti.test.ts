@@ -105,6 +105,12 @@ describe('Guscio dell\'applicazione', () => {
     await flushPromises()
     expect(w.find('.attribution').text()).toContain('Alessandro De Troia')
     expect(w.find('.attribution').text()).toContain('0009-0004-0661-6516')
+    // REQ-NF-12: crediti completi, con i collegamenti
+    expect(w.find('.attribution').text()).toContain('Fulvio Delle Donne')
+    expect(w.find('.attribution').text()).toContain('CESURA')
+    const link = w.findAll('.attribution a').map(a => a.attributes('href'))
+    expect(link).toEqual(expect.arrayContaining(['mailto:alessandrodetroia@gmail.com', 'https://orcid.org/0009-0004-0661-6516',
+      'https://www.fulviodelledonne.it', 'https://cesura.info']))
     expect(w.find('footer').text()).toContain('AGPL-3.0-or-later')
     expect(w.findAll('nav a')).toHaveLength(5)
     expect(w.find('.demo').exists()).toBe(false)
