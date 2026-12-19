@@ -293,6 +293,8 @@ export interface Exploration {
   persone?: { id: number; label: string; nella_rete: boolean }[]
   persona_nel_tempo: { anno: number; menzioni: number; menzioni_ereditate?: number }[]
   luoghi: { id: number; label: string; lat: number; lon: number; weight: number }[]
+  /** legami persona–luogo diversi dalla co-presenza: uffici, signorie, origine, presenze (REQ-ARR-23) */
+  legami_luoghi?: LegamiLuoghi
   vista?: { tipo: 'comune' | 'personale'; decisioni: number; impronta: string | null }
   /** livelli accesi, quelli disponibili nell'ambito (con il motivo se spenti) e avvertenze (REQ-ANA-15) */
   livelli?: StatoLivelli
@@ -384,6 +386,16 @@ export function fnv1a(text: string): string {
 /** Nella versione dimostrativa una combinazione non precalcolata non ha risposta. */
 export class NotPrecomputed extends Error {}
 
+/** Un tipo di legame persona–luogo, con il suo significato scritto (REQ-UI-15). */
+export interface TipoLegameLuogo { codice: string; etichetta: string; significato: string; origine: 'fonte' | 'esterno'; coppie: number }
+/** [persona, luogo, tipo, attestazioni, convalidate, prove (f… fattoidi, e… dati esterni)] */
+export type LegameLuogo = [number, number, string, number, number, string[]]
+export interface LegamiLuoghi {
+  tipi: TipoLegameLuogo[]; legami: LegameLuogo[]; totale: number
+  luoghi: { id: number; label: string; lat: number; lon: number }[]; senza_coordinate: number; fuori: Record<string, number>
+  /** nomi delle persone dei legami, che possono non essere nel grafo */
+  persone: Record<string, string>
+}
 export interface TextPage { version: number; documents: TextDocument[]; totale_documenti: number; pagina: number; pagine: number }
 export interface DocIndexEntry { id: number; xml_id: string; title: string; date_not_before: string | null; date_not_after: string | null; pagina: number }
 

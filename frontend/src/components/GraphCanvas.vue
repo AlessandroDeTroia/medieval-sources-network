@@ -352,7 +352,12 @@ function forze({ maxIter = Infinity, maxMs = 30000 } = {}) {
     const ombra = g.copy()
     const layout = new FA2Layout(ombra, { settings })
     let fatte = 0
-    const conta = () => { if (++fatte >= maxIter) { iterazioni.value = fatte; fermaForze() } }
+    // Fermare dopo il messaggio del worker, non dentro: kill() azzera le matrici che il supervisore usa subito dopo
+    const conta = () => {
+      if (++fatte !== maxIter) return
+      iterazioni.value = fatte
+      setTimeout(() => { if (supervisore?.layout === layout) fermaForze() }, 0)
+    }
     ombra.on('eachNodeAttributesUpdated', conta)
     supervisore = {
       layout, ombra, conta,

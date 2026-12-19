@@ -28,9 +28,10 @@ import { numero } from '../fonti'
 import { DEFINIZIONI, MISURE_EVIDENZA, NODI_MOLTI, evidenze, filtra, spiegazioni } from '../rete'
 import {
   Cronologia, DOMANDE, NOTE_MODO, VISTE, adiacenze, breve, connessioneComune, effettoSenza, esitoAggiornamento, improntaDi,
-  legamiPersonaLuogo, lettura, livelliDi, luoghiDi, matriceAmmessa, misuraDellaDomanda, personeDi, relazioniNellaRete, reteSuperata, senzaNodo,
+  COPRESENZA_LUOGO, descriviTipi, legamiPersonaLuogo, lettura, livelliDi, luoghiPerTipo, matriceAmmessa, misuraDellaDomanda, personePerTipo,
+  relazioniNellaRete, reteSuperata, senzaNodo, tipoPrincipale,
   vistaDaIndirizzo, vistaEffettiva, vistaInIndirizzo,
-  type Domanda, type RelazioniAmbito, type FaseAggiornamento, type Impronta, type Modo, type Mostra, type OrdineMatrice, type StatoVista,
+  type Domanda, type PerTipo, type RelazioniAmbito, type FaseAggiornamento, type Impronta, type Modo, type Mostra, type OrdineMatrice, type StatoVista,
 } from '../esplora'
 import TermineSpiegato from '../components/TermineSpiegato.vue'
 import ScegliFonti from '../components/ScegliFonti.vue'
@@ -154,7 +155,7 @@ const avail = computed(() => result.value?.disponibili)
 // conosce; scelta, la rete si stringe intorno a lei.
 const nomi = ref(new Map<number, string>())
 const nomeDi = (id: number) => nomi.value.get(id) ?? result.value?.persone?.find(p => p.id === id)?.label
-  ?? graph.value?.nodes.find(n => n[0] === id)?.[1] ?? `persona ${id}`
+  ?? graph.value?.nodes.find(n => n[0] === id)?.[1] ?? result.value?.legami_luoghi?.persone[String(id)] ?? `persona ${id}`
 let cercaTimer: ReturnType<typeof setTimeout> | undefined
 let cercaId = 0
 watch(personFilter, testo => {
@@ -253,7 +254,7 @@ function applyRoute() {
 }
 function applyVista() {
   const v = vistaDaIndirizzo(route.query as Record<string, unknown>)
-  if (v.modo !== vs.modo || v.domanda !== vs.domanda || v.mostra !== vs.mostra) Object.assign(vs, v)
+  if (v.modo !== vs.modo || v.domanda !== vs.domanda || v.mostra !== vs.mostra || String(v.tipiLuogo) !== String(vs.tipiLuogo)) Object.assign(vs, v)
 }
 
 let timer: ReturnType<typeof setTimeout> | undefined
@@ -373,7 +374,38 @@ async function caricaCollegamenti() {
 }
 watch([servonoCollegamenti, result], caricaCollegamenti)
 const legamiPL = computed(() => legamiPersonaLuogo(collegamenti.value))
-const luoghiMappa = computed(() => result.value?.luoghi ?? [])
+// Tipi di legame persona–luogo (REQ-ARR-23, REQ-UI-15): oltre ai «citati insieme», uffici, signorie, origine e presenze,
+// ognuno con il suo colore e il suo significato scritto; si accendono e si spengono dalla legenda sopra la mappa.
+const legamiTipizzati = computed(() => result.value?.legami_luoghi?.legami ?? [])
+const tipiLuogo = computed(() => [
+  { codice: COPRESENZA_LUOGO, etichetta: `citati insieme ${UNIT_LABEL[q.unita]}`, origine: 'fonte' as const, coppie: legamiPL.value.length,
+    significato: `persona e luogo nominati ${UNIT_LABEL[q.unita]}: non dice che la persona vi sia stata, l'autore può nominarli insieme per molte ragioni` },
+  ...(result.value?.legami_luoghi?.tipi ?? []),
+])
+const tipiLuogoAccesi = computed(() => new Set(vs.tipiLuogo ?? tipiLuogo.value.map(t => t.codice)))
+const etichetteTipiLuogo = computed(() => Object.fromEntries(tipiLuogo.value.map(t => [t.codice, t.etichetta])))
+const coloriTipiLuogo = computed<Record<string, string>>(() => {
+  void tema.value
+  const tavolozza = cssVar('--graph-palette', DEFAULT_PALETTE).split(',').map(x => x.trim())
+  return Object.fromEntries(tipiLuogo.value.map((t, i) => [t.codice, i === 0 ? cssVar('--rubric', '#b0391d') : tavolozza[(i + 2) % tavolozza.length]]))
+})
+function alternaTipoLuogo(codice: string) {
+  const accesi = new Set(tipiLuogoAccesi.value)
+  if (accesi.has(codice)) accesi.delete(codice)
+  else accesi.add(codice)
+  const tutti = tipiLuogo.value.map(t => t.codice)
+  vs.tipiLuogo = tutti.every(k => accesi.has(k)) ? null : tutti.filter(k => accesi.has(k))
+  void vai()
+}
+const significatiAccesi = computed(() => tipiLuogo.value.filter(t => tipiLuogoAccesi.value.has(t.codice) && t.coppie > 0))
+const descrivi = (t: PerTipo) => descriviTipi(t, etichetteTipiLuogo.value, w => `citati insieme in ${pesoUnita(w)}`)
+const luoghiMappa = computed(() => {
+  const base = result.value?.luoghi ?? []
+  const visti = new Set(base.map(l => l.id))
+  // i luoghi legati solo da un ufficio, una signoria, un'origine o una presenza entrano anche se non citati con nessuno
+  const altri = (result.value?.legami_luoghi?.luoghi ?? []).filter(l => !visti.has(l.id)).map(l => ({ ...l, weight: 0 }))
+  return altri.length ? [...base, ...altri] : base
+})
 const luogoScelto = computed(() => luoghiMappa.value.find(l => l.id === luogo.value)
   ?? (collegamenti.value?.luoghi ?? []).find(l => l.id === luogo.value) ?? null)
 function scegliLuogo(id: number) { luogo.value = id; selected.value = null; legameScelto.value = null; pannello.value = 'nodo' }
@@ -659,7 +691,8 @@ watch(() => [dettaglioLegame.value?.a, dettaglioLegame.value?.b, dettaglioLegame
 // Connessione comune (REQ-ANA-25)
 const comuni = computed(() => visibile.value && luogo.value === null ? connessioneComune(visibile.value, q.persone) : [])
 // Grafo ↔ mappa: chi resta acceso
-const personeDelLuogo = computed(() => luogo.value === null ? new Map<number, number>() : personeDi(legamiPL.value, luogo.value))
+const personeDelLuogo = computed(() => luogo.value === null ? new Map<number, PerTipo>()
+  : personePerTipo(legamiPL.value, legamiTipizzati.value, luogo.value, tipiLuogoAccesi.value))
 const accesiGrafo = computed<number[] | null>(() => {
   if (dettaglioLegame.value) return [dettaglioLegame.value.a, dettaglioLegame.value.b]
   if (luogo.value !== null) return [...personeDelLuogo.value.keys()]
@@ -670,24 +703,30 @@ const accesiGrafo = computed<number[] | null>(() => {
 })
 const chiSullaMappa = computed<number[]>(() => selected.value && selectedRow.value?.tipo === 'person' ? [Number(selected.value)]
   : luogo.value === null ? q.persone : [])
-const luoghiLegati = computed(() => luoghiDi(legamiPL.value, chiSullaMappa.value))
+const luoghiLegati = computed(() => luoghiPerTipo(legamiPL.value, legamiTipizzati.value, chiSullaMappa.value, tipiLuogoAccesi.value))
+const coloriMappa = computed(() => Object.fromEntries([...luoghiLegati.value.entries()].map(([id, t]) => [id, coloriTipiLuogo.value[tipoPrincipale(t)]])))
 const accesiMappa = computed<number[] | null>(() => chiSullaMappa.value.length ? [...luoghiLegati.value.keys()] : null)
 const unitaPlurale = computed(() => ({ sentence: 'frasi', paragraph: 'paragrafi', document: 'documenti' } as Record<string, string>)[q.unita])
 const pesoUnita = (w: number) => volte(w, UNIT_SHORT[q.unita], unitaPlurale.value)
 const noteMappa = computed(() => {
   const chi = chiSullaMappa.value.length === 1 ? breve(nomeDi(chiSullaMappa.value[0])) : 'le persone scelte'
-  return Object.fromEntries([...luoghiLegati.value.entries()].map(([id, w]) => [id, `${pesoUnita(w)} con ${chi}`]))
+  return Object.fromEntries([...luoghiLegati.value.entries()].map(([id, t]) => [id, `${chi}: ${descrivi(t)}`]))
 })
+const soloCopresenza = computed(() => [...tipiLuogoAccesi.value].every(k => k === COPRESENZA_LUOGO || !tipiLuogo.value.find(t => t.codice === k)?.coppie))
 const guidaMappa = computed(() => {
   if (!luoghiMappa.value.length) return 'Nessun luogo dell\'ambito ha ancora coordinate.'
+  if (!tipiLuogoAccesi.value.size) return 'Nessun tipo di legame acceso: accendine uno nella legenda per vedere i luoghi delle persone.'
+  const uno = luoghiLegati.value.size === 1
+  const come = soloCopresenza.value ? `${uno ? 'citato' : 'citati'} ${UNIT_LABEL[q.unita]} con` : (uno ? 'legato a' : 'legati a')
   if (chiSullaMappa.value.length && selected.value)
-    return `${luoghiLegati.value.size} luoghi citati ${UNIT_LABEL[q.unita]} con ${nomeDi(chiSullaMappa.value[0])} (in rosso). Non dice che la persona vi sia stata.`
-  if (luogoScelto.value) return `${luogoScelto.value.label}: nel grafo restano accese le ${personeDelLuogo.value.size} persone citate con esso ${UNIT_LABEL[q.unita]}.`
-  if (chiSullaMappa.value.length) return 'In rosso i luoghi citati con le persone scelte.'
-  return 'Tocca un luogo per vedere nel grafo chi è citato con esso; tocca una persona per vedere qui i suoi luoghi.'
+    return `${volte(luoghiLegati.value.size, 'luogo', 'luoghi')} ${come} ${nomeDi(chiSullaMappa.value[0])}, ${uno ? 'colorato' : 'colorati'} per tipo di legame.`
+      + (soloCopresenza.value ? ' Non dice che la persona vi sia stata.' : '')
+  if (luogoScelto.value) return `${luogoScelto.value.label}: nel grafo restano accese le ${personeDelLuogo.value.size} persone ${soloCopresenza.value ? `citate con esso ${UNIT_LABEL[q.unita]}` : 'legate al luogo'}.`
+  if (chiSullaMappa.value.length) return `Colorati per tipo di legame i luoghi ${soloCopresenza.value ? `citati ${UNIT_LABEL[q.unita]} con` : 'legati a'} le persone scelte.`
+  return 'Tocca un luogo per vedere nel grafo chi gli è legato; tocca una persona per vedere qui i suoi luoghi, colorati per tipo di legame.'
 })
 const avvisoGrafo = computed(() => {
-  if (luogoScelto.value) return `${personeDelLuogo.value.size} persone citate con ${luogoScelto.value.label} ${UNIT_LABEL[q.unita]}; le altre sono attenuate.`
+  if (luogoScelto.value) return `${volte(personeDelLuogo.value.size, 'persona legata', 'persone legate')} a ${luogoScelto.value.label}; le altre sono attenuate.`
   if (q.persone.length >= 2) return comuni.value.length
     ? `${comuni.value.length === 1 ? '1 persona compare' : `${comuni.value.length} persone compaiono`} con tutte le persone scelte, `
       + `in evidenza nel grafo: ${comuni.value.slice(0, 4).map(id => breve(nomeDi(id))).join(', ')}${comuni.value.length > 4 ? ` e altre ${comuni.value.length - 4}` : ''}.`
@@ -705,8 +744,10 @@ const viciniTesto = computed(() => {
 })
 const viciniScelto = computed(() => viciniTesto.value.slice(0, 6))
 const gradoScelto = computed(() => viciniTesto.value.length)
-const luoghiScelto = computed(() => selected.value ? [...luoghiDi(legamiPL.value, [Number(selected.value)]).entries()].slice(0, 8) : [])
+const luoghiScelto = computed(() => selected.value
+  ? [...luoghiPerTipo(legamiPL.value, legamiTipizzati.value, [Number(selected.value)], tipiLuogoAccesi.value).entries()].slice(0, 8) : [])
 const nomeLuogo = (id: number) => (collegamenti.value?.luoghi ?? []).find(l => l.id === id)?.label
+  ?? luoghiMappa.value.find(l => l.id === id)?.label
   ?? collegamenti.value?.nodes.find(n => n[0] === id)?.[1] ?? `luogo ${id}`
 const effetto = computed(() => senza.value !== null && disegnabile.value ? effettoSenza(disegnabile.value, senza.value) : null)
 function alternaSenza(id: number) { senza.value = senza.value === id ? null : id }
@@ -789,6 +830,8 @@ const scheda = computed(() => [
   ['Rete', `${KIND_LABEL[q.tipi[0]] ?? 'nodi'}${q.tipi.length > 1 ? ' e altri tipi' : ''} citati ${UNIT_LABEL[q.unita]}; ${nodiConLegami.value} con legami, ${archiVisibili.value} legami disegnati; impronta ${graph.value?.sha256 ?? '–'}`],
   ['Scelte', descrizioneScelte.value],
   ['Lettura', (letturaDomanda.value?.frasi ?? []).join(' ')],
+  ...(conMappa.value && significatiAccesi.value.length
+    ? [['Legami persona–luogo', significatiAccesi.value.map(t => `${t.etichetta}${t.origine === 'esterno' ? ' (dato esterno)' : ''}: ${t.significato}`).join('; ')]] : []),
   ['Avvertenze', `${narrativa.value ? 'Rete secondo l\'autore della fonte narrativa. ' : ''}La co-presenza dice chi è citato con chi, non che rapporto c'era.${q.inferenze ? ' Comprende menzioni inferite.' : ''}${q.ereditate && result.value?.date?.documenti_con_data_ereditata ? ` Nel periodo il ${pct(result.value.date.quota_peso_ereditato)} del peso viene da date ereditate dalla fonte o dalla raccolta (${result.value.date.documenti_con_data_ereditata} documenti): vale per tutta l'opera, non per il passo, e può mettere insieme persone di tempi diversi.` : ''}`],
   ['Licenze', 'dati derivati CC BY-NC-SA 4.0 · software AGPL-3.0-or-later'],
   ['Attribuzione', 'Medieval Sources Network, opera di Alessandro De Troia (ORCID 0009-0004-0661-6516)'],
@@ -1114,14 +1157,31 @@ onBeforeUnmount(() => window.removeEventListener('keydown', tasto))
           </div>
           <div v-if="conMappa" class="riquadro-mappa">
             <p class="guida-mappa small">{{ guidaMappa }}</p>
+            <div v-if="tipiLuogo.length > 1" class="tipi-luogo" role="group" aria-label="Tipi di legame tra persone e luoghi">
+              <button v-for="t in tipiLuogo" :key="t.codice" type="button" class="tipo-luogo" :aria-pressed="tipiLuogoAccesi.has(t.codice)"
+                      :disabled="!t.coppie" :title="t.coppie ? t.significato : 'Nessun legame di questo tipo nelle fonti e nel periodo scelti'"
+                      @click="alternaTipoLuogo(t.codice)">
+                <span class="campione" :style="{ background: coloriTipiLuogo[t.codice] }" aria-hidden="true"></span>{{ t.etichetta }}
+                <small class="muted">{{ num(t.coppie) }}</small>
+              </button>
+            </div>
+            <ul v-if="significatiAccesi.length" class="significati small">
+              <li v-for="t in significatiAccesi" :key="t.codice"><span class="campione" :style="{ background: coloriTipiLuogo[t.codice] }" aria-hidden="true"></span>
+                <strong>{{ t.etichetta }}</strong>: {{ t.significato }}<template v-if="t.origine === 'esterno'">{{ ' ' }}<span class="esterno">dato esterno</span></template></li>
+            </ul>
             <p v-if="caricandoCollegamenti" class="muted small aggiorno"><LoaderCircle class="gira" :size="14" aria-hidden="true" /> Carico i legami tra persone e luoghi…</p>
-            <PlacesMap v-if="luoghiMappa.length" :places="luoghiMappa" :accesi="accesiMappa" :scelto="luogo" :note="noteMappa" @select="scegliLuogo" />
+            <PlacesMap v-if="luoghiMappa.length" :places="luoghiMappa" :accesi="accesiMappa" :scelto="luogo" :note="noteMappa" :colori="coloriMappa" @select="scegliLuogo" />
             <p v-else class="muted small">
               Nessun luogo con coordinate nell'ambito{{ q.persone.length ? ` citato insieme ${q.persone.length === 1 ? 'alla persona' : 'alle persone scelte'}` : '' }}{{ q.dal !== null || q.al !== null ? ' nel periodo' : '' }}.
               <template v-if="avail?.tipi.place"> Le fonti dell'ambito hanno {{ num(avail.tipi.place) }} menzioni di luoghi, ma i luoghi non hanno ancora coordinate:
                 arrivano dal repertorio dei luoghi dell'edizione (come <code>luoghi.xml</code> di Mezzogiorno medievale) o dall'arricchimento da Wikidata e GeoNames.</template>
             </p>
-            <p class="muted small nota-mappa">Cerchi proporzionali alle menzioni · terre emerse: Natural Earth<template v-if="collegamentiSenzaPeriodo">
+            <p v-if="result?.legami_luoghi?.fuori?.inferenze_non_riviste && !q.inferenze" class="small nota-inferenze">
+              {{ volte(result.legami_luoghi.fuori.inferenze_non_riviste, 'legame persona–luogo trovato', 'legami persona–luogo trovati') }}
+              dal modulo delle relazioni {{ result.legami_luoghi.fuori.inferenze_non_riviste === 1 ? 'aspetta' : 'aspettano' }} ancora una revisione.
+              <button type="button" class="link" @click="scegliInferenze(true)">Includi le menzioni inferite</button></p>
+            <p class="muted small nota-mappa">Cerchi proporzionali alle menzioni<template v-if="result?.legami_luoghi?.senza_coordinate">
+              · {{ volte(result.legami_luoghi.senza_coordinate, 'luogo legato non ha', 'luoghi legati non hanno') }} coordinate e non {{ result.legami_luoghi.senza_coordinate === 1 ? 'è' : 'sono' }} sulla mappa</template> · terre emerse: Natural Earth<template v-if="collegamentiSenzaPeriodo">
               · nella versione dimostrativa i legami persona–luogo sono quelli di tutto il periodo</template>.</p>
           </div>
           <MatriceRete v-if="vistaEff === 'matrice' && visibile" :run="visibile" :ordine="ordineMatrice" :scegli-ordine="avanzata" :selected="selected"
@@ -1228,9 +1288,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', tasto))
                 <button type="button" class="link" @click="scegliNodo(String(id))">{{ adj?.etichetta.get(id) }}</button> <small class="muted">{{ pesoUnita(w) }}</small></li></ul>
             </template>
             <template v-if="luoghiScelto.length">
-              <p class="muted small titolo-primi">Luoghi citati {{ UNIT_LABEL[q.unita] }}</p>
-              <ul class="primi"><li v-for="[id, w] in luoghiScelto" :key="id">
-                <button type="button" class="link" @click="scegliLuogo(id)">{{ nomeLuogo(id) }}</button> <small class="muted">{{ pesoUnita(w) }}</small></li></ul>
+              <p class="muted small titolo-primi">Luoghi legati</p>
+              <ul class="primi"><li v-for="[id, t] in luoghiScelto" :key="id">
+                <span class="campione" :style="{ background: coloriTipiLuogo[tipoPrincipale(t)] }" aria-hidden="true"></span>
+                <button type="button" class="link" @click="scegliLuogo(id)">{{ nomeLuogo(id) }}</button> <small class="muted">{{ descrivi(t) }}</small></li></ul>
             </template>
             <ProfiloLivelli v-if="profilo.length" :gruppi="profilo" :io="sceltoId" :disegnato="disegnato"
                             :altre="Math.max(0, relazioniSceltaTotale - relazioniScelta.length)" @apri="apriRelazione" />
@@ -1254,17 +1315,17 @@ onBeforeUnmount(() => window.removeEventListener('keydown', tasto))
           </template>
           <template v-else-if="luogoScelto">
             <h2 class="luogo">{{ luogoScelto.label }}</h2>
-            <p>Citato {{ volte(luogoScelto.weight, 'volta', 'volte') }} nell'ambito; {{ volte(personeDelLuogo.size, 'persona compare', 'persone compaiono') }}
-              con esso {{ UNIT_LABEL[q.unita] }}.</p>
+            <p><template v-if="'weight' in luogoScelto && luogoScelto.weight">Citato {{ volte(luogoScelto.weight, 'volta', 'volte') }} nell'ambito; </template>{{ volte(personeDelLuogo.size, 'persona legata', 'persone legate') }}
+              con i tipi di legame accesi.</p>
             <template v-if="personeDelLuogo.size">
-              <p class="muted small titolo-primi">Persone citate {{ UNIT_LABEL[q.unita] }}</p>
-              <ul class="primi"><li v-for="[id, w] in [...personeDelLuogo.entries()].slice(0, 10)" :key="id">
-                <button type="button" class="link" @click="scegliNodo(String(id))">{{ collegamenti?.nodes.find(n => n[0] === id)?.[1] ?? nomeDi(id) }}</button>
-                <small class="muted">{{ pesoUnita(w) }}</small></li></ul>
+              <p class="muted small titolo-primi">Persone legate</p>
+              <ul class="primi"><li v-for="[id, t] in [...personeDelLuogo.entries()].slice(0, 10)" :key="id">
+                <span class="campione" :style="{ background: coloriTipiLuogo[tipoPrincipale(t)] }" aria-hidden="true"></span>
+                <button type="button" class="link" @click="scegliNodo(String(id))">{{ collegamenti?.nodes.find(n => n[0] === id)?.[1] ?? nomeDi(id) }}</button>{{ ' ' }}<small class="muted">{{ descrivi(t) }}</small></li></ul>
             </template>
             <ProfiloLivelli v-if="profilo.length" :gruppi="profilo" :io="sceltoId" :disegnato="disegnato"
                             :altre="Math.max(0, relazioniSceltaTotale - relazioniScelta.length)" @apri="apriRelazione" />
-            <p class="avviso small">Citati {{ UNIT_LABEL[q.unita] }} non vuol dire presenti nel luogo: l'autore può nominarli insieme per molte ragioni.</p>
+            <p v-if="tipiLuogoAccesi.has(COPRESENZA_LUOGO)" class="avviso small">Citati {{ UNIT_LABEL[q.unita] }} non vuol dire presenti nel luogo: l'autore può nominarli insieme per molte ragioni.</p>
             <RouterLink :to="{ name: 'scheda', params: { id: luogoScelto.id } }">Apri la scheda del luogo</RouterLink>
           </template>
           <p v-else class="muted">Tocca una persona nel grafo o un luogo sulla mappa, o un legame per vederne tipi e prove; un clic sullo sfondo toglie
@@ -1474,6 +1535,18 @@ legend { font-size: .85rem; color: var(--muted); margin-bottom: .2rem; padding: 
 @media (max-width: 1100px) { .viste-corpo.insieme { grid-template-columns: minmax(0, 1fr); } }
 .viste-corpo.mappa { --altezza-mappa: clamp(320px, 62vh, 600px); }
 .guida-mappa { background: var(--surface); border: 1px solid var(--line); border-radius: 4px; padding: .3rem .6rem; margin: 0 0 .4rem; max-width: none; }
+.tipi-luogo { display: flex; flex-wrap: wrap; gap: .3rem; margin: 0 0 .3rem; }
+.tipo-luogo { display: inline-flex; align-items: center; gap: .3rem; min-height: 0; padding: .15rem .5rem; font-size: .8rem;
+  background: var(--surface); color: var(--muted); border: 1px solid var(--line); border-radius: 999px; }
+.tipo-luogo[aria-pressed=true] { color: var(--ink); border-color: var(--ink); }
+.tipo-luogo[aria-pressed=false] .campione { opacity: .25; }
+.tipo-luogo:disabled { opacity: .45; cursor: default; }
+.campione { display: inline-block; width: .7rem; height: .7rem; border-radius: 50%; flex: none; vertical-align: -.05rem; margin-right: .25rem; }
+.significati { list-style: none; padding: 0; margin: 0 0 .4rem; color: var(--muted); max-width: none; }
+.significati li { margin: .1rem 0; }
+.significati strong { color: var(--ink); font-weight: 600; }
+.nota-inferenze { margin: .3rem 0 0; }
+.esterno { font-size: .7rem; border: 1px dashed currentColor; border-radius: 3px; padding: 0 .25rem; }
 .nota-mappa { margin: .3rem 0 0; }
 .livelli { margin: .5rem 0 0; color: var(--muted); max-width: none; }
 .campione { display: inline-block; width: 1.2rem; border-top: 2px solid var(--graph-edge, #d6cfc2); vertical-align: middle; margin-right: .2rem; }

@@ -18,6 +18,8 @@ const props = defineProps<{
   scelto?: number | null
   /** testo del suggerimento per i luoghi accesi, per esempio «3 frasi con Manfredi» */
   note?: Record<number, string>
+  /** colore dei luoghi accesi secondo il tipo di legame (REQ-UI-15); senza, il rosso della rubrica */
+  colori?: Record<number, string>
 }>()
 const emit = defineEmits<{ select: [id: number] }>()
 const el = ref<HTMLDivElement | null>(null)
@@ -40,7 +42,7 @@ function draw(inquadra = true) {
   const ordinati = [...props.places].sort((a, b) => Number(accesi?.has(a.id) ?? 0) - Number(accesi?.has(b.id) ?? 0))
   layer = L.layerGroup(ordinati.map(p => {
     const acceso = accesi?.has(p.id), io = props.scelto === p.id
-    const colore = io ? luogo : accesi ? (acceso ? rubrica : spento) : luogo
+    const colore = io ? luogo : accesi ? (acceso ? props.colori?.[p.id] ?? rubrica : spento) : luogo
     return L.circleMarker([p.lat, p.lon], {
       radius: 3 + 15 * Math.sqrt((p.weight ?? 1) / max), color: io ? cssVar('--ink', '#1c2127') : colore, weight: io ? 3 : 1,
       fillColor: colore, fillOpacity: accesi && !acceso && !io ? .35 : .65,
@@ -82,7 +84,7 @@ onMounted(() => {
   draw()
 })
 watch(() => [props.places, tema.value], () => draw())
-watch(() => [props.accesi, props.scelto, props.note], () => draw(false), { deep: true })
+watch(() => [props.accesi, props.scelto, props.note, props.colori], () => draw(false), { deep: true })
 /** Dopo un cambio di disposizione (grafo e mappa affiancati) la mappa ricalcola le sue misure. */
 function ridimensiona() { map?.invalidateSize() }
 onBeforeUnmount(() => { map?.remove(); map = null })

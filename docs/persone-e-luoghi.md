@@ -2,7 +2,8 @@
 
 *Medieval Sources Network – opera di Alessandro De Troia (ORCID [0009-0004-0661-6516](https://orcid.org/0009-0004-0661-6516)).*
 
-Nota di progetto per i requisiti REQ-ARR-23, REQ-ANA-22…24 e REQ-UI-15 (tutti previsti). Precisa REQ-RET-05,
+Nota di progetto per i requisiti REQ-ARR-23, REQ-ANA-22…24 e REQ-UI-15; lo stato di ciascuno è in
+`docs/requisiti.yml` e nella sezione «Com'è oggi». Precisa REQ-RET-05,
 REQ-ANA-04, REQ-ANA-11 e REQ-CMP-09. Le scelte seguono due letterature: l'analisi delle reti, storica e generale,
 per il significato del legame; la visualizzazione dell'informazione per il modo di mostrarlo.
 
@@ -20,11 +21,12 @@ provenienza e certezza. I tipi previsti sono:
 
 | Tipo | Esempio | Da dove viene |
 |---|---|---|
-| **citati insieme** | persona e luogo nella stessa frase o nello stesso atto | co-presenza nel testo, l'unico tipo disponibile oggi |
-| **presenza** | luogo di emissione di un atto, battaglia, assedio, soggiorno | datazione topica, formule («apud», «in castris»), eventi |
-| **ufficio o giurisdizione** | giustiziere di Capitanata, castellano di Lucera | uffici dichiarati, formule dell'atto |
-| **possesso** | feudo, casale, beni | concessioni, inventari, cedole |
-| **origine** | «de Luceria», «natus in» | predicati di provenienza |
+| **citati insieme** | persona e luogo nella stessa frase o nello stesso atto | co-presenza nel testo |
+| **presenza** | luogo di emissione di un atto, battaglia, assedio, soggiorno | oggi solo le presenze dei sovrani dai Regesta Imperii, dato esterno; dalle fonti (datazione topica, «apud», «in castris», eventi) prevista |
+| **ufficio o giurisdizione** | giustiziere di Capitanata, castellano di Lucera | modulo delle relazioni (`ufficio-in`) |
+| **signoria** | conte di Acerra, signore di un castello | modulo delle relazioni (`signore-di`) |
+| **possesso** | feudo, casale, beni | concessioni, inventari, cedole (previsto) |
+| **origine** | «de Luceria», «natus in» | modulo delle relazioni (`origine-da`) |
 
 Il tipo cambia la lettura. I luoghi di **presenza** di una persona raccontano i suoi spostamenti; i luoghi **citati
 insieme** raccontano lo spazio del racconto o dell'atto, e non dicono che la persona sia stata lì. Nelle fonti
@@ -93,6 +95,49 @@ schermi piccoli.
 
 La bozza navigabile della modalità base (7 dicembre 2026) mostra già le viste collegate nei due sensi su
 Pseudo-Iamsilla, con i soli legami «citati insieme».
+
+## Com'è oggi
+
+*Stato al 19 dicembre 2026.*
+
+**Sulla mappa di Esplora** (domanda «Dove», o la vista mappa) i legami persona–luogo si mostrano per tipo:
+
+- sopra la mappa una **legenda** elenca i tipi: «citati insieme» (con l'unità scelta: frase, paragrafo, atto) e i
+  tipi del vocabolario comune che hanno per oggetto un luogo, più le presenze dei Regesta Imperii. Ogni tipo ha il
+  suo colore e il numero di coppie persona–luogo nell'ambito, e si accende o si spegne con un clic. Un tipo senza
+  coppie resta visibile ma spento. I tipi accesi stanno nell'indirizzo (`tipiluogo=`), solo se non sono tutti;
+- sotto la legenda è **scritto il significato** di ogni tipo acceso (REQ-UI-15). Il significato è dichiarato nel
+  vocabolario (`rfm/config/relazioni.json`, campo `significato`), non nel codice dell'interfaccia; la presenza dei
+  Regesta è segnata come dato esterno;
+- scelta una persona, i suoi luoghi si accendono con il colore del legame **che dice di più**, nell'ordine presenza,
+  ufficio, signoria, origine, poi gli altri tipi dichiarati, infine la co-presenza. Il suggerimento sul luogo e il
+  pannello elencano tutti i tipi, con il numero di attestazioni;
+- scelto un luogo, nel grafo restano accese le persone legate con i tipi accesi, e il pannello le elenca con i loro
+  tipi, anche quando non sono disegnate nel grafo (il nome arriva con la risposta);
+- un luogo legato solo da un ufficio, una signoria, un'origine o una presenza entra sulla mappa anche se nessuno lo
+  cita insieme a una persona;
+- sotto la mappa si dice che cosa resta fuori: i luoghi legati senza coordinate, e i legami trovati dal modulo delle
+  relazioni che aspettano ancora una revisione, con un pulsante per includere le menzioni inferite;
+- la **lettura** della domanda «Dove» dice quali tipi ci sono oltre alla citazione, e la **scheda esportata** elenca
+  i tipi accesi con il loro significato.
+
+**Che cosa entra.** I legami hanno lo stesso ambito di Esplora: fonti, periodo, vista personale, schede escluse,
+schede ricondotte. Le relazioni dei passi seguono la regola delle reti: le inferenze del modulo non ancora riviste
+restano fuori, se non si chiedono (REQ-RET-03). Le presenze dei Regesta Imperii entrano come nella scheda del
+sovrano: non rifiutate, collegate a un luogo del portale, e solo per i sovrani citati nelle fonti scelte; il periodo
+le filtra per data. Valgono gli avvisi del modulo sulla licenza dei dati di Müller-Crepon e coautori
+(`docs/regesta-imperii.md`).
+
+**Che cosa manca.** Il possesso e la presenza letta dalle fonti (luogo di emissione con l'autore dell'atto,
+battaglie, soggiorni) non sono ancora assegnati; i percorsi sulla mappa (REQ-ANA-24) e la rete luogo–luogo
+(REQ-ANA-23) sono previsti.
+
+**API.** `GET /api/esplora/` restituisce `legami_luoghi`: `tipi` (codice, etichetta, significato, origine,
+coppie), `legami` (`[persona, luogo, tipo, attestazioni, convalidate, prove]`, al massimo 20.000, con le prove
+`f…` fattoidi ed `e…` dati esterni), `luoghi` con coordinate, `persone` (nomi), `senza_coordinate` e `fuori`.
+Codice: `backend/apps/networks/luoghi.py`; nell'interfaccia `frontend/src/esplora.ts` (`luoghiPerTipo`,
+`personePerTipo`, `tipoPrincipale`) ed `EsploraView.vue`. Test: `backend/tests/integration/test_luoghi_esplora.py`,
+`frontend/tests/esplora.test.ts` e `frontend/tests/viste.test.ts`.
 
 ## Riferimenti
 

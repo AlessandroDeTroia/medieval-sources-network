@@ -1097,17 +1097,17 @@ describe('Esplora, banco di lavoro', () => {
     grafo().vm.$emit('select', '11')
     await flushPromises()
     expect(mappa().props('accesi')).toEqual([21])
-    expect(mappa().props('note')).toEqual({ 21: '1 frase con Manfredi' })
-    expect(wrapper.find('.guida-mappa').text()).toContain('1 luoghi citati nella stessa frase con Manfredi di Svevia')
+    expect(mappa().props('note')).toEqual({ 21: 'Manfredi: citati insieme in 1 frase' })
+    expect(wrapper.find('.guida-mappa').text()).toContain('1 luogo citato nella stessa frase con Manfredi di Svevia, colorato per tipo di legame. Non dice che la persona vi sia stata.')
     expect(grafo().props('accesi')).toEqual([11, 12, 21])                                  // il nodo e i suoi vicini
-    expect(wrapper.find('.riquadro-lettura').text()).toContain('Luoghi citati nella stessa frase')
+    expect(wrapper.find('.riquadro-lettura').text()).toContain('Luoghi legati')
     // Lucera è anche un nodo della rete: qui si sceglie il luogo, nell'elenco dei luoghi
     await wrapper.findAll('.riquadro-lettura .primi button').filter(b => b.text() === 'Lucera').at(-1)!.trigger('click')
     expect(grafo().props('accesi')).toEqual([11])
     expect(mappa().props('scelto')).toBe(21)
     expect(wrapper.find('.riquadro-lettura h2.luogo').text()).toBe('Lucera')
     expect(wrapper.find('.riquadro-lettura').text()).toContain('Citati nella stessa frase non vuol dire presenti nel luogo')
-    expect(wrapper.find('.avviso-blu').text()).toBe('1 persone citate con Lucera nella stessa frase; le altre sono attenuate.')
+    expect(wrapper.find('.avviso-blu').text()).toBe('1 persona legata a Lucera; le altre sono attenuate.')
     expect(wrapper.find('.etichette li.luogo').text()).toContain('luogo: Lucera')
     expect(wrapper.find('.guida-mappa').text()).toContain('Lucera: nel grafo restano accese le 1 persone')
     await wrapper.find('.riquadro-lettura .primi button').trigger('click')                         // dal luogo alla persona
@@ -1121,6 +1121,73 @@ describe('Esplora, banco di lavoro', () => {
     await flushPromises()
     await wrapper.find('button[aria-label="Togli il luogo Lucera"]').trigger('click')
     expect(grafo().props('accesi')).toBeNull()
+  })
+
+  it('REQ-ARR-23 REQ-UI-15 REQ-ANA-04 tipi di legame persona–luogo: colore e significato scritto, si accendono dalla legenda', async () => {
+    const legami_luoghi: api.LegamiLuoghi = {
+      tipi: [
+        { codice: 'ufficio-in', etichetta: 'ha un ufficio in', significato: 'vi esercita un ufficio: dice dove agiva', origine: 'fonte', coppie: 1 },
+        { codice: 'signore-di', etichetta: 'è signore di', significato: 'ne è signore', origine: 'fonte', coppie: 0 },
+        { codice: 'presenza', etichetta: 'presenza (Regesta Imperii)', significato: 'il sovrano era nel luogo', origine: 'esterno', coppie: 1 },
+      ],
+      legami: [[11, 22, 'ufficio-in', 2, 1, ['f1', 'f2']], [99, 21, 'presenza', 3, 0, ['e1']]],
+      totale: 2, luoghi: [{ id: 21, label: 'Lucera', lat: 41.5, lon: 15.3 }, { id: 22, label: 'Foggia', lat: 41.46, lon: 15.55 }],
+      senza_coordinate: 1, fuori: { inferenze_non_riviste: 2 }, persone: { 11: 'Manfredi di Svevia', 99: 'Federico II' },
+    }
+    simulaApi(api as never, risposte(() => d.esplorazione({ legami_luoghi })))
+    const { wrapper, router } = await monta(EsploraView, {}, '/esplora?domanda=dove')
+    await flushPromises()
+    const mappa = () => wrapper.findComponent({ name: 'PlacesMap' })
+    // Foggia è legata solo da un ufficio: entra sulla mappa anche se nessuno la cita insieme a qualcuno
+    expect(mappa().props('places').map((l: { id: number }) => l.id)).toEqual([21, 22])
+    const tipi = wrapper.findAll('.tipo-luogo')
+    expect(tipi.map(b => b.text())).toEqual(['citati insieme nella stessa frase 1', 'ha un ufficio in 1', 'è signore di 0', 'presenza (Regesta Imperii) 1'])
+    expect(tipi[2].attributes('disabled')).toBeDefined()                         // nessun legame di questo tipo
+    expect(tipi.every(b => b.attributes('aria-pressed') !== 'false' || b.attributes('disabled') !== undefined)).toBe(true)
+    // il significato di ogni tipo acceso è scritto sopra la mappa, il dato esterno dichiarato
+    const significati = wrapper.find('.significati').text()
+    expect(significati).toContain('citati insieme nella stessa frase: persona e luogo nominati nella stessa frase: non dice che la persona vi sia stata')
+    expect(significati).toContain('ha un ufficio in: vi esercita un ufficio: dice dove agiva')
+    expect(significati).toContain('presenza (Regesta Imperii): il sovrano era nel luogo dato esterno')
+    expect(significati).not.toContain('è signore di')
+
+    wrapper.findComponent({ name: 'GraphCanvas' }).vm.$emit('select', '11')
+    await flushPromises()
+    expect(mappa().props('accesi')).toEqual([22, 21])                               // prima il legame che dice di più
+    expect(mappa().props('note')).toEqual({ 22: 'Manfredi: ha un ufficio in (2)', 21: 'Manfredi: citati insieme in 1 frase' })
+    const colori = mappa().props('colori') as Record<number, string>
+    expect(colori[21]).not.toBe(colori[22])
+    expect(wrapper.find('.guida-mappa').text()).toBe('2 luoghi legati a Manfredi di Svevia, colorati per tipo di legame.')
+    expect(wrapper.find('.riquadro-lettura').text()).toContain('Foggia ha un ufficio in (2)')
+
+    // si spegne «citati insieme»: restano i legami che dicono qualcosa di più, e l'indirizzo lo ricorda
+    await wrapper.findAll('.tipo-luogo')[0].trigger('click')
+    await flushPromises()
+    expect(mappa().props('accesi')).toEqual([22])
+    expect(router.currentRoute.value.query.tipiluogo).toBe('ufficio-in,signore-di,presenza')
+    expect(wrapper.find('.significati').text()).not.toContain('citati insieme')
+
+    // dal luogo: chi vi è legato, anche se non è disegnato nel grafo, con il nome dalla risposta
+    mappa().vm.$emit('select', 21)
+    await flushPromises()
+    expect(wrapper.find('.riquadro-lettura h2.luogo').text()).toBe('Lucera')
+    expect(wrapper.find('.riquadro-lettura .primi').text()).toContain('Federico II presenza (Regesta Imperii) (3)')
+    expect(wrapper.find('.riquadro-lettura').text()).not.toContain('non vuol dire presenti nel luogo')
+    await wrapper.findAll('.tipo-luogo')[0].trigger('click')                    // riaccesi tutti: l'indirizzo torna pulito
+    await flushPromises()
+    expect(router.currentRoute.value.query.tipiluogo).toBeUndefined()
+    // ciò che resta fuori dalla mappa si dice: luoghi senza coordinate, legami del modulo da rivedere
+    expect(wrapper.find('.nota-mappa').text()).toContain('1 luogo legato non ha coordinate e non è sulla mappa')
+    expect(wrapper.find('.nota-inferenze').text()).toContain('2 legami persona–luogo trovati dal modulo delle relazioni aspettano ancora una revisione.')
+    await wrapper.find('.nota-inferenze button').trigger('click')
+    await attendi()
+    expect(chiamate().some(c => c.inferenze === '1' || c.inferenze === 'true')).toBe(true)
+    // la scheda esportata scrive i tipi di legame accesi e il loro significato
+    await wrapper.find('button[aria-label^="Esporta"]').trigger('click')
+    const dialogo = wrapper.find('[role=dialog]')
+    const voci = Object.fromEntries(dialogo.findAll('dt').map((dt, i) => [dt.text(), dialogo.findAll('dd')[i].text()]))
+    expect(voci['Legami persona–luogo']).toContain('ha un ufficio in: vi esercita un ufficio: dice dove agiva')
+    expect(voci['Legami persona–luogo']).toContain('presenza (Regesta Imperii) (dato esterno): il sovrano era nel luogo')
   })
 
   it('REQ-ANA-22 versione dimostrativa: senza il periodo precalcolato i legami sono di tutto il periodo, e lo si dice', async () => {

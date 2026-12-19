@@ -8,7 +8,7 @@
 // - le letture stanno ai livelli 2 e 3 di Lundgard e Satyanarayan (2022): numeri della rete e schemi che ne
 //   seguono, niente interpretazione storica automatica;
 // - la cronologia registra passi di significato, non clic (Heer e Shneiderman 2012).
-import type { ArcoStrati, Exploration, GraphData } from './api'
+import type { ArcoStrati, Exploration, GraphData, LegameLuogo } from './api'
 import { componenti, type Arco, type Nodo } from './rete'
 
 // ------------------------------------------------------------------ domande, viste, modalità
@@ -62,15 +62,18 @@ export const NOTE_MODO: Record<Modo, string> = {
 
 // ------------------------------------------------------------------ indirizzo: parametri dell'interfaccia
 /** Stato dell'interfaccia che sta nell'indirizzo accanto ai parametri della rete (REQ-ANA-11). */
-export interface StatoVista { modo: Modo; domanda: Domanda; mostra: Mostra }
-export const VISTA_PREDEFINITA: StatoVista = { modo: 'base', domanda: DOMANDA_PREDEFINITA, mostra: 'grafo' }
+/** ``tipiLuogo``: i tipi di legame persona–luogo accesi sulla mappa; null = tutti quelli presenti (REQ-UI-15). */
+export interface StatoVista { modo: Modo; domanda: Domanda; mostra: Mostra; tipiLuogo: string[] | null }
+export const VISTA_PREDEFINITA: StatoVista = { modo: 'base', domanda: DOMANDA_PREDEFINITA, mostra: 'grafo', tipiLuogo: null }
 
 export function vistaDaIndirizzo(raw: Record<string, unknown>): StatoVista {
   const s = (k: string) => (Array.isArray(raw[k]) ? raw[k][0] : raw[k]) as string | undefined
   const modo = s('modo') === 'avanzata' ? 'avanzata' : 'base'
   const domanda = (DOMANDE.find(d => d.id === s('domanda'))?.id ?? DOMANDA_PREDEFINITA)
   const mostra = (VISTE.find(v => v.id === s('mostra'))?.id ?? (domanda === 'dove' ? 'insieme' : 'grafo'))
-  return { modo, domanda, mostra }
+  const t = s('tipiluogo')
+  const tipiLuogo = t === undefined ? null : t.split(',').map(x => x.trim()).filter(x => /^[a-z0-9-]+$/.test(x))
+  return { modo, domanda, mostra, tipiLuogo }
 }
 /** Solo i valori diversi dal predefinito, come per i parametri della rete. */
 export function vistaInIndirizzo(v: StatoVista): Record<string, string> {
@@ -78,6 +81,7 @@ export function vistaInIndirizzo(v: StatoVista): Record<string, string> {
   if (v.modo !== 'base') out.modo = v.modo
   if (v.domanda !== DOMANDA_PREDEFINITA) out.domanda = v.domanda
   if (v.mostra !== (v.domanda === 'dove' ? 'insieme' : 'grafo')) out.mostra = v.mostra
+  if (v.tipiLuogo) out.tipiluogo = v.tipiLuogo.join(',')
   return out
 }
 
@@ -157,6 +161,52 @@ export function personeDi(legami: LegamePL[], luogo: number): Map<number, number
   const out = new Map<number, number>()
   for (const [p, l, w] of legami) if (l === luogo) out.set(p, (out.get(p) ?? 0) + w)
   return new Map([...out.entries()].sort((a, b) => b[1] - a[1]))
+}
+
+// ------------------------------------------------------------------ tipi di legame persona–luogo (REQ-ARR-23, REQ-UI-15)
+/** «Citati insieme»: la co-presenza nel testo, letta dalla rete a due tipi di nodi. */
+export const COPRESENZA_LUOGO = 'copresenza'
+/** Dal legame che dice di più a quello che dice di meno: dà il colore a un luogo legato in più modi. */
+export const ORDINE_TIPI_LUOGO = ['presenza', 'ufficio-in', 'signore-di', 'origine-da']
+/** Per un luogo (o una persona): attestazioni per tipo di legame. */
+export type PerTipo = Map<string, number>
+const somma = (t: PerTipo) => [...t.values()].reduce((a, b) => a + b, 0)
+const tipizzato = (t: PerTipo) => [...t.keys()].some(k => k !== COPRESENZA_LUOGO)
+function ordina<K>(m: Map<K, PerTipo>): Map<K, PerTipo> {
+  // prima i legami che dicono qualcosa di più della co-presenza, poi i più attestati
+  return new Map([...m.entries()].sort((a, b) => Number(tipizzato(b[1])) - Number(tipizzato(a[1])) || somma(b[1]) - somma(a[1])))
+}
+function aggiungi<K>(m: Map<K, PerTipo>, k: K, tipo: string, n: number) {
+  const t = m.get(k) ?? new Map<string, number>()
+  t.set(tipo, (t.get(tipo) ?? 0) + n)
+  m.set(k, t)
+}
+/** I luoghi delle persone date, per tipo di legame, con i soli tipi accesi. */
+export function luoghiPerTipo(pl: LegamePL[], tipizzati: LegameLuogo[], persone: number[], accesi: Set<string>): Map<number, PerTipo> {
+  const chi = new Set(persone)
+  const out = new Map<number, PerTipo>()
+  if (accesi.has(COPRESENZA_LUOGO)) for (const [p, l, w] of pl) if (chi.has(p)) aggiungi(out, l, COPRESENZA_LUOGO, w)
+  for (const [p, l, tipo, n] of tipizzati) if (chi.has(p) && accesi.has(tipo)) aggiungi(out, l, tipo, n)
+  return ordina(out)
+}
+/** Le persone di un luogo, per tipo di legame, con i soli tipi accesi. */
+export function personePerTipo(pl: LegamePL[], tipizzati: LegameLuogo[], luogo: number, accesi: Set<string>): Map<number, PerTipo> {
+  const out = new Map<number, PerTipo>()
+  if (accesi.has(COPRESENZA_LUOGO)) for (const [p, l, w] of pl) if (l === luogo) aggiungi(out, p, COPRESENZA_LUOGO, w)
+  for (const [p, l, tipo, n] of tipizzati) if (l === luogo && accesi.has(tipo)) aggiungi(out, p, tipo, n)
+  return ordina(out)
+}
+/** Il tipo che dà il colore: il primo nell'ordine di forza, poi gli altri tipi dichiarati, infine la co-presenza. */
+export function tipoPrincipale(t: PerTipo): string {
+  return ORDINE_TIPI_LUOGO.find(k => t.has(k)) ?? [...t.keys()].find(k => k !== COPRESENZA_LUOGO) ?? COPRESENZA_LUOGO
+}
+/** «ha un ufficio in (2) · citati insieme in 3 frasi»: i tipi del legame, dal più forte. */
+export function descriviTipi(t: PerTipo, etichette: Record<string, string>, copresenza: (n: number) => string): string {
+  const chiavi = [...t.keys()].sort((a, b) => {
+    const i = (k: string) => k === COPRESENZA_LUOGO ? 99 : (ORDINE_TIPI_LUOGO.indexOf(k) + 1 || 50)
+    return i(a) - i(b)
+  })
+  return chiavi.map(k => k === COPRESENZA_LUOGO ? copresenza(t.get(k)!) : `${etichette[k] ?? k}${t.get(k)! > 1 ? ` (${t.get(k)})` : ''}`).join(' · ')
 }
 
 // ------------------------------------------------------------------ matrice delle adiacenze
@@ -375,7 +425,11 @@ function letturaDove(out: Lettura, c: ContestoLettura): Lettura {
   }
   out.frasi.push(`I luoghi più citati sono ${luoghi.slice(0, 3).map(l => l.label).join(', ')}. Grafo e mappa si rispondono: tocca una `
     + 'persona e si accendono i suoi luoghi; tocca un luogo e si accendono le persone citate con esso.')
-  out.frasi.push(`Il legame tra persona e luogo qui è la citazione ${stessa}: non dice che la persona vi sia stata.`)
+  const tipi = (c.esplorazione?.legami_luoghi?.tipi ?? []).filter(t => t.coppie > 0)
+  if (!tipi.length) out.frasi.push(`Il legame tra persona e luogo qui è la citazione ${stessa}: non dice che la persona vi sia stata.`)
+  else out.frasi.push(`Oltre alla citazione ${stessa}, che non dice che la persona vi sia stata, le fonti scelte legano persone e luoghi `
+    + `con ${tipi.map(t => `${t.etichetta} (${uno(t.coppie, 'coppia', 'coppie')}${t.origine === 'esterno' ? ', dato esterno' : ''})`).join(', ')}: `
+    + 'sulla mappa ogni tipo ha il suo colore e il suo significato, e si accende dalla legenda.')
   out.titoloPrimi = 'Luoghi più citati'
   out.primi = luoghi.slice(0, 6).map(l => ({ id: l.id, label: l.label, valore: uno(l.weight, 'menzione', 'menzioni'), luogo: true }))
   return out
