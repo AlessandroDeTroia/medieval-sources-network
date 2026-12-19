@@ -61,6 +61,9 @@ e `POST /api/relazioni/{id}/decidi/` (solo amministratori), `GET /api/livelli/` 
 - `copresenza`.
 
 In Esplora, in modalità avanzata, i risultati compaiono nel riquadro **Livelli**, accanto a Lettura, Selezione e Misure.
+La risposta contiene anche l'elenco delle relazioni dichiarate, una per coppia e tipo (`legami`, al più 5000, con
+`legami_totale` e le etichette dei tipi): la domanda «Relazioni» di Esplora le disegna sul grafo in entrambe le
+modalità (`docs/esplora-interfaccia.md`).
 
 - **Per livello:** nodi, legami, densità, componenti, chi ha più legami e da dove vengono i legami (fonte,
   formule, studioso, Wikidata, deduzione).
@@ -98,8 +101,9 @@ Si applicano solo se si chiedono, e partono solo da relazioni non dedotte, quind
 - **Applicabilità dei livelli:** le fonti non dichiarano ancora quali livelli le riguardano (REQ-ARR-18). Un livello
   senza legami può quindi essere non applicabile oppure senza relazioni trovate, e il portale lo dice accanto ai
   risultati.
-- **Grafo di Esplora:** i livelli non sono ancora strati da accendere e spegnere sul grafo (REQ-ANA-15). Oggi si
-  leggono nel riquadro.
+- **Grafo di Esplora:** con la domanda «Relazioni» le relazioni dichiarate si disegnano sul grafo, un colore per
+  livello, ma i livelli non si accendono e spengono ancora uno per uno, e le misure del grafo restano quelle della
+  co-presenza (REQ-ANA-15).
 - **Comunità e periodo:** mancano le comunità per livello (REQ-ANA-16) e il periodo di validità dei legami
   (REQ-RET-10). Una parentela conta nel periodo del documento che la attesta, non per tutta la vita.
 - **Dati veri:** nei dati veri le relazioni sono ancora poche. Nella prova del 7 dicembre il modulo delle formule ne

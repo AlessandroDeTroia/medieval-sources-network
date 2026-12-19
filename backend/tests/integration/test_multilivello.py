@@ -39,6 +39,7 @@ def test_livelli_con_e_senza_inferenze(base, anonimo):
     assert m["dalla_cache"] is False and misura(anonimo)["dalla_cache"] is True     # stessi dati: dalla cache
     senza = misura(anonimo, copresenza=0)
     assert "copresenza" not in senza["per"] and senza["copresenza"] is None
+    assert senza["legami"] == [] and senza["legami_totale"] == 0 and senza["tipi_etichette"] == {}           # le inferenze non riviste restano fuori
     r = anonimo.get("/api/multilivello/", {"livelli": "copresenza", "copresenza": 0})
     assert r.status_code == 400 and "almeno un livello" in r.json()["errore"]
 
@@ -47,6 +48,12 @@ def test_livelli_con_e_senza_inferenze(base, anonimo):
     assert legami["parentela"] == 1 and legami["politico"] == 1 and legami["feudale"] == 1 and legami["luoghi"] == 3
     assert m["inferenze_incluse"] == 4 and m["per"]["luoghi"]["origini"] == {"modulo": 3}
     assert m["per"]["luoghi"]["tipi"] == {"ufficio-in": 1, "signore-di": 1, "origine-da": 1}
+    # i legami dichiarati uno per uno, per disegnarli in Esplora: niente co-presenza, livelli nell'ordine scelto
+    assert m["legami_totale"] == len(m["legami"]) == 4
+    assert {x["tipo"] for x in m["legami"]} == {"fratello-di", "ufficio-in", "signore-di", "origine-da"}
+    assert all(x["origine"] == "modulo" and x["validato"] is False for x in m["legami"])
+    assert set(m["tipi_etichette"]) == {"fratello-di", "ufficio-in", "signore-di", "origine-da"}
+    assert [x["livello"] for x in m["legami"]][0] == "parentela"
     gervasio = next(x for x in m["partecipazione"] if x["nome"] == "Gervasio de Matino")
     assert gervasio["livelli"] >= 3 and 0 < gervasio["P"] <= 1
 
@@ -154,3 +161,23 @@ def test_vocabolario_dei_livelli(db, anonimo):
     affine = next(t for t in r["tipi"] if t["codice"] == "affine-di")
     assert affine["livelli"] == ["parentela"] and affine["simmetrico"]
     assert set(r["regole"]) == {"fratelli-per-genitore-comune", "affinita-per-matrimonio"}
+
+
+@pytest.mark.req("REQ-ANA-16")
+def test_elenco_dei_legami_uno_per_coppia_e_tipo():
+    from apps.factoids.multilivello import elenco
+    from rfm.multilivello import Legame
+    legami = [
+        Legame(1, 2, "fratello-di", ("parentela",), "fonte", simmetrico=True, validato=False),
+        Legame(2, 1, "fratello-di", ("parentela",), "studioso", simmetrico=True),     # la stessa coppia, convalidata
+        Legame(3, 1, "figlio-di", ("parentela",), "fonte"),
+        Legame(1, 3, "figlio-di", ("parentela",), "fonte"),                            # verso opposto: un altro legame
+        Legame(4, 5, "signore-di", ("feudale", "luoghi"), "modulo"),
+        Legame(1, 4, "copresenza", ("copresenza",), "copresenza"),
+    ]
+    out = elenco(legami, ["luoghi", "parentela", "copresenza"])
+    assert out["legami_totale"] == 4
+    assert [(x["livello"], x["tipo"]) for x in out["legami"]] == [
+        ("luoghi", "signore-di"), ("parentela", "figlio-di"), ("parentela", "figlio-di"), ("parentela", "fratello-di")]
+    fratelli = out["legami"][-1]
+    assert (fratelli["a"], fratelli["b"], fratelli["origine"], fratelli["validato"]) == (1, 2, "fonte", True)

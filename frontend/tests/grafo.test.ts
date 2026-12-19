@@ -153,6 +153,43 @@ describe('Grafo: muovere la rete', () => {
     expect(ultima().camera.chiamate).toHaveLength(2)                // scelto sul grafo: resta dov'è
   })
 
+  it('REQ-ANA-13 un clic sullo sfondo, o Esc, toglie la scelta; chi non è disegnato si cerca fuori dal grafo', async () => {
+    const w = monta(d.rete, { selected: '11' })
+    ultima().handlers.clickStage({})
+    expect(w.emitted('deselect')).toHaveLength(1)
+    await w.find('.grafo-canvas').trigger('keydown', { key: 'Escape' })
+    expect(w.emitted('deselect')).toHaveLength(2)
+    // non trovato tra i nodi: lo si dice a chi usa il grafo, che può mostrare altro al posto dell'avviso
+    const conSpazio = mount(GraphCanvas, { props: { run: d.rete, sizeBy: 'forza', colorBy: 'comunita' },
+      slots: { trovati: '<p class="altrove">cerco altrove</p>' }, attachTo: document.body })
+    await conSpazio.find('input[type=search]').setValue('Federico')
+    await conSpazio.find('form').trigger('submit')
+    expect(conSpazio.emitted('nonTrovato')).toEqual([['Federico']])
+    expect(conSpazio.find('.altrove').exists()).toBe(true)
+    expect(conSpazio.text()).not.toContain('nessun nodo con questo nome')
+    await conSpazio.find('input[type=search]').setValue('Feder')                    // si riscrive: l'esito sparisce
+    expect(conSpazio.find('.altrove').exists()).toBe(false)
+  })
+
+  it('REQ-ANA-15 relazioni dichiarate sopra la co-presenza, con il colore del livello; via le relazioni, la rete torna com\'era', async () => {
+    const w = monta(d.rete, { relazioni: [{ a: 11, b: 12, colore: '#123456' }, { a: 12, b: 21, colore: '#654321' }, { a: 11, b: 99, colore: '#000' }] })
+    const s = ultima()
+    const g = s.graph as unknown as Grafo & { size: number; getEdgeAttributes: (e: string) => Attr; hasEdge: (a: string, b: string) => boolean }
+    expect(g.size).toBe(3)                                                         // 12–21 non è citata insieme: un arco in più
+    const gia = s.settings.edgeReducer(g.edge('11', '12'), g.getEdgeAttributes(g.edge('11', '12')))
+    expect([gia.color, gia.size >= 2.5, gia.zIndex]).toEqual(['#123456', true, 2])
+    expect(g.getEdgeAttributes(g.edge('12', '21'))).toMatchObject({ weight: 0, soloRelazione: true })
+    expect(s.settings.edgeReducer(g.edge('11', '21'), g.getEdgeAttributes(g.edge('11', '21'))).color).not.toBe('#123456')
+    await w.setProps({ accesi: [11, 12] })                                          // le relazioni restano in vista anche fuori dagli accesi
+    expect(s.settings.edgeReducer(g.edge('12', '21'), g.getEdgeAttributes(g.edge('12', '21'))).hidden).toBeUndefined()
+    await w.setProps({ selected: '21' })                                            // scelto un nodo: solo le sue relazioni
+    expect(s.settings.edgeReducer(g.edge('11', '12'), g.getEdgeAttributes(g.edge('11', '12'))).hidden).toBe(true)
+    expect(s.settings.edgeReducer(g.edge('12', '21'), g.getEdgeAttributes(g.edge('12', '21'))).hidden).toBeUndefined()
+    await w.setProps({ relazioni: null })
+    expect(g.size).toBe(2)
+    expect(g.getEdgeAttributes(g.edge('11', '12')).relazione).toBeUndefined()
+  })
+
   it('REQ-ANA-13 schermo intero', async () => {
     const w = monta()
     const el = w.find('.grafo-wrap').element as HTMLElement & { requestFullscreen: () => Promise<void> }

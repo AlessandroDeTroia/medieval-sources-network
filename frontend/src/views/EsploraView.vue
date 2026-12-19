@@ -5,6 +5,8 @@
      le scelte attive come etichette rimovibili, Indietro e Avanti sui passi di significato (Heer e Shneiderman 2012).
      Al centro grafo, mappa e matrice come viste della stessa selezione, collegate nei due sensi (Roberts 2007); la
      matrice nella base solo per i gruppi (Okoe et al. 2019; Ren et al. 2019). A destra Lettura, Selezione e Misure.
+     Le persone si scelgono nel grafo (clic, o «trova un nodo», che cerca anche fuori dalla rete disegnata); un clic
+     sullo sfondo toglie la scelta. La domanda «Relazioni» disegna sopra la co-presenza le relazioni dichiarate.
      Ogni combinazione sta nell'indirizzo, così si può citare; salvata, diventa una rete riproducibile con impronta.
      Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516). -->
 <script setup lang="ts">
@@ -15,17 +17,20 @@ import {
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch, type Component } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
-  EMPTY_QUERY, LIMITE_NODI, LIMITI_NODI, NotPrecomputed, STATIC, exploreKey, exploreParams, get, parseExplore, post,
-  type Decisione, type Exploration, type ExploreQuery, type NetworkRun, type NetworkRunSummary, type Page, type ScopeOptions, type SourceVersion,
+  EMPTY_QUERY, LIMITE_NODI, LIMITI_NODI, NotPrecomputed, ORIGINI_RELAZIONE, STATIC, exploreKey, exploreParams, get, parseExplore, post,
+  type Decisione, type Exploration, type ExploreQuery, type Multilivello, type NetworkRun, type NetworkRunSummary, type Page,
+  type Relazione, type ScopeOptions, type SourceVersion,
 } from '../api'
 import GraphCanvas from '../components/GraphCanvas.vue'
+import SceltaDomanda from '../components/SceltaDomanda.vue'
+import { cssVar, tema } from '../tema'
 import { numero } from '../fonti'
 import { DEFINIZIONI, MISURE_EVIDENZA, NODI_MOLTI, evidenze, filtra, spiegazioni } from '../rete'
 import {
   Cronologia, DOMANDE, NOTE_MODO, VISTE, adiacenze, breve, connessioneComune, effettoSenza, esitoAggiornamento, improntaDi,
-  legamiPersonaLuogo, lettura, luoghiDi, matriceAmmessa, misuraDellaDomanda, personeDi, reteSuperata, senzaNodo,
+  legamiPersonaLuogo, lettura, luoghiDi, matriceAmmessa, misuraDellaDomanda, personeDi, relazioniNellaRete, reteSuperata, senzaNodo,
   vistaDaIndirizzo, vistaEffettiva, vistaInIndirizzo,
-  type Domanda, type FaseAggiornamento, type Impronta, type Modo, type Mostra, type OrdineMatrice, type StatoVista,
+  type Domanda, type RelazioniAmbito, type FaseAggiornamento, type Impronta, type Modo, type Mostra, type OrdineMatrice, type StatoVista,
 } from '../esplora'
 import TermineSpiegato from '../components/TermineSpiegato.vue'
 import ScegliFonti from '../components/ScegliFonti.vue'
@@ -71,6 +76,7 @@ const error = ref('')
 const missing = ref(false)                 // versione dimostrativa: combinazione non precalcolata
 const personFilter = ref('')
 const trovate = ref<{ id: number; label: string; menzioni: number }[]>([])
+const cercando = ref(false)
 const saveName = ref('')
 const saveStatus = ref('')
 const sizeBy = ref('forza')
@@ -141,8 +147,9 @@ function togliFonte(id: number) { q.fonti = q.fonti.filter(x => x !== id) }
 
 // ------------------------------------------------------------------ filtri dipendenti
 const avail = computed(() => result.value?.disponibili)
-// Persone: niente elenco (in un ambito grande sono migliaia); si cercano per nome e si aggiungono alla rete ego.
-// Il server cerca tra tutte le persone dell'ambito; la versione dimostrativa tra le più citate che conosce.
+// Persone: si scelgono nel grafo. Chi non è tra i nodi disegnati (la rete grande è ridotta ai più legati) si cerca con
+// «trova un nodo»: il server cerca tra tutte le persone dell'ambito, la versione dimostrativa tra le più citate che
+// conosce; scelta, la rete si stringe intorno a lei.
 const nomi = ref(new Map<number, string>())
 const nomeDi = (id: number) => nomi.value.get(id) ?? result.value?.persone?.find(p => p.id === id)?.label
   ?? graph.value?.nodes.find(n => n[0] === id)?.[1] ?? `persona ${id}`
@@ -151,8 +158,9 @@ let cercaId = 0
 watch(personFilter, testo => {
   clearTimeout(cercaTimer)
   const t = testo.trim()
-  if (t.length < 2) { trovate.value = []; return }
+  if (t.length < 2) { trovate.value = []; cercando.value = false; return }
   const id = ++cercaId
+  cercando.value = true
   cercaTimer = setTimeout(async () => {
     let r: { id: number; label: string; menzioni: number }[]
     if (STATIC) {
@@ -162,7 +170,7 @@ watch(personFilter, testo => {
       const scope = exploreParams({ ...EMPTY_QUERY, fonti: q.fonti, portale: q.portale, tipo_fonte: q.tipo_fonte, raccolta: q.raccolta, inferenze: q.inferenze })
       try { r = await get<typeof r>('esplora/persone/', { ...scope, q: t }) } catch { r = [] }
     }
-    if (id === cercaId) trovate.value = r.filter(p => !q.persone.includes(p.id))
+    if (id === cercaId) { trovate.value = r.filter(p => !q.persone.includes(p.id)); cercando.value = false }
   }, STATIC ? 0 : 200)
 })
 function aggiungiPersona(p: { id: number; label: string }) {
@@ -172,7 +180,8 @@ function aggiungiPersona(p: { id: number; label: string }) {
   trovate.value = []
 }
 function togliPersona(id: number) { q.persone = q.persone.filter(x => x !== id) }
-function primaTrovata() { if (trovate.value.length) aggiungiPersona(trovate.value[0]) }
+/** «trova un nodo» non l'ha trovato nel grafo: lo si cerca tra le persone dell'ambito. */
+function cercaFuori(testo: string) { personFilter.value = testo }
 const inferredShare = computed(() => {
   const m = avail.value?.menzioni
   return m && m.totali ? m.inferite / m.totali : 0
@@ -363,6 +372,12 @@ function scegliNodo(id: string) {
   pannello.value = 'nodo'
 }
 function togliSelezione() { selected.value = null; luogo.value = null }
+/** Clic sullo sfondo del grafo, o Esc: via la scelta, e il riquadro torna alla lettura della domanda. */
+function sfondo() {
+  if (selected.value === null && luogo.value === null) return
+  togliSelezione()
+  if (pannello.value === 'nodo') pannello.value = 'lettura'
+}
 
 // ------------------------------------------------------------------ reti salvate
 const versionSource = ref(new Map<number, number>())
@@ -450,11 +465,98 @@ const nodiConLegami = computed(() => adj.value ? [...adj.value.vicini.values()].
 // Lettura della domanda (REQ-CMP-02, REQ-CMP-10) e ciò che mette in risalto nel grafo
 const letturaDomanda = computed(() => visibile.value ? lettura(vs.domanda, visibile.value, {
   unita: q.unita, persone: soloPersone.value, esplorazione: result.value, dal: q.dal, al: q.al, scelte: q.persone,
+  relazioni: relazioni.value,
 }) : null)
+const voceDomanda = computed(() => DOMANDE.find(d => d.id === vs.domanda)!)
 const primiDomanda = computed(() => (letturaDomanda.value?.primi ?? []).filter(p => !p.luogo).slice(0, 3).map(p => p.id))
 const misuraBase = computed(() => misuraDellaDomanda(vs.domanda))
 const dimensione = computed(() => avanzata.value ? sizeBy.value : misuraBase.value)
 const colore = computed(() => avanzata.value ? colorBy.value : vs.domanda === 'gruppi' ? 'comunita' : 'evidenza')
+
+// ------------------------------------------------------------------ relazioni dichiarate (REQ-ANA-16, REQ-UI-12)
+// Con la domanda «Relazioni» si chiedono al server le relazioni dell'ambito (senza co-presenza: costa poco) e si
+// disegnano sopra la rete delle citazioni, un colore per livello. La lettura confronta le une con l'altra.
+const relazioni = ref<RelazioniAmbito | 'carico' | 'errore' | 'assenti' | null>(null)
+let relazioniChiave = ''
+let relazioniId = 0
+function parametriRelazioni(): Record<string, string> {
+  const { persona: _p, raggio: _r, limite: _l, ...resto } = exploreParams(q)
+  return { ...resto, copresenza: '0' }
+}
+async function caricaRelazioni() {
+  if (vs.domanda !== 'legami') return
+  if (STATIC) { relazioni.value = 'assenti'; return }       // la versione dimostrativa non ha le relazioni
+  const p = parametriRelazioni()
+  const chiave = exploreKey(p)
+  if (chiave === relazioniChiave && relazioni.value !== 'errore') return
+  relazioniChiave = chiave
+  const id = ++relazioniId
+  relazioni.value = 'carico'
+  try {
+    const m = await get<Multilivello>('multilivello/', p)
+    if (id === relazioniId) relazioni.value = {
+      legami: m.legami ?? [], totale: m.legami_totale ?? 0, livelli: Object.fromEntries(m.livelli.map(l => [l.codice, l.etichetta])),
+      tipi: m.tipi_etichette ?? {},
+    }
+  } catch { if (id === relazioniId) relazioni.value = 'errore' }
+}
+watch(() => [vs.domanda, exploreKey(parametriRelazioni())], caricaRelazioni, { immediate: true })
+const DEFAULT_PALETTE = '#7a2e1d,#1d5b7a,#2f6b3a,#a06a00,#5b3d7a,#7a5b1d,#1d7a6b,#7a1d4f'
+/** Un colore per livello, dalla tavolozza del tema; il primo (il rosso delle evidenze) resta ai nodi. */
+const coloriLivello = computed<Record<string, string>>(() => {
+  void tema.value
+  const tavolozza = cssVar('--graph-palette', DEFAULT_PALETTE).split(',').map(x => x.trim())
+  const codici = relazioni.value && typeof relazioni.value === 'object' ? Object.keys(relazioni.value.livelli) : []
+  return Object.fromEntries(codici.map((k, i) => [k, tavolozza[(i + 1) % tavolozza.length]]))
+})
+const relazioniDisegnate = computed(() => vs.domanda === 'legami' && visibile.value && relazioni.value && typeof relazioni.value === 'object'
+  ? relazioniNellaRete(visibile.value, relazioni.value.legami) : [])
+const archiRelazione = computed(() => relazioniDisegnate.value.length
+  ? relazioniDisegnate.value.map(l => ({ a: l.a, b: l.b, colore: coloriLivello.value[l.livello] ?? '#888' })) : null)
+const legenda = computed(() => {
+  const r = relazioni.value
+  if (!r || typeof r !== 'object') return []
+  const conta = new Map<string, number>()
+  for (const l of relazioniDisegnate.value) conta.set(l.livello, (conta.get(l.livello) ?? 0) + 1)
+  return Object.keys(r.livelli).filter(k => conta.has(k))
+    .map(k => ({ codice: k, etichetta: r.livelli[k], colore: coloriLivello.value[k], quante: conta.get(k)! }))
+})
+/** Con «Relazioni»: le relazioni disegnate del nodo scelto, di ogni origine (anche Wikidata), con l'altra scheda. */
+const relazioniDelNodo = computed(() => {
+  const r = relazioni.value
+  if (!selected.value || !r || typeof r !== 'object') return []
+  const io = Number(selected.value)
+  return relazioniDisegnate.value.filter(l => l.a === io || l.b === io).map(l => ({
+    ...l, altro: l.a === io ? l.b : l.a, soggetto: l.a === io, colore: coloriLivello.value[l.livello],
+    tipo_etichetta: r.tipi?.[l.tipo] ?? l.tipo,
+  }))
+})
+const nodiConRelazioni = computed(() => [...new Set(relazioniDisegnate.value.flatMap(l => [l.a, l.b]))])
+
+// Relazioni della scheda scelta (persona, luogo o gruppo), come le registra la revisione
+const relazioniScelta = ref<Relazione[]>([])
+const relazioniSceltaTotale = ref(0)
+let sceltaId = 0
+const sceltoId = computed(() => selected.value ?? (luogo.value === null ? null : String(luogo.value)))
+watch(sceltoId, async id => {
+  const mio = ++sceltaId
+  relazioniScelta.value = []; relazioniSceltaTotale.value = 0
+  if (!id || STATIC) return
+  try {
+    const r = await get<Page<Relazione>>('relazioni/', { entita: id })
+    if (mio !== sceltaId) return
+    relazioniScelta.value = r.results.filter(x => x.status !== 'rifiutato')
+    relazioniSceltaTotale.value = r.count - (r.results.length - relazioniScelta.value.length)
+  } catch { /* le relazioni sono un di più: la selezione resta utile anche senza */ }
+})
+/** Dall'altra scheda di una relazione: nel grafo se c'è; altrimenti una persona diventa il centro della rete, un luogo si
+ *  sceglie sulla mappa. */
+function apriRelazione(x: { id: number; label: string; kind: string }) {
+  if (adj.value?.vicini.has(x.id)) scegliNodo(String(x.id))
+  else if (x.kind === 'person') focusPerson(x.id, x.label)
+  else scegliLuogo(x.id)
+}
+const STATO_BREVE: Record<string, string> = { 'non verificato': 'da rivedere', convalidato: 'convalidata', corretto: 'corretta' }
 
 // Connessione comune (REQ-ANA-25)
 const comuni = computed(() => visibile.value && luogo.value === null ? connessioneComune(visibile.value, q.persone) : [])
@@ -464,6 +566,7 @@ const accesiGrafo = computed<number[] | null>(() => {
   if (luogo.value !== null) return [...personeDelLuogo.value.keys()]
   if (selected.value && adj.value?.vicini.has(Number(selected.value)))
     return [Number(selected.value), ...adj.value.vicini.get(Number(selected.value))!.keys()]
+  if (nodiConRelazioni.value.length) return nodiConRelazioni.value     // «Relazioni»: accese le persone legate
   return null
 })
 const chiSullaMappa = computed<number[]>(() => selected.value && selectedRow.value?.tipo === 'person' ? [Number(selected.value)]
@@ -667,11 +770,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', tasto))
 <template>
   <div class="testata">
     <h1>Esplora</h1>
-    <div class="domande" role="group" aria-labelledby="domanda-titolo">
-      <span id="domanda-titolo" class="domanda-titolo">Che cosa vuoi capire?</span>
-      <button v-for="d in DOMANDE" :key="d.id" type="button" :class="{ scelto: vs.domanda === d.id }" :aria-pressed="vs.domanda === d.id"
-              :title="`Compito sulla rete: ${d.compito}`" @click="scegliDomanda(d.id)">{{ d.etichetta }}</button>
-    </div>
+    <SceltaDomanda :model-value="vs.domanda" @update:model-value="scegliDomanda" />
     <div class="destra">
       <div class="modo" role="group" aria-label="Modalità">
         <button type="button" :class="{ scelto: !avanzata }" :aria-pressed="!avanzata" @click="scegliModo('base')">Base</button>
@@ -787,30 +886,6 @@ onBeforeUnmount(() => window.removeEventListener('keydown', tasto))
         </template>
       </section>
 
-      <section class="card">
-        <h2>{{ avanzata ? 'Persone' : 'Intorno a chi' }}</h2>
-        <template v-if="avail">
-          <ul v-if="q.persone.length" class="scelte" aria-label="Persone nella rete ego">
-            <li v-for="id in q.persone" :key="id">
-              <span>{{ nomeDi(id) }}</span>
-              <button type="button" class="togli" :aria-label="`Togli ${nomeDi(id)}`" :title="`Togli ${nomeDi(id)}`" @click="togliPersona(id)">×</button>
-            </li>
-          </ul>
-          <input v-model="personFilter" type="search" :placeholder="q.persone.length ? 'aggiungi un\'altra persona' : 'cerca una persona per nome'"
-                 aria-label="Cerca una persona" autocomplete="off" @keydown.enter.prevent="primaTrovata" />
-          <ul v-if="trovate.length" class="trovate" aria-label="Persone trovate">
-            <li v-for="p in trovate" :key="p.id"><button type="button" class="link" @click="aggiungiPersona(p)">{{ p.label }} <small class="muted">({{ p.menzioni }})</small></button></li>
-          </ul>
-          <p v-else-if="personFilter.trim().length >= 2" class="muted small">Nessuna persona con questo nome nell'ambito{{ STATIC ? ' (la versione dimostrativa cerca tra le più citate)' : '' }}.</p>
-          <p v-else-if="!q.persone.length" class="muted small">La rete si stringe alle persone scelte e a chi compare con loro; con due o più,
-            all'unione delle loro reti, e chi compare con tutte è messo in evidenza.
-            Le persone nell'ambito sono {{ num(avail.persone_totali) }}.</p>
-          <label v-if="avanzata && q.persone.length">Rete ego: legami fino a
-            <select v-model.number="q.raggio"><option :value="1">1 passo (vicini e legami tra loro)</option><option :value="2">2 passi</option></select>
-          </label>
-        </template>
-      </section>
-
       <section v-if="avanzata" class="card">
         <h2>Reti salvate</h2>
         <select v-model="runNumber" aria-label="Rete salvata">
@@ -839,6 +914,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', tasto))
           <label>Peso almeno<input v-model.number="vista.pesoMinimo" type="number" min="0" :max="pesoMassimo" step="1" aria-label="Peso minimo dei legami disegnati" /></label>
           <label>Nodi<select :value="massimoNodi" aria-label="Nodi disegnati" @change="massimoScelto = Number(($event.target as HTMLSelectElement).value)">
             <option :value="0">tutti</option><option v-for="n in [100, 250, 500, 1000, 2000]" :key="n" :value="n">i {{ n }} più forti</option></select></label>
+          <label v-if="q.persone.length" title="Rete ego: 1 passo, chi compare con le persone scelte e i legami tra loro; 2 passi, anche chi compare con questi">Intorno
+            <select v-model.number="q.raggio" aria-label="Rete ego: quanti passi"><option :value="1">1 passo</option><option :value="2">2 passi</option></select></label>
           <label class="check vista-check"><input v-model="vista.soloComponentePrincipale" type="checkbox" /> <span>solo la componente principale</span></label>
         </template>
         <div class="viste" role="tablist" aria-label="Vista">
@@ -865,7 +942,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', tasto))
         <Shrink :size="18" aria-hidden="true" />
         <p><strong>Rete ridotta</strong>: si vedono i {{ numero(ridotta.nodi) }} nodi più legati su {{ numero(ridotta.nodi_totali) }}
           ({{ numero(ridotta.archi) }} archi su {{ numero(ridotta.archi_totali) }}); le misure sono calcolate su quelli mostrati.
-          Per il resto restringi le fonti, il periodo o scegli delle persone, oppure mostra
+          Per il resto restringi le fonti o il periodo, cerca una persona con «trova un nodo» e stringi la rete intorno a lei, oppure mostra
           <template v-for="(l, i) in LIMITI_NODI" :key="l"><button type="button" class="link limite" :aria-pressed="(q.limite ?? LIMITE_NODI) === l"
             :disabled="(q.limite ?? LIMITE_NODI) === l" @click="q.limite = l === LIMITE_NODI ? undefined : l">{{ numero(l) }}</button>{{ i < LIMITI_NODI.length - 1 ? ' · ' : '' }}</template>
           nodi. La rete salvata si calcola intera.</p>
@@ -910,7 +987,23 @@ onBeforeUnmount(() => window.removeEventListener('keydown', tasto))
         <div class="viste-corpo" :class="[vistaEff, { superata }]" :inert="superata || undefined">
           <div v-if="conGrafo" class="riquadro-grafo">
             <GraphCanvas v-if="visibile?.nodes.length" :run="visibile" :size-by="dimensione" :color-by="colore" :focus="q.persone" :selected="selected"
-                         :accesi="accesiGrafo" :anelli="comuni" :primi="primiDomanda" :semplice="!avanzata" @select="scegliNodo" />
+                         :accesi="accesiGrafo" :anelli="comuni" :primi="primiDomanda" :semplice="!avanzata" :relazioni="archiRelazione"
+                         @select="scegliNodo" @deselect="sfondo" @non-trovato="cercaFuori">
+              <template #trovati>
+                <div class="fuori-rete small" role="status">
+                  <template v-if="cercando"><LoaderCircle class="gira" :size="14" aria-hidden="true" /> Non è tra i nodi disegnati: cerco nell'ambito…</template>
+                  <template v-else-if="trovate.length">
+                    <span>Non è tra i nodi disegnati. Nell'ambito{{ STATIC ? ' (tra i più citati)' : '' }}:</span>
+                    <ul aria-label="Persone trovate nell'ambito">
+                      <li v-for="p in trovate.slice(0, 6)" :key="p.id">
+                        <button type="button" class="link" :title="`Stringi la rete intorno a ${p.label}`" @click="aggiungiPersona(p)">{{ p.label }}</button> <small class="muted">{{ volte(p.menzioni, 'menzione', 'menzioni') }}</small></li>
+                    </ul>
+                    <span class="muted">Scegline una: la rete si stringe intorno a lei.</span>
+                  </template>
+                  <template v-else>Nessuna persona con questo nome nell'ambito.</template>
+                </div>
+              </template>
+            </GraphCanvas>
             <p v-else-if="graph.nodes.length" class="card muted">Nessun legame con il peso minimo scelto. <a href="#" @click.prevent="mostraTutto">Disegna tutto</a>.</p>
             <p v-else class="card muted">Nessun legame con questi filtri.</p>
           </div>
@@ -930,9 +1023,17 @@ onBeforeUnmount(() => window.removeEventListener('keydown', tasto))
                        @ordine="ordineMatrice = $event" @select="scegliNodo" />
         </div>
 
+        <ul v-if="vs.domanda === 'legami' && legenda.length && conGrafo" class="legenda small" aria-label="Relazioni dichiarate sul grafo">
+          <li><span class="campione" aria-hidden="true"></span> citati {{ UNIT_LABEL[q.unita] }}</li>
+          <li v-for="l in legenda" :key="l.codice"><span class="campione forte" :style="{ background: l.colore }" aria-hidden="true"></span>
+            {{ l.etichetta }} <small class="muted">({{ num(l.quante) }})</small></li>
+        </ul>
         <p class="livelli small">
           <span class="campione" aria-hidden="true"></span> Legame disegnato: co-presenza {{ UNIT_LABEL[q.unita] }}, cioè chi è citato con chi,
-          non che rapporto c'era. Parentele, uffici, signorie e origine, per livello, sono nel riquadro «Livelli»; sul grafo arriveranno come strati da accendere.
+          non che rapporto c'era.<template v-if="vs.domanda === 'legami'"> Gli archi colorati sono le relazioni dichiarate dalle fonti (parentele, uffici,
+          signorie, origine), anche tra chi non è citato insieme.</template><template v-else> Le relazioni dichiarate (parentele, uffici, signorie, origine)
+          si disegnano sul grafo con la domanda <a href="#" @click.prevent="scegliDomanda('legami')">«Relazioni»</a><template v-if="avanzata">;
+          le misure per livello sono nel riquadro «Livelli»</template>.</template>
           <span v-if="narrativa" class="tag secondo">rete secondo l'autore della fonte</span>
         </p>
       </template>
@@ -954,6 +1055,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', tasto))
         <template v-if="pannello === 'lettura'">
           <template v-if="letturaDomanda">
             <h2 class="rubrica">{{ letturaDomanda.titolo }}</h2>
+            <p v-if="!avanzata || vs.domanda === 'legami'" class="guida-domanda small">{{ voceDomanda.guida }}</p>
             <p v-for="(f, i) in letturaDomanda.frasi" :key="i" class="frase">{{ f }}</p>
             <template v-if="letturaDomanda.primi.length">
               <p class="muted small titolo-primi">{{ letturaDomanda.titoloPrimi }}</p>
@@ -985,9 +1087,35 @@ onBeforeUnmount(() => window.removeEventListener('keydown', tasto))
               <ul class="primi"><li v-for="[id, w] in luoghiScelto" :key="id">
                 <button type="button" class="link" @click="scegliLuogo(id)">{{ nomeLuogo(id) }}</button> <small class="muted">{{ pesoUnita(w) }}</small></li></ul>
             </template>
+            <template v-if="relazioniDelNodo.length && selectedRow">
+              <p class="muted small titolo-primi">Relazioni sul grafo</p>
+              <ul class="primi relazioni-scelta sul-grafo"><li v-for="l in relazioniDelNodo" :key="`${l.a}-${l.b}-${l.tipo}`">
+                <span class="campione forte" :style="{ background: l.colore }" aria-hidden="true"></span>
+                <template v-if="!l.soggetto"><button type="button" class="link" @click="scegliNodo(String(l.altro))">{{ adj?.etichetta.get(l.altro) ?? nomeDi(l.altro) }}</button>{{ ` ${l.tipo_etichetta} ` }}<span class="io">{{ breve(selectedRow.label) }}</span></template>
+                <template v-else><span class="io">{{ breve(selectedRow.label) }}</span>{{ ` ${l.tipo_etichetta} ` }}<button type="button" class="link" @click="scegliNodo(String(l.altro))">{{ adj?.etichetta.get(l.altro) ?? nomeDi(l.altro) }}</button></template>
+                <small class="muted">{{ ` · ${ORIGINI_RELAZIONE[l.origine] ?? l.origine}${l.validato ? '' : ', da rivedere'}` }}</small></li></ul>
+            </template>
+            <template v-else-if="relazioniScelta.length">
+              <p class="muted small titolo-primi">Relazioni nelle fonti</p>
+              <ul class="primi relazioni-scelta"><li v-for="r in relazioniScelta.slice(0, 8)" :key="r.id">
+                <template v-for="(x, i) in [r.soggetto, r.oggetto]" :key="i">
+                  <span v-if="String(x.id) === sceltoId" class="io">{{ breve(x.label) }}</span>
+                  <button v-else-if="adj?.vicini.has(x.id) || x.kind === 'person' || x.kind === 'place'" type="button" class="link"
+                          :title="adj?.vicini.has(x.id) ? 'Sceglilo nel grafo' : x.kind === 'person' ? `Non è disegnato: stringi la rete intorno a ${x.label}` : 'Sceglilo sulla mappa'"
+                          @click="apriRelazione(x)">{{ x.label }}</button>
+                  <RouterLink v-else :to="{ name: 'scheda', params: { id: x.id } }">{{ x.label }}</RouterLink>
+                  <template v-if="i === 0">{{ ` ${r.tipo_etichetta} ` }}</template>
+                </template>
+                <small class="muted" :title="r.provenance"> · {{ ORIGINI_RELAZIONE[r.origine] ?? r.origine }}, {{ STATO_BREVE[r.status] ?? r.status }}</small></li></ul>
+              <p v-if="relazioniSceltaTotale > 8" class="muted small">E altre {{ relazioniSceltaTotale - 8 }} nella scheda.</p>
+            </template>
             <div class="azioni">
               <button v-if="selectedRow.tipo === 'person' && !q.persone.includes(selectedRow.id)" type="button" class="secondary"
+                      :title="q.persone.length ? 'Unisci la sua rete a quella delle persone già scelte: chi compare con tutte è messo in evidenza'
+                        : 'Stringi la rete a questa persona, a chi compare con lei e ai legami tra loro'"
                       @click="focusPerson(selectedRow.id, selectedRow.label)">{{ q.persone.length ? `Aggiungi ${breve(selectedRow.label)}` : `Intorno a ${breve(selectedRow.label)}` }}</button>
+              <button v-else-if="q.persone.includes(selectedRow.id)" type="button" class="secondary"
+                      @click="togliPersona(selectedRow.id)">Allarga: togli {{ breve(selectedRow.label) }}</button>
               <button type="button" class="secondary" @click="alternaSenza(selectedRow.id)">{{ senza === selectedRow.id ? `Rimetti ${breve(selectedRow.label)}` : `Che cosa succede senza ${breve(selectedRow.label)}` }}</button>
             </div>
             <p v-if="effetto && senza === selectedRow.id" class="avviso">Senza {{ selectedRow.label }} la rete passa da {{ effetto.prima.parti }} a
@@ -1009,10 +1137,25 @@ onBeforeUnmount(() => window.removeEventListener('keydown', tasto))
                 <button type="button" class="link" @click="scegliNodo(String(id))">{{ collegamenti?.nodes.find(n => n[0] === id)?.[1] ?? nomeDi(id) }}</button>
                 <small class="muted">{{ pesoUnita(w) }}</small></li></ul>
             </template>
+            <template v-if="relazioniScelta.length">
+              <p class="muted small titolo-primi">Relazioni nelle fonti</p>
+              <ul class="primi relazioni-scelta"><li v-for="r in relazioniScelta.slice(0, 8)" :key="r.id">
+                <template v-for="(x, i) in [r.soggetto, r.oggetto]" :key="i">
+                  <span v-if="String(x.id) === sceltoId" class="io">{{ breve(x.label) }}</span>
+                  <button v-else-if="adj?.vicini.has(x.id) || x.kind === 'person' || x.kind === 'place'" type="button" class="link"
+                          :title="adj?.vicini.has(x.id) ? 'Sceglilo nel grafo' : x.kind === 'person' ? `Non è disegnato: stringi la rete intorno a ${x.label}` : 'Sceglilo sulla mappa'"
+                          @click="apriRelazione(x)">{{ x.label }}</button>
+                  <RouterLink v-else :to="{ name: 'scheda', params: { id: x.id } }">{{ x.label }}</RouterLink>
+                  <template v-if="i === 0">{{ ` ${r.tipo_etichetta} ` }}</template>
+                </template>
+                <small class="muted" :title="r.provenance"> · {{ ORIGINI_RELAZIONE[r.origine] ?? r.origine }}, {{ STATO_BREVE[r.status] ?? r.status }}</small></li></ul>
+              <p v-if="relazioniSceltaTotale > 8" class="muted small">E altre {{ relazioniSceltaTotale - 8 }} nella scheda.</p>
+            </template>
             <p class="avviso small">Citati {{ UNIT_LABEL[q.unita] }} non vuol dire presenti nel luogo: l'autore può nominarli insieme per molte ragioni.</p>
             <RouterLink :to="{ name: 'scheda', params: { id: luogoScelto.id } }">Apri la scheda del luogo</RouterLink>
           </template>
-          <p v-else class="muted">Tocca una persona nel grafo o un luogo sulla mappa. Grafo e mappa si rispondono: chi scegli da una parte si accende dall'altra.</p>
+          <p v-else class="muted">Tocca una persona nel grafo o un luogo sulla mappa; un clic sullo sfondo toglie la scelta. Grafo e mappa si rispondono:
+            chi scegli da una parte si accende dall'altra. Chi non è disegnato si cerca con «trova un nodo».</p>
           <button v-if="selectedRow || luogoScelto" type="button" class="link togli-sel" @click="togliSelezione">Togli la selezione</button>
         </template>
 
@@ -1161,8 +1304,6 @@ onBeforeUnmount(() => window.removeEventListener('keydown', tasto))
 /* ---- testata: domanda, modalità, esporta */
 .testata { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; margin-bottom: .4rem; }
 .testata h1 { margin: 0; font-size: 1.5rem; }
-.domande { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; }
-.domanda-titolo { font-family: var(--font-display); font-weight: var(--display-weight); margin-right: .2rem; }
 .destra { margin-left: auto; display: flex; gap: .5rem; align-items: center; }
 .modo { display: flex; }
 .modo button:first-child { border-radius: var(--radius) 0 0 var(--radius); }
@@ -1223,6 +1364,15 @@ legend { font-size: .85rem; color: var(--muted); margin-bottom: .2rem; padding: 
 .nota-mappa { margin: .3rem 0 0; }
 .livelli { margin: .5rem 0 0; color: var(--muted); max-width: none; }
 .campione { display: inline-block; width: 1.2rem; border-top: 2px dotted var(--muted); vertical-align: middle; margin-right: .2rem; }
+.campione.forte { border-top: 0; height: 3px; border-radius: 2px; }
+.legenda { display: flex; flex-wrap: wrap; gap: .2rem 1rem; list-style: none; margin: .5rem 0 0; padding: 0; }
+.legenda li { display: inline-flex; align-items: center; gap: .15rem; }
+.fuori-rete { background: var(--highlight); border-radius: 4px; padding: .35rem .6rem; display: flex; flex-wrap: wrap; gap: .2rem .6rem; align-items: baseline; }
+.fuori-rete ul { display: contents; list-style: none; }
+.fuori-rete li { white-space: nowrap; }
+.guida-domanda { margin-top: -.4rem !important; color: var(--muted); }
+.relazioni-scelta .io { font-weight: 600; }
+.primi.sul-grafo { list-style: none; padding-left: 0; }
 .tag.secondo { background: var(--warn-bg); color: var(--warn); margin-left: .3rem; }
 .striscia-tempo { margin-top: .6rem; }
 .chips { display: flex; flex-wrap: wrap; gap: .4rem; }
