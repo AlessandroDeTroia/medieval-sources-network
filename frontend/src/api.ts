@@ -563,6 +563,17 @@ export interface Proposta {
   bersaglio: number | null; bersaglio_scheda: SchedaBreve | null; nota: string; avvisi: Avviso[]
   stato: StatoProposta; motivazione: string; decisa_da_nome: string | null; decisa_il: string | null; creata_il: string
 }
+/** Una data scritta in un passo e non marcata, proposta dal modulo «non-marcati» (REQ-ARR-32). */
+export interface DataNelTesto {
+  id: number; segmento: number
+  documento: { id: number; xml_id: string; titolo: string; fonte: string; versione: number; dal: string | null; al: string | null }
+  fonte_titolo: string; start: number; end: number; testo: string
+  contesto: { prima: string; data: string; dopo: string }
+  not_before: string; not_after: string; precisione: string; certezza: 'high' | 'medium' | 'low'; metodo: string
+  evidenza: { indizione?: { citata: number; stile: string; attesa: number; concorda: boolean }; calendario?: string; [k: string]: unknown }
+  resp: string; stato: 'proposta' | 'accettata' | 'rifiutata'; motivazione: string
+  decisa_da: string | null; decisa_il: string | null; creata_il: string
+}
 export const TIPI_DECISIONE: Record<TipoDecisione, string> = {
   unisci: 'ricondotta a', separa: 'separata dall\'unione della base comune', escludi: 'esclusa dalle reti', includi: 'rimessa nelle reti',
 }

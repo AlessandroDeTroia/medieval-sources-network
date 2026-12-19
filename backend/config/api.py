@@ -25,7 +25,8 @@ from apps.quality.models import Anomaly, Segnalazione, ValidationRun
 from apps.quality.tasks import run_checks
 from apps.notifications.attivita import avviata_da
 from apps.sources.concordanze import decidi as decidi_concordanza
-from apps.sources.models import Concordanza, Corpus, Edizione, GruppoFonti, Source, SourceVersion
+from apps.sources.non_marcate import decidi_data
+from apps.sources.models import Concordanza, Corpus, DataNelTesto, Edizione, GruppoFonti, Source, SourceVersion
 from rfm import plugins
 
 
@@ -1009,6 +1010,57 @@ class ConcordanzaSerializer(serializers.ModelSerializer):
                   "motivazione", "decisa_da", "decisa_il", "creata_il"]
 
 
+class DataNelTestoSerializer(serializers.ModelSerializer):
+    documento = DocumentoBreve(source="segmento.document", read_only=True)
+    fonte_titolo = serializers.CharField(source="segmento.document.version.source.title", read_only=True)
+    contesto = serializers.SerializerMethodField()
+    decisa_da = serializers.SlugRelatedField(slug_field="username", read_only=True)
+
+    class Meta:
+        model = DataNelTesto
+        fields = ["id", "segmento", "documento", "fonte_titolo", "start", "end", "testo", "contesto", "not_before",
+                  "not_after", "precisione", "certezza", "metodo", "evidenza", "resp", "stato", "motivazione",
+                  "decisa_da", "decisa_il", "creata_il"]
+
+    def get_contesto(self, d):
+        """Il passo intorno alla data, per decidere senza aprire il Lettore."""
+        t = d.segmento.text
+        a, b = max(0, d.start - 120), min(len(t), d.end + 120)
+        return {"prima": ("…" if a else "") + t[a:d.start], "data": t[d.start:d.end], "dopo": t[d.end:b] + ("…" if b < len(t) else "")}
+
+
+class DataNelTestoViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
+    """Date scritte nei passi e non marcate, proposte dal modulo «non-marcati» (REQ-ARR-32).
+
+    ?stato= (proposta, accettata, rifiutata), ?fonte= e ?versione= filtrano; un amministratore le decide."""
+    serializer_class = DataNelTestoSerializer
+
+    def get_queryset(self):
+        qs = DataNelTesto.objects.select_related("segmento__document__version__source", "decisa_da")
+        q = self.request.query_params
+        if stato := q.get("stato"):
+            qs = qs.filter(stato=stato)
+        if fonte := q.get("fonte"):
+            qs = qs.filter(segmento__document__version__source_id=fonte)
+        if versione := q.get("versione"):
+            qs = qs.filter(segmento__document__version_id=versione)
+        return qs.order_by("segmento__document_id", "segmento__index", "start")
+
+    @action(detail=True, methods=["post"])
+    def decidi(self, request, pk=None):
+        """Un amministratore accetta o rifiuta, sempre con una motivazione; accettata, è la data del passo."""
+        if not request.user.is_staff:
+            return Response({"errore": "serve l'accesso come amministratore"}, status=403)
+        esito = request.data.get("esito")
+        if esito not in ("accettata", "rifiutata"):
+            return Response({"errore": "esito: accettata o rifiutata"}, status=400)
+        try:
+            d = decidi_data(self.get_object(), request.user, esito == "accettata", str(request.data.get("motivazione") or ""))
+        except ValueError as err:
+            return Response({"errore": str(err)}, status=400)
+        return Response(DataNelTestoSerializer(d).data)
+
+
 class ConcordanzaViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
     """Concordanze tra documenti (REQ-VAL-32), visibili a tutti; ?stato= e ?documento= filtrano."""
     serializer_class = ConcordanzaSerializer
@@ -1192,6 +1244,7 @@ router.register("decisioni", DecisioneViewSet, basename="decisioni")
 router.register("proposte", PropostaViewSet, basename="proposte")
 router.register("dati-esterni", DatoEsternoViewSet, basename="dati-esterni")
 router.register("concordanze", ConcordanzaViewSet, basename="concordanze")
+router.register("date-nel-testo", DataNelTestoViewSet, basename="date-nel-testo")
 router.register("notifiche", NotificaViewSet, basename="notifiche")
 router.register("attivita", AttivitaViewSet, basename="attivita")
 

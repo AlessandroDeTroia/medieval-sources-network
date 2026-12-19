@@ -89,13 +89,25 @@ def _confronto(lavoro: Arricchimento) -> dict:
     return confronta(lavoro)
 
 
+def _non_marcati(lavoro: Arricchimento) -> dict:
+    from apps.sources.non_marcate import cerca
+    return cerca(lavoro)
+
+
 MODULI: dict[str, Modulo] = {m.nome: m for m in [
     Modulo("confronto-fonte-schede", "Confronto di una fonte con le schede",
-           "Cerca ogni persona della fonte tra tutte le schede del portale (altre fonti e altri documenti della stessa "
-           "fonte) e propone unioni e identificazioni, con il verso dei criteri scelti; segnala i probabili errori di "
-           "individuazione (luoghi, etnici o parole comuni marcati come persone). Tutto diventa una proposta da "
-           "decidere in Amministrazione → Proposte; un nome senza cognome, epiteti o ruoli non basta mai.",
+           "Cerca ogni persona, luogo e gruppo della fonte tra tutte le schede del portale (altre fonti e altri "
+           "documenti della stessa fonte) e propone unioni e identificazioni, con il verso dei criteri scelti; segnala "
+           "i probabili errori di individuazione (luoghi, etnici o parole comuni marcati come persone). Tiene conto "
+           "di ciò che è già stato proposto o deciso. Tutto diventa una proposta da decidere in Amministrazione → "
+           "Proposte; un nome senza cognome, epiteti o ruoli non basta mai.",
            _confronto, parametri=(Parametro("fonte", "fonte", "Fonte"),), documentazione="docs/abbinamento.md"),
+    Modulo("non-marcati", "Nomi e date non marcati",
+           "Cerca nella fonte i nomi di persone, luoghi e gruppi già noti al portale ma non marcati, e ne fa menzioni "
+           "inferite da convalidare (fuori dalle reti finché non si convalidano); cerca le date scritte e non marcate "
+           "e le propone come date dei passi, da accettare in Amministrazione → Proposte. Si può rieseguire: ciò che "
+           "è già stato rivisto resta.",
+           _non_marcati, parametri=(Parametro("fonte", "fonte", "Fonte"),), documentazione="docs/non-marcati.md"),
     Modulo("relazioni-formule", "Relazioni dalle formule",
            "Parentele, uffici e signorie, origine e atti con luogo di emissione e destinatario, letti dalle formule "
            "del testo nell'ultima versione di ogni fonte. Conserva ciò che è già stato rivisto.",

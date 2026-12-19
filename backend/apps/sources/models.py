@@ -273,3 +273,42 @@ class Concordanza(models.Model):
 
     def __str__(self):
         return f"{self.documento_a} ↔ {self.documento_b} ({self.get_relazione_display()}, {self.stato})"
+
+
+class DataNelTesto(models.Model):
+    """Una data scritta in un passo e non marcata, trovata da un modulo (REQ-ARR-32, ``rfm.date_nel_testo``).
+
+    È una proposta: se un amministratore la accetta diventa la data propria del passo (``Segment.date_not_before``
+    e ``date_not_after``), che i passi ereditano altrimenti dal documento (REQ-ARR-26). Se la rifiuta resta
+    registrata, con la motivazione, e il modulo non la ripropone.
+    """
+
+    class Stato(models.TextChoices):
+        PROPOSTA = "proposta", "proposta"
+        ACCETTATA = "accettata", "accettata"
+        RIFIUTATA = "rifiutata", "rifiutata"
+
+    segmento = models.ForeignKey(Segment, on_delete=models.CASCADE, related_name="date_nel_testo")
+    start = models.PositiveIntegerField()
+    end = models.PositiveIntegerField()
+    testo = models.CharField(max_length=500)
+    not_before = models.DateField()
+    not_after = models.DateField()
+    precisione = models.CharField(max_length=10, help_text="anno, mese o giorno")
+    certezza = models.CharField(max_length=10, help_text="high, medium o low, come le menzioni")
+    metodo = models.CharField(max_length=50, blank=True)
+    evidenza = models.JSONField(default=dict, blank=True)
+    resp = models.CharField(max_length=200, help_text="Modulo con versione")
+    stato = models.CharField(max_length=20, choices=Stato.choices, default=Stato.PROPOSTA)
+    motivazione = models.TextField(blank=True)
+    decisa_da = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    decisa_il = models.DateTimeField(null=True, blank=True)
+    creata_il = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["segmento", "start"]
+        constraints = [models.UniqueConstraint(fields=["segmento", "start", "end"], name="data_nel_testo_unica")]
+        verbose_name_plural = "date nel testo"
+
+    def __str__(self):
+        return f"{self.testo} ({self.not_before}–{self.not_after}, {self.stato})"

@@ -13,7 +13,12 @@ Ne vengono **proposte** per gli amministratori (Amministrazione → Proposte), m
   etnico («Italicus», «Theutonicus») o una parola comune di istituzioni e uffici («Cisterciensis», «universitas»),
   o che comincia con la minuscola (errori di individuazione della marcatura).
 
-Le coppie e le schede già proposte, accettate o rifiutate non tornano.
+**Luoghi e gruppi** si confrontano allo stesso modo con ``rfm.abbinamento_luoghi``: nomi e forme lette nelle fonti
+ricondotti alla stessa grafia e senza desinenza, identificativi esterni, distanza tra le coordinate, schede citate
+accanto e, per i gruppi, membri comuni. Ne vengono proposte di unione (o di identificazione) come per le persone.
+
+Il modulo tiene conto di ciò che è già stato deciso: le coppie e le schede già proposte, accettate o rifiutate non
+tornano, e nemmeno i duplicati candidati che un amministratore ha già deciso di tenere distinti nella revisione.
 
 Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516), AGPL-3.0-or-later.
 """
@@ -22,10 +27,10 @@ from __future__ import annotations
 from collections import defaultdict
 
 from apps.factoids.models import Mention
-from apps.prosopography.models import Arricchimento, Entity, ExternalId, Proposta
+from apps.prosopography.models import Arricchimento, Entity, ExternalId, Membership, Proposta
 from apps.prosopography.unioni import ESTERNI, principale
 from apps.sources.models import Source
-from rfm import abbinamento
+from rfm import abbinamento, abbinamento_luoghi
 from rfm.avanzamento import ciclo, fasi
 
 
@@ -76,7 +81,7 @@ def confronta(lavoro: Arricchimento) -> dict:
     cfg = abbinamento.carica()
 
     with fasi("lettura delle menzioni", "confronto delle schede", "proposte di unione", "errori di individuazione",
-              pesi=(2, 20, 2, 1)) as fase:
+              "luoghi e gruppi", pesi=(2, 20, 2, 1, 6)) as fase:
         # persone della fonte, con i documenti in cui compaiono
         righe = list(Mention.objects.filter(segment__document__version=versione, entity__kind="person")
                      .values_list("entity_id", "segment__document_id").distinct())
@@ -119,8 +124,7 @@ def confronta(lavoro: Arricchimento) -> dict:
                                              nomi_nudi=regola["nomi_nudi"], con=della_fonte)
 
         fase("proposte di unione")
-        gia = {(p.entita_id, p.bersaglio_id) for p in Proposta.objects.filter(tipo="unisci")}
-        gia |= {(b, a) for a, b in gia}
+        gia = _gia_decise()
         esterni = set(ExternalId.objects.filter(entity_id__in=schede_db, scheme__in=ESTERNI, ignored=False)
                       .values_list("entity_id", flat=True))
         esito = {"fonte": fonte.title, "versione": versione.pk, "persone_della_fonte": len(della_fonte),
@@ -166,4 +170,88 @@ def confronta(lavoro: Arricchimento) -> dict:
                                             nota=f"Probabile errore di individuazione in «{fonte.title}»: {motivo}",
                                             avvisi=[{"modulo": "confronto-fonte-schede", "motivo": motivo}])
                     esito["errori_di_individuazione"] += 1
+
+        fase("luoghi e gruppi")
+        if op.get("luoghi_e_gruppi", True):
+            esito.update(_luoghi_e_gruppi(fonte, versione, autore, op, regola, gia))
+        return esito
+
+
+def _gia_decise() -> set[tuple[int, int]]:
+    """Coppie già proposte (in attesa, accettate o rifiutate) o tenute distinte da un amministratore nella revisione."""
+    from apps.quality.models import Anomaly
+    gia = {(p.entita_id, p.bersaglio_id) for p in Proposta.objects.filter(tipo="unisci")}
+    distinte = (Anomaly.objects.filter(rule="duplicato_candidato", decision_status=Anomaly.DecisionStatus.REVIEWED)
+                .exclude(decision=Anomaly.Decision.MERGE).values_list("evidence", flat=True))
+    for ev in distinte:
+        ids = (ev or {}).get("entita") or []
+        if len(ids) == 2:
+            gia.add((ids[0], ids[1]))
+    return gia | {(b, a) for a, b in gia}
+
+
+def _luoghi_e_gruppi(fonte: Source, versione, autore, op: dict, regola: dict, gia: set) -> dict:
+    """Proposte di unione per i luoghi e i gruppi della fonte, confrontati con tutte le schede del portale."""
+    cfg = abbinamento.carica()
+    tipi = ("place", "group")
+    della_fonte = set(_canoniche(set(Mention.objects.filter(segment__document__version=versione, entity__kind__in=tipi)
+                                     .values_list("entity_id", flat=True).distinct())).values())
+    schede = {e.pk: e for e in Entity.objects.filter(kind__in=tipi, merged_into__isnull=True)}
+    canon = _canoniche(set(Entity.objects.filter(kind__in=tipi, merged_into__isnull=False).values_list("pk", flat=True)))
+    canon.update({i: i for i in schede})
+    voci = {i: abbinamento_luoghi.Voce(i, e.kind, e.label, nomi=set((e.attrs or {}).get("forme") or []),
+                                       lat=e.latitude, lon=e.longitude) for i, e in schede.items()}
+    with fasi("forme e fonti", "compagni e membri", "giudizio", "proposte", pesi=(3, 3, 3, 1)) as fase:
+        for e, forma, slug in (Mention.objects.filter(entity__kind__in=tipi, segment__document__version__source__attiva=True)
+                               .values_list("entity_id", "surface", "segment__document__version__source__slug").distinct()):
+            v = voci.get(canon.get(e))
+            if v:
+                v.nomi.add(forma)
+                v.fonti.add(slug)
+        for e, archivio, valore in (ExternalId.objects.filter(entity_id__in=canon, scheme__in=ESTERNI, ignored=False)
+                                    .values_list("entity_id", "scheme", "value")):
+            v = voci.get(canon.get(e))
+            if v:
+                v.esterni.setdefault(archivio, set()).add(valore)
+        fase("compagni e membri")
+        per_frase: dict[int, set[int]] = defaultdict(set)
+        segmenti = Mention.objects.filter(entity_id__in=canon).values("segment_id")
+        tutte = _canoniche(set(Mention.objects.filter(segment_id__in=segmenti).values_list("entity_id", flat=True)))
+        for e, seg in Mention.objects.filter(segment_id__in=segmenti).values_list("entity_id", "segment_id"):
+            per_frase[seg].add(tutte.get(e, e))
+        for membri in per_frase.values():
+            for i in membri:
+                if i in voci:
+                    voci[i].compagni |= membri - {i}
+        for persona, gruppo in Membership.objects.values_list("person_id", "group_id"):
+            v = voci.get(canon.get(gruppo))
+            if v:
+                v.membri.add(persona)
+        fase("giudizio")
+        giudizi = abbinamento_luoghi.giudica(
+            list(voci.values()), float(op["soglia_proposta"]), con=della_fonte,
+            distanza_massima=float(op.get("distanza_massima_km", abbinamento_luoghi.DISTANZA_MASSIMA)), cfg=cfg)
+        fase("proposte")
+        esterni = {i for i, v in voci.items() if v.esterni}
+        esito = {"luoghi_e_gruppi_della_fonte": len(della_fonte), "proposte_luoghi": 0, "proposte_gruppi": 0,
+                 "luoghi_e_gruppi_gia_proposti_o_decisi": 0}
+        for g in ciclo(giudizi, fase="proposte"):
+            if g.esito != "probabile" and not op["anche_possibili"]:
+                continue
+            a, b = schede[g.a.id], schede[g.b.id]
+            if (a.pk, b.pk) in gia:
+                esito["luoghi_e_gruppi_gia_proposti_o_decisi"] += 1
+                continue
+            p, v, criterio = principale(a, b, list(regola["verso_unione"]), regola["lingua_preferita"])
+            identifica = p.pk in esterni and v.pk not in esterni
+            cosa = ("Identificazione proposta" if identifica else
+                    "Stesso luogo proposto" if a.kind == "place" else "Stesso gruppo proposto")
+            Proposta.objects.create(
+                autore=autore, entita=v, tipo="unisci", bersaglio=p,
+                nota=(f"{cosa} dal confronto con «{fonte.title}»: "
+                      f"{abbinamento_luoghi.descrivi(g)}" + (f"; resta principale per il criterio «{criterio}»" if criterio else "")),
+                avvisi=[{"modulo": "confronto-fonte-schede", "abbinamento": f"{abbinamento_luoghi.MODULO} {abbinamento_luoghi.VERSIONE}",
+                         "probabilita": g.probabilita, "campi": g.campi}])
+            gia |= {(a.pk, b.pk), (b.pk, a.pk)}
+            esito["proposte_luoghi" if a.kind == "place" else "proposte_gruppi"] += 1
         return esito
