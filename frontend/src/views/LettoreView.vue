@@ -1,11 +1,14 @@
 <!-- Lettore del testo: segmenti con le menzioni evidenziate e la loro provenienza.
      I documenti arrivano per pagine di 50; l'indice permette di cercare un documento per segnatura,
-     titolo o anno e di aprirlo. ?documento=<id> apre la pagina del documento e lo porta in vista. -->
+     titolo o anno e di aprirlo. ?documento=<id> apre la pagina del documento e lo porta in vista.
+     Chi ha un account può proporre una marcatura (REQ-MOD-13): selezionando un tratto del testo, o partendo da una
+     menzione, e scegliendo la scheda; decide un amministratore. -->
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { STATIC, get, type DocIndexEntry, type Mention, type TextPage } from '../api'
 import NuovaRelazione from '../components/NuovaRelazione.vue'
+import ProponiCitazione from '../components/ProponiCitazione.vue'
 import { caricaSessione, sessione } from '../sessione'
 
 const props = defineProps<{ version: string }>()
@@ -14,7 +17,8 @@ const router = useRouter()
 const data = ref<TextPage | null>(null)
 const index = ref<DocIndexEntry[]>([])
 const active = ref<Mention | null>(null)
-const activeSeg = ref<{ id: number; mentions: Mention[] } | null>(null)
+type Seg = { id: number; text: string; mentions: Mention[] }
+const activeSeg = ref<Seg | null>(null)
 const error = ref('')
 const search = ref('')
 const focus = ref<number | null>(null)
@@ -58,7 +62,48 @@ async function loadIndex() {
 function goPage(p: number) { router.push({ name: 'lettore', params: { version: props.version }, query: { pagina: String(p) } }) }
 function openDoc(d: DocIndexEntry) { search.value = ''; router.push({ name: 'lettore', params: { version: props.version }, query: { documento: String(d.id) } }) }
 
-onMounted(() => { load(); loadIndex(); if (!STATIC) void caricaSessione() })
+// ------------------------------------------------------------------ proporre una marcatura (REQ-MOD-13)
+const puoProporre = computed(() => !STATIC && sessione.value.autenticato)
+/** il tratto selezionato nel testo, in caratteri dal principio del passo */
+const selezione = ref<{ seg: Seg; start: number; end: number } | null>(null)
+const proposta = ref<{ seg: Seg; start: number; end: number; menzione: Mention | null } | null>(null)
+function segmenti(): Seg[] { return (data.value?.documents ?? []).flatMap(d => d.segments) }
+function leggiSelezione() {
+  const sel = window.getSelection?.()
+  if (!sel || sel.isCollapsed || !sel.rangeCount) { selezione.value = null; return }
+  const r = sel.getRangeAt(0)
+  const el = (n: Node) => (n.nodeType === 1 ? n as Element : n.parentElement)?.closest<HTMLElement>('[data-segmento]')
+  const p = el(r.startContainer)
+  if (!p || p !== el(r.endContainer)) { selezione.value = null; return }   // un tratto sta in un solo passo
+  const seg = segmenti().find(x => x.id === Number(p.dataset.segmento))
+  if (!seg) { selezione.value = null; return }
+  const a = document.createRange()
+  a.setStart(p, 0)
+  a.setEnd(r.startContainer, r.startOffset)
+  let start = a.toString().length
+  let end = start + r.toString().length
+  while (start < end && /\s/.test(seg.text[start])) start++
+  while (end > start && /\s/.test(seg.text[end - 1])) end--
+  const lettera = (c: string | undefined) => !!c && /[\p{L}\p{N}'’-]/u.test(c)
+  while (start > 0 && lettera(seg.text[start - 1]) && lettera(seg.text[start])) start--     // parole intere
+  while (end < seg.text.length && lettera(seg.text[end]) && lettera(seg.text[end - 1])) end++
+  selezione.value = end > start ? { seg, start, end } : null
+}
+function daSelezione() {
+  if (!selezione.value) return
+  const { seg, start, end } = selezione.value
+  const dentro = seg.mentions.find(m => m.start >= start && m.end <= end) ?? seg.mentions.find(m => m.start < end && m.end > start)
+  proposta.value = { seg, start, end, menzione: dentro && dentro.start >= start && dentro.end <= end ? dentro : null }
+}
+function daMenzione() {
+  if (active.value && activeSeg.value) proposta.value = { seg: activeSeg.value, start: active.value.start, end: active.value.end, menzione: active.value }
+}
+
+onMounted(() => {
+  load(); loadIndex()
+  if (!STATIC) { void caricaSessione(); document.addEventListener('selectionchange', leggiSelezione) }
+})
+onBeforeUnmount(() => document.removeEventListener('selectionchange', leggiSelezione))
 watch(() => props.version, () => { load(); loadIndex() })
 watch(() => [route.query.pagina, route.query.documento], load)
 </script>
@@ -68,6 +113,7 @@ watch(() => [route.query.pagina, route.query.documento], load)
   <p class="muted">
     <span class="m-person">persona</span> · <span class="m-place">luogo</span> ·
     <span class="m-person m-inferred">inferenza</span> – clic su una menzione per i dettagli.
+    <template v-if="puoProporre">{{ ' ' }}Per proporre una marcatura diversa seleziona il tratto nel testo, o parti da una menzione.</template>
   </p>
   <p v-if="error" class="error">{{ error }}</p>
   <div v-if="data" class="naviga">
@@ -94,10 +140,10 @@ watch(() => [route.query.pagina, route.query.documento], load)
         <p v-else-if="d.datazione?.ereditata" class="muted small data-ereditata" :title="d.datazione.nota">
           {{ d.xml_id }} · senza data propria · data ereditata {{ d.datazione.origine === 'fonte' ? 'dalla fonte' : 'dalla raccolta' }}:
           {{ fmtDate(d.datazione.da, d.datazione.a) }}. Vale per tutta l'opera, non per questo passo.</p>
-        <p v-for="s in d.segments" :key="s.id" class="testo-fonte">
+        <p v-for="s in d.segments" :key="s.id" class="testo-fonte" :data-segmento="s.id">
           <template v-for="(p, i) in pieces(s.text, s.mentions)" :key="i">
             <span v-if="p.m" :class="[p.m.kind === 'place' ? 'm-place' : 'm-person', p.m.provenance === 'prov-inference' && 'm-inferred']"
-                  :title="p.m.label" @click="active = p.m; activeSeg = s">{{ p.text }}</span>
+                  :title="p.m.label" @click="active = p.m; activeSeg = s; proposta = null">{{ p.text }}</span>
             <template v-else>{{ p.text }}</template>
           </template>
         </p>
@@ -108,9 +154,18 @@ watch(() => [route.query.pagina, route.query.documento], load)
         <h2>{{ active.surface }}</h2>
         <p>Entità: <RouterLink :to="{ name: 'scheda', params: { id: active.entity } }">{{ active.label }}</RouterLink></p>
         <p>Provenienza: <code>{{ active.provenance }}</code><br>Certezza: {{ active.cert }}</p>
+        <button v-if="puoProporre && !proposta" type="button" class="secondary proponi-da" @click="daMenzione">Proponi una correzione</button>
         <NuovaRelazione v-if="!STATIC && sessione.amministratore && activeSeg" :segmento="activeSeg.id" :soggetto="active" :menzioni="activeSeg.mentions" />
       </template>
       <p v-else class="muted">Nessuna menzione selezionata.</p>
+      <div v-if="puoProporre && selezione && !proposta" class="selezionato">
+        <p class="small">Selezionato: «{{ selezione.seg.text.slice(selezione.start, selezione.end) }}»</p>
+        <button type="button" @mousedown.prevent @click="daSelezione">Proponi una marcatura</button>
+      </div>
+      <ProponiCitazione v-if="proposta" :segmento="proposta.seg" :start="proposta.start" :end="proposta.end" :menzione="proposta.menzione"
+                        @chiudi="proposta = null" />
+      <p v-if="!STATIC && !sessione.autenticato" class="muted small">
+        <RouterLink :to="{ name: 'accedi', query: { dopo: route.fullPath } }">Accedi</RouterLink> per proporre una marcatura diversa.</p>
     </aside>
   </div>
 </template>
@@ -121,4 +176,7 @@ watch(() => [route.query.pagina, route.query.documento], load)
 .risultati { list-style: none; padding: .6rem 1rem; max-width: 40rem; }
 .risultati li { padding: .15rem 0; }
 article.cercato { outline: 2px solid var(--accent); outline-offset: 2px; }
+.proponi-da { margin-top: .3rem; }
+.selezionato { border-top: 1px solid var(--line); margin-top: .6rem; padding-top: .4rem; }
+.selezionato p { margin: 0 0 .3rem; overflow-wrap: anywhere; }
 </style>

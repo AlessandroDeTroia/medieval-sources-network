@@ -387,7 +387,7 @@ export class NotPrecomputed extends Error {}
 export interface TextPage { version: number; documents: TextDocument[]; totale_documenti: number; pagina: number; pagine: number }
 export interface DocIndexEntry { id: number; xml_id: string; title: string; date_not_before: string | null; date_not_after: string | null; pagina: number }
 
-export interface Mention { start: number; end: number; surface: string; entity: number; kind: string; label: string; provenance: string; cert: string }
+export interface Mention { id?: number; start: number; end: number; surface: string; entity: number; kind: string; label: string; provenance: string; cert: string }
 export interface TextDocument { id: number; xml_id: string; title: string; date_not_before?: string | null; date_not_after?: string | null; doc_type?: string; datazione?: Datazione | null; segments: { id: number; index: number; paragraph: number; text: string; mentions: Mention[] }[] }
 export interface Project {
   name: string; author: string; email: string; orcid: string; license: string
@@ -605,6 +605,23 @@ export interface Proposta {
   bersaglio: number | null; bersaglio_scheda: SchedaBreve | null; nota: string; avvisi: Avviso[]
   stato: StatoProposta; motivazione: string; decisa_da_nome: string | null; decisa_il: string | null; creata_il: string
 }
+/** Una marcatura toccata da una proposta sulla citazione, fotografata. */
+export interface MenzioneFoto { id: number; start: number; end: number; surface: string; entita: number; label: string; kind: string; provenance: string }
+export interface AvvisoCitazione { codice: string; livello: 'info' | 'attenzione'; messaggio: string }
+/** Proposta di marcatura su un passo (REQ-MOD-13): un tratto del testo e la scheda, esistente o nuova, a cui ricondurlo. */
+export interface PropostaCitazione {
+  id: number; autore_nome: string; mia: boolean; versione: number; fonte: string; documento: number | null; documento_xml_id: string
+  segmento: number | null; start: number; end: number; testo: string; contesto: { prima: string; testo: string; dopo: string }
+  entita: number | null; entita_scheda: SchedaBreve | null; nuova_label: string; nuova_kind: string
+  prima: MenzioneFoto[]; avvisi: AvvisoCitazione[]; nota: string; stato: StatoProposta; motivazione: string
+  sostituite: MenzioneFoto[]; menzione_creata: number | null; decisa_da_nome: string | null; decisa_il: string | null; creata_il: string
+}
+export interface AnteprimaCitazione {
+  start: number; end: number; testo: string; avvisi: AvvisoCitazione[]; prima: MenzioneFoto[]
+  entita: SchedaBreve | null; nuova: { label: string; kind: string } | null
+}
+/** Proposte che aspettano un amministratore, per tipo (REQ-UI-32). */
+export interface DaDecidere { schede: number; citazioni: number; date: number; totale: number }
 /** Una data scritta in un passo e non marcata, proposta dal modulo «non-marcati» (REQ-ARR-32). */
 export interface DataNelTesto {
   id: number; segmento: number

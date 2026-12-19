@@ -13,7 +13,8 @@ from apps.networks import explore as exploration
 from apps.networks.services import export_run
 from apps.networks.tasks import compute_network, verify_network
 from apps.factoids import multilivello
-from apps.factoids.models import Factoid, Mention
+from apps.factoids import citazioni
+from apps.factoids.models import Factoid, Mention, PropostaMenzione
 from apps.prosopography import schede
 from apps.prosopography.models import (Arricchimento, DatoEsterno, DecisionePersonale, Entity, ExternalId,
                                          Proposta)
@@ -27,7 +28,7 @@ from apps.quality.tasks import run_checks
 from apps.notifications.attivita import avviata_da
 from apps.sources.concordanze import decidi as decidi_concordanza
 from apps.sources.non_marcate import decidi_data
-from apps.sources.models import Concordanza, Corpus, DataNelTesto, Edizione, GruppoFonti, Source, SourceVersion
+from apps.sources.models import Concordanza, Corpus, DataNelTesto, Edizione, GruppoFonti, Segment, Source, SourceVersion
 from rfm import plugins
 
 
@@ -461,7 +462,7 @@ class SourceVersionViewSet(viewsets.ReadOnlyModelViewSet):
                         "date_cert": d.date_cert, "attrs": d.attrs,
                         "datazione": dz_.come_dict() if dz_ else None, "segments": [
                 {"id": s.pk, "index": s.index, "paragraph": s.paragraph, "text": s.text, "mentions": [
-                    {"start": m.start, "end": m.end, "surface": m.surface, "entity": m.entity_id,
+                    {"id": m.pk, "start": m.start, "end": m.end, "surface": m.surface, "entity": m.entity_id,
                      "kind": m.entity.kind, "label": m.entity.label, "provenance": m.provenance, "cert": m.cert}
                     for m in sorted(s.mentions.all(), key=lambda m: m.start)]}
                 for s in d.segments.all()]})
@@ -961,6 +962,111 @@ class PropostaViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
             return Response({"errore": "per rifiutare serve una motivazione"}, status=400)
         return Response(PropostaSerializer(applica_proposta(p, request.user, esito == "accettata", motivazione)).data)
 
+    @action(detail=False, url_path="da-decidere")
+    def da_decidere(self, request):
+        """Quante proposte aspettano una decisione, per tipo (schede, citazioni, date): il numero sulla voce del menu
+        e sulla scheda Proposte (REQ-UI-32). Solo per gli amministratori, che le decidono."""
+        if not request.user.is_staff:
+            return Response({"errore": "serve l'accesso come amministratore"}, status=403)
+        return Response(citazioni.da_decidere())
+
+
+class PropostaMenzioneSerializer(serializers.ModelSerializer):
+    entita_scheda = SchedaBreve(source="entita", read_only=True)
+    autore_nome = serializers.CharField(source="autore.username", read_only=True)
+    decisa_da_nome = serializers.CharField(source="decisa_da.username", default=None, read_only=True)
+    fonte = serializers.CharField(source="versione.source.title", read_only=True)
+    documento = serializers.SerializerMethodField()
+    contesto = serializers.SerializerMethodField()
+    mia = serializers.SerializerMethodField()
+
+    class Meta:
+        model = PropostaMenzione
+        fields = ["id", "autore_nome", "mia", "versione", "fonte", "documento", "documento_xml_id", "segmento", "start", "end",
+                  "testo", "contesto", "entita", "entita_scheda", "nuova_label", "nuova_kind", "prima", "avvisi", "nota",
+                  "stato", "motivazione", "sostituite", "menzione_creata", "decisa_da_nome", "decisa_il", "creata_il"]
+        read_only_fields = fields
+
+    def get_documento(self, p):
+        return p.segmento.document_id if p.segmento_id else None
+
+    def get_mia(self, p):
+        u = self.context.get("request").user if self.context.get("request") else None
+        return bool(u and u.pk == p.autore_id)
+
+    def get_contesto(self, p):
+        """Il tratto nel suo passo, con un po' di testo prima e dopo."""
+        if not p.segmento_id:
+            return {"prima": "", "testo": p.testo, "dopo": ""}
+        t = p.segmento.text
+        a, b = max(0, p.start - 120), min(len(t), p.end + 120)
+        return {"prima": ("…" if a else "") + t[a:p.start], "testo": t[p.start:p.end], "dopo": t[p.end:b] + ("…" if b < len(t) else "")}
+
+
+class PropostaMenzioneViewSet(mixins.ListModelMixin, mixins.CreateModelMixin, mixins.DestroyModelMixin, viewsets.GenericViewSet):
+    """Proposte di marcatura su un passo (REQ-MOD-13): chi ha un account sceglie un tratto del testo e la scheda a
+    cui ricondurlo (esistente o nuova, di ogni tipo); un amministratore accetta o rifiuta.
+
+    Creare: ``segmento``, ``start``, ``end``, ``entita`` oppure ``nuova`` ({label, kind}), ``menzione`` (facoltativa,
+    quella da cui si parte), ``nota``; con ``anteprima: true`` risponde con il tratto ripulito e gli avvisi senza
+    salvare. Elenco: ognuno le sue, gli amministratori tutte; ?stato=, ?versione=, ?segmento=. Chi ha proposto può
+    ritirare una proposta ancora in attesa (DELETE)."""
+    serializer_class = PropostaMenzioneSerializer
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get_queryset(self):
+        qs = PropostaMenzione.objects.select_related("autore", "decisa_da", "entita", "segmento", "versione__source")
+        if not self.request.user.is_staff:
+            qs = qs.filter(autore=self.request.user)
+        q = self.request.query_params
+        for campo, chiave in (("stato", "stato"), ("versione_id", "versione"), ("segmento_id", "segmento")):
+            if v := q.get(chiave):
+                qs = qs.filter(**{campo: v})
+        return qs.order_by("-creata_il")
+
+    def create(self, request, *args, **kwargs):
+        d = request.data
+        try:
+            segmento = Segment.objects.select_related("document").get(pk=int(d.get("segmento")))
+            entita = Entity.objects.get(pk=int(d["entita"])) if d.get("entita") not in (None, "") else None
+            menzione = Mention.objects.get(pk=int(d["menzione"])) if d.get("menzione") not in (None, "") else None
+            start, end = int(d.get("start")), int(d.get("end"))
+        except (TypeError, ValueError, KeyError):
+            return Response({"errore": "servono segmento, start ed end come numeri, e una scheda"}, status=400)
+        except (Segment.DoesNotExist, Entity.DoesNotExist, Mention.DoesNotExist):
+            return Response({"errore": "passo, scheda o menzione inesistente"}, status=404)
+        nuova = d.get("nuova") if isinstance(d.get("nuova"), dict) else None
+        try:
+            if d.get("anteprima"):
+                v = citazioni.valuta(request.user, segmento, start, end, entita, nuova, menzione)
+                return Response({"start": v["start"], "end": v["end"], "testo": v["testo"], "avvisi": v["avvisi"],
+                                 "prima": v["prima"], "entita": SchedaBreve(v["entita"]).data if v["entita"] else None,
+                                 "nuova": v["nuova"]})
+            p = citazioni.proponi(request.user, segmento, start, end, entita, nuova, menzione, d.get("nota") or "")
+        except citazioni.PropostaError as err:
+            return Response({"errore": str(err)}, status=400)
+        return Response(self.get_serializer(p).data, status=201)
+
+    def destroy(self, request, *args, **kwargs):
+        p = self.get_object()
+        if p.autore_id != request.user.pk or p.stato != PropostaMenzione.Stato.IN_ATTESA:
+            return Response({"errore": "si ritira solo una propria proposta ancora in attesa"}, status=400)
+        p.delete()
+        return Response(status=204)
+
+    @action(detail=True, methods=["post"])
+    def esito(self, request, pk=None):
+        if not request.user.is_staff:
+            return Response({"errore": "serve l'accesso come amministratore"}, status=403)
+        esito = request.data.get("esito")
+        if esito not in ("accettata", "rifiutata"):
+            return Response({"errore": "esito: accettata o rifiutata"}, status=400)
+        try:
+            p = citazioni.decidi(self.get_object(), request.user, esito == "accettata", request.data.get("motivazione") or "")
+        except citazioni.PropostaError as err:
+            return Response({"errore": str(err)}, status=400)
+        return Response(self.get_serializer(p).data)
+
 
 class DatoEsternoSerializer(serializers.ModelSerializer):
     entita_scheda = SchedaBreve(source="entita", read_only=True)
@@ -1353,6 +1459,7 @@ router.register("specifiche-rete", NetworkSpecViewSet)
 router.register("reti", NetworkRunViewSet)
 router.register("decisioni", DecisioneViewSet, basename="decisioni")
 router.register("proposte", PropostaViewSet, basename="proposte")
+router.register("proposte-citazioni", PropostaMenzioneViewSet, basename="proposte-citazioni")
 router.register("dati-esterni", DatoEsternoViewSet, basename="dati-esterni")
 router.register("concordanze", ConcordanzaViewSet, basename="concordanze")
 router.register("date-nel-testo", DataNelTestoViewSet, basename="date-nel-testo")

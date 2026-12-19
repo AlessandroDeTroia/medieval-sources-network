@@ -14,6 +14,7 @@ import MenuUtente from './components/MenuUtente.vue'
 import { STATIC } from './api'
 import { avviaAttivita, fermaAttivita } from './attivita'
 import { avviaControllo, fermaControllo } from './notifiche'
+import { avviaDaDecidere, cifra, daDecidere, descrivi, fermaDaDecidere } from './proposte'
 import { esci, sessione } from './sessione'
 
 const VOCI = [
@@ -29,6 +30,10 @@ const route = useRoute()
 watch(() => sessione.value.autenticato, a => (a ? avviaControllo() : fermaControllo()), { immediate: true })
 // attività in corso (REQ-UI-29): solo per gli amministratori, che avviano importazioni, controlli e arricchimenti
 watch(() => sessione.value.amministratore, a => (a ? avviaAttivita() : fermaAttivita()), { immediate: true })
+// proposte da decidere (REQ-UI-32): il numero sulla voce Amministrazione, come le notifiche non lette
+watch(() => sessione.value.amministratore, a => (a ? avviaDaDecidere() : fermaDaDecidere()), { immediate: true })
+const conProposte = (a: string) => a === '/amministrazione' && !STATIC && sessione.value.amministratore && daDecidere.value.totale > 0
+const titoloVoce = (v: { a: string; titolo: string }) => conProposte(v.a) ? `${v.titolo}: ${descrivi(daDecidere.value)}` : v.titolo
 
 async function chiudiSessione() {
   await esci()
@@ -41,9 +46,10 @@ async function chiudiSessione() {
   <header class="site">
     <RouterLink to="/" class="brand"><span class="brand-lungo">Medieval Sources Network</span><span class="brand-corto" aria-hidden="true">MSN</span></RouterLink>
     <nav v-if="!sessione.accesso_riservato || sessione.autenticato" class="principale" aria-label="Sezioni del portale">
-      <RouterLink v-for="v in VOCI" :key="v.a" :to="v.a" :title="v.titolo" :aria-label="v.titolo"
+      <RouterLink v-for="v in VOCI" :key="v.a" :to="v.a" :title="titoloVoce(v)" :aria-label="titoloVoce(v)"
                   :class="{ attiva: v.esatto ? route.path === v.a || route.path.startsWith('/lettore') : route.path.startsWith(v.a) }">
-        <component :is="v.icona" :size="22" aria-hidden="true" /><span class="etichetta">{{ v.nome }}</span>
+        <span class="icona-voce"><component :is="v.icona" :size="22" aria-hidden="true" /><span v-if="conProposte(v.a)"
+          class="contatore-voce" aria-hidden="true">{{ cifra(daDecidere.totale) }}</span></span><span class="etichetta">{{ v.nome }}</span>
       </RouterLink>
     </nav>
     <div class="azioni">

@@ -2,6 +2,7 @@
      loro contesto e le accetta (la data passa al documento) o le rifiuta, sempre con una motivazione.
      Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516). -->
 <script setup lang="ts">
+import { aggiornaDaDecidere } from '../proposte'
 import { onMounted, reactive, ref, watch } from 'vue'
 import { get, post, type DataNelTesto, type Page } from '../api'
 import { sessione } from '../sessione'
@@ -27,7 +28,7 @@ watch(stato, carica)
 async function decidi(d: DataNelTesto, esito: 'accettata' | 'rifiutata') {
   errore.value = ''
   if (!(motivazioni[d.id] ?? '').trim()) { errore.value = 'Serve una motivazione.'; return }
-  try { await post(`date-nel-testo/${d.id}/decidi/`, { esito, motivazione: motivazioni[d.id] }); await carica() }
+  try { await post(`date-nel-testo/${d.id}/decidi/`, { esito, motivazione: motivazioni[d.id] }); void aggiornaDaDecidere(); await carica() }
   catch (err) { errore.value = (err as Error).message }
 }
 const giorni = (d: DataNelTesto) => d.not_before === d.not_after ? d.not_before : `${d.not_before} – ${d.not_after}`

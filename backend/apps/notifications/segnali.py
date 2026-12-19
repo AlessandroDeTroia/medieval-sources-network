@@ -16,6 +16,7 @@ from django.dispatch import receiver
 
 from apps.notifications.models import Notifica
 from apps.notifications.servizi import ad_amministratori, amministratori, notifica
+from apps.factoids.models import PropostaMenzione
 from apps.prosopography.models import Arricchimento, Proposta
 from apps.quality.models import Segnalazione
 from apps.sources.models import SourceVersion
@@ -30,6 +31,7 @@ def _ricorda_stato(sender, instance, **kw):
 
 pre_save.connect(_ricorda_stato, sender=Arricchimento, dispatch_uid="notifiche-arricchimento-prima")
 pre_save.connect(_ricorda_stato, sender=Proposta, dispatch_uid="notifiche-proposta-prima")
+pre_save.connect(_ricorda_stato, sender=PropostaMenzione, dispatch_uid="notifiche-proposta-menzione-prima")
 
 
 @receiver(post_save, sender=Arricchimento, dispatch_uid="notifiche-arricchimento")
@@ -85,4 +87,24 @@ def proposta(sender, instance: Proposta, created, **kw):
                  f"La tua proposta su «{instance.entita.label}» è stata {'accettata' if accettata else 'rifiutata'}",
                  testo=instance.motivazione[:300], collegamento=f"/schede/{instance.entita_id}",
                  chiave=f"proposta-decisa:{instance.pk}", esito=E.OK if accettata else E.INFO,
+                 escludi=instance.decisa_da)
+
+
+@receiver(post_save, sender=PropostaMenzione, dispatch_uid="notifiche-proposta-menzione")
+def proposta_menzione(sender, instance: PropostaMenzione, created, **kw):
+    """Proposte sulla marcatura di un passo (REQ-MOD-13): agli amministratori quando arrivano, a chi le ha fatte
+    quando sono decise, con il collegamento al passo nel lettore."""
+    scheda = instance.entita.label if instance.entita_id else f"{instance.nuova_label} (scheda nuova)"
+    if created:
+        notifica(amministratori(), T.PROPOSTA, f"{instance.autore.get_username()} propone: «{instance.testo}» → {scheda}",
+                 testo=instance.nota[:300], collegamento="/amministrazione?scheda=proposte",
+                 chiave=f"proposta-menzione:{instance.pk}", escludi=instance.autore)
+    elif instance.stato != PropostaMenzione.Stato.IN_ATTESA and getattr(instance, "_stato_prima", None) == PropostaMenzione.Stato.IN_ATTESA:
+        accettata = instance.stato == PropostaMenzione.Stato.ACCETTATA
+        doc = instance.segmento.document_id if instance.segmento_id else None
+        notifica([instance.autore], T.PROPOSTA,
+                 f"La tua proposta «{instance.testo}» → {scheda} è stata {'accettata' if accettata else 'rifiutata'}",
+                 testo=instance.motivazione[:300],
+                 collegamento=f"/lettore/{instance.versione_id}" + (f"?documento={doc}" if doc else ""),
+                 chiave=f"proposta-menzione-decisa:{instance.pk}", esito=E.OK if accettata else E.INFO,
                  escludi=instance.decisa_da)

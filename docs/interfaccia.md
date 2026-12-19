@@ -41,7 +41,7 @@ Arrivano solo a chi ha un account, e solo per il proprio ruolo.
 | Importazioni | nuova versione di una fonte; importazione dal catalogo non riuscita (una volta al giorno per edizione) | amministratori |
 | Segnalazioni | uno studioso segnala una decisione su un'anomalia (non quando la modifica) | amministratori, tranne chi segnala |
 | Anomalie gravi | un controllo trova anomalie nuove di gravità alta | amministratori |
-| Proposte | proposta sulle schede ricevuta; proposta decisa | amministratori; chi l'aveva fatta |
+| Proposte | proposta sulle schede o sulla marcatura di un passo ricevuta; proposta decisa | amministratori; chi l'aveva fatta |
 | Versioni | una fonte con versione fissata ne riceve una più recente | amministratori |
 
 **Come si comportano:**
@@ -73,7 +73,9 @@ La pagina mostra una scheda alla volta. La scheda aperta è nell'indirizzo (`/am
 quindi si può tornare e condividere. Le notifiche usano questi indirizzi.
 
 Le schede seguono il modello ARIA: frecce, Home e Fine per spostarsi, con una sola scheda nel giro del tabulatore.
-Ognuno vede solo le schede che il suo ruolo può usare:
+Ognuno vede solo le schede che il suo ruolo può usare. Agli amministratori la voce Amministrazione del menu e la
+scheda Proposte mostrano il numero delle proposte ancora da decidere (REQ-UI-32,
+[proposte-citazioni.md](proposte-citazioni.md)).
 
 | Scheda | Chi | Contenuto |
 |---|---|---|
@@ -81,7 +83,7 @@ Ognuno vede solo le schede che il suo ruolo può usare:
 | Edizioni | tutti (il catalogo, solo amministratori) | catalogo delle edizioni |
 | Versioni | tutti | versioni in uso (REQ-AGG-08) |
 | Arricchimenti | tutti (l'avvio, solo amministratori) | moduli e registro (REQ-ARR-25) |
-| Proposte | con accesso | decisioni personali e proposte (REQ-MOD-10) |
+| Proposte | con accesso | proposte sulla marcatura dei passi (REQ-MOD-13), decisioni personali e proposte sulle schede (REQ-MOD-10), date nel testo (REQ-ARR-32) |
 | Notifiche | con accesso | quali notifiche ricevere |
 | Progetto | tutti | attribuzione, pannello Django, moduli installati |
 
