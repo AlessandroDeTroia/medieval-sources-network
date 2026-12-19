@@ -1259,8 +1259,28 @@ describe('Esplora, banco di lavoro', () => {
     simulaApi(api as never, risposte(p => { if (p.tipi) throw new Error('500'); return d.esplorazione({ luoghi: [] }) }))
     const { wrapper } = await monta(EsploraView, {}, '/esplora?mostra=mappa')
     await flushPromises()
-    expect(wrapper.find('.guida-mappa').text()).toBe('Nessun luogo dell\'ambito ha ancora coordinate.')
+    expect(wrapper.find('.pannello-mappa').exists()).toBe(false)  // senza mappa non c'è il pannello dei legami
     expect(wrapper.text()).toContain('Nessun luogo con coordinate nell\'ambito')
+  })
+
+  it('REQ-ANA-22 legenda e tipi di legame in un pannello dentro la mappa: aperto con la sola mappa, chiuso accanto al grafo', async () => {
+    simulaApi(api as never, risposte())
+    const { wrapper, router } = await monta(EsploraView, {}, '/esplora?mostra=mappa')
+    await flushPromises()
+    const pannello = () => wrapper.find('.mappa-con-pannello .pannello-mappa')
+    expect(pannello().exists()).toBe(true)
+    expect(pannello().attributes('open')).toBeDefined()
+    expect(pannello().find('.guida-mappa').exists()).toBe(true)
+    await router.push('/esplora?mostra=insieme')
+    await flushPromises()
+    expect(pannello().attributes('open')).toBeUndefined()                // accanto al grafo la mappa è stretta: il pannello si apre a richiesta
+    ;(pannello().element as HTMLDetailsElement).open = true
+    await pannello().trigger('toggle')
+    await router.push('/esplora?mostra=mappa')
+    await flushPromises()
+    await router.push('/esplora?mostra=insieme')
+    await flushPromises()
+    expect(pannello().attributes('open')).toBeDefined()                  // la scelta resta per quella vista
   })
 
   it('«Che cosa succede senza…»: esperimento sulla vista, con l\'effetto in parole', async () => {

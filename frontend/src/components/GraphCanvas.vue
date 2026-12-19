@@ -585,9 +585,9 @@ defineExpose({ forze, fermaForze, daCapo, cerchio, comunita, distanzia, adatta, 
 /* a tutto schermo: il riquadro prende l'altezza che resta, e l'aiuto si apre dal «?» sopra il grafo */
 .riempi { height: 100%; min-height: 0; }
 .riempi .grafo-canvas { flex: 1 1 auto; height: auto; min-height: 0; }
-.riempi .barra { flex-wrap: nowrap; }
+.riempi .barra { flex-wrap: wrap; row-gap: .3rem; }  /* una riga sola se ci sta; accanto alla mappa va a capo invece di finirle sotto */
 .riempi .gruppo:not(.cerca) { flex: none; flex-wrap: nowrap; }
-.riempi .cerca { min-width: 0; flex-wrap: nowrap; }
+.riempi .cerca { flex: 1 1 9rem; min-width: min(9rem, 100%); flex-wrap: nowrap; }
 .riempi .cerca input { width: auto; flex: 1 1 8rem; min-width: 5rem; }
 .riempi.pieno { height: 100vh; }
 .come { position: relative; margin-left: auto; }
