@@ -1,0 +1,316 @@
+"""Ottimizzazione per i motori di ricerca (REQ-NF-13): testata di ogni pagina, robots.txt e mappe del sito.
+
+L'interfaccia è un'applicazione a pagina unica: senza aiuto un motore di ricerca vede la stessa testata vuota per
+ogni indirizzo, e i programmi che non eseguono JavaScript (anteprime dei social, molti crawler) non vedono nulla
+(Mesbah, van Deursen e Lenselink 2012, doi:10.1145/2109205.2109208). Per questo nginx chiede qui, per ogni
+pagina, la testata giusta (titolo, descrizione, indirizzo canonico, Open Graph, dati strutturati schema.org) e la
+inserisce in index.html prima di mandarlo (Server Side Includes, vedi frontend/nginx.conf).
+
+Scelte e fondamenti (dettagli in docs/seo.md):
+- titolo e descrizione specifici per pagina: sono il «biglietto da visita» nei risultati e ne cambiano i clic
+  (Clarke, Agichtein, Dumais e White 2007, doi:10.1145/1277741.1277767; Ziakis et al. 2019,
+  doi:10.3390/fi11020032);
+- dati strutturati schema.org in JSON-LD (Guha, Brickley e Macbeth 2016, doi:10.1145/2844544);
+- mappe del sito secondo il protocollo sitemaps.org, al più 50 000 indirizzi per file (Schonfeld e Shivakumar 2009,
+  doi:10.1145/1526709.1526842);
+- robots.txt secondo RFC 9309 (doi:10.17487/RFC9309): fuori le pagine di servizio, tutto fuori nelle installazioni
+  ad accesso riservato.
+
+Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516), AGPL-3.0-or-later
+"""
+from __future__ import annotations
+
+import json
+import re
+from dataclasses import dataclass, field
+from xml.sax.saxutils import escape as xml_escape
+
+from django.conf import settings
+from django.db.models import Exists, OuterRef
+from django.http import HttpResponse
+from django.utils.html import escape
+from django.views.decorators.http import require_GET
+
+from apps.factoids.models import Mention
+from apps.prosopography.models import Entity, ExternalId
+from apps.sources import versioni
+from apps.sources.models import Source, SourceVersion
+
+PORTALE = "Medieval Sources Network"
+PER_FILE = 50_000          # limite del protocollo sitemaps.org per ogni file
+DESCRIZIONE_MAX = 160      # oltre, i motori di ricerca di solito tagliano la descrizione nei risultati
+LICENZA_DATI = "https://creativecommons.org/licenses/by-nc-sa/4.0/"
+
+# pagine di servizio: utili a chi lavora, non a chi cerca (e diverse per ogni utente)
+PRIVATE = ("/accedi", "/amministrazione", "/revisione")
+
+DESCRIZIONE_PORTALE = ("Reti sociali nelle fonti medievali del Mezzogiorno: persone, luoghi e gruppi citati nelle "
+                       "edizioni digitali, con il testo, le schede e le reti esplorabili.")
+
+TIPI_SCHEMA = {"person": "Person", "place": "Place", "institution": "Organization", "group": "Organization"}
+TIPI_NOME = {"person": "persona", "place": "luogo", "institution": "istituzione", "group": "gruppo"}
+
+
+@dataclass
+class Testata:
+    titolo: str
+    descrizione: str
+    percorso: str | None = None          # indirizzo canonico, relativo; None per le pagine da non indicizzare
+    indicizza: bool = True
+    tipo_og: str = "website"
+    dati: list[dict] = field(default_factory=list)
+    intestazione: str = ""               # titolo visibile senza JavaScript
+    collegamenti: list[tuple[str, str]] = field(default_factory=list)
+
+
+def base(request) -> str:
+    """Indirizzo pubblico del portale, senza barra finale: MSN_URL_PUBBLICO se impostato, altrimenti la richiesta."""
+    fisso = getattr(settings, "MSN_URL_PUBBLICO", "")
+    return fisso.rstrip("/") if fisso else f"{request.scheme}://{request.get_host()}"
+
+
+def _accorcia(testo: str, limite: int = DESCRIZIONE_MAX) -> str:
+    testo = " ".join(testo.split())
+    if len(testo) <= limite:
+        return testo
+    taglio = testo[:limite - 1].rsplit(" ", 1)[0]
+    return taglio.rstrip(" ,;:.") + "…"
+
+
+def _riservato() -> bool:
+    return bool(getattr(settings, "ACCESSO_RISERVATO", False))
+
+
+def _autore() -> dict:
+    p = settings.MSN_PROJECT
+    return {"@type": "Person", "name": p["author"], "email": p["email"], "sameAs": p["orcid"]}
+
+
+def _sito(radice: str) -> dict:
+    p = settings.MSN_PROJECT
+    return {
+        "@type": "WebSite", "@id": f"{radice}/#sito", "name": PORTALE, "url": f"{radice}/", "inLanguage": "it",
+        "description": DESCRIZIONE_PORTALE, "creator": _autore(),
+        "contributor": {"@type": "Person", "name": p["collaborazione"]["nome"].removeprefix("prof. "),
+                        "honorificPrefix": "prof.", "url": p["collaborazione"]["url"]},
+        "isPartOf": {"@type": "ResearchProject", "name": p["progetto"]["nome"], "url": p["progetto"]["url"]},
+        "license": "https://www.gnu.org/licenses/agpl-3.0.html",
+    }
+
+
+def _fonti_attive() -> int:
+    return Source.objects.filter(attiva=True).count()
+
+
+def _home(radice: str) -> Testata:
+    n = _fonti_attive()
+    dataset = {
+        "@type": "Dataset", "name": f"{PORTALE}: persone, luoghi e relazioni nelle fonti medievali",
+        "description": ("Menzioni di persone, luoghi, gruppi e istituzioni ricavate da edizioni digitali di fonti "
+                        "medievali, con le schede che le riuniscono e le reti di co-presenza nei documenti."),
+        "url": f"{radice}/", "inLanguage": "it", "creator": _autore(), "license": LICENZA_DATI,
+        "isAccessibleForFree": True, "keywords": ["storia medievale", "prosopografia", "analisi delle reti sociali",
+                                                  "TEI", "Mezzogiorno"],
+        "isPartOf": {"@id": f"{radice}/#sito"},
+    }
+    return Testata(f"{PORTALE} – reti sociali nelle fonti medievali",
+                   _accorcia(f"{DESCRIZIONE_PORTALE} {n} fonti consultabili." if n else DESCRIZIONE_PORTALE),
+                   "/", dati=[_sito(radice), dataset], intestazione=PORTALE,
+                   collegamenti=[("/schede", "Schede di persone, luoghi e gruppi"), ("/esplora", "Esplora le reti")])
+
+
+def _scheda(radice: str, pk: int) -> Testata:
+    e = Entity.objects.filter(pk=pk).only("id", "kind", "label", "merged_into_id", "latitude", "longitude").first()
+    if e is None:
+        return Testata(f"Scheda non trovata – {PORTALE}", "La scheda richiesta non esiste.", indicizza=False)
+    if e.merged_into_id:   # la scheda è stata ricondotta a un'altra: quella è l'indirizzo da indicizzare
+        dest = Entity.objects.filter(pk=e.merged_into_id).first()
+        if dest is not None and dest.merged_into_id is None:
+            return _scheda(radice, dest.pk)
+    tipo = TIPI_NOME.get(e.kind, "scheda")
+    fonti = list(Mention.objects.filter(entity=e, segment__document__version__source__attiva=True)
+                 .values_list("segment__document__version__source__title", flat=True).distinct()[:4])
+    citata = "citata" if e.kind in ("person", "institution") else "citato"
+    if fonti:
+        elenco = ", ".join(fonti[:3]) + (" e altre" if len(fonti) > 3 else "")
+        descr = f"{e.label}: {tipo} {citata} in {elenco}. Testi, varianti del nome e legami."
+    else:
+        descr = f"{e.label}: {tipo} nelle fonti medievali di {PORTALE}."
+    cosa = {"@type": TIPI_SCHEMA.get(e.kind, "Thing"), "name": e.label, "url": f"{radice}/schede/{e.pk}"}
+    if e.kind == "group":
+        cosa["description"] = "gruppo (famiglia, fazione o comunità) citato nelle fonti"
+    varianti = [v for v in e.variants.values_list("form", flat=True).distinct()[:10] if v and v != e.label]
+    if varianti:
+        cosa["alternateName"] = varianti
+    if e.kind == "place" and e.latitude is not None and e.longitude is not None:
+        cosa["geo"] = {"@type": "GeoCoordinates", "latitude": e.latitude, "longitude": e.longitude}
+    wd = [v for v in ExternalId.objects.filter(entity=e, scheme__iexact="wikidata", ignored=False)
+          .values_list("value", flat=True) if re.fullmatch(r"Q\d+", v or "")]
+    if wd:
+        cosa["sameAs"] = [f"https://www.wikidata.org/entity/{q}" for q in wd]
+    pagina = {"@type": "WebPage", "url": f"{radice}/schede/{e.pk}", "name": e.label, "inLanguage": "it",
+              "about": cosa, "isPartOf": {"@type": "WebSite", "name": PORTALE, "url": f"{radice}/"},
+              "license": LICENZA_DATI, "creator": _autore()}
+    return Testata(f"{e.label} ({tipo}) – {PORTALE}", _accorcia(descr), f"/schede/{e.pk}",
+                   tipo_og="profile" if e.kind == "person" else "article", dati=[pagina],
+                   intestazione=f"{e.label} ({tipo})", collegamenti=[("/schede", "Tutte le schede")])
+
+
+def _lettore(radice: str, pk: int) -> Testata:
+    v = SourceVersion.objects.select_related("source").filter(pk=pk).first()
+    if v is None or not v.source.attiva:
+        return Testata(f"Fonte non disponibile – {PORTALE}", "La fonte richiesta non è consultabile.", indicizza=False)
+    s = v.source
+    uso = versioni.in_uso(s)
+    canonico = f"/lettore/{uso.pk if uso else v.pk}"   # le versioni precedenti rimandano a quella in uso
+    nome = s.title
+    parti = [f"Testo di {nome}"]
+    if s.editor:
+        parti.append(f"a cura di {s.editor}")
+    if s.portal:
+        parti.append(f"dall'edizione digitale {s.portal}")
+    descr = ", ".join(parti) + ", con persone e luoghi citati evidenziati e collegati alle schede."
+    opera = {"@type": "CreativeWork", "name": nome, "url": f"{radice}{canonico}",
+             "isPartOf": {"@type": "WebSite", "name": PORTALE, "url": f"{radice}/"}}
+    if s.editor:
+        opera["editor"] = s.editor
+    if s.portal_url:
+        opera["isBasedOn"] = s.portal_url
+    if s.licence:
+        opera["license"] = s.licence
+    if v.doi:
+        opera["identifier"] = f"https://doi.org/{v.doi}"
+    return Testata(f"{nome} – lettore del testo – {PORTALE}", _accorcia(descr), canonico, tipo_og="article",
+                   dati=[opera], intestazione=nome, collegamenti=[("/", "Tutte le fonti")])
+
+
+def testata_per(percorso: str, radice: str) -> Testata:
+    percorso = "/" + percorso.strip("/") if percorso.strip("/") else "/"
+    if _riservato():
+        return Testata(PORTALE, "Installazione di prova ad accesso riservato.", indicizza=False)
+    if percorso == "/":
+        return _home(radice)
+    if percorso == "/schede":
+        return Testata(f"Schede di persone, luoghi e gruppi – {PORTALE}",
+                       _accorcia("Le schede che riuniscono le menzioni di persone, luoghi, gruppi e istituzioni nelle "
+                                 "fonti medievali: nomi, varianti, documenti e legami."), "/schede",
+                       intestazione="Schede di persone, luoghi e gruppi", collegamenti=[("/", PORTALE)])
+    if percorso == "/esplora":
+        return Testata(f"Esplora le reti sociali delle fonti – {PORTALE}",
+                       _accorcia("Chi compare con chi nelle fonti medievali: reti di co-presenza nei documenti, per "
+                                 "periodo, luogo e fonte, con misure e mappa."), "/esplora",
+                       intestazione="Esplora le reti", collegamenti=[("/", PORTALE)])
+    if m := re.fullmatch(r"/schede/(\d{1,12})", percorso):
+        return _scheda(radice, int(m.group(1)))
+    if m := re.fullmatch(r"/lettore/(\d{1,12})", percorso):
+        return _lettore(radice, int(m.group(1)))
+    privata = percorso.startswith(PRIVATE)
+    return Testata(f"{'Pagina di servizio' if privata else 'Pagina non trovata'} – {PORTALE}", DESCRIZIONE_PORTALE,
+                   indicizza=False)
+
+
+def _json_ld(dati: list[dict]) -> str:
+    corpo = dati[0] if len(dati) == 1 else {"@graph": dati}
+    testo = json.dumps({"@context": "https://schema.org", **corpo}, ensure_ascii=False, separators=(",", ":"))
+    # dentro <script> nessun «</» né commento HTML può chiudere il blocco
+    return testo.replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
+
+
+def html_testata(t: Testata, radice: str) -> str:
+    righe = [f"<title>{escape(t.titolo)}</title>",
+             f'<meta name="description" content="{escape(t.descrizione)}" />']
+    if not t.indicizza:
+        righe.append('<meta name="robots" content="noindex, follow" />')
+        return "\n    ".join(righe)
+    url = f"{radice}{t.percorso}"
+    righe += [f'<link rel="canonical" href="{escape(url)}" />',
+              f'<meta property="og:type" content="{t.tipo_og}" />',
+              f'<meta property="og:site_name" content="{PORTALE}" />',
+              f'<meta property="og:title" content="{escape(t.titolo)}" />',
+              f'<meta property="og:description" content="{escape(t.descrizione)}" />',
+              f'<meta property="og:url" content="{escape(url)}" />',
+              '<meta property="og:locale" content="it_IT" />',
+              '<meta name="twitter:card" content="summary" />']
+    if t.dati:
+        righe.append(f'<script type="application/ld+json">{_json_ld(t.dati)}</script>')
+    return "\n    ".join(righe)
+
+
+def html_corpo(t: Testata) -> str:
+    """Contenuto per chi legge senza JavaScript: titolo, descrizione e collegamenti scansionabili."""
+    link = "".join(f'<li><a href="{escape(h)}">{escape(n)}</a></li>' for h, n in t.collegamenti)
+    return (f"<noscript><main><h1>{escape(t.intestazione or t.titolo)}</h1><p>{escape(t.descrizione)}</p>"
+            f"{f'<ul>{link}</ul>' if link else ''}<p>Per consultare il portale serve JavaScript.</p></main></noscript>")
+
+
+@require_GET
+def testa(request):
+    """Frammento HTML per nginx: ``?percorso=/schede/12`` (``&parte=corpo`` per il contenuto senza JavaScript)."""
+    radice = base(request)
+    t = testata_per(request.GET.get("percorso", "/")[:300], radice)
+    corpo = html_corpo(t) if request.GET.get("parte") == "corpo" else html_testata(t, radice)
+    r = HttpResponse(corpo, content_type="text/html; charset=utf-8")
+    r["Cache-Control"] = "no-cache"
+    r["X-Robots-Tag"] = "noindex"     # il frammento in sé non è una pagina
+    return r
+
+
+@require_GET
+def robots_txt(request):
+    radice = base(request)
+    if _riservato():
+        testo = "User-agent: *\nDisallow: /\n"
+    else:
+        testo = ("User-agent: *\n"
+                 + "".join(f"Disallow: {p}\n" for p in ("/api/", "/api-auth/", "/admin/", *PRIVATE))
+                 + "Allow: /\n\n"
+                 + f"Sitemap: {radice}/sitemap.xml\n")
+    return HttpResponse(testo, content_type="text/plain; charset=utf-8")
+
+
+def _schede_indicizzabili():
+    citate = Mention.objects.filter(entity=OuterRef("pk"), segment__document__version__source__attiva=True)
+    return Entity.objects.filter(merged_into__isnull=True).filter(Exists(citate)).order_by("pk")
+
+
+def _xml(corpo: str, radice_tag: str) -> HttpResponse:
+    testo = (f'<?xml version="1.0" encoding="UTF-8"?>\n<{radice_tag} xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+             f"{corpo}</{radice_tag}>\n")
+    return HttpResponse(testo, content_type="application/xml; charset=utf-8")
+
+
+def _url(loc: str, lastmod: str | None = None) -> str:
+    return f"  <url><loc>{xml_escape(loc)}</loc>{f'<lastmod>{lastmod}</lastmod>' if lastmod else ''}</url>\n"
+
+
+@require_GET
+def sitemap_indice(request):
+    if _riservato():
+        return HttpResponse(status=404)
+    radice = base(request)
+    n = _schede_indicizzabili().count()
+    voci = [f"{radice}/sitemap-pagine.xml"] + [f"{radice}/sitemap-schede-{i}.xml"
+                                              for i in range(1, max(1, -(-n // PER_FILE)) + 1) if n]
+    return _xml("".join(f"  <sitemap><loc>{xml_escape(v)}</loc></sitemap>\n" for v in voci), "sitemapindex")
+
+
+@require_GET
+def sitemap_pagine(request):
+    if _riservato():
+        return HttpResponse(status=404)
+    radice = base(request)
+    corpo = "".join(_url(f"{radice}{p}") for p in ("/", "/schede", "/esplora"))
+    for v in sorted(versioni.versioni_in_uso(), key=lambda v: v.pk):
+        corpo += _url(f"{radice}/lettore/{v.pk}", v.retrieved_at.date().isoformat() if v.retrieved_at else None)
+    return _xml(corpo, "urlset")
+
+
+@require_GET
+def sitemap_schede(request, pagina: int):
+    if _riservato() or pagina < 1:
+        return HttpResponse(status=404)
+    radice = base(request)
+    ids = list(_schede_indicizzabili().values_list("pk", flat=True)[(pagina - 1) * PER_FILE:pagina * PER_FILE])
+    if not ids:
+        return HttpResponse(status=404)
+    return _xml("".join(_url(f"{radice}/schede/{pk}") for pk in ids), "urlset")

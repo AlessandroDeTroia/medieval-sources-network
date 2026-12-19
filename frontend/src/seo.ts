@@ -1,0 +1,57 @@
+// Testata della pagina mentre si naviga nell'interfaccia (REQ-NF-13): titolo, descrizione, indirizzo canonico e
+// Open Graph seguono la pagina aperta. Alla prima apertura la testata la scrive già il server (nginx + Django,
+// backend/config/seo.py); qui la si tiene coerente quando si passa da una pagina all'altra senza ricaricare.
+// Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516), AGPL-3.0-or-later
+import { STATIC } from './api'
+
+export const PORTALE = 'Medieval Sources Network'
+export const DESCRIZIONE_PORTALE = 'Reti sociali nelle fonti medievali del Mezzogiorno: persone, luoghi e gruppi citati '
+  + 'nelle edizioni digitali, con il testo, le schede e le reti esplorabili.'
+const DESCRIZIONE_MAX = 160
+
+export interface Testata {
+  titolo: string
+  descrizione?: string
+  /** percorso canonico (es. /schede/12); assente = la pagina non va indicizzata */
+  canonico?: string | null
+}
+
+export function accorcia(testo: string, limite = DESCRIZIONE_MAX): string {
+  const t = testo.replace(/\s+/g, ' ').trim()
+  if (t.length <= limite) return t
+  return t.slice(0, limite - 1).replace(/\s+\S*$/, '').replace(/[ ,;:.]+$/, '') + '…'
+}
+
+/** Titolo completo: la pagina e il portale (la pagina iniziale ha già il nome del portale). */
+export function titoloCompleto(titolo: string): string {
+  return titolo.includes(PORTALE) ? titolo : `${titolo} – ${PORTALE}`
+}
+
+function meta(attributo: 'name' | 'property', chiave: string, valore: string | null) {
+  let el = document.head.querySelector<HTMLMetaElement>(`meta[${attributo}="${chiave}"]`)
+  if (valore === null) { el?.remove(); return }
+  if (!el) { el = document.createElement('meta'); el.setAttribute(attributo, chiave); document.head.appendChild(el) }
+  el.setAttribute('content', valore)
+}
+
+function canonico(href: string | null) {
+  let el = document.head.querySelector<HTMLLinkElement>('link[rel="canonical"]')
+  if (href === null) { el?.remove(); return }
+  if (!el) { el = document.createElement('link'); el.rel = 'canonical'; document.head.appendChild(el) }
+  el.href = href
+}
+
+export function impostaTesta(t: Testata) {
+  const titolo = titoloCompleto(t.titolo)
+  const descrizione = accorcia(t.descrizione ?? DESCRIZIONE_PORTALE)
+  document.title = titolo
+  meta('name', 'description', descrizione)
+  meta('property', 'og:title', titolo)
+  meta('property', 'og:description', descrizione)
+  // la versione dimostrativa non ha indirizzi propri: niente canonico, e non si indicizza
+  const indicizza = !STATIC && t.canonico != null
+  const url = indicizza ? new URL(t.canonico!, window.location.origin).href : null
+  canonico(url)
+  meta('property', 'og:url', url)
+  meta('name', 'robots', indicizza ? null : 'noindex, follow')
+}

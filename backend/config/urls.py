@@ -6,6 +6,7 @@ from config.accesso import accedi, esci, sessione
 from config.api import (explore, explore_pair, explore_persons, explore_save, explore_scope, health, livelli_view, modulo, moduli,
                         multilivello_view, project, router)
 from config.api_textor import textor_chiave, textor_verifica
+from config.seo import robots_txt, sitemap_indice, sitemap_pagine, sitemap_schede, testa
 
 admin.site.site_header = "Medieval Sources Network – amministrazione"
 admin.site.site_title = "Medieval Sources Network"
@@ -15,6 +16,12 @@ admin.site.index_title = ("Implementato da Alessandro De Troia con la collaboraz
 urlpatterns = [
     path("admin/", admin.site.urls),
     path("api/progetto/", project, name="progetto"),
+    # motori di ricerca (REQ-NF-13): testata per nginx, robots.txt e mappe del sito
+    path("api/seo/testa/", testa, name="seo-testa"),
+    path("robots.txt", robots_txt, name="robots"),
+    path("sitemap.xml", sitemap_indice, name="sitemap"),
+    path("sitemap-pagine.xml", sitemap_pagine, name="sitemap-pagine"),
+    path("sitemap-schede-<int:pagina>.xml", sitemap_schede, name="sitemap-schede"),
     path("api/salute/", health, name="salute"),
     path("api/sessione/", sessione, name="sessione"),
     path("api/sessione/accedi/", accedi, name="accedi"),

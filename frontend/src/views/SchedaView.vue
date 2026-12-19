@@ -25,6 +25,7 @@ import { SCHEMA_ID, TIPO_ENTITA, attributi, valoreId } from '../etichette'
 import { PERMESSI_SCHEDA } from '../permessi'
 import { anniDi, evidenzia, iniziale } from '../schede'
 import { caricaSessione, sessione } from '../sessione'
+import { impostaTesta } from '../seo'
 
 const props = defineProps<{ id: string }>()
 const route = useRoute()
@@ -88,12 +89,23 @@ function tipoCambiato(e: { scheda: Entity; avvisi: string[] }) {
 const vicini = computed(() => (profilo.value?.persone.length ?? 0) + (profilo.value?.luoghi.length ?? 0) + (profilo.value?.gruppi.length ?? 0))
 
 // ------------------------------------------------------------------ dati
+// Testata con il nome (REQ-NF-13); una scheda ricondotta a un'altra rimanda a quella come indirizzo canonico
+function testataScheda(e: Entity, dest: Entity | null) {
+  const tipo = TIPO_ENTITA[e.kind] ?? (e.kind === 'institution' ? 'istituzione' : 'scheda')
+  const citata = ['persona', 'istituzione', 'scheda'].includes(tipo) ? 'citata' : 'citato'
+  impostaTesta({
+    titolo: `${e.label} (${tipo})`,
+    descrizione: `${e.label}: ${tipo} ${citata} nelle fonti medievali. Testi, varianti del nome e legami.`,
+    canonico: dest && !dest.merged_into ? `/schede/${dest.id}` : `/schede/${e.id}`,
+  })
+}
 async function carica() {
   error.value = ''; profilo.value = null; principale.value = null
   try {
     entity.value = await get<Entity>(`entita/${props.id}/`)
     if (entity.value.merged_into) principale.value = await get<Entity>(`entita/${entity.value.merged_into}/`).catch(() => null)
-  } catch (e) { error.value = (e as Error).message; return }
+    testataScheda(entity.value, principale.value)
+  } catch (e) { error.value = (e as Error).message; impostaTesta({ titolo: 'Scheda non trovata', canonico: null }); return }
   try {
     const p = await get<ProfiloScheda>(`entita/${props.id}/profilo/`)
     profilo.value = p && Array.isArray(p.fonti) && p.menzioni ? p : null        // un server più vecchio non ha il profilo

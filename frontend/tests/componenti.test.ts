@@ -114,7 +114,9 @@ describe('Guscio dell\'applicazione', () => {
     expect(w.find('footer').text()).toContain('AGPL-3.0-or-later')
     expect(w.findAll('nav a')).toHaveLength(5)
     expect(w.find('.demo').exists()).toBe(false)
-    expect(document.title).toBe('Amministrazione – Medieval Sources Network – Alessandro De Troia')
+    // REQ-NF-13: pagina di servizio, titolo breve e fuori dagli indici
+    expect(document.title).toBe('Amministrazione – Medieval Sources Network')
+    expect(document.head.querySelector('meta[name="robots"]')?.getAttribute('content')).toBe('noindex, follow')
   })
 })
 

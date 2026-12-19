@@ -1,0 +1,177 @@
+"""Motori di ricerca (REQ-NF-13): testata per pagina, robots.txt, mappe del sito e configurazione di nginx.
+
+Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516), AGPL-3.0-or-later
+"""
+import json
+import re
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+import pytest
+
+from apps.prosopography.models import Entity, ExternalId
+from apps.sources.services import import_version
+from config import seo
+
+ROOT = Path(__file__).resolve().parents[3]
+NS = {"s": "http://www.sitemaps.org/schemas/sitemap/0.9"}
+
+
+@pytest.fixture(autouse=True)
+def nomi_di_dominio(settings):
+    settings.ALLOWED_HOSTS = ["testserver", "network.cesura.info"]
+
+
+def chiedi_testa(client, percorso, parte=None):
+    r = client.get("/api/seo/testa/", {"percorso": percorso, **({"parte": parte} if parte else {})},
+                   HTTP_HOST="network.cesura.info")
+    assert r.status_code == 200 and r["Content-Type"].startswith("text/html")
+    return r.content.decode()
+
+
+def json_ld(html):
+    m = re.search(r'<script type="application/ld\+json">(.*?)</script>', html, re.S)
+    return json.loads(m.group(1))
+
+
+def citata(versione):
+    return Entity.objects.filter(mentions__isnull=False, merged_into__isnull=True).distinct().order_by("pk").first()
+
+
+@pytest.mark.req("REQ-NF-13", "REQ-NF-12")
+def test_pagina_iniziale_con_sito_e_dati_e_crediti(versione, anonimo, settings):
+    settings.MSN_URL_PUBBLICO = "https://network.cesura.info/"
+    html = chiedi_testa(anonimo, "/")
+    assert "<title>Medieval Sources Network – reti sociali nelle fonti medievali</title>" in html
+    assert '<link rel="canonical" href="https://network.cesura.info/" />' in html
+    assert 'property="og:locale" content="it_IT"' in html
+    dati = json_ld(html)["@graph"]
+    sito = next(d for d in dati if d["@type"] == "WebSite")
+    assert sito["creator"]["name"] == "Alessandro De Troia" and "0009-0004-0661-6516" in sito["creator"]["sameAs"]
+    assert sito["contributor"]["name"] == "Fulvio Delle Donne" and sito["contributor"]["url"] == "https://www.fulviodelledonne.it"
+    assert sito["isPartOf"] == {"@type": "ResearchProject", "name": "CESURA", "url": "https://cesura.info"}
+    dataset = next(d for d in dati if d["@type"] == "Dataset")
+    assert dataset["license"].endswith("by-nc-sa/4.0/") and len(dataset["description"]) >= 50
+
+
+@pytest.mark.req("REQ-NF-13")
+def test_scheda_con_nome_fonte_e_dati_strutturati(versione, anonimo):
+    e = citata(versione)
+    e.attrs = {}
+    e.save()
+    ExternalId.objects.create(entity=e, scheme="wikidata", value="Q12345")
+    ExternalId.objects.create(entity=e, scheme="wikidata", value="Q9", ignored=True)
+    html = chiedi_testa(anonimo, f"/schede/{e.pk}")
+    assert f"<title>{e.label} (" in html and "Cronaca di prova" in html
+    assert f'<link rel="canonical" href="http://network.cesura.info/schede/{e.pk}" />' in html
+    pagina = json_ld(html)
+    assert pagina["@type"] == "WebPage" and pagina["about"]["name"] == e.label
+    assert pagina["about"]["sameAs"] == ["https://www.wikidata.org/entity/Q12345"]
+    descr = re.search(r'<meta name="description" content="([^"]*)"', html).group(1)
+    assert len(descr) <= seo.DESCRIZIONE_MAX
+    corpo = chiedi_testa(anonimo, f"/schede/{e.pk}", "corpo")
+    assert corpo.startswith("<noscript>") and f"<h1>{e.label}" in corpo and 'href="/schede"' in corpo
+
+
+@pytest.mark.req("REQ-NF-13")
+def test_scheda_ricondotta_rimanda_alla_principale(versione, anonimo):
+    a, b = Entity.objects.filter(mentions__isnull=False).distinct().order_by("pk")[:2]
+    a.merged_into = b
+    a.save()
+    html = chiedi_testa(anonimo, f"/schede/{a.pk}")
+    assert f'href="http://network.cesura.info/schede/{b.pk}"' in html
+    mappa = ET.fromstring(anonimo.get("/sitemap-schede-1.xml").content)
+    indirizzi = [u.text for u in mappa.findall("s:url/s:loc", NS)]
+    assert f"http://testserver/schede/{b.pk}" in indirizzi and f"http://testserver/schede/{a.pk}" not in indirizzi
+
+
+@pytest.mark.req("REQ-NF-13")
+def test_nomi_pericolosi_restano_testo(versione, anonimo):
+    e = citata(versione)
+    e.label = 'Ugo </script><script>alert(1)</script> "il <b>Breve</b>"'
+    e.save()
+    html = chiedi_testa(anonimo, f"/schede/{e.pk}")
+    assert "<script>alert" not in html and "<b>" not in html
+    assert json_ld(html)["about"]["name"] == e.label          # nel JSON-LD il nome torna identico
+
+
+@pytest.mark.req("REQ-NF-13")
+def test_pagine_di_servizio_e_inesistenti_non_si_indicizzano(versione, anonimo):
+    for percorso in ("/amministrazione", "/revisione", "/accedi", "/qualcosa", "/schede/999999", "/lettore/999999"):
+        html = chiedi_testa(anonimo, percorso)
+        assert '<meta name="robots" content="noindex, follow" />' in html and "canonical" not in html
+
+
+@pytest.mark.req("REQ-NF-13")
+def test_lettore_rimanda_alla_versione_in_uso(fonte, fixture_path, anonimo):
+    vecchia = import_version(fonte, fixture_path)
+    nuova = import_version(fonte, fixture_path)
+    html = chiedi_testa(anonimo, f"/lettore/{vecchia.pk}")
+    assert f'<link rel="canonical" href="http://network.cesura.info/lettore/{nuova.pk}" />' in html
+    assert json_ld(html)["@type"] == "CreativeWork" and "Cronaca di prova" in html
+    fonte.attiva = False
+    fonte.save()
+    assert "noindex" in chiedi_testa(anonimo, f"/lettore/{nuova.pk}")
+
+
+@pytest.mark.req("REQ-NF-13")
+def test_robots_e_mappe_del_sito(versione, anonimo, settings):
+    settings.MSN_URL_PUBBLICO = "https://network.cesura.info"
+    r = anonimo.get("/robots.txt")
+    assert r["Content-Type"].startswith("text/plain")
+    testo = r.content.decode()
+    assert "Disallow: /admin/" in testo and "Disallow: /amministrazione" in testo
+    assert "Sitemap: https://network.cesura.info/sitemap.xml" in testo
+    indice = ET.fromstring(anonimo.get("/sitemap.xml").content)
+    assert indice.tag.endswith("sitemapindex")
+    mappe = [s.text for s in indice.findall("s:sitemap/s:loc", NS)]
+    assert mappe == ["https://network.cesura.info/sitemap-pagine.xml", "https://network.cesura.info/sitemap-schede-1.xml"]
+    pagine = [u.text for u in ET.fromstring(anonimo.get("/sitemap-pagine.xml").content).findall("s:url/s:loc", NS)]
+    assert pagine[:3] == [f"https://network.cesura.info{p}" for p in ("/", "/schede", "/esplora")]
+    assert f"https://network.cesura.info/lettore/{versione.pk}" in pagine
+    assert anonimo.get("/sitemap-schede-2.xml").status_code == 404
+    assert anonimo.get("/sitemap-schede-0.xml").status_code == 404
+
+
+@pytest.mark.req("REQ-NF-13")
+def test_mappe_divise_oltre_il_limite_del_protocollo(versione, anonimo, monkeypatch):
+    monkeypatch.setattr(seo, "PER_FILE", 2)
+    n = seo._schede_indicizzabili().count()
+    mappe = ET.fromstring(anonimo.get("/sitemap.xml").content).findall("s:sitemap/s:loc", NS)
+    assert len(mappe) == 1 + -(-n // 2)
+    assert len(ET.fromstring(anonimo.get("/sitemap-schede-1.xml").content).findall("s:url", NS)) == 2
+
+
+@pytest.mark.req("REQ-NF-13", "REQ-NF-10")
+def test_installazione_riservata_fuori_dai_motori(versione, anonimo, settings):
+    settings.ACCESSO_RISERVATO = True
+    assert anonimo.get("/robots.txt").content.decode() == "User-agent: *\nDisallow: /\n"
+    assert anonimo.get("/sitemap.xml").status_code == 404
+    assert anonimo.get("/sitemap-pagine.xml").status_code == 404
+    assert anonimo.get("/sitemap-schede-1.xml").status_code == 404
+    # la testata dei dati resta riservata come il resto dell'API
+    assert anonimo.get("/api/seo/testa/", {"percorso": "/"}).status_code == 401
+    t = seo.testata_per(f"/schede/{citata(versione).pk}", "https://x")
+    assert not t.indicizza and "noindex" in seo.html_testata(t, "https://x")
+
+
+@pytest.mark.req("REQ-NF-13")
+def test_accorcia_descrizioni():
+    assert seo._accorcia("breve") == "breve"
+    lunga = seo._accorcia("parola " * 60)
+    assert len(lunga) <= seo.DESCRIZIONE_MAX and lunga.endswith("…")
+
+
+@pytest.mark.req("REQ-NF-13")
+def test_nginx_inserisce_la_testata_e_inoltra_robots_e_mappe():
+    nginx = (ROOT / "frontend" / "nginx.conf").read_text(encoding="utf-8")
+    pagine = nginx[nginx.index("location / {"):]
+    assert "ssi on;" in pagine
+    assert "internal;" in nginx and "/api/seo/testa/?parte=$msn_seo_parte&percorso=$msn_seo_percorso" in nginx
+    assert re.search(r"location ~ \^/\(robots\\\.txt\|sitemap", nginx)
+    indice = (ROOT / "frontend" / "index.html").read_text(encoding="utf-8")
+    assert '<!--# include virtual="/__seo/testa$msn_pagina" stub="testa_predefinita" -->' in indice
+    assert '<!--# include virtual="/__seo/corpo$msn_pagina" stub="vuoto" -->' in indice
+    assert '<!--# config errmsg="" -->' in indice       # se Django non risponde, nessun messaggio d'errore in pagina
+    # senza nginx resta una testata completa
+    assert "<title>" in indice and 'name="description"' in indice

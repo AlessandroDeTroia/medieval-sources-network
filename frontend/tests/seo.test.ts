@@ -1,0 +1,68 @@
+// Testata della pagina mentre si naviga (REQ-NF-13): titolo, descrizione, canonico, Open Graph, robots.
+// Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516), AGPL-3.0-or-later
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+vi.mock('../src/api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../src/api')>()), get: vi.fn(), post: vi.fn(),
+}))
+import * as api from '../src/api'
+import { DESCRIZIONE_PORTALE, accorcia, impostaTesta, titoloCompleto } from '../src/seo'
+import SchedaView from '../src/views/SchedaView.vue'
+import { monta, simulaApi } from './aiuti'
+import * as d from './dati'
+
+const get = vi.mocked(api.get) as unknown as ReturnType<typeof vi.fn>
+const metaDi = (sel: string) => document.head.querySelector(sel)?.getAttribute('content') ?? null
+const canonico = () => document.head.querySelector<HTMLLinkElement>('link[rel="canonical"]')?.href ?? null
+
+beforeEach(() => { get.mockReset(); document.head.innerHTML = ''; document.title = '' })
+
+describe('Testata della pagina', () => {
+  it('REQ-NF-13 titolo, descrizione, canonico e Open Graph', () => {
+    impostaTesta({ titolo: 'Schede di persone, luoghi e gruppi', descrizione: 'Le schede.', canonico: '/schede' })
+    expect(document.title).toBe('Schede di persone, luoghi e gruppi – Medieval Sources Network')
+    expect(metaDi('meta[name="description"]')).toBe('Le schede.')
+    expect(metaDi('meta[property="og:title"]')).toBe(document.title)
+    expect(metaDi('meta[property="og:description"]')).toBe('Le schede.')
+    expect(canonico()).toBe(`${window.location.origin}/schede`)
+    expect(metaDi('meta[property="og:url"]')).toBe(`${window.location.origin}/schede`)
+    expect(metaDi('meta[name="robots"]')).toBeNull()
+  })
+
+  it('REQ-NF-13 le pagine di servizio non si indicizzano e perdono il canonico', () => {
+    impostaTesta({ titolo: 'Scheda', canonico: '/schede/1' })
+    impostaTesta({ titolo: 'Amministrazione', canonico: null })
+    expect(canonico()).toBeNull()
+    expect(metaDi('meta[property="og:url"]')).toBeNull()
+    expect(metaDi('meta[name="robots"]')).toBe('noindex, follow')
+    expect(metaDi('meta[name="description"]')).toBe(accorcia(DESCRIZIONE_PORTALE))
+    // una sola copia di ogni elemento anche dopo più pagine
+    expect(document.head.querySelectorAll('meta[name="description"]')).toHaveLength(1)
+  })
+
+  it('REQ-NF-13 la pagina iniziale ha già il nome del portale; descrizioni accorciate a parola intera', () => {
+    expect(titoloCompleto('Medieval Sources Network – reti sociali')).toBe('Medieval Sources Network – reti sociali')
+    expect(accorcia('breve')).toBe('breve')
+    const lunga = accorcia('parola '.repeat(60))
+    expect(lunga.length).toBeLessThanOrEqual(160)
+    expect(lunga.endsWith('parola…')).toBe(true)
+  })
+
+  it('REQ-NF-13 la scheda mette il nome nel titolo; una scheda ricondotta rimanda alla principale', async () => {
+    simulaApi(api as unknown as { get: ReturnType<typeof vi.fn> }, {
+      'entita/11/': { ...d.manfredi, id: 11, merged_into: 12 },
+      'entita/12/': { ...d.manfredi, id: 12, label: 'Manfredi re di Sicilia', merged_into: null },
+    })
+    await monta(SchedaView, { id: '11' }, '/schede/11')
+    expect(document.title).toBe(`${d.manfredi.label} (persona) – Medieval Sources Network`)
+    expect(metaDi('meta[name="description"]')).toContain('persona citata nelle fonti medievali')
+    expect(canonico()).toBe(`${window.location.origin}/schede/12`)
+  })
+
+  it('REQ-NF-13 scheda inesistente: non si indicizza', async () => {
+    simulaApi(api as unknown as { get: ReturnType<typeof vi.fn> }, {})
+    await monta(SchedaView, { id: '99' }, '/schede/99')
+    expect(document.title).toBe('Scheda non trovata – Medieval Sources Network')
+    expect(metaDi('meta[name="robots"]')).toBe('noindex, follow')
+  })
+})
