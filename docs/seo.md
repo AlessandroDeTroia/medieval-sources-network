@@ -1,0 +1,95 @@
+# Motori di ricerca (REQ-NF-13)
+
+Medieval Sources Network è un'applicazione a pagina unica: il browser riceve sempre lo stesso `index.html` e
+l'interfaccia costruisce la pagina con JavaScript. Senza accorgimenti un motore di ricerca vede la stessa testata per
+ogni indirizzo, e chi non esegue JavaScript (anteprime nei social e nelle chat, molti crawler) non vede nulla. È il
+problema noto della scansione delle applicazioni Ajax (Mesbah, van Deursen e Lenselink 2012). Il portale lo risolve
+così.
+
+## Cosa fa
+
+**Testata scritta dal server per ogni pagina.** nginx, prima di mandare `index.html`, chiede a Django
+(`/api/seo/testa/`) la testata dell'indirizzo richiesto e la inserisce con i Server Side Includes. Si inseriscono:
+titolo, descrizione, indirizzo canonico, Open Graph e dati strutturati schema.org in JSON-LD. Nel corpo si
+aggiunge un blocco `<noscript>` con titolo, descrizione e collegamenti, per chi legge senza JavaScript. Se Django
+non risponde resta la testata predefinita di `index.html`, senza messaggi d'errore.
+
+| Pagina | Titolo | Dati strutturati | Indicizzata |
+|---|---|---|---|
+| `/` (fonti) | Medieval Sources Network – reti sociali nelle fonti medievali | `WebSite` (autore Alessandro De Troia con ORCID, collaborazione del prof. Fulvio Delle Donne, progetto CESURA), `Dataset` con licenza CC BY-NC-SA 4.0 | sì |
+| `/schede/<id>` | *Nome* (persona/luogo/gruppo) – Medieval Sources Network; nella descrizione le fonti che lo citano | `WebPage` con `about`: `Person`, `Place` (con coordinate), `Organization`; varianti del nome; `sameAs` verso Wikidata se la scheda è identificata | sì; una scheda ricondotta a un'altra ha come canonico la principale |
+| `/lettore/<versione>` | *Titolo della fonte* – lettore del testo | `CreativeWork` con curatore, edizione digitale d'origine, licenza, DOI | sì; le versioni precedenti hanno come canonico la versione in uso |
+| `/schede`, `/esplora` | titolo e descrizione propri | – | sì |
+| `/accedi`, `/amministrazione`, `/revisione`, indirizzi inesistenti | – | – | no (`noindex, follow`) |
+
+**Testata aggiornata mentre si naviga.** Passando da una pagina all'altra senza ricaricare, l'interfaccia aggiorna
+titolo, descrizione, canonico e Open Graph (`frontend/src/seo.ts`). La scheda mette il nome nel titolo appena l'ha
+caricato. La versione dimostrativa non ha indirizzi propri: non dichiara un canonico e chiede di non essere
+indicizzata.
+
+**robots.txt** (RFC 9309). Esclude le pagine di servizio e l'API e indica la mappa del sito. Nelle installazioni ad
+accesso riservato (`MSN_ACCESSO_RISERVATO=True`) esclude tutto, e le mappe del sito non esistono.
+
+**Mappe del sito** (protocollo sitemaps.org). `/sitemap.xml` è un indice che rimanda a `sitemap-pagine.xml` (pagine
+principali e lettore di ogni fonte attiva, con la data della versione in uso) e a `sitemap-schede-1.xml`,
+`sitemap-schede-2.xml`… Le schede sono quelle citate in almeno una fonte attiva e non ricondotte ad altre, 50 000 per
+file, il limite del protocollo. Con circa 90 000 schede i file sono due.
+
+## Indirizzo pubblico
+
+Con più nomi di dominio (per esempio `network.cesura.info` e `network.genscapitanatae.it`) le stesse pagine si
+raggiungono da indirizzi diversi, e i motori di ricerca le contano come doppioni. Basta indicare in `.env` l'indirizzo
+da usare negli indirizzi canonici e nelle mappe:
+
+```
+MSN_URL_PUBBLICO=https://network.cesura.info
+```
+
+Vuoto, si usa il nome con cui arriva la richiesta.
+
+## Dopo l'installazione
+
+- Ricostruire l'interfaccia (`docker compose up -d --build`): cambiano `nginx.conf` e `index.html`.
+- Registrare il sito in Google Search Console e in Bing Webmaster Tools e indicare `https://…/sitemap.xml`.
+- Controllare una scheda con lo strumento di test dei risultati multimediali di Google (dati strutturati) e con
+  l'anteprima di un social (Open Graph).
+
+## Scelte e fondamenti
+
+- **Titolo e descrizione propri di ogni pagina, il nome prima del portale, la descrizione entro circa 160 caratteri.**
+  Titolo e frammento sono ciò che si legge nei risultati, e le loro caratteristiche cambiano la probabilità di clic
+  (Clarke et al. 2007). Titolo, descrizione e contenuto pertinenti sono anche tra i fattori di posizionamento
+  documentati (Ziakis et al. 2019). Il nome dell'autore resta nella banda di ogni pagina, nei metadati e nei dati
+  strutturati: nel titolo allungherebbe una riga che i risultati tagliano.
+- **Dati strutturati schema.org in JSON-LD.** Sono il vocabolario condiviso dai motori di ricerca per descrivere
+  persone, luoghi, opere e dati (Guha, Brickley e Macbeth 2016). `sameAs` verso Wikidata collega la scheda
+  all'identità già nota ai motori.
+- **Mappe del sito.** Fanno scoprire pagine che la sola navigazione dai collegamenti raggiunge male, come le schede
+  in fondo a lunghi elenchi (Schonfeld e Shivakumar 2009).
+- **Testata dal server invece della pre-generazione di tutte le pagine.** Con decine di migliaia di schede che cambiano
+  a ogni importazione, generare pagine statiche vorrebbe dire rigenerarle di continuo. La testata calcolata a ogni
+  richiesta resta sempre aggiornata e costa una lettura leggera del database.
+- **Fuori dagli indici le pagine di servizio** (diverse per ogni utente e inutili a chi cerca) **e le installazioni di
+  prova.**
+- Le tecniche sono tutte «in chiaro»: si descrive meglio il contenuto che c'è, senza testo nascosto né pagine fatte
+  per i motori. È la parte di ottimizzazione che studi sull'effetto della SEO sui risultati distinguono dalla
+  manipolazione (Lewandowski, Sünkler e Yagci 2021).
+
+## Riferimenti
+
+- Clarke, C. L. A., Agichtein, E., Dumais, S. e White, R. W. (2007). The influence of caption features on
+  clickthrough patterns in web search. *SIGIR '07*. https://doi.org/10.1145/1277741.1277767
+- Guha, R. V., Brickley, D. e Macbeth, S. (2016). Schema.org: evolution of structured data on the web.
+  *Communications of the ACM*, 59(2). https://doi.org/10.1145/2844544
+- Lewandowski, D., Sünkler, S. e Yagci, N. (2021). The influence of search engine optimization on Google's results:
+  a multi-dimensional approach for detecting SEO. *WebSci '21*. https://doi.org/10.1145/3447535.3462479
+- Mesbah, A., van Deursen, A. e Lenselink, S. (2012). Crawling Ajax-based web applications through dynamic analysis
+  of user interface state changes. *ACM Transactions on the Web*, 6(1). https://doi.org/10.1145/2109205.2109208
+- Schonfeld, U. e Shivakumar, N. (2009). Sitemaps: above and beyond the crawl of duty. *WWW '09*.
+  https://doi.org/10.1145/1526709.1526842
+- Ziakis, C., Vlachopoulou, M., Kyrkoudis, T. e Karagkiozidou, M. (2019). Important factors for improving Google
+  search rank. *Future Internet*, 11(2), 32. https://doi.org/10.3390/fi11020032
+- Koster, M., Illyes, G., Zeller, H. e Sassman, L. (2022). *Robots Exclusion Protocol*. RFC 9309.
+  https://doi.org/10.17487/RFC9309
+- Protocollo delle mappe del sito: https://www.sitemaps.org/protocol.html
+- Open Graph: https://ogp.me/

@@ -133,6 +133,9 @@ CACHES = {"default": {"BACKEND": "django.core.cache.backends.redis.RedisCache", 
 
 # Installazione di prova: tutto il portale richiede l'accesso (config.accesso, docs/installazione.md)
 ACCESSO_RISERVATO = env.bool("MSN_ACCESSO_RISERVATO", default=False)
+# indirizzo pubblico del portale per gli indirizzi canonici e le mappe del sito (REQ-NF-13), es.
+# https://network.cesura.info: con più nomi di dominio tutti rimandano a questo; vuoto = il nome della richiesta
+MSN_URL_PUBBLICO = env("MSN_URL_PUBBLICO", default="")
 
 CELERY_BROKER_URL = env("CELERY_BROKER_URL", default="redis://localhost:6379/0")
 CELERY_RESULT_BACKEND = env("CELERY_RESULT_BACKEND", default=CELERY_BROKER_URL)

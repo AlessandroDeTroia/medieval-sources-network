@@ -22,7 +22,8 @@ from rest_framework.response import Response
 from rest_framework.throttling import SimpleRateThrottle
 
 # percorsi dell'API raggiungibili senza accesso anche quando l'accesso è riservato
-LIBERI = ("/api/salute/", "/api/progetto/", "/api/sessione/")
+# (la testata per i motori di ricerca, REQ-NF-13, con accesso riservato non mostra dati e chiede di non indicizzare)
+LIBERI = ("/api/salute/", "/api/progetto/", "/api/sessione/", "/api/seo/testa/")
 
 
 class AccessoRiservatoMiddleware:

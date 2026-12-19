@@ -237,6 +237,10 @@ Rilanciarlo con un nome già presente non cambia nulla. Le opzioni sono queste:
 - `--senza-riavvio`, per non riavviare il portale;
 - `--senza-verifica`, per non controllare il nuovo indirizzo.
 
+Con più nomi conviene indicare in `.env` quale usare per i motori di ricerca, per esempio
+`MSN_URL_PUBBLICO=https://network.cesura.info`, così le stesse pagine non risultano doppie (vedi
+[seo.md](seo.md)).
+
 ## 4. Importare una fonte
 
 ### Dal catalogo dei portali (consigliato)

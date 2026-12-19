@@ -2,16 +2,17 @@
 import { createMemoryHistory, createRouter, createWebHistory } from 'vue-router'
 import { STATIC, quandoNonAutenticato } from './api'
 import { caricaSessione, sessione } from './sessione'
+import { impostaTesta } from './seo'
 
 export const router = createRouter({
   // la versione dimostrativa gira dentro pagine ospitate: la navigazione resta interna
   history: STATIC ? createMemoryHistory() : createWebHistory(),
   routes: [
-    { path: '/', name: 'fonti', component: () => import('./views/FontiView.vue'), meta: { title: 'Fonti e corpus' } },
-    { path: '/lettore/:version', name: 'lettore', component: () => import('./views/LettoreView.vue'), props: true, meta: { title: 'Lettore del testo' } },
-    { path: '/schede', name: 'schede', component: () => import('./views/SchedeView.vue'), meta: { title: 'Schede persona e gruppo' } },
-    { path: '/schede/:id', name: 'scheda', component: () => import('./views/SchedaView.vue'), props: true, meta: { title: 'Scheda' } },
-    { path: '/esplora', name: 'esplora', component: () => import('./views/EsploraView.vue'), meta: { title: 'Esplora' } },
+    { path: '/', name: 'fonti', component: () => import('./views/FontiView.vue'), meta: { title: 'Medieval Sources Network – reti sociali nelle fonti medievali', indicizza: true } },
+    { path: '/lettore/:version', name: 'lettore', component: () => import('./views/LettoreView.vue'), props: true, meta: { title: 'Lettore del testo', indicizza: true } },
+    { path: '/schede', name: 'schede', component: () => import('./views/SchedeView.vue'), meta: { title: 'Schede di persone, luoghi e gruppi', indicizza: true, descrizione: 'Le schede che riuniscono le menzioni di persone, luoghi, gruppi e istituzioni nelle fonti medievali: nomi, varianti, documenti e legami.' } },
+    { path: '/schede/:id', name: 'scheda', component: () => import('./views/SchedaView.vue'), props: true, meta: { title: 'Scheda', indicizza: true } },
+    { path: '/esplora', name: 'esplora', component: () => import('./views/EsploraView.vue'), meta: { title: 'Esplora le reti sociali delle fonti', indicizza: true, descrizione: 'Chi compare con chi nelle fonti medievali: reti di co-presenza nei documenti, per periodo, luogo e fonte, con misure e mappa.' } },
     // indirizzi delle versioni precedenti, che riunivano costruzione e analisi in due viste
     { path: '/costruttore', redirect: { name: 'esplora' } },
     { path: '/analisi/:id?', redirect: to => ({ name: 'esplora', query: to.params.id ? { rete: String(to.params.id) } : {} }) },
@@ -36,6 +37,11 @@ quandoNonAutenticato(() => {
   if (attuale.name !== 'accedi') void router.push({ name: 'accedi', query: { dopo: attuale.fullPath } })
 })
 
+// Testata di ogni pagina (REQ-NF-13); schede e lettore la completano con il nome quando l'hanno caricato
 router.afterEach(to => {
-  document.title = `${to.meta.title ?? ''} – Medieval Sources Network – Alessandro De Troia`
+  impostaTesta({
+    titolo: String(to.meta.title ?? ''),
+    descrizione: to.meta.descrizione as string | undefined,
+    canonico: to.meta.indicizza ? to.path : null,
+  })
 })
