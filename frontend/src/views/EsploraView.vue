@@ -18,8 +18,8 @@ import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch, t
 import { useRoute, useRouter } from 'vue-router'
 import {
   EMPTY_QUERY, LIMITE_NODI, LIMITI_NODI, NotPrecomputed, ORIGINI_RELAZIONE, STATIC, exploreKey, exploreParams, get, parseExplore, post,
-  type Decisione, type Exploration, type ExploreQuery, type Multilivello, type NetworkRun, type NetworkRunSummary, type Page,
-  type Relazione, type ScopeOptions, type SourceVersion,
+  type Decisione, type Exploration, type ExploreQuery, type NetworkRun, type NetworkRunSummary, type Page,
+  type ArcoStrati, type PassiInsieme, type Relazione, type ScopeOptions, type SourceVersion, type Vocabolario,
 } from '../api'
 import GraphCanvas from '../components/GraphCanvas.vue'
 import SceltaDomanda from '../components/SceltaDomanda.vue'
@@ -28,7 +28,7 @@ import { numero } from '../fonti'
 import { DEFINIZIONI, MISURE_EVIDENZA, NODI_MOLTI, evidenze, filtra, spiegazioni } from '../rete'
 import {
   Cronologia, DOMANDE, NOTE_MODO, VISTE, adiacenze, breve, connessioneComune, effettoSenza, esitoAggiornamento, improntaDi,
-  legamiPersonaLuogo, lettura, luoghiDi, matriceAmmessa, misuraDellaDomanda, personeDi, relazioniNellaRete, reteSuperata, senzaNodo,
+  legamiPersonaLuogo, lettura, livelliDi, luoghiDi, matriceAmmessa, misuraDellaDomanda, personeDi, relazioniNellaRete, reteSuperata, senzaNodo,
   vistaDaIndirizzo, vistaEffettiva, vistaInIndirizzo,
   type Domanda, type RelazioniAmbito, type FaseAggiornamento, type Impronta, type Modo, type Mostra, type OrdineMatrice, type StatoVista,
 } from '../esplora'
@@ -42,6 +42,8 @@ import MatriceRete from '../components/MatriceRete.vue'
 import NetworkChecks from '../components/NetworkChecks.vue'
 import TimeLine from '../components/TimeLine.vue'
 import LivelliRelazioni from '../components/LivelliRelazioni.vue'
+import LivelliLegenda from '../components/LivelliLegenda.vue'
+import ProfiloLivelli, { type GruppoProfilo, type VoceProfilo } from '../components/ProfiloLivelli.vue'
 import { caricaSessione, sessione } from '../sessione'
 
 const route = useRoute()
@@ -294,6 +296,11 @@ function scegliModo(m: Modo) {
 function scegliDomanda(d: Domanda) {
   const prima = vs.domanda
   vs.domanda = d
+  // «Relazioni» accende i livelli che hanno relazioni nell'ambito, se nessuno è acceso; si spengono dalla legenda
+  if (d === 'legami' && !STATIC && !q.livelli?.length) {
+    const con = disponibili.value.filter(l => l.coppie > 0).map(l => l.codice)
+    if (con.length) cambiaLivelli({ livelli: con, copresenza: true, pesi: q.pesi ?? {} })
+  }
   pannello.value = 'lettura'
   if (d === 'dove') vs.mostra = 'insieme'
   else if (prima === 'dove' && vs.mostra === 'insieme') vs.mostra = 'grafo'
@@ -310,9 +317,13 @@ async function explore() {
   if (fase.value !== 'in-attesa' && fase.value !== 'calcolo') primaDelCambio = improntaDi(result.value)
   loading.value = true; error.value = ''; missing.value = false; fase.value = 'calcolo'; clearTimeout(spegni)
   try {
-    const r = await get<Exploration>('esplora/', exploreParams(q))
+    const params = exploreParams(q)
+    const r = await get<Exploration>('esplora/', params)
     if (id !== requestId) return                       // è arrivata una risposta più recente
     const e = esitoAggiornamento(primaDelCambio, improntaDi(r), nomeNodi.value as [string, string])
+    const base = senzaLivelli(params)
+    fissa.value = base === baseDisegno
+    baseDisegno = base
     result.value = r
     if (annuncia) {
       fase.value = e.fase; esitoAgg.value = e.testo; appenaAggiornato.value = e.fase === 'fatto'
@@ -365,16 +376,17 @@ const legamiPL = computed(() => legamiPersonaLuogo(collegamenti.value))
 const luoghiMappa = computed(() => result.value?.luoghi ?? [])
 const luogoScelto = computed(() => luoghiMappa.value.find(l => l.id === luogo.value)
   ?? (collegamenti.value?.luoghi ?? []).find(l => l.id === luogo.value) ?? null)
-function scegliLuogo(id: number) { luogo.value = id; selected.value = null; pannello.value = 'nodo' }
+function scegliLuogo(id: number) { luogo.value = id; selected.value = null; legameScelto.value = null; pannello.value = 'nodo' }
 function scegliNodo(id: string) {
   selected.value = id
   luogo.value = null
+  legameScelto.value = null
   pannello.value = 'nodo'
 }
-function togliSelezione() { selected.value = null; luogo.value = null }
+function togliSelezione() { selected.value = null; luogo.value = null; legameScelto.value = null }
 /** Clic sullo sfondo del grafo, o Esc: via la scelta, e il riquadro torna alla lettura della domanda. */
 function sfondo() {
-  if (selected.value === null && luogo.value === null) return
+  if (selected.value === null && luogo.value === null && legameScelto.value === null) return
   togliSelezione()
   if (pannello.value === 'nodo') pannello.value = 'lettura'
 }
@@ -392,7 +404,12 @@ function paramsOfRun(run: NetworkRun | NetworkRunSummary): Record<string, string
     dal: (f.dal as number) ?? null, al: (f.al as number) ?? null, raggio: (f.raggio as number) ?? 1,
     persone: f.persona == null ? [] : ([] as number[]).concat(f.persona as number | number[]),
     personale: !!f.decisioni,
+    ...(f.livelli ? livelliDaFiltri(f.livelli as { accesi?: string[]; copresenza?: boolean; pesi?: Record<string, number> }) : {}),
   })
+}
+
+function livelliDaFiltri(l: { accesi?: string[]; copresenza?: boolean; pesi?: Record<string, number> }) {
+  return { livelli: l.accesi ?? [], copresenza: l.copresenza !== false, pesi: l.pesi ?? {} }
 }
 
 // Decisioni personali sulle schede (REQ-MOD-09): quante sono, per l'interruttore della vista
@@ -465,7 +482,7 @@ const nodiConLegami = computed(() => adj.value ? [...adj.value.vicini.values()].
 // Lettura della domanda (REQ-CMP-02, REQ-CMP-10) e ciò che mette in risalto nel grafo
 const letturaDomanda = computed(() => visibile.value ? lettura(vs.domanda, visibile.value, {
   unita: q.unita, persone: soloPersone.value, esplorazione: result.value, dal: q.dal, al: q.al, scelte: q.persone,
-  relazioni: relazioni.value,
+  relazioni: relazioni.value, legami: !result.value?.livelli?.accesi.length ? 'testo' : result.value.livelli.copresenza ? 'entrambi' : 'relazioni',
 }) : null)
 const voceDomanda = computed(() => DOMANDE.find(d => d.id === vs.domanda)!)
 const primiDomanda = computed(() => (letturaDomanda.value?.primi ?? []).filter(p => !p.luogo).slice(0, 3).map(p => p.id))
@@ -473,65 +490,68 @@ const misuraBase = computed(() => misuraDellaDomanda(vs.domanda))
 const dimensione = computed(() => avanzata.value ? sizeBy.value : misuraBase.value)
 const colore = computed(() => avanzata.value ? colorBy.value : vs.domanda === 'gruppi' ? 'comunita' : 'evidenza')
 
-// ------------------------------------------------------------------ relazioni dichiarate (REQ-ANA-16, REQ-UI-12)
-// Con la domanda «Relazioni» si chiedono al server le relazioni dell'ambito (senza co-presenza: costa poco) e si
-// disegnano sopra la rete delle citazioni, un colore per livello. La lettura confronta le une con l'altra.
-const relazioni = ref<RelazioniAmbito | 'carico' | 'errore' | 'assenti' | null>(null)
-let relazioniChiave = ''
-let relazioniId = 0
-function parametriRelazioni(): Record<string, string> {
-  const { persona: _p, raggio: _r, limite: _l, ...resto } = exploreParams(q)
-  return { ...resto, copresenza: '0' }
-}
-async function caricaRelazioni() {
-  if (vs.domanda !== 'legami') return
-  if (STATIC) { relazioni.value = 'assenti'; return }       // la versione dimostrativa non ha le relazioni
-  const p = parametriRelazioni()
-  const chiave = exploreKey(p)
-  if (chiave === relazioniChiave && relazioni.value !== 'errore') return
-  relazioniChiave = chiave
-  const id = ++relazioniId
-  relazioni.value = 'carico'
-  try {
-    const m = await get<Multilivello>('multilivello/', p)
-    if (id === relazioniId) relazioni.value = {
-      legami: m.legami ?? [], totale: m.legami_totale ?? 0, livelli: Object.fromEntries(m.livelli.map(l => [l.codice, l.etichetta])),
-      tipi: m.tipi_etichette ?? {},
-    }
-  } catch { if (id === relazioniId) relazioni.value = 'errore' }
-}
-watch(() => [vs.domanda, exploreKey(parametriRelazioni())], caricaRelazioni, { immediate: true })
+// ------------------------------------------------------------------ livelli delle relazioni (REQ-ANA-15, REQ-ANA-16)
+// I livelli accesi (parentela, politico, feudale…) entrano nella rete calcolata dal server con la co-presenza: misure,
+// comunità, «In evidenza», colori e dimensioni li seguono. Ogni arco con relazioni arriva con il peso per livello, i
+// tipi, le origini e la certezza; qui prende il colore del suo livello. La domanda «Relazioni» li accende tutti.
+const statoLivelli = computed(() => result.value?.livelli ?? null)
+const disponibili = computed(() => statoLivelli.value?.disponibili ?? [])
+const etichetteLivelli = computed<Record<string, string>>(() => Object.fromEntries(disponibili.value.map(l => [l.codice, l.etichetta])))
+/** I livelli calcolati sono quelli chiesti: finché la risposta non arriva, le relazioni sono «in arrivo». */
+const livelliAggiornati = computed(() => !!statoLivelli.value
+  && [...statoLivelli.value.accesi].sort().join() === [...(q.livelli ?? [])].sort().join()
+  && statoLivelli.value.copresenza === (q.copresenza !== false || !q.livelli?.length))
+const relazioni = computed<RelazioniAmbito | 'carico' | 'spenti' | 'assenti' | null>(() => {
+  if (STATIC) return 'assenti'                        // la versione dimostrativa non ha le relazioni
+  if (!q.livelli?.length) return 'spenti'
+  const r = result.value
+  if (!r?.livelli || !livelliAggiornati.value) return 'carico'
+  return {
+    archi: r.strati?.archi ?? [], livelli: etichetteLivelli.value, accesi: r.livelli.accesi, copresenza: r.livelli.copresenza,
+    coppie: Object.fromEntries(r.livelli.disponibili.map(l => [l.codice, l.coppie])),
+  }
+})
 const DEFAULT_PALETTE = '#7a2e1d,#1d5b7a,#2f6b3a,#a06a00,#5b3d7a,#7a5b1d,#1d7a6b,#7a1d4f'
-/** Un colore per livello, dalla tavolozza del tema; il primo (il rosso delle evidenze) resta ai nodi. */
+/** Un colore per livello, sempre lo stesso, dalla tavolozza del tema; il primo (il rosso delle evidenze) resta ai nodi. */
 const coloriLivello = computed<Record<string, string>>(() => {
   void tema.value
   const tavolozza = cssVar('--graph-palette', DEFAULT_PALETTE).split(',').map(x => x.trim())
-  const codici = relazioni.value && typeof relazioni.value === 'object' ? Object.keys(relazioni.value.livelli) : []
-  return Object.fromEntries(codici.map((k, i) => [k, tavolozza[(i + 1) % tavolozza.length]]))
+  return Object.fromEntries(disponibili.value.map((l, i) => [l.codice, tavolozza[(i + 1) % tavolozza.length]]))
 })
-const relazioniDisegnate = computed(() => vs.domanda === 'legami' && visibile.value && relazioni.value && typeof relazioni.value === 'object'
-  ? relazioniNellaRete(visibile.value, relazioni.value.legami) : [])
+const ordineLivelli = (k: string) => { const i = disponibili.value.findIndex(l => l.codice === k); return i < 0 ? 99 : i }
+/** Il primo livello acceso di un arco, nell'ordine del vocabolario: ne dà il colore. */
+const livelloDi = (l: ArcoStrati) => disponibili.value.map(x => x.codice).find(k => (l.strati[k] ?? 0) > 0) ?? livelliDi(l)[0]
+const relazioniDisegnate = computed(() => visibile.value && relazioni.value && typeof relazioni.value === 'object'
+  ? relazioniNellaRete(visibile.value, relazioni.value.archi) : [])
 const archiRelazione = computed(() => relazioniDisegnate.value.length
-  ? relazioniDisegnate.value.map(l => ({ a: l.a, b: l.b, colore: coloriLivello.value[l.livello] ?? '#888' })) : null)
-const legenda = computed(() => {
-  const r = relazioni.value
-  if (!r || typeof r !== 'object') return []
-  const conta = new Map<string, number>()
-  for (const l of relazioniDisegnate.value) conta.set(l.livello, (conta.get(l.livello) ?? 0) + 1)
-  return Object.keys(r.livelli).filter(k => conta.has(k))
-    .map(k => ({ codice: k, etichetta: r.livelli[k], colore: coloriLivello.value[k], quante: conta.get(k)! }))
-})
-/** Con «Relazioni»: le relazioni disegnate del nodo scelto, di ogni origine (anche Wikidata), con l'altra scheda. */
-const relazioniDelNodo = computed(() => {
-  const r = relazioni.value
-  if (!selected.value || !r || typeof r !== 'object') return []
-  const io = Number(selected.value)
-  return relazioniDisegnate.value.filter(l => l.a === io || l.b === io).map(l => ({
-    ...l, altro: l.a === io ? l.b : l.a, soggetto: l.a === io, colore: coloriLivello.value[l.livello],
-    tipo_etichetta: r.tipi?.[l.tipo] ?? l.tipo,
-  }))
-})
-const nodiConRelazioni = computed(() => [...new Set(relazioniDisegnate.value.flatMap(l => [l.a, l.b]))])
+  ? relazioniDisegnate.value.map(l => ({ a: l.a, b: l.b, colore: coloriLivello.value[livelloDi(l)] ?? '#888', inferita: !l.validato })) : null)
+const conInferite = computed(() => relazioniDisegnate.value.some(l => !l.validato))
+const nodiConRelazioni = computed(() => vs.domanda === 'legami' ? [...new Set(relazioniDisegnate.value.flatMap(l => [l.a, l.b]))] : [])
+function cambiaLivelli(v: { livelli: string[]; copresenza: boolean; pesi: Record<string, number> }) {
+  q.livelli = v.livelli
+  q.copresenza = v.livelli.length ? v.copresenza : true
+  q.pesi = v.pesi
+}
+/** Peso nel testo di un legame (unità in comune), anche con i livelli accesi: «compare con» parla solo del testo. */
+const archiPerCoppia = computed(() => new Map((result.value?.strati?.archi ?? []).map(l => [`${l.a}-${l.b}`, l])))
+function pesoTesto(a: number, b: number, w: number) {
+  const l = archiPerCoppia.value.get(a < b ? `${a}-${b}` : `${b}-${a}`)
+  if (l) return l.strati.copresenza ?? 0
+  if (!q.livelli?.length) return w
+  return q.copresenza === false ? 0 : w / (q.pesi?.copresenza ?? 1)
+}
+// Tipi di relazione del vocabolario, per dire «fratello di» invece di «fratello-di»
+const tipiRelazione = ref<Record<string, string>>({})
+async function caricaVocabolario() {
+  if (STATIC || Object.keys(tipiRelazione.value).length) return
+  try { tipiRelazione.value = Object.fromEntries((await get<Vocabolario>('livelli/')).tipi.map(t => [t.codice, t.etichetta])) } catch { /* resta il codice */ }
+}
+watch(() => (q.livelli ?? []).length, n => { if (n) void caricaVocabolario() }, { immediate: true })
+const nomeTipo = (t: string) => tipiRelazione.value[t] ?? t.replace(/-/g, ' ')
+/** Disposizione ferma quando cambiano solo i livelli: il confronto si legge sullo stesso disegno (REQ-ANA-17). */
+const fissa = ref(false)
+let baseDisegno = ''
+const senzaLivelli = (p: Record<string, string>) => { const { livelli: _l, copresenza: _c, pesi: _p, ...resto } = p; return exploreKey(resto) }
 
 // Relazioni della scheda scelta (persona, luogo o gruppo), come le registra la revisione
 const relazioniScelta = ref<Relazione[]>([])
@@ -557,12 +577,91 @@ function apriRelazione(x: { id: number; label: string; kind: string }) {
   else scegliLuogo(x.id)
 }
 const STATO_BREVE: Record<string, string> = { 'non verificato': 'da rivedere', convalidato: 'convalidata', corretto: 'corretta' }
+const inferita = (r: Relazione) => r.origine === 'modulo' && r.status === 'non verificato'
+/** Profilo per livello della scheda scelta (REQ-ANA-17): le relazioni dei passi, con il passo, e le parentele di
+ *  Wikidata degli archi disegnati; un tipo che sta in due livelli (erede: parentela ed economico) compare in entrambi. */
+const profilo = computed<GruppoProfilo[]>(() => {
+  const io = sceltoId.value === null ? null : Number(sceltoId.value)
+  if (io === null) return []
+  const voci = new Map<string, VoceProfilo[]>()
+  const metti = (k: string, v: VoceProfilo) => voci.set(k, [...(voci.get(k) ?? []), v])
+  for (const r of relazioniScelta.value) {
+    const v: VoceProfilo = { chiave: `f${r.id}`, soggetto: r.soggetto, oggetto: r.oggetto, tipo: r.tipo_etichetta, origine: r.origine,
+      stato: r.status, inferita: inferita(r), contesto: r.contesto, fonte: r.fonte, versione: r.versione, documento_id: r.documento_id }
+    for (const k of r.livelli.length ? r.livelli : ['altro']) metti(k, v)
+  }
+  for (const l of relazioniDisegnate.value) {
+    if ((l.a !== io && l.b !== io) || !l.origini.wikidata) continue
+    const altro = l.a === io ? l.b : l.a
+    const me = { id: io, label: nomeDi(io), kind: 'person' }
+    const lui = { id: altro, label: adj.value?.etichetta.get(altro) ?? nomeDi(altro), kind: 'person' }
+    for (const k of livelliDi(l)) metti(k, { chiave: `w${l.a}-${l.b}-${k}`, soggetto: me, oggetto: lui, tipo: `— ${l.tipi.map(nomeTipo).join(', ')} —`,
+      origine: 'wikidata', inferita: false })
+  }
+  const ordine = [...disponibili.value.map(l => l.codice), 'altro']
+  return [...voci.entries()].sort((x, y) => ordine.indexOf(x[0]) - ordine.indexOf(y[0])).map(([k, v]) => ({
+    codice: k, etichetta: etichetteLivelli.value[k] ?? (k === 'altro' ? 'altre relazioni' : k), colore: coloriLivello.value[k] ?? '#888',
+    acceso: (q.livelli ?? []).includes(k), voci: v,
+  }))
+})
+const disegnato = (id: number) => !!adj.value?.vicini.has(id)
+
+// ------------------------------------------------------------------ il legame scelto (REQ-ANA-17)
+// Un clic su un legame del grafo: peso, livelli, tipi, origini e certezza, con le prove (i passi delle relazioni e
+// quelli in cui le due schede sono citate insieme).
+const legameScelto = ref<[number, number] | null>(null)
+function scegliLegame(a: number, b: number) {
+  legameScelto.value = a < b ? [a, b] : [b, a]
+  selected.value = null; luogo.value = null
+  pannello.value = 'nodo'
+}
+const CERTEZZA: Record<string, string> = { low: 'bassa', medium: 'media', high: 'alta' }
+const dettaglioLegame = computed(() => {
+  const l = legameScelto.value
+  const v = visibile.value
+  if (!l || !v) return null
+  const e = v.edges.find(([x, y]) => (x === l[0] && y === l[1]) || (x === l[1] && y === l[0]))
+  if (!e) return null
+  const arco = archiPerCoppia.value.get(`${l[0]}-${l[1]}`) ?? null
+  const ordine = disponibili.value.map(x => x.codice)
+  const nome = (id: number) => adj.value?.etichetta.get(id) ?? nomeDi(id)
+  return {
+    a: l[0], b: l[1], nomeA: nome(l[0]), nomeB: nome(l[1]), peso: e[2], testo: pesoTesto(l[0], l[1], e[2]),
+    livelli: arco ? livelliDi(arco).sort((x, y) => ordine.indexOf(x) - ordine.indexOf(y)).map(k => ({
+      codice: k, etichetta: etichetteLivelli.value[k] ?? k, colore: coloriLivello.value[k] ?? '#888', n: arco.strati[k], peso: q.pesi?.[k] ?? 1 })) : [],
+    tipi: (arco?.tipi ?? []).map(nomeTipo),
+    origini: Object.entries(arco?.origini ?? {}).map(([k, n]) => `${ORIGINI_RELAZIONE[k] ?? k}${n > 1 ? ` (${n})` : ''}`),
+    certezze: (arco?.certezze ?? []).map(c => CERTEZZA[c] ?? c), validato: arco?.validato ?? true, conRelazioni: !!arco,
+  }
+})
+const passiInsieme = ref<PassiInsieme | 'carico' | 'errore' | null>(null)
+const proveRelazioni = ref<Relazione[]>([])
+let legameId = 0
+watch(() => [dettaglioLegame.value?.a, dettaglioLegame.value?.b, dettaglioLegame.value?.testo, dettaglioLegame.value?.conRelazioni], async () => {
+  const d = dettaglioLegame.value
+  const mio = ++legameId
+  passiInsieme.value = null; proveRelazioni.value = []
+  if (!d || STATIC) return
+  const { persona: _p, raggio: _r, limite: _l, livelli: _v, copresenza: _c, pesi: _w, ...ambito } = exploreParams(q)
+  if (d.testo > 0) {
+    passiInsieme.value = 'carico'
+    get<PassiInsieme>('esplora/legame/', { ...ambito, a: String(d.a), b: String(d.b) })
+      .then(r => { if (mio === legameId) passiInsieme.value = r }, () => { if (mio === legameId) passiInsieme.value = 'errore' })
+  }
+  if (d.conRelazioni) {
+    try {
+      const r = await get<Page<Relazione>>('relazioni/', { entita: String(d.a), con: String(d.b) })
+      if (mio === legameId) proveRelazioni.value = r.results.filter(x => x.status !== 'rifiutato')
+    } catch { /* le prove dei passi sono un di più */ }
+  }
+})
 
 // Connessione comune (REQ-ANA-25)
 const comuni = computed(() => visibile.value && luogo.value === null ? connessioneComune(visibile.value, q.persone) : [])
 // Grafo ↔ mappa: chi resta acceso
 const personeDelLuogo = computed(() => luogo.value === null ? new Map<number, number>() : personeDi(legamiPL.value, luogo.value))
 const accesiGrafo = computed<number[] | null>(() => {
+  if (dettaglioLegame.value) return [dettaglioLegame.value.a, dettaglioLegame.value.b]
   if (luogo.value !== null) return [...personeDelLuogo.value.keys()]
   if (selected.value && adj.value?.vicini.has(Number(selected.value)))
     return [Number(selected.value), ...adj.value.vicini.get(Number(selected.value))!.keys()]
@@ -597,12 +696,15 @@ const avvisoGrafo = computed(() => {
 })
 
 // Selezione: il nodo o il luogo scelto
-const viciniScelto = computed(() => {
+/** Con chi compare nel testo il nodo scelto (non le relazioni: quelle sono nel profilo per livello). */
+const viciniTesto = computed(() => {
   if (!selected.value || !adj.value) return []
-  const m = adj.value.vicini.get(Number(selected.value))
-  return m ? [...m.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6) : []
+  const io = Number(selected.value)
+  const m = adj.value.vicini.get(io)
+  return m ? [...m.entries()].map(([id, w]) => [id, pesoTesto(io, id, w)] as [number, number]).filter(([, w]) => w > 0).sort((a, b) => b[1] - a[1]) : []
 })
-const gradoScelto = computed(() => selected.value && adj.value ? adj.value.vicini.get(Number(selected.value))?.size ?? 0 : 0)
+const viciniScelto = computed(() => viciniTesto.value.slice(0, 6))
+const gradoScelto = computed(() => viciniTesto.value.length)
 const luoghiScelto = computed(() => selected.value ? [...luoghiDi(legamiPL.value, [Number(selected.value)]).entries()].slice(0, 8) : [])
 const nomeLuogo = (id: number) => (collegamenti.value?.luoghi ?? []).find(l => l.id === id)?.label
   ?? collegamenti.value?.nodes.find(n => n[0] === id)?.[1] ?? `luogo ${id}`
@@ -628,6 +730,9 @@ const etichette = computed<Etichetta[]>(() => {
   if (senza.value !== null) out.push({ testo: `senza ${breve(nomeDi(senza.value))}`, togli: () => { senza.value = null }, aria: `Rimetti ${nomeDi(senza.value)}`, tipo: 'senza' })
   if (q.inferenze) out.push({ testo: 'con menzioni inferite', togli: () => scegliInferenze(false), aria: 'Togli le menzioni inferite', tipo: 'inferite' })
   if (q.ereditate) out.push({ testo: 'con date ereditate', togli: () => { q.ereditate = false }, aria: 'Solo date proprie', tipo: 'ereditate' })
+  if (q.livelli?.length) out.push({
+    testo: `con ${[...q.livelli].sort((a, b) => ordineLivelli(a) - ordineLivelli(b)).map(k => etichetteLivelli.value[k] ?? k).join(', ')}${q.copresenza === false ? ', senza co-presenza' : ''}`,
+    togli: () => cambiaLivelli({ livelli: [], copresenza: true, pesi: {} }), aria: 'Spegni i livelli delle relazioni', tipo: 'livelli' })
   if (q.personale) out.push({ testo: result.value?.vista?.tipo === 'personale' ? `con le mie ${result.value.vista.decisioni} decisioni` : 'con le mie decisioni',
     togli: () => { q.personale = false }, aria: 'Senza le mie decisioni', tipo: 'personale' })
   return out
@@ -988,7 +1093,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', tasto))
           <div v-if="conGrafo" class="riquadro-grafo">
             <GraphCanvas v-if="visibile?.nodes.length" :run="visibile" :size-by="dimensione" :color-by="colore" :focus="q.persone" :selected="selected"
                          :accesi="accesiGrafo" :anelli="comuni" :primi="primiDomanda" :semplice="!avanzata" :relazioni="archiRelazione"
-                         @select="scegliNodo" @deselect="sfondo" @non-trovato="cercaFuori">
+                         :fissa="fissa" :legame="legameScelto" @select="scegliNodo" @deselect="sfondo" @non-trovato="cercaFuori" @select-edge="scegliLegame">
               <template #trovati>
                 <div class="fuori-rete small" role="status">
                   <template v-if="cercando"><LoaderCircle class="gira" :size="14" aria-hidden="true" /> Non è tra i nodi disegnati: cerco nell'ambito…</template>
@@ -1023,17 +1128,16 @@ onBeforeUnmount(() => window.removeEventListener('keydown', tasto))
                        @ordine="ordineMatrice = $event" @select="scegliNodo" />
         </div>
 
-        <ul v-if="vs.domanda === 'legami' && legenda.length && conGrafo" class="legenda small" aria-label="Relazioni dichiarate sul grafo">
-          <li><span class="campione" aria-hidden="true"></span> citati {{ UNIT_LABEL[q.unita] }}</li>
-          <li v-for="l in legenda" :key="l.codice"><span class="campione forte" :style="{ background: l.colore }" aria-hidden="true"></span>
-            {{ l.etichetta }} <small class="muted">({{ num(l.quante) }})</small></li>
-        </ul>
+        <LivelliLegenda v-if="conGrafo && statoLivelli && disponibili.length" :disponibili="disponibili" :accesi="q.livelli ?? []"
+                        :copresenza="q.copresenza !== false" :pesi="q.pesi ?? {}" :colori="coloriLivello" :avanzata="avanzata"
+                        :unita="UNIT_LABEL[q.unita]" :avvertenze="livelliAggiornati ? statoLivelli.avvertenze : []" :inferite="conInferite"
+                        @cambia="cambiaLivelli" />
         <p class="livelli small">
-          <span class="campione" aria-hidden="true"></span> Legame disegnato: co-presenza {{ UNIT_LABEL[q.unita] }}, cioè chi è citato con chi,
-          non che rapporto c'era.<template v-if="vs.domanda === 'legami'"> Gli archi colorati sono le relazioni dichiarate dalle fonti (parentele, uffici,
-          signorie, origine), anche tra chi non è citato insieme.</template><template v-else> Le relazioni dichiarate (parentele, uffici, signorie, origine)
-          si disegnano sul grafo con la domanda <a href="#" @click.prevent="scegliDomanda('legami')">«Relazioni»</a><template v-if="avanzata">;
-          le misure per livello sono nel riquadro «Livelli»</template>.</template>
+          <span class="campione" aria-hidden="true"></span> Legame grigio: co-presenza {{ UNIT_LABEL[q.unita] }}, cioè chi è citato con chi,
+          non che rapporto c'era.<template v-if="q.livelli?.length"> Gli archi colorati sono le relazioni dichiarate dalle fonti, anche tra chi non è
+          citato insieme: un clic su un legame ne mostra tipi, livelli e prove</template><template v-else-if="!STATIC"> Le relazioni dichiarate (parentele,
+          uffici, signorie, origine) si accendono qui sopra o con la domanda <a href="#" @click.prevent="scegliDomanda('legami')">«Relazioni»</a></template><template
+            v-if="avanzata && !STATIC">; le misure per livello sono nel riquadro «Livelli»</template><template v-if="!STATIC">.</template>
           <span v-if="narrativa" class="tag secondo">rete secondo l'autore della fonte</span>
         </p>
       </template>
@@ -1071,7 +1175,48 @@ onBeforeUnmount(() => window.removeEventListener('keydown', tasto))
         </template>
 
         <template v-else-if="pannello === 'nodo'">
-          <template v-if="selectedRow">
+          <template v-if="dettaglioLegame">
+            <h2 class="legame-titolo"><button type="button" class="link" @click="scegliNodo(String(dettaglioLegame.a))">{{ dettaglioLegame.nomeA }}</button>
+              <span class="muted">{{ ' — ' }}</span><button type="button" class="link" @click="scegliNodo(String(dettaglioLegame.b))">{{ dettaglioLegame.nomeB }}</button></h2>
+            <p>Peso del legame nella rete: {{ num(dettaglioLegame.peso) }}<template v-if="dettaglioLegame.livelli.length && dettaglioLegame.testo > 0">,
+              somma dei livelli<template v-if="avanzata"> per il loro peso</template></template>.</p>
+            <ul class="strati-legame">
+              <li v-if="dettaglioLegame.testo > 0"><span class="campione" aria-hidden="true"></span> co-presenza: citati insieme in {{ pesoUnita(dettaglioLegame.testo) }}</li>
+              <li v-for="l in dettaglioLegame.livelli" :key="l.codice"><span class="campione forte" :style="{ background: l.colore }" aria-hidden="true"></span>
+                {{ l.etichetta }}: {{ volte(l.n, 'attestazione', 'attestazioni') }}<small v-if="avanzata && l.peso !== 1" class="muted">{{ ` · peso ${num(l.peso)}` }}</small></li>
+            </ul>
+            <dl v-if="dettaglioLegame.conRelazioni" class="prove-legame small">
+              <dt>Tipi</dt><dd>{{ dettaglioLegame.tipi.join(', ') }}</dd>
+              <dt>Origine</dt><dd>{{ dettaglioLegame.origini.join(', ') }}<template v-if="!dettaglioLegame.validato"> · inferita, da rivedere</template></dd>
+              <dt>Certezza</dt><dd>{{ dettaglioLegame.certezze.join(', ') || '–' }}</dd>
+            </dl>
+            <p v-if="dettaglioLegame.conRelazioni && dettaglioLegame.testo === 0 && q.copresenza !== false" class="avviso-blu small">
+              Mai citati insieme {{ UNIT_LABEL[q.unita] }}: la sola co-presenza non vedrebbe questo legame.</p>
+            <template v-if="proveRelazioni.length">
+              <p class="muted small titolo-primi">Passi delle relazioni</p>
+              <ul class="primi passi-legame"><li v-for="r in proveRelazioni" :key="r.id">
+                <strong>{{ r.soggetto.label }}</strong>{{ ` ${r.tipo_etichetta} ` }}<strong>{{ r.oggetto.label }}</strong>
+                <small class="muted">{{ ` · ${ORIGINI_RELAZIONE[r.origine] ?? r.origine}, ${STATO_BREVE[r.status] ?? r.status}` }}</small>
+                <span v-if="inferita(r)" class="inferita">inferita</span>
+                <p class="passo">«{{ r.contesto }}»</p>
+                <RouterLink v-if="r.versione && r.documento_id" class="apri small" :to="{ name: 'lettore', params: { version: r.versione }, query: { documento: String(r.documento_id) } }">{{ r.fonte }}</RouterLink>
+              </li></ul>
+            </template>
+            <template v-if="dettaglioLegame.testo > 0">
+              <p class="muted small titolo-primi">Citati insieme {{ UNIT_LABEL[q.unita] }}</p>
+              <p v-if="passiInsieme === 'carico'" class="muted small aggiorno"><LoaderCircle class="gira" :size="14" aria-hidden="true" /> Cerco i passi…</p>
+              <p v-else-if="passiInsieme === 'errore'" class="muted small">I passi non si possono leggere ora.</p>
+              <template v-else-if="passiInsieme && typeof passiInsieme === 'object'">
+                <ul class="primi passi-legame"><li v-for="x in passiInsieme.passi" :key="x.segmento">
+                  <p class="passo">«{{ x.testo }}»</p>
+                  <RouterLink class="apri small" :to="{ name: 'lettore', params: { version: x.versione }, query: { documento: String(x.documento_id) } }">{{ x.fonte }} · {{ x.documento }}</RouterLink>
+                </li></ul>
+                <p v-if="passiInsieme.totale > passiInsieme.passi.length" class="muted small">E altri {{ passiInsieme.totale - passiInsieme.passi.length }} passi.</p>
+              </template>
+              <p v-else-if="STATIC" class="muted small">I passi si leggono nel portale.</p>
+            </template>
+          </template>
+          <template v-else-if="selectedRow">
             <h2>{{ selectedRow.label }}</h2>
             <p>{{ KIND_ONE[selectedRow.tipo] ?? selectedRow.tipo }} · citata {{ volte(selectedRow.menzioni, 'volta', 'volte') }}<template v-if="selectedRow.inferite">
               ({{ selectedRow.inferite }} inferite)</template>.
@@ -1087,28 +1232,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', tasto))
               <ul class="primi"><li v-for="[id, w] in luoghiScelto" :key="id">
                 <button type="button" class="link" @click="scegliLuogo(id)">{{ nomeLuogo(id) }}</button> <small class="muted">{{ pesoUnita(w) }}</small></li></ul>
             </template>
-            <template v-if="relazioniDelNodo.length && selectedRow">
-              <p class="muted small titolo-primi">Relazioni sul grafo</p>
-              <ul class="primi relazioni-scelta sul-grafo"><li v-for="l in relazioniDelNodo" :key="`${l.a}-${l.b}-${l.tipo}`">
-                <span class="campione forte" :style="{ background: l.colore }" aria-hidden="true"></span>
-                <template v-if="!l.soggetto"><button type="button" class="link" @click="scegliNodo(String(l.altro))">{{ adj?.etichetta.get(l.altro) ?? nomeDi(l.altro) }}</button>{{ ` ${l.tipo_etichetta} ` }}<span class="io">{{ breve(selectedRow.label) }}</span></template>
-                <template v-else><span class="io">{{ breve(selectedRow.label) }}</span>{{ ` ${l.tipo_etichetta} ` }}<button type="button" class="link" @click="scegliNodo(String(l.altro))">{{ adj?.etichetta.get(l.altro) ?? nomeDi(l.altro) }}</button></template>
-                <small class="muted">{{ ` · ${ORIGINI_RELAZIONE[l.origine] ?? l.origine}${l.validato ? '' : ', da rivedere'}` }}</small></li></ul>
-            </template>
-            <template v-else-if="relazioniScelta.length">
-              <p class="muted small titolo-primi">Relazioni nelle fonti</p>
-              <ul class="primi relazioni-scelta"><li v-for="r in relazioniScelta.slice(0, 8)" :key="r.id">
-                <template v-for="(x, i) in [r.soggetto, r.oggetto]" :key="i">
-                  <span v-if="String(x.id) === sceltoId" class="io">{{ breve(x.label) }}</span>
-                  <button v-else-if="adj?.vicini.has(x.id) || x.kind === 'person' || x.kind === 'place'" type="button" class="link"
-                          :title="adj?.vicini.has(x.id) ? 'Sceglilo nel grafo' : x.kind === 'person' ? `Non è disegnato: stringi la rete intorno a ${x.label}` : 'Sceglilo sulla mappa'"
-                          @click="apriRelazione(x)">{{ x.label }}</button>
-                  <RouterLink v-else :to="{ name: 'scheda', params: { id: x.id } }">{{ x.label }}</RouterLink>
-                  <template v-if="i === 0">{{ ` ${r.tipo_etichetta} ` }}</template>
-                </template>
-                <small class="muted" :title="r.provenance"> · {{ ORIGINI_RELAZIONE[r.origine] ?? r.origine }}, {{ STATO_BREVE[r.status] ?? r.status }}</small></li></ul>
-              <p v-if="relazioniSceltaTotale > 8" class="muted small">E altre {{ relazioniSceltaTotale - 8 }} nella scheda.</p>
-            </template>
+            <ProfiloLivelli v-if="profilo.length" :gruppi="profilo" :io="sceltoId" :disegnato="disegnato"
+                            :altre="Math.max(0, relazioniSceltaTotale - relazioniScelta.length)" @apri="apriRelazione" />
             <div class="azioni">
               <button v-if="selectedRow.tipo === 'person' && !q.persone.includes(selectedRow.id)" type="button" class="secondary"
                       :title="q.persone.length ? 'Unisci la sua rete a quella delle persone già scelte: chi compare con tutte è messo in evidenza'
@@ -1137,26 +1262,14 @@ onBeforeUnmount(() => window.removeEventListener('keydown', tasto))
                 <button type="button" class="link" @click="scegliNodo(String(id))">{{ collegamenti?.nodes.find(n => n[0] === id)?.[1] ?? nomeDi(id) }}</button>
                 <small class="muted">{{ pesoUnita(w) }}</small></li></ul>
             </template>
-            <template v-if="relazioniScelta.length">
-              <p class="muted small titolo-primi">Relazioni nelle fonti</p>
-              <ul class="primi relazioni-scelta"><li v-for="r in relazioniScelta.slice(0, 8)" :key="r.id">
-                <template v-for="(x, i) in [r.soggetto, r.oggetto]" :key="i">
-                  <span v-if="String(x.id) === sceltoId" class="io">{{ breve(x.label) }}</span>
-                  <button v-else-if="adj?.vicini.has(x.id) || x.kind === 'person' || x.kind === 'place'" type="button" class="link"
-                          :title="adj?.vicini.has(x.id) ? 'Sceglilo nel grafo' : x.kind === 'person' ? `Non è disegnato: stringi la rete intorno a ${x.label}` : 'Sceglilo sulla mappa'"
-                          @click="apriRelazione(x)">{{ x.label }}</button>
-                  <RouterLink v-else :to="{ name: 'scheda', params: { id: x.id } }">{{ x.label }}</RouterLink>
-                  <template v-if="i === 0">{{ ` ${r.tipo_etichetta} ` }}</template>
-                </template>
-                <small class="muted" :title="r.provenance"> · {{ ORIGINI_RELAZIONE[r.origine] ?? r.origine }}, {{ STATO_BREVE[r.status] ?? r.status }}</small></li></ul>
-              <p v-if="relazioniSceltaTotale > 8" class="muted small">E altre {{ relazioniSceltaTotale - 8 }} nella scheda.</p>
-            </template>
+            <ProfiloLivelli v-if="profilo.length" :gruppi="profilo" :io="sceltoId" :disegnato="disegnato"
+                            :altre="Math.max(0, relazioniSceltaTotale - relazioniScelta.length)" @apri="apriRelazione" />
             <p class="avviso small">Citati {{ UNIT_LABEL[q.unita] }} non vuol dire presenti nel luogo: l'autore può nominarli insieme per molte ragioni.</p>
             <RouterLink :to="{ name: 'scheda', params: { id: luogoScelto.id } }">Apri la scheda del luogo</RouterLink>
           </template>
-          <p v-else class="muted">Tocca una persona nel grafo o un luogo sulla mappa; un clic sullo sfondo toglie la scelta. Grafo e mappa si rispondono:
-            chi scegli da una parte si accende dall'altra. Chi non è disegnato si cerca con «trova un nodo».</p>
-          <button v-if="selectedRow || luogoScelto" type="button" class="link togli-sel" @click="togliSelezione">Togli la selezione</button>
+          <p v-else class="muted">Tocca una persona nel grafo o un luogo sulla mappa, o un legame per vederne tipi e prove; un clic sullo sfondo toglie
+            la scelta. Grafo e mappa si rispondono: chi scegli da una parte si accende dall'altra. Chi non è disegnato si cerca con «trova un nodo».</p>
+          <button v-if="selectedRow || luogoScelto || dettaglioLegame" type="button" class="link togli-sel" @click="togliSelezione">Togli la selezione</button>
         </template>
 
         <template v-else-if="pannello === 'misure' && avanzata">
@@ -1363,16 +1476,24 @@ legend { font-size: .85rem; color: var(--muted); margin-bottom: .2rem; padding: 
 .guida-mappa { background: var(--surface); border: 1px solid var(--line); border-radius: 4px; padding: .3rem .6rem; margin: 0 0 .4rem; max-width: none; }
 .nota-mappa { margin: .3rem 0 0; }
 .livelli { margin: .5rem 0 0; color: var(--muted); max-width: none; }
-.campione { display: inline-block; width: 1.2rem; border-top: 2px dotted var(--muted); vertical-align: middle; margin-right: .2rem; }
-.campione.forte { border-top: 0; height: 3px; border-radius: 2px; }
-.legenda { display: flex; flex-wrap: wrap; gap: .2rem 1rem; list-style: none; margin: .5rem 0 0; padding: 0; }
-.legenda li { display: inline-flex; align-items: center; gap: .15rem; }
+.campione { display: inline-block; width: 1.2rem; border-top: 2px solid var(--graph-edge, #d6cfc2); vertical-align: middle; margin-right: .2rem; }
+.campione.forte { border-top: 0; height: 4px; border-radius: 2px; }
+.legame-titolo .link { font-size: inherit; font-weight: inherit; }
+.strati-legame { list-style: none; padding: 0; margin: .3rem 0; }
+.strati-legame li { margin: .15rem 0; }
+.prove-legame { display: grid; grid-template-columns: auto 1fr; gap: .1rem .6rem; margin: .4rem 0; }
+.prove-legame dt { color: var(--muted); }
+.prove-legame dd { margin: 0; }
+.passi-legame { list-style: none; padding-left: 0; }
+.passi-legame li { margin: .2rem 0 .45rem; }
+.passo { font-size: .8rem; margin: .15rem 0 0; padding-left: .45rem; border-left: 2px solid var(--line); max-width: none;
+  display: -webkit-box; -webkit-line-clamp: 4; line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.inferita { font-size: .72rem; border: 1px dashed currentColor; border-radius: 3px; padding: 0 .25rem; margin-left: .3rem; color: var(--warn, #8a5a00); }
 .fuori-rete { background: var(--highlight); border-radius: 4px; padding: .35rem .6rem; display: flex; flex-wrap: wrap; gap: .2rem .6rem; align-items: baseline; }
 .fuori-rete ul { display: contents; list-style: none; }
 .fuori-rete li { white-space: nowrap; }
 .guida-domanda { margin-top: -.4rem !important; color: var(--muted); }
 .relazioni-scelta .io { font-weight: 600; }
-.primi.sul-grafo { list-style: none; padding-left: 0; }
 .tag.secondo { background: var(--warn-bg); color: var(--warn); margin-left: .3rem; }
 .striscia-tempo { margin-top: .6rem; }
 .chips { display: flex; flex-wrap: wrap; gap: .4rem; }

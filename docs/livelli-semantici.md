@@ -2,7 +2,7 @@
 
 *Medieval Sources Network – opera di Alessandro De Troia (ORCID [0009-0004-0661-6516](https://orcid.org/0009-0004-0661-6516)).*
 
-Nota di progetto per i requisiti REQ-ARR-17…21, REQ-VAL-G7, REQ-ANA-15…17, REQ-UI-11, REQ-CMP-12 (tutti previsti).
+Nota di progetto per i requisiti REQ-ARR-17…21, REQ-VAL-G7, REQ-ANA-15…17, REQ-UI-11, REQ-CMP-12 (lo stato di ciascuno è in `docs/requisiti.yml`).
 
 ## Perché i livelli
 
@@ -102,6 +102,9 @@ nulla da mostrare oltre la co-presenza. L'ordine è quindi:
 3. **Esplora a livelli** (REQ-ANA-15…17, REQ-RET-02) sui dati del passo 2.
    *Avviato il 18 dicembre 2026:* raccolta per livello, revisione e aggiunta a mano delle relazioni, misure per livello
    e tra livelli nel riquadro «Livelli» di Esplora, deduzioni di parentela (`docs/relazioni-multilivello.md`).
+   *19 dicembre 2026:* livelli da accendere e spegnere sullo stesso grafo, con pesi, misure ricalcolate, avvertenza
+   sulla co-presenza, profilo per livello, dettaglio del legame e disposizione ferma (REQ-ANA-15, REQ-ANA-17;
+   `docs/esplora-interfaccia.md`).
 4. **Modulo Wikidata**, linea del tempo, controlli e suggerimenti (REQ-ARR-20, REQ-UI-11, REQ-VAL-G7, REQ-ARR-21).
    È indipendente dagli altri passi e può procedere in parallelo.
    *Avviato il 7 dicembre 2026:* versione 0.1 (`docs/wikidata.md`).

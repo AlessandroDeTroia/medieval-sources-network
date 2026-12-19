@@ -84,18 +84,20 @@ def _nel_periodo(dnb, dna, periodo) -> bool | None:
     return not (a < periodo[0] or da > periodo[1])
 
 
-def raccogli(p: dict) -> tuple[list[mm.Legame], dict[int, str], dict, dict]:
-    """Legami dell'ambito ``p``, nomi delle schede, conteggi di ciò che è rimasto fuori e il livello della
-    co-presenza già costruito (``{"copresenza": grafo}``, vuoto se non chiesto)."""
+def dichiarate(versioni, tipi_schede, inferenze: bool, periodo, vista, esterni: str = "accettati",
+               ristretto: bool = False, fuori: Counter | None = None,
+               fuori_livelli: Counter | None = None) -> tuple[list[mm.Legame], dict[int, str]]:
+    """Le relazioni dichiarate (passi e parentele esterne) delle ``versioni``, tra schede canoniche della ``vista``.
+
+    ``ristretto``: le parentele esterne solo tra schede citate nelle versioni (l'ambito non è tutto il portale).
+    ``fuori`` conta ciò che resta fuori e perché; ``fuori_livelli`` conta per livello le relazioni lasciate fuori
+    dai tipi di scheda scelti (un livello che lega persone e luoghi resta vuoto se i luoghi non sono nella rete).
+    """
     _, tipi = vocabolario()
-    sources = esplora.scope_sources(p)
-    versioni = esplora.latest_versions(sources)
-    vista = p["vista"]
+    fuori = fuori if fuori is not None else Counter()
     esclusi = vista.esclusi_comuni()
-    periodo = period_bounds({k: p[k] for k in ("dal", "al") if p[k] is not None})
     canonico: dict[int, int] = {}
     tipo_scheda: dict[int, str] = {}
-    fuori = Counter()
 
     def scheda(eid: int) -> int | None:
         c = canonico.get(eid)
@@ -111,11 +113,14 @@ def raccogli(p: dict) -> tuple[list[mm.Legame], dict[int, str], dict, dict]:
                           "provenance", "cert", "status", "not_before", "not_after",
                           "segment__document__date_not_before", "segment__document__date_not_after"))
     for pk, s, sk, o, ok, codice, prov, cert, stato, nb, na, dnb, dna in fatti.iterator(chunk_size=5000):
-        if sk not in p["tipi"] or ok not in p["tipi"]:
+        t = tipi.get(codice, {})
+        if sk not in tipi_schede or ok not in tipi_schede:
             fuori["tipo_di_scheda"] += 1
+            if fuori_livelli is not None:
+                fuori_livelli.update(t.get("livelli") or ["altro"])
             continue
         validato = stato != ReviewStatus.UNREVIEWED or prov != Provenance.INFERENCE
-        if not validato and not p["inferenze"]:
+        if not validato and not inferenze:
             fuori["inferenze_non_riviste"] += 1
             continue
         dentro = _nel_periodo(nb or dnb, na or dna, periodo)
@@ -126,18 +131,17 @@ def raccogli(p: dict) -> tuple[list[mm.Legame], dict[int, str], dict, dict]:
         if a is None or b is None:
             fuori["schede_escluse"] += 1
             continue
-        t = tipi.get(codice, {})
         tipo_scheda[a], tipo_scheda[b] = sk, ok
         legami.append(mm.Legame(a=a, b=b, tipo=codice, livelli=tuple(t.get("livelli") or ["altro"]),
                                 origine=ORIGINE.get(prov, "fonte"), certezza=cert or Cert.MEDIUM,
                                 simmetrico=bool(t.get("simmetrico")), prova=(f"f{pk}",), validato=validato))
 
-    if p["esterni"] != "no" and "person" in p["tipi"]:
+    if esterni != "no" and "person" in tipi_schede:
         nell_ambito = None
-        if any(p[k] for k in esplora.SCOPE_KEYS):
+        if ristretto:
             nell_ambito = {scheda(e) for e in Mention.objects.filter(segment__document__version__in=versioni)
                            .values_list("entity_id", flat=True).distinct().iterator(chunk_size=20000)}
-        stati = [DatoEsterno.Stato.ACCETTATO] if p["esterni"] == "accettati" else \
+        stati = [DatoEsterno.Stato.ACCETTATO] if esterni == "accettati" else \
             [DatoEsterno.Stato.ACCETTATO, DatoEsterno.Stato.PROPOSTA, DatoEsterno.Stato.INFORMATIVO]
         dati = (DatoEsterno.objects.filter(tipo=DatoEsterno.Tipo.PARENTELA, oggetto__isnull=False, stato__in=stati,
                                            entita__kind="person", oggetto__kind="person")
@@ -161,6 +165,18 @@ def raccogli(p: dict) -> tuple[list[mm.Legame], dict[int, str], dict, dict]:
             legami.append(mm.Legame(a=a, b=b, tipo=codice, livelli=tuple(tipi[codice]["livelli"]), origine="wikidata",
                                     certezza=Cert.MEDIUM, simmetrico=tipi[codice]["simmetrico"], prova=(f"w{pk}",),
                                     validato=stato == DatoEsterno.Stato.ACCETTATO))
+    return legami, tipo_scheda
+
+
+def raccogli(p: dict) -> tuple[list[mm.Legame], dict[int, str], dict, dict]:
+    """Legami dell'ambito ``p``, nomi delle schede, conteggi di ciò che è rimasto fuori e il livello della
+    co-presenza già costruito (``{"copresenza": grafo}``, vuoto se non chiesto)."""
+    sources = esplora.scope_sources(p)
+    versioni = esplora.latest_versions(sources)
+    periodo = period_bounds({k: p[k] for k in ("dal", "al") if p[k] is not None})
+    fuori = Counter()
+    legami, tipo_scheda = dichiarate(versioni, p["tipi"], p["inferenze"], periodo, p["vista"], p["esterni"],
+                                     any(p[k] for k in esplora.SCOPE_KEYS), fuori)
 
     unita = None
     pronti: dict = {}
@@ -301,7 +317,16 @@ def relazioni(filtri: dict):
     if f := filtri.get("fonte"):
         qs = qs.filter(segment__document__version__source_id=f)
     if e := filtri.get("entita"):
-        qs = qs.filter(Q(subject_id=e) | Q(obj_id=e))
+        from apps.prosopography.vista import Vista
+        try:
+            uno = Vista.comune().alias({int(e)})            # anche le schede ricondotte a questa
+            altro = Vista.comune().alias({int(filtri["con"])}) if filtri.get("con") else None
+        except ValueError:
+            return qs.none()
+        if altro is None:
+            qs = qs.filter(Q(subject_id__in=uno) | Q(obj_id__in=uno))
+        else:
+            qs = qs.filter(Q(subject_id__in=uno, obj_id__in=altro) | Q(subject_id__in=altro, obj_id__in=uno))
     if o := filtri.get("origine"):
         provs = [k for k, v in ORIGINE.items() if v == o]
         qs = qs.filter(provenance__in=provs)
