@@ -90,3 +90,50 @@ def test_una_fonte_spenta_non_si_aggiorna_di_notte(amministratore, due_fonti):
     assert Edizione.objects.get(codice="b").segui is True                          # e riprende quando si riattiva
     attiva(altra, True, "", amministratore)
     assert len(aggiorna_seguite(fetch)) == 2
+
+
+@pytest.mark.req("REQ-AGG-09", "REQ-ARR-17", "REQ-ARR-21")
+def test_relazioni_e_gerarchie_di_una_fonte_spenta_non_si_vedono(client_amministratore, anonimo, fonte):
+    """Le relazioni dei passi (parentele, uffici, signorie) di una fonte disattivata spariscono dall'elenco usato da
+    schede, Esplora e revisione, dai livelli, dalle parentele esterne e dai controlli; riattivata, tornano."""
+    from django.utils import timezone
+
+    from apps.factoids.models import Factoid
+    from apps.factoids.relazioni import applica
+    from apps.prosopography.models import DatoEsterno
+    from apps.quality.portal import incoherent_relations
+
+    applica(import_version(fonte, FIXTURES / "textor_relazioni.xml"))
+    galvano = Entity.objects.get(label="Galvano Lancia")
+    manfredi = Entity.objects.get(label="Manfredi di Svevia")
+    federico = Entity.objects.create(kind="person", label="Federico II di Svevia")      # nessuna menzione
+    DatoEsterno.objects.create(entita=manfredi, elemento="Q0", letto_il=timezone.now(), proprieta="P22",
+                               tipo=DatoEsterno.Tipo.PARENTELA, rapporto="padre", oggetto=federico, oggetto_qid="Q1",
+                               stato=DatoEsterno.Stato.ACCETTATO)
+    f = Factoid.objects.filter(kind=Factoid.Kind.RELATION).first()
+    Factoid.objects.create(kind=f.kind, segment=f.segment, subject=galvano, obj=galvano, relation_type=f.relation_type,
+                           provenance=f.provenance, resp="prova")                     # relazione con se stessa
+
+    def vista():
+        tutte = anonimo.get("/api/relazioni/").json()["count"]
+        di_galvano = anonimo.get("/api/relazioni/", {"entita": galvano.pk}).json()["count"]
+        profilo = anonimo.get(f"/api/entita/{galvano.pk}/profilo/").json()["relazioni_totale"]
+        livelli = anonimo.get("/api/multilivello/", {"inferenze": 1, "tipi": "person,place", "copresenza": 0})
+        legami = livelli.json()["legami_totale"] if livelli.status_code == 200 else 0
+        controlli = [x for x in incoherent_relations() if x.rule == "relazione_con_se_stessa"]
+        return tutte, di_galvano, profilo, legami, len(controlli)
+
+    accesa = vista()
+    assert all(accesa) and accesa[3] >= 5                       # le quattro dalle formule e la parentela di Wikidata
+
+    disattiva(client_amministratore, fonte)
+    assert vista() == (0, 0, 0, 0, 0)
+    # nemmeno per decidere o per aggiungerne: il passo non conta più
+    assert client_amministratore.post(f"/api/relazioni/{f.pk}/decidi/", {"esito": "convalidato"},
+                                      format="json").status_code == 404
+    r = client_amministratore.post("/api/relazioni/", {"segmento": f.segment_id, "soggetto": galvano.pk,
+                                                       "oggetto": manfredi.pk, "tipo": "fratello-di"}, format="json")
+    assert r.status_code == 400 and "disattivata" in r.json()["errore"]
+
+    client_amministratore.post(f"/api/fonti/{fonte.pk}/attiva/", {"attiva": True}, format="json")
+    assert vista() == accesa

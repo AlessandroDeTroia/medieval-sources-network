@@ -218,7 +218,10 @@ def incoherent_relations() -> list[Finding]:
     """Relazioni impossibili dopo le riconduzioni: con se stessi, o parentela in cerchio (A figlio di B e B di A)."""
     from apps.factoids.models import Factoid, ReviewStatus
     parent = dict(Entity.objects.filter(merged_into__isnull=False).values_list("pk", "merged_into"))
-    rel = (Factoid.objects.filter(kind=Factoid.Kind.RELATION, obj__isnull=False, relation_type__isnull=False)
+    from apps.prosopography.schede import id_versioni_in_uso
+    in_uso = id_versioni_in_uso()                 # le fonti disattivate non contano nei controlli (REQ-AGG-09)
+    rel = (Factoid.objects.filter(kind=Factoid.Kind.RELATION, obj__isnull=False, relation_type__isnull=False,
+                                  segment__document__version_id__in=in_uso)
            .exclude(status=ReviewStatus.REJECTED)
            .values_list("pk", "subject_id", "obj_id", "relation_type__code", "relation_type__symmetric"))
     out, filiazione = [], {}
@@ -251,6 +254,8 @@ def wikidata_coherence() -> list[Finding]:
     """
     from apps.factoids.models import Factoid, Mention, ReviewStatus
     from apps.prosopography.models import DatoEsterno
+    from apps.prosopography.schede import id_versioni_in_uso
+    in_uso = id_versioni_in_uso()                 # le fonti disattivate non contano nei controlli (REQ-AGG-09)
     vivi = {}
     for d in DatoEsterno.objects.filter(tipo__in=["nascita", "morte"]).exclude(stato=DatoEsterno.Stato.RIFIUTATO):
         v = vivi.setdefault(d.entita_id, {})
@@ -260,7 +265,8 @@ def wikidata_coherence() -> list[Finding]:
             v["morte"] = max(v.get("morte", d.anno_a), d.anno_a)
     out = []
     parent = dict(Entity.objects.filter(merged_into__isnull=False).values_list("pk", "merged_into"))
-    menzioni = (Mention.objects.filter(segment__document__date_not_before__isnull=False)
+    menzioni = (Mention.objects.filter(segment__document__date_not_before__isnull=False,
+                                       segment__document__version_id__in=in_uso)
                 .exclude(status=ReviewStatus.REJECTED)
                 .values_list("entity_id", "start", "segment__text", "segment__document_id",
                              "segment__document__date_not_before", "segment__document__date_not_after"))
@@ -288,7 +294,8 @@ def wikidata_coherence() -> list[Finding]:
     qid_di = {}
     for pk, value in ExternalId.objects.filter(scheme__iexact="wikidata", ignored=False).values_list("entity_id", "value"):
         qid_di.setdefault(_canonica(pk, parent), value.rsplit("/", 1)[-1])
-    for pk, s, o in (Factoid.objects.filter(relation_type__code="figlio-di", obj__isnull=False)
+    for pk, s, o in (Factoid.objects.filter(relation_type__code="figlio-di", obj__isnull=False,
+                                            segment__document__version_id__in=in_uso)
                      .exclude(status=ReviewStatus.REJECTED).values_list("pk", "subject_id", "obj_id")):
         cs, co = _canonica(s, parent), _canonica(o, parent)
         g = genitori.get(cs, set())

@@ -26,6 +26,7 @@ from apps.factoids.models import Cert, Factoid, Mention, Provenance, RelationTyp
 from apps.networks import explore as esplora
 from apps.networks.services import collect_units, graph_from_units, period_bounds
 from apps.prosopography.models import DatoEsterno, Entity
+from apps.prosopography.schede import id_versioni_in_uso
 from apps.sources.models import Segment
 from rfm import multilivello as mm
 from rfm import relazioni as regole
@@ -138,6 +139,9 @@ def dichiarate(versioni, tipi_schede, inferenze: bool, periodo, vista, esterni: 
 
     if esterni != "no" and "person" in tipi_schede:
         nell_ambito = None
+        # le schede citate solo in fonti disattivate non contano (REQ-AGG-09), nemmeno con le parentele esterne
+        from apps.prosopography.schede import solo_in_fonti_spente
+        spente = set(solo_in_fonti_spente(sorted(v.pk for v in versioni)))
         if ristretto:
             nell_ambito = {scheda(e) for e in Mention.objects.filter(segment__document__version__in=versioni)
                            .values_list("entity_id", flat=True).distinct().iterator(chunk_size=20000)}
@@ -151,7 +155,8 @@ def dichiarate(versioni, tipi_schede, inferenze: bool, periodo, vista, esterni: 
             if rapporto not in WIKIDATA:
                 continue
             a, b = scheda(e), scheda(o)
-            if a is None or b is None or (nell_ambito is not None and (a not in nell_ambito or b not in nell_ambito)):
+            if a is None or b is None or {e, o, a, b} & spente \
+                    or (nell_ambito is not None and (a not in nell_ambito or b not in nell_ambito)):
                 fuori["esterni_fuori_ambito"] += 1
                 continue
             codice, soggetto = WIKIDATA[rapporto]
@@ -278,6 +283,8 @@ def aggiungi(utente, segmento: int, soggetto: int, oggetto: int, tipo: str, cert
     """Relazione letta da uno studioso in un passo: interpretazione dichiarata, con chi l'ha registrata."""
     seg = Segment.objects.filter(pk=segmento).first()
     _deve(seg is not None, "passo inesistente")
+    _deve(seg.document.version_id in set(id_versioni_in_uso()),
+          "il passo è di una fonte disattivata o di una versione non in uso: la relazione non conterebbe")
     rt = RelationType.objects.filter(code=tipo).first()
     _deve(rt is not None, f"tipo di relazione sconosciuto: {tipo}")
     a, b = Entity.objects.filter(pk=soggetto).first(), Entity.objects.filter(pk=oggetto).first()
@@ -304,8 +311,12 @@ def _invalida() -> None:
 
 
 def relazioni(filtri: dict):
-    """Le relazioni per la revisione, con passo e schede; filtri: stato, livello, tipo, fonte, entita, origine."""
-    qs = (Factoid.objects.filter(kind=Factoid.Kind.RELATION, obj__isnull=False)
+    """Le relazioni per la revisione, con passo e schede; filtri: stato, livello, tipo, fonte, entita, origine.
+
+    Solo quelle delle versioni in uso: le fonti disattivate non contano da nessuna parte (REQ-AGG-09), e le versioni
+    vecchie o non scelte nemmeno (REQ-AGG-08), come nel profilo della scheda e in Esplora."""
+    qs = (Factoid.objects.filter(kind=Factoid.Kind.RELATION, obj__isnull=False,
+                                 segment__document__version_id__in=id_versioni_in_uso())
           .select_related("subject", "obj", "relation_type", "segment__document__version__source", "decisa_da")
           .order_by("segment__document__version__source__title", "segment__document_id", "segment__index", "pk"))
     if s := filtri.get("stato"):
