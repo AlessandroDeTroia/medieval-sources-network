@@ -93,7 +93,8 @@ def proponi(**soglie) -> dict:
         atti = _atti(_ultime_versioni())
         fase("ricerca delle concordanze")
         proposte = concordanze.proponi(atti, **soglie)
-    gia = {(c.documento_a_id, c.documento_b_id) for c in Concordanza.objects.all()}
+    # una coppia già proposta o decisa non torna, in qualunque ordine sia stata registrata; un altro documento sì
+    gia = {tuple(sorted(c)) for c in Concordanza.objects.values_list("documento_a_id", "documento_b_id")}
     narrative = set(Document.objects.filter(version__source__kind=Source.Kind.NARRATIVA).values_list("pk", flat=True))
     nuove = 0
     for p in proposte:

@@ -199,7 +199,8 @@ L'unione si annulla o si rovescia dalla scheda (REQ-MOD-11). Codice: `apps/proso
   - una parola di istituzioni o uffici in prima posizione (tavola `non_persone` di `config/nomi.json`);
   - un nome che comincia con la minuscola.
 
-Le coppie e le schede già proposte o decise non tornano. Codice: `apps/prosopography/confronto.py`.
+Le coppie e le schede già proposte o decise non tornano: un'unione rifiutata si ripropone solo verso un'altra
+scheda (bersaglio diverso), un'esclusione rifiutata mai. Codice: `apps/prosopography/confronto.py`.
 
 Si confrontano solo le coppie in cui almeno una scheda è della fonte scelta: sono le stesse coppie che il confronto
 avrebbe tenuto, ma il lavoro per blocco scende da n² a k·n, con k le persone della fonte. Su una base di prova con

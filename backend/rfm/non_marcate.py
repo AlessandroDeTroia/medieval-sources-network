@@ -89,8 +89,12 @@ class Dizionario:
     def __len__(self) -> int:
         return len(self.forme)
 
-    def trova(self, testo: str, occupati: list[tuple[int, int]] = ()) -> list[Trovato]:
-        """Le forme note nel testo, senza sovrapporsi tra loro né con ``occupati``."""
+    def trova(self, testo: str, occupati: list[tuple[int, int]] = (),
+              rifiutati: list[tuple[int, int, int]] = ()) -> list[Trovato]:
+        """Le forme note nel testo, senza sovrapporsi tra loro né con ``occupati``.
+
+        ``rifiutati`` sono tratti ``(inizio, fine, scheda)`` già rifiutati da uno studioso: lì la stessa scheda non si
+        ripropone, un'altra sì (il rifiuto riguarda quella proposta, non il tratto di testo)."""
         parole = [(m.start(), m.end(), m.group(0)) for m in _PAROLA.finditer(testo)]
         chiavi = [abbinamento.ortografia(p) for _, _, p in parole]
         occupati = list(occupati)
@@ -103,7 +107,8 @@ class Dizionario:
                     voce = self.forme.get(tuple(chiavi[i:i + n]))
                     if voce:
                         a, b = parole[i][0], parole[i + n - 1][1]
-                        if not any(a < y and x < b for x, y in occupati):
+                        if not any(a < y and x < b for x, y in occupati) and \
+                                not any(a < y and x < b and voce[0] == s for x, y, s in rifiutati):
                             preso = (n, a, b, voce)
                         break
             if preso:

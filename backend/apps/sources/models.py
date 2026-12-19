@@ -307,7 +307,9 @@ class DataNelTesto(models.Model):
 
     class Meta:
         ordering = ["segmento", "start"]
-        constraints = [models.UniqueConstraint(fields=["segmento", "start", "end"], name="data_nel_testo_unica")]
+        # sullo stesso tratto una data si propone una volta sola; una lettura diversa può stare accanto a un rifiuto
+        constraints = [models.UniqueConstraint(fields=["segmento", "start", "end", "not_before", "not_after"],
+                                               name="data_nel_testo_unica_per_data")]
         verbose_name_plural = "date nel testo"
 
     def __str__(self):

@@ -34,7 +34,9 @@ trova «Luceria», e le forme declinate entrano man mano che le fonti le marcano
 né ad altre trovate. Certezza *media* se la forma ha più parole, *bassa* se ne ha una sola.
 
 **Rilanci.** Ogni esecuzione cancella le menzioni inferite non ancora riviste della stessa versione e le ricrea.
-Quelle convalidate, corrette o rifiutate restano come sono e i loro spazi non si toccano.
+Quelle convalidate, corrette o rifiutate restano come sono. Gli spazi delle convalidate e delle corrette non si
+toccano. Su quello di una menzione rifiutata **torna una proposta solo se cambia il bersaglio**: un'altra scheda sì,
+la stessa (o una ricondotta a essa) mai. Il rifiuto resta registrato accanto alla proposta nuova.
 
 ## Date
 
@@ -64,7 +66,8 @@ testo, dell'edizione o del modulo, e lo decide chi legge.
 suo passo, con la data evidenziata, l'intervallo letto, la certezza e l'esito dell'indizione. Per accettare o
 rifiutare serve una motivazione. Accettare una data la assegna al documento del passo, e le reti si ricalcolano.
 Si rifiuta se il documento ha già un'altra data accettata. I rilanci cancellano solo le proposte ancora da
-decidere.
+decidere. Su un tratto con una data rifiutata si propone di nuovo solo una data diversa (un'altra lettura, per
+esempio con un modulo aggiornato); la stessa data non torna. Il vincolo del database è uno per tratto e per data.
 
 API: `GET /api/date-nel-testo/?stato=proposta&fonte=…&versione=…` e
 `POST /api/date-nel-testo/{id}/decidi/` con `{"esito": "accettata" | "rifiutata", "motivazione": "…"}`, solo per
