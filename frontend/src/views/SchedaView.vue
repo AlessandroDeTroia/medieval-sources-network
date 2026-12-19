@@ -149,7 +149,7 @@ const massimoFonte = computed(() => Math.max(1, ...(profilo.value?.fonti ?? []).
 // ------------------------------------------------------------------ citazione e indirizzo
 const indirizzo = computed(() => { try { return window.location.href.split('?')[0] } catch { return '' } })
 const citazione = computed(() => entity.value
-  ? `«${entity.value.label}», scheda ${entity.value.id}, in Medieval Sources Network, a cura di Alessandro De Troia, ${indirizzo.value} (consultata il ${new Date().toLocaleDateString('it-IT')}).`
+  ? `«${entity.value.label}», scheda ${entity.value.id}, in Medieval Sources Network, a cura di Alessandro De Troia, con la collaborazione di Fulvio Delle Donne, progetto CESURA, ${indirizzo.value} (consultata il ${new Date().toLocaleDateString('it-IT')}).`
   : '')
 async function copia(testo: string, cosa: string) {
   try { await navigator.clipboard.writeText(testo); esito.value = `${cosa} copiata.` } catch { esito.value = `Copia non riuscita: ${testo}` }

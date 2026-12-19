@@ -21,6 +21,7 @@ import {
   type Decisione, type Exploration, type ExploreQuery, type NetworkRun, type NetworkRunSummary, type Page,
   type ArcoStrati, type PassiInsieme, type Relazione, type ScopeOptions, type SourceVersion, type Vocabolario,
 } from '../api'
+import { CREDITI_TESTO } from '../crediti'
 import GraphCanvas from '../components/GraphCanvas.vue'
 import SceltaDomanda from '../components/SceltaDomanda.vue'
 import { cssVar, tema } from '../tema'
@@ -834,7 +835,7 @@ const scheda = computed(() => [
     ? [['Legami persona–luogo', significatiAccesi.value.map(t => `${t.etichetta}${t.origine === 'esterno' ? ' (dato esterno)' : ''}: ${t.significato}`).join('; ')]] : []),
   ['Avvertenze', `${narrativa.value ? 'Rete secondo l\'autore della fonte narrativa. ' : ''}La co-presenza dice chi è citato con chi, non che rapporto c'era.${q.inferenze ? ' Comprende menzioni inferite.' : ''}${q.ereditate && result.value?.date?.documenti_con_data_ereditata ? ` Nel periodo il ${pct(result.value.date.quota_peso_ereditato)} del peso viene da date ereditate dalla fonte o dalla raccolta (${result.value.date.documenti_con_data_ereditata} documenti): vale per tutta l'opera, non per il passo, e può mettere insieme persone di tempi diversi.` : ''}`],
   ['Licenze', 'dati derivati CC BY-NC-SA 4.0 · software AGPL-3.0-or-later'],
-  ['Attribuzione', 'Medieval Sources Network, opera di Alessandro De Troia (ORCID 0009-0004-0661-6516)'],
+  ['Attribuzione', CREDITI_TESTO],
   ['Citazione', citazione.value],
 ] as [string, string][])
 async function copia(testo: string, cosa: string) {

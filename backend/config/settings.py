@@ -161,4 +161,11 @@ MSN_PROJECT = {
     "email": "alessandrodetroia@gmail.com",
     "orcid": "https://orcid.org/0009-0004-0661-6516",
     "license": "AGPL-3.0-or-later",
+    # crediti (REQ-NF-12): implementato da Alessandro De Troia, con la collaborazione del prof. Fulvio Delle Donne,
+    # nel contesto del progetto CESURA
+    "collaborazione": {"nome": "prof. Fulvio Delle Donne", "url": "https://www.fulviodelledonne.it"},
+    "progetto": {"nome": "CESURA", "url": "https://cesura.info"},
+    "crediti": ("Sito implementato da Alessandro De Troia (alessandrodetroia@gmail.com, ORCID 0009-0004-0661-6516) "
+                "con la collaborazione del prof. Fulvio Delle Donne (https://www.fulviodelledonne.it) nel contesto "
+                "del progetto CESURA (https://cesura.info)"),
 }

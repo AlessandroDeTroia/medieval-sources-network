@@ -8,6 +8,7 @@ import { ClipboardCheck, Library, Network, Settings, Users } from 'lucide-vue-ne
 import { watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AttributionBand from './components/AttributionBand.vue'
+import CreditiPortale from './components/CreditiPortale.vue'
 import AttivitaInCorso from './components/AttivitaInCorso.vue'
 import CampanellaNotifiche from './components/CampanellaNotifiche.vue'
 import MenuUtente from './components/MenuUtente.vue'
@@ -67,9 +68,7 @@ async function chiudiSessione() {
   </main>
   <footer class="site">
     <p>
-      <strong>Medieval Sources Network</strong> è opera di <strong>Alessandro De Troia</strong>
-      (<a href="mailto:alessandrodetroia@gmail.com">alessandrodetroia@gmail.com</a>,
-      ORCID <a href="https://orcid.org/0009-0004-0661-6516">0009-0004-0661-6516</a>).
+      <strong>Medieval Sources Network</strong>. <CreditiPortale />.
     </p>
     <p>
       Codice: <a href="https://github.com/AlessandroDeTroia/medieval-sources-network">AGPL-3.0-or-later</a>.

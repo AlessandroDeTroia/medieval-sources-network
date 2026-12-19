@@ -17,6 +17,7 @@ from dataclasses import dataclass, field
 from datetime import date
 
 import networkx as nx
+from django.conf import settings
 
 from apps.factoids.models import Mention, Provenance
 from apps.prosopography.models import Entity
@@ -295,7 +296,8 @@ def run_graph(run: NetworkRun) -> nx.Graph:
     """Ricostruisce dal risultato salvato la rete con attributi, misure e parametri."""
     g = nx.Graph(rete=run.spec.name, impronta=run.sha256,
                  parametri=json.dumps(run.params, ensure_ascii=False, sort_keys=True),
-                 autore="Alessandro De Troia (ORCID 0009-0004-0661-6516) – Medieval Sources Network")
+                 autore="Alessandro De Troia (ORCID 0009-0004-0661-6516) – Medieval Sources Network",
+                 crediti=settings.MSN_PROJECT["crediti"])
     for node in run.nodes:
         nid, label, menzioni, tipo, inferite = (list(node) + [None, None])[:5]
         g.add_node(nid, label=label, tipo=tipo or "", menzioni=menzioni, menzioni_inferite=inferite or 0,

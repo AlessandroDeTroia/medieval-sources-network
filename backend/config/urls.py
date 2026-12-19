@@ -9,7 +9,8 @@ from config.api_textor import textor_chiave, textor_verifica
 
 admin.site.site_header = "Medieval Sources Network – amministrazione"
 admin.site.site_title = "Medieval Sources Network"
-admin.site.index_title = "Un progetto di Alessandro De Troia"
+admin.site.index_title = ("Implementato da Alessandro De Troia con la collaborazione del prof. Fulvio Delle Donne, "
+                          "progetto CESURA")
 
 urlpatterns = [
     path("admin/", admin.site.urls),

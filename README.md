@@ -3,6 +3,9 @@
 **Ideazione, progettazione e sviluppo: Alessandro De Troia**
 alessandrodetroia@gmail.com · ORCID [0009-0004-0661-6516](https://orcid.org/0009-0004-0661-6516)
 
+Sito implementato da Alessandro De Troia con la collaborazione del
+[prof. Fulvio Delle Donne](https://www.fulviodelledonne.it) nel contesto del progetto [CESURA](https://cesura.info).
+
 Portale e suite di strumenti per l'analisi delle reti sociali nelle fonti medievali, narrative e documentarie: connettori verso le edizioni digitali in TEI, modello prosopografico a factoid, validazione e qualità dei dati, reti strutturali, multistrato, spaziali e temporali.
 
 *A portal and toolkit for social network analysis of medieval narrative and documentary sources: TEI connectors, factoid prosopography, data validation and quality management, structural, multilayer, spatial and temporal networks.*

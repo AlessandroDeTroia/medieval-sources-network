@@ -57,13 +57,14 @@ def test_regola_su_entita_assente_segnala_errore(versione, tmp_path):
         apply_coreference_rule(versione, regola)
 
 
-@pytest.mark.req("REQ-ESP-01", "REQ-NF-01")
+@pytest.mark.req("REQ-ESP-01", "REQ-NF-01", "REQ-NF-12")
 def test_esportazione_graphml_e_gexf_leggibili(versione):
     r = rete(versione, kinds=["person"])
     data, mime, name = export_run(r, "graphml")
     g = nx.read_graphml(io.BytesIO(data))
     assert g.number_of_nodes() == len(r.nodes) and g.number_of_edges() == len(r.edges)
     assert "De Troia" in g.graph["autore"] and mime == "application/graphml+xml"
+    assert "Fulvio Delle Donne" in g.graph["crediti"] and "CESURA" in g.graph["crediti"]
     data, mime, name = export_run(r, "gexf")
     assert ET.fromstring(data).tag.endswith("gexf") and name.endswith(".gexf")
 
