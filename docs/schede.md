@@ -123,8 +123,17 @@ generazione della cache, che così si rifà. Lo fanno anche le scritture in bloc
 coreferenza, che i segnali di Django non vedono. Le relazioni del profilo, che si decidono una per una nella
 revisione, si leggono ogni volta.
 
-L'interfaccia chiede elenco e faccette insieme. Scorrendo le pagine non richiede le faccette. Se una ricerca è
-superata da un'altra, la sua risposta, se arriva tardi, non sovrascrive quella nuova.
+L'interfaccia chiede elenco e faccette insieme, e mostra ciascuno appena arriva: i conteggi non aspettano l'elenco.
+Anche il numero delle schede in alto viene da chi risponde per primo, perché la somma delle faccette per tipo conta le
+stesse schede dell'elenco. Finché i conteggi di una nuova ricerca non arrivano, quelli di prima restano attenuati.
+Scorrendo le pagine non richiede le faccette. Se una ricerca è superata da un'altra, la sua risposta, se arriva tardi,
+non sovrascrive quella nuova.
+
+**Fonti disattivate (REQ-AGG-09).** Le schede citate solo in fonti disattivate non si mostrano. Prima ogni conteggio
+delle faccette lo verificava con due sottoquery su tutte le schede: con una sola fonte spenta le faccette passavano da
+0,16 a 4,2 s a freddo. Ora l'insieme delle schede da nascondere si calcola una volta, dai conteggi delle menzioni già in
+cache, e resta nella cache con loro. Sulla stessa base, con una fonte spenta, l'elenco scende da 0,55 a 0,07 s e le
+faccette da 4,2 a 0,2 s; con 10.000 schede da nascondere le faccette costano 0,6 s.
 
 Misure su una base sintetica di 43.000 schede e 497.000 menzioni (PostgreSQL 16, stessa macchina, client di prova di
 Django):

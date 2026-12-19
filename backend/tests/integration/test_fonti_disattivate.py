@@ -5,6 +5,7 @@ Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-
 import pytest
 
 from apps.notifications.models import Notifica
+from apps.prosopography import schede
 from apps.prosopography.models import Entity
 from apps.sources.catalogo import aggiorna_seguite
 from apps.sources.models import Edizione, Source
@@ -63,6 +64,13 @@ def test_una_fonte_spenta_non_conta_nelle_schede_ne_in_esplora(client_amministra
     assert [f["id"] for f in anonimo.get("/api/entita/faccette/").json()["fonti"]] == [fonte.pk]
     ambito = anonimo.get("/api/esplora/ambito/").json()
     assert [e["id"] for p in ambito["portali"] for e in p["edizioni"]] == [fonte.pk]
+    # le schede da nascondere si calcolano una volta: le faccette contano le stesse schede dell'elenco
+    nascoste = set(schede.solo_in_fonti_spente(schede.id_versioni_in_uso()))
+    assert nascoste and nascoste.isdisjoint(nomi)
+    assert sum(anonimo.get("/api/entita/faccette/").json()["tipi"].values()) == anonimo.get("/api/entita/").json()["count"]
+    client_amministratore.post(f"/api/fonti/{altra.pk}/attiva/", {"attiva": True}, format="json")
+    assert schede.solo_in_fonti_spente(schede.id_versioni_in_uso()) == []             # riaccesa: nessuna nascosta
+    assert nascoste <= {e["id"] for e in anonimo.get("/api/entita/", {"stato": "tutte"}).json()["results"]}
 
 
 @pytest.mark.req("REQ-AGG-09")

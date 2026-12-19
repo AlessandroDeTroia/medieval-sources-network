@@ -49,6 +49,20 @@ def menzioni_per_scheda(versioni: list[int]) -> dict[int, int]:
     return memorizza("schede-menzioni", {"versioni": versioni}, calcola)[0]
 
 
+def solo_in_fonti_spente(versioni: list[int]) -> list[int]:
+    """Le schede citate in fonti disattivate e in nessuna versione in uso (REQ-AGG-09), in ordine.
+
+    Si calcola una volta e resta nella cache con i conteggi delle menzioni: prima ogni conteggio delle faccette
+    ripeteva due sottoquery su tutte le schede (4 s su 43.000 schede, contro 0,2 s senza fonti spente)."""
+    def calcola() -> list[int]:
+        if not Source.objects.filter(attiva=False).exists():
+            return []
+        spente = set(Mention.objects.filter(segment__document__version__source__attiva=False).order_by()
+                     .values_list("entity_id", flat=True).distinct())
+        return sorted(spente - menzioni_per_scheda(versioni).keys())
+    return memorizza("schede-spente", {"versioni": versioni}, calcola)[0]
+
+
 def identificata() -> Exists:
     return Exists(ExternalId.objects.filter(entity=OuterRef("pk"), ignored=False).exclude(scheme__in=SCHEMI_DELLA_FONTE))
 
@@ -78,11 +92,9 @@ def filtra(qs: QuerySet, p, salta: str | None = None, versioni: list[int] | None
     if salta != "identificata" and (ident := p.get("identificata")) in ("si", "no"):
         qs = qs.filter(identificata()) if ident == "si" else qs.exclude(identificata())
     # le schede che compaiono solo in fonti disattivate non si mostrano (REQ-AGG-09)
-    if Source.objects.filter(attiva=False).exists():
-        versioni = versioni if versioni is not None else id_versioni_in_uso()
-        spente = Mention.objects.filter(entity=OuterRef("pk"), segment__document__version__source__attiva=False)
-        accese = Mention.objects.filter(entity=OuterRef("pk"), segment__document__version_id__in=versioni)
-        qs = qs.exclude(Q(Exists(spente)) & ~Q(Exists(accese)))
+    versioni = versioni if versioni is not None else id_versioni_in_uso()
+    if nascoste := solo_in_fonti_spente(versioni):
+        qs = qs.exclude(pk__in=nascoste)
     if salta != "fonte" and (fonte := p.get("fonte")):
         versioni = versioni if versioni is not None else id_versioni_in_uso()
         qs = qs.filter(pk__in=Mention.objects.filter(segment__document__version_id__in=versioni,

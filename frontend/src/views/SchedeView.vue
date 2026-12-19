@@ -24,11 +24,15 @@ const f = ref<Required<FiltriSchede>>({
 const testo = ref(f.value.q)
 const schede = ref<Entity[]>([])
 const totale = ref(0)
+/** il totale dell'elenco di questa ricerca è arrivato */
+const totaleNoto = ref(false)
 const pagina = ref(1)
 const altre = ref(false)
 const faccette = ref<FaccetteSchede | null>(null)
 const error = ref('')
 const carico = ref(false)
+/** i conteggi delle faccette di questa ricerca non sono ancora arrivati: si mostrano attenuati quelli di prima */
+const contiInArrivo = ref(false)
 
 type TipoVoce = { id: string; nome: string; icona: Component }
 const TIPI: TipoVoce[] = [
@@ -55,19 +59,23 @@ async function carica(aggiungi = false) {
   const mia = ++ultima
   carico.value = true; error.value = ''
   const p = aggiungi ? pagina.value + 1 : 1
-  // elenco e faccette insieme, non uno dopo l'altro; scorrendo le pagine le faccette non cambiano
-  const conti = aggiungi ? null : get<FaccetteSchede>('entita/faccette/', parametri.value).catch(() => null)
+  // elenco e faccette insieme, e ciascuno si mostra appena arriva: i conteggi non aspettano l'elenco né l'elenco
+  // i conteggi. Scorrendo le pagine le faccette non cambiano
+  if (!aggiungi) {
+    totaleNoto.value = false
+    contiInArrivo.value = true
+    void get<FaccetteSchede>('entita/faccette/', parametri.value).catch(() => null).then(c => {
+      if (mia !== ultima) return
+      faccette.value = c; contiInArrivo.value = false
+    })
+  }
   try {
     const r = await get<Page<Entity>>('entita/', { ...parametri.value, page: p > 1 ? p : undefined })
     if (mia !== ultima) return
     schede.value = aggiungi ? [...schede.value, ...r.results] : r.results
-    totale.value = r.count; pagina.value = p; altre.value = !!r.next
+    totale.value = r.count; totaleNoto.value = true; pagina.value = p; altre.value = !!r.next
   } catch (e) { if (mia === ultima) error.value = (e as Error).message }
   finally { if (mia === ultima) carico.value = false }
-  if (conti) {
-    const c = await conti
-    if (mia === ultima) faccette.value = c
-  }
 }
 
 let attesa: ReturnType<typeof setTimeout> | undefined
@@ -84,6 +92,9 @@ function alterna<K extends keyof FiltriSchede>(k: K, v: Required<FiltriSchede>[K
   f.value[k] = (f.value[k] === v ? '' : v) as Required<FiltriSchede>[K]
 }
 function togliFiltri() { testo.value = ''; Object.assign(f.value, { q: '', stato: '', identificata: '', fonte: '' }) }
+/** Il numero delle schede da chi arriva prima: l'elenco, o le faccette per tipo (calcolate con gli stessi filtri). */
+const quante = computed<number | null>(() => totaleNoto.value ? totale.value
+  : faccette.value && !contiInArrivo.value ? contaTipo(f.value.kind ?? '') : null)
 const contaTipo = (id: string) => id ? faccette.value?.tipi[id] ?? 0 : Object.values(faccette.value?.tipi ?? {}).reduce((a, b) => a + b, 0)
 const fonteScelta = computed(() => faccette.value?.fonti.find(x => String(x.id) === String(f.value.fonte)))
 const wikidata = (e: Entity) => e.external_ids.find(x => x.scheme === 'wikidata' && !x.ignored)
@@ -93,7 +104,8 @@ const archivi = (e: Entity) => e.external_ids.filter(x => !x.ignored && x.scheme
 <template>
   <div class="testa">
     <h1>Schede</h1>
-    <p class="muted conto" role="status">{{ n(totale) }} {{ totale === 1 ? 'scheda' : 'schede' }}<template v-if="filtriAttivi || f.kind"> con queste scelte</template></p>
+    <p class="muted conto" role="status"><template v-if="quante === null">Conto le schede…</template><template v-else>{{ n(quante) }}
+      {{ quante === 1 ? 'scheda' : 'schede' }}<template v-if="filtriAttivi || f.kind"> con queste scelte</template></template></p>
   </div>
 
   <div class="cerca">
@@ -102,7 +114,7 @@ const archivi = (e: Entity) => e.external_ids.filter(x => !x.ignored && x.scheme
     <IconaAzione v-if="testo" :icona="X" etichetta="Svuota la ricerca" variante="tenue" lato="destra" @click="testo = ''" />
   </div>
 
-  <div class="barra">
+  <div class="barra" :class="{ 'in-arrivo': contiInArrivo }">
     <div class="tipi" role="group" aria-label="Tipo di scheda">
       <button v-for="t in TIPI" :key="t.id" type="button" :aria-pressed="f.kind === t.id" @click="f.kind = t.id">
         <component :is="t.icona" :size="16" aria-hidden="true" />{{ t.nome }} <span class="n">{{ n(contaTipo(t.id)) }}</span></button>
@@ -113,7 +125,7 @@ const archivi = (e: Entity) => e.external_ids.filter(x => !x.ignored && x.scheme
     </div>
   </div>
 
-  <div class="filtri" role="group" aria-label="Filtri">
+  <div class="filtri" :class="{ 'in-arrivo': contiInArrivo }" role="group" aria-label="Filtri" :aria-busy="contiInArrivo">
     <button v-for="st in STATI" :key="st.id" type="button" class="chip" :aria-pressed="f.stato === st.id" :title="st.spiega"
             :disabled="!faccette?.stati[st.id] && f.stato !== st.id" @click="alterna('stato', st.id)">
       <component :is="st.icona" :size="15" aria-hidden="true" />{{ st.nome }} <span class="n">{{ n(faccette?.stati[st.id] ?? 0) }}</span></button>
@@ -183,7 +195,8 @@ const archivi = (e: Entity) => e.external_ids.filter(x => !x.ignored && x.scheme
 .tipi button[aria-pressed='true'], .chip[aria-pressed='true'], .chip.scelta { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 .tipi button:hover, .chip:hover:not(:disabled) { border-color: var(--accent); }
 .chip:disabled { opacity: .45; cursor: default; }
-.n { font-family: var(--font-data); font-size: .78rem; opacity: .8; }
+.n { font-family: var(--font-data); font-size: .78rem; opacity: .8; transition: opacity .15s; }
+.in-arrivo .n { opacity: .35; }
 .ordine { display: flex; gap: .25rem; }
 .filtri { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; margin: .6rem 0 1rem; }
 .chip { font-size: .82rem; padding: .2rem .6rem; }

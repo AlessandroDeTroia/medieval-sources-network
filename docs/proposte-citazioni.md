@@ -10,11 +10,14 @@ marcare tutto il tratto, «Federicus Lancee», e di ricondurlo a Federico Lancia
 Le proposte da decidere si vedono sempre: il loro numero compare sulla voce Amministrazione del menu e sulla scheda
 Proposte (REQ-UI-32).
 
-## Proporre, dal Lettore
+## Proporre, dal Lettore o dalla scheda
 
-Si parte in due modi:
+Si parte in tre modi:
 
 - **da una menzione:** un clic sulla menzione e poi «Proponi una correzione». Il tratto parte da quello marcato;
+- **dalla scheda:** nella vista Menzioni di ogni scheda (persona, luogo, gruppo), «Proponi una correzione» accanto a
+  una menzione apre lo stesso modulo sotto di lei, sul passo intero (`GET /api/segmenti/<id>/`, con le sue
+  menzioni), non sul contesto tagliato dell'elenco. Si apre un modulo alla volta;
 - **da un tratto del testo:** si seleziona il tratto, anche non marcato, e poi «Proponi una marcatura». Il tratto deve
   stare in un solo passo.
 

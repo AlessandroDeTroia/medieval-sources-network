@@ -194,6 +194,30 @@ describe('Schede', () => {
     expect(wrapper.find('.tipi').text()).toContain('Persone 1')
   })
 
+  it('REQ-UI-24 REQ-NF-06 conteggi e totale appena arrivano, senza aspettare l\'elenco; intanto quelli vecchi attenuati', async () => {
+    const attese: Record<string, (v: unknown) => void> = {}
+    get.mockImplementation((url: string, p: { kind?: string } = {}) => new Promise(ok => { attese[`${url}|${p.kind ?? ''}`] = ok }))
+    const { wrapper } = await monta(SchedeView, {}, '/schede')
+    expect(wrapper.find('[role=status]').text()).toBe('Conto le schede…')
+    expect(wrapper.find('.filtri').attributes('aria-busy')).toBe('true')
+    attese['entita/faccette/|']({ tipi: { person: 2, place: 1 }, stati: { rivista: 1 }, identificata: { si: 1, no: 2 }, fonti: [] })
+    await flushPromises()                                                                    // l'elenco non è ancora arrivato
+    expect(wrapper.find('[role=status]').text()).toBe('3 schede')
+    expect(wrapper.find('.tipi').text()).toContain('Persone 2')
+    expect(wrapper.find('.filtri').classes()).not.toContain('in-arrivo')
+    await wrapper.findAll('.tipi button')[1].trigger('click'); await flushPromises()         // Persone
+    expect(wrapper.find('.barra').classes()).toContain('in-arrivo')                          // i numeri di prima, attenuati
+    expect(wrapper.find('[role=status]').text()).toBe('Conto le schede…')
+    attese['entita/|person'](d.page([d.manfredi])); await flushPromises()                   // ora l'elenco arriva per primo
+    expect(wrapper.find('[role=status]').text()).toBe('1 scheda con queste scelte')
+    expect(wrapper.find('.barra').classes()).toContain('in-arrivo')
+    attese['entita/faccette/|person']({ tipi: { person: 2, place: 1 }, stati: {}, identificata: {}, fonti: [] })
+    await flushPromises()
+    expect(wrapper.find('.barra').classes()).not.toContain('in-arrivo')
+    attese['entita/|'](d.page([d.manfredi, d.lucera])); await flushPromises()                // la risposta vecchia non conta
+    expect(wrapper.findAll('li.carta')).toHaveLength(1)
+  })
+
   it('REQ-UI-24 mostra altre e segnala gli errori', async () => {
     simulaApi(api as never, { 'entita/': (p: { page?: number }) => ({ ...d.page(p.page === 2 ? [d.lucera] : [d.manfredi]), count: 2, next: p.page === 2 ? null : 'x' }) })
     const { wrapper } = await monta(SchedeView, {}, '/schede')

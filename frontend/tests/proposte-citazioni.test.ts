@@ -14,6 +14,7 @@ import * as pr from '../src/proposte'
 import { azzeraSessione, sessione } from '../src/sessione'
 import AmministrazioneView from '../src/views/AmministrazioneView.vue'
 import LettoreView from '../src/views/LettoreView.vue'
+import SchedaView from '../src/views/SchedaView.vue'
 import { monta, routes } from './aiuti'
 import * as d from './dati'
 
@@ -152,6 +153,54 @@ describe('Proporre una marcatura (REQ-MOD-13)', () => {
     await anonimo.find('article span.m-person').trigger('click')
     expect(anonimo.findAll('aside button').some(b => b.text() === 'Proponi una correzione')).toBe(false)
     expect(anonimo.find('aside a[href^="/accedi"]').text()).toBe('Accedi')
+  })
+})
+
+describe('Proporre una marcatura dalle menzioni della scheda (REQ-MOD-13)', () => {
+  const MENZIONE: api.Menzione = { id: 40, segmento: 5, start: 5, end: 14, surface: 'Federicus', provenance: 'prov-edition', cert: 'high',
+    fonte: 'Historia', fonte_id: 1, versione: 7, documento: 1, titolo: 'Libro I', data: null, testo: 'Tunc Federicus Lancee comes venit Luceriam.' }
+  const VECCHIA = { ...MENZIONE, id: undefined, segmento: undefined, start: undefined, end: undefined }  // da un server più vecchio
+  function rispondi(voci: api.Menzione[]) {
+    const prima = get.getMockImplementation()!
+    get.mockImplementation(async (path: string, p?: unknown) => {
+      if (path === 'entita/11/') return { ...d.manfredi }
+      if (path === 'entita/11/profilo/') return structuredClone(d.profilo)
+      if (path === 'entita/11/menzioni/') return pagina(voci)
+      if (path === 'segmenti/5/') return { ...structuredClone(SEGMENTO), index: 0, paragraph: 0, documento: 1, versione: 7 }
+      return prima(path, p)
+    })
+  }
+
+  it('REQ-MOD-13 dalla menzione si apre lo stesso modulo del Lettore, sul passo intero; uno alla volta', async () => {
+    rispondi([MENZIONE, VECCHIA])
+    sessione.value = { ...STUDIOSO }
+    const { wrapper } = await monta(SchedaView, { id: '11' }, '/schede/11?vista=menzioni')
+    const voci = wrapper.findAll('.voce')
+    expect(voci[1].find('button.correggi').exists()).toBe(false)              // senza la posizione non si propone
+    await voci[0].find('button.correggi').trigger('click'); await flushPromises()
+    expect(get).toHaveBeenCalledWith('segmenti/5/')
+    const modulo = wrapper.find('.voce section.proponi')
+    expect(modulo.find('mark').text()).toBe('Federicus')
+    expect(modulo.text()).toContain('Ora: «Federicus» → Federico (persona)')
+    expect(voci[0].find('button.correggi').exists()).toBe(false)              // il modulo è già aperto qui
+    await modulo.find('[aria-label="Una parola in più dopo"]').trigger('click')
+    expect(modulo.find('mark').text()).toBe('Federicus Lancee')                // il passo intero, non il contesto tagliato
+    await modulo.findAll('button').find(b => b.text() === 'Annulla')!.trigger('click')
+    expect(wrapper.find('.voce section.proponi').exists()).toBe(false)
+  })
+
+  it('REQ-MOD-13 senza accesso nessun pulsante; un errore del server si legge', async () => {
+    rispondi([MENZIONE])
+    const { wrapper } = await monta(SchedaView, { id: '11' }, '/schede/11?vista=menzioni')
+    expect(wrapper.find('button.correggi').exists()).toBe(true)
+    sessione.value = { autenticato: false, utente: null, amministratore: false, accesso_riservato: false } as never
+    await flushPromises()
+    expect(wrapper.find('button.correggi').exists()).toBe(false)
+    sessione.value = { ...STUDIOSO }; await flushPromises()
+    get.mockImplementationOnce(async () => { throw new Error('404 – passo non trovato') })
+    await wrapper.find('button.correggi').trigger('click'); await flushPromises()
+    expect(wrapper.find('.error').text()).toContain('passo non trovato')
+    expect(wrapper.find('.voce section.proponi').exists()).toBe(false)
   })
 })
 
