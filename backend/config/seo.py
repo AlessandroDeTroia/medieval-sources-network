@@ -81,6 +81,12 @@ def _riservato() -> bool:
     return bool(getattr(settings, "ACCESSO_RISERVATO", False))
 
 
+def _esplora_pubblica() -> bool:
+    """Portale riservato con Esplora aperta a tutti (REQ-NF-14): solo /esplora entra negli indici."""
+    from config.accesso import sezioni_pubbliche
+    return _riservato() and "esplora" in sezioni_pubbliche()
+
+
 def _autore() -> dict:
     p = settings.MSN_PROJECT
     return {"@type": "Person", "name": p["author"], "email": p["email"], "sameAs": p["orcid"]}
@@ -186,7 +192,7 @@ def _lettore(radice: str, pk: int) -> Testata:
 
 def testata_per(percorso: str, radice: str) -> Testata:
     percorso = "/" + percorso.strip("/") if percorso.strip("/") else "/"
-    if _riservato():
+    if _riservato() and not (percorso == "/esplora" and _esplora_pubblica()):
         return Testata(PORTALE, "Installazione di prova ad accesso riservato.", indicizza=False)
     if percorso == "/":
         return _home(radice)
@@ -199,7 +205,9 @@ def testata_per(percorso: str, radice: str) -> Testata:
         return Testata(f"Esplora le reti sociali delle fonti – {PORTALE}",
                        _accorcia("Chi compare con chi nelle fonti medievali: reti di co-presenza nei documenti, per "
                                  "periodo, luogo e fonte, con misure e mappa."), "/esplora",
-                       intestazione="Esplora le reti", collegamenti=[("/", PORTALE)])
+                       intestazione="Esplora le reti",
+                       # con il portale riservato la pagina iniziale non è aperta: niente collegamento
+                       collegamenti=[] if _riservato() else [("/", PORTALE)])
     if m := re.fullmatch(r"/schede/(\d{1,12})", percorso):
         return _scheda(radice, int(m.group(1)))
     if m := re.fullmatch(r"/lettore/(\d{1,12})", percorso):
@@ -258,7 +266,9 @@ def testa(request):
 @require_GET
 def robots_txt(request):
     radice = base(request)
-    if _riservato():
+    if _esplora_pubblica():
+        testo = "User-agent: *\nDisallow: /\nAllow: /esplora$\nAllow: /esplora?\n"
+    elif _riservato():
         testo = "User-agent: *\nDisallow: /\n"
     else:
         testo = ("User-agent: *\n"

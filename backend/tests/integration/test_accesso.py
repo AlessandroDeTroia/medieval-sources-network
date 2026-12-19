@@ -37,7 +37,8 @@ def test_portale_aperto_per_impostazione(client, db, settings):
     settings.ACCESSO_RISERVATO = False
     assert client.get("/api/fonti/").status_code == 200
     r, _ = _csrf(client)
-    assert r.json() == {"autenticato": False, "utente": None, "amministratore": False, "accesso_riservato": False}
+    assert r.json() == {"autenticato": False, "utente": None, "amministratore": False, "accesso_riservato": False,
+                        "sezioni_pubbliche": []}
 
 
 @pytest.mark.req("REQ-NF-10")

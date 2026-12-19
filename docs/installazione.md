@@ -80,6 +80,43 @@ docker compose exec web python manage.py crea_tester mario --email mario@example
 
 Il comando stampa una password casuale una sola volta: va comunicata al tester per un canale privato. Rieseguito con lo stesso nome, genera una nuova password. Gli account dei tester non entrano nell'amministrazione e si disattivano da `/admin/` (campo «Attivo»).
 
+#### Esplora aperta a tutti
+
+Con l'accesso riservato si può aprire a tutti la sola sezione Esplora, in lettura (REQ-NF-14):
+
+```
+MSN_ACCESSO_RISERVATO=True
+MSN_SEZIONI_PUBBLICHE=esplora
+```
+
+poi `docker compose up -d`. Per chiuderla di nuovo basta togliere la riga (o lasciarla vuota) e ripetere il comando.
+
+Chi non ha fatto l'accesso:
+
+- arriva a Esplora dalla pagina iniziale, e nel menu vede solo Esplora e «Accedi»;
+- usa Esplora come chi ha un account, nelle due modalità: domande, filtri, grafo, mappa, linea del tempo, livelli delle
+  relazioni, passi di un legame, misure ed esportazione di ciò che vede;
+- non vede reti salvate, decisioni personali né collegamenti alle schede e al lettore: i nomi e le fonti restano scritti,
+  senza collegamento; ogni altra pagina porta alla pagina di accesso.
+
+Il server lo garantisce, non solo l'interfaccia. Senza accesso l'API risponde soltanto alle richieste GET di questi
+indirizzi, confrontati per intero (non per prefisso):
+
+| Indirizzo | Che cosa dà |
+|---|---|
+| `/api/esplora/` | la rete, le misure, la linea del tempo e i luoghi dell'ambito scelto |
+| `/api/esplora/ambito/` | portali, tipi di fonte, raccolte ed edizioni attive tra cui scegliere |
+| `/api/esplora/persone/` | la ricerca di una persona nell'ambito |
+| `/api/esplora/legame/` | i passi in cui due schede sono citate insieme |
+| `/api/esplora/relazioni/` | le relazioni di una scheda, senza le rifiutate, senza chi le ha decise e senza le note della revisione |
+| `/api/multilivello/`, `/api/livelli/` | i livelli delle relazioni e il loro vocabolario |
+
+Ogni scrittura (anche salvare una rete) e ogni altro indirizzo rispondono 401, come prima. Le fonti disattivate e le
+versioni non in uso restano fuori come per tutti. Le letture senza accesso sono limitate per indirizzo, 300 al minuto
+se non indicato (`MSN_LETTURE_PUBBLICHE`, per esempio `120/min`): i calcoli di Esplora costano, e una sola persona ne
+fa poche decine al minuto. Per i motori di ricerca entra negli indici la sola pagina `/esplora` (`robots.txt` e
+testata, vedi `docs/seo.md`).
+
 I tentativi di accesso sono limitati per indirizzo: 10 al minuto, modificabili con `MSN_TENTATIVI_ACCESSO`, per esempio `5/min`. Per riconoscere l'indirizzo vero di chi si collega, `MSN_PROXY_INTERMEDI` deve dire quanti proxy ci sono davanti a Django:
 
 - `1` se si raggiunge direttamente l'interfaccia;

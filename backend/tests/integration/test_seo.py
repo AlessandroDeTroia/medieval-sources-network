@@ -176,3 +176,17 @@ def test_nginx_inserisce_la_testata_e_inoltra_robots_e_mappe():
     assert "proxy_intercept_errors on;" in nginx and "= @msn_seo_vuoto" in nginx   # né le sue risposte d'errore
     # senza nginx resta una testata completa
     assert "<title>" in indice and 'name="description"' in indice
+
+
+@pytest.mark.req("REQ-NF-13", "REQ-NF-14")
+def test_installazione_riservata_con_esplora_pubblica_solo_esplora_negli_indici(versione, anonimo, settings):
+    settings.ACCESSO_RISERVATO = True
+    settings.SEZIONI_PUBBLICHE = ["esplora"]
+    assert anonimo.get("/robots.txt").content.decode() == "User-agent: *\nDisallow: /\nAllow: /esplora$\nAllow: /esplora?\n"
+    html = chiedi_testa(anonimo, "/esplora")
+    assert "Esplora le reti sociali delle fonti" in html and "noindex" not in html and "canonical" in html
+    assert 'href="/"' not in chiedi_testa(anonimo, "/esplora", parte="corpo")     # la pagina iniziale resta chiusa
+    html = chiedi_testa(anonimo, f"/schede/{citata(versione).pk}")
+    assert "noindex" in html and citata(versione).label not in html
+    assert "noindex" in chiedi_testa(anonimo, "/")
+    assert anonimo.get("/sitemap.xml").status_code == 404

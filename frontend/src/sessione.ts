@@ -1,6 +1,6 @@
 // Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516), AGPL-3.0-or-later
 // Stato della sessione: chi è collegato e se il portale è riservato (installazioni di prova).
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { STATIC, get, post } from './api'
 
 export interface Sessione {
@@ -8,11 +8,21 @@ export interface Sessione {
   utente: string | null
   amministratore: boolean
   accesso_riservato: boolean
+  /** sezioni aperte a chi non ha fatto l'accesso quando il portale è riservato (REQ-NF-14) */
+  sezioni_pubbliche?: string[]
 }
 
 const ANONIMA: Sessione = { autenticato: false, utente: null, amministratore: false, accesso_riservato: false }
 
 export const sessione = ref<Sessione>({ ...ANONIMA })
+
+/** Visitatore di un portale riservato che consulta una sezione aperta a tutti (REQ-NF-14): vede solo quella,
+ *  senza collegamenti alle sezioni riservate e senza ciò che chiede un account. */
+export const visitatore = computed(() => !STATIC && sessione.value.accesso_riservato && !sessione.value.autenticato)
+/** La sezione si apre anche senza accesso. */
+export function sezionePubblica(s: Sessione, nome: string): boolean {
+  return !s.accesso_riservato || s.autenticato || (s.sezioni_pubbliche ?? []).includes(nome)
+}
 let caricata: Promise<Sessione> | null = null
 
 /** Legge lo stato dal server (una volta; `forza` per rileggerlo). Nella versione dimostrativa non c'è sessione. */

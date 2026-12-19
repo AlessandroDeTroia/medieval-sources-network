@@ -5,7 +5,7 @@
 // sugli schermi larghi perché icone con etichetta si imparano e si ricordano meglio delle sole icone
 // (Wiedenbeck 1999, doi:10.1080/014492999119129); la pagina attiva è sempre evidente (Nielsen e Molich 1990).
 import { ClipboardCheck, Library, Network, Settings, Users } from 'lucide-vue-next'
-import { watch } from 'vue'
+import { computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AttributionBand from './components/AttributionBand.vue'
 import CreditiPortale from './components/CreditiPortale.vue'
@@ -16,7 +16,7 @@ import { STATIC } from './api'
 import { avviaAttivita, fermaAttivita } from './attivita'
 import { avviaControllo, fermaControllo } from './notifiche'
 import { avviaDaDecidere, cifra, daDecidere, descrivi, fermaDaDecidere } from './proposte'
-import { esci, sessione } from './sessione'
+import { esci, sessione, sezionePubblica } from './sessione'
 
 const VOCI = [
   { a: '/', nome: 'Fonti', titolo: 'Fonti e corpus', icona: Library, esatto: true },
@@ -26,6 +26,9 @@ const VOCI = [
   { a: '/amministrazione', nome: 'Amministrazione', titolo: 'Amministrazione', icona: Settings, esatto: false },
 ]
 
+// con il portale riservato, chi non ha fatto l'accesso vede solo le sezioni aperte a tutti (REQ-NF-14)
+const NOMI: Record<string, string> = { '/': 'fonti', '/schede': 'schede', '/esplora': 'esplora', '/revisione': 'revisione', '/amministrazione': 'amministrazione' }
+const voci = computed(() => VOCI.filter(v => sezionePubblica(sessione.value, NOMI[v.a])))
 const router = useRouter()
 const route = useRoute()
 watch(() => sessione.value.autenticato, a => (a ? avviaControllo() : fermaControllo()), { immediate: true })
@@ -38,7 +41,7 @@ const titoloVoce = (v: { a: string; titolo: string }) => conProposte(v.a) ? `${v
 
 async function chiudiSessione() {
   await esci()
-  await router.push(sessione.value.accesso_riservato ? { name: 'accedi' } : '/')
+  await router.push(!sessione.value.accesso_riservato ? '/' : sezionePubblica(sessione.value, 'esplora') ? { name: 'esplora' } : { name: 'accedi' })
 }
 </script>
 
@@ -46,8 +49,8 @@ async function chiudiSessione() {
   <AttributionBand />
   <header class="site">
     <RouterLink to="/" class="brand"><span class="brand-lungo">Medieval Sources Network</span><span class="brand-corto" aria-hidden="true">MSN</span></RouterLink>
-    <nav v-if="!sessione.accesso_riservato || sessione.autenticato" class="principale" aria-label="Sezioni del portale">
-      <RouterLink v-for="v in VOCI" :key="v.a" :to="v.a" :title="titoloVoce(v)" :aria-label="titoloVoce(v)"
+    <nav v-if="voci.length" class="principale" aria-label="Sezioni del portale">
+      <RouterLink v-for="v in voci" :key="v.a" :to="v.a" :title="titoloVoce(v)" :aria-label="titoloVoce(v)"
                   :class="{ attiva: v.esatto ? route.path === v.a || route.path.startsWith('/lettore') : route.path.startsWith(v.a) }">
         <span class="icona-voce"><component :is="v.icona" :size="22" aria-hidden="true" /><span v-if="conProposte(v.a)"
           class="contatore-voce" aria-hidden="true">{{ cifra(daDecidere.totale) }}</span></span><span class="etichetta">{{ v.nome }}</span>

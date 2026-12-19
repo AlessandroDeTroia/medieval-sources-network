@@ -7,6 +7,7 @@ from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import mixins, permissions, routers, serializers, viewsets
 from rest_framework.decorators import action, api_view, permission_classes
+from rest_framework.pagination import PageNumberPagination
 from rest_framework.response import Response
 
 from apps.networks.models import NetworkCheck, NetworkRun, NetworkSpec
@@ -16,7 +17,7 @@ from apps.networks.services import export_run
 from apps.networks.tasks import compute_network, verify_network
 from apps.factoids import multilivello
 from apps.factoids import citazioni
-from apps.factoids.models import Factoid, Mention, PropostaMenzione
+from apps.factoids.models import Factoid, Mention, PropostaMenzione, ReviewStatus
 from apps.prosopography import schede
 from apps.prosopography.models import (Arricchimento, DatoEsterno, DecisionePersonale, Entity, ExternalId,
                                          Proposta)
@@ -1512,6 +1513,30 @@ class RelazioneViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
         except ValueError as exc:
             return Response({"errore": str(exc)}, status=400)
         return Response(RelazioneSerializer(f).data)
+
+
+class RelazioneEsploraSerializer(RelazioneSerializer):
+    """Una relazione come la legge Esplora: senza chi l'ha decisa, le note di revisione e il responsabile."""
+    class Meta(RelazioneSerializer.Meta):
+        fields = ["id", "segment", "soggetto", "oggetto", "tipo", "tipo_etichetta", "livelli", "fonte", "documento",
+                  "documento_id", "versione", "origine", "provenance", "cert", "status", "contesto",
+                  "not_before", "not_after"]
+
+
+@api_view(["GET"])
+@permission_classes([permissions.AllowAny])
+def explore_relations(request):
+    """Le relazioni di una scheda (``entita``), o tra due (``con``), per la lettura di Esplora (REQ-ANA-17): solo
+    versioni in uso di fonti attive, senza le rifiutate. È l'indirizzo che Esplora apre a tutti quando è pubblica
+    (REQ-NF-14): la coda della revisione (/api/relazioni/) resta riservata."""
+    entita, con = request.query_params.get("entita"), request.query_params.get("con")
+    if not str(entita or "").isdigit() or (con is not None and not str(con).isdigit()):
+        return Response({"errore": "«entita» (e «con», se c'è) vogliono il numero di una scheda"}, status=400)
+    qs = multilivello.relazioni({"entita": entita, **({"con": con} if con else {})}) \
+        .exclude(status=ReviewStatus.REJECTED)
+    pagine = PageNumberPagination()
+    pagina = pagine.paginate_queryset(qs, request)
+    return pagine.get_paginated_response(RelazioneEsploraSerializer(pagina, many=True).data)
 
 
 router.register("relazioni", RelazioneViewSet, basename="relazioni")

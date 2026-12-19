@@ -28,7 +28,9 @@ caricato. La versione dimostrativa non ha indirizzi propri: non dichiara un cano
 indicizzata.
 
 **robots.txt** (RFC 9309). Esclude le pagine di servizio e l'API e indica la mappa del sito. Nelle installazioni ad
-accesso riservato (`MSN_ACCESSO_RISERVATO=True`) esclude tutto, e le mappe del sito non esistono.
+accesso riservato (`MSN_ACCESSO_RISERVATO=True`) esclude tutto, e le mappe del sito non esistono. Con Esplora aperta a
+tutti (`MSN_SEZIONI_PUBBLICHE=esplora`, REQ-NF-14) `robots.txt` lascia passare la sola `/esplora`, che ha la sua
+testata indicizzabile; le altre pagine restano fuori dagli indici e senza dati.
 
 **Mappe del sito** (protocollo sitemaps.org). `/sitemap.xml` è un indice che rimanda a `sitemap-pagine.xml` (pagine
 principali e lettore di ogni fonte attiva, con la data della versione in uso) e a `sitemap-schede-1.xml`,
