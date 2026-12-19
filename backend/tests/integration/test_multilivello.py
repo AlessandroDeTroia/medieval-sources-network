@@ -56,6 +56,14 @@ def test_livelli_con_e_senza_inferenze(base, anonimo):
     assert [x["livello"] for x in m["legami"]][0] == "parentela"
     gervasio = next(x for x in m["partecipazione"] if x["nome"] == "Gervasio de Matino")
     assert gervasio["livelli"] >= 3 and 0 < gervasio["P"] <= 1
+    # comunità per livello: ogni livello con legami, con nomi delle schede; i confronti sui livelli a due a due
+    com = {x["codice"]: x for x in m["comunita"]["livelli"]}
+    assert set(com) == {"copresenza", "parentela", "politico", "feudale", "luoghi"}
+    assert com["parentela"]["calcolate"] and com["parentela"]["comunita"] == 1
+    assert len(m["comunita"]["confronti"]) == 10
+    assert all(c["pochi"] for c in m["comunita"]["confronti"])            # poche schede in comune nel campione
+    capi = [g["membri"][0]["nome"] for g in com["copresenza"]["gruppi"]]
+    assert capi and all(not n.isdigit() for n in capi)
 
     m = misura(anonimo, livelli="parentela,politico", inferenze=1)
     assert [x["codice"] for x in m["livelli"]] == ["parentela", "politico"] and m["copresenza"] is None

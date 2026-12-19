@@ -12,7 +12,12 @@ doi:10.1093/comnet/cnu016). Da qui:
   livello, 1 se sono divisi in parti uguali fra tutti;
 - **contrasti**: chi è tra i più collegati in un livello e non ha legami in un altro. È la domanda di Padgett e
   Ansell (1993, doi:10.1086/230190) sui Medici; qui si dice sempre quanti legami ha l'altro livello, perché
-  l'assenza in un livello povero di dati non dice nulla.
+  l'assenza in un livello povero di dati non dice nulla;
+- **comunità per livello confrontate**: le comunità di Louvain (Blondel et al. 2008,
+  doi:10.1088/1742-5468/2008/10/P10008) di ogni livello, confrontate a due a due sulle schede presenti in entrambi
+  con l'informazione mutua normalizzata (Danon et al. 2005, doi:10.1088/1742-5468/2005/09/P09008) e l'indice di Rand
+  corretto (Hubert, Arabie 1985, doi:10.1007/BF01908075); per i gruppi più grandi di un livello, in quanti gruppi
+  dell'altro si dividono i loro membri.
 
 **Deduzioni** (REQ-ARR-19). Due regole brevi e dichiarate, con certezza non superiore alla più bassa delle
 premesse e la catena delle prove:
@@ -29,6 +34,7 @@ Nessuna dipendenza da Django. Medieval Sources Network – opera di Alessandro D
 from __future__ import annotations
 
 import itertools
+import math
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 
@@ -51,6 +57,15 @@ ELENCO_DEDUZIONI = 200
 PRIMI = 5
 #: un livello entra nei contrasti come «livello in cui si è centrali» solo con almeno tanti legami
 MINIMO_LEGAMI_CONTRASTO = 3
+#: oltre tanti legami un livello non si divide in comunità qui (di solito la co-presenza di un ambito grande):
+#: costerebbe secondi, e le comunità della co-presenza sono già quelle del grafo di Esplora
+COMUNITA_MAX_LEGAMI = 30000
+#: un gruppo si elenca, e si segue nell'altro livello, con almeno tante schede
+MINIMO_GRUPPO = 3
+#: sotto tante schede in comune il confronto tra due livelli si dà, ma si dice che non si legge
+MINIMO_COMUNI = 10
+#: seme fisso di Louvain: stessi dati, stesse comunità
+SEME = 42
 
 
 @dataclass(frozen=True)
@@ -232,6 +247,107 @@ def contrasti(gs: dict[str, nx.Graph], nomi: dict[int, str] | None = None, primi
     return out
 
 
+def _chiave_peso(g: nx.Graph) -> str | None:
+    """Il peso degli archi: ``peso`` nei livelli delle relazioni, ``weight`` nella co-presenza costruita dal testo."""
+    for _, _, d in g.edges(data=True):
+        return "peso" if "peso" in d else "weight" if "weight" in d else None
+    return None
+
+
+def _gruppi(g: nx.Graph, nomi: dict[int, str], primi: int) -> tuple[dict[int, int], list[dict], float]:
+    """Comunità di Louvain di un livello: a quale gruppo va ogni scheda, i gruppi in ordine di grandezza (con la
+    scheda più collegata, che dà il nome al gruppo) e la modularità."""
+    chiave = _chiave_peso(g)
+    comms = sorted(nx.community.louvain_communities(g, weight=chiave, seed=SEME), key=lambda c: (-len(c), min(c)))
+    di = {v: i for i, c in enumerate(comms) for v in c}
+    gruppi = []
+    for i, c in enumerate(comms):
+        testa = sorted(c, key=lambda v: (-g.degree(v), v))[:primi]
+        gruppi.append({"gruppo": i, "dimensione": len(c),
+                       "membri": [{"id": v, "nome": nomi.get(v, str(v)), "grado": g.degree(v)} for v in testa]})
+    return di, gruppi, round(nx.community.modularity(g, comms, weight=chiave), 4)
+
+
+def confronta_partizioni(px: dict[int, int], py: dict[int, int]) -> dict:
+    """Due partizioni confrontate sulle schede che hanno entrambe.
+
+    - ``nmi``: informazione mutua normalizzata, 2·I(X;Y)/(H(X)+H(Y)) (Danon et al. 2005): 0 se i gruppi di un livello
+      non dicono nulla di quelli dell'altro, 1 se coincidono. Nessun valore se entrambe hanno un gruppo solo.
+    - ``ari``: indice di Rand corretto per il caso (Hubert, Arabie 1985): 0 come per partizioni casuali, 1 se
+      coincidono, negativo se si accordano meno del caso.
+    """
+    comuni = px.keys() & py.keys()
+    n = len(comuni)
+    if n < 2:
+        return {"comuni": n, "nmi": None, "ari": None}
+    tab = Counter((px[v], py[v]) for v in comuni)
+    ax, by = Counter(px[v] for v in comuni), Counter(py[v] for v in comuni)
+
+    def entropia(c: Counter) -> float:
+        return -sum(k / n * math.log(k / n) for k in c.values())
+
+    hx, hy = entropia(ax), entropia(by)
+    info = sum(k / n * math.log(k * n / (ax[a] * by[b])) for (a, b), k in tab.items())
+    nmi = round(max(0.0, min(1.0, 2 * info / (hx + hy))), 4) if hx + hy > 0 else None
+
+    def coppie(k: int) -> float:
+        return k * (k - 1) / 2
+
+    insieme = sum(coppie(k) for k in tab.values())
+    sa, sb = sum(coppie(k) for k in ax.values()), sum(coppie(k) for k in by.values())
+    atteso = sa * sb / coppie(n)
+    massimo = (sa + sb) / 2
+    ari = round((insieme - atteso) / (massimo - atteso), 4) if massimo != atteso else None
+    return {"comuni": n, "nmi": nmi, "ari": ari}
+
+
+def _divisi(x: str, y: str, px: dict[int, int], py: dict[int, int], gruppi_x: list[dict], primi: int) -> list[dict]:
+    """Per i gruppi più grandi del livello ``x``: i loro membri presenti anche in ``y``, in quanti gruppi di ``y``
+    stanno e quanti ne ha il gruppo più numeroso."""
+    membri = defaultdict(list)
+    for v, i in px.items():
+        if v in py:
+            membri[i].append(v)
+    out = []
+    for gr in gruppi_x:
+        comuni = membri.get(gr["gruppo"], [])
+        if gr["dimensione"] < MINIMO_GRUPPO or len(comuni) < MINIMO_GRUPPO:
+            continue
+        dove = Counter(py[v] for v in comuni)
+        out.append({"livello": x, "altro": y, "gruppo": gr["gruppo"], "capo": gr["membri"][0],
+                    "dimensione": gr["dimensione"], "comuni": len(comuni), "gruppi_nell_altro": len(dove),
+                    "nel_maggiore": dove.most_common(1)[0][1]})
+        if len(out) >= primi:
+            break
+    return out
+
+
+def comunita(gs: dict[str, nx.Graph], nomi: dict[int, str] | None = None, primi: int = PRIMI) -> dict:
+    """Comunità di ogni livello con legami e confronto a due a due (REQ-ANA-16)."""
+    nomi = nomi or {}
+    livelli, partizioni, gruppi = [], {}, {}
+    for liv, g in gs.items():
+        m = g.number_of_edges()
+        if not m:
+            continue
+        if m > COMUNITA_MAX_LEGAMI:
+            livelli.append({"codice": liv, "calcolate": False, "legami": m,
+                            "motivo": f"più di {COMUNITA_MAX_LEGAMI} legami: le comunità di questo livello si vedono "
+                                      "nel grafo di Esplora"})
+            continue
+        partizioni[liv], gruppi[liv], q = _gruppi(g, nomi, primi)
+        livelli.append({"codice": liv, "calcolate": True, "legami": m, "comunita": len(gruppi[liv]),
+                        "modularita": q, "gruppi": [x for x in gruppi[liv] if x["dimensione"] >= MINIMO_GRUPPO][:primi],
+                        "in_gruppi_piccoli": sum(x["dimensione"] for x in gruppi[liv] if x["dimensione"] < MINIMO_GRUPPO)})
+    confronti = []
+    for x, y in itertools.combinations(sorted(partizioni), 2):
+        c = confronta_partizioni(partizioni[x], partizioni[y])
+        confronti.append({"a": x, "b": y, **c, "pochi": c["comuni"] < MINIMO_COMUNI,
+                          "divisi": [*_divisi(x, y, partizioni[x], partizioni[y], gruppi[x], primi),
+                                     *_divisi(y, x, partizioni[y], partizioni[x], gruppi[y], primi)]})
+    return {"livelli": livelli, "confronti": confronti}
+
+
 def misure_aggregata(gs: dict[str, nx.Graph], insiemi: dict[str, set], nomi: dict[int, str] | None = None,
                      primi: int = PRIMI) -> dict:
     """Le stesse misure di :func:`misure` sulla rete aggregata, contate dalle coppie senza costruire un altro grafo."""
@@ -279,6 +395,7 @@ class Valutazione:
     partecipazione: list[dict] = field(default_factory=list)
     distribuzione: dict = field(default_factory=dict)
     contrasti: list[dict] = field(default_factory=list)
+    comunita: dict = field(default_factory=dict)
     deduzioni: list[dict] = field(default_factory=list)
     deduzioni_totale: int = 0
     avvertenze: list[str] = field(default_factory=list)
@@ -308,6 +425,7 @@ def valuta(legami: list[Legame], livelli: list[str], etichette: dict[str, str] |
                         if d["livelli"] > 1][:max(primi * 4, 20)]
     v.distribuzione = dict(sorted(Counter(d["livelli"] for d in part.values()).items()))
     v.contrasti = contrasti(gs, nomi, primi)
+    v.comunita = comunita({liv: gs[liv] for liv in livelli}, nomi, primi)
     v.deduzioni = [{"a": x.a, "b": x.b, "nome_a": nomi.get(x.a, str(x.a)), "nome_b": nomi.get(x.b, str(x.b)),
                     "tipo": x.tipo, "regola": x.regola, "certezza": x.certezza, "prove": list(x.prova)}
                    for x in dedotti[:ELENCO_DEDUZIONI]]

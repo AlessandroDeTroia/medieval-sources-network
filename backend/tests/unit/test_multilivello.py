@@ -93,3 +93,55 @@ def test_troppi_figli_per_una_scheda_niente_deduzioni():
     v = mm.valuta(legami, ["parentela"], deduzioni=True)
     assert v.deduzioni_totale == 1 and (v.deduzioni[0]["a"], v.deduzioni[0]["b"]) == (1000, 1001)
     assert any("non applicate a 1 schede con più di 20 figli" in a for a in v.avvertenze)
+
+
+def _famiglie(livello, gruppi):
+    """Un legame tra ogni due schede dello stesso gruppo."""
+    import itertools
+    return [L(a, b, "x", [livello]) for g in gruppi for a, b in itertools.combinations(g, 2)]
+
+
+@pytest.mark.req("REQ-ANA-16")
+def test_comunita_per_livello_confrontate_nmi_e_rand_corretto():
+    # parentela: due famiglie; politico: due fazioni che tagliano le famiglie a metà; feudale: come la parentela
+    legami = (_famiglie("parentela", [(1, 2, 3, 4), (5, 6, 7, 8)]) + _famiglie("politico", [(1, 2, 5, 6), (3, 4, 7, 8)])
+              + _famiglie("feudale", [(1, 2, 3, 4), (5, 6, 7, 8)]))
+    c = mm.comunita(mm.strati(legami, ["parentela", "politico", "feudale"]), {1: "Galvano", 3: "Manfredi"})
+    per = {x["codice"]: x for x in c["livelli"]}
+    assert per["parentela"]["comunita"] == 2 and per["parentela"]["modularita"] == pytest.approx(0.5)
+    assert [g["dimensione"] for g in per["parentela"]["gruppi"]] == [4, 4]
+    assert per["parentela"]["gruppi"][0]["membri"][0] == {"id": 1, "nome": "Galvano", "grado": 3}
+    conf = {(x["a"], x["b"]): x for x in c["confronti"]}
+    stessi = conf[("feudale", "parentela")]
+    assert (stessi["comuni"], stessi["nmi"], stessi["ari"]) == (8, 1.0, 1.0)
+    tagliati = conf[("parentela", "politico")]
+    assert tagliati["nmi"] == 0.0
+    # Rand corretto: 4 coppie insieme in entrambi; attese 12·12/28; massimo 12
+    assert tagliati["ari"] == pytest.approx((4 - 144 / 28) / (12 - 144 / 28), abs=1e-4)
+    assert tagliati["pochi"] is True                                    # 8 schede in comune: meno di 10
+    famiglia = next(d for d in tagliati["divisi"] if d["livello"] == "parentela" and d["capo"]["id"] == 1)
+    assert famiglia | {"capo": None} == {"livello": "parentela", "altro": "politico", "gruppo": 0, "capo": None,
+                                          "dimensione": 4, "comuni": 4, "gruppi_nell_altro": 2, "nel_maggiore": 2}
+    assert not stessi["divisi"] or all(d["gruppi_nell_altro"] == 1 for d in stessi["divisi"])
+
+
+@pytest.mark.req("REQ-ANA-16")
+def test_confronto_di_partizioni_casi_limite():
+    assert mm.confronta_partizioni({1: 0}, {2: 0}) == {"comuni": 0, "nmi": None, "ari": None}
+    # un gruppo solo in entrambi: nulla da confrontare
+    assert mm.confronta_partizioni({1: 0, 2: 0, 3: 0}, {1: 5, 2: 5, 3: 5})["nmi"] is None
+    # stesse divisioni con etichette diverse: identiche
+    r = mm.confronta_partizioni({1: 0, 2: 0, 3: 1, 4: 1}, {1: 7, 2: 7, 3: 2, 4: 2, 9: 1})
+    assert r == {"comuni": 4, "nmi": 1.0, "ari": 1.0}
+
+
+@pytest.mark.req("REQ-ANA-16")
+def test_comunita_livelli_troppo_grandi_e_dentro_valuta(monkeypatch):
+    legami = _famiglie("parentela", [(1, 2, 3), (4, 5, 6)]) + _famiglie("copresenza", [(1, 2, 3, 4, 5, 6)])
+    monkeypatch.setattr(mm, "COMUNITA_MAX_LEGAMI", 10)
+    v = mm.valuta(legami, ["parentela", "copresenza", "militare"])
+    per = {x["codice"]: x for x in v.comunita["livelli"]}
+    assert set(per) == {"parentela", "copresenza"}                      # il livello vuoto non c'è
+    assert per["copresenza"]["calcolate"] is False and per["copresenza"]["legami"] == 15
+    assert "grafo di Esplora" in per["copresenza"]["motivo"]
+    assert per["parentela"]["calcolate"] is True and v.comunita["confronti"] == []
