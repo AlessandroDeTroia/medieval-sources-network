@@ -12,7 +12,8 @@ from apps.notifications.api import AttivitaViewSet, NotificaViewSet
 from apps.networks import explore as exploration
 from apps.networks.services import export_run
 from apps.networks.tasks import compute_network, verify_network
-from apps.factoids.models import Mention
+from apps.factoids import multilivello
+from apps.factoids.models import Factoid, Mention
 from apps.prosopography import schede
 from apps.prosopography.models import (Arricchimento, DatoEsterno, DecisionePersonale, Entity, ExternalId,
                                          Proposta)
@@ -1229,6 +1230,101 @@ class ArricchimentoViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, vie
         return Response(ArricchimentoSerializer(lavoro).data, status=202)
 
 
+# ----------------------------------------------------------------- relazioni a più livelli (REQ-ARR-17, REQ-ANA-16)
+@api_view(["GET"])
+@permission_classes([permissions.AllowAny])
+def multilivello_view(request):
+    """Relazioni dell'ambito raccolte per livello, con le misure per livello e tra livelli.
+
+    Ambito e filtri come in Esplora; in più ``livelli`` (codici separati da virgole, «copresenza» compresa),
+    ``esterni`` (no, accettati, tutti: parentele di Wikidata), ``deduzioni`` (regole di parentela brevi) e
+    ``copresenza`` (0 per toglierla).
+    """
+    try:
+        return Response(multilivello.valuta(request.query_params, request.user))
+    except exploration.ScopeError as exc:
+        return Response({"errore": str(exc)}, status=400)
+
+
+@api_view(["GET"])
+@permission_classes([permissions.AllowAny])
+def livelli_view(request):
+    """Livelli semantici e tipi di relazione del vocabolario comune (REQ-ARR-18)."""
+    etichette, tipi = multilivello.vocabolario()
+    return Response({"livelli": [{"codice": k, "etichetta": v} for k, v in etichette.items()],
+                     "tipi": [{"codice": t["code"], "etichetta": t["label"], "inverso": t["inverso"],
+                               "livelli": t["livelli"], "oggetto": t["oggetto"], "simmetrico": t["simmetrico"]}
+                              for t in tipi.values()],
+                     "regole": multilivello.mm.REGOLE})
+
+
+class SchedaMinima(serializers.Serializer):
+    id = serializers.IntegerField()
+    label = serializers.CharField()
+    kind = serializers.CharField()
+
+
+class RelazioneSerializer(serializers.ModelSerializer):
+    soggetto = SchedaMinima(source="subject", read_only=True)
+    oggetto = SchedaMinima(source="obj", read_only=True)
+    tipo = serializers.CharField(source="relation_type.code", read_only=True)
+    tipo_etichetta = serializers.CharField(source="relation_type.label", read_only=True)
+    livelli = serializers.ListField(source="relation_type.livelli", read_only=True)
+    fonte = serializers.CharField(source="segment.document.version.source.title", read_only=True)
+    documento = serializers.CharField(source="segment.document.__str__", read_only=True)
+    origine = serializers.SerializerMethodField()
+    contesto = serializers.SerializerMethodField()
+    decisa_da = serializers.SlugRelatedField(slug_field="username", read_only=True)
+
+    class Meta:
+        model = Factoid
+        fields = ["id", "segment", "soggetto", "oggetto", "tipo", "tipo_etichetta", "livelli", "fonte", "documento",
+                  "origine", "provenance", "resp", "cert", "status", "nota", "decisa_da", "decisa_il", "contesto",
+                  "not_before", "not_after"]
+
+    def get_origine(self, f):
+        return multilivello.ORIGINE.get(f.provenance, "fonte")
+
+    def get_contesto(self, f):
+        t = f.segment.text
+        return t if len(t) <= 400 else t[:400] + "…"
+
+
+class RelazioneViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
+    """Relazioni dei passi da rivedere o già decise; un amministratore le decide o ne aggiunge di nuove.
+
+    Filtri: ``stato``, ``livello``, ``tipo``, ``fonte``, ``entita``, ``origine`` (fonte, modulo, studioso).
+    """
+    serializer_class = RelazioneSerializer
+    permission_classes = [permissions.AllowAny]
+
+    def get_queryset(self):
+        return multilivello.relazioni(self.request.query_params)
+
+    def create(self, request):
+        if not request.user.is_staff:
+            return Response({"errore": "solo gli amministratori aggiungono relazioni"}, status=403)
+        d = request.data
+        try:
+            f = multilivello.aggiungi(request.user, int(d.get("segmento") or 0), int(d.get("soggetto") or 0),
+                                      int(d.get("oggetto") or 0), str(d.get("tipo") or ""),
+                                      str(d.get("certezza") or "medium"), str(d.get("nota") or ""))
+        except (TypeError, ValueError) as exc:
+            return Response({"errore": str(exc)}, status=400)
+        return Response(RelazioneSerializer(f).data, status=201)
+
+    @action(detail=True, methods=["post"], permission_classes=[permissions.IsAdminUser])
+    def decidi(self, request, pk=None):
+        f = self.get_object()
+        try:
+            multilivello.decidi(f, request.user, str(request.data.get("esito") or ""),
+                                str(request.data.get("nota") or ""), request.data.get("tipo"))
+        except ValueError as exc:
+            return Response({"errore": str(exc)}, status=400)
+        return Response(RelazioneSerializer(f).data)
+
+
+router.register("relazioni", RelazioneViewSet, basename="relazioni")
 router.register("arricchimenti", ArricchimentoViewSet, basename="arricchimenti")
 router.register("corpora", CorpusViewSet)
 router.register("fonti", SourceViewSet)

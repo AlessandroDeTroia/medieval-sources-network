@@ -2,6 +2,7 @@
 
 Riferimenti: Bradley e Short 2005; Pasin e Bradley 2015.
 """
+from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import models
 
@@ -114,6 +115,11 @@ class Factoid(models.Model):
     resp = models.CharField(max_length=200)
     cert = models.CharField(max_length=10, choices=Cert.choices, default=Cert.HIGH)
     status = models.CharField(max_length=20, choices=ReviewStatus.choices, default=ReviewStatus.UNREVIEWED)
+    # revisione delle relazioni (REQ-ARR-17): chi ha deciso, quando e perché; per le relazioni aggiunte a mano, la nota
+    nota = models.TextField(blank=True)
+    decisa_da = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+                                  related_name="+")
+    decisa_il = models.DateTimeField(null=True, blank=True)
 
     def clean(self):
         check_interval(self.not_before, self.not_after)

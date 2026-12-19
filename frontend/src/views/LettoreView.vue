@@ -4,7 +4,9 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { get, type DocIndexEntry, type Mention, type TextPage } from '../api'
+import { STATIC, get, type DocIndexEntry, type Mention, type TextPage } from '../api'
+import NuovaRelazione from '../components/NuovaRelazione.vue'
+import { caricaSessione, sessione } from '../sessione'
 
 const props = defineProps<{ version: string }>()
 const route = useRoute()
@@ -12,6 +14,7 @@ const router = useRouter()
 const data = ref<TextPage | null>(null)
 const index = ref<DocIndexEntry[]>([])
 const active = ref<Mention | null>(null)
+const activeSeg = ref<{ id: number; mentions: Mention[] } | null>(null)
 const error = ref('')
 const search = ref('')
 const focus = ref<number | null>(null)
@@ -55,7 +58,7 @@ async function loadIndex() {
 function goPage(p: number) { router.push({ name: 'lettore', params: { version: props.version }, query: { pagina: String(p) } }) }
 function openDoc(d: DocIndexEntry) { search.value = ''; router.push({ name: 'lettore', params: { version: props.version }, query: { documento: String(d.id) } }) }
 
-onMounted(() => { load(); loadIndex() })
+onMounted(() => { load(); loadIndex(); if (!STATIC) void caricaSessione() })
 watch(() => props.version, () => { load(); loadIndex() })
 watch(() => [route.query.pagina, route.query.documento], load)
 </script>
@@ -94,7 +97,7 @@ watch(() => [route.query.pagina, route.query.documento], load)
         <p v-for="s in d.segments" :key="s.id" class="testo-fonte">
           <template v-for="(p, i) in pieces(s.text, s.mentions)" :key="i">
             <span v-if="p.m" :class="[p.m.kind === 'place' ? 'm-place' : 'm-person', p.m.provenance === 'prov-inference' && 'm-inferred']"
-                  :title="p.m.label" @click="active = p.m">{{ p.text }}</span>
+                  :title="p.m.label" @click="active = p.m; activeSeg = s">{{ p.text }}</span>
             <template v-else>{{ p.text }}</template>
           </template>
         </p>
@@ -105,6 +108,7 @@ watch(() => [route.query.pagina, route.query.documento], load)
         <h2>{{ active.surface }}</h2>
         <p>Entità: <RouterLink :to="{ name: 'scheda', params: { id: active.entity } }">{{ active.label }}</RouterLink></p>
         <p>Provenienza: <code>{{ active.provenance }}</code><br>Certezza: {{ active.cert }}</p>
+        <NuovaRelazione v-if="!STATIC && sessione.amministratore && activeSeg" :segmento="activeSeg.id" :soggetto="active" :menzioni="activeSeg.mentions" />
       </template>
       <p v-else class="muted">Nessuna menzione selezionata.</p>
     </aside>
