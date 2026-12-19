@@ -63,7 +63,14 @@ Da ogni decisione, **Proponi per la base comune** crea una proposta, con la nota
 
 - ognuno vede le sue decisioni e le sue proposte, con l'esito;
 - un amministratore vede tutte le proposte e le **accetta** o le **rifiuta**. Per rifiutare serve una motivazione, che
-  chi ha proposto legge accanto alla decisione.
+  chi ha proposto legge accanto alla decisione;
+- si **filtrano** per stato, tipo e scheda. Una scheda si cerca per nome o con il pulsante accanto al suo nome in
+  una riga, e si sceglie se la si vuole come scheda proposta, come bersaglio o tutte e due: così si vede insieme
+  tutto ciò che la riguarda;
+- si **decidono più proposte insieme**: si scelgono una per una o tutte quelle in attesa mostrate, poi «Accetta» o
+  «Rifiuta» (con la motivazione), sempre con una conferma. Ogni proposta si decide da sé: una che non si può decidere
+  (già decisa da altri, o un'unione circolare, cioè verso una scheda già ricondotta a questa) non ferma le altre,
+  resta scelta e il resoconto dice perché.
 
 Accettare una proposta cambia la base comune per tutti. Un'unione diventa `merged_into`, un'esclusione diventa
 `escluso_dalle_reti`. La scheda conserva la storia della modifica nei suoi attributi: proposta, chi l'ha fatta, chi
@@ -81,8 +88,9 @@ lì, ma il loro esito si decide dall'interfaccia, che registra chi decide e quan
 | `POST /api/decisioni/` | `{entita, tipo, bersaglio?, nota?, conferma?}`; 409 con `avvisi` se ci sono problemi e manca `conferma: true` |
 | `DELETE /api/decisioni/<id>/` | annulla una decisione |
 | `POST /api/decisioni/<id>/proponi/` | propone la decisione per la base comune |
-| `GET /api/proposte/?stato=` | le mie proposte, o tutte per un amministratore |
+| `GET /api/proposte/?stato=&tipo=&scheda=&ruolo=` | le mie proposte, o tutte per un amministratore; `scheda` comprende le schede ricondotte a essa, `ruolo` è `proposta`, `bersaglio` o (se manca) tutte e due |
 | `POST /api/proposte/<id>/esito/` | `{esito: accettata\|rifiutata, motivazione}`, solo amministratori |
+| `POST /api/proposte/esiti/` | `{ids, esito, motivazione}`: lo stesso esito per più proposte; risponde `{decise, errori}` |
 | `GET /api/esplora/?vista=personale` | esplorazione con le mie decisioni |
 | `GET /api/entita/<id>/menzioni/?vista=personale` | menzioni comprese quelle delle schede che ho ricondotto |
 

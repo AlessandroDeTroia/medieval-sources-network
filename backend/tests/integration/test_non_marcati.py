@@ -99,3 +99,33 @@ def test_dal_pannello_e_opzioni(amministratore, fonte, v1, client_amministratore
     r = client_amministratore.post("/api/arricchimenti/", {"modulo": "non-marcati", "fonte": fonte.pk})
     assert r.status_code == 202
     assert Arricchimento.objects.get(pk=r.json()["id"]).stato == "finito"
+
+
+@pytest.mark.req("REQ-ARR-05", "REQ-ARR-10", "REQ-ARR-32")
+def test_un_rifiuto_torna_solo_se_cambia_il_bersaglio(amministratore, fonte, v1):
+    cerca(lavoro(fonte, amministratore))
+    gervasio = Entity.objects.get(label="Gervasio de Matino")
+    proposta = Mention.objects.get(resp__startswith="non-marcati ", surface="Gervasio de Matino")
+    proposta.status = ReviewStatus.REJECTED
+    proposta.save()
+    data = DataNelTesto.objects.get(not_before=datetime.date(1260, 1, 1))
+    data.stato = DataNelTesto.Stato.RIFIUTATA
+    data.save()
+
+    # stesso tratto, stessa scheda, stessa data: non tornano
+    esito = cerca(lavoro(fonte, amministratore))
+    stesso = Mention.objects.filter(segment=proposta.segment, start=proposta.start, entity=gervasio)
+    nel_1260 = DataNelTesto.objects.filter(not_before=datetime.date(1260, 1, 1))
+    assert stesso.count() == 1 and list(nel_1260.values_list("stato", flat=True)) == [DataNelTesto.Stato.RIFIUTATA]
+    assert esito["date"]["date_proposte"] == 1                                    # solo quella del 1258, ancora in attesa
+
+    # il rifiuto era per un'altra scheda e per un'altra data: sullo stesso tratto si propongono quelle nuove
+    altra = Entity.objects.create(kind="person", label="Gervasio di Foggia")
+    stesso.update(entity=altra)
+    DataNelTesto.objects.filter(pk=data.pk).update(not_before=datetime.date(1206, 1, 1), not_after=datetime.date(1206, 12, 31))
+    esito = cerca(lavoro(fonte, amministratore))
+    nuova = Mention.objects.get(segment=proposta.segment, start=proposta.start, entity=gervasio)
+    assert nuova.status == ReviewStatus.UNREVIEWED and nuova.provenance == Provenance.INFERENCE
+    assert Mention.objects.get(pk=proposta.pk).status == ReviewStatus.REJECTED          # il rifiuto resta
+    assert esito["date"]["date_proposte"] == 2
+    assert nel_1260.get().stato == DataNelTesto.Stato.PROPOSTA                     # la proposta nuova, accanto al rifiuto

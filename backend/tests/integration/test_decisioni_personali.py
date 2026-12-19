@@ -202,3 +202,46 @@ def test_proposte_accettate_o_rifiutate_da_un_amministratore(codice, client_stud
         assert adm.post(f"/api/proposte/{x.pk}/esito/", {"esito": "accettata"}, format="json").status_code == 200
         assert controllo(Entity.objects.get(pk=p["Ugo"].pk))
     assert str(d).startswith("studioso · unisci")
+
+
+@pytest.mark.req("REQ-MOD-10")
+def test_proposte_filtrate_per_scheda_e_decise_insieme(client_amministratore, client_studioso, studioso):
+    s = {n: Entity.objects.create(kind="person", label=n) for n in ("Ugo", "Ugone", "Hugo", "Pietro", "Petrus", "Carlo")}
+    variante = Entity.objects.create(kind="person", label="Ugo II", merged_into=s["Ugo"])
+    p1 = Proposta.objects.create(autore=studioso, entita=s["Ugone"], tipo="unisci", bersaglio=s["Ugo"])
+    p2 = Proposta.objects.create(autore=studioso, entita=s["Hugo"], tipo="unisci", bersaglio=s["Ugo"])
+    p3 = Proposta.objects.create(autore=studioso, entita=s["Ugo"], tipo="escludi")
+    p4 = Proposta.objects.create(autore=studioso, entita=variante, tipo="includi")
+    p5 = Proposta.objects.create(autore=studioso, entita=s["Petrus"], tipo="unisci", bersaglio=s["Pietro"])
+    p6 = Proposta.objects.create(autore=studioso, entita=s["Pietro"], tipo="unisci", bersaglio=s["Petrus"])   # al contrario
+    ids = lambda **q: sorted(x["id"] for x in client_amministratore.get("/api/proposte/", q).json())    # noqa: E731
+
+    # una scheda vista da tutte e due le parti, con le sue varianti ricondotte; o solo da una
+    assert ids(scheda=s["Ugo"].pk) == sorted([p1.pk, p2.pk, p3.pk, p4.pk])
+    assert ids(scheda=s["Ugo"].pk, ruolo="bersaglio") == sorted([p1.pk, p2.pk])
+    assert ids(scheda=s["Ugo"].pk, ruolo="proposta") == sorted([p3.pk, p4.pk])
+    assert ids(scheda=s["Ugo"].pk, tipo="unisci") == sorted([p1.pk, p2.pk])
+    assert ids(scheda="x") == []
+
+    url = "/api/proposte/esiti/"
+    assert client_studioso.post(url, {"ids": [p1.pk], "esito": "accettata"}, format="json").status_code == 403
+    assert client_amministratore.post(url, {"ids": [p1.pk], "esito": "rifiutata"}, format="json").status_code == 400
+    assert client_amministratore.post(url, {"ids": [], "esito": "accettata"}, format="json").status_code == 400
+    assert client_amministratore.post(url, {"ids": ["a"], "esito": "accettata"}, format="json").status_code == 400
+
+    # più insieme: quelle che non si possono decidere non fermano le altre e si dice perché
+    r = client_amministratore.post(url, {"ids": [p1.pk, p2.pk, p5.pk, p6.pk, 999999], "esito": "accettata",
+                                         "motivazione": "stessa persona"}, format="json").json()
+    assert sorted(x["id"] for x in r["decise"]) == sorted([p1.pk, p2.pk, p5.pk])
+    assert {x["id"]: x["errore"] for x in r["errori"]} == {
+        p6.pk: "unione circolare: «Petrus» è già ricondotta a «Pietro»", 999999: "proposta inesistente"}
+    assert Entity.objects.get(pk=s["Ugone"].pk).merged_into_id == s["Ugo"].pk
+    assert Entity.objects.get(pk=s["Pietro"].pk).merged_into_id is None
+    assert Proposta.objects.get(pk=p6.pk).stato == "in attesa"
+    r = client_amministratore.post(url, {"ids": [p1.pk, p3.pk], "esito": "rifiutata", "motivazione": "persona storica"},
+                                   format="json").json()
+    assert [x["id"] for x in r["decise"]] == [p3.pk] and r["errori"] == [{"id": p1.pk, "errore": "la proposta è già accettata"}]
+    assert Proposta.objects.get(pk=p3.pk).motivazione == "persona storica"
+    # anche la decisione singola rifiuta il cerchio
+    r = client_amministratore.post(f"/api/proposte/{p6.pk}/esito/", {"esito": "accettata"}, format="json")
+    assert r.status_code == 400 and "circolare" in r.json()["errore"]

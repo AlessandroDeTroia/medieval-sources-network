@@ -210,8 +210,17 @@ def applica_proposta(proposta: Proposta, amministratore, accetta: bool, motivazi
     """Esito di una proposta. Se accettata, la decisione entra nella base comune e quella personale, ora
     superflua, si toglie; la base comune cambia solo qui, per mano di un amministratore."""
     e = proposta.entita
+    e.refresh_from_db()                      # più proposte decise insieme: la precedente può averla appena cambiata
     if accetta:
         if proposta.tipo == "unisci":
+            # niente cerchi: il bersaglio non può essere (o essere ricondotto a) la scheda stessa
+            # (letto dal database: in una decisione a più proposte la precedente può averlo appena ricondotto)
+            b, visti = proposta.bersaglio_id, set()
+            while b is not None and b not in visti:
+                if b == e.pk:
+                    raise ValueError(f"unione circolare: «{proposta.bersaglio.label}» è già ricondotta a «{e.label}»")
+                visti.add(b)
+                b = Entity.objects.filter(pk=b).values_list("merged_into_id", flat=True).first()
             e.merged_into = proposta.bersaglio
         elif proposta.tipo == "separa":
             e.merged_into = None

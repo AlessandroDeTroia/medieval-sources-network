@@ -1,5 +1,6 @@
 """API REST del portale (Django REST Framework)."""
 from django.conf import settings
+from django.db import transaction
 from django.db.models import Q as models_q
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
@@ -951,7 +952,11 @@ class DecisioneViewSet(mixins.ListModelMixin, mixins.CreateModelMixin, mixins.De
 
 
 class PropostaViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
-    """Proposte per la base comune: ognuno vede le sue, gli amministratori tutte e ne decidono l'esito."""
+    """Proposte per la base comune: ognuno vede le sue, gli amministratori tutte e ne decidono l'esito, una per una o
+    più insieme (``esiti``).
+
+    Filtri: ``stato``, ``tipo``, ``scheda`` (con le schede ricondotte a essa) e ``ruolo``: ``proposta`` (la scheda
+    di cui si propone qualcosa), ``bersaglio`` (la scheda verso cui la si unisce) o, se manca, tutte e due."""
     serializer_class = PropostaSerializer
     permission_classes = [permissions.IsAuthenticated]
     pagination_class = None
@@ -960,9 +965,52 @@ class PropostaViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
         qs = Proposta.objects.select_related("entita", "bersaglio", "autore", "decisa_da")
         if not self.request.user.is_staff:
             qs = qs.filter(autore=self.request.user)
-        if stato := self.request.query_params.get("stato"):
+        q = self.request.query_params
+        if stato := q.get("stato"):
             qs = qs.filter(stato=stato)
+        if tipo := q.get("tipo"):
+            qs = qs.filter(tipo=tipo)
+        if scheda := q.get("scheda"):
+            try:
+                ids = {int(scheda), *Entity.objects.filter(merged_into_id=int(scheda)).values_list("pk", flat=True)}
+            except ValueError:
+                return qs.none()
+            ruolo = q.get("ruolo") or "entrambe"
+            qs = qs.filter(entita_id__in=ids) if ruolo == "proposta" else qs.filter(bersaglio_id__in=ids) \
+                if ruolo == "bersaglio" else qs.filter(models_q(entita_id__in=ids) | models_q(bersaglio_id__in=ids))
         return qs
+
+    @action(detail=False, methods=["post"])
+    def esiti(self, request):
+        """Lo stesso esito per più proposte in attesa (``ids``), nell'ordine dato: ognuna si decide da sé, e una che
+        non si può decidere (già decisa, unione circolare) non ferma le altre; si dice quali e perché."""
+        if not request.user.is_staff:
+            return Response({"errore": "serve l'accesso come amministratore"}, status=403)
+        esito = request.data.get("esito")
+        motivazione = str(request.data.get("motivazione") or "").strip()
+        ids = request.data.get("ids")
+        if esito not in ("accettata", "rifiutata"):
+            return Response({"errore": "esito: accettata o rifiutata"}, status=400)
+        if esito == "rifiutata" and not motivazione:
+            return Response({"errore": "per rifiutare serve una motivazione"}, status=400)
+        if not isinstance(ids, list) or not ids or not all(isinstance(i, int) for i in ids):
+            return Response({"errore": "servono gli identificativi delle proposte (ids)"}, status=400)
+        trovate = {p.pk: p for p in self.get_queryset().filter(pk__in=ids)}
+        decise, errori = [], []
+        for i in dict.fromkeys(ids):
+            p = trovate.get(i)
+            if p is None:
+                errori.append({"id": i, "errore": "proposta inesistente"})
+                continue
+            if p.stato != Proposta.Stato.IN_ATTESA:
+                errori.append({"id": i, "errore": f"la proposta è già {p.stato}"})
+                continue
+            try:
+                with transaction.atomic():
+                    decise.append(PropostaSerializer(applica_proposta(p, request.user, esito == "accettata", motivazione)).data)
+            except ValueError as exc:
+                errori.append({"id": i, "errore": str(exc)})
+        return Response({"decise": decise, "errori": errori})
 
     @action(detail=True, methods=["post"])
     def esito(self, request, pk=None):
@@ -977,7 +1025,11 @@ class PropostaViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
             return Response({"errore": "esito: accettata o rifiutata"}, status=400)
         if esito == "rifiutata" and not motivazione:
             return Response({"errore": "per rifiutare serve una motivazione"}, status=400)
-        return Response(PropostaSerializer(applica_proposta(p, request.user, esito == "accettata", motivazione)).data)
+        try:
+            with transaction.atomic():
+                return Response(PropostaSerializer(applica_proposta(p, request.user, esito == "accettata", motivazione)).data)
+        except ValueError as exc:
+            return Response({"errore": str(exc)}, status=400)
 
     @action(detail=False, url_path="da-decidere")
     def da_decidere(self, request):

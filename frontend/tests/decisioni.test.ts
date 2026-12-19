@@ -181,6 +181,86 @@ describe('Proposte per la base comune', () => {
     expect(wrapper.findAll('table')[1].text()).toContain('accettata')
   })
 
+  it('REQ-MOD-10 si filtra per scheda proposta o bersaglio e si decidono più proposte insieme, con conferma', async () => {
+    const { sessione } = await import('../src/sessione')
+    sessione.value = { ...UTENTE, amministratore: true }
+    const ugo = scheda({ id: 7, label: 'Ugo' })
+    let elenco = [
+      proposta({ id: 1, entita: 3, entita_scheda: scheda({ id: 3, label: 'Ugone' }), bersaglio: 7, bersaglio_scheda: ugo, avvisi: [] }),
+      proposta({ id: 2, entita: 4, entita_scheda: scheda({ id: 4, label: 'Hugo' }), bersaglio: 7, bersaglio_scheda: ugo, avvisi: [] }),
+      proposta({ id: 3, entita: 7, entita_scheda: ugo, tipo: 'escludi', bersaglio: null, bersaglio_scheda: null, avvisi: [] }),
+      proposta({ id: 4, avvisi: [] }),
+      proposta({ id: 5, entita: 9, entita_scheda: scheda({ id: 9, label: 'Pietro' }), bersaglio: 7, bersaglio_scheda: ugo, stato: 'rifiutata', avvisi: [] }),
+    ]
+    const base = get.getMockImplementation()!
+    get.mockImplementation(async (path: string, params: Record<string, unknown> = {}) => path === 'proposte/' ? elenco : base(path, params))
+    const { wrapper } = await monta(ProposteSchede)
+    const righe = () => wrapper.find('[aria-labelledby=titolo-proposte] table').findAll('tbody tr')
+      .map(r => r.find('input[type=checkbox]').exists() ? Number(r.find('input[type=checkbox]').attributes('aria-label')!.match(/\d+/)![0]) : 0)
+    const stato = () => wrapper.find('.filtri-proposte [role=status]').text()
+    expect(stato()).toBe('5 di 5')
+
+    // tutte le proposte di Ugo, dal pulsante accanto al nome: come proposta e come bersaglio
+    await wrapper.find('button[aria-label="Tutte le proposte di Ugo"]').trigger('click')
+    expect((wrapper.find('.filtri-proposte .scheda input').element as HTMLInputElement).value).toBe('Ugo (#7)')
+    expect(stato()).toBe('4 di 5')
+    expect(righe()).toEqual([1, 2, 3, 0])                                     // la rifiutata non si sceglie
+    await wrapper.findAll('.filtri-proposte select')[2].setValue('bersaglio')
+    expect(stato()).toBe('3 di 5')
+    await wrapper.findAll('.filtri-proposte select')[2].setValue('proposta')
+    expect(stato()).toBe('1 di 5')
+    await wrapper.findAll('.filtri-proposte select')[2].setValue('entrambe')
+    await wrapper.findAll('.filtri-proposte select')[0].setValue('in attesa')
+    expect(stato()).toBe('3 di 5')
+    // dal nome scritto, se è uno solo
+    await wrapper.find('.filtri-proposte .scheda input').setValue('Hugo')
+    expect(stato()).toBe('1 di 5')
+    await wrapper.find('.filtri-proposte .scheda input').setValue('Ug')
+    expect(stato()).toBe('scegli una scheda dall\'elenco · 4 di 5')
+    await wrapper.find('.filtri-proposte .scheda input').setValue('Ugo (#7)')
+
+    // scegliere tutte quelle in attesa mostrate, poi toglierne una
+    await wrapper.find('.insieme .tutte input').setValue(true)
+    expect(wrapper.find('.insieme .tutte').text()).toBe('3 scelte')
+    await wrapper.find('input[aria-label="Scegli la proposta 3"]').setValue(false)
+    expect(wrapper.find('.insieme .tutte').text()).toBe('2 scelte')
+    const bottone = (t: string) => wrapper.findAll('.insieme button').find(b => b.text() === t)!
+    expect(bottone('Rifiuta le 2').attributes('disabled')).toBeDefined()     // rifiutare vuole la motivazione
+    // accettare chiede conferma; il server dice quali non ha potuto decidere
+    await bottone('Accetta le 2').trigger('click')
+    expect(post).not.toHaveBeenCalled()
+    expect(wrapper.find('.conferma').text()).toContain('Accetti 2 proposte? Cambiano la base comune per tutti.')
+    await bottone('Annulla').trigger('click')
+    expect(wrapper.find('.conferma').exists()).toBe(false)
+    await bottone('Accetta le 2').trigger('click')
+    post.mockResolvedValueOnce({ decise: [{ id: 1 }], errori: [{ id: 2, errore: 'unione circolare: «Ugo» è già ricondotta a «Hugo»' }] })
+    elenco = elenco.map(p => p.id === 1 ? { ...p, stato: 'accettata' } : p)
+    await bottone('Conferma').trigger('click')
+    await flushPromises()
+    expect(post).toHaveBeenCalledWith('proposte/esiti/', { ids: [1, 2], esito: 'accettata', motivazione: '' })
+    expect(wrapper.find('.resoconto').text()).toContain('Decisa 1 proposta; 1 non decisa (restano scelte):')
+    expect(wrapper.find('.resoconto li').text()).toBe('Hugo ricondotta a Ugo: unione circolare: «Ugo» è già ricondotta a «Hugo»')
+    expect(wrapper.find('.insieme .tutte').text()).toBe('1 scelte')
+    // rifiutare con la motivazione
+    await wrapper.find('input[aria-label="Motivazione per le proposte scelte"]').setValue('persone diverse')
+    await bottone('Rifiuta le 1').trigger('click')
+    expect(wrapper.find('.conferma').text()).toContain('Rifiuti 1 proposta?')
+    post.mockResolvedValueOnce({ decise: [{ id: 2 }], errori: [] })
+    await bottone('Conferma').trigger('click')
+    await flushPromises()
+    expect(post).toHaveBeenLastCalledWith('proposte/esiti/', { ids: [2], esito: 'rifiutata', motivazione: 'persone diverse' })
+    expect(wrapper.find('.resoconto').text()).toBe('Decisa 1 proposta')
+    // togliere i filtri
+    await wrapper.findAll('.filtri-proposte button').find(b => b.text().includes('Togli i filtri'))!.trigger('click')
+    expect(stato()).toBe('5 di 5')
+    post.mockRejectedValueOnce(new Error('rete assente'))
+    await wrapper.find('input[aria-label="Scegli la proposta 3"]').setValue(true)
+    await bottone('Accetta le 1').trigger('click')
+    await bottone('Conferma').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('.error').text()).toBe('rete assente')
+  })
+
   it('REQ-MOD-10 chi propone vede le sue proposte; errori del server', async () => {
     const { sessione } = await import('../src/sessione')
     sessione.value = { ...UTENTE }
@@ -189,7 +269,8 @@ describe('Proposte per la base comune', () => {
     const { wrapper } = await monta(ProposteSchede)
     expect(wrapper.text()).toContain('Le mie proposte per la base comune')
     expect(wrapper.text()).toContain('Nessuna decisione personale.')
-    expect(wrapper.find('button').exists()).toBe(false)
+    expect(wrapper.findAll('button').some(b => ['Accetta', 'Rifiuta'].includes(b.text()))).toBe(false)   // decide un amministratore
+    expect(wrapper.find('input[type=checkbox]').exists()).toBe(false)
     expect(wrapper.text()).toContain('nessuno')
     get.mockRejectedValue(new Error('rete assente'))
     const { wrapper: w2 } = await monta(ProposteSchede)

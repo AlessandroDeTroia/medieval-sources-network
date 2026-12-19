@@ -8,7 +8,8 @@ Per la versione in uso di una fonte:
   (``DataNelTesto``): accettata, una data diventa la data propria del passo.
 
 Si può rieseguire: le menzioni inferite non ancora riviste e le date ancora in attesa si rifanno; quelle convalidate,
-corrette o rifiutate restano e non tornano.
+corrette o rifiutate restano. Una proposta rifiutata torna **solo se cambia il bersaglio**: sullo stesso tratto di
+testo si propone un'altra scheda, o un'altra data, mai di nuovo quella rifiutata.
 
 Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516), AGPL-3.0-or-later.
 """
@@ -74,11 +75,17 @@ def nomi(versione, segmenti) -> dict:
     rifatte = Mention.objects.filter(segment__document__version=versione, resp__startswith=f"{NOME} ",
                                      status=ReviewStatus.UNREVIEWED).delete()[1].get("factoids.Mention", 0)
     occupati: dict[int, list[tuple[int, int]]] = defaultdict(list)
-    for seg, a, b in Mention.objects.filter(segment__document__version=versione).values_list("segment_id", "start", "end"):
-        occupati[seg].append((a, b))
+    rifiutati: dict[int, list[tuple[int, int, int]]] = defaultdict(list)     # stesso tratto, stessa scheda: non torna
+    canon = _canoniche()
+    for seg, a, b, e, stato in (Mention.objects.filter(segment__document__version=versione)
+                                .values_list("segment_id", "start", "end", "entity_id", "status")):
+        if stato == ReviewStatus.REJECTED:
+            rifiutati[seg].append((a, b, canon.get(e, e)))
+        else:
+            occupati[seg].append((a, b))
     nuove, per_tipo = [], defaultdict(int)
     for seg_id, testo in ciclo(segmenti, fase="nomi nei passi"):
-        for t in diz.trova(testo, occupati.get(seg_id, ())):
+        for t in diz.trova(testo, occupati.get(seg_id, ()), rifiutati.get(seg_id, ())):
             nuove.append(Mention(segment_id=seg_id, entity_id=t.scheda, start=t.start, end=t.end, surface=t.forma[:500],
                                  source_key="", provenance=Provenance.INFERENCE, resp=resp,
                                  cert=Cert.MEDIUM if t.cert == "medium" else Cert.LOW))
@@ -95,11 +102,19 @@ def date(versione, segmenti, anno_minimo: int, anno_massimo: int, stile: str) ->
     resp = _resp(NOME, date_nel_testo.VERSIONE)
     rifatte, _ = DataNelTesto.objects.filter(segmento__document__version=versione, stato=DataNelTesto.Stato.PROPOSTA).delete()
     decise: dict[int, list[tuple[int, int]]] = defaultdict(list)
-    for seg, a, b in DataNelTesto.objects.filter(segmento__document__version=versione).values_list("segmento_id", "start", "end"):
-        decise[seg].append((a, b))
+    rifiutate: dict[int, list[tuple[int, int, str, str]]] = defaultdict(list)   # stesso tratto, stessa data: non torna
+    for seg, a, b, stato, nb, na in (DataNelTesto.objects.filter(segmento__document__version=versione)
+                                     .values_list("segmento_id", "start", "end", "stato", "not_before", "not_after")):
+        if stato == DataNelTesto.Stato.RIFIUTATA:
+            rifiutate[seg].append((a, b, str(nb), str(na)))
+        else:
+            decise[seg].append((a, b))
     nuove, per_precisione, discordi = [], defaultdict(int), 0
     for seg_id, testo in ciclo(segmenti, fase="date nei passi"):
         for d in date_nel_testo.trova(testo, anno_minimo, anno_massimo, stile, decise.get(seg_id, ())):
+            if any(d.start < y and x < d.end and (str(d.not_before), str(d.not_after)) == (nb, na)
+                   for x, y, nb, na in rifiutate.get(seg_id, ())):
+                continue
             nuove.append(DataNelTesto(segmento_id=seg_id, start=d.start, end=d.end, testo=d.testo[:500],
                                       not_before=d.not_before, not_after=d.not_after, precisione=d.precisione,
                                       certezza=d.certezza, metodo=d.metodo, evidenza=d.evidenza, resp=resp))
