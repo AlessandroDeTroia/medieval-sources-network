@@ -3,7 +3,7 @@ from django.contrib import admin
 from django.urls import include, path
 
 from config.accesso import accedi, esci, sessione
-from config.api import (explore, explore_persons, explore_save, explore_scope, health, livelli_view, modulo, moduli,
+from config.api import (explore, explore_pair, explore_persons, explore_save, explore_scope, health, livelli_view, modulo, moduli,
                         multilivello_view, project, router)
 
 admin.site.site_header = "Medieval Sources Network – amministrazione"
@@ -20,6 +20,7 @@ urlpatterns = [
     path("api/esplora/", explore, name="esplora"),
     path("api/esplora/ambito/", explore_scope, name="esplora-ambito"),
     path("api/esplora/persone/", explore_persons, name="esplora-persone"),
+    path("api/esplora/legame/", explore_pair, name="esplora-legame"),
     path("api/esplora/salva/", explore_save, name="esplora-salva"),
     path("api/moduli/", moduli, name="moduli"),
     path("api/multilivello/", multilivello_view, name="multilivello"),

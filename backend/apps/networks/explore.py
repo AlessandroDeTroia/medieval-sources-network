@@ -89,6 +89,11 @@ def parse(query, utente=None) -> dict:
     tipo_fonte = (query.get("tipo_fonte") or "").strip()
     if tipo_fonte and tipo_fonte not in SOURCE_KINDS:
         raise ScopeError(f"tipo di fonte non previsto: {tipo_fonte}")
+    from apps.networks import livelli
+    try:
+        strati = livelli.leggi(query)               # livelli semantici accesi sopra la co-presenza (REQ-ANA-15)
+    except livelli.LivelliError as exc:
+        raise ScopeError(str(exc)) from exc
     return {
         "fonti": ints("fonti"), "portale": (query.get("portale") or "").strip(), "tipo_fonte": tipo_fonte,
         "raccolta": (query.get("raccolta") or "").strip(), "tipi": kinds, "unita": unit,
@@ -98,7 +103,7 @@ def parse(query, utente=None) -> dict:
         "dal": year("dal"), "al": year("al"),
         # una persona resta un numero, come nelle reti salvate prima: stessa combinazione, stessa impronta
         "persona": (persone[0] if len(persone) == 1 else persone) or None, "raggio": radius,
-        "persone": persone, "limite": limite,
+        "persone": persone, "limite": limite, **strati,
         "vista": Vista.di_utente(utente) if str(query.get("vista", "")) == "personale" else Vista.comune(),
     }
 
@@ -130,6 +135,8 @@ def spec_for(p: dict, name: str = "Esplorazione") -> NetworkSpec:
         filters["raggio"] = p["raggio"]
     filters["ambito"] = {k: p[k] for k in SCOPE_KEYS if p[k]}       # nell'impronta: stessa rete, stesso ambito
     filters.update(p["vista"].filtri())                              # decisioni personali: nell'impronta anche loro
+    from apps.networks import livelli
+    filters.update(livelli.filtri(p))                                # livelli accesi: vuoto con la sola co-presenza
     return NetworkSpec(name=name, unit=p["unita"], kinds=p["tipi"], include_inferred=p["inferenze"], filters=filters)
 
 
@@ -316,10 +323,38 @@ def _faccette(versions, p: dict) -> dict:
     return memorizza("faccette", chiave, lambda: facets(versions, p))[0]
 
 
+def _livelli_disponibili(versions, p: dict, raccolta=None) -> list[dict]:
+    """Quanti legami ha ogni livello nell'ambito (per accenderlo o dire perché resta spento), dalla cache: non
+    dipendono da persone, raggio e limite."""
+    from apps.networks import livelli
+    from apps.networks.cache import memorizza
+    spec = spec_for(p)
+    chiave = {"versioni": sorted((v.pk, v.sha256) for v in versions), "tipi": p["tipi"], "inferenze": p["inferenze"],
+              "dal": p["dal"], "al": p["al"], "ambito": bool(spec.filters.get("ambito")),
+              "vista": None if p["vista"].vuota else p["vista"].impronta()}
+
+    def conta():
+        r = raccolta or livelli.raccogli(versions, spec.kinds, spec.include_inferred, spec.filters)
+        return livelli.disponibili(r, p["tipi"], [])
+    righe = memorizza("livelli", chiave, conta)[0]
+    return [{**x, "acceso": x["codice"] in p["livelli"]} for x in righe]
+
+
 def _explore(p: dict, versions) -> dict:
+    from apps.networks import livelli
     spec = spec_for(p)
     u = collect_units(versions, spec.kinds, spec.unit, spec.include_inferred, spec.filters)
-    result = analyse(spec, versions, u, limite=p["limite"], pivot=PIVOT_ESPLORA)
+    grafo = r = None
+    if p["livelli"]:
+        from apps.networks.services import build_graph
+        r = livelli.raccogli(versions, spec.kinds, spec.include_inferred, spec.filters)
+        grafo = build_graph(spec, versions, u, relazioni=r)
+    result = analyse(spec, versions, u, limite=p["limite"], pivot=PIVOT_ESPLORA, grafo=grafo)
+    result["livelli"] = {
+        "accesi": p["livelli"], "copresenza": p["copresenza"], "pesi": p["pesi"],
+        "disponibili": _livelli_disponibili(versions, p, r),
+        "avvertenze": result.get("strati", {}).pop("avvertenze", []),
+    }
     in_rete = {n[0] for n in result["nodes"]}
     labels = dict(Entity.objects.filter(pk__in=p["persone"]).values_list("pk", "label"))
     persone = [{"id": i, "label": labels.get(i, str(i)), "nella_rete": i in in_rete} for i in p["persone"]]
@@ -327,7 +362,7 @@ def _explore(p: dict, versions) -> dict:
         **result,
         "ambito": {k: p[k] for k in SCOPE_KEYS},
         "filtri": {k: p[k] for k in ("tipi", "unita", "inferenze", "dal", "al", "persona", "persone", "raggio", "date",
-                                     "limite")},
+                                     "limite", "livelli", "copresenza", "pesi")},
         "disponibili": _faccette(versions, p),
         "esclusi": {"documenti_non_datati": len(u.excluded["non_datati"]),
                     "documenti_fuori_periodo": len(u.excluded["fuori_periodo"]),

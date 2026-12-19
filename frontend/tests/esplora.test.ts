@@ -53,32 +53,45 @@ describe('Domande, viste e indirizzo', () => {
 })
 
 describe('Letture in parole (REQ-CMP-02, REQ-CMP-10)', () => {
-  it('REQ-ANA-16 REQ-CMP-10 «Relazioni»: stati della richiesta, relazioni che coincidono o no con la co-presenza', () => {
+  it('REQ-ANA-15 REQ-ANA-16 REQ-CMP-10 «Relazioni»: stati, relazioni dei livelli accesi che coincidono o no con la co-presenza', () => {
     const leggi = (relazioni: Parameters<typeof lettura>[2]['relazioni'], persone = true) => lettura('legami', rete, { ...ctx, persone, relazioni })
     expect(leggi(null).frasi).toEqual(['Raccolgo le relazioni dichiarate nell\'ambito…'])
     expect(leggi('carico').frasi).toEqual(['Raccolgo le relazioni dichiarate nell\'ambito…'])
-    expect(leggi('errore').frasi[0]).toMatch(/non si possono leggere ora/)
+    expect(leggi('spenti').frasi[0]).toMatch(/^Nessun livello delle relazioni è acceso/)
     expect(leggi('assenti').frasi[0]).toMatch(/^La versione dimostrativa non contiene/)
-    const l = (a: number, b: number, livello = 'parentela') => ({ a, b, tipo: 'x', livello, origine: 'fonte', validato: true })
+    const l = (a: number, b: number, strati: Record<string, number> = { parentela: 1 }) =>
+      ({ a, b, strati, tipi: ['x'], origini: { fonte: 1 }, certezze: ['high'], validato: true })
     const livelli = { parentela: 'parentela e matrimonio', feudale: 'feudale' }
+    const amb = (archi: ReturnType<typeof l>[], coppie: Record<string, number>, copresenza = true) =>
+      ({ archi, livelli, accesi: Object.keys(coppie), copresenza, coppie })
     // tutte le coppie legate compaiono anche insieme; una relazione lega chi non è disegnato
-    const tutte = leggi({ legami: [l(1, 2), l(3, 4, 'feudale'), l(1, 99)], totale: 3, livelli })
+    const tutte = leggi(amb([l(1, 2, { copresenza: 2, parentela: 1 }), l(3, 4, { copresenza: 1, feudale: 1 }), l(1, 99)], { parentela: 2, feudale: 1 }))
     expect(tutte.titolo).toBe('Che relazioni dichiarano le fonti')
     expect(tutte.frasi).toEqual([
       'Le fonti dichiarano 2 relazioni tra 4 persone della rete: 1 parentela e matrimonio, 1 feudale. Un\'altra lega persone o luoghi non disegnati.',
       'Tutte le coppie legate compaiono anche nella stessa frase.'])
     expect(tutte.primi.map(p => p.label)).toEqual(['Arrigo di Sicilia', 'Bonifacio', 'Corrado', 'Dino'])
     // nessuna compare insieme, e più di una fuori dalla rete
-    const nessuna = leggi({ legami: [l(1, 5), l(6, 7), l(1, 98), l(2, 99)], totale: 4, livelli }, false)
+    const nessuna = leggi(amb([l(1, 5), l(6, 7), l(1, 98), l(2, 99)], { parentela: 4 }), false)
     expect(nessuna.frasi[0]).toBe('Le fonti dichiarano 2 relazioni tra 4 nodi della rete: 2 parentela e matrimonio. Altre 2 legano persone o luoghi non disegnati.')
     expect(nessuna.frasi[1]).toBe('Nessuna coppia legata compare nella stessa frase: la sola co-presenza non vedrebbe queste relazioni.')
     expect(nessuna.titoloPrimi).toBe('I nodi con più relazioni dichiarate')
-    // parte sì e parte no
-    expect(leggi({ legami: [l(1, 2), l(1, 5), l(6, 7), l(3, 4)], totale: 4, livelli }).frasi[1])
-      .toBe('2 su 4 (50%) compaiono anche nella stessa frase; le altre 2 sono legate senza essere citate insieme: la sola co-presenza non le vedrebbe.')
-    // relazioni solo fuori dalla rete disegnata
-    expect(leggi({ legami: [l(97, 98), l(98, 99)], totale: 2, livelli }, false).frasi)
+    // parte sì e parte no; una coppia in due livelli conta per entrambi
+    const parte = leggi(amb([l(1, 2, { copresenza: 1, parentela: 1, feudale: 1 }), l(1, 5), l(6, 7), l(3, 4, { copresenza: 3, parentela: 2 })], { parentela: 4, feudale: 1 }))
+    expect(parte.frasi[0]).toBe('Le fonti dichiarano 4 relazioni tra 7 persone della rete: 4 parentela e matrimonio, 1 feudale.')
+    expect(parte.frasi[1]).toBe('2 su 4 (50%) compaiono anche nella stessa frase; le altre 2 sono legate senza essere citate insieme: la sola co-presenza non le vedrebbe.')
+    expect(parte.primi[0]).toEqual({ id: 1, label: 'Arrigo di Sicilia', valore: '2 relazioni: parentela e matrimonio, feudale' })
+    // co-presenza spenta: niente confronto con il testo
+    expect(leggi(amb([l(1, 2)], { parentela: 1 }, false)).frasi[1]).toMatch(/^La co-presenza è spenta: la rete e le sue misure seguono solo/)
+    // relazioni solo fuori dalla rete disegnata, o nessuna nei livelli accesi
+    expect(leggi(amb([l(97, 98), l(98, 99)], { parentela: 2 }), false).frasi)
       .toEqual(['Nell\'ambito ci sono 2 relazioni dichiarate, ma nessuna tra i nodi disegnati: legano persone o luoghi che questa rete non mostra.'])
+    expect(leggi(amb([], { parentela: 0 })).frasi[0]).toMatch(/^Le fonti dell'ambito non dichiarano relazioni/)
+  })
+
+  it('REQ-ANA-15 con i livelli accesi il legame non è solo la citazione insieme', () => {
+    expect(lettura('centro', rete, { ...ctx, legami: 'entrambi' }).frasi[0]).toContain('compare nella stessa frase o in una relazione dichiarata con 3 persone')
+    expect(lettura('centro', rete, { ...ctx, legami: 'relazioni' }).frasi[0]).toContain('compare in una relazione dichiarata con 3 persone')
   })
 
   it('chi sta al centro: il primo per legami, centro condiviso o netto', () => {

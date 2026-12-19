@@ -142,24 +142,59 @@ filtri ripeteva quello del grafo. Ora la rete ego si sceglie dal grafo:
 - un clic sullo sfondo del grafo, o Esc, toglie la scelta e riporta il riquadro alla lettura. Un trascinamento non
   conta come clic.
 
-## Le relazioni dichiarate sul grafo
+## I livelli sullo stesso grafo (REQ-ANA-15)
 
-Il legame disegnato è la co-presenza: chi è citato con chi. La domanda **Relazioni** chiede al server le relazioni
-dichiarate dell'ambito (`/api/multilivello/` senza co-presenza, quindi in fretta) e le disegna sopra, in entrambe le
-modalità:
+Il legame disegnato di partenza è la co-presenza: chi è citato con chi. Le relazioni dichiarate dalle fonti
+(parentela, uffici, signorie, rapporti economici…) sono **livelli** che si accendono sopra di essa, sullo stesso
+grafo, in entrambe le modalità. La rete diventa così una rete multiplex (Kivelä et al. 2014; riferimenti e scelte in
+`docs/livelli-semantici.md`).
 
-- un colore per livello (parentela, politico, feudale, luoghi…), con la legenda e il numero di relazioni sotto il grafo;
-- una coppia legata ma mai citata insieme riceve un arco in più, senza peso, che non sposta la disposizione;
-- restano accese le persone con relazioni, le altre si attenuano; con un nodo scelto restano solo le sue relazioni, e
-  il riquadro Selezione le elenca con il tipo e l'origine (fonte, formule, studioso, Wikidata);
-- la lettura conta le relazioni tra i nodi disegnati per livello, dice quante legano chi non è disegnato e quante
-  coppie legate compaiono anche insieme nel testo. Quelle che non vi compaiono sono ciò che la sola co-presenza non
-  vedrebbe.
+- **La legenda è il comando.** Sotto il grafo, ogni livello con relazioni nell'ambito ha la sua casella, il suo
+  campione (colore e tratto) e il numero di coppie legate. La co-presenza ha un tratto sottile e grigio, le relazioni
+  uno spesso e del colore del livello. La co-presenza si spegne solo se è acceso almeno un livello: la rete non
+  resta mai vuota di legami per scelta.
+- **Un livello che non si applica** resta spento, con il motivo scritto una volta per gruppo di livelli: vocabolario
+  senza tipi per quel livello; relazioni che legano persone e luoghi quando la rete mostra solo persone; relazioni
+  tra tipi di nodo non disegnati; nessuna relazione nelle fonti scelte.
+- **Misure ricalcolate.** Il server costruisce la rete unita: per ogni coppia il peso è
+  w(a,b) = Σₗ pₗ · wₗ(a,b), dove w della co-presenza è il peso della co-presenza (unità in comune) e w di un livello è
+  il numero di attestazioni della relazione. I pesi pₗ valgono 1, e nella modalità avanzata si scelgono tra 0,1 e 10.
+  Misure, comunità, «In evidenza», colori e dimensioni dei nodi si calcolano su questa rete. Una coppia legata ma mai
+  citata insieme entra nella rete con il solo peso delle relazioni.
+- **Avvertenza.** Se la co-presenza è accesa insieme ad altri livelli, il portale dice quanti legami vengono solo dal
+  testo, quanti hanno relazioni e quanta parte del peso porta la co-presenza. Sommare i livelli in un solo peso
+  perde l'informazione su quale livello regge un legame: per leggere le relazioni da sole si spegne la co-presenza,
+  o se ne abbassa il peso.
+- **Dichiarata o inferita.** Le relazioni dichiarate o convalidate hanno il colore pieno del livello; quelle lette
+  dalle formule e non ancora riviste hanno lo stesso colore a tinta chiara, e la legenda lo dice.
+- **Indirizzo e reti salvate.** Livelli, co-presenza e pesi stanno nell'indirizzo citabile
+  (`livelli=feudale,parentela&copresenza=0&pesi=parentela:2`, sempre in ordine), nei filtri e nell'impronta della
+  rete salvata, e si combinano con ambito, periodo, persone e luoghi. La scelta attiva compare tra le etichette
+  rimovibili («con parentela e matrimonio, feudale»).
+- **La domanda «Relazioni»** accende tutti i livelli con relazioni nell'ambito, se nessuno è acceso, e mette in luce
+  le persone legate. La lettura conta le relazioni tra i nodi disegnati per livello, dice quante legano chi non è
+  disegnato e quante coppie legate compaiono anche insieme nel testo: quelle che non vi compaiono sono ciò che la sola
+  co-presenza non vedrebbe.
 
-Fuori dalla domanda, il riquadro Selezione elenca le relazioni della scheda scelta come le registra la revisione
-(`/api/relazioni/?entita=…`), senza le rifiutate. Le misure per livello restano nel riquadro «Livelli»
-dell'avanzata. Accendere e spegnere i singoli livelli, pesarli e ricalcolare le misure sui livelli accesi resta da
-fare (REQ-ANA-15).
+## Il profilo per livello e il legame scelto (REQ-ANA-17)
+
+- **Dal nodo.** La Selezione mostra il profilo della scheda per livello (parenti, uffici, rapporti economici): ogni
+  relazione con il tipo, l'origine, lo stato di revisione, il passo della fonte e il rimando al lettore. Le inferenze
+  sono segnate «inferita»; le parentele di Wikidata dicono che non vengono da un passo. Un livello spento nel grafo
+  resta nel profilo, segnato «spento nel grafo»: il profilo è della scheda, il grafo mostra i livelli scelti. «Compare
+  con» parla sempre della sola co-presenza.
+- **Dal legame.** Un clic su un legame del grafo lo sceglie: titolo con i due nomi, peso nella rete e peso per
+  livello (co-presenza e attestazioni), tipi, origine, certezza, l'avviso se i due non sono mai citati insieme, i
+  passi delle relazioni (`/api/relazioni/?entita=a&con=b`) e i passi in cui sono citati insieme
+  (`/api/esplora/legame/?a=…&b=…` con i parametri dell'ambito, al più 20 passi con il totale). Nelle reti con più di
+  30.000 legami il clic sui legami è spento, per non rallentare il disegno.
+- **Disposizione ferma.** Quando cambiano solo livelli, co-presenza o pesi, i nodi già disposti restano dove sono e
+  le forze non ripartono; i nodi nuovi (legati solo da una relazione) vanno accanto ai loro vicini, o in un anello
+  attorno alla rete. Il confronto tra livelli si legge così sullo stesso disegno.
+
+Le misure per livello e tra livelli (sovrapposizione, partecipazione, contrasti) restano nel riquadro «Livelli»
+dell'avanzata (`docs/relazioni-multilivello.md`). La versione dimostrativa non contiene le relazioni e non mostra i
+livelli.
 
 ## Come è fatta oggi la vista
 
@@ -171,7 +206,7 @@ in `frontend/tests/esplora.test.ts`.
 |---|---|---|
 | In alto | selettore delle domande, Base/Avanzata, Esporta; Indietro e Avanti; scelte attive come etichette rimovibili | uguale |
 | Filtri | una fonte o tutte; periodo | ambito per portale, tipo, raccolta ed edizioni; «Che cosa collegare» (unità e tipi di nodi); inferenze; periodo; reti salvate |
-| Grafo | misura e colore decisi dalla domanda; senza comandi di disposizione; «trova un nodo» anche fuori dalla rete disegnata; relazioni dichiarate con «Relazioni» | misura, colore, peso minimo, nodi disegnati, componente principale, passi della rete ego; comandi di disposizione |
+| Grafo | misura e colore decisi dalla domanda; senza comandi di disposizione; «trova un nodo» anche fuori dalla rete disegnata; livelli delle relazioni dalla legenda o con «Relazioni»; clic su un legame | misura, colore, peso minimo, nodi disegnati, componente principale, passi della rete ego; comandi di disposizione; peso di ogni livello |
 | Viste | grafo, grafo e mappa, mappa; matrice solo con «Quali gruppi» | anche la matrice, con l'ordine a scelta |
 | Pannello | Lettura, Selezione (con le relazioni della scheda) | anche Misure e Livelli |
 | Sotto | — | «In evidenza», misure per nodo, verifiche delle reti salvate |

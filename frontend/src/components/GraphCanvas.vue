@@ -3,8 +3,10 @@
      attributi, senza ricalcolare la disposizione. Le posizioni si ricordano per nodo, così filtrare o passare a una rete
      vicina conserva la «mappa mentale» (Misue et al. 1995). ForceAtlas2 (Jacomy et al. 2014) gira in un Web Worker (o a fette brevi), senza
      bloccare la pagina, e si può fermare; le altre disposizioni (cerchio per comunità, comunità annidate, distanziamento)
-     arrivano con un'animazione. Un clic sullo sfondo (o Esc) toglie la scelta. Sopra la rete delle citazioni si possono
-     disegnare le relazioni dichiarate dalle fonti (parentele, uffici, signorie), colorate per livello. Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516). -->
+     arrivano con un'animazione. Un clic sullo sfondo (o Esc) toglie la scelta. Le relazioni dichiarate dalle fonti (parentele,
+     uffici, signorie) hanno il colore del loro livello, a tinta piena se dichiarate o convalidate, chiara se inferite; un
+     clic su un legame lo sceglie (REQ-ANA-17). Con «fissa» i nodi già disposti restano dove sono: accendere o spegnere un
+     livello si confronta sullo stesso disegno. Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516). -->
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import Graph from 'graphology'
@@ -27,10 +29,14 @@ const props = defineProps<{
   primi?: number[] | null
   /** modalità base: niente comandi di disposizione (Shneiderman 2003, interfaccia a strati) */
   semplice?: boolean
-  /** relazioni dichiarate da disegnare sopra la co-presenza, con il colore del loro livello */
-  relazioni?: { a: number; b: number; colore: string }[] | null
+  /** relazioni dichiarate da disegnare sopra la co-presenza, con il colore del loro livello; «inferita» a tinta chiara */
+  relazioni?: { a: number; b: number; colore: string; inferita?: boolean }[] | null
+  /** la disposizione resta ferma: niente forze se i nodi sono già noti, i nuovi accanto ai vicini (REQ-ANA-17) */
+  fissa?: boolean
+  /** il legame scelto, in risalto */
+  legame?: [number, number] | null
 }>()
-const emit = defineEmits<{ select: [id: string]; deselect: []; nonTrovato: [testo: string] }>()
+const emit = defineEmits<{ select: [id: string]; deselect: []; nonTrovato: [testo: string]; selectEdge: [a: number, b: number] }>()
 const wrap = ref<HTMLDivElement | null>(null)
 const el = ref<HTMLDivElement | null>(null)
 let renderer: Sigma | null = null
@@ -42,6 +48,8 @@ const SUBITO = 300
 const MOLTI_ARCHI = 3000
 /** Oltre questi nodi le forze usano l'approssimazione di Barnes e Hut (1986): n log n invece di n² per iterazione. */
 const BARNES_HUT = 1000
+/** Fino a questi archi i legami si possono scegliere con un clic: oltre, il disegno per il clic costa troppo. */
+const ARCHI_CLICCABILI = 30000
 
 // colori dal tema in uso (variabili CSS), con i valori della prima veste come ripiego
 const DEFAULT_PALETTE = '#7a2e1d,#1d5b7a,#2f6b3a,#a06a00,#5b3d7a,#7a5b1d,#1d7a6b,#7a1d4f'
@@ -119,13 +127,28 @@ function nodeReducer(n: string, a: Record<string, unknown>) {
 function edgeReducer(e: string, a: Record<string, unknown>) {
   if (!g) return a
   if (senzaArchi.value) return { ...a, hidden: true }
+  if (scelto && e === scelto) return { ...a, color: c.accent, size: Math.max(Number(a.size), 4), zIndex: 3 }
   if (sopra.value) return g.hasExtremity(e, sopra.value) ? { ...a, size: Math.max(Number(a.size), 1.5) } : { ...a, hidden: true }
-  if (a.relazione) {                       // con un nodo scelto restano solo le sue relazioni
+  if (a.relazione) {                       // con un nodo o un legame scelto restano solo le relazioni dei suoi nodi
+    if (scelto && props.legame && !g.hasExtremity(e, String(props.legame[0])) && !g.hasExtremity(e, String(props.legame[1]))) return { ...a, hidden: true }
     if (props.selected && g.hasNode(props.selected) && !g.hasExtremity(e, props.selected)) return { ...a, hidden: true }
-    return { ...a, color: a.relazione, size: Math.max(Number(a.size), 2.5), zIndex: 2 }
+    return a.inferita ? { ...a, color: chiaro(String(a.relazione)), size: Math.max(Number(a.size), 1.6), zIndex: 1 }
+      : { ...a, color: a.relazione, size: Math.max(Number(a.size), 2.5), zIndex: 2 }
   }
   if (accesi && !(accesi.has(g.source(e)) && accesi.has(g.target(e)))) return { ...a, hidden: true }
   return a
+}
+
+/** Il colore del livello a tinta chiara, per le relazioni inferite e non ancora riviste. */
+function chiaro(colore: string) {
+  const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(colore.trim())
+  return m ? `rgba(${parseInt(m[1], 16)},${parseInt(m[2], 16)},${parseInt(m[3], 16)},0.45)` : colore
+}
+/** L'arco del legame scelto, se è nel grafo. */
+let scelto: string | null = null
+function segnaLegame() {
+  const l = props.legame
+  scelto = l && g && g.hasNode(String(l[0])) && g.hasNode(String(l[1])) ? g.edge(String(l[0]), String(l[1])) ?? null : null
 }
 
 // ------------------------------------------------------------------ relazioni dichiarate sopra la co-presenza
@@ -138,16 +161,17 @@ function applicaRelazioni() {
   for (const e of aggiunti) g.dropEdge(e)
   g.updateEachEdgeAttributes((_e, a) => {
     if (!a.relazione) return a
-    const { relazione: _r, ...resto } = a
+    const { relazione: _r, inferita: _i, ...resto } = a
     return resto
   })
   for (const r of props.relazioni ?? []) {
     const ka = String(r.a), kb = String(r.b)
     if (ka === kb || !g.hasNode(ka) || !g.hasNode(kb)) continue
     const e = g.edge(ka, kb)
-    if (e === undefined) g.addEdge(ka, kb, { weight: 0, size: 1, color: r.colore, relazione: r.colore, soloRelazione: true })
-    else if (!g.getEdgeAttribute(e, 'relazione')) g.setEdgeAttribute(e, 'relazione', r.colore)
+    if (e === undefined) g.addEdge(ka, kb, { weight: 0, size: 1, color: r.colore, relazione: r.colore, inferita: !!r.inferita, soloRelazione: true })
+    else if (!g.getEdgeAttribute(e, 'relazione')) g.mergeEdgeAttributes(e, { relazione: r.colore, inferita: !!r.inferita })
   }
+  segnaLegame()
 }
 
 // ------------------------------------------------------------------ costruzione
@@ -177,14 +201,20 @@ function costruisci() {
   }
   applicaRelazioni()
   stile()
+  // con la disposizione ferma i nodi noti non si muovono: niente forze, i nuovi accanto ai vicini o in un anello attorno
+  const ferma = !!props.fissa && mancanti < g.order
   // nodi nuovi vicino ai loro vicini già disposti: la rete non «salta»
   if (mancanti && mancanti < g.order) {
+    let r = 0
+    posizioni.forEach(p => { r = Math.max(r, Math.abs(p.x), Math.abs(p.y)) })
+    const scarto = ferma ? 0.03 * (r || 1) : 0.01
     g.forEachNode((nodo, a) => {
       if (posizioni.has(nodo)) return
       const noti = g!.neighbors(nodo).map(v => posizioni.get(v)).filter((p): p is { x: number; y: number } => !!p)
       if (noti.length) g!.mergeNodeAttributes(nodo, {
-        x: noti.reduce((s, p) => s + p.x, 0) / noti.length + 0.01 * a.x, y: noti.reduce((s, p) => s + p.y, 0) / noti.length + 0.01 * a.y,
+        x: noti.reduce((s, p) => s + p.x, 0) / noti.length + scarto * a.x, y: noti.reduce((s, p) => s + p.y, 0) / noti.length + scarto * a.y,
       })
+      else if (ferma) g!.mergeNodeAttributes(nodo, { x: 1.15 * (r || 1) * a.x, y: 1.15 * (r || 1) * a.y })
     })
   }
   // rete grande vista per la prima volta: si parte dalle comunità raccolte in dischi invece che da un solo cerchio.
@@ -193,13 +223,13 @@ function costruisci() {
     const seme = semeComunita()
     g.updateEachNodeAttributes((n, a) => ({ ...a, ...seme[n] }))
   }
-  if (mancanti && g.order > 1 && g.order <= SUBITO) {
+  if (mancanti && !ferma && g.order > 1 && g.order <= SUBITO) {
     forceAtlas2.assign(g, { iterations: 300, settings: impostazioniForze() })
   }
   try {
     renderer = new Sigma(g, el.value, {
       labelRenderedSizeThreshold: 8, labelFont: c.font, labelColor: { color: c.label }, zIndex: true,
-      hideEdgesOnMove: g.size > MOLTI_ARCHI, nodeReducer, edgeReducer,
+      hideEdgesOnMove: g.size > MOLTI_ARCHI, nodeReducer, edgeReducer, enableEdgeEvents: g.size <= ARCHI_CLICCABILI,
     })
     senzaWebgl.value = false
   } catch {
@@ -208,13 +238,17 @@ function costruisci() {
   }
   collegaEventi(renderer)
   salvaPosizioni()
-  if (mancanti && g.order > SUBITO) forze({ maxIter: 300, maxMs: 8000 })
+  if (mancanti && !ferma && g.order > SUBITO) forze({ maxIter: 300, maxMs: 8000 })
 }
 
 function collegaEventi(r: Sigma) {
   r.on('clickNode', ({ node }) => { daQui = node; emit('select', node) })
   // clic sullo sfondo, non dopo un trascinamento (Sigma non lo conta come clic): via la scelta
   r.on('clickStage', () => emit('deselect'))
+  // un legame: tipi, livelli, prove e certezza nel riquadro (REQ-ANA-17)
+  r.on('clickEdge', ({ edge }) => { if (g) emit('selectEdge', Number(g.source(edge)), Number(g.target(edge))) })
+  r.on('enterEdge', () => { if (el.value) el.value.style.cursor = 'pointer' })
+  r.on('leaveEdge', () => { if (el.value) el.value.style.cursor = '' })
   r.on('enterNode', ({ node }) => { sopra.value = node; vicini = new Set(g?.neighbors(node) ?? []); r.refresh({ skipIndexation: true }) })
   r.on('leaveNode', () => { sopra.value = null; vicini = new Set(); r.refresh({ skipIndexation: true }) })
   // trascinare un nodo: la cornice resta ferma mentre lo si sposta
@@ -465,10 +499,15 @@ onMounted(() => {
   costruisci()
   document.addEventListener('fullscreenchange', suSchermo)
 })
-watch(() => props.run, costruisci)
+// rete e relazioni cambiano spesso insieme (livelli accesi o spenti): con una rete nuova si ricostruisce tutto, relazioni
+// comprese; aggiungerle prima al grafo vecchio farebbe ridisegnare a Sigma archi che non ci sono più
+watch([() => props.run, () => props.relazioni], ([run], [prima]) => {
+  if (run !== prima) costruisci()
+  else { applicaRelazioni(); renderer?.refresh() }
+})
 watch(() => [props.sizeBy, props.colorBy, tema.value, props.primi], stile, { deep: true })
 watch(() => [props.focus, props.accesi, props.anelli], evidenzia, { deep: true })
-watch(() => props.relazioni, () => { applicaRelazioni(); renderer?.refresh() }, { deep: true })
+watch(() => props.legame, () => { segnaLegame(); renderer?.refresh() })
 watch(() => props.selected, s => {
   evidenzia()
   if (s && s !== daQui) inquadra(s)                 // scelto dalla tabella o dal riquadro: lo si porta al centro
@@ -512,7 +551,7 @@ defineExpose({ forze, fermaForze, daCapo, cerchio, comunita, distanzia, adatta, 
       Misure, «In evidenza», linea del tempo e mappa restano disponibili qui sotto.</p>
     <div ref="el" class="grafo-canvas" tabindex="0" aria-label="Grafo della rete: frecce per spostare, + e − per lo zoom, 0 per adattare" @keydown="tasti"></div>
     <p class="aiuto muted">Trascina un nodo per spostarlo, lo sfondo per muovere la rete; rotella o pizzico per lo zoom.
-      Passando sopra un nodo restano in vista i suoi legami; un clic sullo sfondo, o Esc, toglie la scelta.<template v-if="inCorso"> Disposizione in corso: puoi fermarla quando la figura ti basta.<template v-if="senzaArchi"> Intanto si vedono solo i nodi: i legami ricompaiono quando si ferma.</template></template></p>
+      Passando sopra un nodo restano in vista i suoi legami; un clic su un legame ne mostra tipi e prove; un clic sullo sfondo, o Esc, toglie la scelta.<template v-if="inCorso"> Disposizione in corso: puoi fermarla quando la figura ti basta.<template v-if="senzaArchi"> Intanto si vedono solo i nodi: i legami ricompaiono quando si ferma.</template></template></p>
   </div>
 </template>
 

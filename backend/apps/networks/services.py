@@ -201,11 +201,20 @@ def ego_filter(g: nx.Graph, center, radius: int = 1) -> nx.Graph:
     return ego
 
 
-def build_graph(spec: NetworkSpec, versions, units: Units | None = None) -> nx.Graph:
+def build_graph(spec: NetworkSpec, versions, units: Units | None = None, relazioni=None) -> nx.Graph:
+    """La rete di una specifica: la co-presenza e, se nei filtri ci sono livelli accesi, le relazioni dichiarate di
+    quei livelli con i pesi combinati (REQ-ANA-15); poi la rete ego delle persone scelte.
+
+    ``relazioni`` (una ``livelli.Raccolta``) evita di rileggerle quando chi chiama le ha già raccolte."""
     filters = spec.filters or {}
     if units is None:
         units = collect_units(versions, spec.kinds, spec.unit, spec.include_inferred, filters)
     g = graph_from_units(units)
+    if (filters.get("livelli") or {}).get("accesi"):
+        from apps.networks import livelli
+        if relazioni is None:
+            relazioni = livelli.raccogli(versions, spec.kinds, spec.include_inferred, filters)
+        g = livelli.sovrapponi(g, units, relazioni, filters["livelli"])
     return ego_filter(g, filters.get("persona"), int(filters.get("raggio") or 1))
 
 
@@ -227,15 +236,16 @@ def riduci(g: nx.Graph, limite: int, da_tenere=()) -> tuple[nx.Graph, dict | Non
 
 
 def analyse(spec: NetworkSpec, versions: list[SourceVersion], units: Units | None = None, limite: int = 0,
-            pivot: int | None = None) -> dict:
+            pivot: int | None = None, grafo: nx.Graph | None = None) -> dict:
     """Costruisce la rete e ne calcola misure, parametri e impronta, senza salvarla.
 
     ``units`` evita di rileggere le menzioni quando chi chiama le ha già raccolte con la stessa specifica.
     Con ``limite`` (esplorazione) la rete oltre quella dimensione si riduce ai nodi più legati e le misure si
     calcolano sulla rete mostrata, con ``pivot`` pivot per le stime: il risultato lo dichiara in ``ridotta``.
-    Le reti salvate si calcolano sempre intere (REQ-NF-06).
+    Le reti salvate si calcolano sempre intere (REQ-NF-06). ``grafo`` è la rete già costruita da chi chiama.
+    Con i livelli accesi (REQ-ANA-15) ``strati`` descrive gli archi che hanno relazioni dichiarate.
     """
-    g = build_graph(spec, versions, units)
+    g = grafo if grafo is not None else build_graph(spec, versions, units)
     g, ridotta = riduci(g, limite, persone_dei_filtri((spec.filters or {}).get("persona")))
     m = measures(g, pivot=pivot, rapida=bool(limite)) if g.number_of_edges() else {}
     stats = {k: v for k, v in g.graph.items() if isinstance(v, (int, float))}
@@ -246,8 +256,14 @@ def analyse(spec: NetworkSpec, versions: list[SourceVersion], units: Units | Non
               "profilo": str(spec.profile) if spec.profile else None}
     edges = sorted([a, b, d["weight"]] for a, b, d in g.edges(data=True))
     nodes = [[n, d["label"], d["menzioni"], d["tipo"], d["menzioni_inferite"]] for n, d in g.nodes(data=True)]
-    return {"params": params, "stats": stats, "nodes": nodes, "edges": edges, "ridotta": ridotta,
-            "measures": {str(k): v for k, v in m.items()}, "sha256": fingerprint(params, edges)}
+    out = {"params": params, "stats": stats, "nodes": nodes, "edges": edges, "ridotta": ridotta,
+           "measures": {str(k): v for k, v in m.items()}, "sha256": fingerprint(params, edges)}
+    if ((spec.filters or {}).get("livelli") or {}).get("accesi"):
+        from apps.networks import livelli
+        righe, totale = livelli.archi(g)
+        out["strati"] = {"archi": righe, "totale": totale,      # avvertenze sulla rete mostrata, non su quella intera
+                         "avvertenze": livelli.avvertenze(g, spec.filters["livelli"], livelli.etichette())}
+    return out
 
 
 def fingerprint(params: dict, edges: list) -> str:
@@ -259,6 +275,7 @@ def compute(spec: NetworkSpec, version_ids: list[int]) -> NetworkRun:
     versions = list(SourceVersion.objects.filter(pk__in=version_ids))
     result = analyse(spec, versions)
     result.pop("ridotta", None)                         # la rete salvata è sempre intera
+    result.pop("strati", None)                          # si rileggono dall'esplorazione con gli stessi filtri
     run = NetworkRun.objects.create(spec=spec, **result)
     run.versions.set(versions)
     return run

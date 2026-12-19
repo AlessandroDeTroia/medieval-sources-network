@@ -815,6 +815,18 @@ def explore(request):
 
 @api_view(["GET"])
 @permission_classes([permissions.AllowAny])
+def explore_pair(request):
+    """Le prove di un legame di co-presenza (REQ-ANA-17): i passi in cui le schede ``a`` e ``b`` sono citate nella
+    stessa unità, con l'ambito, il periodo e la vista di Esplora."""
+    from apps.networks import livelli
+    try:
+        return Response(livelli.passi_insieme(request.query_params, request.user))
+    except exploration.ScopeError as exc:
+        return Response({"errore": str(exc)}, status=400)
+
+
+@api_view(["GET"])
+@permission_classes([permissions.AllowAny])
 def explore_persons(request):
     """Persone dell'ambito che contengono ``q`` nel nome (anche nelle varianti ricondotte), le più citate prima."""
     try:
@@ -1272,6 +1284,8 @@ class RelazioneSerializer(serializers.ModelSerializer):
     livelli = serializers.ListField(source="relation_type.livelli", read_only=True)
     fonte = serializers.CharField(source="segment.document.version.source.title", read_only=True)
     documento = serializers.CharField(source="segment.document.__str__", read_only=True)
+    documento_id = serializers.IntegerField(source="segment.document_id", read_only=True)
+    versione = serializers.IntegerField(source="segment.document.version_id", read_only=True)
     origine = serializers.SerializerMethodField()
     contesto = serializers.SerializerMethodField()
     decisa_da = serializers.SlugRelatedField(slug_field="username", read_only=True)
@@ -1279,7 +1293,7 @@ class RelazioneSerializer(serializers.ModelSerializer):
     class Meta:
         model = Factoid
         fields = ["id", "segment", "soggetto", "oggetto", "tipo", "tipo_etichetta", "livelli", "fonte", "documento",
-                  "origine", "provenance", "resp", "cert", "status", "nota", "decisa_da", "decisa_il", "contesto",
+                  "documento_id", "versione", "origine", "provenance", "resp", "cert", "status", "nota", "decisa_da", "decisa_il", "contesto",
                   "not_before", "not_after"]
 
     def get_origine(self, f):
@@ -1293,7 +1307,8 @@ class RelazioneSerializer(serializers.ModelSerializer):
 class RelazioneViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
     """Relazioni dei passi da rivedere o già decise; un amministratore le decide o ne aggiunge di nuove.
 
-    Filtri: ``stato``, ``livello``, ``tipo``, ``fonte``, ``entita``, ``origine`` (fonte, modulo, studioso).
+    Filtri: ``stato``, ``livello``, ``tipo``, ``fonte``, ``entita`` (con le schede ricondotte a essa), ``con`` (con
+    ``entita``: solo le relazioni tra le due schede), ``origine`` (fonte, modulo, studioso).
     """
     serializer_class = RelazioneSerializer
     permission_classes = [permissions.AllowAny]

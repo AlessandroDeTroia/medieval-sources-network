@@ -65,6 +65,21 @@ describe('API del server', () => {
     expect(api.exploreKey({ b: '2', a: '1' })).toBe('a=1&b=2')
   })
 
+  it('REQ-ANA-15 livelli, co-presenza e pesi nell\'indirizzo: stessa scelta, stesso indirizzo', async () => {
+    const api = await import('../src/api')
+    const q = { ...api.EMPTY_QUERY, livelli: ['parentela', 'feudale', 'parentela', 'copresenza'], copresenza: false,
+      pesi: { parentela: 2, feudale: 1, economico: 3, copresenza: 0.5 } }
+    expect(api.exploreParams(q)).toEqual({ livelli: 'feudale,parentela', copresenza: '0', pesi: 'parentela:2' })   // solo pesi utili
+    expect(api.exploreParams({ ...q, copresenza: true })).toEqual({ livelli: 'feudale,parentela', pesi: 'copresenza:0.5,parentela:2' })
+    expect(api.exploreParams({ ...q, pesi: { parentela: 40 } }).pesi).toBe(`parentela:${api.PESO_MASSIMO}`)
+    expect(api.exploreParams({ ...q, livelli: [] })).toEqual({})                         // senza livelli: solo co-presenza
+    expect(api.parseExplore({ livelli: 'feudale,parentela', copresenza: '0', pesi: 'parentela:2,feudale:x,economico:0' }))
+      .toMatchObject({ livelli: ['feudale', 'parentela'], copresenza: false, pesi: { parentela: 2 } })
+    expect(api.parseExplore({})).toMatchObject({ livelli: [], copresenza: true, pesi: {} })
+    const andata = api.exploreParams({ ...q, copresenza: true })
+    expect(api.exploreParams(api.parseExplore(andata))).toEqual(andata)
+  })
+
   it('FNV-1a a 32 bit, uguale a quello dell\'esportazione in Python', async () => {
     const api = await import('../src/api')
     expect(api.fnv1a('')).toBe('811c9dc5')

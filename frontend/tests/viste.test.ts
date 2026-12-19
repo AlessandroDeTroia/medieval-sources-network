@@ -848,86 +848,171 @@ describe('Esplora, banco di lavoro', () => {
     expect(wrapper.find('.guida-domanda').exists()).toBe(false)
   })
 
-  it('REQ-ANA-15 REQ-ANA-16 REQ-UI-12 «Relazioni»: le relazioni dichiarate sul grafo, per livello, e la lettura che le confronta con la co-presenza', async () => {
-    const multilivello = vi.fn((_p: Record<string, string>) => ({
-      livelli: [{ codice: 'parentela', etichetta: 'parentela e matrimonio' }, { codice: 'feudale', etichetta: 'feudale' }],
-      legami: [
-        { a: 11, b: 12, tipo: 'fratello-di', livello: 'parentela', origine: 'fonte', validato: true },
-        { a: 12, b: 21, tipo: 'signore-di', livello: 'feudale', origine: 'modulo', validato: true },
-        { a: 11, b: 99, tipo: 'figlio-di', livello: 'parentela', origine: 'fonte', validato: true },     // fuori dalla rete disegnata
-      ],
-      legami_totale: 3, tipi_etichette: { 'fratello-di': 'fratello di', 'signore-di': 'signore di' },
-    }))
-    simulaApi(api as never, { ...risposte(), 'multilivello/': multilivello })
-    const { wrapper } = await monta(EsploraView, {}, '/esplora?portale=Textor&persona=11&raggio=2')
-    expect(multilivello).not.toHaveBeenCalled()                                      // solo quando si chiede
+  /** Esplora con i livelli (REQ-ANA-15): il server risponde con i livelli disponibili e, se accesi, gli archi per livello. */
+  const LIVELLI = [
+    { codice: 'parentela', etichetta: 'parentela e matrimonio', coppie: 2, motivo: '' },
+    { codice: 'feudale', etichetta: 'feudale', coppie: 1, motivo: '' },
+    { codice: 'economico', etichetta: 'economico', coppie: 0, motivo: 'Nessuna relazione di questo livello nelle fonti scelte: le relazioni lette dalle formule entrano dopo la revisione.' },
+    { codice: 'politico', etichetta: 'politico', coppie: 0, motivo: 'Nessuna relazione di questo livello nelle fonti scelte: le relazioni lette dalle formule entrano dopo la revisione.' },
+  ]
+  const FRATELLI = { a: 11, b: 12, strati: { copresenza: 3, parentela: 1 }, tipi: ['fratello-di'], origini: { fonte: 1 }, certezze: ['high'], validato: true }
+  const SIGNORE = { a: 12, b: 21, strati: { feudale: 1 }, tipi: ['signore-di'], origini: { modulo: 1 }, certezze: [], validato: false }
+  function conLivelli(p: Record<string, string>, livelli = LIVELLI) {
+    const accesi = (p.livelli ?? '').split(',').filter(Boolean)
+    const copresenza = p.copresenza !== '0'
+    const pesi = Object.fromEntries((p.pesi ?? '').split(',').filter(Boolean).map(x => x.split(':')).map(([k, v]) => [k, Number(v)]))
+    const stato = { accesi, copresenza, pesi, disponibili: livelli.map(l => ({ ...l, acceso: accesi.includes(l.codice) })), avvertenze: [] as string[] }
+    if (!accesi.length) return d.esplorazione({ livelli: stato })
+    const archi = [FRATELLI, SIGNORE].filter(l => Object.keys(l.strati).some(k => accesi.includes(k)))
+    if (copresenza) stato.avvertenze.push('La co-presenza è accesa insieme a «parentela e matrimonio»: può nascondere la loro struttura.')
+    const edges: [number, number, number][] = [
+      ...(copresenza ? [[11, 21, 1] as [number, number, number]] : []),
+      [11, 12, (copresenza ? 3 : 0) + (accesi.includes('parentela') ? pesi.parentela ?? 1 : 0)],
+      ...(accesi.includes('feudale') ? [[12, 21, 1] as [number, number, number]] : []),
+    ]
+    return d.esplorazione({ livelli: stato, strati: { archi, totale: archi.length }, edges: edges.filter(e => e[2] > 0), sha256: `${accesi.join()}${copresenza}`.padEnd(64, '0') })
+  }
+
+  it('REQ-ANA-15 REQ-ANA-16 REQ-UI-12 «Relazioni»: i livelli si accendono sul grafo, con colore, legenda e lettura che li confronta con la co-presenza', async () => {
+    const esplora = vi.fn(conLivelli)
+    simulaApi(api as never, { ...risposte(esplora), 'livelli/': { livelli: [], tipi: [{ codice: 'fratello-di', etichetta: 'fratello di' }, { codice: 'signore-di', etichetta: 'signore di' }] } })
+    const { wrapper, router } = await monta(EsploraView, {}, '/esplora?portale=Textor')
+    const grafo = () => wrapper.findComponent({ name: 'GraphCanvas' })
+    const legenda = () => wrapper.find('.livelli-legenda')
+    // senza livelli: la sola co-presenza; la legenda offre i livelli con relazioni e dice perché gli altri sono spenti
+    expect(grafo().props('relazioni')).toBeNull()
+    expect(legenda().findAll('li').map(l => l.text().replace(/\s+/g, ' ').trim())).toEqual(['citati nella stessa frase', 'parentela e matrimonio (2)', 'feudale (1)'])
+    expect(legenda().find('input[type=checkbox]').attributes('disabled')).toBeDefined()   // la co-presenza si spegne solo con un livello acceso
+    expect(legenda().find('.spento').text()).toBe('economico, politico: Nessuna relazione di questo livello nelle fonti scelte: le relazioni lette dalle formule entrano dopo la revisione.')
+    // la domanda accende i livelli con relazioni: nuova rete, misure ricalcolate dal server
     await domanda(wrapper, 'Che relazioni dichiarano le fonti').trigger('click')
-    await flushPromises()
-    expect(multilivello).toHaveBeenCalledWith({ portale: 'Textor', copresenza: '0' })   // niente persona né raggio: tutto l'ambito
-    const grafo = wrapper.findComponent({ name: 'GraphCanvas' })
-    expect(grafo.props('relazioni')).toEqual([{ a: 11, b: 12, colore: expect.any(String) }, { a: 12, b: 21, colore: expect.any(String) }])
-    const [p, f] = grafo.props('relazioni') as { colore: string }[]
+    await attendi()
+    expect(router.currentRoute.value.query).toMatchObject({ portale: 'Textor', domanda: 'legami', livelli: 'feudale,parentela' })
+    expect(chiamate().at(-1)).toEqual({ portale: 'Textor', livelli: 'feudale,parentela' })
+    expect(grafo().props('relazioni')).toEqual([{ a: 11, b: 12, colore: expect.any(String), inferita: false }, { a: 12, b: 21, colore: expect.any(String), inferita: true }])
+    const [p, f] = grafo().props('relazioni') as { colore: string }[]
     expect(p.colore).not.toBe(f.colore)
-    expect(grafo.props('accesi')).toEqual([11, 12, 21])
-    expect(wrapper.findAll('.legenda li').map(l => l.text())).toEqual(['citati nella stessa frase', 'parentela e matrimonio (1)', 'feudale (1)'])
+    expect(grafo().props('fissa')).toBe(true)                                         // cambiano solo i livelli: la figura resta
+    expect(grafo().props('accesi')).toEqual([11, 12, 21])
     const testo = wrapper.find('.riquadro-lettura').text()
-    expect(testo).toContain('Che relazioni dichiarano le fonti')
     expect(testo).toContain('Le fonti dichiarano 2 relazioni tra 3 persone della rete: 1 parentela e matrimonio, 1 feudale. Un\'altra lega persone o luoghi non disegnati.')
     expect(testo).toContain('1 su 2 (50%) compaiono anche nella stessa frase; l\'altra è legata senza essere citata insieme')
     expect(wrapper.findAll('.riquadro-lettura .primi li').map(l => l.text())[0]).toMatch(/^Galvano Lancia\s*2 relazioni: parentela e matrimonio, feudale$/)
-    expect(wrapper.find('.livelli').text()).toContain('Gli archi colorati sono le relazioni dichiarate')
-    // il nodo scelto: le sue relazioni sul grafo, di ogni origine, con il colore del livello
-    grafo.vm.$emit('select', '12')
-    await flushPromises()
-    expect(wrapper.findAll('.sul-grafo li').map(l => l.text())).toEqual([
-      'Manfredi di Svevia fratello di Galvano Lancia · dichiarata dalla fonte', 'Galvano Lancia signore di Lucera · dalle formule (inferenza)'])
-    await wrapper.find('.sul-grafo li button').trigger('click')
-    expect(grafo.props('selected')).toBe('11')
-    grafo.vm.$emit('deselect')
-    await flushPromises()
-    // stesso ambito: nessuna nuova richiesta; altro ambito: sì
-    await domanda(wrapper, 'Chi sta al centro').trigger('click')
-    expect(grafo.props('relazioni')).toBeNull()
-    expect(wrapper.find('.livelli a').text()).toBe('«Relazioni»')
-    await wrapper.find('.livelli a').trigger('click')
-    await flushPromises()
-    expect(multilivello).toHaveBeenCalledTimes(1)
+    expect(legenda().find('.avviso').text()).toContain('può nascondere la loro struttura')
+    expect(legenda().text()).toContain('tinta chiara: inferita, da rivedere')
+    expect(wrapper.findAll('.etichette li').map(l => l.find('span').text())).toContain('con parentela e matrimonio, feudale')
+    // spento un livello dalla legenda
+    await legenda().findAll('li')[2].find('input').setValue(false)
+    await attendi()
+    expect(router.currentRoute.value.query.livelli).toBe('parentela')
+    expect(grafo().props('relazioni')).toEqual([{ a: 11, b: 12, colore: p.colore, inferita: false }])   // il colore del livello resta il suo
+    // spenta la co-presenza: la rete delle sole relazioni
+    await legenda().find('input[type=checkbox]').setValue(false)
+    await attendi()
+    expect(chiamate().at(-1)).toEqual({ portale: 'Textor', livelli: 'parentela', copresenza: '0' })
+    expect(wrapper.find('.riquadro-lettura').text()).toContain('La co-presenza è spenta: la rete e le sue misure seguono solo le relazioni dichiarate.')
+    expect(wrapper.findAll('.etichette li').map(l => l.find('span').text())).toContain('con parentela e matrimonio, senza co-presenza')
+    expect(legenda().find('.avviso').exists()).toBe(false)
+    // nella modalità avanzata il peso di ogni livello acceso
+    await legenda().find('input[type=checkbox]').setValue(true)
+    await bottone(wrapper, 'Avanzata').trigger('click')
+    await attendi()
+    expect(legenda().findAll('input.peso').map(i => i.attributes('aria-label'))).toEqual(['Peso della co-presenza', 'Peso del livello parentela e matrimonio'])
+    await legenda().find('input[aria-label="Peso del livello parentela e matrimonio"]').setValue('2.5')
+    await legenda().find('input[aria-label="Peso del livello parentela e matrimonio"]').trigger('change')
+    await legenda().find('input[aria-label="Peso della co-presenza"]').setValue('0')   // un peso nullo non vale
+    await legenda().find('input[aria-label="Peso della co-presenza"]').trigger('change')
+    await attendi()
+    expect(chiamate().at(-1)).toEqual({ portale: 'Textor', livelli: 'parentela', pesi: 'parentela:2.5' })
+    expect(legenda().find('.nota').text()).toContain('il legame pesa la somma dei livelli per il loro peso')
+    // la chip toglie tutti i livelli; la rete torna quella del testo
+    await wrapper.find('.etichette button[aria-label="Spegni i livelli delle relazioni"]').trigger('click')
+    await attendi()
+    expect(chiamate().at(-1)).toEqual({ portale: 'Textor' })
+    expect(grafo().props('relazioni')).toBeNull()
+    expect(wrapper.find('.riquadro-lettura').text()).toContain('Nessun livello delle relazioni è acceso')
   })
 
-  it('REQ-ANA-16 «Relazioni» senza relazioni, con relazioni fuori dalla rete e con il server che non risponde', async () => {
-    simulaApi(api as never, { ...risposte(), 'multilivello/': (p: Record<string, string>) => {
-      if (p.portale) throw new Error('500')
-      if (p.unita) return { livelli: [{ codice: 'parentela', etichetta: 'parentela' }], legami_totale: 1,
-        legami: [{ a: 98, b: 99, tipo: 'figlio-di', livello: 'parentela', origine: 'fonte', validato: true }] }
-      return { livelli: [{ codice: 'parentela', etichetta: 'parentela' }], legami: [], legami_totale: 0 }
-    } })
+  it('REQ-ANA-15 REQ-ANA-16 «Relazioni» senza relazioni nelle fonti scelte e con relazioni fuori dalla rete disegnata', async () => {
+    const vuoti = LIVELLI.map(l => ({ ...l, coppie: 0, motivo: 'Nessuna relazione di questo livello nelle fonti scelte.' }))
+    simulaApi(api as never, risposte(p => p.unita === 'paragraph'
+      ? { ...conLivelli(p, [{ ...LIVELLI[0], coppie: 1 }]), strati: { archi: [{ ...FRATELLI, a: 98, b: 99 }], totale: 1 } }
+      : { ...conLivelli(p, vuoti), strati: { archi: [], totale: 0 }, edges: d.rete.edges }))
     const { wrapper, router } = await monta(EsploraView, {}, '/esplora?domanda=legami')
     const lettura = () => wrapper.find('.riquadro-lettura').text()
-    expect(lettura()).toContain('Le fonti dell\'ambito non dichiarano relazioni (parentele, uffici, signorie) già riviste')
-    expect(lettura()).toContain('Le relazioni lette dalle formule entrano dopo la revisione')
-    expect(wrapper.find('.legenda').exists()).toBe(false)
+    await domanda(wrapper, 'Che relazioni dichiarano le fonti').trigger('click')       // nessun livello con relazioni: nulla da accendere
+    await attendi()
+    expect(router.currentRoute.value.query.livelli).toBeUndefined()
+    expect(lettura()).toContain('Nessun livello delle relazioni è acceso')
+    expect(wrapper.findAll('.livelli-legenda li')).toHaveLength(1)                       // solo la co-presenza
+    expect(wrapper.find('.livelli-legenda .spento').text()).toContain('parentela e matrimonio, feudale, economico, politico: Nessuna relazione')
+    await router.push('/esplora?domanda=legami&livelli=parentela')                         // acceso dall'indirizzo, ma vuoto
+    await attendi()
+    expect(lettura()).toContain('Le fonti dell\'ambito non dichiarano relazioni (parentele, uffici, signorie) già riviste nei livelli accesi')
     expect(wrapper.findComponent({ name: 'GraphCanvas' }).props('accesi')).toBeNull()
-    await router.push('/esplora?domanda=legami&unita=paragraph')
-    await flushPromises()
+    await router.push('/esplora?domanda=legami&livelli=parentela&unita=paragraph')
+    await attendi()
     expect(lettura()).toContain('Nell\'ambito c\'è 1 relazione dichiarata, ma nessuna tra le persone disegnate: lega persone o luoghi che questa rete non mostra.')
-    await router.push('/esplora?domanda=legami&portale=Textor')
-    await flushPromises()
-    expect(lettura()).toContain('Le relazioni dichiarate non si possono leggere ora')
   })
 
-  it('REQ-ANA-16 REQ-UI-12 Selezione: le relazioni della scheda scelta; un clic sullo sfondo toglie la scelta', async () => {
-    const rel = (id: number, soggetto: [number, string, string], oggetto: [number, string, string], tipo: string, status: string, origine = 'fonte') => ({
+  it('REQ-ANA-17 un clic su un legame: tipi, livelli, origine, certezza e i passi che lo provano', async () => {
+    const passi = vi.fn((_p: Record<string, string>) => ({ a: 11, b: 12, unita: 'sentence', totale: 3, passi: [
+      { segmento: 7, testo: 'Manfredus et Galvanus frater eius', documento: 'Historia, 12', documento_id: 4, versione: 7, fonte: 'Pseudo-Iamsilla' }] }))
+    const prove = vi.fn((_p: Record<string, string>) => d.page([{ id: 1, segment: 1, soggetto: { id: 11, label: 'Manfredi di Svevia', kind: 'person' },
+      oggetto: { id: 12, label: 'Galvano Lancia', kind: 'person' }, tipo: 'fratello-di', tipo_etichetta: 'fratello di', livelli: ['parentela'], fonte: 'Pseudo-Iamsilla',
+      documento: 'Historia, 12', documento_id: 4, versione: 7, origine: 'fonte', provenance: 'edition', resp: '', cert: 'high', status: 'convalidato', nota: '',
+      decisa_da: null, decisa_il: null, contesto: 'Galvanus frater eius' }]))
+    simulaApi(api as never, { ...risposte(conLivelli), 'livelli/': { livelli: [], tipi: [{ codice: 'fratello-di', etichetta: 'fratello di' }] },
+      'esplora/legame/': passi, 'relazioni/': prove })
+    const { wrapper } = await monta(EsploraView, {}, '/esplora?portale=Textor&persona=11&livelli=feudale,parentela')
+    const grafo = () => wrapper.findComponent({ name: 'GraphCanvas' })
+    grafo().vm.$emit('selectEdge', 12, 11)
+    await flushPromises()
+    expect(grafo().props('legame')).toEqual([11, 12])
+    expect(grafo().props('accesi')).toEqual([11, 12])
+    const pannello = () => wrapper.find('.riquadro-lettura')
+    expect(pannello().find('h2').text().replace(/\s+/g, ' ')).toBe('Manfredi di Svevia — Galvano Lancia')
+    expect(pannello().text()).toContain('Peso del legame nella rete: 4, somma dei livelli.')
+    expect(pannello().findAll('.strati-legame li').map(l => l.text().replace(/\s+/g, ' ').trim())).toEqual([
+      'co-presenza: citati insieme in 3 frasi', 'parentela e matrimonio: 1 attestazione'])
+    expect(pannello().findAll('.prove-legame dt, .prove-legame dd').map(x => x.text())).toEqual(['Tipi', 'fratello di', 'Origine', 'dichiarata dalla fonte', 'Certezza', 'alta'])
+    expect(passi).toHaveBeenCalledWith({ portale: 'Textor', a: '11', b: '12' })          // l'ambito, senza persona né livelli
+    expect(prove).toHaveBeenCalledWith({ entita: '11', con: '12' })
+    expect(pannello().findAll('.passi-legame .passo').map(x => x.text())).toEqual(['«Galvanus frater eius»', '«Manfredus et Galvanus frater eius»'])
+    expect(pannello().find('.passi-legame a').attributes('href')).toContain('documento=4')
+    expect(pannello().text()).toContain('E altri 2 passi.')
+    // un legame che il testo non vede: inferito, mai citati insieme, nessun passo da cercare
+    passi.mockClear()
+    grafo().vm.$emit('selectEdge', 12, 21)
+    await flushPromises()
+    expect(pannello().find('.prove-legame').text()).toContain('dalle formule (inferenza) · inferita, da rivedere')
+    expect(pannello().find('.avviso-blu').text()).toContain('Mai citati insieme nella stessa frase')
+    expect(passi).not.toHaveBeenCalled()
+    // un clic su un nome sceglie la scheda; lo sfondo toglie la scelta
+    await pannello().find('h2 button').trigger('click')
+    expect(grafo().props('selected')).toBe('12')
+    expect(grafo().props('legame')).toBeNull()
+    grafo().vm.$emit('selectEdge', 11, 12)
+    await flushPromises()
+    grafo().vm.$emit('deselect')
+    await flushPromises()
+    expect(grafo().props('legame')).toBeNull()
+    expect(wrapper.find('.schede [aria-selected=true]').text()).toBe('Lettura')
+  })
+
+  it('REQ-ANA-16 REQ-ANA-17 REQ-UI-12 Selezione: il profilo per livello della scheda scelta, con i passi; un clic sullo sfondo toglie la scelta', async () => {
+    const rel = (id: number, soggetto: [number, string, string], oggetto: [number, string, string], tipo: string, status: string, origine = 'fonte', livelli = ['parentela'], contesto = '') => ({
       id, segment: 1, soggetto: { id: soggetto[0], label: soggetto[1], kind: soggetto[2] }, oggetto: { id: oggetto[0], label: oggetto[1], kind: oggetto[2] },
-      tipo, tipo_etichetta: tipo.replace('-', ' '), livelli: ['parentela'], fonte: 'f', documento: 'd', origine, provenance: 'edition', resp: '', cert: 'high',
-      status, nota: '', decisa_da: null, decisa_il: null, contesto: '' })
+      tipo, tipo_etichetta: tipo.replace('-', ' '), livelli, fonte: 'Pseudo-Iamsilla', documento: 'd', documento_id: 4, versione: 7, origine, provenance: 'edition', resp: '', cert: 'high',
+      status, nota: '', decisa_da: null, decisa_il: null, contesto })
     const relazioni = vi.fn((p: Record<string, string>) => p.entita === '11' ? d.page([
-      rel(1, [11, 'Manfredi di Svevia', 'person'], [12, 'Galvano Lancia', 'person'], 'fratello-di', 'convalidato'),
+      rel(1, [11, 'Manfredi di Svevia', 'person'], [12, 'Galvano Lancia', 'person'], 'fratello-di', 'convalidato', 'fonte', ['parentela'], 'Galvanus frater eius'),
       rel(2, [13, 'Federico II', 'person'], [11, 'Manfredi di Svevia', 'person'], 'padre-di', 'non verificato', 'modulo'),
-      rel(3, [11, 'Manfredi di Svevia', 'person'], [30, 'Casa sveva', 'group'], 'membro-di', 'corretto'),
-      rel(4, [11, 'Manfredi di Svevia', 'person'], [21, 'Lucera', 'place'], 'signore-di', 'rifiutato'),
-    ]) : p.entita === '21' ? d.page([rel(5, [11, 'Manfredi di Svevia', 'person'], [21, 'Lucera', 'place'], 'signore-di', 'convalidato')]) : d.page([]))
-    simulaApi(api as never, { ...risposte(), 'relazioni/': relazioni })
-    const { wrapper } = await monta(EsploraView, {}, '/esplora')
+      rel(3, [11, 'Manfredi di Svevia', 'person'], [30, 'Casa sveva', 'group'], 'membro-di', 'corretto', 'fonte', []),
+      rel(4, [11, 'Manfredi di Svevia', 'person'], [21, 'Lucera', 'place'], 'signore-di', 'rifiutato', 'fonte', ['feudale']),
+    ]) : d.page([]))
+    simulaApi(api as never, { ...risposte(conLivelli), 'relazioni/': relazioni })
+    const { wrapper } = await monta(EsploraView, {}, '/esplora?livelli=parentela')
     const grafo = () => wrapper.findComponent({ name: 'GraphCanvas' })
     grafo().vm.$emit('deselect')                                                      // niente di scelto: nulla cambia
     await flushPromises()
@@ -935,19 +1020,23 @@ describe('Esplora, banco di lavoro', () => {
     grafo().vm.$emit('select', '11')
     await flushPromises()
     expect(relazioni).toHaveBeenCalledWith({ entita: '11' })
-    const righe = wrapper.findAll('.relazioni-scelta li')
-    expect(righe.map(r => r.text().replace(/\s+/g, ' '))).toEqual([
-      'Manfredi fratello di Galvano Lancia · dichiarata dalla fonte, convalidata',
-      'Federico II padre di Manfredi · dalle formule (inferenza), da rivedere',
+    const profilo = () => wrapper.find('.profilo-livelli')
+    expect(profilo().findAll('h3').map(h => h.text())).toEqual(['parentela e matrimonio', 'altre relazioni · spento nel grafo'])
+    const righe = profilo().findAll('li')
+    expect(righe.map(r => r.text().replace(/\s+/g, ' ').trim())).toEqual([
+      'Manfredi fratello di Galvano Lancia · dichiarata dalla fonte, convalidata«Galvanus frater eius»Pseudo-Iamsilla',
+      'Federico II padre di Manfredi · dalle formule (inferenza), da rivedereinferita',
       'Manfredi membro di Casa sveva · dichiarata dalla fonte, corretta',
     ])                                                                               // la rifiutata non c'è
+    expect(righe[0].find('a').attributes('href')).toContain('/lettore/7?documento=4')  // il passo nel lettore
     expect(righe[2].find('a').exists()).toBe(true)                                   // un gruppo non disegnato: la sua scheda
+    expect(wrapper.find('.riquadro-lettura').text()).toContain('Compare nella stessa frase con 2 persone')   // il testo, non le relazioni
     await righe[0].find('button').trigger('click')                                   // nel grafo: lo si sceglie
     await flushPromises()
     expect(wrapper.find('.riquadro-lettura h2').text()).toBe('Galvano Lancia')
     grafo().vm.$emit('select', '11')
     await flushPromises()
-    await wrapper.findAll('.relazioni-scelta li')[1].find('button').trigger('click') // non disegnato: la rete intorno a lui
+    await profilo().findAll('li')[1].find('button').trigger('click')                // non disegnato: la rete intorno a lui
     await flushPromises()
     expect(wrapper.findAll('.etichette li.persona').map(l => l.find('span').text())).toEqual(['intorno a Federico II'])
     // un clic sullo sfondo: via la scelta, si torna alla lettura

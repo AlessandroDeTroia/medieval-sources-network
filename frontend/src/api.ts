@@ -238,14 +238,24 @@ export interface ExploreQuery {
   ereditate?: boolean
   /** nodi mostrati al massimo (REQ-NF-06): oltre, i più legati; nell'indirizzo «limite=…» se non è quello solito */
   limite?: number
+  /** livelli delle relazioni accesi sopra la co-presenza (REQ-ANA-15); nell'indirizzo «livelli=parentela,feudale» */
+  livelli?: string[]
+  /** la co-presenza nel testo come livello: spenta solo con altri livelli accesi; nell'indirizzo «copresenza=0» */
+  copresenza?: boolean
+  /** pesi dei livelli accesi diversi da 1 (modalità avanzata); nell'indirizzo «pesi=copresenza:0.5,parentela:2» */
+  pesi?: Record<string, number>
 }
 /** Nodi mostrati per impostazione: oltre, la rete si riduce ai più legati (REQ-NF-06). */
 export const LIMITE_NODI = 1500
 export const LIMITI_NODI = [500, 1500, 3000, 5000] as const
 export const EMPTY_QUERY: ExploreQuery = {
   fonti: [], portale: '', tipo_fonte: '', raccolta: '', tipi: ['person'], unita: 'sentence', inferenze: false,
-  dal: null, al: null, persone: [], raggio: 1, personale: false, ereditate: false,
+  dal: null, al: null, persone: [], raggio: 1, personale: false, ereditate: false, livelli: [], copresenza: true, pesi: {},
 }
+/** Il livello della co-presenza nel testo, accanto a quelli delle relazioni (REQ-ANA-15). */
+export const COPRESENZA = 'copresenza'
+/** Peso massimo di un livello nella combinazione lineare. */
+export const PESO_MASSIMO = 10
 export interface ScopeOptions {
   tipi_fonte: { valore: string; nome: string; edizioni: number }[]
   portali: { nome: string; edizioni: { id: number; titolo: string; tipo: string }[] }[]
@@ -284,6 +294,23 @@ export interface Exploration {
   persona_nel_tempo: { anno: number; menzioni: number; menzioni_ereditate?: number }[]
   luoghi: { id: number; label: string; lat: number; lon: number; weight: number }[]
   vista?: { tipo: 'comune' | 'personale'; decisioni: number; impronta: string | null }
+  /** livelli accesi, quelli disponibili nell'ambito (con il motivo se spenti) e avvertenze (REQ-ANA-15) */
+  livelli?: StatoLivelli
+  /** con livelli accesi: gli archi che hanno relazioni dichiarate, con peso per livello, tipi, origini e certezza */
+  strati?: { archi: ArcoStrati[]; totale: number }
+}
+export interface LivelloDisponibile { codice: string; etichetta: string; coppie: number; acceso: boolean; motivo: string | null }
+export interface StatoLivelli {
+  accesi: string[]; copresenza: boolean; pesi: Record<string, number>; disponibili: LivelloDisponibile[]; avvertenze: string[]
+}
+/** Un arco con relazioni: peso per livello (co-presenza compresa), tipi, origini, certezze, almeno una non inferita. */
+export interface ArcoStrati {
+  a: number; b: number; strati: Record<string, number>; tipi: string[]; origini: Record<string, number>; certezze: string[]; validato: boolean
+}
+/** I passi in cui due schede sono citate nella stessa unità: le prove della co-presenza (REQ-ANA-17). */
+export interface PassiInsieme {
+  a: number; b: number; unita: string; totale: number
+  passi: { segmento: number; testo: string; documento: string; documento_id: number; versione: number; fonte: string }[]
 }
 
 /** Documenti per origine della data (segmento, documento, fonte, raccolta, nessuna) e ampiezza media delle ereditate. */
@@ -312,6 +339,17 @@ export function exploreParams(q: ExploreQuery): Record<string, string> {
   // conta solo con un periodo: senza, la rete è la stessa e la combinazione non deve cambiare chiave
   if (q.ereditate && (q.dal !== null || q.al !== null)) out.date = 'ereditate'
   if (q.limite && q.limite !== LIMITE_NODI) out.limite = String(q.limite)
+  const livelli = [...new Set(q.livelli ?? [])].filter(l => l && l !== COPRESENZA).sort()
+  if (livelli.length) {
+    out.livelli = livelli.join(',')
+    const copresenza = q.copresenza !== false
+    if (!copresenza) out.copresenza = '0'
+    // solo i pesi dei livelli accesi diversi da 1: stessa rete, stesso indirizzo
+    const pesi = Object.entries(q.pesi ?? {})
+      .filter(([k, v]) => (livelli.includes(k) || (k === COPRESENZA && copresenza)) && v > 0 && v !== 1)
+      .sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => `${k}:${Math.min(v, PESO_MASSIMO)}`)
+    if (pesi.length) out.pesi = pesi.join(',')
+  }
   return Object.fromEntries(Object.entries(out).sort(([a], [b]) => a.localeCompare(b)))
 }
 
@@ -327,6 +365,10 @@ export function parseExplore(raw: Record<string, unknown>): ExploreQuery {
     persone: [...new Set((str('persona') ?? '').split(',').filter(Boolean).map(Number).filter(n => !isNaN(n)))],
     personale: str('vista') === 'personale', ereditate: str('date') === 'ereditate',
     ...(num('limite') ? { limite: num('limite')! } : {}),
+    livelli: [...new Set((str('livelli') ?? '').split(',').map(x => x.trim()).filter(x => x && x !== COPRESENZA))],
+    copresenza: str('copresenza') !== '0',
+    pesi: Object.fromEntries((str('pesi') ?? '').split(',').map(x => x.split(':'))
+      .filter(([k, v]) => k && v !== undefined && Number(v) > 0).map(([k, v]) => [k.trim(), Number(v)])),
   }
 }
 
@@ -630,6 +672,8 @@ export interface LegameDichiarato { a: number; b: number; tipo: string; livello:
 export interface Relazione {
   id: number; segment: number; soggetto: { id: number; label: string; kind: string }; oggetto: { id: number; label: string; kind: string }
   tipo: string; tipo_etichetta: string; livelli: string[]; fonte: string; documento: string
+  /** per aprire il passo nel lettore */
+  documento_id?: number; versione?: number
   origine: 'fonte' | 'modulo' | 'studioso' | 'esterno'; provenance: string; resp: string; cert: string
   status: 'non verificato' | 'convalidato' | 'corretto' | 'rifiutato'; nota: string; decisa_da: string | null; decisa_il: string | null; contesto: string
 }

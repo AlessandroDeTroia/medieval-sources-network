@@ -1,0 +1,292 @@
+"""Livelli semantici sovrapposti nella rete di Esplora (REQ-ANA-15, REQ-ANA-17).
+
+La rete di Esplora nasce dalla co-presenza nel testo (chi è citato con chi). Sopra si possono accendere i livelli
+delle relazioni dichiarate (parentela, politico, feudale…, dal vocabolario comune): la rete diventa la somma dei
+livelli accesi, una rete *multiplex* letta come rete aggregata (Kivelä et al. 2014, doi:10.1093/comnet/cnu016).
+Il peso di un legame è la combinazione lineare dei pesi dei livelli:
+
+    w(a, b) = Σ_l  p_l · w_l(a, b)
+
+con ``w_copresenza`` il peso della co-presenza (unità di testo in comune, pesate col periodo) e, per gli altri
+livelli, il numero delle attestazioni (passi o dati esterni) di relazioni di quel livello tra le due schede. I pesi
+``p_l`` valgono 1 se non li si cambia (modalità avanzata). Su questa rete si calcolano le stesse misure di sempre,
+quindi misure, comunità, «In evidenza» e dimensioni dei nodi seguono i livelli accesi.
+
+Sommare livelli di natura diversa è una scelta, non un dato: la rete aggregata perde l'informazione su quale livello
+regge un legame (sull'aggregazione delle reti multiplex: Kivelä et al. 2014; Battiston, Nicosia e Latora 2014,
+doi:10.1103/PhysRevE.89.032804), e la co-presenza, molto più numerosa, può coprire le relazioni dichiarate. Per questo
+ogni legame conserva il suo peso per livello, i tipi, le origini e la certezza, e il portale avverte quando la
+co-presenza è accesa insieme ad altri livelli.
+
+Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516). AGPL-3.0-or-later.
+"""
+from __future__ import annotations
+
+from collections import Counter
+from dataclasses import dataclass, field
+
+import networkx as nx
+
+from rfm import multilivello as mm
+
+COPRESENZA = mm.COPRESENZA
+PESO_MASSIMO = 10.0
+#: archi con relazioni descritti uno per uno nella risposta (colore, tipi, prove); oltre, si dice quanti sono
+ELENCO_ARCHI = 20000
+#: quanti passi in comune si restituiscono per un legame di co-presenza
+PASSI = 20
+
+
+class LivelliError(ValueError):
+    pass
+
+
+def etichette() -> dict[str, str]:
+    """I livelli delle relazioni (senza la co-presenza), nell'ordine del vocabolario."""
+    from apps.factoids.multilivello import vocabolario
+    e, _ = vocabolario()
+    return {k: v for k, v in e.items() if k != COPRESENZA}
+
+
+def leggi(query) -> dict:
+    """Livelli accesi, co-presenza e pesi da una richiesta: ``livelli=parentela,feudale``, ``copresenza=0``,
+    ``pesi=copresenza:0.5,parentela:2``. Senza livelli la rete è quella della sola co-presenza, come prima."""
+    noti = etichette()
+    raw = query.get("livelli") or ""
+    scelti = {x.strip() for x in (raw if isinstance(raw, list) else str(raw).split(",")) if x.strip()}
+    ignoti = sorted(scelti - set(noti) - {COPRESENZA})
+    if ignoti:
+        raise LivelliError(f"livelli non previsti: {', '.join(ignoti)}")
+    livelli = [k for k in noti if k in scelti]
+    copresenza = not livelli or str(query.get("copresenza", "1")).lower() not in ("0", "false", "no")
+    pesi: dict[str, float] = {}
+    raw = query.get("pesi") or ""
+    for voce in (raw if isinstance(raw, list) else str(raw).split(",")):
+        if not voce.strip():
+            continue
+        k, _, v = voce.partition(":")
+        k = k.strip()
+        if k not in noti and k != COPRESENZA:
+            raise LivelliError(f"peso per un livello non previsto: {k}")
+        try:
+            w = round(float(v), 2)
+        except ValueError as exc:
+            raise LivelliError("«pesi» vuole livello:numero, separati da virgole") from exc
+        if not 0 < w <= PESO_MASSIMO:
+            raise LivelliError(f"il peso di un livello va da più di 0 a {PESO_MASSIMO:g}")
+        accesi = k in livelli or (k == COPRESENZA and copresenza)
+        if livelli and accesi and w != 1:               # solo i pesi che contano: stessa rete, stessa chiave
+            pesi[k] = w
+    return {"livelli": livelli, "copresenza": copresenza, "pesi": dict(sorted(pesi.items()))}
+
+
+def filtri(p: dict) -> dict:
+    """Da mettere nei filtri della specifica di rete; vuoto senza livelli (impronte di prima invariate)."""
+    if not p.get("livelli"):
+        return {}
+    return {"livelli": {"accesi": list(p["livelli"]), "copresenza": bool(p["copresenza"]), "pesi": dict(p["pesi"])}}
+
+
+# ------------------------------------------------------------------ raccolta
+@dataclass
+class Raccolta:
+    legami: list[mm.Legame] = field(default_factory=list)
+    tipo_scheda: dict[int, str] = field(default_factory=dict)
+    fuori_livelli: Counter = field(default_factory=Counter)
+
+
+def raccogli(versions, kinds: list[str], include_inferred: bool, filters: dict | None) -> Raccolta:
+    """Le relazioni dichiarate nell'ambito di una specifica: stesse versioni, tipi di scheda, periodo e vista."""
+    from apps.factoids import multilivello
+    from apps.networks.services import period_bounds
+    from apps.prosopography.vista import Vista
+    filters = filters or {}
+    r = Raccolta()
+    r.legami, r.tipo_scheda = multilivello.dichiarate(
+        versions, kinds or ["person"], include_inferred, period_bounds(filters), Vista.da_filtri(filters),
+        "accettati", bool(filters.get("ambito")), fuori_livelli=r.fuori_livelli)
+    return r
+
+
+def disponibili(r: Raccolta, kinds: list[str], accesi: list[str]) -> list[dict]:
+    """Per ogni livello: quante coppie lega nell'ambito e, se nessuna, perché il livello resta spento."""
+    from apps.factoids.multilivello import vocabolario
+    _, tipi = vocabolario()
+    coppie: dict[str, set] = {k: set() for k in etichette()}
+    for x in r.legami:
+        for liv in x.livelli:
+            if liv in coppie and x.a != x.b:
+                coppie[liv].add((min(x.a, x.b), max(x.a, x.b)))
+    out = []
+    for k, nome in etichette().items():
+        n = len(coppie[k])
+        motivo = None
+        if not n:
+            del_livello = [t for t in tipi.values() if k in (t.get("livelli") or [])]
+            if not del_livello:
+                motivo = "Il vocabolario non ha ancora tipi di relazione per questo livello."
+            elif "place" not in kinds and all(t.get("oggetto") == "luogo" for t in del_livello):
+                motivo = "Lega persone e luoghi: si accende aggiungendo i luoghi ai nodi della rete."
+            elif r.fuori_livelli.get(k):
+                motivo = "Le relazioni di questo livello legano tipi di nodo che la rete non mostra."
+            else:
+                motivo = ("Nessuna relazione di questo livello nelle fonti scelte: il livello non le riguarda, o le "
+                          "relazioni non sono ancora state raccolte o riviste.")
+        out.append({"codice": k, "etichetta": nome, "coppie": n, "acceso": k in accesi, "motivo": motivo})
+    return out
+
+
+# ------------------------------------------------------------------ rete sovrapposta
+def sovrapponi(g: nx.Graph, units, r: Raccolta, conf: dict) -> nx.Graph:
+    """La rete dei livelli accesi: la co-presenza ``g`` (se accesa) più le relazioni, con i pesi combinati.
+
+    Gli archi con relazioni tengono in ``strati`` il peso per livello (co-presenza compresa), tipi, origini, certezze e
+    se almeno una relazione è dichiarata o convalidata; gli archi senza ``strati`` sono di sola co-presenza. La rete
+    della co-presenza si modifica sul posto: con centinaia di migliaia di archi copiarla costerebbe secondi.
+    Con la co-presenza spenta restano solo le schede legate da relazioni."""
+    from apps.prosopography.models import Entity
+    accesi = list(conf.get("accesi") or [])
+    copresenza = bool(conf.get("copresenza", True))
+    pesi = {k: float(v) for k, v in (conf.get("pesi") or {}).items()}
+    pc = pesi.get(COPRESENZA, 1.0)
+    rel: dict[tuple[int, int], dict] = {}
+    for x in r.legami:
+        livelli = [liv for liv in x.livelli if liv in accesi]
+        if x.a == x.b or not livelli:
+            continue
+        k = (min(x.a, x.b), max(x.a, x.b))
+        d = rel.setdefault(k, {"strati": {}, "tipi": set(), "origini": Counter(), "certezze": set(), "validato": False})
+        for liv in livelli:
+            d["strati"][liv] = d["strati"].get(liv, 0) + x.peso
+        d["tipi"].add(x.tipo)
+        d["origini"][x.origine] += 1
+        d["certezze"].add(x.certezza)
+        d["validato"] = d["validato"] or x.validato
+    out = g if copresenza else nx.Graph(**g.graph)
+    for (a, b), d in rel.items():
+        strati = {k: _arrotonda(v) for k, v in d["strati"].items()}
+        if out.has_edge(a, b):
+            strati[COPRESENZA] = out[a][b]["weight"]           # il peso del testo, prima di pesarlo
+        w = _arrotonda(sum(pesi.get(liv, 1.0) * v for liv, v in strati.items()))
+        out.add_edge(a, b, weight=w, distanza=1.0 / w, strati=dict(sorted(strati.items())), tipi=sorted(d["tipi"]),
+                     origini=dict(sorted(d["origini"].items())), certezze=[c for c in mm.CERTEZZE if c in d["certezze"]],
+                     validato=d["validato"])
+    if copresenza and pc != 1:                                  # gli archi di sola co-presenza, col loro peso
+        for _, _, d in out.edges(data=True):
+            if "strati" not in d:
+                d["weight"] = _arrotonda(d["weight"] * pc)
+                d["distanza"] = 1.0 / d["weight"]
+    nuovi = [n for n in out if "label" not in out.nodes[n]]
+    if nuovi:
+        nomi = {}
+        for i in range(0, len(nuovi), 20000):
+            nomi.update(Entity.objects.filter(pk__in=nuovi[i:i + 20000]).values_list("pk", "label"))
+        for n in nuovi:
+            out.nodes[n].update(label=nomi.get(n, str(n)), tipo=r.tipo_scheda.get(n, units.kinds.get(n, "person")),
+                                menzioni=units.counts.get(n, 0), menzioni_inferite=units.inferred.get(n, 0))
+    return out
+
+
+def _arrotonda(w: float):
+    w = round(w, 4)
+    return int(w) if float(w).is_integer() else w
+
+
+def archi(g: nx.Graph) -> tuple[list[dict], int]:
+    """Gli archi con almeno una relazione, descritti per livello (al più ``ELENCO_ARCHI``), e quanti sono in tutto."""
+    righe = []
+    for a, b, d in g.edges(data=True):
+        s = d.get("strati")
+        if not s:                                       # sola co-presenza
+            continue
+        righe.append({"a": min(a, b), "b": max(a, b), "strati": dict(s), "tipi": d.get("tipi", []),
+                      "origini": d.get("origini", {}), "certezze": d.get("certezze", []),
+                      "validato": bool(d.get("validato"))})
+    righe.sort(key=lambda r: (r["a"], r["b"]))
+    return righe[:ELENCO_ARCHI], len(righe)
+
+
+def avvertenze(g: nx.Graph, conf: dict, nomi: dict[str, str]) -> list[str]:
+    """Quando la co-presenza è accesa insieme ad altri livelli, quanto pesa sugli altri nella rete mostrata."""
+    accesi = list(conf.get("accesi") or [])
+    if not accesi or not conf.get("copresenza", True):
+        return []
+    solo_testo = con_relazioni = 0
+    peso_testo = peso_relazioni = 0.0
+    pesi = conf.get("pesi") or {}
+    for _, _, d in g.edges(data=True):
+        s = d.get("strati")
+        if not s:                                       # sola co-presenza: il peso è già quello pesato
+            solo_testo += 1
+            peso_testo += d["weight"]
+            continue
+        con_relazioni += 1
+        peso_testo += pesi.get(COPRESENZA, 1.0) * s.get(COPRESENZA, 0)
+        peso_relazioni += sum(pesi.get(k, 1.0) * v for k, v in s.items() if k != COPRESENZA)
+    elenco = ", ".join(f"«{nomi.get(k, k)}»" for k in accesi)
+    def n(x: int) -> str:
+        return f"{x:,}".replace(",", ".")                 # come si scrivono i numeri in italiano
+
+    testo = (f"La co-presenza è accesa insieme a {elenco}: {n(solo_testo)} legami vengono solo dal testo, {n(con_relazioni)} "
+             "hanno relazioni dichiarate. Sommata alle relazioni, la co-presenza può nascondere la loro struttura")
+    if peso_testo + peso_relazioni:
+        quota = round(100 * peso_testo / (peso_testo + peso_relazioni))
+        quota = "più del 99" if quota == 100 and peso_relazioni else str(quota)
+        testo += f" (qui porta {'il ' if quota[0].isdigit() else ''}{quota}% del peso)"
+    return [testo + ": per leggere le relazioni da sole spegni la co-presenza, o abbassane il peso nella modalità "
+                    "avanzata."]
+
+
+# ------------------------------------------------------------------ prove di un legame (REQ-ANA-17)
+def passi_insieme(query, utente=None) -> dict:
+    """I passi in cui due schede sono citate nella stessa unità (frase, paragrafo, documento), nell'ambito e nel
+    periodo di Esplora: le prove di un legame di co-presenza. Le schede si leggono con i loro alias nella vista."""
+    from apps.factoids.models import Mention, Provenance
+    from apps.networks import explore
+    from apps.networks.services import aoristic_weight, period_bounds
+    from apps.sources.models import Segment
+    try:
+        a, b = int(query.get("a")), int(query.get("b"))
+    except (TypeError, ValueError) as exc:
+        raise explore.ScopeError("«a» e «b» vogliono il numero di due schede") from exc
+    p = explore.parse(query, utente)
+    versions = explore.latest_versions(explore.scope_sources(p))
+    vista = p["vista"]
+    lato = {e: 0 for e in vista.alias({a})}
+    lato.update({e: 1 for e in vista.alias({b})})
+    qs = Mention.objects.filter(segment__document__version__in=versions, entity_id__in=list(lato))
+    if not p["inferenze"]:
+        qs = qs.exclude(provenance=Provenance.INFERENCE)
+    periodo = period_bounds({k: p[k] for k in ("dal", "al") if p[k] is not None})
+    eredi = None
+    if periodo and p["date"] == "ereditate":
+        from apps.sources.datazione import per_documento
+        from apps.sources.models import Document
+        eredi = per_documento(Document.objects.filter(version__in=versions))
+    pesi: dict[int, float | None] = {}
+    unita: dict[str, list[set]] = {}
+    primo: dict[str, int] = {}
+    for ent, seg, par, doc, dnb, dna in qs.values_list("entity_id", "segment_id", "segment__paragraph",
+                                                         "segment__document_id", "segment__document__date_not_before",
+                                                         "segment__document__date_not_after").iterator(chunk_size=5000):
+        if periodo:
+            if doc not in pesi:
+                pesi[doc] = aoristic_weight(dnb, dna, periodo)
+                d = eredi.get(doc) if eredi is not None and pesi[doc] is None else None
+                if d is not None:
+                    pesi[doc] = aoristic_weight(d.da, d.a, periodo)
+            if not pesi[doc]:
+                continue
+        k = f"d{doc}" if p["unita"] == "document" else str(seg) if p["unita"] == "sentence" else f"{doc}|{par}"
+        unita.setdefault(k, [set(), set()])[lato[ent]].add(seg)
+        primo[k] = min(primo.get(k, seg), seg)
+    comuni = sorted((k for k, (x, y) in unita.items() if x and y), key=lambda k: primo[k])
+    segmenti = [min(unita[k][0] | unita[k][1]) for k in comuni[:PASSI]]
+    righe = {s.pk: s for s in Segment.objects.filter(pk__in=segmenti).select_related("document__version__source")}
+    passi = []
+    for sid in segmenti:
+        s = righe[sid]
+        t = s.text if len(s.text) <= 300 else s.text[:300] + "…"
+        passi.append({"segmento": s.pk, "testo": t, "documento": str(s.document), "documento_id": s.document_id,
+                      "versione": s.document.version_id, "fonte": s.document.version.source.title})
+    return {"a": a, "b": b, "unita": p["unita"], "totale": len(comuni), "passi": passi}

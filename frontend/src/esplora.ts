@@ -8,7 +8,7 @@
 // - le letture stanno ai livelli 2 e 3 di Lundgard e Satyanarayan (2022): numeri della rete e schemi che ne
 //   seguono, niente interpretazione storica automatica;
 // - la cronologia registra passi di significato, non clic (Heer e Shneiderman 2012).
-import type { Exploration, GraphData, LegameDichiarato } from './api'
+import type { ArcoStrati, Exploration, GraphData } from './api'
 import { componenti, type Arco, type Nodo } from './rete'
 
 // ------------------------------------------------------------------ domande, viste, modalità
@@ -183,12 +183,19 @@ export function matrice(rete: GraphData, ordine: OrdineMatrice, quante = 30): Ma
 // ------------------------------------------------------------------ letture in parole (REQ-CMP-10)
 export interface VocePrimi { id: number; label: string; valore: string; luogo?: boolean }
 export interface Lettura { titolo: string; frasi: string[]; titoloPrimi: string; primi: VocePrimi[] }
-/** Le relazioni dichiarate dell'ambito, come arrivano da /api/multilivello/ (senza co-presenza). */
-export interface RelazioniAmbito { legami: LegameDichiarato[]; totale: number; livelli: Record<string, string>; tipi?: Record<string, string> }
-/** Le relazioni tra nodi disegnati: le altre legano persone o luoghi che la rete non mostra. */
-export function relazioniNellaRete(rete: GraphData, legami: LegameDichiarato[]): LegameDichiarato[] {
+/** Le relazioni dichiarate sulla rete, dai livelli accesi (REQ-ANA-15): archi con relazioni, nomi dei livelli, livelli
+ *  accesi, co-presenza accesa o no, coppie legate nell'ambito per livello acceso (anche tra nodi non disegnati). */
+export interface RelazioniAmbito {
+  archi: ArcoStrati[]; livelli: Record<string, string>; accesi: string[]; copresenza: boolean; coppie: Record<string, number>
+}
+/** I livelli delle relazioni di un arco (senza la co-presenza). */
+export function livelliDi(arco: ArcoStrati): string[] {
+  return Object.keys(arco.strati).filter(k => k !== 'copresenza')
+}
+/** Gli archi con relazioni tra nodi disegnati: gli altri legano persone o luoghi che la rete non mostra. */
+export function relazioniNellaRete(rete: GraphData, archi: ArcoStrati[]): ArcoStrati[] {
   const ids = new Set(rete.nodes.map(n => n[0]))
-  return legami.filter(l => l.a !== l.b && ids.has(l.a) && ids.has(l.b))
+  return archi.filter(l => l.a !== l.b && ids.has(l.a) && ids.has(l.b) && livelliDi(l).length > 0)
 }
 export interface ContestoLettura {
   /** 'sentence' | 'paragraph' | 'document' */
@@ -199,8 +206,11 @@ export interface ContestoLettura {
   dal?: number | null
   al?: number | null
   scelte?: number[]
-  /** per «Che relazioni dichiarano le fonti»: le relazioni, oppure lo stato della richiesta */
-  relazioni?: RelazioniAmbito | 'carico' | 'errore' | 'assenti' | null
+  /** per «Che relazioni dichiarano le fonti»: le relazioni dei livelli accesi; «spenti» senza livelli accesi,
+   *  «assenti» nella versione dimostrativa, «carico» mentre la rete con i livelli si calcola */
+  relazioni?: RelazioniAmbito | 'carico' | 'spenti' | 'assenti' | null
+  /** di che cosa sono fatti i legami disegnati: il testo (predefinito), testo e relazioni, solo relazioni */
+  legami?: 'testo' | 'entrambi' | 'relazioni'
 }
 const STESSA: Record<string, string> = { sentence: 'nella stessa frase', paragraph: 'nello stesso paragrafo', document: 'nello stesso documento' }
 const pct = (x: number) => `${Math.round(x * 100)}%`
@@ -212,14 +222,16 @@ export function lettura(domanda: Domanda, rete: GraphData, c: ContestoLettura): 
   const titolo = DOMANDE.find(d => d.id === domanda)!.etichetta
   const adj = adiacenze(rete)
   const chi = c.persone ? ['persona', 'persone'] : ['nodo', 'nodi']
-  const stessa = STESSA[c.unita] ?? STESSA.sentence
+  // con i livelli delle relazioni accesi un legame non è più solo la citazione insieme (REQ-ANA-15)
+  const testo = STESSA[c.unita] ?? STESSA.sentence
+  const stessa = c.legami === 'relazioni' ? 'in una relazione dichiarata' : c.legami === 'entrambi' ? `${testo} o in una relazione dichiarata` : testo
   const visibili = rete.nodes.filter(([id]) => grado(adj, id) > 0)
   const misura = (id: number, k: string) => rete.measures[String(id)]?.[k] ?? 0
   const perGrado = [...visibili].sort((a, b) => grado(adj, b[0]) - grado(adj, a[0]) || b[2] - a[2] || a[1].localeCompare(b[1], 'it'))
   const out: Lettura = { titolo, frasi: [], titoloPrimi: '', primi: [] }
   if (domanda === 'dove') return letturaDove(out, c)
   if (domanda === 'tempo') return letturaTempo(out, c, perGrado, adj, chi)
-  if (domanda === 'legami') return letturaLegami(out, rete, adj, c, chi)
+  if (domanda === 'legami') return letturaLegami(out, rete, c, chi)
   if (!visibili.length) { out.frasi.push('Nessun legame visibile con le scelte attuali.'); return out }
 
   if (domanda === 'centro') {
@@ -296,50 +308,60 @@ function letturaTempo(out: Lettura, c: ContestoLettura, perGrado: Nodo[], adj: A
   return out
 }
 
-function letturaLegami(out: Lettura, rete: GraphData, adj: Adiacenze, c: ContestoLettura, chi: string[]): Lettura {
+function letturaLegami(out: Lettura, rete: GraphData, c: ContestoLettura, chi: string[]): Lettura {
   const r = c.relazioni
   if (!r || r === 'carico') { out.frasi.push('Raccolgo le relazioni dichiarate nell\'ambito…'); return out }
-  if (r === 'errore') { out.frasi.push('Le relazioni dichiarate non si possono leggere ora: riprova più tardi.'); return out }
   if (r === 'assenti') { out.frasi.push('La versione dimostrativa non contiene le relazioni dichiarate: si leggono nel portale.'); return out }
+  if (r === 'spenti') {
+    out.frasi.push('Nessun livello delle relazioni è acceso: accendi parentela, uffici o signorie nella legenda sotto il grafo.')
+    return out
+  }
   const stessa = STESSA[c.unita] ?? STESSA.sentence
-  if (!r.totale) {
-    out.frasi.push('Le fonti dell\'ambito non dichiarano relazioni (parentele, uffici, signorie) già riviste: la rete mostra solo chi è '
-      + `citato ${stessa}.`)
+  const totale = r.accesi.reduce((s, k) => s + (r.coppie[k] ?? 0), 0)
+  if (!totale) {
+    out.frasi.push('Le fonti dell\'ambito non dichiarano relazioni (parentele, uffici, signorie) già riviste nei livelli accesi: la rete '
+      + `mostra solo chi è citato ${stessa}.`)
     out.frasi.push('Le relazioni lette dalle formule entrano dopo la revisione, oppure includendo le menzioni inferite.')
     return out
   }
-  const qui = relazioniNellaRete(rete, r.legami)
-  const fuori = r.totale - qui.length
+  const qui = relazioniNellaRete(rete, r.archi)
+  const perLivello = new Map<string, number>()
+  for (const l of qui) for (const k of livelliDi(l)) perLivello.set(k, (perLivello.get(k) ?? 0) + 1)
+  const fuori = Math.max(0, totale - [...perLivello.values()].reduce((a, b) => a + b, 0))
   if (!qui.length) {
-    out.frasi.push(`Nell'ambito ${r.totale === 1 ? 'c\'è 1 relazione dichiarata' : `ci sono ${n0(r.totale)} relazioni dichiarate`}, ma nessuna tra `
-      + `${c.persone ? 'le persone disegnate' : 'i nodi disegnati'}: ${r.totale === 1 ? 'lega' : 'legano'} persone o luoghi che questa rete non mostra.`)
+    out.frasi.push(`Nell'ambito ${totale === 1 ? 'c\'è 1 relazione dichiarata' : `ci sono ${n0(totale)} relazioni dichiarate`}, ma nessuna tra `
+      + `${c.persone ? 'le persone disegnate' : 'i nodi disegnati'}: ${totale === 1 ? 'lega' : 'legano'} persone o luoghi che questa rete non mostra.`)
     return out
   }
-  const perLivello = new Map<string, number>()
-  for (const l of qui) perLivello.set(l.livello, (perLivello.get(l.livello) ?? 0) + 1)
-  const elenco = [...perLivello.entries()].sort((a, b) => b[1] - a[1]).map(([k, n]) => `${n0(n)} ${r.livelli[k] ?? k}`)
+  const ordine = Object.keys(r.livelli)
+  const elenco = [...perLivello.entries()].sort((a, b) => b[1] - a[1] || ordine.indexOf(a[0]) - ordine.indexOf(b[0]))
+    .map(([k, n]) => `${n0(n)} ${r.livelli[k] ?? k}`)
   const coinvolti = new Set(qui.flatMap(l => [l.a, l.b]))
   out.frasi.push(`Le fonti dichiarano ${uno(qui.length, 'relazione', 'relazioni')} tra ${uno(coinvolti.size, chi[0], chi[1])} della rete: `
     + `${elenco.join(', ')}.${fuori === 1 ? ' Un\'altra lega persone o luoghi non disegnati.'
       : fuori > 1 ? ` Altre ${n0(fuori)} legano persone o luoghi non disegnati.` : ''}`)
-  const insieme = qui.filter(l => adj.vicini.get(l.a)?.has(l.b)).length
-  if (insieme === qui.length) out.frasi.push(`Tutte le coppie legate compaiono anche ${stessa}.`)
-  else if (!insieme) out.frasi.push(`Nessuna coppia legata compare ${stessa}: la sola co-presenza non vedrebbe queste relazioni.`)
-  else out.frasi.push(`${n0(insieme)} su ${n0(qui.length)} (${pct(insieme / qui.length)}) compaiono anche ${stessa}; `
-    + (qui.length - insieme === 1 ? 'l\'altra è legata senza essere citata insieme: la sola co-presenza non la vedrebbe.'
-      : `le altre ${n0(qui.length - insieme)} sono legate senza essere citate insieme: la sola co-presenza non le vedrebbe.`))
+  if (!r.copresenza) out.frasi.push('La co-presenza è spenta: la rete e le sue misure seguono solo le relazioni dichiarate. Riaccendila per vedere '
+    + `quante coppie legate sono anche citate ${stessa}.`)
+  else {
+    const insieme = qui.filter(l => (l.strati.copresenza ?? 0) > 0).length
+    if (insieme === qui.length) out.frasi.push(`Tutte le coppie legate compaiono anche ${stessa}.`)
+    else if (!insieme) out.frasi.push(`Nessuna coppia legata compare ${stessa}: la sola co-presenza non vedrebbe queste relazioni.`)
+    else out.frasi.push(`${n0(insieme)} su ${n0(qui.length)} (${pct(insieme / qui.length)}) compaiono anche ${stessa}; `
+      + (qui.length - insieme === 1 ? 'l\'altra è legata senza essere citata insieme: la sola co-presenza non la vedrebbe.'
+        : `le altre ${n0(qui.length - insieme)} sono legate senza essere citate insieme: la sola co-presenza non le vedrebbe.`))
+  }
   const conteggio = new Map<number, Map<string, number>>()
   for (const l of qui) for (const id of [l.a, l.b]) {
     const m = conteggio.get(id) ?? new Map<string, number>()
-    m.set(l.livello, (m.get(l.livello) ?? 0) + 1)
+    for (const k of livelliDi(l)) m.set(k, (m.get(k) ?? 0) + 1)
     conteggio.set(id, m)
   }
-  const totale = (id: number) => [...conteggio.get(id)!.values()].reduce((a, b) => a + b, 0)
+  const quante = (id: number) => qui.filter(l => l.a === id || l.b === id).length
   const nome = new Map(rete.nodes.map(n => [n[0], n[1]]))
   out.titoloPrimi = `${c.persone ? 'Le persone' : 'I nodi'} con più relazioni dichiarate`
-  out.primi = [...conteggio.keys()].sort((a, b) => totale(b) - totale(a) || nome.get(a)!.localeCompare(nome.get(b)!, 'it')).slice(0, 5)
-    .map(id => ({ id, label: nome.get(id)!, valore: `${uno(totale(id), 'relazione', 'relazioni')}: `
-      + [...conteggio.get(id)!.keys()].map(k => r.livelli[k] ?? k).join(', ') }))
+  out.primi = [...conteggio.keys()].sort((a, b) => quante(b) - quante(a) || nome.get(a)!.localeCompare(nome.get(b)!, 'it')).slice(0, 5)
+    .map(id => ({ id, label: nome.get(id)!, valore: `${uno(quante(id), 'relazione', 'relazioni')}: `
+      + [...conteggio.get(id)!.keys()].sort((x, y) => ordine.indexOf(x) - ordine.indexOf(y)).map(k => r.livelli[k] ?? k).join(', ') }))
   return out
 }
 

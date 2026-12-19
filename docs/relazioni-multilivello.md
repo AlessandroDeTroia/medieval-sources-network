@@ -62,8 +62,11 @@ e `POST /api/relazioni/{id}/decidi/` (solo amministratori), `GET /api/livelli/` 
 
 In Esplora, in modalità avanzata, i risultati compaiono nel riquadro **Livelli**, accanto a Lettura, Selezione e Misure.
 La risposta contiene anche l'elenco delle relazioni dichiarate, una per coppia e tipo (`legami`, al più 5000, con
-`legami_totale` e le etichette dei tipi): la domanda «Relazioni» di Esplora le disegna sul grafo in entrambe le
-modalità (`docs/esplora-interfaccia.md`).
+`legami_totale` e le etichette dei tipi). Sul grafo di Esplora le relazioni arrivano invece con l'esplorazione stessa:
+`GET /api/esplora/?livelli=…&copresenza=0&pesi=…` restituisce la rete unita dei livelli accesi, `livelli` (accesi,
+pesi, disponibili con il motivo di quelli spenti, avvertenze) e `strati.archi` (per ogni legame con relazioni: peso per
+livello, tipi, origini, certezze, convalida) (`docs/esplora-interfaccia.md`). La raccolta è la stessa
+(`dichiarate()` in `apps/factoids/multilivello.py`).
 
 - **Per livello:** nodi, legami, densità, componenti, chi ha più legami e da dove vengono i legami (fonte,
   formule, studioso, Wikidata, deduzione).
@@ -101,9 +104,8 @@ Si applicano solo se si chiedono, e partono solo da relazioni non dedotte, quind
 - **Applicabilità dei livelli:** le fonti non dichiarano ancora quali livelli le riguardano (REQ-ARR-18). Un livello
   senza legami può quindi essere non applicabile oppure senza relazioni trovate, e il portale lo dice accanto ai
   risultati.
-- **Grafo di Esplora:** con la domanda «Relazioni» le relazioni dichiarate si disegnano sul grafo, un colore per
-  livello, ma i livelli non si accendono e spengono ancora uno per uno, e le misure del grafo restano quelle della
-  co-presenza (REQ-ANA-15).
+- **Grafo di Esplora:** i livelli si accendono uno per uno e le misure del grafo seguono la somma pesata dei livelli
+  accesi (REQ-ANA-15). Il peso di un livello conta le attestazioni, non le fonti indipendenti (REQ-RET-04).
 - **Comunità e periodo:** mancano le comunità per livello (REQ-ANA-16) e il periodo di validità dei legami
   (REQ-RET-10). Una parentela conta nel periodo del documento che la attesta, non per tutta la vita.
 - **Dati veri:** nei dati veri le relazioni sono ancora poche. Nella prova del 7 dicembre il modulo delle formule ne
@@ -130,8 +132,9 @@ dati esterni, menzioni, schede o versioni.
 - `rfm/multilivello.py`: strati, deduzioni e misure, senza Django.
 - `apps/factoids/multilivello.py`: raccolta, revisione e aggiunta.
 - `config/api.py`: le API.
-- `frontend/src/components/`: `LivelliRelazioni.vue`, `RelazioniRevisione.vue`, `NuovaRelazione.vue`.
-- Prove: `tests/unit/test_multilivello.py`, `tests/integration/test_multilivello.py`, `frontend/tests/relazioni.test.ts`.
+- `apps/networks/livelli.py`: i livelli sopra la co-presenza in Esplora, la loro disponibilità e i passi di un legame.
+- `frontend/src/components/`: `LivelliRelazioni.vue`, `RelazioniRevisione.vue`, `NuovaRelazione.vue`, `LivelliLegenda.vue`, `ProfiloLivelli.vue`.
+- Prove: `tests/unit/test_multilivello.py`, `tests/integration/test_multilivello.py`, `tests/integration/test_livelli_esplora.py`, `frontend/tests/relazioni.test.ts`, `frontend/tests/viste.test.ts`, `frontend/tests/grafo.test.ts`.
 
 ## Riferimenti
 
