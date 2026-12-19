@@ -209,6 +209,34 @@ e costa molto di più. Sulle macchine x86_64 va bene l'immagine predefinita `pos
 6. **Copie.** Il Cloud VPS non include backup: copie periodiche (vedi sotto) fuori dal server, ed eventualmente il
    servizio di backup di Aruba.
 
+## 3quater. Aggiungere un nome di dominio (REQ-NF-11)
+
+Per raggiungere il portale anche con un altro nome, per esempio `network.cesura.info` accanto a
+`network.genscapitanatae.it`:
+
+1. si crea il record DNS di tipo A del nuovo nome verso l'IP del server;
+2. sul server, dalla cartella del portale:
+   ```sh
+   git pull
+   sudo scripts/aggiungi_dominio.sh network.cesura.info
+   ```
+
+Lo script fa le tre cose che servono, in quest'ordine:
+
+- **controlla il DNS**: se il nome non risolve si ferma, perché Let's Encrypt non rilascerebbe il certificato;
+- **Caddy**: aggiunge il nome al blocco che inoltra al portale (`reverse_proxy localhost:…`), controlla la
+  configurazione con `caddy validate` e ricarica Caddy, che chiede e rinnova da solo il certificato. Se Caddy rifiuta
+  la configurazione, rimette la copia e si ferma senza cambiare altro;
+- **Django**: aggiunge il nome a `DJANGO_ALLOWED_HOSTS` e `https://nome` a `DJANGO_CSRF_TRUSTED_ORIGINS` in `.env`.
+  Senza questo passo il nuovo indirizzo risponderebbe con un errore 400. Poi riavvia il portale con
+  `docker compose up -d` e controlla che `https://nome` risponda.
+
+Prima di ogni modifica fa una copia del file accanto all'originale, con il suffisso `.bak-` e data e ora.
+Rilanciarlo con un nome già presente non cambia nulla. Le opzioni sono queste:
+- `--caddyfile` e `--env`, per file in altri percorsi;
+- `--senza-riavvio`, per non riavviare il portale;
+- `--senza-verifica`, per non controllare il nuovo indirizzo.
+
 ## 4. Importare una fonte
 
 ### Dal catalogo dei portali (consigliato)
