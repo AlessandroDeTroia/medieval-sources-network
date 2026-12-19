@@ -1,11 +1,11 @@
 <!-- Amministrazione a schede (REQ-UI-20): panoramica, catalogo delle edizioni, versioni in uso (REQ-AGG-08),
-     arricchimenti (REQ-ARR-25), proposte (REQ-MOD-10), notifiche (REQ-UI-18), chiave di Textor (REQ-CON-12), progetto e
-     moduli installati.
+     arricchimenti (REQ-ARR-25), proposte (REQ-MOD-10), notifiche (REQ-UI-18), progetto e moduli
+     installati, con le opzioni dei connettori (la chiave di Textor, REQ-CON-12, sta nel connettore «textor»).
      Una scheda alla volta, aperta dall'indirizzo (?scheda=…) così si può tornare e condividere; si vedono solo le
      schede che il proprio ruolo può usare. Schede con il modello ARIA (frecce, Home, Fine).
      Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516). AGPL-3.0-or-later -->
 <script setup lang="ts">
-import { Activity, BellRing, BookOpen, GitMerge, History, Info, KeyRound, LayoutDashboard, Puzzle, Sparkles, Waypoints } from 'lucide-vue-next'
+import { Activity, BellRing, BookOpen, GitMerge, History, Info, LayoutDashboard, Puzzle, Sparkles, Waypoints } from 'lucide-vue-next'
 import { computed, nextTick, onMounted, ref, type Component } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { STATIC, get, type Project } from '../api'
@@ -19,7 +19,6 @@ import ProposteSchede from '../components/ProposteSchede.vue'
 import DateNelTesto from '../components/DateNelTesto.vue'
 import RelazioniRevisione from '../components/RelazioniRevisione.vue'
 import RegistroAttivita from '../components/RegistroAttivita.vue'
-import TextorChiave from '../components/TextorChiave.vue'
 import VersioniInUso from '../components/VersioniInUso.vue'
 import { cifra, daDecidere, descrivi } from '../proposte'
 import { sessione } from '../sessione'
@@ -32,7 +31,6 @@ const SCHEDE: Scheda[] = [
   { id: 'arricchimenti', nome: 'Arricchimenti', icona: Sparkles, per: 'tutti' },
   { id: 'moduli', nome: 'Moduli', icona: Puzzle, per: 'tutti' },
   { id: 'attivita', nome: 'Attività', icona: Activity, per: 'amministratori' },
-  { id: 'textor', nome: 'Textor', icona: KeyRound, per: 'amministratori' },
   { id: 'proposte', nome: 'Proposte', icona: GitMerge, per: 'accesso' },
   { id: 'notifiche', nome: 'Notifiche', icona: BellRing, per: 'accesso' },
   { id: 'relazioni', nome: 'Relazioni', icona: Waypoints, per: 'accesso' },
@@ -46,8 +44,10 @@ const error = ref('')
 const amministratore = computed(() => !STATIC && sessione.value.amministratore)
 const visibili = computed(() => SCHEDE.filter(s => s.per === 'tutti'
   || (s.per === 'accesso' && !STATIC && sessione.value.autenticato) || (s.per === 'amministratori' && amministratore.value)))
+/** Gli indirizzi della vecchia scheda «Textor» portano al connettore, dove ora sta la chiave. */
+const VECCHIE: Record<string, { scheda: string; modulo: string }> = { textor: { scheda: 'moduli', modulo: 'connector/textor' } }
 const attiva = computed(() => {
-  const q = String(route.query.scheda ?? '')
+  const q = VECCHIE[String(route.query.scheda ?? '')]?.scheda ?? String(route.query.scheda ?? '')
   return visibili.value.find(s => s.id === q)?.id ?? visibili.value[0].id
 })
 const linguette = ref<HTMLElement[]>([])
@@ -112,9 +112,8 @@ onMounted(async () => { try { project.value = await get<Project>('progetto/') } 
       </section>
     </template>
 
-    <ModuliPannello v-else-if="attiva === 'moduli'" />
+    <ModuliPannello v-else-if="attiva === 'moduli'" :apri="String(route.query.modulo ?? VECCHIE[String(route.query.scheda)]?.modulo ?? '')" />
     <RegistroAttivita v-else-if="attiva === 'attivita'" />
-    <TextorChiave v-else-if="attiva === 'textor'" />
     <template v-else-if="attiva === 'proposte'"><ProposteCitazioni /><ProposteSchede /><DateNelTesto v-if="amministratore" /></template>
     <RelazioniRevisione v-else-if="attiva === 'relazioni'" />
     <PreferenzeNotifiche v-else-if="attiva === 'notifiche'" />

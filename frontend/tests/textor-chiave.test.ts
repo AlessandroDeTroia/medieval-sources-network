@@ -102,15 +102,32 @@ describe('Chiave di Textor (REQ-CON-12)', () => {
     expect(rotto.find('[role="alert"]').text()).toContain('403')
   })
 
-  it('REQ-CON-12 la scheda Textor in Amministrazione è solo per gli amministratori', async () => {
-    get.mockImplementation(async (p: string) => p === 'textor/chiave/' ? { ...VUOTA } : p === 'proposte/da-decidere/'
-      ? { schede: 0, citazioni: 0, date: 0, totale: 0 } : [])
+  it('REQ-CON-12 la chiave sta nel connettore «textor» dei Moduli, facoltativa e solo per gli amministratori', async () => {
+    const MODULI = [
+      { tipo: 'connector', nome: 'textor', versione: '0.2.0', descrizione: 'Edizioni TEI di Textor', documentazione: '', riferimenti: [], opzioni: [] },
+      { tipo: 'connector', nome: 'mezzogiorno', versione: '0.1.0', descrizione: 'Altro portale', documentazione: '', riferimenti: [], opzioni: [] },
+    ]
+    get.mockImplementation(async (p: string) => p === 'textor/chiave/' ? { ...VUOTA } : p === 'moduli/' ? MODULI
+      : p === 'proposte/da-decidere/' ? { schede: 0, citazioni: 0, date: 0, totale: 0 } : [])
+    // niente scheda a parte: il vecchio indirizzo apre i Moduli con il connettore già aperto
     const { wrapper } = await monta(AmministrazioneView, {}, '/amministrazione?scheda=textor')
-    expect(wrapper.find('#linguetta-textor').exists()).toBe(true)
-    expect(wrapper.find('.textor-chiave').exists()).toBe(true)
+    await flushPromises()
+    expect(wrapper.find('#linguetta-textor').exists()).toBe(false)
+    expect(wrapper.find('#linguetta-moduli').attributes('aria-selected')).toBe('true')
+    expect(wrapper.find('#modulo-connector-textor .textor-chiave').exists()).toBe(true)
+    expect(wrapper.find('.textor-chiave h4').text()).toContain('facoltativa')
+    expect(wrapper.findAll('.riga')[0].find('[title="Chiave facoltativa per le proposte"]').exists()).toBe(true)
+    // gli altri connettori non hanno la chiave
+    await wrapper.findAll('.riga')[1].trigger('click')
+    expect(wrapper.find('.textor-chiave').exists()).toBe(false)
+    // chi non amministra vede il connettore, non la chiave, e la chiave non si chiede al server
     sessione.value = { autenticato: true, utente: 'studioso', amministratore: false, accesso_riservato: false }
-    const studioso = (await monta(AmministrazioneView, {}, '/amministrazione?scheda=textor')).wrapper
-    expect(studioso.find('#linguetta-textor').exists()).toBe(false)
+    get.mockClear()
+    const studioso = (await monta(AmministrazioneView, {}, '/amministrazione?scheda=moduli&modulo=connector/textor')).wrapper
+    await flushPromises()
+    expect(studioso.find('#modulo-connector-textor').exists()).toBe(true)
     expect(studioso.find('.textor-chiave').exists()).toBe(false)
+    expect(studioso.find('[title="Chiave facoltativa per le proposte"]').exists()).toBe(false)
+    expect(get).not.toHaveBeenCalledWith('textor/chiave/')
   })
 })

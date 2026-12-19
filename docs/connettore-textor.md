@@ -102,12 +102,16 @@ la decisione su ogni voce: `pending`, `applied`, `accepted`, `rejected`, `duplic
    quindi proporre come `markup` con `<persName ref="#Rug2">…</persName>`. Per una scheda che non viene da
    quell'edizione non c'è un `@ref` da usare: in quel caso si invia un `suggestion` con la nota e l'eventuale
    Wikidata.
-4. **La chiave (REQ-CON-12).** Fatto: si inserisce dall'Amministrazione ed è conservata cifrata (vedi sotto).
+4. **La chiave (REQ-CON-12).** Fatto: si inserisce nelle opzioni del connettore «textor» ed è conservata cifrata (vedi sotto).
 
 ### La chiave nel portale (REQ-CON-12)
 
-La chiave si inserisce nella pagina **Amministrazione**, scheda «Textor», visibile solo agli amministratori. È
-trattata come una password:
+La chiave si inserisce nella pagina **Amministrazione**, scheda «Moduli», aprendo il connettore «textor»: sotto le
+opzioni c'è il riquadro «Chiave per le proposte», visibile solo agli amministratori. È **facoltativa**: l'importazione
+delle edizioni da Textor non la usa, serve solo per le proposte. Non c'è una scheda a parte: ne servirà una solo
+quando il portale invierà davvero proposte, e allora si dovrà poter scegliere che cosa inviare (tutto, una parte, una
+sola modifica, una fonte) con una conferma a ogni invio. Il vecchio indirizzo `?scheda=textor` apre il connettore.
+La chiave è trattata come una password:
 
 - **Inserita, non si rilegge.** Il campo è di tipo password e si svuota dopo il salvataggio. Nessuna risposta
   dell'API contiene la chiave, nemmeno per gli amministratori. Resta un indizio per riconoscerla: l'inizio fino al
