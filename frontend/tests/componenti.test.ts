@@ -61,6 +61,15 @@ describe('Mappa dei luoghi', () => {
     expect(mappa.remove).toHaveBeenCalled()
   })
 
+  it('REQ-ANA-04 tessere di OpenStreetMap: server unico e Referer con la sola origine del sito', () => {
+    const w = mount(PlacesMap, { props: { places: luoghi } })
+    const [url, opzioni] = vi.mocked(L.tileLayer).mock.calls.at(-1)! as unknown as [string, { referrerPolicy: string; attribution: string }]
+    expect(url).toBe('https://tile.openstreetmap.org/{z}/{x}/{y}.png')
+    expect(opzioni.referrerPolicy).toBe('strict-origin-when-cross-origin')
+    expect(opzioni.attribution).toContain('OpenStreetMap')
+    w.unmount()
+  })
+
   it('REQ-ANA-04 sfondo semplice con le sole terre emerse quando le tessere non arrivano, o se richiesto', async () => {
     vi.mocked(L.geoJSON).mockClear()
     const w = mount(PlacesMap, { props: { places: luoghi }, attachTo: document.body })

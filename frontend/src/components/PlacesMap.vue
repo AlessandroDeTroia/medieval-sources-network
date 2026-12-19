@@ -75,8 +75,12 @@ onMounted(() => {
     void sfondoSemplice()
   } else {
     let errori = 0
-    tessere = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    // I server di OpenStreetMap bloccano (tessera «Access blocked», 403) le richieste dalle pagine web senza
+    // Referer, e il portale ha Referrer-Policy «same-origin». Le sole tessere mandano l'origine del sito, non
+    // l'indirizzo della pagina. Nome unico del server: i sottodomini a/b/c sono superati.
+    tessere = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
       attribution: '&copy; contributori di <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+      referrerPolicy: 'strict-origin-when-cross-origin',
     }).on('tileerror', () => { if (++errori >= ERRORI_TESSERE) void sfondoSemplice() }).addTo(map)
   }
   draw()
