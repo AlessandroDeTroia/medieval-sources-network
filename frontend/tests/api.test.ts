@@ -100,7 +100,14 @@ describe('Versione dimostrativa statica', () => {
     'rete-2.json': d.rete, 'reti.json': d.reti,
     'menzioni.json': { 11: [{ surface: 'Manfredus', fonte_id: 1 }, { surface: 'Manfredi', fonte_id: 2 }] },
     'b.json': { 11: d.profilo },                                                        // profili/b.json: 11 = 0xb
-    'anomalie.json': d.anomalie,
+    'anomalie.json': [...d.anomalie, d.anomaliaPortale],
+    'revisione-edizioni.json': {
+      count: 3, pagina: 1, pagine: 1, riepilogo: { attive: 2, trattenute: 1, da_rivedere: 2, segnalate: 0, tutte: 3 }, gruppi: [],
+      results: [
+        { id: 1, fonte: 'Annali', portale: 'Textor', versione: 'v1', stato: 'precedente', anomalie: { da_rivedere: 9 } },
+        { id: 2, fonte: 'Annali', portale: 'Textor', versione: 'v2', stato: 'in uso', anomalie: { da_rivedere: 1 }, gruppo: { id: 4 } },
+        { id: 3, fonte: 'Saba', portale: 'Textor', versione: 'v3', stato: 'trattenuta', anomalie: { da_rivedere: 0 } },
+      ] },
   }
 
   async function statica() {
@@ -150,6 +157,23 @@ describe('Versione dimostrativa statica', () => {
     expect((await api.get<{ count: number }>('anomalie/', { severity: 'alta' })).count).toBe(0)
     await expect(api.get('entita/404/')).rejects.toThrow('404 – entita/404')
     await expect(api.get('fonti/')).rejects.toThrow('demo/fonti.json')
+  })
+
+  it('REQ-ESP-05 REQ-UI-34 revisione: filtri, ordine e pagine come sul server', async () => {
+    const { api } = await statica()
+    type E = { results: { id: number }[]; count: number; pagina: number }
+    expect((await api.get<E>('versioni/revisione/', { stato: 'attive', pagina: 1 })).results.map(e => e.id)).toEqual([3, 2])
+    expect((await api.get<E>('versioni/revisione/', { stato: 'tutte' })).results.map(e => e.id)).toEqual([3, 2, 1])
+    expect((await api.get<E>('versioni/revisione/', { stato: 'trattenute' })).results.map(e => e.id)).toEqual([3])
+    expect((await api.get<E>('versioni/revisione/', { stato: 'da_rivedere' })).results.map(e => e.id)).toEqual([2])
+    expect((await api.get<E>('versioni/revisione/', { stato: 'tutte', q: 'saba' })).results.map(e => e.id)).toEqual([3])
+    expect((await api.get<E>('versioni/revisione/', { gruppo: 4 })).results.map(e => e.id)).toEqual([2])
+    expect((await api.get<E>('versioni/revisione/', { pagina: 9 })).pagina).toBe(1)
+    expect((await api.get<{ id: number }>('versioni/2/revisione/')).id).toBe(2)
+    await expect(api.get('versioni/99/revisione/')).rejects.toThrow('404')
+    expect((await api.get<E>('anomalie/', { in_uso: 'true', decision_status: 'automatica, non rivista', attiva: 'true' })).count).toBe(1)
+    expect((await api.get<E>('anomalie/', { q: 'stessa persona' })).results.map(a => a.id)).toEqual([2])
+    expect((await api.get<E>('anomalie/', { version: 7, segnalate: 'true' })).count).toBe(0)
   })
 
   it('REQ-ESP-05 REQ-ANA-11 esplorazione: combinazioni precalcolate cercate per chiave', async () => {

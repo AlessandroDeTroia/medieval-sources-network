@@ -36,7 +36,7 @@ def test_nuova_versione_e_versione_fissata_superata(amministratore, studioso, fo
         if n == 2:
             assert not Notifica.objects.filter(tipo="versione").exists()     # nessuna versione fissata
             versioni.fissa(fonte, v1, "in verifica", amministratore)
-    n = Notifica.objects.get(destinatario=amministratore, tipo="versione")
+    n = Notifica.objects.get(destinatario=amministratore, tipo="versione", titolo__contains="più recente")
     assert "più recente" in n.titolo and "in verifica" in n.testo and n.collegamento == "/amministrazione?scheda=versioni"
 
 

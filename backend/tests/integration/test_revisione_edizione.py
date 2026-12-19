@@ -28,9 +28,9 @@ def _client(user=None):
 @pytest.mark.req("REQ-VAL-G4")
 def test_stato_di_revisione_per_edizione(due_edizioni):
     v1, v2 = due_edizioni
-    r = _client().get("/api/versioni/revisione/").json()
-    assert [e["id"] for e in r] == [v1.pk, v2.pk]                    # per titolo: Cronaca, Raccolta
-    e = r[0]
+    r = _client().get("/api/versioni/revisione/").json()["results"]
+    assert {e["id"] for e in r} == {v1.pk, v2.pk}
+    e = next(x for x in r if x["id"] == v1.pk)
     aperte = Anomaly.objects.filter(version=v1, active=True)
     assert e["anomalie"]["aperte"] == aperte.count() and e["anomalie"]["da_rivedere"] == aperte.count()
     assert e["anomalie"]["alta"] + e["anomalie"]["media"] + e["anomalie"]["bassa"] == aperte.count()
@@ -64,15 +64,16 @@ def test_decisioni_in_blocco_sull_edizione(due_edizioni, studioso, amministrator
     predefinite = dict(Anomaly.objects.filter(version=v1, severity=sev).values_list("pk", "decision"))
     r = c.post("/api/anomalie/decidi-in-blocco/", {"version": v1.pk, "severity": sev, "decision": "conferma",
                                                    "reason": "riviste una per una sul testo"})
-    assert r.json() == {"decise": quante, "edizioni": 1}
+    assert r.json() == {"decise": quante, "saltate": 0, "edizioni": 1}
     for a in Anomaly.objects.filter(version=v1, severity=sev):
         assert (a.decision_status, a.decided_by, a.reason) == ("rivista", amministratore, "riviste una per una sul testo")
         assert a.decision == predefinite[a.pk]                          # «conferma» tiene la predefinita
     assert not Anomaly.objects.filter(version=v2, decision_status="rivista").exists()
     # le altre gravità con una decisione esplicita; quelle già riviste non si toccano
-    r = c.post("/api/anomalie/decidi-in-blocco/", {"version": v1.pk, "decision": "rinviare", "reason": "da vedere"})
+    assert c.post("/api/anomalie/decidi-in-blocco/", {"version": v1.pk, "decision": "rinviare", "reason": "x"}).status_code == 400
+    r = c.post("/api/anomalie/decidi-in-blocco/", {"version": v1.pk, "decision": "accettare", "reason": "vanno bene"})
     assert r.json()["decise"] == Anomaly.objects.filter(version=v1, active=True).exclude(severity=sev).count()
-    assert set(Anomaly.objects.filter(version=v1).exclude(severity=sev).values_list("decision", flat=True)) <= {"rinviare"}
+    assert set(Anomaly.objects.filter(version=v1).exclude(severity=sev).values_list("decision", flat=True)) <= {"accettare"}
 
 
 @pytest.mark.req("REQ-VAL-G4")

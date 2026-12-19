@@ -82,7 +82,10 @@ export const anomalie: Anomaly[] = [
   { id: 1, version: 7, ambito: 'versione', code: 'A0001', level: 'edizione', rule: 'voce_di_rinvio', severity: 'media',
     target: 'iamsilla#persona-114', message: '«Rinaldo» rinvia a «Alessandro IV»', evidence: {}, decision: 'adattare',
     decision_status: 'automatica, non rivista', decided_by: null, decided_at: null, reason: '',
-    attiva: true, first_run: 1, last_run: 1, resolved_at: null },
+    attiva: true, first_run: 1, last_run: 1, resolved_at: null,
+    oggetto: { tipo: 'scheda', ids: [114] },
+    scelte: [{ decisione: 'accettare', etichetta: 'va bene', effetto: 'la scheda resta e conta' },
+      { decisione: 'rifiutare', etichetta: 'escludi', effetto: 'la scheda non conta più in reti, Esplora e analisi; resta visibile come «esclusa»' }] },
 ]
 const runBase = { versions: [7], created_at: '2026-12-01T12:00:00Z', sha256: 'f'.repeat(64) }
 export const reti = [
@@ -129,6 +132,9 @@ export const anomaliaPortale: Anomaly = {
   ...anomalie[0], id: 2, version: null, ambito: 'portale', code: 'A0002', level: 'base dati', rule: 'duplicato_candidato',
   severity: 'bassa', target: 'entita-3, entita-9', message: 'Possibile stessa persona', decision: 'tenere entrambi',
   attiva: false, resolved_at: '2026-12-01T03:20:00Z',
+  oggetto: { tipo: 'coppia', ids: [3, 9] },
+  scelte: [{ decisione: 'accettare', etichetta: 'va bene', effetto: 'sono due schede diverse: restano separate' },
+    { decisione: 'unire', etichetta: 'unire', effetto: 'sono la stessa: le due schede si uniscono subito (si annulla dalla scheda)' }],
 }
 export const controlli = [
   { id: 3, scope: 'portale' as const, version: null, trigger: 'pianificata', requested_by: null, policy_sha256: 'a'.repeat(64),

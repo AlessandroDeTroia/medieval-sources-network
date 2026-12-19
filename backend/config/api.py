@@ -103,16 +103,36 @@ class AnomalySerializer(serializers.ModelSerializer):
     attiva = serializers.BooleanField(source="active", read_only=True)
     segnalazioni = SegnalazioneSerializer(many=True, read_only=True)
     decisa_da = serializers.CharField(source="decided_by.username", default=None, read_only=True)
+    oggetto = serializers.SerializerMethodField()
+    scelte = serializers.SerializerMethodField()
 
     class Meta:
         model = Anomaly
         fields = ["id", "version", "ambito", "code", "level", "rule", "severity", "target", "message", "evidence",
                   "decision", "decision_status", "decided_by", "decisa_da", "decided_at", "reason",
-                  "attiva", "first_run", "last_run", "resolved_at", "segnalazioni"]
+                  "attiva", "first_run", "last_run", "resolved_at", "segnalazioni", "oggetto", "scelte"]
         read_only_fields = [f for f in fields if f not in ("decision", "reason")]
 
     def get_ambito(self, obj) -> str:
         return "versione" if obj.version_id else "portale"
+
+    def _oggetto(self, obj) -> dict:
+        from apps.quality.effetti import oggetto
+        cache = self.context.setdefault("_oggetti", {})
+        if obj.pk not in cache:
+            cache[obj.pk] = oggetto(obj)
+        return cache[obj.pk]
+
+    def get_oggetto(self, obj) -> dict:
+        """Che cosa indica l'anomalia: una scheda, una coppia, un documento, un'affermazione o nulla (REQ-VAL-G9)."""
+        return self._oggetto(obj)
+
+    def get_scelte(self, obj) -> list[dict]:
+        """Le decisioni possibili, ciascuna con il suo effetto sui dati (REQ-VAL-G9)."""
+        from apps.quality.effetti import ETICHETTE, scelte, spiega
+        o = self._oggetto(obj)
+        effetti = spiega(o["tipo"])
+        return [{"decisione": d, "etichetta": ETICHETTE[d], "effetto": effetti[d]} for d in scelte(obj, o)]
 
 
 class ValidationRunSerializer(serializers.ModelSerializer):
@@ -413,14 +433,116 @@ class SourceVersionViewSet(viewsets.ReadOnlyModelViewSet):
                        if v.source.gruppo_id else None),
         }
 
+    REVISIONE_PAGINA = 25
+    STATI_REVISIONE = ("attive", "trattenute", "da_rivedere", "segnalate", "tutte")
+
     @action(detail=False)
     def revisione(self, request):
-        """Le edizioni con lo stato della revisione: esito, anomalie aperte e da rivedere per gravità."""
-        from django.db.models import Count
-        per_gruppo = dict(GruppoFonti.objects.annotate(n=Count("fonti")).values_list("pk", "n"))
-        return Response([self._revisione(v, per_gruppo) for v in
-                         SourceVersion.objects.select_related("source__gruppo", "outcome_decided_by")
-                         .order_by("source__title", "-retrieved_at")])
+        """Le edizioni con lo stato della revisione, a pagine, le attive per prime (REQ-UI-34).
+
+        Ogni versione ha uno ``stato`` rispetto al portale: «in uso», «trattenuta» (più recente di quella in uso e
+        ferma al cancello dell'esito, REQ-VAL-G8), «precedente», «rifiutata», «scollegata» (fonte disattivata).
+        Filtri: ``stato`` (attive = in uso e trattenute, predefinito; trattenute; da_rivedere; segnalate; tutte),
+        ``q`` (nome della fonte o del portale), ``gruppo`` (id), ``pagina`` (``per_pagina=tutte``: una pagina sola). Ordine: le trattenute, che aspettano
+        una decisione, poi le altre per segnalazioni e anomalie da rivedere, poi per nome.
+        Risponde con ``riepilogo`` (quante per stato, per i filtri) e ``gruppi`` (totali per gruppo di fonti)."""
+        from django.db.models import Count, Q
+        from apps.sources import versioni as vv
+        q = request.query_params
+        stato_filtro = q.get("stato") or "attive"
+        if stato_filtro not in self.STATI_REVISIONE:
+            return Response({"errore": f"stato non previsto: {stato_filtro}"}, status=400)
+        tutte = list(SourceVersion.objects.select_related("source__gruppo", "outcome_decided_by")
+                     .order_by("source_id", "retrieved_at", "pk"))
+        conti = {r["version"]: r for r in Anomaly.objects.filter(version__isnull=False, active=True).values("version")
+                 .annotate(da_rivedere=Count("pk", filter=Q(decision_status=Anomaly.DecisionStatus.AUTO)),
+                           segnalate=Count("pk", distinct=True, filter=Q(decision_status=Anomaly.DecisionStatus.AUTO,
+                                                                         segnalazioni__isnull=False)))}
+        per_fonte: dict[int, list[SourceVersion]] = {}
+        for v in tutte:
+            per_fonte.setdefault(v.source_id, []).append(v)
+        stato: dict[int, str] = {}
+        for elenco in per_fonte.values():
+            fonte = elenco[0].source
+            fissata = fonte.versione_in_uso_id
+            uso = next((v for v in elenco if v.pk == fissata), None) or vv._scegli(elenco)
+            for v in elenco:
+                if not fonte.attiva:
+                    stato[v.pk] = "scollegata"
+                elif uso is not None and v.pk == uso.pk:
+                    stato[v.pk] = "in uso"
+                elif v.outcome in vv.DA_DECIDERE and (uso is None or (v.retrieved_at, v.pk) > (uso.retrieved_at, uso.pk)):
+                    stato[v.pk] = "trattenuta"
+                elif v.outcome == SourceVersion.Outcome.RIFIUTATO:
+                    stato[v.pk] = "rifiutata"
+                else:
+                    stato[v.pk] = "precedente"
+        attiva = lambda v: stato[v.pk] in ("in uso", "trattenuta")
+        da_riv = lambda v: conti.get(v.pk, {}).get("da_rivedere", 0)
+        segn = lambda v: conti.get(v.pk, {}).get("segnalate", 0)
+        riepilogo = {"attive": sum(map(attiva, tutte)),
+                     "trattenute": sum(stato[v.pk] == "trattenuta" for v in tutte),
+                     "da_rivedere": sum(attiva(v) and da_riv(v) > 0 for v in tutte),
+                     "segnalate": sum(attiva(v) and segn(v) > 0 for v in tutte),
+                     "tutte": len(tutte)}
+        gruppi: dict[int, dict] = {}
+        for v in tutte:
+            g = v.source.gruppo
+            if g is None or not attiva(v):
+                continue
+            x = gruppi.setdefault(g.pk, {"id": g.pk, "nome": g.nome, "edizioni": 0, "da_rivedere": 0, "segnalate": 0,
+                                         "trattenute": 0})
+            x["edizioni"] += stato[v.pk] == "in uso"
+            x["trattenute"] += stato[v.pk] == "trattenuta"
+            x["da_rivedere"] += da_riv(v)
+            x["segnalate"] += segn(v)
+        scelte = {"attive": attiva, "trattenute": lambda v: stato[v.pk] == "trattenuta",
+                  "da_rivedere": lambda v: attiva(v) and da_riv(v) > 0,
+                  "segnalate": lambda v: attiva(v) and segn(v) > 0, "tutte": lambda v: True}[stato_filtro]
+        risultati = [v for v in tutte if scelte(v)]
+        if testo := (q.get("q") or "").strip().casefold():
+            risultati = [v for v in risultati if testo in v.source.title.casefold()
+                         or testo in (v.source.portal or "").casefold() or testo in (v.label or "").casefold()]
+        if (gruppo := q.get("gruppo")) and gruppo.isdigit():
+            risultati = [v for v in risultati if v.source.gruppo_id == int(gruppo)]
+        ordine = {"trattenuta": 0, "in uso": 1, "precedente": 2, "rifiutata": 3, "scollegata": 4}
+        risultati.sort(key=lambda v: (ordine[stato[v.pk]], -segn(v), -da_riv(v), v.source.title.casefold(),
+                                      -v.retrieved_at.timestamp() if v.retrieved_at else 0))
+        try:
+            pagina = max(1, int(q.get("pagina") or 1))
+        except ValueError:
+            pagina = 1
+        n = (len(risultati) or 1) if q.get("per_pagina") == "tutte" else self.REVISIONE_PAGINA   # tutte: versione dimostrativa
+        per_gruppo = dict(GruppoFonti.objects.annotate(n=Count("fonti", filter=Q(fonti__attiva=True)))
+                          .values_list("pk", "n"))
+        usi = {sid: next((x for x in elenco if stato[x.pk] == "in uso"), None) for sid, elenco in per_fonte.items()}
+        pezzo = []
+        for v in risultati[(pagina - 1) * n:pagina * n]:
+            d = self._revisione(v, per_gruppo)
+            d["stato"] = stato[v.pk]
+            uso = usi.get(v.source_id)
+            d["in_uso"] = ({"id": uso.pk, "versione": uso.label, "importata": uso.retrieved_at}
+                           if uso is not None and uso.pk != v.pk else None)
+            d["fissata"] = v.source.versione_in_uso_id == v.pk
+            pezzo.append(d)
+        return Response({"count": len(risultati), "pagina": pagina, "pagine": max(1, -(-len(risultati) // n)),
+                         "riepilogo": riepilogo, "gruppi": sorted(gruppi.values(), key=lambda g: g["nome"].casefold()),
+                         "results": pezzo})
+
+    @action(detail=True, url_path="revisione")
+    def revisione_edizione(self, request, pk=None):
+        """Lo stato della revisione di una sola edizione (per aprirla dall'indirizzo, anche fuori dalla pagina)."""
+        v = self.get_object()
+        d = self._revisione(v)
+        from apps.sources import versioni as vv
+        uso = vv.in_uso(v.source) if v.source.attiva else None
+        d["stato"] = ("scollegata" if not v.source.attiva else "in uso" if uso and uso.pk == v.pk
+                      else "trattenuta" if v in vv.trattenute(v.source, uso)
+                      else "rifiutata" if v.outcome == SourceVersion.Outcome.RIFIUTATO else "precedente")
+        d["in_uso"] = ({"id": uso.pk, "versione": uso.label, "importata": uso.retrieved_at}
+                       if uso is not None and uso.pk != v.pk else None)
+        d["fissata"] = v.source.versione_in_uso_id == v.pk
+        return Response(d)
 
     @action(detail=True)
     def statistiche(self, request, pk=None):
@@ -630,6 +752,12 @@ class AnomalyViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.
             qs = qs.filter(version__isnull=ambito == "portale")
         if (attiva := q.get("attiva")) in ("true", "false"):
             qs = qs.filter(active=attiva == "true")
+        if q.get("in_uso") == "true":       # solo le edizioni in uso e la base comune: il resto è storia (REQ-UI-34)
+            from apps.sources.versioni import versioni_in_uso
+            qs = qs.filter(models_q(version__isnull=True) | models_q(version__in=[v.pk for v in versioni_in_uso()]))
+        if testo := (q.get("q") or "").strip():
+            qs = qs.filter(models_q(message__icontains=testo) | models_q(target__icontains=testo)
+                           | models_q(rule__icontains=testo))
         return qs
 
     @action(detail=False, methods=["post"], url_path="decidi-in-blocco", permission_classes=[permissions.IsAdminUser])
@@ -641,10 +769,9 @@ class AnomalyViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.
         reason = (request.data.get("reason") or "").strip()
         if not version:
             return Response({"errore": "indicare l'edizione (version)"}, status=400)
-        if decision != "conferma" and decision not in Anomaly.Decision.values:
-            return Response({"errore": f"decisione non valida: {decision}"}, status=400)
-        if decision == Anomaly.Decision.MERGE:
-            return Response({"errore": "«unire» si decide una coppia alla volta, non in blocco"}, status=400)
+        if decision not in ("conferma", Anomaly.Decision.ACCEPT, Anomaly.Decision.REJECT):
+            return Response({"errore": "in blocco: «accettare» (va bene) o «rifiutare» (escludi); «unire» una coppia "
+                                       "alla volta"}, status=400)
         if not reason:
             return Response({"errore": "la motivazione è obbligatoria"}, status=400)
         versioni = [version]
@@ -657,11 +784,20 @@ class AnomalyViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.
         for param in ("severity", "rule"):
             if value := request.data.get(param):
                 qs = qs.filter(**{param: value})
-        update = {"reason": reason, "decision_status": Anomaly.DecisionStatus.REVIEWED,
-                  "decided_by": request.user, "decided_at": timezone.now()}
-        if decision != "conferma":
-            update["decision"] = decision
-        return Response({"decise": qs.update(**update), "edizioni": len(versioni)})
+        if decision == "conferma":                 # la decisione predefinita resta, l'anomalia è rivista
+            return Response({"decise": qs.update(reason=reason, decision_status=Anomaly.DecisionStatus.REVIEWED,
+                                                 decided_by=request.user, decided_at=timezone.now()),
+                             "saltate": 0, "edizioni": len(versioni)})
+        # una per una, con il loro effetto sui dati; «escludi» salta le anomalie che non indicano nulla da escludere
+        from apps.quality.effetti import decidi, scelte
+        decise = saltate = 0
+        for a in qs:
+            if decision not in scelte(a):
+                saltate += 1
+                continue
+            decidi(a, decision, reason, request.user)
+            decise += 1
+        return Response({"decise": decise, "saltate": saltate, "edizioni": len(versioni)})
 
     @action(detail=True, methods=["post"], permission_classes=[permissions.IsAuthenticated])
     def segnala(self, request, pk=None):
@@ -673,8 +809,9 @@ class AnomalyViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.
         else:
             decision = request.data.get("decision")
             reason = (request.data.get("reason") or "").strip()
-            if decision not in Anomaly.Decision.values:
-                return Response({"errore": f"decisione non valida: {decision}"}, status=400)
+            from apps.quality.effetti import scelte
+            if decision not in scelte(anomaly):
+                return Response({"errore": f"decisione non valida qui: {decision}"}, status=400)
             if not reason:
                 return Response({"errore": "la motivazione è obbligatoria"}, status=400)
             Segnalazione.objects.update_or_create(anomaly=anomaly, autore=request.user,
@@ -683,35 +820,21 @@ class AnomalyViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.
 
     @action(detail=True, methods=["post"], permission_classes=[permissions.IsAdminUser])
     def decide(self, request, pk=None):
-        """La decisione finale, solo amministratori; le segnalazioni restano come storia."""
+        """La decisione finale, solo amministratori, con il suo effetto sui dati (REQ-VAL-G9): «accettare» (va bene),
+        «rifiutare» (escludi), «unire» per una coppia di schede. Le segnalazioni restano come storia."""
+        from apps.quality.effetti import decidi, scelte
         anomaly = self.get_object()
         decision = request.data.get("decision")
         reason = (request.data.get("reason") or "").strip()
-        if decision not in Anomaly.Decision.values:
-            return Response({"errore": f"decisione non valida: {decision}"}, status=400)
+        if decision not in scelte(anomaly):
+            return Response({"errore": f"decisione non valida qui: {decision}"}, status=400)
         if not reason:
             return Response({"errore": "la motivazione è obbligatoria"}, status=400)
-        if decision == Anomaly.Decision.MERGE:
-            # «unire» un duplicato candidato: le schede si uniscono subito, con il verso dei criteri (REQ-ARR-28)
-            ids = (anomaly.evidence or {}).get("entita") or []
-            if anomaly.rule != "duplicato_candidato" or len(ids) != 2:
-                return Response({"errore": "«unire» vale solo per i duplicati candidati tra due schede"}, status=400)
-            from apps.prosopography.unioni import unisci
-            schede = {e.pk: e for e in Entity.objects.filter(pk__in=ids)}
-            if len(schede) != 2:
-                return Response({"errore": "una delle due schede non esiste più"}, status=400)
-            try:
-                p, v, criterio = unisci(schede[ids[0]], schede[ids[1]], request.user.get_username(), reason)
-            except ValueError as exc:
-                return Response({"errore": str(exc)}, status=400)
-            anomaly.evidence = {**anomaly.evidence, "unione": {"principale": p.pk, "variante": v.pk, "criterio": criterio}}
-        anomaly.decision = decision
-        anomaly.reason = reason
-        anomaly.decision_status = Anomaly.DecisionStatus.REVIEWED
-        anomaly.decided_by = request.user
-        anomaly.decided_at = timezone.now()
-        anomaly.save()
-        return Response(AnomalySerializer(anomaly).data)
+        try:
+            esito = decidi(anomaly, decision, reason, request.user)
+        except ValueError as exc:
+            return Response({"errore": str(exc)}, status=400)
+        return Response({**AnomalySerializer(anomaly).data, "effetto": esito})
 
 
 class ValidationRunViewSet(viewsets.ReadOnlyModelViewSet):

@@ -60,9 +60,9 @@ def test_decisione_non_valida_rifiutata(client_amministratore, versione):
 @pytest.mark.req("REQ-VAL-D4", "REQ-NF-03")
 def test_decisione_registra_autore_data_e_motivo(client_amministratore, amministratore, versione):
     a = Anomaly.objects.first()
-    client_amministratore.post(f"/api/anomalie/{a.pk}/decide/", {"decision": "tenere entrambi", "reason": "Due letture"})
+    client_amministratore.post(f"/api/anomalie/{a.pk}/decide/", {"decision": "accettare", "reason": "Due letture"})
     a.refresh_from_db()
-    assert (a.decision, a.reason, a.decided_by, a.decision_status) == ("tenere entrambi", "Due letture", amministratore, "rivista")
+    assert (a.decision, a.reason, a.decided_by, a.decision_status) == ("accettare", "Due letture", amministratore, "rivista")
     assert a.decided_at is not None
 
 

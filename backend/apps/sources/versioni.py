@@ -1,8 +1,11 @@
 """Versioni di una fonte: quale si usa, com'è rispetto alla precedente, se rispetta lo schema dichiarato.
 
-- Vale l'ultima versione importata di ogni fonte. Un amministratore può fissarne una precedente, con il
-  motivo (``Source.versione_in_uso``): reti, Esplora e controlli del portale usano allora quella, e il
-  pannello avvisa che ne esiste una più recente (REQ-AGG-08).
+- Vale l'ultima versione **ammessa** di ogni fonte: accettata o accettata con riserva. L'esito fa da cancello
+  (REQ-VAL-G8): una versione nuova in quarantena non sostituisce quella in uso finché un amministratore non la
+  accetta, e intanto resta «trattenuta»; una rifiutata non entra mai. Se una fonte non ha ancora nessuna versione
+  ammessa (la prima importazione) vale la più recente non rifiutata: la fonte entra comunque, segnalata.
+- Un amministratore può fissare una versione, con il motivo (``Source.versione_in_uso``): reti, Esplora e
+  controlli del portale usano allora quella, e il pannello avvisa che ne esiste una più recente (REQ-AGG-08).
 - A ogni importazione, rielaborazione e ricontrollo la versione si confronta con quella importata prima
   (``rfm.confronto``) e si valida contro gli schemi che dichiara (``rfm.schema``); i cambiamenti e i file
   non validi diventano anomalie che un amministratore decide (REQ-VAL-16, REQ-VAL-11).
@@ -22,27 +25,60 @@ from rfm import schema as rfm_schema
 
 
 # ---------------------------------------------------------------- versione in uso
+AMMESSE = (SourceVersion.Outcome.ACCETTATO, SourceVersion.Outcome.RISERVA)
+DA_DECIDERE = (SourceVersion.Outcome.QUARANTENA, SourceVersion.Outcome.IN_ATTESA)
+
+
 def ultima(source: Source) -> SourceVersion | None:
     return SourceVersion.objects.filter(source=source).order_by("-retrieved_at", "-pk").first()
 
 
+def _scegli(versioni: list[SourceVersion]) -> SourceVersion | None:
+    """Dalle versioni di una fonte, dalla più vecchia alla più recente: l'ultima ammessa, altrimenti l'ultima non
+    rifiutata (una fonte senza versioni ammesse entra comunque), altrimenti nessuna."""
+    ammesse = [v for v in versioni if v.outcome in AMMESSE]
+    if ammesse:
+        return ammesse[-1]
+    buone = [v for v in versioni if v.outcome != SourceVersion.Outcome.RIFIUTATO]
+    return buone[-1] if buone else None
+
+
+def automatica(source: Source) -> SourceVersion | None:
+    """La versione che il cancello dell'esito sceglie, senza contare quella fissata a mano."""
+    return _scegli(list(SourceVersion.objects.filter(source=source).order_by("retrieved_at", "pk")))
+
+
 def in_uso(source: Source) -> SourceVersion | None:
     v = source.versione_in_uso
-    return v if v is not None and v.source_id == source.pk else ultima(source)
+    return v if v is not None and v.source_id == source.pk else automatica(source)
+
+
+def trattenute(source: Source, uso: SourceVersion | None = None) -> list[SourceVersion]:
+    """Versioni più recenti di quella in uso, ferme al cancello: in quarantena o in attesa di un esito."""
+    uso = uso if uso is not None else in_uso(source)
+    qs = SourceVersion.objects.filter(source=source, outcome__in=DA_DECIDERE).order_by("-retrieved_at", "-pk")
+    if uso is not None:
+        qs = qs.filter(retrieved_at__gte=uso.retrieved_at).exclude(pk=uso.pk)
+    return list(qs)
 
 
 def versioni_in_uso(sources=None, anche_disattivate: bool = False) -> list[SourceVersion]:
-    """La versione da usare per ogni fonte (tutte, o quelle indicate): la fissata, altrimenti l'ultima.
-    Le fonti disattivate non hanno versione in uso (REQ-AGG-09), salvo ``anche_disattivate``."""
+    """La versione da usare per ogni fonte (tutte, o quelle indicate): la fissata, altrimenti quella che sceglie
+    il cancello dell'esito. Le fonti disattivate non hanno versione in uso (REQ-AGG-09), salvo ``anche_disattivate``."""
     qs = SourceVersion.objects.select_related("source").order_by("source_id", "retrieved_at", "pk")
     if not anche_disattivate:
         qs = qs.filter(source__attiva=True)
     if sources is not None:
         qs = qs.filter(source__in=sources)
-    per_fonte: dict[int, SourceVersion] = {}
+    tutte: dict[int, list[SourceVersion]] = {}
     for v in qs:
-        per_fonte[v.source_id] = v
-    fissate = dict(Source.objects.filter(pk__in=per_fonte, versione_in_uso__isnull=False)
+        tutte.setdefault(v.source_id, []).append(v)
+    per_fonte: dict[int, SourceVersion] = {}
+    for sid, vv in tutte.items():
+        scelta = _scegli(vv)
+        if scelta is not None:
+            per_fonte[sid] = scelta
+    fissate = dict(Source.objects.filter(pk__in=tutte, versione_in_uso__isnull=False)
                    .values_list("pk", "versione_in_uso"))
     if fissate:
         scelte = {v.pk: v for v in SourceVersion.objects.select_related("source").filter(pk__in=fissate.values())}
@@ -56,8 +92,8 @@ def fissa(source: Source, version: SourceVersion | None, motivo: str, user=None)
     """Fissa una versione (con motivo obbligatorio se non è l'ultima) o torna all'ultima con ``None``."""
     if version is not None and version.source_id != source.pk:
         raise ValueError("la versione non appartiene a questa fonte")
-    if version is not None and version == ultima(source):
-        version = None                               # scegliere l'ultima equivale a seguire la regola
+    if version is not None and version == automatica(source):
+        version = None                               # scegliere quella della regola equivale a seguirla
     if version is not None and not (motivo or "").strip():
         raise ValueError("serve il motivo per usare una versione diversa dall'ultima")
     source.versione_in_uso = version

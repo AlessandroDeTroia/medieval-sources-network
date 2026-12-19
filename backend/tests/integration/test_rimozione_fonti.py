@@ -124,13 +124,13 @@ def test_eliminazione_in_errore_e_notifica_agli_altri(client_amministratore, amm
 @pytest.mark.req("REQ-AGG-10")
 def test_decisioni_in_blocco_su_tutto_il_gruppo(client_amministratore, gruppo):
     g, v1, v2 = gruppo
-    rev = {e["id"]: e for e in client_amministratore.get("/api/versioni/revisione/").json()}
+    rev = {e["id"]: e for e in client_amministratore.get("/api/versioni/revisione/").json()["results"]}
     assert rev[v1.pk]["gruppo"] == {"id": g.pk, "nome": "Serie di prova", "edizioni": 2}
     aperte = Anomaly.objects.filter(version__in=[v1, v2], active=True, decision_status=Anomaly.DecisionStatus.AUTO).count()
     assert aperte > 0
     r = client_amministratore.post("/api/anomalie/decidi-in-blocco/", {"version": v1.pk, "decision": "conferma",
                                    "reason": "riviste in blocco", "gruppo": True}, format="json")
-    assert r.json() == {"decise": aperte, "edizioni": 2}
+    assert r.json() == {"decise": aperte, "saltate": 0, "edizioni": 2}
     r = client_amministratore.post(f"/api/versioni/{v1.pk}/esito/", {"esito": "accettato", "motivazione": "serie rivista",
                                    "gruppo": True}, format="json")
     assert r.json()["edizioni_decise"] == 2 and r.json()["esito"] == "accettato"

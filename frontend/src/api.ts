@@ -119,6 +119,20 @@ export interface EdizioneRevisione {
               segnalate?: number }
   documenti: number; ultimo_controllo: string | null; rielaborata_il: string | null
   indicatori?: { code: string; label: string; valore: number | null; livello: string; solo_pubblicazione: boolean }[]
+  /** rispetto al portale (REQ-VAL-G8, REQ-UI-34): quella in uso, una più recente trattenuta dal cancello dell'esito… */
+  stato?: StatoEdizione
+  /** la versione che il portale usa al posto di questa, se non è questa */
+  in_uso?: { id: number; versione: string; importata: string } | null
+  /** fissata a mano da un amministratore (REQ-AGG-08) */
+  fissata?: boolean
+}
+export type StatoEdizione = 'in uso' | 'trattenuta' | 'precedente' | 'rifiutata' | 'scollegata'
+/** Elenco delle edizioni in revisione, a pagine, le attive per prime (REQ-UI-34). */
+export interface ElencoRevisione {
+  count: number; pagina: number; pagine: number
+  riepilogo: { attive: number; trattenute: number; da_rivedere: number; segnalate: number; tutte: number }
+  gruppi: { id: number; nome: string; edizioni: number; da_rivedere: number; segnalate: number; trattenute: number }[]
+  results: EdizioneRevisione[]
 }
 export const ESITI = ['accettato', 'accettato con riserva', 'in quarantena', 'rifiutato', 'in attesa'] as const
 export interface ExternalId { scheme: string; value: string; cert: string; ignored: boolean }
@@ -163,6 +177,11 @@ export interface Anomaly {
   decisa_da?: string | null
   /** che cosa suggeriscono gli studiosi; decide sempre un amministratore (REQ-VAL-G5) */
   segnalazioni?: { id: number; autore: string; decision: string; reason: string; aggiornata_il: string }[]
+  /** che cosa indica l'anomalia e le decisioni possibili, ciascuna con il suo effetto sui dati (REQ-VAL-G9) */
+  oggetto?: { tipo: 'scheda' | 'coppia' | 'documento' | 'fattoide' | 'nessuno'; ids: number[] }
+  scelte?: { decisione: string; etichetta: string; effetto: string }[]
+  /** dopo una decisione: che cosa è cambiato nei dati */
+  effetto?: { tipo: string; ids: number[]; cambiati: number }
 }
 /** Statistiche di qualità di un'edizione (REQ-VAL-G6). */
 export interface ProfiloSchede {
@@ -431,6 +450,29 @@ function load<T>(file: string): Promise<T> {
 
 const asPage = <T>(results: T[]): Page<T> => ({ count: results.length, next: null, previous: null, results })
 
+/** Revisione nella versione dimostrativa (REQ-UI-34): filtri, ordine e pagine come li fa il server. */
+export function revisioneStatica(tutte: ElencoRevisione, params: Record<string, string | number | undefined>): ElencoRevisione {
+  const stato = String(params.stato || 'attive')
+  const attiva = (e: EdizioneRevisione) => e.stato === 'in uso' || e.stato === 'trattenuta'
+  const scegli: Record<string, (e: EdizioneRevisione) => boolean> = {
+    attive: attiva, trattenute: e => e.stato === 'trattenuta', tutte: () => true,
+    da_rivedere: e => attiva(e) && e.anomalie.da_rivedere > 0, segnalate: e => attiva(e) && (e.anomalie.segnalate ?? 0) > 0,
+  }
+  const testo = String(params.q ?? '').toLowerCase()
+  const ordine = ['trattenuta', 'in uso', 'precedente', 'rifiutata', 'scollegata']
+  const scelte = tutte.results
+    .filter(scegli[stato] ?? attiva)
+    .filter(e => !testo || [e.fonte, e.portale, e.versione].some(x => (x ?? '').toLowerCase().includes(testo)))
+    .filter(e => !params.gruppo || String(e.gruppo?.id) === String(params.gruppo))
+    .sort((a, b) => ordine.indexOf(a.stato ?? '') - ordine.indexOf(b.stato ?? '')
+      || (b.anomalie.segnalate ?? 0) - (a.anomalie.segnalate ?? 0) || b.anomalie.da_rivedere - a.anomalie.da_rivedere
+      || a.fonte.localeCompare(b.fonte, 'it'))
+  const n = 25
+  const pagine = Math.max(1, Math.ceil(scelte.length / n))
+  const pagina = Math.min(Math.max(1, Number(params.pagina) || 1), pagine)
+  return { ...tutte, count: scelte.length, pagina, pagine, results: scelte.slice((pagina - 1) * n, pagina * n) }
+}
+
 async function staticGet(path: string, params: Record<string, string | number | undefined>): Promise<unknown> {
   const parts = path.replace(/\/$/, '').split('/')
   const [res, id, sub] = parts
@@ -448,7 +490,21 @@ async function staticGet(path: string, params: Record<string, string | number | 
   }
   if (res === 'fonti' && id === 'versioni-in-uso') return load('versioni-in-uso.json')
   if (res === 'fonti' && id === 'panoramica') return load('fonti-panoramica.json')
-  if (res === 'versioni' && id === 'revisione') return load('revisione-edizioni.json')
+  if (res === 'versioni' && id === 'revisione') return revisioneStatica(await load<ElencoRevisione>('revisione-edizioni.json'), params)
+  if (res === 'versioni' && sub === 'revisione') {
+    const e = (await load<ElencoRevisione>('revisione-edizioni.json')).results.find(x => String(x.id) === id)
+    if (!e) throw new Error(`404 – ${path}`)
+    return e
+  }
+  if (res === 'anomalie' && !id) {                          // come il server: «in_uso» e la ricerca nel testo
+    const tutte = await load<Anomaly[]>('anomalie.json')
+    const q = Object.fromEntries(filters.map(([k, v]) => [k, String(v)]))
+    const testo = (q.q ?? '').toLowerCase()
+    return asPage(tutte.filter(a => (!q.version || String(a.version) === q.version)
+      && (!q.severity || a.severity === q.severity) && (!q.decision_status || a.decision_status === q.decision_status)
+      && (!q.attiva || String(a.attiva) === q.attiva) && (!q.segnalate || !!a.segnalazioni?.length)
+      && (!testo || [a.message, a.target, a.rule].some(x => (x ?? '').toLowerCase().includes(testo)))))
+  }
   if (res === 'versioni' && sub === 'indice') return load(`indice-${id}.json`)
   if (res === 'versioni' && sub === 'statistiche') return load(`statistiche-${id}.json`)
   if (res === 'versioni' && sub === 'testo') {
@@ -656,6 +712,9 @@ export const TIPI_DECISIONE: Record<TipoDecisione, string> = {
 export const DECISIONS = ['accettare', 'tenere entrambi', 'adattare', 'rifiutare', 'rinviare'] as const
 /** Solo per i duplicati candidati, una coppia alla volta: le due schede si uniscono subito (REQ-ARR-28). */
 export const UNIRE = 'unire'
+/** Le parole delle decisioni nella revisione (REQ-VAL-G9); le decisioni di prima restano come si chiamavano. */
+export const ETICHETTE_DECISIONE: Record<string, string> = { accettare: 'va bene', rifiutare: 'escludi', unire: 'unire' }
+export const etichettaDecisione = (d: string) => ETICHETTE_DECISIONE[d] ?? d
 
 /** Un'opzione tarabile di un modulo (REQ-UI-30). */
 export interface OpzioneModulo {

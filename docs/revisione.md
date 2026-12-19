@@ -2,31 +2,93 @@
 
 *Medieval Sources Network – opera di Alessandro De Troia (ORCID [0009-0004-0661-6516](https://orcid.org/0009-0004-0661-6516)).*
 
-La coda di revisione raccoglie le anomalie trovate dai controlli, edizione per edizione o sull'intera base
-(REQ-VAL-G4). Ogni anomalia ha una decisione predefinita applicata quando il controllo la trova.
+La revisione raccoglie le anomalie trovate dai controlli, edizione per edizione o sull'intera base (REQ-VAL-G4),
+e serve a due cose: decidere **quale versione di ogni fonte usa il portale** e **che cosa fare di ciascuna anomalia**.
+Dal 19 dicembre 2026 sta in una pagina sola, pensata per moltissime edizioni (REQ-UI-34). Richiesta di Alessandro
+De Troia del 15 dicembre 2026: con tante edizioni la coda era inservibile, e non era chiaro a che cosa servissero
+l'esito e le decisioni.
+
+## La pagina (REQ-UI-34)
+
+In alto, cinque numeri che sono anche filtri: **Attive** (le edizioni in uso e le versioni nuove trattenute, la
+scelta predefinita), **Da ammettere**, **Segnalate**, **Da rivedere**, **Tutte** (anche versioni precedenti,
+rifiutate e delle fonti scollegate). Se ci sono versioni da ammettere, un avviso lo dice.
+
+Sotto, l'elenco delle edizioni, 25 per pagina, con ricerca per nome della fonte o del portale e scelta del gruppo.
+L'ordine mette prima le versioni trattenute, che aspettano una decisione, poi le altre per segnalazioni e anomalie
+da rivedere, poi per nome. Ogni riga dice che cosa è quella versione per il portale: «in uso», «trattenuta» (con la
+versione che si usa intanto), «precedente», «rifiutata», «scollegata».
+
+Aprendo un'edizione (anche dall'indirizzo, `/revisione?versione=<id>`, come nelle notifiche):
+- una frase dice che cosa usa il portale;
+- gli amministratori ammettono, ammettono con riserva o rifiutano la versione, con la motivazione, e decidono in
+  blocco le anomalie da rivedere («Vanno bene», «Escludi»), anche per tutto il gruppo; ricontrollano l'edizione;
+- le statistiche di qualità si aprono a richiesta.
+
+Sotto ancora le anomalie: quelle dell'edizione aperta oppure, senza edizione, quelle delle edizioni in uso e
+dell'intera base. Filtri: gravità, stato (da rivedere, riviste, non più rilevate, tutte), solo le segnalate,
+ricerca nel testo.
+
+Le scelte seguono «prima la panoramica, poi filtri e dettagli a richiesta» (Shneiderman 1996,
+[doi:10.1109/VL.1996.545307](https://doi.org/10.1109/VL.1996.545307)). Ogni azione dice prima che cosa farà
+(feedforward: Vermeulen et al. 2013, [doi:10.1145/2470654.2466255](https://doi.org/10.1145/2470654.2466255)).
+Le due viste «Consulta» e «Decidi» non ci sono più: ognuno vede le azioni che può fare, sul posto (REQ-UI-28).
+
+## L'esito fa da cancello (REQ-VAL-G8)
+
+Il portale usa **l'ultima versione ammessa** di ogni fonte, cioè accettata o accettata con riserva.
+- Una versione nuova in quarantena o in attesa resta **trattenuta**: il portale continua a usare quella di prima
+  finché un amministratore non la ammette. Gli amministratori ricevono una notifica che porta all'edizione.
+- Una versione rifiutata non entra mai.
+- La prima versione di una fonte entra comunque, anche se non ancora ammessa, con il suo esito in vista.
+- Una versione fissata a mano da un amministratore (REQ-AGG-08) vale sopra tutto.
+
+## Che cosa fa una decisione (REQ-VAL-G9)
+
+Ogni anomalia offre solo le scelte che hanno senso per ciò che indica, e ciascuna dice il suo effetto prima di
+confermare:
+
+| L'anomalia indica | Va bene | Escludi | Unire |
+|---|---|---|---|
+| una scheda | la scheda resta e conta | fuori da reti, Esplora e analisi; resta visibile come «esclusa» | |
+| due schede | restano separate | | le due schede si uniscono subito (si annulla dalla scheda) |
+| la data di un documento | la data resta e conta | la data si mette da parte: il documento eredita quella della fonte | |
+| un'affermazione (fattoide) | resta | rifiutata, fuori dalle relazioni | |
+| nulla di preciso (un'osservazione sull'edizione o sulla base) | presa visione | | |
+
+Ogni effetto si annulla cambiando la decisione. Le decisioni passano alle versioni successive della stessa fonte,
+con il loro effetto, e si rimettono dopo una rielaborazione. In blocco, «Escludi» salta le anomalie che non
+indicano nulla da escludere, che restano da rivedere. Le decisioni di prima («adattare», «rinviare», «tenere
+entrambi») restano come erano, senza effetto.
 
 ## Chi vede, chi segnala, chi decide (REQ-VAL-G5)
 
 | Azione | Chiunque | Con un account | Amministratore |
 |---|:-:|:-:|:-:|
 | Vedere edizioni, anomalie, segnalazioni, statistiche, controlli | sì | sì | sì |
-| Segnalare che cosa fare di un'anomalia (decisione + motivazione), cambiarla o ritirarla | | sì | sì |
+| Segnalare che cosa fare di un'anomalia (scelta + motivazione), cambiarla o ritirarla | | sì | |
 | Decidere un'anomalia, decidere in blocco | | | sì |
+| Ammettere o rifiutare una versione, decidere l'esito | | | sì |
 | Rieseguire i controlli (tutti o di una sola edizione) | | | sì |
-| Decidere l'esito dell'edizione | | | sì |
 | Importare fonti e aggiornarle dai portali (REQ-CON-09) | | | sì |
 
 Ogni persona ha al più una segnalazione per anomalia: inviarla di nuovo la aggiorna. Le segnalazioni restano anche
-dopo la decisione, come storia. L'amministratore filtra la coda su «segnalate, da decidere» e con «Usa» parte da una
-segnalazione: stessa decisione, motivazione che cita chi l'ha proposta. La decisione registra chi l'ha presa.
+dopo la decisione, come storia. L'amministratore può partire da una segnalazione: stessa scelta, motivazione che
+cita chi l'ha proposta. La decisione registra chi l'ha presa.
 
-API: `POST /api/anomalie/<id>/segnala/` con `{decision, reason}` o `{ritira: true}` (accesso richiesto);
-`POST /api/anomalie/<id>/decide/`, `POST /api/anomalie/decidi-in-blocco/`, `POST /api/versioni/<id>/ricontrolla/`,
-`POST /api/controlli/` solo amministratori; `GET /api/anomalie/?segnalate=true`.
+API:
+- `GET /api/versioni/revisione/?stato=attive|trattenute|segnalate|da_rivedere|tutte&q=&gruppo=&pagina=`: elenco con
+  `riepilogo`, `gruppi`, `results`; `GET /api/versioni/<id>/revisione/`: una sola edizione;
+- `GET /api/anomalie/` con `version`, `in_uso=true`, `severity`, `decision_status`, `attiva`, `segnalate=true`, `q`;
+  ogni anomalia porta `oggetto` e `scelte` (decisione, etichetta, effetto);
+- `POST /api/anomalie/<id>/segnala/` con `{decision, reason}` o `{ritira: true}` (accesso richiesto);
+- solo amministratori: `POST /api/anomalie/<id>/decide/` (risponde anche con `effetto`),
+  `POST /api/anomalie/decidi-in-blocco/` (`accettare`, `rifiutare` o `conferma`; risponde con `decise` e `saltate`),
+  `POST /api/versioni/<id>/esito/`, `POST /api/versioni/<id>/ricontrolla/`, `POST /api/controlli/`.
 
 ## Statistiche di qualità di un'edizione (REQ-VAL-G6)
 
-Scegliendo un'edizione, sotto il suo esito compare «Qualità della fonte»
+Aprendo un'edizione, «Statistiche di qualità» si apre a richiesta
 (`GET /api/versioni/<id>/statistiche/`, calcolata una volta e tenuta finché l'edizione non si rielabora):
 
 - **indicatori della valutazione** con il loro livello;

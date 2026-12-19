@@ -407,25 +407,11 @@ Riguarda le versioni in uso delle fonti collegate del gruppo. «Unire» resta un
 - `POST fonti/<id>/elimina/` e `POST gruppi/<id>/elimina/`, con `conferma` uguale al nome;
 - `gruppo: true` in `POST anomalie/decidi-in-blocco/` e in `POST versioni/<id>/esito/`.
 
-## Revisione: consultare e decidere (REQ-UI-28)
+## Revisione: consultare e decidere (REQ-UI-28, REQ-UI-34)
 
-La revisione ha due viste. Separare consultazione e azioni riduce gli errori di modo (Norman 1983, doi:10.1145/2163.358092).
-
-**Consulta**, per tutti. Si vedono:
-- le edizioni con lo stato della revisione;
-- le statistiche;
-- le anomalie, con le decisioni prese e le segnalazioni;
-- il registro dei controlli.
-
-Chi ha un account segnala che cosa fare di un'anomalia e ritira la propria segnalazione.
-
-**Decidi**, solo per gli amministratori, ed è la loro vista di partenza. Qui si trovano:
-- la decisione su un'anomalia, anche partendo da una segnalazione;
-- le decisioni in blocco;
-- l'esito dell'edizione;
-- il ricontrollo.
-
-Gli altri vedono la scheda «Decidi» con il lucchetto e il motivo. Un amministratore può passare a «Consulta» per vedere la pagina come gli altri: la vista resta nell'indirizzo (`?vista=consulta`).
+Fino al 19 dicembre 2026 la revisione aveva due viste, «Consulta» e «Decidi». Ora è una pagina sola: tutti
+consultano, chi ha un account segnala, gli amministratori decidono sul posto, e ogni scelta dice prima che cosa farà
+ai dati. I dettagli sono in [revisione.md](revisione.md).
 
 ## Che cosa manca
 
