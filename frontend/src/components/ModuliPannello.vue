@@ -2,13 +2,18 @@
      apre con descrizione, documentazione, bibliografia e opzioni. Prima l'elenco, poi i dettagli a richiesta
      (Shneiderman 1996, doi:10.1109/VL.1996.545307); ogni opzione mostra il valore predefinito e vi si torna con un clic
      (Nielsen, Molich 1990, doi:10.1145/97243.97281). Tutti vedono le opzioni in vigore; le cambiano gli amministratori.
+     Il connettore «textor» ha in più, solo per gli amministratori, la chiave facoltativa per le proposte (REQ-CON-12).
      Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516), AGPL-3.0-or-later -->
 <script setup lang="ts">
-import { ArrowDown, ArrowUp, BookMarked, Check, ChevronRight, FileText, RotateCcw, Search, SlidersHorizontal } from 'lucide-vue-next'
+import { ArrowDown, ArrowUp, BookMarked, Check, ChevronRight, FileText, KeyRound, RotateCcw, Search, SlidersHorizontal } from 'lucide-vue-next'
 import { computed, onMounted, ref } from 'vue'
 import { STATIC, elimina, get, post, type OpzioneModulo, type SchedaModulo } from '../api'
 import { sessione } from '../sessione'
 import IconaAzione from './IconaAzione.vue'
+import TextorChiave from './TextorChiave.vue'
+
+/** ``apri``: il modulo da aprire subito, come «connector/textor» (dall'indirizzo). */
+const props = defineProps<{ apri?: string }>()
 
 const REPO = 'https://github.com/AlessandroDeTroia/medieval-sources-network/blob/main/'
 const TIPI: { tipo: SchedaModulo['tipo']; nome: string }[] = [
@@ -24,6 +29,8 @@ const bozza = ref<Record<string, unknown>>({})
 const occupato = ref(false)
 const modifica = computed(() => !STATIC && sessione.value.amministratore)
 const chiave = (m: SchedaModulo) => `${m.tipo}/${m.nome}`
+/** I moduli con una chiave d'accesso facoltativa, che si gestisce dentro il modulo. */
+const conChiave = (m: SchedaModulo) => modifica.value && chiave(m) === 'connector/textor'
 /** Copia dei valori, per la bozza: gli oggetti reattivi non si copiano con structuredClone. */
 const copia = <T,>(v: T): T => JSON.parse(JSON.stringify(v)) as T
 const trovati = computed(() => {
@@ -36,6 +43,8 @@ const cambiate = computed(() => corrente.value ? corrente.value.opzioni.filter(o
 
 async function carica() {
   try { moduli.value = await get<SchedaModulo[]>('moduli/') } catch (e) { errore.value = (e as Error).message }
+  const m = props.apri ? moduli.value.find(x => chiave(x) === props.apri) : undefined
+  if (m && aperto.value !== chiave(m)) apri(m)
 }
 function apri(m: SchedaModulo) {
   messaggio.value = ''; errore.value = ''
@@ -108,6 +117,7 @@ defineExpose({ carica })
             <span v-if="m.opzioni.length" class="segni" :title="`${m.opzioni.length} opzioni`">
               <SlidersHorizontal :size="14" aria-hidden="true" />{{ m.opzioni.length }}
               <span v-if="m.opzioni.some(o => o.cambiata)" class="tag cambiate">cambiate</span></span>
+            <span v-if="conChiave(m)" class="segni" title="Chiave facoltativa per le proposte"><KeyRound :size="14" aria-hidden="true" /></span>
           </button>
           <div v-if="aperto === chiave(m)" :id="`modulo-${m.tipo}-${m.nome}`" class="dettaglio">
             <p>{{ m.descrizione }}</p>
@@ -148,6 +158,7 @@ defineExpose({ carica })
               </form>
             </template>
             <p v-else class="muted">Questo modulo non ha opzioni da tarare.</p>
+            <TextorChiave v-if="conChiave(m)" />
             <h4><BookMarked :size="15" aria-hidden="true" /> Bibliografia</h4>
             <ul v-if="m.riferimenti.length" class="bibliografia">
               <li v-for="r in m.riferimenti" :key="r"><template v-for="(p, i) in parti(r)" :key="i">
@@ -173,7 +184,7 @@ defineExpose({ carica })
 .tipo > ul { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
 .tipo > ul > li { max-width: none; }
 .tipo > ul > li + li { border-top: 1px solid var(--line); }
-.riga { display: grid; grid-template-columns: auto minmax(10rem, 16rem) minmax(0, 1fr) auto; gap: .6rem; align-items: center; width: 100%;
+.riga { display: grid; grid-template-columns: auto minmax(10rem, 16rem) minmax(0, 1fr) auto auto; gap: .6rem; align-items: center; width: 100%;
   text-align: left; background: none; border: 0; color: inherit; font: inherit; padding: .5rem .7rem; cursor: pointer; min-height: 0; }
 .riga:hover { background: var(--highlight); }
 .freccia { transition: transform .15s; }
@@ -198,7 +209,7 @@ legend { font-weight: 600; padding: 0 .3rem; }
 .piccolo { font-size: .82rem; margin-right: auto; }
 .bibliografia { margin: 0; padding-left: 1.2rem; font-size: .9rem; }
 @media (max-width: 760px) {
-  .riga { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .riga { grid-template-columns: auto minmax(0, 1fr) auto auto; }
   .desc { grid-column: 2 / -1; white-space: normal; }
   .dettaglio { padding-left: 1rem; }
 }

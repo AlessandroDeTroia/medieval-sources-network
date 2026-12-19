@@ -304,7 +304,7 @@ dopo una modifica di `.env` continuerebbe a usare i valori vecchi.
 I due file vanno conservati lontano dal server. Contengono anche gli utenti, con le password cifrate, e la chiave di
 Textor, cifrata con una chiave che sta nel `.env` (`MSN_CHIAVE_CIFRATURA`, o la `DJANGO_SECRET_KEY` se manca), non
 nella copia. Per ripristinare la chiave di Textor in un'altra installazione serve anche quel valore; senza, la chiave
-si reinserisce dalla scheda «Textor» dell'Amministrazione.
+si reinserisce dal connettore «textor» nella scheda «Moduli» dell'Amministrazione.
 
 ### Ripristinare una copia
 
@@ -378,8 +378,9 @@ User-Agent delle richieste a Wikidata, come chiedono le sue regole d'uso.
 ## Proposte verso Textor
 
 La chiave per le proposte verso Textor, chiesta alla redazione di CESURA, si inserisce nella pagina
-**Amministrazione**, scheda «Textor», con un account di amministratore. Si tratta come una password: viene cifrata
-nel database e nessuno la rilegge per intero; si vede solo un indizio (`txp_…f3a9`). Dalla stessa scheda si prova su
+**Amministrazione**, scheda «Moduli», aprendo il connettore «textor», con un account di amministratore; è
+facoltativa e l'importazione non la usa. Si tratta come una password: viene cifrata nel database e nessuno la rilegge
+per intero; si vede solo un indizio (`txp_…f3a9`). Dallo stesso riquadro si prova su
 Textor, si sostituisce e si toglie (docs/connettore-textor.md).
 
 La chiave di cifratura sta fuori dal database. Senza indicazioni il portale la ricava dalla `DJANGO_SECRET_KEY`: in

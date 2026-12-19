@@ -1,8 +1,10 @@
-<!-- La chiave per le proposte verso Textor (REQ-CON-12), solo per gli amministratori. Si inserisce come una password:
+<!-- La chiave per le proposte verso Textor (REQ-CON-12), solo per gli amministratori, dentro il connettore «textor»
+     del pannello Moduli. È facoltativa: l'importazione delle fonti da Textor non la usa. Si inserisce come una password:
      salvata, è cifrata nel database e nessuno la rilegge per intero, nemmeno chi amministra; resta un indizio
      (inizio e ultime cifre) per riconoscerla. Si sostituisce, si toglie e si prova su Textor, che spiega i rifiuti.
      Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516). AGPL-3.0-or-later -->
 <script setup lang="ts">
+import { KeyRound } from 'lucide-vue-next'
 import { onMounted, ref } from 'vue'
 import { elimina, get, post } from '../api'
 
@@ -54,10 +56,10 @@ async function togli() {
 </script>
 
 <template>
-  <section class="card textor-chiave" aria-labelledby="textor-chiave-titolo">
-    <h2 id="textor-chiave-titolo">Chiave per le proposte verso Textor</h2>
-    <p class="muted">Textor accetta proposte di marcature e suggerimenti solo dai sistemi con una chiave, che si chiede alla
-      redazione di CESURA. Si inserisce qui come una password: viene cifrata nel database e <strong>nessuno può
+  <section class="textor-chiave" aria-labelledby="textor-chiave-titolo">
+    <h4 id="textor-chiave-titolo"><KeyRound :size="15" aria-hidden="true" /> Chiave per le proposte <span class="tag">facoltativa</span></h4>
+    <p class="muted">L'importazione delle fonti da Textor non la usa. Serve per proporre a Textor marcature e suggerimenti:
+      Textor le accetta solo dai sistemi con una chiave, che si chiede alla redazione di CESURA. Si inserisce qui come una password: viene cifrata nel database e <strong>nessuno può
       rileggerla per intero</strong>, nemmeno chi amministra. Per cambiarla se ne inserisce una nuova.</p>
 
     <p v-if="!stato && !errore" class="muted" aria-live="polite">Carico…</p>
@@ -113,6 +115,8 @@ async function togli() {
 </template>
 
 <style scoped>
+h4 { display: flex; align-items: center; gap: .3rem; font-size: .95rem; margin: 1rem 0 .4rem; }
+h4 .tag { font-weight: 400; font-size: .75rem; }
 .stato { display: grid; grid-template-columns: max-content 1fr; gap: .3rem .8rem; margin: .6rem 0; }
 .stato dt { font-weight: 600; }
 .stato dd { margin: 0; }
