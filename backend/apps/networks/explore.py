@@ -342,6 +342,7 @@ def _livelli_disponibili(versions, p: dict, raccolta=None) -> list[dict]:
 
 def _explore(p: dict, versions) -> dict:
     from apps.networks import livelli
+    from apps.networks.luoghi import legami_luoghi
     spec = spec_for(p)
     u = collect_units(versions, spec.kinds, spec.unit, spec.include_inferred, spec.filters)
     grafo = r = None
@@ -372,6 +373,7 @@ def _explore(p: dict, versions) -> dict:
         "persone": persone,
         "persona_nel_tempo": person_timeline(versions, p),
         "luoghi": places(versions, p),
+        "legami_luoghi": legami_luoghi(versions, p),
         "vista": {"tipo": "comune" if p["vista"].vuota else "personale", "decisioni": p["vista"].numero(),
                   "impronta": None if p["vista"].vuota else p["vista"].impronta()},
     }

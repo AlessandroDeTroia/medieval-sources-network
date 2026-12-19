@@ -95,7 +95,8 @@
         "luoghi"
       ],
       "oggetto": "luogo",
-      "simmetrico": false
+      "simmetrico": false,
+      "significato": "secondo il passo la persona vi esercita un ufficio o una giurisdizione (giustiziere, castellano, baiulo): dice dove agiva, non ogni suo spostamento"
     },
     {
       "code": "signore-di",
@@ -106,7 +107,8 @@
         "luoghi"
       ],
       "oggetto": "luogo",
-      "simmetrico": false
+      "simmetrico": false,
+      "significato": "secondo il passo la persona ne è signore, conte o marchese: dice un dominio, non che vi abitasse"
     },
     {
       "code": "origine-da",
@@ -116,7 +118,8 @@
         "luoghi"
       ],
       "oggetto": "luogo",
-      "simmetrico": false
+      "simmetrico": false,
+      "significato": "la persona è detta «de» quel luogo: è l'origine o un predicato di famiglia, non dice che vi abitasse né che vi sia stata in quel momento"
     }
   ],
   "parentela": {

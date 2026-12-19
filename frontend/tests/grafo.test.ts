@@ -347,6 +347,24 @@ describe('Grafo: disposizioni', () => {
     }
   })
 
+  it('REQ-ANA-13 rete grande: al numero massimo di iterazioni il worker si ferma dopo il messaggio, non durante', async () => {
+    vi.stubGlobal('Worker', class {})
+    try {
+      const w = monta(reteGrande(3200))
+      await flushPromises()
+      const sup = supervisori.at(-1)!
+      expect(sup.avviato).toBe(true)
+      for (let i = 0; i < 300; i++) sup.graph.updateEachNodeAttributes((_n, a) => ({ ...a, x: i, y: i }))
+      expect(sup.ucciso).toBe(false)                              // il supervisore finisce di leggere il messaggio
+      await attendi(10)
+      expect(sup.ucciso).toBe(true)
+      expect(w.text()).not.toContain('Disposizione in corso')
+      w.unmount()
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('reti di un solo nodo: nessuna disposizione a forze', async () => {
     const w = monta({ ...d.rete, nodes: [[1, 'Solo', 1, 'group', 0]], edges: [], measures: {} })
     await pulsante(w, 'Forze').trigger('click')

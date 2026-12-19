@@ -1,10 +1,12 @@
 // Logica del banco di lavoro di Esplora: domande, letture, connessione comune, «senza…», persone e luoghi,
 // matrice, cronologia (REQ-UI-12, 16, 17; REQ-ANA-22, 25; REQ-CMP-01, 10).
 import { describe, expect, it } from 'vitest'
+import type * as api from '../src/api'
 import type { GraphData } from '../src/api'
 import {
   Cronologia, breve, connessioneComune, effettoSenza, legamiPersonaLuogo, lettura, luoghiDi, matrice, matriceAmmessa,
   misuraDellaDomanda, personeDi, senzaNodo, vistaDaIndirizzo, vistaEffettiva, vistaInIndirizzo,
+  descriviTipi, luoghiPerTipo, personePerTipo, tipoPrincipale,
 } from '../src/esplora'
 import * as d from './dati'
 
@@ -38,12 +40,16 @@ describe('Domande, viste e indirizzo', () => {
     expect(misuraDellaDomanda('centro')).toBe('grado')
   })
   it('REQ-ANA-11 modalità, domanda e vista nell\'indirizzo, solo se diverse dal predefinito', () => {
-    expect(vistaDaIndirizzo({})).toEqual({ modo: 'base', domanda: 'centro', mostra: 'grafo' })
-    expect(vistaDaIndirizzo({ domanda: 'dove' })).toEqual({ modo: 'base', domanda: 'dove', mostra: 'insieme' })
-    expect(vistaDaIndirizzo({ modo: ['avanzata'], domanda: 'xx', mostra: 'yy' })).toEqual({ modo: 'avanzata', domanda: 'centro', mostra: 'grafo' })
-    expect(vistaInIndirizzo({ modo: 'base', domanda: 'centro', mostra: 'grafo' })).toEqual({})
-    expect(vistaInIndirizzo({ modo: 'avanzata', domanda: 'dove', mostra: 'insieme' })).toEqual({ modo: 'avanzata', domanda: 'dove' })
-    expect(vistaInIndirizzo({ modo: 'base', domanda: 'dove', mostra: 'grafo' })).toEqual({ domanda: 'dove', mostra: 'grafo' })
+    expect(vistaDaIndirizzo({})).toEqual({ modo: 'base', domanda: 'centro', mostra: 'grafo', tipiLuogo: null })
+    expect(vistaDaIndirizzo({ domanda: 'dove' })).toEqual({ modo: 'base', domanda: 'dove', mostra: 'insieme', tipiLuogo: null })
+    expect(vistaDaIndirizzo({ modo: ['avanzata'], domanda: 'xx', mostra: 'yy' })).toEqual({ modo: 'avanzata', domanda: 'centro', mostra: 'grafo', tipiLuogo: null })
+    expect(vistaInIndirizzo({ modo: 'base', domanda: 'centro', mostra: 'grafo', tipiLuogo: null })).toEqual({})
+    expect(vistaInIndirizzo({ modo: 'avanzata', domanda: 'dove', mostra: 'insieme', tipiLuogo: null })).toEqual({ modo: 'avanzata', domanda: 'dove' })
+    expect(vistaInIndirizzo({ modo: 'base', domanda: 'dove', mostra: 'grafo', tipiLuogo: null })).toEqual({ domanda: 'dove', mostra: 'grafo' })
+    // REQ-UI-15 tipi di legame persona–luogo accesi sulla mappa; un valore estraneo si scarta
+    expect(vistaDaIndirizzo({ tipiluogo: 'ufficio-in,presenza,<x>' }).tipiLuogo).toEqual(['ufficio-in', 'presenza'])
+    expect(vistaDaIndirizzo({ tipiluogo: '' }).tipiLuogo).toEqual([])
+    expect(vistaInIndirizzo({ modo: 'base', domanda: 'dove', mostra: 'insieme', tipiLuogo: ['copresenza'] })).toEqual({ domanda: 'dove', tipiluogo: 'copresenza' })
   })
   it('nome breve per le etichette strette', () => {
     expect(breve('Manfredi di Svevia')).toBe('Manfredi')
@@ -148,6 +154,15 @@ describe('Letture in parole (REQ-CMP-02, REQ-CMP-10)', () => {
     expect(l.frasi[1]).toBe('Il legame tra persona e luogo qui è la citazione nella stessa frase: non dice che la persona vi sia stata.')
     expect(l.primi).toEqual([{ id: 22, label: 'Napoli', valore: '5 menzioni', luogo: true }, { id: 21, label: 'Lucera', valore: '2 menzioni', luogo: true }])
     expect(lettura('dove', rete, { ...ctx, esplorazione: d.esplorazione({ luoghi: [] }) }).frasi[0]).toMatch(/^Nessun luogo dell'ambito ha coordinate/)
+    // REQ-UI-15 con altri tipi di legame: si dice quali, con quante coppie, e che il dato esterno è esterno
+    const tipi: api.TipoLegameLuogo[] = [
+      { codice: 'ufficio-in', etichetta: 'ha un ufficio in', significato: 's', origine: 'fonte', coppie: 2 },
+      { codice: 'signore-di', etichetta: 'è signore di', significato: 's', origine: 'fonte', coppie: 0 },
+      { codice: 'presenza', etichetta: 'presenza (Regesta Imperii)', significato: 's', origine: 'esterno', coppie: 1 }]
+    const conTipi = lettura('dove', rete, { ...ctx, esplorazione: { ...e, legami_luoghi: { tipi, legami: [], totale: 3, luoghi: [], senza_coordinate: 0, fuori: {}, persone: {} } } })
+    expect(conTipi.frasi[1]).toBe('Oltre alla citazione nella stessa frase, che non dice che la persona vi sia stata, le fonti scelte legano persone e '
+      + 'luoghi con ha un ufficio in (2 coppie), presenza (Regesta Imperii) (1 coppia, dato esterno): sulla mappa ogni tipo ha il suo colore '
+      + 'e il suo significato, e si accende dalla legenda.')
   })
   it('rete vuota', () => {
     expect(lettura('centro', { ...rete, edges: [] }, ctx).frasi).toEqual(['Nessun legame visibile con le scelte attuali.'])
@@ -207,5 +222,28 @@ describe('Cronologia dei passi (REQ-UI-17)', () => {
     expect(c.futuro).toEqual([])
     c.registra(10); c.registra(11)
     expect(c.storia).toEqual([9, 10, 11])          // al massimo tre passi
+  })
+})
+
+describe('Tipi di legame persona–luogo (REQ-ARR-23, REQ-UI-15)', () => {
+  const pl: [number, number, number][] = [[1, 10, 3], [1, 11, 1], [2, 10, 2]]
+  const tip: api.LegameLuogo[] = [[1, 11, 'ufficio-in', 2, 2, ['f1']], [1, 12, 'origine-da', 1, 0, ['f2']], [2, 10, 'presenza', 4, 0, ['e1']]]
+  it('REQ-ARR-23 luoghi e persone per tipo, solo con i tipi accesi; prima chi dice più della co-presenza', () => {
+    const tutti = new Set(['copresenza', 'ufficio-in', 'origine-da', 'presenza'])
+    const l = luoghiPerTipo(pl, tip, [1], tutti)
+    expect([...l.keys()]).toEqual([11, 12, 10])
+    expect(Object.fromEntries(l.get(11)!)).toEqual({ copresenza: 1, 'ufficio-in': 2 })
+    expect([...luoghiPerTipo(pl, tip, [1], new Set(['copresenza'])).keys()]).toEqual([10, 11])
+    expect([...luoghiPerTipo(pl, tip, [1, 2], new Set()).keys()]).toEqual([])
+    const p = personePerTipo(pl, tip, 10, tutti)
+    expect([...p.keys()]).toEqual([2, 1])
+    expect(Object.fromEntries(p.get(2)!)).toEqual({ copresenza: 2, presenza: 4 })
+  })
+  it('REQ-UI-15 il tipo che dà il colore e la descrizione, dal più forte', () => {
+    expect(tipoPrincipale(new Map([['copresenza', 5], ['origine-da', 1], ['ufficio-in', 1]]))).toBe('ufficio-in')
+    expect(tipoPrincipale(new Map([['copresenza', 5], ['nuovo-tipo', 1]]))).toBe('nuovo-tipo')
+    expect(tipoPrincipale(new Map([['copresenza', 5]]))).toBe('copresenza')
+    const t = new Map([['copresenza', 3], ['origine-da', 1], ['presenza', 2]])
+    expect(descriviTipi(t, { presenza: 'presenza', 'origine-da': 'è detto «de»' }, n => `in ${n} frasi`)).toBe('presenza (2) · è detto «de» · in 3 frasi')
   })
 })
