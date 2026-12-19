@@ -149,10 +149,10 @@ def test_installazione_riservata_fuori_dai_motori(versione, anonimo, settings):
     assert anonimo.get("/sitemap.xml").status_code == 404
     assert anonimo.get("/sitemap-pagine.xml").status_code == 404
     assert anonimo.get("/sitemap-schede-1.xml").status_code == 404
-    # la testata dei dati resta riservata come il resto dell'API
-    assert anonimo.get("/api/seo/testa/", {"percorso": "/"}).status_code == 401
-    t = seo.testata_per(f"/schede/{citata(versione).pk}", "https://x")
-    assert not t.indicizza and "noindex" in seo.html_testata(t, "https://x")
+    # la testata risponde anche senza accesso (la pagina deve avere un titolo), ma senza dati e fuori dagli indici
+    html = chiedi_testa(anonimo, f"/schede/{citata(versione).pk}")
+    assert "noindex" in html and citata(versione).label not in html and "canonical" not in html
+    assert anonimo.get("/api/fonti/").status_code == 401           # il resto dell'API resta riservato
 
 
 @pytest.mark.req("REQ-NF-13")
@@ -173,5 +173,6 @@ def test_nginx_inserisce_la_testata_e_inoltra_robots_e_mappe():
     assert '<!--# include virtual="/__seo/testa$msn_pagina" stub="testa_predefinita" -->' in indice
     assert '<!--# include virtual="/__seo/corpo$msn_pagina" stub="vuoto" -->' in indice
     assert '<!--# config errmsg="" -->' in indice       # se Django non risponde, nessun messaggio d'errore in pagina
+    assert "proxy_intercept_errors on;" in nginx and "= @msn_seo_vuoto" in nginx   # né le sue risposte d'errore
     # senza nginx resta una testata completa
     assert "<title>" in indice and 'name="description"' in indice
