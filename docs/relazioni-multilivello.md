@@ -81,6 +81,22 @@ livello, tipi, origini, certezze, convalida) (`docs/esplora-interfaccia.md`). La
   non ha legami in un altro. È la domanda di Padgett e Ansell (1993). Accanto si dice sempre quanti legami ha l'altro
   livello: l'assenza in un livello povero di dati non dice nulla.
 
+- **Comunità per livello confrontate:** i gruppi di Louvain (Blondel et al. 2008) di ogni livello con legami, con
+  il seme fisso: stessi dati, stessi gruppi. Ogni gruppo prende il nome della sua scheda più collegata. Due livelli si
+  confrontano solo sulle schede presenti in entrambi, con due indici:
+  - l'informazione mutua normalizzata (Danon et al. 2005): 0 se i gruppi di un livello non dicono nulla di quelli
+    dell'altro, 1 se coincidono;
+  - l'indice di Rand corretto per il caso (Hubert, Arabie 1985): 0 come per gruppi casuali, 1 se coincidono,
+    negativo se si accordano meno del caso.
+
+  Per i gruppi più grandi di ogni livello (almeno tre schede in comune con l'altro) si dice in quanti gruppi
+  dell'altro livello si dividono i loro membri, per esempio una famiglia divisa tra più fazioni. Le frasi usano soglie
+  indicative (0,7 e 0,3 per l'informazione mutua, 0,5 e 0,1 per il Rand corretto) e hanno sempre i numeri accanto.
+  Con molti gruppi piccoli l'informazione mutua sale anche per caso (Vinh, Epps, Bailey 2010), quindi la frase segue
+  il più prudente dei due indici. Sotto le dieci schede in comune il confronto si dà, ma si
+  dice che non si legge. Un livello con più di 30.000 legami (di solito la co-presenza di un ambito grande) non si
+  divide qui: costerebbe secondi, e i suoi gruppi sono già quelli del grafo di Esplora.
+
 ## Deduzioni (REQ-ARR-19)
 
 Si applicano solo se si chiedono, e partono solo da relazioni non dedotte, quindi non c'è nessuna catena:
@@ -106,8 +122,10 @@ Si applicano solo se si chiedono, e partono solo da relazioni non dedotte, quind
   risultati.
 - **Grafo di Esplora:** i livelli si accendono uno per uno e le misure del grafo seguono la somma pesata dei livelli
   accesi (REQ-ANA-15). Il peso di un livello conta le attestazioni, non le fonti indipendenti (REQ-RET-04).
-- **Comunità e periodo:** mancano le comunità per livello (REQ-ANA-16) e il periodo di validità dei legami
-  (REQ-RET-10). Una parentela conta nel periodo del documento che la attesta, non per tutta la vita.
+- **Comunità:** i gruppi di Louvain dipendono dai legami raccolti. Un livello con pochi legami dà gruppi fragili, e
+  due livelli con poche schede in comune non si confrontano davvero.
+- **Periodo:** manca il periodo di validità dei legami (REQ-RET-10). Una parentela conta nel periodo del documento
+  che la attesta, non per tutta la vita.
 - **Dati veri:** nei dati veri le relazioni sono ancora poche. Nella prova del 7 dicembre il modulo delle formule ne
   ha prodotte 89 su tre fonti (`docs/relazioni-dalle-fonti.md`). La co-presenza resta di gran lunga il livello più
   grande, e il riquadro lo segnala.
@@ -133,13 +151,25 @@ dati esterni, menzioni, schede o versioni.
 - `apps/factoids/multilivello.py`: raccolta, revisione e aggiunta.
 - `config/api.py`: le API.
 - `apps/networks/livelli.py`: i livelli sopra la co-presenza in Esplora, la loro disponibilità e i passi di un legame.
+- `frontend/src/comunita.ts`: le frasi sui gruppi a confronto.
 - `frontend/src/components/`: `LivelliRelazioni.vue`, `RelazioniRevisione.vue`, `NuovaRelazione.vue`, `LivelliLegenda.vue`, `ProfiloLivelli.vue`.
-- Prove: `tests/unit/test_multilivello.py`, `tests/integration/test_multilivello.py`, `tests/integration/test_livelli_esplora.py`, `frontend/tests/relazioni.test.ts`, `frontend/tests/viste.test.ts`, `frontend/tests/grafo.test.ts`.
+- Prove: `tests/unit/test_multilivello.py`, `tests/integration/test_multilivello.py`, `tests/integration/test_livelli_esplora.py`, `frontend/tests/relazioni.test.ts`, `frontend/tests/comunita.test.ts`, `frontend/tests/viste.test.ts`, `frontend/tests/grafo.test.ts`.
 
 ## Riferimenti
 
 I DOI sono verificati (vedi `docs/livelli-semantici.md`).
 
+- Blondel V. D., Guillaume J.-L., Lambiotte R., Lefebvre E. (2008), Fast unfolding of communities in large
+  networks, *Journal of Statistical Mechanics: Theory and Experiment* P10008,
+  [doi:10.1088/1742-5468/2008/10/P10008](https://doi.org/10.1088/1742-5468/2008/10/P10008).
+- Danon L., Díaz-Guilera A., Duch J., Arenas A. (2005), Comparing community structure identification, *Journal of
+  Statistical Mechanics: Theory and Experiment* P09008,
+  [doi:10.1088/1742-5468/2005/09/P09008](https://doi.org/10.1088/1742-5468/2005/09/P09008).
+- Hubert L., Arabie P. (1985), Comparing partitions, *Journal of Classification* 2,
+  [doi:10.1007/BF01908075](https://doi.org/10.1007/BF01908075).
+- Vinh N. X., Epps J., Bailey J. (2010), Information theoretic measures for clusterings comparison: variants,
+  properties, normalization and correction for chance, *Journal of Machine Learning Research* 11, 2837–2854 (senza
+  DOI), [jmlr.org/papers/v11/vinh10a.html](https://jmlr.org/papers/v11/vinh10a.html).
 - Battiston F., Nicosia V., Latora V. (2014), Structural measures for multiplex networks, *Physical Review E* 89,
   [doi:10.1103/PhysRevE.89.032804](https://doi.org/10.1103/PhysRevE.89.032804).
 - Kivelä M. et al. (2014), Multilayer networks, *Journal of Complex Networks* 2,

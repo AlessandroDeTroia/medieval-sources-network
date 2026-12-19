@@ -1,9 +1,11 @@
 <!-- Le relazioni dell'ambito di Esplora per livello: quanti legami ha ogni livello, quanto si sovrappongono, chi tiene
-     insieme più livelli e chi è centrale in uno e assente in un altro (REQ-RET-02, REQ-ANA-16, REQ-ARR-19, REQ-ARR-21).
+     insieme più livelli, chi è centrale in uno e assente in un altro, e le comunità di ogni livello confrontate
+     (REQ-RET-02, REQ-ANA-16, REQ-ARR-19, REQ-ARR-21).
      Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516). AGPL-3.0-or-later. -->
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue'
 import { ORIGINI_RELAZIONE, STATIC, get, type Multilivello } from '../api'
+import { divisiNotevoli, letturaConfronto, letturaDiviso } from '../comunita'
 
 const props = defineProps<{ parametri: Record<string, string> }>()
 const emit = defineEmits<{ scegli: [id: number] }>()
@@ -33,6 +35,9 @@ const vuoti = computed(() => (dati.value?.livelli ?? []).filter(l => !l.legami).
 const coppie = computed(() => (dati.value?.sovrapposizione.coppie ?? []).filter(c => c.comuni).sort((a, b) => b.comuni - a.comuni))
 const origini = (o: Record<string, number>) => Object.entries(o).map(([k, n]) => `${n} ${ORIGINI_RELAZIONE[k] ?? k}`).join(', ')
 const num = (n: number) => n.toLocaleString('it-IT')
+const comunita = computed(() => dati.value?.comunita ?? null)
+const confronti = computed(() => (comunita.value?.confronti ?? []).map(c => letturaConfronto(c, etichetta.value)))
+const divisi = computed(() => comunita.value ? divisiNotevoli(comunita.value) : [])
 </script>
 
 <template>
@@ -92,6 +97,36 @@ const num = (n: number) => n.toLocaleString('it-IT')
           </template>
         </template>
 
+        <template v-if="comunita?.livelli.length">
+          <h3>Comunità per livello</h3>
+          <ul class="gruppi-livelli">
+            <li v-for="l in comunita.livelli" :key="l.codice">
+              <strong>{{ etichetta[l.codice] ?? l.codice }}</strong>:
+              <template v-if="l.calcolate">{{ num(l.comunita) }} {{ l.comunita === 1 ? 'gruppo' : 'gruppi' }},
+                modularità {{ l.modularita.toFixed(2) }}.
+                <span v-if="l.gruppi.length" class="small">I più grandi: <span v-for="(g, i) in l.gruppi.slice(0, 3)"
+                  :key="g.gruppo"><template v-if="i">, </template><button type="button" class="link"
+                  @click="emit('scegli', g.membri[0].id)">{{ g.membri[0].nome }}</button>{{ ' ' }}<span
+                  class="muted">({{ num(g.dimensione) }})</span></span>.</span>
+                <span v-else class="small muted">Nessun gruppo di almeno 3 schede.</span>
+              </template>
+              <span v-else class="small muted">{{ l.motivo }}.</span>
+            </li>
+          </ul>
+          <ul v-if="confronti.length" class="letture small">
+            <li v-for="(t, i) in confronti" :key="i">{{ t }}</li>
+          </ul>
+          <ul v-if="divisi.length" class="letture small">
+            <li v-for="d in divisi" :key="`${d.livello}-${d.altro}-${d.gruppo}`">{{ letturaDiviso(d, etichetta) }}</li>
+          </ul>
+          <p class="muted small">Gruppi di Louvain (Blondel et al. 2008) calcolati su ogni livello, chiamati con la scheda più
+            collegata. Il confronto usa solo le schede presenti in entrambi i livelli: informazione mutua normalizzata
+            (Danon et al. 2005; 0 = i gruppi di un livello non dicono nulla dell'altro, 1 = uguali) e indice di Rand
+            corretto (Hubert, Arabie 1985; 0 = come per caso). Con molti gruppi piccoli l'informazione mutua sale anche per
+            caso (Vinh, Epps, Bailey 2010): la frase segue il più prudente dei due indici, con soglie indicative. Un
+            livello con pochi legami dà gruppi fragili.</p>
+        </template>
+
         <template v-if="opzioni.deduzioni && dati.deduzioni_totale">
           <h3>Dedotte ({{ num(dati.deduzioni_totale) }})</h3>
           <ul class="small">
@@ -111,5 +146,11 @@ const num = (n: number) => n.toLocaleString('it-IT')
 .opzioni label { margin: 0; font-size: .85rem; }
 .avvertenze { padding-left: 1rem; color: var(--warn, #8a5a00); }
 .per-livello { width: 100%; font-size: .9rem; }
+.gruppi-livelli { list-style: none; padding: 0; margin: .3rem 0; font-size: .9rem; }
+.gruppi-livelli li + li { margin-top: .35rem; }
+.link { background: transparent; border: 0; padding: 0; min-height: 0; color: var(--link); cursor: pointer; text-align: left; font: inherit; }
+.link:hover, .link:focus-visible { text-decoration: underline; }
+.letture { padding-left: 1rem; margin: .4rem 0; font-size: .88rem; }
+.letture li + li { margin-top: .2rem; }
 h3 { font-size: .95rem; margin: .8rem 0 .3rem; }
 </style>

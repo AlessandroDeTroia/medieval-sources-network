@@ -209,7 +209,7 @@ def valuta(query, utente=None) -> dict:
                                    "date", "inferenze", "livelli", "esterni", "deduzioni", "copresenza")},
               "vista": None if p["vista"].vuota else p["vista"].impronta(),
               "versioni": sorted(v.pk for v in esplora.latest_versions(esplora.scope_sources(p))),
-              "formato": 2}                                  # 2: con l'elenco dei legami dichiarati
+              "formato": 3}                                  # 3: con le comunità per livello
     risultato, in_cache = memorizza("multilivello", chiave, lambda: _valuta(p))
     return {**risultato, "dalla_cache": in_cache}
 

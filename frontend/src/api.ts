@@ -692,10 +692,23 @@ export interface Multilivello {
   contrasti: { id: number; nome: string; centrale_in: string; grado: number; senza_legami_in: string; legami_dell_altro_livello: number; nodi_dell_altro_livello: number }[]
   deduzioni: { a: number; b: number; nome_a: string; nome_b: string; tipo: string; regola: string; certezza: string; prove: string[] }[]
   deduzioni_totale: number; regole: Record<string, string>; avvertenze: string[]; inferenze_incluse: number
+  /** comunità di Louvain per livello e confronto a due a due (REQ-ANA-16) */
+  comunita?: ComunitaLivelli
   fuori: Record<string, number>; copresenza: { unita: string; nodi: number; legami: number } | null; dalla_cache?: boolean
   /** le relazioni dichiarate una per una (non co-presenza, non dedotte), al più 5000; legami_totale le conta tutte */
   legami?: LegameDichiarato[]; legami_totale?: number; tipi_etichette?: Record<string, string>
 }
+export interface GruppoLivello { gruppo: number; dimensione: number; membri: NodoPrimo[] }
+export type ComunitaLivello =
+  | { codice: string; calcolate: true; legami: number; comunita: number; modularita: number; gruppi: GruppoLivello[]; in_gruppi_piccoli: number }
+  | { codice: string; calcolate: false; legami: number; motivo: string }
+/** Un gruppo di un livello seguito nell'altro: i suoi membri presenti in entrambi, in quanti gruppi dell'altro stanno. */
+export interface GruppoDiviso {
+  livello: string; altro: string; gruppo: number; capo: NodoPrimo; dimensione: number; comuni: number
+  gruppi_nell_altro: number; nel_maggiore: number
+}
+export interface ConfrontoComunita { a: string; b: string; comuni: number; nmi: number | null; ari: number | null; pochi: boolean; divisi: GruppoDiviso[] }
+export interface ComunitaLivelli { livelli: ComunitaLivello[]; confronti: ConfrontoComunita[] }
 /** Una relazione dichiarata tra due schede, sul primo livello scelto del suo tipo. */
 export interface LegameDichiarato { a: number; b: number; tipo: string; livello: string; origine: string; validato: boolean }
 export interface Relazione {

@@ -38,6 +38,21 @@ const MULTI: api.Multilivello = {
   deduzioni: [{ a: 1, b: 2, nome_a: 'Manfredi', nome_b: 'Corrado', tipo: 'fratello-di', regola: 'fratelli-per-genitore-comune', certezza: 'medium', prove: ['w1', 'w2'] }],
   deduzioni_totale: 1, regole: VOC.regole, avvertenze: ['Nessun legame nel livello «militare»…'], inferenze_incluse: 1, fuori: {},
   copresenza: { unita: 'sentence', nodi: 40, legami: 120 },
+  comunita: {
+    livelli: [
+      { codice: 'parentela', calcolate: true, legami: 3, comunita: 2, modularita: 0.5, in_gruppi_piccoli: 0,
+        gruppi: [{ gruppo: 0, dimensione: 4, membri: [{ id: 7, nome: 'Gervasio de Matino', grado: 3 }] },
+          { gruppo: 1, dimensione: 3, membri: [{ id: 1, nome: 'Manfredi', grado: 2 }] }] },
+      { codice: 'politico', calcolate: true, legami: 4, comunita: 1, modularita: 0, in_gruppi_piccoli: 2, gruppi: [] },
+      { codice: 'copresenza', calcolate: false, legami: 70000, motivo: 'più di 30000 legami: le comunità di questo livello si vedono nel grafo di Esplora' },
+    ],
+    confronti: [
+      { a: 'parentela', b: 'politico', comuni: 4, nmi: 0.5, ari: 0.2, pochi: true, divisi: [] },
+      { a: 'copresenza', b: 'parentela', comuni: 30, nmi: 0.12, ari: -0.05, pochi: false,
+        divisi: [{ livello: 'parentela', altro: 'copresenza', gruppo: 0, capo: { id: 7, nome: 'Gervasio de Matino', grado: 3 },
+          dimensione: 4, comuni: 4, gruppi_nell_altro: 3, nel_maggiore: 2 }] },
+    ],
+  },
 }
 const REL: api.Relazione = {
   id: 5, segment: 3, soggetto: { id: 1, label: 'Galvano Lancia', kind: 'person' }, oggetto: { id: 2, label: 'Manfredi di Svevia', kind: 'person' },
@@ -71,6 +86,22 @@ describe('Livelli delle relazioni in Esplora', () => {
     expect(wrapper.text()).toContain('3 legami in «politico-istituzionale», nessuno in «parentela e matrimonio» (che ha 3 legami tra 4 schede)')
     expect(wrapper.text()).toContain('Comprese 1 relazioni non ancora riviste')
     await wrapper.find('ol.primi button').trigger('click')
+    expect(wrapper.emitted('scegli')).toEqual([[7]])
+  })
+
+  it('REQ-ANA-16 comunità per livello confrontate, in parole e con i numeri', async () => {
+    const { wrapper } = await monta(LivelliRelazioni, { parametri: {} })
+    const righe = wrapper.findAll('ul.gruppi-livelli li').map(r => r.text())
+    expect(righe[0]).toBe('parentela e matrimonio: 2 gruppi, modularità 0.50. I più grandi: Gervasio de Matino (4), Manfredi (3).')
+    expect(righe[1]).toBe('politico-istituzionale: 1 gruppo, modularità 0.00. Nessun gruppo di almeno 3 schede.')
+    expect(righe[2]).toContain('le comunità di questo livello si vedono nel grafo di Esplora.')
+    const testo = wrapper.text()
+    expect(testo).toContain('«parentela e matrimonio» e «politico-istituzionale»: solo 4 schede in entrambi, troppo poche per confrontare i gruppi.')
+    expect(testo).toContain('«co-presenza nel testo» e «parentela e matrimonio»: sulle 30 schede presenti in entrambi i gruppi dicono cose diverse')
+    expect(testo).toContain('(informazione mutua normalizzata 0.12; Rand corretto -0.05)')
+    expect(testo).toContain('Il gruppo di Gervasio de Matino in «parentela e matrimonio» (4 schede, 4 anche in «co-presenza nel testo») si divide in 3 gruppi')
+    expect(testo).toContain('Blondel et al. 2008')
+    await wrapper.find('ul.gruppi-livelli button').trigger('click')
     expect(wrapper.emitted('scegli')).toEqual([[7]])
   })
 
