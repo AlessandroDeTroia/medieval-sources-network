@@ -136,7 +136,9 @@ button.secondary { background: var(--surface); color: var(--link); border-color:
 button:disabled { opacity: .5; cursor: default; }
 .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: 1rem; }
 .lettura { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 1fr); gap: 1rem; }
-.lettura aside { position: sticky; top: 1rem; align-self: start; }
+/* il pannello resta in vista sotto la barra e, se è più alto dello schermo, scorre dentro di sé: altrimenti la sua parte
+   bassa (per esempio il modulo delle proposte) si raggiungerebbe solo in fondo alla pagina */
+.lettura aside { position: sticky; top: 5rem; align-self: start; max-height: calc(100vh - 6rem); overflow-y: auto; overscroll-behavior: contain; }
 .testo-fonte { font-family: var(--font-text); font-size: 1.05rem; line-height: 1.7; max-width: 36em; }   /* circa 70 caratteri per riga */
 .m-person { background: var(--pers-bg); border-bottom: 2px solid var(--pers); cursor: pointer; }
 .m-place { background: var(--place-bg); border-bottom: 2px solid var(--place); cursor: pointer; }
@@ -154,8 +156,18 @@ button:disabled { opacity: .5; cursor: default; }
   .attribution { font-size: .75rem; }
   .demo { padding: .4rem 1rem; font-size: .8rem; }
   .lettura { grid-template-columns: 1fr; }
-  .lettura aside { position: static; }
+  .lettura aside { position: static; max-height: none; overflow: visible; }
+  /* con una menzione, un tratto o una proposta il pannello diventa un foglio in basso: niente da cercare in fondo
+     alla pagina, e il testo resta dov'era */
+  .lettura aside.foglio { position: fixed; left: .5rem; right: .5rem; bottom: calc(var(--sotto, 0px) + .5rem); top: auto; z-index: 30;
+    max-height: 60vh; overflow-y: auto; overscroll-behavior: contain; padding-top: .9rem; box-shadow: 0 -4px 24px rgb(0 0 0 / .18); }
+  .lettura aside.foglio :is(h2, h3) { margin-top: 0; padding-right: 2rem; }
+  .lettura aside.foglio .chiudi-foglio { display: inline-flex; }
+  .lettura:has(aside.foglio) article:last-of-type { margin-bottom: 55vh; }   /* l'ultimo passo non resta sotto il foglio */
 }
+.chiudi-foglio { display: none; position: absolute; top: .4rem; right: .4rem; align-items: center; justify-content: center;
+  min-height: 0; padding: .35rem; background: none; border: 0; color: var(--muted); cursor: pointer; }
+.chiudi-foglio:hover { color: var(--ink); }
 @media (max-width: 1024px) {
   /* le tabelle larghe scorrono in sé, non la pagina (WCAG 1.4.10) */
   /* position: relative tiene dentro la tabella anche i testi nascosti per i lettori di schermo (posizione assoluta):
@@ -182,7 +194,7 @@ button:disabled { opacity: .5; cursor: default; }
     background: var(--surface); border-top: 1px solid var(--line); padding: .15rem 0 calc(.15rem + env(safe-area-inset-bottom)); }
   nav.principale a { border-bottom: 0; border-top: 3px solid transparent; border-radius: 0; flex: 1; }
   nav.principale a.attiva { border-top-color: var(--rubric); }
-  body { padding-bottom: 3.6rem; }
+  body { padding-bottom: 3.6rem; --sotto: calc(3.6rem + env(safe-area-inset-bottom)); }
 }
 /* testo per i lettori di schermo, nascosto alla vista */
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

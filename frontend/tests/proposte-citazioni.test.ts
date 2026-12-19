@@ -62,6 +62,8 @@ afterEach(() => { vi.useRealTimers(); pr.fermaDaDecidere() })
 describe('Proporre una marcatura (REQ-MOD-13)', () => {
   const proponi = (props: Record<string, unknown> = {}) =>
     monta(ProponiCitazione, { segmento: SEGMENTO, start: 5, end: 14, menzione: SEGMENTO.mentions[0], ...props })
+  const bottone = (w: { findAll: (s: string) => { text: () => string }[] }, t: string) =>
+    (w.findAll('button') as unknown as import('@vue/test-utils').DOMWrapper<HTMLButtonElement>[]).find(b => b.text() === t)!
 
   it('REQ-MOD-13 il tratto si allarga e si stringe di una parola; si sceglie la scheda e si vede che cosa cambierebbe', async () => {
     post.mockImplementation(async (_p: string, c: Record<string, unknown>) => c.anteprima
@@ -77,17 +79,39 @@ describe('Proporre una marcatura (REQ-MOD-13)', () => {
     await wrapper.find('[aria-label="Una parola in meno all\'inizio"]').trigger('click')
     expect(wrapper.find('mark').text()).toBe('Federicus Lancee')
 
+    // un passo alla volta: la ricerca della scheda non c'è finché il tratto non è deciso
+    expect(wrapper.find('input[aria-label="Cerca la scheda"]').exists()).toBe(false)
+    expect(wrapper.find('[aria-current="step"]').text()).toBe('1. Il tratto')
+    await bottone(wrapper, 'Avanti: la scheda').trigger('click')
+    expect(wrapper.find('[aria-current="step"]').text()).toBe('2. La scheda')
+    expect(wrapper.find('.riassunto mark').text()).toBe('Federicus Lancee')
+    expect(wrapper.find('[aria-label="Una parola in più dopo"]').exists()).toBe(false)
+    expect(wrapper.find('textarea').exists()).toBe(false)
+
     await wrapper.find('input[aria-label="Cerca la scheda"]').setValue('Federico Lancia')
     await attesa(); await flushPromises()
     expect(get).toHaveBeenCalledWith('entita/', { q: 'Federico Lancia' })
-    const invia = () => wrapper.findAll('button').find(b => b.text() === 'Invia la proposta')!
-    expect(invia().attributes('disabled')).toBeDefined()                        // prima si sceglie la scheda
+    expect(bottone(wrapper, 'Avanti: controlla e invia').attributes('disabled')).toBeDefined()   // prima si sceglie la scheda
     await wrapper.find('.trovate button').trigger('click')
     expect(wrapper.find('.trovate button').attributes('aria-pressed')).toBe('true')
     await flushPromises()
     expect(post).toHaveBeenLastCalledWith('proposte-citazioni/', { segmento: 5, start: 5, end: 21, menzione: 40, entita: 8, anteprima: true })
+    await bottone(wrapper, 'Avanti: controlla e invia').trigger('click')
+    expect(wrapper.find('.riassunto').text()).toContain('Federicus Lancee → Federico Lancia')
+    expect(wrapper.find('.riassunto').text()).toContain('(persona)')
     expect(wrapper.find('.avvisi').text()).toContain('Prende il posto di «Federicus»')
 
+    // si torna indietro dal percorso o con «Indietro», e le scelte restano
+    await bottone(wrapper, '1. Il tratto').trigger('click')
+    expect(wrapper.find('mark').text()).toBe('Federicus Lancee')
+    await bottone(wrapper, 'Avanti: la scheda').trigger('click')
+    expect(wrapper.find('.trovate button').attributes('aria-pressed')).toBe('true')
+    await bottone(wrapper, 'Indietro').trigger('click')
+    expect(wrapper.find('[aria-current="step"]').text()).toBe('1. Il tratto')
+    await bottone(wrapper, 'Avanti: la scheda').trigger('click')
+    await bottone(wrapper, 'Avanti: controlla e invia').trigger('click')
+
+    const invia = () => bottone(wrapper, 'Invia la proposta')
     await wrapper.find('textarea').setValue('il cognome è nel testo')
     await invia().trigger('click')
     await flushPromises()
@@ -103,18 +127,25 @@ describe('Proporre una marcatura (REQ-MOD-13)', () => {
         avvisi: [{ codice: 'tipo', livello: 'info', messaggio: 'Il tratto passa a una scheda di tipo gruppo.' }] }
     })
     const { wrapper } = await proponi({ menzione: null })
+    await bottone(wrapper, 'Avanti: la scheda').trigger('click')
     await wrapper.find('input[value="nuova"]').setValue(true)
+    expect(bottone(wrapper, 'Avanti: controlla e invia').attributes('disabled')).toBeDefined()  // manca il nome
     await wrapper.find('.nuova input').setValue('Lancia')
     await wrapper.find('.nuova select').setValue('group')
     await flushPromises()
     expect(post).toHaveBeenLastCalledWith('proposte-citazioni/', { segmento: 5, start: 5, end: 14, menzione: null, nuova: { label: 'Lancia', kind: 'group' }, anteprima: true })
-    expect(wrapper.find('.avvisi').text()).toContain('tipo gruppo')
     expect([...wrapper.findAll('.nuova option')].map(o => o.text())).toContain('istituzione')
+    await bottone(wrapper, 'Avanti: controlla e invia').trigger('click')
+    expect(wrapper.find('.riassunto').text()).toContain('(gruppo, nuova)')
+    expect(wrapper.find('.avvisi').text()).toContain('tipo gruppo')
+    await bottone(wrapper, 'Indietro').trigger('click')
     await wrapper.find('.nuova select').setValue('place')
     await flushPromises()
+    await bottone(wrapper, 'Avanti: controlla e invia').trigger('click')
     expect(wrapper.find('[role="alert"]').text()).toContain('è già marcato così')
-    expect(wrapper.findAll('button').find(b => b.text() === 'Invia la proposta')!.attributes('disabled')).toBeDefined()
-    await wrapper.findAll('button').find(b => b.text() === 'Annulla')!.trigger('click')
+    expect(bottone(wrapper, 'Invia la proposta').attributes('disabled')).toBeDefined()
+    await bottone(wrapper, '1. Il tratto').trigger('click')
+    await bottone(wrapper, 'Annulla').trigger('click')
     expect(wrapper.emitted('chiudi')).toHaveLength(1)
   })
 
@@ -124,8 +155,17 @@ describe('Proporre una marcatura (REQ-MOD-13)', () => {
     await wrapper.find('article span.m-person').trigger('click')
     await wrapper.findAll('aside button').find(b => b.text() === 'Proponi una correzione')!.trigger('click')
     expect(wrapper.find('aside .proponi mark').text()).toBe('Manfredus')
+    expect(wrapper.find('aside h2').exists()).toBe(false)                       // mentre si propone, il pannello mostra solo il modulo
+    expect(wrapper.findAll('aside button').some(b => b.text() === 'Proponi una correzione')).toBe(false)
     await wrapper.find('aside .proponi').findAll('button').find(b => b.text() === 'Annulla')!.trigger('click')
     expect(wrapper.find('aside .proponi').exists()).toBe(false)
+    expect(wrapper.find('aside h2').text()).toBe('Manfredus')                  // chiuso il modulo, torna la menzione
+    // sul telefono il pannello con qualcosa da mostrare diventa un foglio in basso, che si chiude
+    expect(wrapper.find('aside').classes()).toContain('foglio')
+    await wrapper.find('aside button[aria-label="Chiudi il pannello"]').trigger('click')
+    expect(wrapper.find('aside').classes()).not.toContain('foglio')
+    expect(wrapper.find('aside .chiudi-foglio').exists()).toBe(false)
+    expect(wrapper.text()).toContain('Nessuna menzione selezionata.')
 
     // una selezione dentro il passo, da «princeps» a «venit» (la selezione vale solo nel documento)
     const ospite = document.body.appendChild(document.createElement('div'))
