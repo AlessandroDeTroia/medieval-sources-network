@@ -164,3 +164,25 @@ def test_numero_delle_proposte_da_decidere(versione, client_studioso, client_amm
     client_amministratore.post(f"/api/proposte-citazioni/{p.pk}/esito/", {"esito": "rifiutata", "motivazione": "no"}, format="json")
     assert client_amministratore.get(url).json()["totale"] == 2
 
+
+
+@pytest.mark.req("REQ-MOD-13", "REQ-UI-25")
+def test_dalla_scheda_la_menzione_porta_al_passo_intero(versione, anonimo, client_studioso, lancia):
+    s = passo(versione, "Galvanus")
+    galvanus = Mention.objects.get(segment=s, surface="Galvanus")
+    voce = next(m for m in anonimo.get(f"/api/entita/{galvanus.entity_id}/menzioni/").json()["results"]
+                if m["id"] == galvanus.pk)
+    assert (voce["segmento"], voce["start"], voce["end"]) == (s.pk, galvanus.start, galvanus.end)
+    r = anonimo.get(f"/api/segmenti/{s.pk}/")
+    assert r.status_code == 200
+    d = r.json()
+    assert (d["text"], d["documento"], d["versione"]) == (s.text, s.document_id, versione.pk)
+    assert [m["id"] for m in d["mentions"]] == sorted((m.pk for m in s.mentions.all()),
+                                                     key=lambda pk: Mention.objects.get(pk=pk).start)
+    assert {"start", "end", "surface", "entity", "kind", "label", "provenance", "cert"} <= set(d["mentions"][0])
+    assert anonimo.get("/api/segmenti/999999/").status_code == 404
+    # la proposta parte dagli stessi dati, come dal Lettore
+    r = client_studioso.post("/api/proposte-citazioni/", {"segmento": d["id"], "start": voce["start"], "end": voce["end"],
+                                                         "menzione": voce["id"], "entita": lancia.pk,
+                                                         "anteprima": True}, format="json")
+    assert r.status_code == 200 and r.json()["testo"] == "Galvanus"

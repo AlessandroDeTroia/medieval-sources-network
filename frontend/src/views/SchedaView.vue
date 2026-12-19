@@ -12,7 +12,7 @@ import {
 } from 'lucide-vue-next'
 import { computed, onMounted, ref, watch, type Component } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { STATIC, get, type Entity, type Menzione, type Page, type ProfiloScheda, type VicinoScheda } from '../api'
+import { STATIC, get, type Entity, type Menzione, type Page, type Passo, type ProfiloScheda, type VicinoScheda } from '../api'
 import CambiaTipo from '../components/CambiaTipo.vue'
 import CorreggiUnione from '../components/CorreggiUnione.vue'
 import CosaPuoiFare from '../components/CosaPuoiFare.vue'
@@ -20,6 +20,7 @@ import DatiWikidata from '../components/DatiWikidata.vue'
 import DecisioniScheda from '../components/DecisioniScheda.vue'
 import IconaAzione from '../components/IconaAzione.vue'
 import PresenzeRegesta from '../components/PresenzeRegesta.vue'
+import ProponiCitazione from '../components/ProponiCitazione.vue'
 import { SCHEMA_ID, TIPO_ENTITA, attributi, valoreId } from '../etichette'
 import { PERMESSI_SCHEDA } from '../permessi'
 import { anniDi, evidenzia, iniziale } from '../schede'
@@ -109,6 +110,23 @@ async function caricaMenzioni(aggiungi = false) {
   menzioni.value = aggiungi ? [...menzioni.value, ...voci] : voci
   contaMenzioni.value = r.count; paginaMenzioni.value = p; altreMenzioni.value = !!r.next
 }
+// ------------------------------------------------------------------ proporre una marcatura da una menzione (REQ-MOD-13)
+// Lo stesso modulo del Lettore: si parte dal tratto marcato, lo si allarga o stringe e si sceglie la scheda giusta.
+const puoProporre = computed(() => !STATIC && sessione.value.autenticato)
+const proposta = ref<{ chiave: number; passo: Passo; start: number; end: number } | null>(null)
+const erroreProposta = ref('')
+async function proponi(m: Menzione) {
+  if (m.id === undefined || m.segmento === undefined) return
+  erroreProposta.value = ''
+  try {
+    const passo = await get<Passo>(`segmenti/${m.segmento}/`)
+    const dentro = passo.mentions.find(x => x.id === m.id)
+    proposta.value = { chiave: m.id, passo, start: dentro?.start ?? m.start ?? 0, end: dentro?.end ?? m.end ?? 0 }
+  } catch (e) { erroreProposta.value = (e as Error).message; proposta.value = null }
+}
+const menzioneDelPasso = computed(() => proposta.value?.passo.mentions.find(x => x.id === proposta.value?.chiave) ?? null)
+watch(() => props.id, () => { proposta.value = null })
+
 onMounted(() => { void caricaSessione(); void carica() })
 watch(() => props.id, carica)
 watch([personale, fonte, forma], () => caricaMenzioni())
@@ -312,11 +330,16 @@ const gruppiVicini = computed<{ titolo: string; voci: VicinoScheda[]; classe: st
               <span :class="{ inferita: inferita(m.provenance) }" :title="PROVENIENZA[m.provenance] ?? m.provenance">
                 <component :is="inferita(m.provenance) ? Sparkles : FileText" :size="13" aria-hidden="true" /> {{ PROVENIENZA[m.provenance] ?? m.provenance }}</span>
               <span class="muted">forma «{{ m.surface }}»</span>
+              <button v-if="puoProporre && m.id !== undefined && proposta?.chiave !== m.id" type="button" class="link correggi"
+                      @click="proponi(m)">Proponi una correzione</button>
               <RouterLink class="apri" :to="{ name: 'lettore', params: { version: m.versione }, query: m.documento ? { documento: String(m.documento) } : {} }">
                 Apri nel testo <ArrowUpRight :size="14" aria-hidden="true" /></RouterLink>
             </p>
+            <ProponiCitazione v-if="proposta && proposta.chiave === m.id" :segmento="proposta.passo" :start="proposta.start"
+                              :end="proposta.end" :menzione="menzioneDelPasso" @chiudi="proposta = null" />
           </li>
         </ol>
+        <p v-if="erroreProposta" class="error">{{ erroreProposta }}</p>
         <p v-if="!menzioni.length" class="muted">Nessuna menzione con queste scelte.</p>
         <p v-if="altreMenzioni" class="altre"><button type="button" class="secondary" @click="caricaMenzioni(true)">Mostra altre
           <span class="muted">· ne restano {{ n(contaMenzioni - menzioni.length) }}</span></button></p>
@@ -461,6 +484,9 @@ const gruppiVicini = computed<{ titolo: string; voci: VicinoScheda[]; classe: st
 .piede { margin: .4rem 0 0; display: flex; flex-wrap: wrap; gap: .3rem .8rem; align-items: center; font-size: .78rem; color: var(--muted); }
 .piede > span { display: inline-flex; align-items: center; gap: .2rem; }
 .apri { display: inline-flex; align-items: center; gap: .15rem; margin-left: auto; }
+.correggi { margin-left: auto; font-size: inherit; }
+.correggi + .apri { margin-left: 0; }
+.voce > .proponi { margin-top: .6rem; }
 .altre { text-align: center; }
 .link { background: none; border: 0; padding: 0; color: var(--link); cursor: pointer; font: inherit; text-align: left; }
 .link:hover { text-decoration: underline; }

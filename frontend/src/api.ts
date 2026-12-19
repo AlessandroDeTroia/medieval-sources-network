@@ -135,7 +135,11 @@ export interface Entity {
 export interface Menzione {
   surface: string; provenance: string; cert: string; fonte: string; fonte_id?: number; versione: number
   documento: number; titolo?: string; data?: string | null; testo: string
+  /** la menzione, il suo passo e dove sta nel passo: servono a proporre una marcatura dalla scheda (REQ-MOD-13) */
+  id?: number; segmento?: number; start?: number; end?: number
 }
+/** Un passo con il testo intero e le sue menzioni, come nel Lettore (`segmenti/<id>/`). */
+export interface Passo { id: number; index: number; paragraph: number; text: string; documento: number; versione: number; mentions: Mention[] }
 /** Profilo della scheda (REQ-UI-25): conteggi nelle versioni in uso, vicini negli stessi passi, relazioni. */
 export interface ProfiloScheda {
   scheda: number; ricondotte: { id: number; label: string }[]

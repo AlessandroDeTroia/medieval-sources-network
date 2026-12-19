@@ -2,6 +2,7 @@
 from django.conf import settings
 from django.db.models import Q as models_q
 from django.http import HttpResponse
+from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import mixins, permissions, routers, serializers, viewsets
 from rest_framework.decorators import action, api_view, permission_classes
@@ -354,6 +355,24 @@ class GruppoViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Des
         return _elimina_in_coda(request, fonti, g.nome, g.pk)
 
 
+def menzioni_del_passo(s: Segment) -> list[dict]:
+    """Le menzioni di un passo come le legge il Lettore (con ``mentions__entity`` già caricate), in ordine."""
+    return [{"id": m.pk, "start": m.start, "end": m.end, "surface": m.surface, "entity": m.entity_id,
+             "kind": m.entity.kind, "label": m.entity.label, "provenance": m.provenance, "cert": m.cert}
+            for m in sorted(s.mentions.all(), key=lambda m: m.start)]
+
+
+class SegmentoViewSet(viewsets.ViewSet):
+    """Un passo con il testo intero e le sue menzioni, come nel Lettore: serve a proporre una marcatura dalla
+    scheda senza caricare tutto il documento (REQ-MOD-13)."""
+
+    def retrieve(self, request, pk=None):
+        s = get_object_or_404(Segment.objects.select_related("document").prefetch_related("mentions__entity"), pk=pk)
+        return Response({"id": s.pk, "index": s.index, "paragraph": s.paragraph, "text": s.text,
+                         "documento": s.document_id, "versione": s.document.version_id,
+                         "mentions": menzioni_del_passo(s)})
+
+
 class SourceVersionViewSet(viewsets.ReadOnlyModelViewSet):
     """Versioni importate; /testo/ restituisce il testo segmentato con le menzioni (lettore)."""
     queryset = SourceVersion.objects.select_related("source")
@@ -461,10 +480,7 @@ class SourceVersionViewSet(viewsets.ReadOnlyModelViewSet):
                         "date_not_before": d.date_not_before, "date_not_after": d.date_not_after,
                         "date_cert": d.date_cert, "attrs": d.attrs,
                         "datazione": dz_.come_dict() if dz_ else None, "segments": [
-                {"id": s.pk, "index": s.index, "paragraph": s.paragraph, "text": s.text, "mentions": [
-                    {"id": m.pk, "start": m.start, "end": m.end, "surface": m.surface, "entity": m.entity_id,
-                     "kind": m.entity.kind, "label": m.entity.label, "provenance": m.provenance, "cert": m.cert}
-                    for m in sorted(s.mentions.all(), key=lambda m: m.start)]}
+                {"id": s.pk, "index": s.index, "paragraph": s.paragraph, "text": s.text, "mentions": menzioni_del_passo(s)}
                 for s in d.segments.all()]})
         return Response({"version": version.pk, "documents": out, "totale_documenti": total,
                          "pagina": page, "pagine": pages})
@@ -557,7 +573,8 @@ class EntityViewSet(viewsets.ReadOnlyModelViewSet):
             qs = qs.filter(surface=forma)
         qs = qs.select_related("segment__document__version__source").order_by("segment__document", "segment__index")
         page = self.paginate_queryset(qs)
-        data = [{"surface": m.surface, "provenance": m.provenance, "cert": m.cert,
+        data = [{"id": m.pk, "segmento": m.segment_id, "start": m.start, "end": m.end,
+                 "surface": m.surface, "provenance": m.provenance, "cert": m.cert,
                  "fonte": m.segment.document.version.source.title, "fonte_id": m.segment.document.version.source_id,
                  "versione": m.segment.document.version_id, "documento": m.segment.document_id,
                  "titolo": m.segment.document.title,
@@ -1460,6 +1477,7 @@ router.register("reti", NetworkRunViewSet)
 router.register("decisioni", DecisioneViewSet, basename="decisioni")
 router.register("proposte", PropostaViewSet, basename="proposte")
 router.register("proposte-citazioni", PropostaMenzioneViewSet, basename="proposte-citazioni")
+router.register("segmenti", SegmentoViewSet, basename="segmenti")
 router.register("dati-esterni", DatoEsternoViewSet, basename="dati-esterni")
 router.register("concordanze", ConcordanzaViewSet, basename="concordanze")
 router.register("date-nel-testo", DataNelTestoViewSet, basename="date-nel-testo")
