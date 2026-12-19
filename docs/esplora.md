@@ -216,7 +216,8 @@ Decisioni del 7 dicembre 2026 (REQ-UI-12…14, REQ-CMP-01, REQ-ESP-06…09):
 - **Modalità base, guidata, pubblica e predefinita.** Si parte da una domanda («Chi sta al centro», «Chi fa da ponte»,
   «Quali gruppi», «Che cosa cambia nel tempo», «Dove», «Racconto e documenti») che imposta rete, misure, colori e
   lettura in parole. Filtri: fonti, periodo e «Intorno a chi» (persone cercate per nome); il tipo di nodi lo decide la
-  domanda.
+  domanda. *Aggiornamento del 19 dicembre 2026:* le persone si scelgono dal grafo e non più dai filtri; alle domande si
+  è aggiunta «Relazioni» (`docs/esplora-interfaccia.md`).
 - **Modalità avanzata, libera per tutti** con un interruttore e senza account, perché è visualizzazione sui dati. Ha
   tutti i parametri di oggi; la scelta del tipo di nodi diventa «Che cosa collegare». L'accesso serve solo per salvare.
 - **Banco a tre zone** invece della pagina lunga: barra della domanda con le scelte attive come etichette; filtri in

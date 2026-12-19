@@ -3,7 +3,8 @@
      attributi, senza ricalcolare la disposizione. Le posizioni si ricordano per nodo, così filtrare o passare a una rete
      vicina conserva la «mappa mentale» (Misue et al. 1995). ForceAtlas2 (Jacomy et al. 2014) gira in un Web Worker (o a fette brevi), senza
      bloccare la pagina, e si può fermare; le altre disposizioni (cerchio per comunità, comunità annidate, distanziamento)
-     arrivano con un'animazione. Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516). -->
+     arrivano con un'animazione. Un clic sullo sfondo (o Esc) toglie la scelta. Sopra la rete delle citazioni si possono
+     disegnare le relazioni dichiarate dalle fonti (parentele, uffici, signorie), colorate per livello. Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516). -->
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import Graph from 'graphology'
@@ -26,8 +27,10 @@ const props = defineProps<{
   primi?: number[] | null
   /** modalità base: niente comandi di disposizione (Shneiderman 2003, interfaccia a strati) */
   semplice?: boolean
+  /** relazioni dichiarate da disegnare sopra la co-presenza, con il colore del loro livello */
+  relazioni?: { a: number; b: number; colore: string }[] | null
 }>()
-const emit = defineEmits<{ select: [id: string] }>()
+const emit = defineEmits<{ select: [id: string]; deselect: []; nonTrovato: [testo: string] }>()
 const wrap = ref<HTMLDivElement | null>(null)
 const el = ref<HTMLDivElement | null>(null)
 let renderer: Sigma | null = null
@@ -117,8 +120,34 @@ function edgeReducer(e: string, a: Record<string, unknown>) {
   if (!g) return a
   if (senzaArchi.value) return { ...a, hidden: true }
   if (sopra.value) return g.hasExtremity(e, sopra.value) ? { ...a, size: Math.max(Number(a.size), 1.5) } : { ...a, hidden: true }
+  if (a.relazione) {                       // con un nodo scelto restano solo le sue relazioni
+    if (props.selected && g.hasNode(props.selected) && !g.hasExtremity(e, props.selected)) return { ...a, hidden: true }
+    return { ...a, color: a.relazione, size: Math.max(Number(a.size), 2.5), zIndex: 2 }
+  }
   if (accesi && !(accesi.has(g.source(e)) && accesi.has(g.target(e)))) return { ...a, hidden: true }
   return a
+}
+
+// ------------------------------------------------------------------ relazioni dichiarate sopra la co-presenza
+/** Una coppia già citata insieme prende il colore del livello; una coppia legata senza essere citata insieme riceve
+ *  un arco in più, senza peso (non tira i nodi nelle forze). Togliendo le relazioni la rete torna com'era. */
+function applicaRelazioni() {
+  if (!g) return
+  const aggiunti: string[] = []
+  g.forEachEdge((e, a) => { if (a.soloRelazione) aggiunti.push(e) })
+  for (const e of aggiunti) g.dropEdge(e)
+  g.updateEachEdgeAttributes((_e, a) => {
+    if (!a.relazione) return a
+    const { relazione: _r, ...resto } = a
+    return resto
+  })
+  for (const r of props.relazioni ?? []) {
+    const ka = String(r.a), kb = String(r.b)
+    if (ka === kb || !g.hasNode(ka) || !g.hasNode(kb)) continue
+    const e = g.edge(ka, kb)
+    if (e === undefined) g.addEdge(ka, kb, { weight: 0, size: 1, color: r.colore, relazione: r.colore, soloRelazione: true })
+    else if (!g.getEdgeAttribute(e, 'relazione')) g.setEdgeAttribute(e, 'relazione', r.colore)
+  }
 }
 
 // ------------------------------------------------------------------ costruzione
@@ -146,6 +175,7 @@ function costruisci() {
     if (g.hasNode(ka) && g.hasNode(kb) && !g.hasEdge(ka, kb))
       g.addEdge(ka, kb, { weight: w, size: Math.max(0.5, Math.min(1 + Math.log2(w), 6)), color: c.edge })  // pesi aoristici anche < 1
   }
+  applicaRelazioni()
   stile()
   // nodi nuovi vicino ai loro vicini già disposti: la rete non «salta»
   if (mancanti && mancanti < g.order) {
@@ -183,6 +213,8 @@ function costruisci() {
 
 function collegaEventi(r: Sigma) {
   r.on('clickNode', ({ node }) => { daQui = node; emit('select', node) })
+  // clic sullo sfondo, non dopo un trascinamento (Sigma non lo conta come clic): via la scelta
+  r.on('clickStage', () => emit('deselect'))
   r.on('enterNode', ({ node }) => { sopra.value = node; vicini = new Set(g?.neighbors(node) ?? []); r.refresh({ skipIndexation: true }) })
   r.on('leaveNode', () => { sopra.value = null; vicini = new Set(); r.refresh({ skipIndexation: true }) })
   // trascinare un nodo: la cornice resta ferma mentre lo si sposta
@@ -404,7 +436,7 @@ function suSchermo() {
 function tasti(e: KeyboardEvent) {
   const passo = 0.1
   const azioni: Record<string, () => void> = {
-    '+': zoomAvanti, '=': zoomAvanti, '-': zoomIndietro, '0': adatta,
+    '+': zoomAvanti, '=': zoomAvanti, '-': zoomIndietro, '0': adatta, Escape: () => emit('deselect'),
     ArrowLeft: () => sposta(-passo, 0), ArrowRight: () => sposta(passo, 0), ArrowUp: () => sposta(0, passo), ArrowDown: () => sposta(0, -passo),
   }
   const f = azioni[e.key]
@@ -413,6 +445,7 @@ function tasti(e: KeyboardEvent) {
 
 const cerca = ref('')
 const trovato = ref<string | null>(null)
+watch(cerca, () => { trovato.value = null })
 const etichette = computed(() => [...new Set(props.run.nodes.map(n => n[1]))].sort((a, b) => a.localeCompare(b, 'it')).slice(0, 5000))
 function trova() {
   const t = cerca.value.trim().toLowerCase()
@@ -420,7 +453,7 @@ function trova() {
   if (!t || !g) return
   const esatto = props.run.nodes.find(n => n[1].toLowerCase() === t)
   const nodo = esatto ?? props.run.nodes.find(n => n[1].toLowerCase().includes(t))
-  if (!nodo) { trovato.value = 'nessuno'; return }
+  if (!nodo) { trovato.value = 'nessuno'; emit('nonTrovato', cerca.value.trim()); return }
   const key = String(nodo[0])
   daQui = key
   emit('select', key)
@@ -435,6 +468,7 @@ onMounted(() => {
 watch(() => props.run, costruisci)
 watch(() => [props.sizeBy, props.colorBy, tema.value, props.primi], stile, { deep: true })
 watch(() => [props.focus, props.accesi, props.anelli], evidenzia, { deep: true })
+watch(() => props.relazioni, () => { applicaRelazioni(); renderer?.refresh() }, { deep: true })
 watch(() => props.selected, s => {
   evidenzia()
   if (s && s !== daQui) inquadra(s)                 // scelto dalla tabella o dal riquadro: lo si porta al centro
@@ -469,14 +503,16 @@ defineExpose({ forze, fermaForze, daCapo, cerchio, comunita, distanzia, adatta, 
         <input v-model="cerca" type="search" list="grafo-etichette" placeholder="trova un nodo" aria-label="Trova un nodo nel grafo" />
         <datalist id="grafo-etichette"><option v-for="l in etichette" :key="l" :value="l" /></datalist>
         <button type="submit" class="secondary">Trova</button>
-        <small v-if="trovato === 'nessuno'" class="muted">nessun nodo con questo nome</small>
+        <small v-if="trovato === 'nessuno' && !$slots.trovati" class="muted">nessun nodo con questo nome</small>
       </form>
     </div>
+    <!-- chi non è tra i nodi disegnati: la vista che usa il grafo può cercarlo nell'ambito -->
+    <slot v-if="trovato === 'nessuno'" name="trovati" :testo="cerca" />
     <p v-if="senzaWebgl" class="avviso-webgl">Questo browser non può disegnare il grafo (manca WebGL, o è disattivato).
       Misure, «In evidenza», linea del tempo e mappa restano disponibili qui sotto.</p>
     <div ref="el" class="grafo-canvas" tabindex="0" aria-label="Grafo della rete: frecce per spostare, + e − per lo zoom, 0 per adattare" @keydown="tasti"></div>
     <p class="aiuto muted">Trascina un nodo per spostarlo, lo sfondo per muovere la rete; rotella o pizzico per lo zoom.
-      Passando sopra un nodo restano in vista i suoi legami.<template v-if="inCorso"> Disposizione in corso: puoi fermarla quando la figura ti basta.<template v-if="senzaArchi"> Intanto si vedono solo i nodi: i legami ricompaiono quando si ferma.</template></template></p>
+      Passando sopra un nodo restano in vista i suoi legami; un clic sullo sfondo, o Esc, toglie la scelta.<template v-if="inCorso"> Disposizione in corso: puoi fermarla quando la figura ti basta.<template v-if="senzaArchi"> Intanto si vedono solo i nodi: i legami ricompaiono quando si ferma.</template></template></p>
   </div>
 </template>
 

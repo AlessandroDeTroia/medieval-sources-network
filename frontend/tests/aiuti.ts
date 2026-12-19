@@ -26,11 +26,12 @@ export function simulaApi(api: { get: ReturnType<typeof vi.fn> }, risposte: Risp
   })
 }
 
-export async function monta(component: Component, props: Record<string, unknown> = {}, path = '/') {
+/** «stubs» cambia i sostituti predefiniti: { GraphCanvas: false } monta il grafo vero (con Sigma finto, da setup.ts). */
+export async function monta(component: Component, props: Record<string, unknown> = {}, path = '/', stubs: Record<string, boolean> = {}) {
   const router = createRouter({ history: createMemoryHistory(), routes })
   await router.push(path)
   await router.isReady()
-  const wrapper = mount(component, { props, global: { plugins: [router], stubs: { GraphCanvas: true, PlacesMap: true, NetworkChecks: true } } })
+  const wrapper = mount(component, { props, global: { plugins: [router], stubs: { GraphCanvas: true, PlacesMap: true, NetworkChecks: true, ...stubs } } })
   await flushPromises()
   return { wrapper, router }
 }

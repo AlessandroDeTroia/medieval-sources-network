@@ -622,7 +622,11 @@ export interface Multilivello {
   deduzioni: { a: number; b: number; nome_a: string; nome_b: string; tipo: string; regola: string; certezza: string; prove: string[] }[]
   deduzioni_totale: number; regole: Record<string, string>; avvertenze: string[]; inferenze_incluse: number
   fuori: Record<string, number>; copresenza: { unita: string; nodi: number; legami: number } | null; dalla_cache?: boolean
+  /** le relazioni dichiarate una per una (non co-presenza, non dedotte), al più 5000; legami_totale le conta tutte */
+  legami?: LegameDichiarato[]; legami_totale?: number; tipi_etichette?: Record<string, string>
 }
+/** Una relazione dichiarata tra due schede, sul primo livello scelto del suo tipo. */
+export interface LegameDichiarato { a: number; b: number; tipo: string; livello: string; origine: string; validato: boolean }
 export interface Relazione {
   id: number; segment: number; soggetto: { id: number; label: string; kind: string }; oggetto: { id: number; label: string; kind: string }
   tipo: string; tipo_etichetta: string; livelli: string[]; fonte: string; documento: string

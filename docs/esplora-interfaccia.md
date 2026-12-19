@@ -18,7 +18,8 @@ quindi va verificata con gli storici (REQ-CMP-11).
 
 Per il portale:
 
-- **Base** è lo strato 1: domande, «Intorno a chi», linea del tempo, letture in parole, nessun termine tecnico.
+- **Base** è lo strato 1: domande, rete intorno a una persona scelta nel grafo, linea del tempo, letture in parole,
+  nessun termine tecnico.
 - **Avanzata** aggiunge misure a scelta, peso dei legami, «Che cosa collegare», matrice e tabella delle misure.
 - L'interruttore è sempre visibile. Il passaggio **conserva** ciò che si sta guardando e **dice** che cosa si è
   aggiunto o tolto (REQ-UI-16).
@@ -51,10 +52,11 @@ sugli attributi, di navigazione e di visione d'insieme. Ogni domanda della base 
 | Chi sta al centro | trovare il massimo (grado) |
 | Chi fa da ponte; Che cosa succede senza… | connettività (punti di articolazione, intermediazione) |
 | Quali gruppi | connettività (gruppi, componenti) |
-| Intorno a chi | adiacenza e accessibilità |
+| Intorno a… (dal nodo scelto) | adiacenza e accessibilità |
 | Chi compare con entrambi | connessione comune |
 | Che cosa cambia nel tempo | compito di alto livello: seguire il cambiamento del grafo |
 | Dove | compiti sugli attributi (luogo), con la mappa |
+| Che relazioni dichiarano le fonti | compiti sugli attributi dei legami (tipo di relazione) |
 
 Mancava la **connessione comune**: con due o più persone scelte, la base ora mostra chi compare con tutte
 (REQ-ANA-25).
@@ -85,7 +87,7 @@ sostengono l'analisi visiva. Alcuni corrispondono a scelte già prese, altri man
 - **organizzare:** una vista principale grande con pannelli di comandi e di dettaglio accanto, cioè il banco a tre
   zone (REQ-UI-12);
 - **navigare:** prima l'insieme, poi zoom e filtri, poi i dettagli a richiesta; per i dati grandi «cerca, mostra il
-  contesto, espandi a richiesta», cioè «Intorno a chi»;
+  contesto, espandi a richiesta», cioè «trova un nodo» e «Intorno a…» dal nodo scelto;
 - **coordinare:** viste collegate (`docs/persone-e-luoghi.md`);
 - **registrare:** almeno annullare e ripetere, con una cronologia dei passi di significato (domanda, filtri, scelte),
   non dei clic. Mancava: la base ora ha «Indietro» e «Avanti» (REQ-UI-17);
@@ -111,6 +113,54 @@ Per il portale (REQ-CMP-10):
   cronaca») è stata tolta per questo;
 - sotto la lettura, l'elenco con i numeri permette di scendere di livello.
 
+## Il selettore delle domande
+
+Le domande sono il primo passo della base, quindi restano tutte in vista: un menu a tendina le nasconderebbe e
+toglierebbe l'invito a cambiarle (Ceneda et al. 2017, «indirizzare»). Prima erano sei pulsanti con la domanda intera,
+che occupavano mezza testata e si leggevano come sei azioni separate. Ora sono un solo controllo a segmenti
+(`frontend/src/components/SceltaDomanda.vue`):
+
+- ogni segmento ha un'icona e un nome breve (Centro, Ponti, Gruppi, Relazioni, Tempo, Luoghi); la domanda intera sta
+  nel suggerimento, nel nome accessibile e nel titolo della lettura a destra;
+- è un gruppo di scelte esclusive anche per la tastiera e i lettori di schermo (`radiogroup`): Tab entra sulla domanda
+  scelta, le frecce cambiano domanda, Inizio e Fine vanno alla prima e all'ultima;
+- sotto il titolo della lettura una riga dice come leggere il disegno che la domanda sceglie (dimensione e colore dei
+  nodi, archi colorati). Nell'avanzata la riga compare solo con «Relazioni», perché dimensione e colore li sceglie chi
+  guarda.
+
+## Persone: dal grafo, non dai filtri
+
+La rete grande è ridotta ai nodi più legati, e le persone dell'ambito sono decine di migliaia: un campo di ricerca nei
+filtri ripeteva quello del grafo. Ora la rete ego si sceglie dal grafo:
+
+- si tocca una persona e, nel riquadro Selezione, «Intorno a…» stringe la rete a lei; con altre persone già scelte
+  «Aggiungi…» unisce le reti (chi compare con tutte resta in evidenza, REQ-ANA-25) e «Allarga» la toglie;
+- «trova un nodo» cerca tra i nodi disegnati; se il nome non c'è, cerca tra le persone dell'ambito e le propone sotto
+  la barra del grafo, con il numero di menzioni;
+- nell'avanzata il numero di passi (1 o 2) sta tra i comandi del grafo, quando c'è almeno una persona scelta;
+- le persone scelte restano come etichette rimovibili in alto («intorno a…»);
+- un clic sullo sfondo del grafo, o Esc, toglie la scelta e riporta il riquadro alla lettura. Un trascinamento non
+  conta come clic.
+
+## Le relazioni dichiarate sul grafo
+
+Il legame disegnato è la co-presenza: chi è citato con chi. La domanda **Relazioni** chiede al server le relazioni
+dichiarate dell'ambito (`/api/multilivello/` senza co-presenza, quindi in fretta) e le disegna sopra, in entrambe le
+modalità:
+
+- un colore per livello (parentela, politico, feudale, luoghi…), con la legenda e il numero di relazioni sotto il grafo;
+- una coppia legata ma mai citata insieme riceve un arco in più, senza peso, che non sposta la disposizione;
+- restano accese le persone con relazioni, le altre si attenuano; con un nodo scelto restano solo le sue relazioni, e
+  il riquadro Selezione le elenca con il tipo e l'origine (fonte, formule, studioso, Wikidata);
+- la lettura conta le relazioni tra i nodi disegnati per livello, dice quante legano chi non è disegnato e quante
+  coppie legate compaiono anche insieme nel testo. Quelle che non vi compaiono sono ciò che la sola co-presenza non
+  vedrebbe.
+
+Fuori dalla domanda, il riquadro Selezione elenca le relazioni della scheda scelta come le registra la revisione
+(`/api/relazioni/?entita=…`), senza le rifiutate. Le misure per livello restano nel riquadro «Livelli»
+dell'avanzata. Accendere e spegnere i singoli livelli, pesarli e ricalcolare le misure sui livelli accesi resta da
+fare (REQ-ANA-15).
+
 ## Come è fatta oggi la vista
 
 Le scelte sopra sono in `frontend/src/views/EsploraView.vue`; la logica che non disegna (domande, letture,
@@ -119,11 +169,11 @@ in `frontend/tests/esplora.test.ts`.
 
 | | Base (predefinita) | Avanzata |
 |---|---|---|
-| In alto | domande, Base/Avanzata, Esporta; Indietro e Avanti; scelte attive come etichette rimovibili | uguale |
-| Filtri | una fonte o tutte; periodo; «Intorno a chi» | ambito per portale, tipo, raccolta ed edizioni; «Che cosa collegare» (unità e tipi di nodi); inferenze; periodo; persone con 1 o 2 passi; reti salvate |
-| Grafo | misura e colore decisi dalla domanda; senza comandi di disposizione | misura, colore, peso minimo, nodi disegnati, componente principale; comandi di disposizione |
+| In alto | selettore delle domande, Base/Avanzata, Esporta; Indietro e Avanti; scelte attive come etichette rimovibili | uguale |
+| Filtri | una fonte o tutte; periodo | ambito per portale, tipo, raccolta ed edizioni; «Che cosa collegare» (unità e tipi di nodi); inferenze; periodo; reti salvate |
+| Grafo | misura e colore decisi dalla domanda; senza comandi di disposizione; «trova un nodo» anche fuori dalla rete disegnata; relazioni dichiarate con «Relazioni» | misura, colore, peso minimo, nodi disegnati, componente principale, passi della rete ego; comandi di disposizione |
 | Viste | grafo, grafo e mappa, mappa; matrice solo con «Quali gruppi» | anche la matrice, con l'ordine a scelta |
-| Pannello | Lettura, Selezione | anche Misure |
+| Pannello | Lettura, Selezione (con le relazioni della scheda) | anche Misure e Livelli |
 | Sotto | — | «In evidenza», misure per nodo, verifiche delle reti salvate |
 
 - **Indirizzo.** Accanto ai parametri della rete stanno `modo=avanzata`, `domanda=…` e `mostra=…`, solo quando
@@ -137,7 +187,7 @@ in `frontend/tests/esplora.test.ts`.
   perde tutti i legami: è un esperimento sulla vista, i dati e le misure non cambiano.
 - **Esporta.** Scheda con domanda, indirizzo, fonti e versioni, rete e impronta, scelte, lettura, avvertenze, licenze,
   attribuzione e citazione; nodi e legami della rete disegnata in CSV; GraphML e GEXF dalle reti salvate.
-- **Ancora da fare.** Immagini PNG e SVG del grafo; i livelli delle relazioni nel grafo (parentela, uffici, origine);
+- **Ancora da fare.** Immagini PNG e SVG del grafo; i livelli delle relazioni da accendere e spegnere uno per uno;
   l'asse dell'ordine del racconto per le cronache senza date; la domanda «Racconto e documenti», che richiede le
   schede riconciliate tra cronache e registri; la verifica con gli storici (REQ-CMP-11).
 

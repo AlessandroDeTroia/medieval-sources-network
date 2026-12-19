@@ -37,6 +37,8 @@ ORIGINE = {Provenance.EDITION: "fonte", Provenance.EDITORIAL: "fonte", Provenanc
            Provenance.NORMALIZATION: "fonte", Provenance.INFERENCE: "modulo", Provenance.INTERPRETATION: "studioso",
            Provenance.EXTERNAL: "esterno"}
 ESTERNI = ("no", "accettati", "tutti")
+# Legami dichiarati restituiti uno per uno, per disegnarli sul grafo di Esplora: oltre, solo il totale.
+ELENCO_LEGAMI = 5000
 
 
 def vocabolario() -> tuple[dict[str, str], dict[str, dict]]:
@@ -190,13 +192,14 @@ def valuta(query, utente=None) -> dict:
     chiave = {**{k: p[k] for k in ("fonti", "portale", "tipo_fonte", "raccolta", "tipi", "unita", "dal", "al",
                                    "date", "inferenze", "livelli", "esterni", "deduzioni", "copresenza")},
               "vista": None if p["vista"].vuota else p["vista"].impronta(),
-              "versioni": sorted(v.pk for v in esplora.latest_versions(esplora.scope_sources(p)))}
+              "versioni": sorted(v.pk for v in esplora.latest_versions(esplora.scope_sources(p))),
+              "formato": 2}                                  # 2: con l'elenco dei legami dichiarati
     risultato, in_cache = memorizza("multilivello", chiave, lambda: _valuta(p))
     return {**risultato, "dalla_cache": in_cache}
 
 
 def _valuta(p: dict) -> dict:
-    etichette, _ = vocabolario()
+    etichette, tipi = vocabolario()
     legami, nomi, info, pronti = raccogli(p)
     v = mm.valuta(legami, p["livelli"], etichette, nomi, deduzioni=p["deduzioni"], pronti=pronti)
     return {
@@ -205,8 +208,29 @@ def _valuta(p: dict) -> dict:
                                       "inferenze", "livelli", "esterni", "deduzioni", "copresenza")},
         "regole": mm.REGOLE if p["deduzioni"] else {},
         "inferenze_incluse": sum(1 for x in legami if not x.validato),
-        **info, **asdict(v),
+        **info, **asdict(v), **elenco(legami, p["livelli"], tipi),
     }
+
+
+def elenco(legami: list[mm.Legame], livelli: list[str], tipi: dict | None = None) -> dict:
+    """I legami dichiarati uno per uno (non la co-presenza, non le deduzioni), sul primo livello scelto del loro tipo.
+
+    Servono a Esplora per disegnarli sopra la rete delle citazioni e per dire quanti di essi compaiono anche insieme
+    nel testo; una stessa coppia con lo stesso tipo conta una volta sola anche se più passi la attestano."""
+    visti: dict[tuple, dict] = {}
+    for x in legami:
+        livello = next((liv for liv in x.livelli if liv in livelli), None)
+        if livello is None or x.origine == mm.COPRESENZA:
+            continue
+        k = (x.tipo, *sorted((x.a, x.b))) if x.simmetrico else (x.tipo, x.a, x.b)
+        if k in visti:
+            visti[k]["validato"] = visti[k]["validato"] or x.validato
+            continue
+        visti[k] = {"a": x.a, "b": x.b, "tipo": x.tipo, "livello": livello, "origine": x.origine, "validato": x.validato}
+    righe = sorted(visti.values(), key=lambda r: (livelli.index(r["livello"]), r["tipo"], r["a"], r["b"]))
+    usati = {r["tipo"] for r in righe[:ELENCO_LEGAMI]}
+    return {"legami": righe[:ELENCO_LEGAMI], "legami_totale": len(righe),
+            "tipi_etichette": {k: t["label"] for k, t in (tipi or {}).items() if k in usati}}
 
 
 # ------------------------------------------------------------------ revisione e raccolta a mano

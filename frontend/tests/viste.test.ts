@@ -505,67 +505,62 @@ describe('Esplora', () => {
     expect(wrapper.text()).toContain('Nessun documento con data propria nell\'ambito: il periodo non si può applicare')
   })
 
-  it('REQ-ANA-10 REQ-ANA-06 persone cercate per nome, rete ego di una o più persone, anche dal nodo scelto nel grafo', async () => {
-    const nomi: Record<string, string> = { '11': 'Manfredi di Svevia', '12': 'Galvano Lancia' }
-    const tutte = [{ id: 11, label: 'Manfredi di Svevia', menzioni: 40 }, { id: 12, label: 'Galvano Lancia', menzioni: 27 }]
+  it('REQ-ANA-10 REQ-ANA-06 REQ-UI-14 rete ego dal grafo: la persona si sceglie nel grafo o si cerca fuori dalla rete disegnata', async () => {
+    const nomi: Record<string, string> = { '11': 'Manfredi di Svevia', '12': 'Galvano Lancia', '13': 'Federico Lancia' }
+    const tutte = [{ id: 13, label: 'Federico Lancia', menzioni: 8 }, { id: 12, label: 'Galvano Lancia', menzioni: 27 }]
     simulaApi(api as never, risposte({
       'esplora/': (p: Record<string, string>) => d.esplorazione(p.persona ? {
         persone: p.persona.split(',').map(id => ({ id: Number(id), label: nomi[id], nella_rete: id === '11' })),
         persona_nel_tempo: [{ anno: 1266, menzioni: 3 }] } : {}),
       'esplora/persone/': (p: Record<string, string>) => tutte.filter(x => x.label.toLowerCase().includes(p.q.toLowerCase())),
     }))
-    const { wrapper } = await monta(EsploraView, {}, '/esplora?portale=Textor&modo=avanzata')
-    const cerca = () => wrapper.find('input[aria-label="Cerca una persona"]')
-    expect(wrapper.find('select[aria-label=Persona]').exists()).toBe(false)          // niente elenco
-    expect(wrapper.text()).toContain('Le persone nell\'ambito sono 2')
-    await cerca().setValue('g')
+    const { wrapper } = await monta(EsploraView, {}, '/esplora?portale=Textor&modo=avanzata', { GraphCanvas: false })
+    const grafo = () => wrapper.findComponent({ name: 'GraphCanvas' })
+    expect(wrapper.find('.pannello input[type=search][aria-label="Cerca una persona"]').exists()).toBe(false)   // niente filtro a sinistra
+    expect(wrapper.find('select[aria-label="Rete ego: quanti passi"]').exists()).toBe(false)
+    // dal nodo scelto nel grafo
+    grafo().vm.$emit('select', '11')
+    await flushPromises()
+    await wrapper.findAll('button').find(b => b.text() === 'Intorno a Manfredi')!.trigger('click')
     await attendi()
-    expect(wrapper.find('.trovate').exists()).toBe(false)                            // almeno due lettere
-    await cerca().setValue('galv')
+    expect(chiamate().at(-1)).toEqual({ portale: 'Textor', persona: '11' })
+    // chi non è disegnato si cerca con «trova un nodo»: il server cerca tra le persone dell'ambito
+    const trova = async (testo: string) => {
+      await wrapper.find('input[aria-label="Trova un nodo nel grafo"]').setValue(testo)
+      await wrapper.find('form[role=search]').trigger('submit')
+      await attendi()
+    }
+    await trova('federico')
+    expect(get).toHaveBeenCalledWith('esplora/persone/', { portale: 'Textor', q: 'federico' })
+    expect(wrapper.find('.fuori-rete').text()).toContain('Non è tra i nodi disegnati')
+    expect(wrapper.findAll('.fuori-rete li').map(l => l.text())).toEqual(['Federico Lancia 8 menzioni'])
+    await wrapper.find('.fuori-rete li button').trigger('click')
     await attendi()
-    expect(get).toHaveBeenCalledWith('esplora/persone/', { portale: 'Textor', q: 'galv' })
-    expect(wrapper.findAll('.trovate li').map(l => l.text())).toEqual(['Galvano Lancia (27)'])
-    await wrapper.find('.trovate button').trigger('click')
-    await attendi()
-    expect(chiamate().at(-1)).toEqual({ portale: 'Textor', persona: '12' })
-    expect((cerca().element as HTMLInputElement).value).toBe('')
-    // un'altra persona, con Invio sul primo risultato
-    await cerca().setValue('svevia')
-    await attendi()
-    await cerca().trigger('keydown', { key: 'Enter' })
-    await attendi()
-    expect(chiamate().at(-1)).toEqual({ portale: 'Textor', persona: '11,12' })
-    expect(wrapper.findAll('.scelte li').map(l => l.find('span').text())).toEqual(['Galvano Lancia', 'Manfredi di Svevia'])
-    expect(wrapper.findAll('.etichette li.persona').map(l => l.find('span').text())).toEqual(['intorno a Galvano Lancia', 'intorno a Manfredi'])
-    expect(wrapper.text()).toContain('Galvano Lancia non ha legami con questi filtri')
-    expect(wrapper.findComponent({ name: 'GraphCanvas' }).props('focus')).toEqual([12, 11])
+    expect(chiamate().at(-1)).toEqual({ portale: 'Textor', persona: '11,13' })
+    expect(wrapper.findAll('.etichette li.persona').map(l => l.find('span').text())).toEqual(['intorno a Manfredi', 'intorno a Federico Lancia'])
+    expect(wrapper.text()).toContain('Federico Lancia non ha legami con questi filtri')
+    expect(grafo().props('focus')).toEqual([11, 13])
     expect(wrapper.findComponent({ name: 'TimeLine' }).props('quante')).toBe(2)
-    await cerca().setValue('lancia')                                                 // chi è già scelto non si ripropone
+    await trova('nessuno')                                                          // né nel grafo né nell'ambito
+    expect(wrapper.find('.fuori-rete').text()).toBe('Nessuna persona con questo nome nell\'ambito.')
+    // quanti passi, tra i comandi del grafo dell'avanzata
+    await wrapper.find('select[aria-label="Rete ego: quanti passi"]').setValue(2)
     await attendi()
-    expect(wrapper.text()).toContain('Nessuna persona con questo nome')
-    await cerca().trigger('keydown', { key: 'Enter' })                                // Invio senza risultati: nulla
-    await cerca().setValue('')
-    await wrapper.findAll('.pannello select').find(s => s.html().includes('2 passi'))!.setValue(2)
-    await attendi()
-    expect(chiamate().at(-1)).toEqual({ portale: 'Textor', persona: '11,12', raggio: '2' })
-    await wrapper.find('button[aria-label="Togli Galvano Lancia"]').trigger('click')
+    expect(chiamate().at(-1)).toEqual({ portale: 'Textor', persona: '11,13', raggio: '2' })
+    await wrapper.find('button[aria-label="Togli Federico Lancia"]').trigger('click')
     await attendi()
     expect(chiamate().at(-1)).toEqual({ portale: 'Textor', persona: '11', raggio: '2' })
-    // dal nodo scelto nel grafo
-    wrapper.findComponent({ name: 'GraphCanvas' }).vm.$emit('select', '12')
+    // dal nodo scelto: un'altra persona si aggiunge, una già scelta si toglie
+    grafo().vm.$emit('select', '12')
     await flushPromises()
     await wrapper.findAll('button').find(b => b.text() === 'Aggiungi Galvano Lancia')!.trigger('click')
     await attendi()
     expect(chiamate().at(-1)).toEqual({ portale: 'Textor', persona: '11,12', raggio: '2' })
-    await wrapper.find('button[aria-label="Togli Manfredi di Svevia"]').trigger('click')
-    await wrapper.find('button[aria-label="Togli Galvano Lancia"]').trigger('click')
-    await attendi()
-    expect(chiamate().at(-1)).toEqual({ portale: 'Textor' })
-    wrapper.findComponent({ name: 'GraphCanvas' }).vm.$emit('select', '11')
+    grafo().vm.$emit('select', '11')
     await flushPromises()
-    await wrapper.findAll('button').find(b => b.text() === 'Intorno a Manfredi')!.trigger('click')
+    await wrapper.findAll('button').find(b => b.text() === 'Allarga: togli Manfredi')!.trigger('click')
     await attendi()
-    expect(chiamate().at(-1)).toEqual({ portale: 'Textor', persona: '11', raggio: '2' })      // il raggio scelto resta
+    expect(chiamate().at(-1)).toEqual({ portale: 'Textor', persona: '12', raggio: '2' })
   })
 
   it('REQ-ANA-10 la persona dall\'indirizzo prende il nome dalla risposta; ricerca che fallisce', async () => {
@@ -573,9 +568,10 @@ describe('Esplora', () => {
       'esplora/': () => d.esplorazione({ persone: [{ id: 11, label: 'Manfredi di Svevia', nella_rete: true }] }),
       'esplora/persone/': () => { throw new Error('rete assente') },
     }))
-    const { wrapper } = await monta(EsploraView, {}, '/esplora?persona=11')
-    expect(wrapper.find('.scelte').text()).toContain('Manfredi di Svevia')
-    await wrapper.find('input[aria-label="Cerca una persona"]').setValue('galv')
+    const { wrapper } = await monta(EsploraView, {}, '/esplora?persona=11', { GraphCanvas: false })
+    expect(wrapper.find('.etichette li.persona button').attributes('aria-label')).toBe('Togli Manfredi di Svevia')
+    await wrapper.find('input[aria-label="Trova un nodo nel grafo"]').setValue('federico')
+    await wrapper.find('form[role=search]').trigger('submit')
     await attendi()
     expect(wrapper.text()).toContain('Nessuna persona con questo nome')
   })
@@ -758,6 +754,9 @@ describe('Esplora, banco di lavoro', () => {
     'esplora/ambito/': d.ambito, 'reti/': d.page(d.reti), 'versioni/': d.page(d.versioni), 'esplora/': esplora,
   })
   const bottone = (w: ReturnType<typeof Object>, testo: string) => w.findAll('button').find((b: { text(): string }) => b.text() === testo)!
+  /** una domanda del selettore, per la domanda intera (nel nome accessibile accanto al nome breve) */
+  const domanda = (w: ReturnType<typeof Object>, testo: string) =>
+    w.findAll('.scelta-domanda [role=radio]').find((b: { text(): string }) => b.text().endsWith(`: ${testo}`))!
 
   it('REQ-UI-12 REQ-CMP-10 le domande cambiano lettura, misura e colore; la matrice solo con «Quali gruppi»', async () => {
     simulaApi(api as never, risposte())
@@ -768,13 +767,13 @@ describe('Esplora, banco di lavoro', () => {
     expect(grafo().props('primi')).toEqual([11, 12, 21])
     expect(wrapper.findAll('.viste button').map(b => b.attributes('aria-label'))).toEqual([
       'Grafo: chi è citato con chi', 'Grafo e mappa affiancati, collegati nei due sensi', 'Mappa dei luoghi citati'])
-    await bottone(wrapper, 'Chi fa da ponte').trigger('click')
+    await domanda(wrapper, 'Chi fa da ponte').trigger('click')
     expect(wrapper.find('.riquadro-lettura h2').text()).toBe('Chi fa da ponte')
     expect(wrapper.find('.riquadro-lettura').text()).toContain('Il ponte principale è Manfredi di Svevia')
     expect(grafo().props('sizeBy')).toBe('betweenness')
     await flushPromises()
     expect(router.currentRoute.value.query).toEqual({ domanda: 'ponte' })
-    await bottone(wrapper, 'Quali gruppi').trigger('click')
+    await domanda(wrapper, 'Quali gruppi').trigger('click')
     expect(grafo().props('colorBy')).toBe('comunita')
     await wrapper.find('.viste button[aria-label^="Matrice"]').trigger('click')
     expect(wrapper.findComponent({ name: 'MatriceRete' }).exists()).toBe(true)
@@ -782,11 +781,11 @@ describe('Esplora, banco di lavoro', () => {
     expect(wrapper.find('select[aria-label="Ordine della matrice"]').exists()).toBe(false)     // l'ordine si sceglie nell'avanzata
     await wrapper.find('.matrice tbody button').trigger('click')
     expect(wrapper.find('.riquadro-lettura h2').text()).toBe('Manfredi di Svevia')
-    await bottone(wrapper, 'Chi sta al centro').trigger('click')                          // la matrice non è più ammessa
+    await domanda(wrapper, 'Chi sta al centro').trigger('click')                          // la matrice non è più ammessa
     expect(wrapper.findComponent({ name: 'MatriceRete' }).exists()).toBe(false)
     expect(grafo().exists()).toBe(true)
     // un luogo dalla lettura di «Dove»
-    await bottone(wrapper, 'Dove').trigger('click')
+    await domanda(wrapper, 'Dove').trigger('click')
     expect(wrapper.find('.viste button[aria-selected=true]').attributes('aria-label')).toMatch(/^Grafo e mappa/)
     await wrapper.find('.riquadro-lettura .primi button').trigger('click')
     expect(wrapper.find('.riquadro-lettura h2.luogo').text()).toBe('Lucera')
@@ -823,13 +822,150 @@ describe('Esplora, banco di lavoro', () => {
     expect(wrapper.find('.modo button[aria-pressed=true]').text()).toBe('Avanzata')
   })
 
+  it('REQ-UI-12 le domande in un selettore a segmenti: nome breve, domanda intera, frecce da tastiera, come leggere il disegno', async () => {
+    simulaApi(api as never, risposte())
+    const { wrapper, router } = await monta(EsploraView, {}, '/esplora')
+    const voci = wrapper.findAll('.scelta-domanda [role=radio]')
+    expect(wrapper.find('.scelta-domanda [role=radiogroup]').attributes('aria-labelledby')).toBe('domanda-titolo')
+    expect(voci.map(v => v.text())).toEqual(['Centro: Chi sta al centro', 'Ponti: Chi fa da ponte', 'Gruppi: Quali gruppi',
+      'Relazioni: Che relazioni dichiarano le fonti', 'Tempo: Che cosa cambia nel tempo', 'Luoghi: Dove'])
+    expect(voci.map(v => v.attributes('tabindex'))).toEqual(['0', '-1', '-1', '-1', '-1', '-1'])   // un solo punto di Tab
+    expect(wrapper.find('.guida-domanda').text()).toBe('Nodi più grandi: più legami. In rosso i primi tre.')
+    await voci[0].trigger('keydown', { key: 'ArrowRight' })
+    await flushPromises()
+    expect(router.currentRoute.value.query).toEqual({ domanda: 'ponte' })
+    expect(wrapper.find('.scelta-domanda [aria-checked=true]').text()).toMatch(/^Ponti/)
+    await voci[1].trigger('keydown', { key: 'End' })
+    expect(wrapper.find('.riquadro-lettura h2').text()).toBe('Dove')
+    await voci[5].trigger('keydown', { key: 'ArrowRight' })                           // dall'ultima si torna alla prima
+    expect(wrapper.find('.riquadro-lettura h2').text()).toBe('Chi sta al centro')
+    await voci[0].trigger('keydown', { key: 'ArrowLeft' })
+    expect(wrapper.find('.riquadro-lettura h2').text()).toBe('Dove')
+    await voci[5].trigger('keydown', { key: 'Home' })
+    await voci[0].trigger('keydown', { key: 'a' })                                    // gli altri tasti non cambiano nulla
+    expect(wrapper.find('.riquadro-lettura h2').text()).toBe('Chi sta al centro')
+    await bottone(wrapper, 'Avanzata').trigger('click')                              // nell'avanzata dimensione e colore li sceglie chi guarda
+    expect(wrapper.find('.guida-domanda').exists()).toBe(false)
+  })
+
+  it('REQ-ANA-15 REQ-ANA-16 REQ-UI-12 «Relazioni»: le relazioni dichiarate sul grafo, per livello, e la lettura che le confronta con la co-presenza', async () => {
+    const multilivello = vi.fn((_p: Record<string, string>) => ({
+      livelli: [{ codice: 'parentela', etichetta: 'parentela e matrimonio' }, { codice: 'feudale', etichetta: 'feudale' }],
+      legami: [
+        { a: 11, b: 12, tipo: 'fratello-di', livello: 'parentela', origine: 'fonte', validato: true },
+        { a: 12, b: 21, tipo: 'signore-di', livello: 'feudale', origine: 'modulo', validato: true },
+        { a: 11, b: 99, tipo: 'figlio-di', livello: 'parentela', origine: 'fonte', validato: true },     // fuori dalla rete disegnata
+      ],
+      legami_totale: 3, tipi_etichette: { 'fratello-di': 'fratello di', 'signore-di': 'signore di' },
+    }))
+    simulaApi(api as never, { ...risposte(), 'multilivello/': multilivello })
+    const { wrapper } = await monta(EsploraView, {}, '/esplora?portale=Textor&persona=11&raggio=2')
+    expect(multilivello).not.toHaveBeenCalled()                                      // solo quando si chiede
+    await domanda(wrapper, 'Che relazioni dichiarano le fonti').trigger('click')
+    await flushPromises()
+    expect(multilivello).toHaveBeenCalledWith({ portale: 'Textor', copresenza: '0' })   // niente persona né raggio: tutto l'ambito
+    const grafo = wrapper.findComponent({ name: 'GraphCanvas' })
+    expect(grafo.props('relazioni')).toEqual([{ a: 11, b: 12, colore: expect.any(String) }, { a: 12, b: 21, colore: expect.any(String) }])
+    const [p, f] = grafo.props('relazioni') as { colore: string }[]
+    expect(p.colore).not.toBe(f.colore)
+    expect(grafo.props('accesi')).toEqual([11, 12, 21])
+    expect(wrapper.findAll('.legenda li').map(l => l.text())).toEqual(['citati nella stessa frase', 'parentela e matrimonio (1)', 'feudale (1)'])
+    const testo = wrapper.find('.riquadro-lettura').text()
+    expect(testo).toContain('Che relazioni dichiarano le fonti')
+    expect(testo).toContain('Le fonti dichiarano 2 relazioni tra 3 persone della rete: 1 parentela e matrimonio, 1 feudale. Un\'altra lega persone o luoghi non disegnati.')
+    expect(testo).toContain('1 su 2 (50%) compaiono anche nella stessa frase; l\'altra è legata senza essere citata insieme')
+    expect(wrapper.findAll('.riquadro-lettura .primi li').map(l => l.text())[0]).toMatch(/^Galvano Lancia\s*2 relazioni: parentela e matrimonio, feudale$/)
+    expect(wrapper.find('.livelli').text()).toContain('Gli archi colorati sono le relazioni dichiarate')
+    // il nodo scelto: le sue relazioni sul grafo, di ogni origine, con il colore del livello
+    grafo.vm.$emit('select', '12')
+    await flushPromises()
+    expect(wrapper.findAll('.sul-grafo li').map(l => l.text())).toEqual([
+      'Manfredi di Svevia fratello di Galvano Lancia · dichiarata dalla fonte', 'Galvano Lancia signore di Lucera · dalle formule (inferenza)'])
+    await wrapper.find('.sul-grafo li button').trigger('click')
+    expect(grafo.props('selected')).toBe('11')
+    grafo.vm.$emit('deselect')
+    await flushPromises()
+    // stesso ambito: nessuna nuova richiesta; altro ambito: sì
+    await domanda(wrapper, 'Chi sta al centro').trigger('click')
+    expect(grafo.props('relazioni')).toBeNull()
+    expect(wrapper.find('.livelli a').text()).toBe('«Relazioni»')
+    await wrapper.find('.livelli a').trigger('click')
+    await flushPromises()
+    expect(multilivello).toHaveBeenCalledTimes(1)
+  })
+
+  it('REQ-ANA-16 «Relazioni» senza relazioni, con relazioni fuori dalla rete e con il server che non risponde', async () => {
+    simulaApi(api as never, { ...risposte(), 'multilivello/': (p: Record<string, string>) => {
+      if (p.portale) throw new Error('500')
+      if (p.unita) return { livelli: [{ codice: 'parentela', etichetta: 'parentela' }], legami_totale: 1,
+        legami: [{ a: 98, b: 99, tipo: 'figlio-di', livello: 'parentela', origine: 'fonte', validato: true }] }
+      return { livelli: [{ codice: 'parentela', etichetta: 'parentela' }], legami: [], legami_totale: 0 }
+    } })
+    const { wrapper, router } = await monta(EsploraView, {}, '/esplora?domanda=legami')
+    const lettura = () => wrapper.find('.riquadro-lettura').text()
+    expect(lettura()).toContain('Le fonti dell\'ambito non dichiarano relazioni (parentele, uffici, signorie) già riviste')
+    expect(lettura()).toContain('Le relazioni lette dalle formule entrano dopo la revisione')
+    expect(wrapper.find('.legenda').exists()).toBe(false)
+    expect(wrapper.findComponent({ name: 'GraphCanvas' }).props('accesi')).toBeNull()
+    await router.push('/esplora?domanda=legami&unita=paragraph')
+    await flushPromises()
+    expect(lettura()).toContain('Nell\'ambito c\'è 1 relazione dichiarata, ma nessuna tra le persone disegnate: lega persone o luoghi che questa rete non mostra.')
+    await router.push('/esplora?domanda=legami&portale=Textor')
+    await flushPromises()
+    expect(lettura()).toContain('Le relazioni dichiarate non si possono leggere ora')
+  })
+
+  it('REQ-ANA-16 REQ-UI-12 Selezione: le relazioni della scheda scelta; un clic sullo sfondo toglie la scelta', async () => {
+    const rel = (id: number, soggetto: [number, string, string], oggetto: [number, string, string], tipo: string, status: string, origine = 'fonte') => ({
+      id, segment: 1, soggetto: { id: soggetto[0], label: soggetto[1], kind: soggetto[2] }, oggetto: { id: oggetto[0], label: oggetto[1], kind: oggetto[2] },
+      tipo, tipo_etichetta: tipo.replace('-', ' '), livelli: ['parentela'], fonte: 'f', documento: 'd', origine, provenance: 'edition', resp: '', cert: 'high',
+      status, nota: '', decisa_da: null, decisa_il: null, contesto: '' })
+    const relazioni = vi.fn((p: Record<string, string>) => p.entita === '11' ? d.page([
+      rel(1, [11, 'Manfredi di Svevia', 'person'], [12, 'Galvano Lancia', 'person'], 'fratello-di', 'convalidato'),
+      rel(2, [13, 'Federico II', 'person'], [11, 'Manfredi di Svevia', 'person'], 'padre-di', 'non verificato', 'modulo'),
+      rel(3, [11, 'Manfredi di Svevia', 'person'], [30, 'Casa sveva', 'group'], 'membro-di', 'corretto'),
+      rel(4, [11, 'Manfredi di Svevia', 'person'], [21, 'Lucera', 'place'], 'signore-di', 'rifiutato'),
+    ]) : p.entita === '21' ? d.page([rel(5, [11, 'Manfredi di Svevia', 'person'], [21, 'Lucera', 'place'], 'signore-di', 'convalidato')]) : d.page([]))
+    simulaApi(api as never, { ...risposte(), 'relazioni/': relazioni })
+    const { wrapper } = await monta(EsploraView, {}, '/esplora')
+    const grafo = () => wrapper.findComponent({ name: 'GraphCanvas' })
+    grafo().vm.$emit('deselect')                                                      // niente di scelto: nulla cambia
+    await flushPromises()
+    expect(wrapper.find('.schede [aria-selected=true]').text()).toBe('Lettura')
+    grafo().vm.$emit('select', '11')
+    await flushPromises()
+    expect(relazioni).toHaveBeenCalledWith({ entita: '11' })
+    const righe = wrapper.findAll('.relazioni-scelta li')
+    expect(righe.map(r => r.text().replace(/\s+/g, ' '))).toEqual([
+      'Manfredi fratello di Galvano Lancia · dichiarata dalla fonte, convalidata',
+      'Federico II padre di Manfredi · dalle formule (inferenza), da rivedere',
+      'Manfredi membro di Casa sveva · dichiarata dalla fonte, corretta',
+    ])                                                                               // la rifiutata non c'è
+    expect(righe[2].find('a').exists()).toBe(true)                                   // un gruppo non disegnato: la sua scheda
+    await righe[0].find('button').trigger('click')                                   // nel grafo: lo si sceglie
+    await flushPromises()
+    expect(wrapper.find('.riquadro-lettura h2').text()).toBe('Galvano Lancia')
+    grafo().vm.$emit('select', '11')
+    await flushPromises()
+    await wrapper.findAll('.relazioni-scelta li')[1].find('button').trigger('click') // non disegnato: la rete intorno a lui
+    await flushPromises()
+    expect(wrapper.findAll('.etichette li.persona').map(l => l.find('span').text())).toEqual(['intorno a Federico II'])
+    // un clic sullo sfondo: via la scelta, si torna alla lettura
+    grafo().vm.$emit('select', '12')
+    await flushPromises()
+    grafo().vm.$emit('deselect')
+    await flushPromises()
+    expect(grafo().props('selected')).toBeNull()
+    expect(wrapper.find('.schede [aria-selected=true]').text()).toBe('Lettura')
+  })
+
   it('REQ-UI-17 Indietro e Avanti sui passi di significato', async () => {
     simulaApi(api as never, risposte())
     const { wrapper } = await monta(EsploraView, {}, '/esplora')
     const indietro = () => wrapper.find('button[aria-label^="Indietro"]'), avanti = () => wrapper.find('button[aria-label^="Avanti"]')
     expect(indietro().attributes('aria-disabled')).toBe('true')
     expect(avanti().attributes('aria-disabled')).toBe('true')
-    await bottone(wrapper, 'Chi fa da ponte').trigger('click')
+    await domanda(wrapper, 'Chi fa da ponte').trigger('click')
     await flushPromises()
     await aggiungiFonte(wrapper as never, 'pseudo')                                       // una fonte sola
     await attendi()
@@ -850,7 +986,7 @@ describe('Esplora, banco di lavoro', () => {
     expect(avanti().attributes('aria-disabled')).toBe('true')
     await indietro().trigger('click')                                                     // la fonte dalle etichette
     await attendi()
-    await bottone(wrapper, 'Chi sta al centro').trigger('click')                          // un passo nuovo cancella il futuro
+    await domanda(wrapper, 'Chi sta al centro').trigger('click')                          // un passo nuovo cancella il futuro
     await flushPromises()
     expect(avanti().attributes('aria-disabled')).toBe('true')
     await aggiungiFonte(wrapper as never, 'codice')
