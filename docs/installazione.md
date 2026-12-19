@@ -273,7 +273,10 @@ Nome utente e base di dati si leggono dentro il contenitore (`sh -c '…'` con g
 nella sessione con `set -a; . ./.env`: Compose dà la precedenza alle variabili della sessione rispetto al file, e
 dopo una modifica di `.env` continuerebbe a usare i valori vecchi.
 
-I due file vanno conservati lontano dal server. Contengono anche gli utenti, con le password cifrate.
+I due file vanno conservati lontano dal server. Contengono anche gli utenti, con le password cifrate, e la chiave di
+Textor, cifrata con una chiave che sta nel `.env` (`MSN_CHIAVE_CIFRATURA`, o la `DJANGO_SECRET_KEY` se manca), non
+nella copia. Per ripristinare la chiave di Textor in un'altra installazione serve anche quel valore; senza, la chiave
+si reinserisce dalla scheda «Textor» dell'Amministrazione.
 
 ### Ripristinare una copia
 
@@ -343,6 +346,24 @@ parametri e com'è andato. I file caricati (per ora solo per i Regesta Imperii) 
 
 Dal terminale si premette `docker compose exec web`. La variabile `MSN_CONTATTO` in `.env` aggiunge un recapito allo
 User-Agent delle richieste a Wikidata, come chiedono le sue regole d'uso.
+
+## Proposte verso Textor
+
+La chiave per le proposte verso Textor, chiesta alla redazione di CESURA, si inserisce nella pagina
+**Amministrazione**, scheda «Textor», con un account di amministratore. Si tratta come una password: viene cifrata
+nel database e nessuno la rilegge per intero; si vede solo un indizio (`txp_…f3a9`). Dalla stessa scheda si prova su
+Textor, si sostituisce e si toglie (docs/connettore-textor.md).
+
+La chiave di cifratura sta fuori dal database. Senza indicazioni il portale la ricava dalla `DJANGO_SECRET_KEY`: in
+questo caso, se si cambia la SECRET_KEY, la chiave di Textor va reinserita. È meglio darne una dedicata in `.env`:
+
+```sh
+python3 -c "import base64, os; print(base64.urlsafe_b64encode(os.urandom(32)).decode())"
+```
+
+e poi `MSN_CHIAVE_CIFRATURA=<il valore>`. Per cambiarla si mette la nuova davanti alla vecchia, separate da una
+virgola (`MSN_CHIAVE_CIFRATURA=nuova,vecchia`): la nuova cifra, entrambe decifrano. Si risalva la chiave di Textor, e
+poi si toglie la vecchia. Una chiave salvata prima di indicare `MSN_CHIAVE_CIFRATURA` resta leggibile.
 
 **Regesta Imperii:** i dati vengono da un dataset di replica che non dichiara una licenza; prima di rendere pubbliche
 le presenze serve il permesso degli autori (`docs/regesta-imperii.md`).

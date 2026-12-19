@@ -121,6 +121,12 @@ REST_FRAMEWORK = {
 }
 
 # Cache condivisa tra i processi di gunicorn (in Docker: Valkey), usata anche per contare i tentativi di accesso
+# Chiavi dei servizi esterni (Textor) salvate cifrate nel database (REQ-CON-12, docs/connettore-textor.md): la chiave
+# di cifratura sta FUORI dal database, qui. Una o più chiavi Fernet separate da virgole: la prima cifra, tutte
+# decifrano (per cambiarla senza perdere ciò che è salvato). Vuota: si ricava dalla DJANGO_SECRET_KEY.
+MSN_CHIAVE_CIFRATURA = env("MSN_CHIAVE_CIFRATURA", default="")
+MSN_TEXTOR_API = env("MSN_TEXTOR_API", default="https://www.cesura.info/textor/api/v1").rstrip("/")
+
 _cache = env("MSN_CACHE_URL", default="")
 CACHES = {"default": {"BACKEND": "django.core.cache.backends.redis.RedisCache", "LOCATION": _cache}
           if _cache else {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}

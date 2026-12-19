@@ -102,8 +102,46 @@ la decisione su ogni voce: `pending`, `applied`, `accepted`, `rejected`, `duplic
    quindi proporre come `markup` con `<persName ref="#Rug2">…</persName>`. Per una scheda che non viene da
    quell'edizione non c'è un `@ref` da usare: in quel caso si invia un `suggestion` con la nota e l'eventuale
    Wikidata.
-4. **La chiave (REQ-CON-12).** Va tenuta come segreto del server (variabile d'ambiente), come le altre
-   credenziali di produzione.
+4. **La chiave (REQ-CON-12).** Fatto: si inserisce dall'Amministrazione ed è conservata cifrata (vedi sotto).
+
+### La chiave nel portale (REQ-CON-12)
+
+La chiave si inserisce nella pagina **Amministrazione**, scheda «Textor», visibile solo agli amministratori. È
+trattata come una password:
+
+- **Inserita, non si rilegge.** Il campo è di tipo password e si svuota dopo il salvataggio. Nessuna risposta
+  dell'API contiene la chiave, nemmeno per gli amministratori. Resta un indizio per riconoscerla: l'inizio fino al
+  trattino basso e le ultime quattro cifre (`txp_…f3a9`), con chi l'ha salvata e quando. Per cambiarla se ne inserisce
+  una nuova; si può anche togliere.
+- **Cifrata nel database** con Fernet, dalla libreria `cryptography`: AES-128 in CBC con autenticazione HMAC-SHA256
+  ([specifica](https://github.com/fernet/spec)). La chiave di cifratura sta fuori dal database: è
+  `MSN_CHIAVE_CIFRATURA` oppure, se manca, una chiave ricavata dalla `DJANGO_SECRET_KEY` con HKDF-SHA256 (RFC 5869).
+  Chi ha solo una copia del database non legge la chiave. Come impostarla e cambiarla: docs/installazione.md.
+- **Fuori dall'amministrazione di Django** e dai registri. Le funzioni che la maneggiano sono segnate come
+  sensibili, così i rapporti d'errore di Django non la riportano.
+- **Va solo a Textor**, all'indirizzo configurato (`MSN_TEXTOR_API`, predefinito
+  `https://www.cesura.info/textor/api/v1`), nell'intestazione `Authorization: Bearer`. I reindirizzamenti non si
+  seguono, perché porterebbero l'intestazione altrove. Lo User-Agent non contiene recapiti personali.
+
+**Verifica.** «Verifica su Textor» chiede le proprie proposte dal giorno corrente
+(`GET /proposals?since=AAAA-MM-GG`), una lettura che non cambia nulla. L'esito si registra con la spiegazione:
+
+| Risposta | Esito | Che cosa fare |
+| --- | --- | --- |
+| 200 | funziona | nulla: la consultazione è abilitata |
+| 401 | rifiutata | chiave mancante o ritirata: ricopiarla intera, o chiederne una nuova |
+| 403 | non accettata | scaduta, sospesa o non abilitata: chiedere alla redazione (secondo Textor il rinnovo non cambia la chiave) |
+| rete | Textor non risponde | riprovare più tardi |
+
+Il messaggio d'errore di Textor si riporta tra virgolette. La verifica non si ripete da sola. Una nuova chiave va
+verificata di nuovo.
+
+Limiti noti:
+
+- **L'invio.** Una chiave può essere abilitata alla sola consultazione. L'abilitazione all'invio si vedrà al primo
+  invio vero (REQ-CON-11): non si mandano proposte di prova.
+- **Lo stato delle proposte (REQ-CON-13).** La pagina di Textor non descrive il formato della risposta di
+  `GET /proposals`. La lettura dello stato si scriverà sulla prima risposta vera, con la chiave.
 
 ### Che cosa proporre, e che cosa no
 
