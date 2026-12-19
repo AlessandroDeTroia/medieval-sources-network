@@ -5,6 +5,7 @@
      menzione, e scegliendo la scheda; decide un amministratore. -->
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { X } from 'lucide-vue-next'
 import { useRoute, useRouter } from 'vue-router'
 import { STATIC, get, type DocIndexEntry, type Mention, type TextPage } from '../api'
 import NuovaRelazione from '../components/NuovaRelazione.vue'
@@ -89,6 +90,13 @@ function leggiSelezione() {
   while (end < seg.text.length && lettera(seg.text[end]) && lettera(seg.text[end - 1])) end++
   selezione.value = end > start ? { seg, start, end } : null
 }
+// Sul telefono il pannello starebbe sotto tutto il testo: quando c'è qualcosa da mostrare (una menzione, un tratto
+// selezionato, una proposta) diventa un foglio fisso in basso, e chi legge non perde il punto in cui era.
+const foglio = computed(() => !!(active.value || selezione.value || proposta.value))
+function chiudiFoglio() {
+  proposta.value = null; active.value = null; activeSeg.value = null; selezione.value = null
+  window.getSelection?.()?.removeAllRanges()
+}
 function daSelezione() {
   if (!selezione.value) return
   const { seg, start, end } = selezione.value
@@ -149,12 +157,15 @@ watch(() => [route.query.pagina, route.query.documento], load)
         </p>
       </article>
     </div>
-    <aside class="card">
-      <template v-if="active">
+    <aside class="card" :class="{ foglio }">
+      <button v-if="foglio" type="button" class="chiudi-foglio" aria-label="Chiudi il pannello" title="Chiudi il pannello" @click="chiudiFoglio"><X :size="18" aria-hidden="true" /></button>
+      <!-- mentre si propone una marcatura il pannello mostra solo il modulo: il resto torna chiudendolo -->
+      <template v-if="proposta" />
+      <template v-else-if="active">
         <h2>{{ active.surface }}</h2>
         <p>Entità: <RouterLink :to="{ name: 'scheda', params: { id: active.entity } }">{{ active.label }}</RouterLink></p>
         <p>Provenienza: <code>{{ active.provenance }}</code><br>Certezza: {{ active.cert }}</p>
-        <button v-if="puoProporre && !proposta" type="button" class="secondary proponi-da" @click="daMenzione">Proponi una correzione</button>
+        <button v-if="puoProporre" type="button" class="secondary proponi-da" @click="daMenzione">Proponi una correzione</button>
         <NuovaRelazione v-if="!STATIC && sessione.amministratore && activeSeg" :segmento="activeSeg.id" :soggetto="active" :menzioni="activeSeg.mentions" />
       </template>
       <p v-else class="muted">Nessuna menzione selezionata.</p>
@@ -171,6 +182,8 @@ watch(() => [route.query.pagina, route.query.documento], load)
 </template>
 
 <style scoped>
+/* nel pannello il modulo delle proposte sta da solo: niente filetto sopra */
+aside .proponi { border-top: 0; margin-top: 0; padding-top: 0; }
 .naviga { margin-bottom: 1rem; }
 .cerca { max-width: 28rem; margin-top: .6rem; }
 .risultati { list-style: none; padding: .6rem 1rem; max-width: 40rem; }

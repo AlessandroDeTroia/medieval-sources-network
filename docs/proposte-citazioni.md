@@ -21,7 +21,26 @@ Si parte in tre modi:
 - **da un tratto del testo:** si seleziona il tratto, anche non marcato, e poi «Proponi una marcatura». Il tratto deve
   stare in un solo passo.
 
-Poi si sistema il tratto e si sceglie la scheda:
+Il modulo va **a passi**, uno alla volta, perché non riempia il pannello: si vede solo ciò che serve ora.
+
+1. **Il tratto:** il testo evidenziato, i pulsanti per allargarlo o stringerlo e, se si parte da una menzione, come è
+   marcato ora.
+2. **La scheda:** in cima il tratto scelto, come riassunto; sotto la ricerca o la scheda nuova. «Avanti» si attiva
+   solo a scheda scelta.
+3. **Controlla e invia:** tratto → scheda, che cosa cambierebbe, la nota e l'invio.
+
+I passi fatti restano in alto come collegamenti, e anche «Indietro» riporta al passo prima: le scelte non si perdono.
+A ogni passo il fuoco va al titolo del modulo, così chi usa un lettore di schermo sa dove si trova.
+
+Il pannello del Lettore non costringe a scorrere fino in fondo alla pagina:
+
+- **sullo schermo largo** resta accanto al testo, sotto la barra in alto, e se è più alto dello schermo scorre dentro
+  di sé. Mentre si propone mostra solo il modulo; chiudendolo torna la menzione;
+- **sul telefono** il pannello starebbe sotto tutto il testo. Con una menzione, un tratto selezionato o una proposta
+  diventa un foglio fisso in basso, alto al massimo il 60% dello schermo, con un pulsante per chiuderlo. Il testo resta
+  dov'era.
+
+Ecco che cosa si decide nei passi:
 
 - **Il tratto** si allarga o si stringe di una parola ai due lati con i pulsanti accanto al testo evidenziato. Sui
   telefoni selezionare con precisione è scomodo, e così non serve. Gli spazi ai margini si tolgono da soli. Il tratto
