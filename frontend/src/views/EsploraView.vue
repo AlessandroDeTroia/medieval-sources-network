@@ -12,7 +12,7 @@
 <script setup lang="ts">
 import {
   BookOpenText, CircleCheck, Columns2, Download, Grid3x3, Info, Layers, LoaderCircle, Map as IconaMappa, MousePointerClick, Network,
-  PanelLeftClose, PanelLeftOpen, Redo2, RotateCw, Save, Shrink, Sigma, TriangleAlert, Undo2,
+  PanelLeftClose, PanelLeftOpen, Redo2, RotateCw, Save, Shrink, Sigma, Table2, TriangleAlert, Undo2,
 } from 'lucide-vue-next'
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch, type Component } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -29,7 +29,7 @@ import { numero } from '../fonti'
 import { DEFINIZIONI, MISURE_EVIDENZA, NODI_MOLTI, evidenze, filtra, spiegazioni } from '../rete'
 import {
   Cronologia, DOMANDE, NOTE_MODO, VISTE, adiacenze, breve, connessioneComune, effettoSenza, esitoAggiornamento, improntaDi,
-  COPRESENZA_LUOGO, descriviTipi, legamiPersonaLuogo, lettura, livelliDi, luoghiPerTipo, matriceAmmessa, misuraDellaDomanda, personePerTipo,
+  COPRESENZA_LUOGO, descriviTipi, legamiPersonaLuogo, lettura, livelliDi, luoghiPerTipo, analisiAmmessa, matriceAmmessa, misuraDellaDomanda, personePerTipo,
   relazioniNellaRete, reteSuperata, senzaNodo, tipoPrincipale,
   vistaDaIndirizzo, vistaEffettiva, vistaInIndirizzo,
   type Domanda, type PerTipo, type RelazioniAmbito, type FaseAggiornamento, type Impronta, type Modo, type Mostra, type OrdineMatrice, type StatoVista,
@@ -308,7 +308,7 @@ function scegliDomanda(d: Domanda) {
   else if (prima === 'dove' && vs.mostra === 'insieme') vs.mostra = 'grafo'
 }
 const vistaEff = computed<Mostra>(() => vistaEffettiva(vs.mostra, vs.modo, vs.domanda))
-const visteDisponibili = computed(() => VISTE.filter(v => v.id !== 'matrice' || matriceAmmessa(vs.modo, vs.domanda)))
+const visteDisponibili = computed(() => VISTE.filter(v => (v.id !== 'matrice' || matriceAmmessa(vs.modo, vs.domanda)) && (v.id !== 'analisi' || analisiAmmessa(vs.modo))))
 const conGrafo = computed(() => vistaEff.value === 'grafo' || vistaEff.value === 'insieme')
 const conMappa = computed(() => vistaEff.value === 'mappa' || vistaEff.value === 'insieme')
 
@@ -888,11 +888,14 @@ function openDemo(key: string) {
 
 let pronto = false
 const superata = computed(() => reteSuperata(fase.value) && !!graph.value)
-const ICONE_VISTE: Record<Mostra, Component> = { grafo: Network, insieme: Columns2, mappa: IconaMappa, matrice: Grid3x3 }
+const ICONE_VISTE: Record<Mostra, Component> = { grafo: Network, insieme: Columns2, mappa: IconaMappa, matrice: Grid3x3, analisi: Table2 }
 const SPIEGA_VISTE: Record<Mostra, string> = {
   grafo: 'Grafo: chi è citato con chi', insieme: 'Grafo e mappa affiancati, collegati nei due sensi',
   mappa: 'Mappa dei luoghi citati', matrice: 'Matrice dei legami, per gruppi',
+  analisi: 'Analisi: in evidenza, misure per nodo e verifiche della rete',
 }
+/** Dall'analisi un clic su un nome lo sceglie e torna al grafo, dove lo si vede al centro. */
+function dalLAnalisi(id: string) { scegliNodo(id); vs.mostra = 'grafo' }
 const bloccoSalva = computed(() => motivoBlocco('account', ruoloDi(sessione.value, STATIC)))
 onMounted(async () => {
   window.addEventListener('keydown', tasto)
@@ -914,12 +917,62 @@ onMounted(async () => {
   annuncia = true
 })
 onBeforeUnmount(() => window.removeEventListener('keydown', tasto))
+
+// ------------------------------------------------------------------ tutto nello schermo
+// Su uno schermo abbastanza grande il banco (filtri, grafo o mappa, lettura) è alto quanto la finestra sotto la
+// testata: niente da cercare scorrendo in basso. Ogni colonna scorre dentro di sé; grafo e mappa prendono lo spazio
+// che avanza. Su schermi piccoli la pagina torna a scorrere, perché non ci starebbe nulla.
+const A_SCHERMO = '(min-width: 1024px) and (min-height: 560px)'
+const ALTEZZA_MINIMA = 480
+const banco = ref<HTMLElement | null>(null)
+const aSchermo = ref(false)
+const altezzaBanco = ref<number | null>(null)
+let media: MediaQueryList | null = null
+let osserva: ResizeObserver | null = null
+function misuraBanco() {
+  aSchermo.value = !!media?.matches
+  if (!aSchermo.value || !banco.value) { altezzaBanco.value = null; return }
+  const sopra = banco.value.getBoundingClientRect().top + window.scrollY
+  altezzaBanco.value = Math.max(ALTEZZA_MINIMA, Math.floor(window.innerHeight - sopra - 12))
+}
+onMounted(() => {
+  media = window.matchMedia?.(A_SCHERMO) ?? null
+  if (!media) return
+  misuraBanco()
+  media.addEventListener?.('change', misuraBanco)
+  window.addEventListener('resize', misuraBanco)
+  // la testata cambia altezza (un avviso, le etichette su due righe): il banco si rimisura
+  if (typeof ResizeObserver !== 'undefined') {
+    osserva = new ResizeObserver(misuraBanco)
+    const testa = document.querySelector('.esplora-testa')
+    if (testa) osserva.observe(testa)
+  }
+})
+onBeforeUnmount(() => {
+  media?.removeEventListener?.('change', misuraBanco)
+  window.removeEventListener('resize', misuraBanco)
+  osserva?.disconnect()
+})
 </script>
 
 <template>
+  <!-- una sola riga: titolo, scelte attive, modalità ed esportazione; le domande stanno sopra il grafo -->
+  <div class="esplora-testa">
   <div class="testata">
     <h1>Esplora</h1>
-    <SceltaDomanda :model-value="vs.domanda" @update:model-value="scegliDomanda" />
+    <div class="scelte-attive">
+      <IconaAzione :icona="Undo2" etichetta="Indietro: torna al passo precedente" lato="sinistra" :disabilitato="!quantiIndietro" @click="indietro" />
+      <IconaAzione :icona="Redo2" etichetta="Avanti: rifai il passo annullato" lato="sinistra" :disabilitato="!quantiAvanti" @click="avanti" />
+      <span class="muted">Stai guardando:</span>
+      <ul class="etichette" aria-label="Scelte attive">
+        <li v-for="e in etichette" :key="e.testo" :class="e.tipo">
+          <span>{{ e.testo }}</span>
+          <button v-if="e.togli" type="button" class="togli" :aria-label="e.aria" :title="e.aria" @click="e.togli">×</button>
+        </li>
+      </ul>
+      <span v-if="graph" class="muted conteggio" :class="{ appena: appenaAggiornato, superato: superata }">· {{ num(nodiConLegami) }} {{ nodiConLegami === 1 ? nomeNodi[0] : nomeNodi[1] }} con legami, {{ num(archiVisibili) }} legami</span>
+      <span v-if="loading" class="muted aggiorno"><LoaderCircle class="gira" :size="14" aria-hidden="true" /> aggiorno</span>
+    </div>
     <div class="destra">
       <div class="modo" role="group" aria-label="Modalità">
         <button type="button" :class="{ scelto: !avanzata }" :aria-pressed="!avanzata" @click="scegliModo('base')">Base</button>
@@ -929,23 +982,12 @@ onBeforeUnmount(() => window.removeEventListener('keydown', tasto))
                    :disabilitato="!graph" @click="apriEsporta" />
     </div>
   </div>
-  <div class="scelte-attive">
-    <IconaAzione :icona="Undo2" etichetta="Indietro: torna al passo precedente" lato="sinistra" :disabilitato="!quantiIndietro" @click="indietro" />
-    <IconaAzione :icona="Redo2" etichetta="Avanti: rifai il passo annullato" lato="sinistra" :disabilitato="!quantiAvanti" @click="avanti" />
-    <span class="muted">Stai guardando:</span>
-    <ul class="etichette" aria-label="Scelte attive">
-      <li v-for="e in etichette" :key="e.testo" :class="e.tipo">
-        <span>{{ e.testo }}</span>
-        <button v-if="e.togli" type="button" class="togli" :aria-label="e.aria" :title="e.aria" @click="e.togli">×</button>
-      </li>
-    </ul>
-    <span v-if="graph" class="muted conteggio" :class="{ appena: appenaAggiornato, superato: superata }">· {{ num(nodiConLegami) }} {{ nodiConLegami === 1 ? nomeNodi[0] : nomeNodi[1] }} con legami, {{ num(archiVisibili) }} legami</span>
-    <span v-if="loading" class="muted aggiorno"><LoaderCircle class="gira" :size="14" aria-hidden="true" /> aggiorno</span>
-  </div>
   <p v-if="notaModo" class="nota-modo" role="status"><span>{{ notaModo }}</span>
     <button type="button" class="togli" aria-label="Chiudi l'avviso" @click="notaModo = ''">×</button></p>
 
-  <div class="banco" :class="{ chiuso: !filtersOpen }">
+  </div>
+
+  <div ref="banco" class="banco" :class="{ chiuso: !filtersOpen, 'a-schermo': aSchermo }" :style="altezzaBanco ? { height: `${altezzaBanco}px` } : undefined">
     <aside class="pannello" aria-label="Filtri">
       <button type="button" class="apri-filtri" :aria-expanded="filtersOpen" :aria-label="filtersOpen ? 'Chiudi i filtri' : 'Apri i filtri'"
               :title="filtersOpen ? 'Chiudi i filtri' : 'Apri i filtri'" @click="filtersOpen = !filtersOpen">
@@ -1006,6 +1048,21 @@ onBeforeUnmount(() => window.removeEventListener('keydown', tasto))
         </p>
       </div>
 
+      <!-- quali legami disegnare è una scelta come le altre: sta con i filtri, e lascia al grafo tutta l'altezza -->
+      <section v-if="graph && conGrafo" class="card legami-grafo">
+        <LivelliLegenda v-if="conGrafo && statoLivelli && disponibili.length" :disponibili="disponibili" :accesi="q.livelli ?? []"
+                        :copresenza="q.copresenza !== false" :pesi="q.pesi ?? {}" :colori="coloriLivello" :avanzata="avanzata"
+                        :unita="UNIT_LABEL[q.unita]" :avvertenze="livelliAggiornati ? statoLivelli.avvertenze : []" :inferite="conInferite"
+                        @cambia="cambiaLivelli" />
+        <p class="livelli small">
+          <span class="campione" aria-hidden="true"></span> Legame grigio: co-presenza {{ UNIT_LABEL[q.unita] }}, cioè chi è citato con chi,
+          non che rapporto c'era.<template v-if="q.livelli?.length"> Gli archi colorati sono le relazioni dichiarate dalle fonti, anche tra chi non è
+          citato insieme: un clic su un legame ne mostra tipi, livelli e prove</template><template v-else-if="!STATIC"> Le relazioni dichiarate (parentele,
+          uffici, signorie, origine) si accendono qui sopra o con la domanda <a href="#" @click.prevent="scegliDomanda('legami')">«Relazioni»</a></template><template
+            v-if="avanzata && !STATIC">; le misure per livello sono nel riquadro «Livelli»</template><template v-if="!STATIC">.</template>
+          </p>
+      </section>
+
       <section class="card">
         <h2>Periodo</h2>
         <template v-if="anniPeriodo && (avail?.anni || q.ereditate)">
@@ -1056,6 +1113,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', tasto))
 
     <section class="lavoro" :aria-busy="loading">
       <div class="comandi">
+        <!-- le domande stanno sopra il grafo e la mappa a cui rispondono -->
+        <SceltaDomanda class="domande" :model-value="vs.domanda" @update:model-value="scegliDomanda" />
         <template v-if="avanzata && graph">
           <label>Dimensione<select v-model="sizeBy" aria-label="Dimensione dei nodi"><option v-for="m in MEASURES" :key="m">{{ m }}</option></select></label>
           <label>Colore<select v-model="colorBy" aria-label="Colore dei nodi"><option value="comunita">comunità</option><option value="tipo">tipo</option>
@@ -1089,12 +1148,13 @@ onBeforeUnmount(() => window.removeEventListener('keydown', tasto))
       <p v-if="error && fase !== 'errore'" class="error" role="alert">{{ error }}</p>
       <div v-if="ridotta" class="ridotta" role="note">
         <Shrink :size="18" aria-hidden="true" />
-        <p><strong>Rete ridotta</strong>: si vedono i {{ numero(ridotta.nodi) }} nodi più legati su {{ numero(ridotta.nodi_totali) }}
-          ({{ numero(ridotta.archi) }} archi su {{ numero(ridotta.archi_totali) }}); le misure sono calcolate su quelli mostrati.
-          Per il resto restringi le fonti o il periodo, cerca una persona con «trova un nodo» e stringi la rete intorno a lei, oppure mostra
+        <p><strong>Rete ridotta</strong>: si vedono i {{ numero(ridotta.nodi) }} nodi più legati su {{ numero(ridotta.nodi_totali) }} · mostrane
           <template v-for="(l, i) in LIMITI_NODI" :key="l"><button type="button" class="link limite" :aria-pressed="(q.limite ?? LIMITE_NODI) === l"
             :disabled="(q.limite ?? LIMITE_NODI) === l" @click="q.limite = l === LIMITE_NODI ? undefined : l">{{ numero(l) }}</button>{{ i < LIMITI_NODI.length - 1 ? ' · ' : '' }}</template>
-          nodi. La rete salvata si calcola intera.</p>
+          <details class="perche"><summary>perché?</summary>
+            {{ numero(ridotta.archi) }} archi su {{ numero(ridotta.archi_totali) }}; le misure sono calcolate su quelli mostrati.
+            Per il resto restringi le fonti o il periodo, oppure cerca una persona con «trova un nodo» e stringi la rete intorno a lei.
+            La rete salvata si calcola intera.</details></p>
       </div>
       <div v-if="missing" class="card avviso">
         <p><strong>Combinazione non precalcolata nella versione dimostrativa.</strong>
@@ -1131,11 +1191,12 @@ onBeforeUnmount(() => window.removeEventListener('keydown', tasto))
             <a href="#" @click.prevent="mostraTutto">Disegna tutto</a>.
           </p>
           <p v-if="avvisoGrafo" class="avviso-blu small">{{ avvisoGrafo }}</p>
+          <p v-if="narrativa" class="small"><span class="tag secondo">rete secondo l'autore della fonte</span></p>
         </div>
 
         <div class="viste-corpo" :class="[vistaEff, { superata }]" :inert="superata || undefined">
           <div v-if="conGrafo" class="riquadro-grafo">
-            <GraphCanvas v-if="visibile?.nodes.length" :run="visibile" :size-by="dimensione" :color-by="colore" :focus="q.persone" :selected="selected"
+            <GraphCanvas v-if="visibile?.nodes.length" :riempi="aSchermo" :run="visibile" :size-by="dimensione" :color-by="colore" :focus="q.persone" :selected="selected"
                          :accesi="accesiGrafo" :anelli="comuni" :primi="primiDomanda" :semplice="!avanzata" :relazioni="archiRelazione"
                          :fissa="fissa" :legame="legameScelto" @select="scegliNodo" @deselect="sfondo" @non-trovato="cercaFuori" @select-edge="scegliLegame">
               <template #trovati>
@@ -1171,7 +1232,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', tasto))
                 <strong>{{ t.etichetta }}</strong>: {{ t.significato }}<template v-if="t.origine === 'esterno'">{{ ' ' }}<span class="esterno">dato esterno</span></template></li>
             </ul>
             <p v-if="caricandoCollegamenti" class="muted small aggiorno"><LoaderCircle class="gira" :size="14" aria-hidden="true" /> Carico i legami tra persone e luoghi…</p>
-            <PlacesMap v-if="luoghiMappa.length" :places="luoghiMappa" :accesi="accesiMappa" :scelto="luogo" :note="noteMappa" :colori="coloriMappa" @select="scegliLuogo" />
+            <PlacesMap v-if="luoghiMappa.length" class="mappa-luoghi" :places="luoghiMappa" :accesi="accesiMappa" :scelto="luogo" :note="noteMappa" :colori="coloriMappa" @select="scegliLuogo" />
             <p v-else class="muted small">
               Nessun luogo con coordinate nell'ambito{{ q.persone.length ? ` citato insieme ${q.persone.length === 1 ? 'alla persona' : 'alle persone scelte'}` : '' }}{{ q.dal !== null || q.al !== null ? ' nel periodo' : '' }}.
               <template v-if="avail?.tipi.place"> Le fonti dell'ambito hanno {{ num(avail.tipi.place) }} menzioni di luoghi, ma i luoghi non hanno ancora coordinate:
@@ -1187,24 +1248,86 @@ onBeforeUnmount(() => window.removeEventListener('keydown', tasto))
           </div>
           <MatriceRete v-if="vistaEff === 'matrice' && visibile" :run="visibile" :ordine="ordineMatrice" :scegli-ordine="avanzata" :selected="selected"
                        @ordine="ordineMatrice = $event" @select="scegliNodo" />
+          <!-- analisi (solo avanzata): ciò che prima stava sotto il banco, qui scorre dentro il riquadro -->
+          <div v-if="vistaEff === 'analisi'" class="riquadro-analisi">
+            <section v-if="ev" class="evidenza" aria-labelledby="evidenza-titolo">
+              <h2 id="evidenza-titolo">In evidenza</h2>
+              <p class="muted small">Calcolato nel tuo browser sulla rete disegnata, a ogni cambio di filtro; un clic su un nome lo porta al centro del grafo.
+                <template v-if="(visibile as { nascosti?: number } | null)?.nascosti"> Le misure per nodo sono quelle della rete intera.</template></p>
+              <div class="spiegazioni">
+                <div v-for="sp in letture" :key="sp.tema" class="spiegazione">
+                  <h3>{{ sp.tema }}</h3>
+                  <p><template v-for="(pz, i) in sp.pezzi" :key="i"><template v-if="typeof pz === 'string'">{{ pz }}</template><TermineSpiegato v-else v-bind="pz" /></template></p>
+                </div>
+              </div>
+              <p class="muted small">Frasi fisse con i valori di questa rete; le soglie sono indicative. Passa sopra le parole sottolineate,
+                o toccale, per vedere il valore e che cosa misura.</p>
+              <div class="evidenza-griglia">
+                <div class="card">
+                  <h3>La rete</h3>
+                  <table><tbody>
+                    <tr><td>nodi · legami</td><td class="num">{{ num(ev.nodi) }} · {{ num(ev.archi) }}</td></tr>
+                    <tr><td><TermineSpiegato t="densità" :valore="fmt(ev.densita)" :spiega="DEFINIZIONI.densita" /></td><td class="num">{{ fmt(ev.densita) }}</td></tr>
+                    <tr><td><TermineSpiegato t="grado medio" :valore="num(ev.gradoMedio)" :spiega="DEFINIZIONI.gradoMedio" /></td><td class="num">{{ num(ev.gradoMedio) }}</td></tr>
+                    <tr><td><TermineSpiegato t="centralizzazione del grado" :valore="fmt(ev.centralizzazione)" :spiega="DEFINIZIONI.centralizzazione" /></td><td class="num">{{ fmt(ev.centralizzazione) }}</td></tr>
+                    <tr v-if="ev.transitivita !== null"><td><TermineSpiegato t="transitività" :valore="fmt(ev.transitivita)" :spiega="DEFINIZIONI.transitivita" /></td><td class="num">{{ fmt(ev.transitivita) }}</td></tr>
+                    <tr><td><TermineSpiegato t="componenti" :valore="String(ev.componenti)" :spiega="DEFINIZIONI.componenti" /></td><td class="num">{{ ev.componenti }}<template v-if="ev.componenti > 1"> · la maggiore ha il {{ pct(ev.quotaPrincipale) }}</template></td></tr>
+                    <tr v-if="ev.conInferenze"><td><TermineSpiegato t="nodi con menzioni inferite" :valore="num(ev.conInferenze)" :spiega="DEFINIZIONI.inferite" /></td><td class="num">{{ pct(ev.conInferenze / ev.nodi) }}</td></tr>
+                  </tbody></table>
+                </div>
+                <div v-for="m in MISURE_EVIDENZA" :key="m" class="card">
+                  <h3>Primi per <TermineSpiegato :t="m" :valore="m" :spiega="DEFINIZIONI[m]" /></h3>
+                  <ol v-if="ev.primi[m].length"><li v-for="v in ev.primi[m]" :key="v.id"><a href="#" @click.prevent="dalLAnalisi(String(v.id))">{{ v.label }}</a> <span class="muted">{{ fmt(v.valore) }}</span></li></ol>
+                  <p v-else class="muted small">tutti a zero</p>
+                </div>
+                <div v-if="ev.ponti.length" class="card">
+                  <h3>Ponti</h3>
+                  <p class="muted small">Molta intermediazione per pochi legami: collegano parti che altrimenti resterebbero lontane (Burt 1992).</p>
+                  <ol><li v-for="v in ev.ponti" :key="v.id"><a href="#" @click.prevent="dalLAnalisi(String(v.id))">{{ v.label }}</a></li></ol>
+                </div>
+                <div v-if="ev.legami.length" class="card">
+                  <h3>Legami più forti</h3>
+                  <ol><li v-for="l in ev.legami" :key="`${l.a.id}-${l.b.id}`">
+                    <a href="#" @click.prevent="dalLAnalisi(String(l.a.id))">{{ l.a.label }}</a> – <a href="#" @click.prevent="dalLAnalisi(String(l.b.id))">{{ l.b.label }}</a>
+                    <span class="muted">{{ num(l.peso) }}</span></li></ol>
+                </div>
+                <div class="card">
+                  <h3>Comunità</h3>
+                  <p class="small">{{ ev.comunita.numero }} comunità<template v-if="stats.modularita !== undefined">, modularità {{ fmt(stats.modularita) }}</template>.</p>
+                  <ol><li v-for="cm in ev.comunita.grandi" :key="cm.comunita">{{ cm.nodi }} nodi, attorno a
+                    <a href="#" @click.prevent="dalLAnalisi(String(cm.guida.id))">{{ cm.guida.label }}</a></li></ol>
+                </div>
+              </div>
+            </section>
+
+            <details v-if="graph" class="misure" :open="misureAperte" @toggle="misureAperte = ($event.target as HTMLDetailsElement).open">
+              <summary><h2>Misure per nodo</h2> <span class="muted small">{{ num(graph.nodes.length) }} nodi · {{ misureAperte ? 'chiudi' : 'apri la tabella' }}</span></summary>
+              <template v-if="misureAperte">
+              <p class="muted small">Betweenness e closeness sulla distanza 1/peso (Newman 2001; Opsahl et al. 2010); comunità con Louvain (Blondel et al. 2008).
+                Nella rete ego le misure sono calcolate sulla sola rete ego (Crossley et al. 2015). Si mostrano i primi 100 per la misura scelta.</p>
+              <div class="scorri"><table>
+                <thead><tr><th>Nome</th><th>Tipo</th><th class="num">Menzioni</th><th class="num">di cui inferite</th>
+                  <th v-for="m in MEASURES" :key="m" class="num sortable" @click="sortBy = m">{{ m }}{{ sortBy === m ? ' ▾' : '' }}</th><th class="num">Comunità</th></tr></thead>
+                <tbody>
+                  <tr v-for="r in rows.slice(0, 100)" :key="r.id" :class="{ scelta: String(r.id) === selected }" @click="dalLAnalisi(String(r.id))">
+                    <td>{{ r.label }}</td><td>{{ KIND_ONE[r.tipo] ?? r.tipo }}</td><td class="num">{{ r.menzioni }}</td><td class="num">{{ r.inferite || '' }}</td>
+                    <td v-for="m in MEASURES" :key="m" class="num">{{ fmt((r as Record<string, unknown>)[m]) }}</td>
+                    <td class="num">{{ (r as Record<string, unknown>).comunita }}</td>
+                  </tr>
+                </tbody>
+              </table></div>
+              </template>
+            </details>
+
+            <NetworkChecks v-if="saved" :run="saved" @updated="loadSaved(saved.id)" />
+            <p v-else-if="graph" class="muted small">Robustezza e modello nullo si calcolano sulle reti salvate.</p>
+          </div>
         </div>
 
-        <LivelliLegenda v-if="conGrafo && statoLivelli && disponibili.length" :disponibili="disponibili" :accesi="q.livelli ?? []"
-                        :copresenza="q.copresenza !== false" :pesi="q.pesi ?? {}" :colori="coloriLivello" :avanzata="avanzata"
-                        :unita="UNIT_LABEL[q.unita]" :avvertenze="livelliAggiornati ? statoLivelli.avvertenze : []" :inferite="conInferite"
-                        @cambia="cambiaLivelli" />
-        <p class="livelli small">
-          <span class="campione" aria-hidden="true"></span> Legame grigio: co-presenza {{ UNIT_LABEL[q.unita] }}, cioè chi è citato con chi,
-          non che rapporto c'era.<template v-if="q.livelli?.length"> Gli archi colorati sono le relazioni dichiarate dalle fonti, anche tra chi non è
-          citato insieme: un clic su un legame ne mostra tipi, livelli e prove</template><template v-else-if="!STATIC"> Le relazioni dichiarate (parentele,
-          uffici, signorie, origine) si accendono qui sopra o con la domanda <a href="#" @click.prevent="scegliDomanda('legami')">«Relazioni»</a></template><template
-            v-if="avanzata && !STATIC">; le misure per livello sono nel riquadro «Livelli»</template><template v-if="!STATIC">.</template>
-          <span v-if="narrativa" class="tag secondo">rete secondo l'autore della fonte</span>
-        </p>
       </template>
 
       <div class="striscia-tempo" :class="{ superata }">
-        <TimeLine v-if="avail?.anni || avail?.anni_con_ereditate" :series="avail.linea_del_tempo" :persona="result?.persona_nel_tempo" :quante="q.persone.length" :dal="q.dal" :al="q.al" :ereditate="q.ereditate" @period="setPeriod" />
+        <TimeLine v-if="avail?.anni || avail?.anni_con_ereditate" :series="avail.linea_del_tempo" :persona="result?.persona_nel_tempo" :quante="q.persone.length" :dal="q.dal" :al="q.al" :ereditate="q.ereditate" :compatta="aSchermo" @period="setPeriod" />
         <p v-else-if="avail" class="muted small">Linea del tempo: le fonti scelte non hanno documenti datati. Nelle cronache il tempo è l'ordine del racconto.</p>
       </div>
     </section>
@@ -1343,86 +1466,14 @@ onBeforeUnmount(() => window.removeEventListener('keydown', tasto))
               <td><button type="button" class="link" @click="scegliNodo(String(r.id))">{{ r.label }}</button></td>
               <td class="num">{{ fmt(r.grado) }}</td><td class="num">{{ fmt(r.forza) }}</td><td class="num">{{ Number(r.betweenness ?? 0).toFixed(3) }}</td></tr></tbody>
           </table>
-          <p class="muted small">I primi 15 per {{ sortBy }}; la tabella completa è sotto, in «Misure per nodo».</p>
+          <p class="muted small">I primi 15 per {{ sortBy }}; la tabella completa è nella vista
+            <button type="button" class="link" @click="vs.mostra = 'analisi'">«Analisi»</button>.</p>
         </template>
         <LivelliRelazioni v-else-if="pannello === 'livelli' && avanzata" :parametri="exploreParams(q)" @scegli="scegliNodo(String($event))" />
       </div>
     </aside>
   </div>
 
-  <template v-if="avanzata">
-    <section v-if="ev" class="evidenza" aria-labelledby="evidenza-titolo">
-      <h2 id="evidenza-titolo">In evidenza</h2>
-      <p class="muted small">Calcolato nel tuo browser sulla rete disegnata, a ogni cambio di filtro; un clic su un nome lo porta al centro del grafo.
-        <template v-if="(visibile as { nascosti?: number } | null)?.nascosti"> Le misure per nodo sono quelle della rete intera.</template></p>
-      <div class="spiegazioni">
-        <div v-for="sp in letture" :key="sp.tema" class="spiegazione">
-          <h3>{{ sp.tema }}</h3>
-          <p><template v-for="(pz, i) in sp.pezzi" :key="i"><template v-if="typeof pz === 'string'">{{ pz }}</template><TermineSpiegato v-else v-bind="pz" /></template></p>
-        </div>
-      </div>
-      <p class="muted small">Frasi fisse con i valori di questa rete; le soglie sono indicative. Passa sopra le parole sottolineate,
-        o toccale, per vedere il valore e che cosa misura.</p>
-      <div class="evidenza-griglia">
-        <div class="card">
-          <h3>La rete</h3>
-          <table><tbody>
-            <tr><td>nodi · legami</td><td class="num">{{ num(ev.nodi) }} · {{ num(ev.archi) }}</td></tr>
-            <tr><td><TermineSpiegato t="densità" :valore="fmt(ev.densita)" :spiega="DEFINIZIONI.densita" /></td><td class="num">{{ fmt(ev.densita) }}</td></tr>
-            <tr><td><TermineSpiegato t="grado medio" :valore="num(ev.gradoMedio)" :spiega="DEFINIZIONI.gradoMedio" /></td><td class="num">{{ num(ev.gradoMedio) }}</td></tr>
-            <tr><td><TermineSpiegato t="centralizzazione del grado" :valore="fmt(ev.centralizzazione)" :spiega="DEFINIZIONI.centralizzazione" /></td><td class="num">{{ fmt(ev.centralizzazione) }}</td></tr>
-            <tr v-if="ev.transitivita !== null"><td><TermineSpiegato t="transitività" :valore="fmt(ev.transitivita)" :spiega="DEFINIZIONI.transitivita" /></td><td class="num">{{ fmt(ev.transitivita) }}</td></tr>
-            <tr><td><TermineSpiegato t="componenti" :valore="String(ev.componenti)" :spiega="DEFINIZIONI.componenti" /></td><td class="num">{{ ev.componenti }}<template v-if="ev.componenti > 1"> · la maggiore ha il {{ pct(ev.quotaPrincipale) }}</template></td></tr>
-            <tr v-if="ev.conInferenze"><td><TermineSpiegato t="nodi con menzioni inferite" :valore="num(ev.conInferenze)" :spiega="DEFINIZIONI.inferite" /></td><td class="num">{{ pct(ev.conInferenze / ev.nodi) }}</td></tr>
-          </tbody></table>
-        </div>
-        <div v-for="m in MISURE_EVIDENZA" :key="m" class="card">
-          <h3>Primi per <TermineSpiegato :t="m" :valore="m" :spiega="DEFINIZIONI[m]" /></h3>
-          <ol v-if="ev.primi[m].length"><li v-for="v in ev.primi[m]" :key="v.id"><a href="#" @click.prevent="scegliNodo(String(v.id))">{{ v.label }}</a> <span class="muted">{{ fmt(v.valore) }}</span></li></ol>
-          <p v-else class="muted small">tutti a zero</p>
-        </div>
-        <div v-if="ev.ponti.length" class="card">
-          <h3>Ponti</h3>
-          <p class="muted small">Molta intermediazione per pochi legami: collegano parti che altrimenti resterebbero lontane (Burt 1992).</p>
-          <ol><li v-for="v in ev.ponti" :key="v.id"><a href="#" @click.prevent="scegliNodo(String(v.id))">{{ v.label }}</a></li></ol>
-        </div>
-        <div v-if="ev.legami.length" class="card">
-          <h3>Legami più forti</h3>
-          <ol><li v-for="l in ev.legami" :key="`${l.a.id}-${l.b.id}`">
-            <a href="#" @click.prevent="scegliNodo(String(l.a.id))">{{ l.a.label }}</a> – <a href="#" @click.prevent="scegliNodo(String(l.b.id))">{{ l.b.label }}</a>
-            <span class="muted">{{ num(l.peso) }}</span></li></ol>
-        </div>
-        <div class="card">
-          <h3>Comunità</h3>
-          <p class="small">{{ ev.comunita.numero }} comunità<template v-if="stats.modularita !== undefined">, modularità {{ fmt(stats.modularita) }}</template>.</p>
-          <ol><li v-for="cm in ev.comunita.grandi" :key="cm.comunita">{{ cm.nodi }} nodi, attorno a
-            <a href="#" @click.prevent="scegliNodo(String(cm.guida.id))">{{ cm.guida.label }}</a></li></ol>
-        </div>
-      </div>
-    </section>
-
-    <details v-if="graph" class="misure" :open="misureAperte" @toggle="misureAperte = ($event.target as HTMLDetailsElement).open">
-      <summary><h2>Misure per nodo</h2> <span class="muted small">{{ num(graph.nodes.length) }} nodi · {{ misureAperte ? 'chiudi' : 'apri la tabella' }}</span></summary>
-      <template v-if="misureAperte">
-      <p class="muted small">Betweenness e closeness sulla distanza 1/peso (Newman 2001; Opsahl et al. 2010); comunità con Louvain (Blondel et al. 2008).
-        Nella rete ego le misure sono calcolate sulla sola rete ego (Crossley et al. 2015). Si mostrano i primi 100 per la misura scelta.</p>
-      <div class="scorri"><table>
-        <thead><tr><th>Nome</th><th>Tipo</th><th class="num">Menzioni</th><th class="num">di cui inferite</th>
-          <th v-for="m in MEASURES" :key="m" class="num sortable" @click="sortBy = m">{{ m }}{{ sortBy === m ? ' ▾' : '' }}</th><th class="num">Comunità</th></tr></thead>
-        <tbody>
-          <tr v-for="r in rows.slice(0, 100)" :key="r.id" :class="{ scelta: String(r.id) === selected }" @click="scegliNodo(String(r.id))">
-            <td>{{ r.label }}</td><td>{{ KIND_ONE[r.tipo] ?? r.tipo }}</td><td class="num">{{ r.menzioni }}</td><td class="num">{{ r.inferite || '' }}</td>
-            <td v-for="m in MEASURES" :key="m" class="num">{{ fmt((r as Record<string, unknown>)[m]) }}</td>
-            <td class="num">{{ (r as Record<string, unknown>).comunita }}</td>
-          </tr>
-        </tbody>
-      </table></div>
-      </template>
-    </details>
-
-    <NetworkChecks v-if="saved" :run="saved" @updated="loadSaved(saved.id)" />
-    <p v-else-if="graph" class="muted small">Robustezza e modello nullo si calcolano sulle reti salvate.</p>
-  </template>
 
   <div v-if="esporta" class="velo" @click.self="esporta = false">
     <div class="dialogo" role="dialog" aria-modal="true" aria-labelledby="titolo-esporta">
@@ -1487,7 +1538,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', tasto))
 .testata button:hover { border-color: var(--accent); color: var(--accent); }
 button.scelto, .testata button.scelto:hover { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 /* ---- scelte attive */
-.scelte-attive { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .5rem; font-size: .9rem; }
+.scelte-attive { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .5rem; font-size: .9rem; flex: 1 1 24rem; min-width: 0; }
 .etichette { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: .3rem; }
 .etichette li { display: inline-flex; align-items: center; gap: .1rem; background: var(--place-bg); color: var(--ink); border-radius: var(--radius); padding: .1rem .25rem .1rem .55rem; }
 .etichette li.persona, .etichette li.senza { background: var(--pers-bg); }
@@ -1530,6 +1581,11 @@ legend { font-size: .85rem; color: var(--muted); margin-bottom: .2rem; padding: 
 .comandi input[type=number] { width: 5rem; }
 .comandi .vista-check { align-self: flex-end; margin-bottom: .3rem; }
 .viste { margin-left: auto; display: flex; gap: .2rem; }
+.comandi .domande { align-self: center; }
+.ridotta details { display: inline; }
+.ridotta summary { display: inline; cursor: pointer; color: var(--link); margin-left: .3rem; }
+.ridotta details[open] summary { margin-right: .3rem; }
+.legami-grafo .livelli { margin: .4rem 0 0; }
 .sintesi p { margin: .2rem 0; }
 .viste-corpo { display: grid; grid-template-columns: minmax(0, 1fr); gap: .7rem; margin-top: .4rem; }
 .viste-corpo.insieme { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); --altezza-mappa: clamp(320px, 62vh, 560px); }
@@ -1612,7 +1668,10 @@ legend { font-size: .85rem; color: var(--muted); margin-bottom: .2rem; padding: 
 .trovate li + li { border-top: 1px solid var(--line); }
 .trovate .link { display: block; width: 100%; padding: .3rem .5rem; font-size: .88rem; color: var(--ink); }
 .trovate .link:hover, .trovate .link:focus-visible { background: var(--highlight); }
-.evidenza { margin-top: 1.2rem; }
+.evidenza { margin-top: 0; }
+.riquadro-analisi { min-width: 0; }
+.riquadro-analisi > * + * { margin-top: 1rem; }
+.a-schermo .riquadro-analisi { height: 100%; overflow-y: auto; overscroll-behavior: contain; padding-right: .3rem; }
 .spiegazioni { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: .4rem 1.4rem; margin-bottom: .3rem; }
 .spiegazione h3 { margin: 0 0 .2rem; font-size: .95rem; }
 .spiegazione p { margin: 0 0 .5rem; line-height: 1.5; }
@@ -1645,4 +1704,37 @@ tr.scelta { background: var(--highlight); }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .problemi-date ul { margin: .3rem 0; padding-left: 1.1rem; }
 .problemi-date li { margin: .2rem 0; }
+/* ---- tutto nello schermo (schermi da 1024×560 in su): il banco è alto quanto la finestra sotto la testata;
+   filtri e lettura scorrono dentro di sé, grafo e mappa prendono l'altezza che avanza, la linea del tempo resta in fondo */
+.banco.a-schermo { align-items: stretch; grid-template-rows: minmax(0, 1fr); grid-template-columns: 250px minmax(0, 1fr) minmax(240px, 310px); }
+.banco.a-schermo.chiuso { grid-template-columns: 2.6rem minmax(0, 1fr) minmax(240px, 310px); }
+.a-schermo .pannello { position: static; height: 100%; max-height: none; overflow-y: auto; overscroll-behavior: contain; padding-right: .2rem; }
+.a-schermo .riquadro-lettura { position: static; grid-column: auto; height: 100%; max-height: none; min-height: 0; }
+.a-schermo .riquadro-lettura .corpo { flex: 1 1 auto; min-height: 0; overscroll-behavior: contain; }
+/* se proprio non ci sta (finestra bassa), scorre la sola colonna centrale e il grafo non si schiaccia sotto i 200 px */
+.a-schermo .lavoro { display: flex; flex-direction: column; min-height: 0; overflow-y: auto; container-type: inline-size; }
+.a-schermo .comandi { align-items: center; }
+.a-schermo .comandi .domande { flex: 0 1 auto; min-width: 0; }
+.a-schermo .viste-corpo { min-height: 280px; }
+.a-schermo .viste-corpo > * { min-height: 0; }
+/* colonna centrale stretta: il titolo delle domande resta per i lettori di schermo, i segmenti solo con l'icona */
+@container (max-width: 780px) { .comandi .domande :deep(.titolo) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; } }
+@container (max-width: 520px) { .comandi .domande :deep(.segmenti button > span:not(.sr-only)) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); } }
+.a-schermo .lavoro > * { flex: none; }
+.a-schermo .sintesi { max-height: 4.6rem; overflow-y: auto; }
+.a-schermo .viste-corpo { flex: 1 1 auto; grid-template-rows: minmax(0, 1fr); --altezza-mappa: 100%; }
+.a-schermo .viste-corpo.matrice { overflow: auto; }
+.a-schermo .riquadro-grafo, .a-schermo .riquadro-mappa { min-height: 0; height: 100%; display: flex; flex-direction: column; }
+.a-schermo .riquadro-grafo > :not(.grafo-wrap) { flex: none; }
+.a-schermo .riquadro-mappa > * { flex: none; }
+.a-schermo .riquadro-mappa > .mappa-luoghi { flex: 1 1 auto; min-height: 180px; }
+.a-schermo .striscia-tempo { margin-top: .4rem; }
+@media (max-width: 1400px) {
+  .banco.a-schermo { grid-template-columns: 225px minmax(0, 1fr) minmax(220px, 265px); gap: .7rem; }
+  .banco.a-schermo.chiuso { grid-template-columns: 2.6rem minmax(0, 1fr) minmax(220px, 265px); }
+}
+@media (max-width: 1200px) {
+  .banco.a-schermo { grid-template-columns: 210px minmax(0, 1fr) minmax(210px, 240px); }
+  .banco.a-schermo.chiuso { grid-template-columns: 2.6rem minmax(0, 1fr) minmax(210px, 240px); }
+}
 </style>

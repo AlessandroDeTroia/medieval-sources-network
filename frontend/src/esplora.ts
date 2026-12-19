@@ -14,7 +14,7 @@ import { componenti, type Arco, type Nodo } from './rete'
 // ------------------------------------------------------------------ domande, viste, modalità
 export type Domanda = 'centro' | 'ponte' | 'gruppi' | 'legami' | 'tempo' | 'dove'
 export type Modo = 'base' | 'avanzata'
-export type Mostra = 'grafo' | 'insieme' | 'mappa' | 'matrice'
+export type Mostra = 'grafo' | 'insieme' | 'mappa' | 'matrice' | 'analisi'
 export type OrdineMatrice = 'gruppo' | 'grado' | 'nome'
 
 /** Le domande della lettura guidata. «breve» è il nome nel selettore, «etichetta» la domanda intera (titolo della
@@ -37,14 +37,16 @@ export const DOMANDE: VoceDomanda[] = [
 export const DOMANDA_PREDEFINITA: Domanda = 'centro'
 export const VISTE: { id: Mostra; etichetta: string }[] = [
   { id: 'grafo', etichetta: 'Grafo' }, { id: 'insieme', etichetta: 'Grafo e mappa' },
-  { id: 'mappa', etichetta: 'Mappa' }, { id: 'matrice', etichetta: 'Matrice' },
+  { id: 'mappa', etichetta: 'Mappa' }, { id: 'matrice', etichetta: 'Matrice' }, { id: 'analisi', etichetta: 'Analisi' },
 ]
 
 /** Nella base la matrice compare solo con «Quali gruppi» (Okoe et al. 2019; Ren et al. 2019). */
 export const matriceAmmessa = (modo: Modo, domanda: Domanda) => modo === 'avanzata' || domanda === 'gruppi'
-/** La vista che si mostra davvero: la matrice non ammessa ricade sul grafo. */
+/** «Analisi» (In evidenza, misure per nodo, verifiche) è della sola modalità avanzata. */
+export const analisiAmmessa = (modo: Modo) => modo === 'avanzata'
+/** La vista che si mostra davvero: la matrice o l'analisi non ammesse ricadono sul grafo. */
 export const vistaEffettiva = (mostra: Mostra, modo: Modo, domanda: Domanda): Mostra =>
-  mostra === 'matrice' && !matriceAmmessa(modo, domanda) ? 'grafo' : mostra
+  (mostra === 'matrice' && !matriceAmmessa(modo, domanda)) || (mostra === 'analisi' && !analisiAmmessa(modo)) ? 'grafo' : mostra
 /** La misura che dà la dimensione dei nodi nella base: la decide la domanda. */
 export function misuraDellaDomanda(domanda: Domanda): string {
   return domanda === 'ponte' ? 'betweenness' : domanda === 'tempo' ? 'forza' : 'grado'
@@ -53,11 +55,11 @@ export function misuraDellaDomanda(domanda: Domanda): string {
 /** Che cosa si aggiunge o si toglie passando da una modalità all'altra (REQ-UI-16). */
 export const NOTE_MODO: Record<Modo, string> = {
   base: 'Modalità base: tolte la scelta della misura e del colore, il peso minimo dei legami, l\'ambito per portale, tipo e raccolta, '
-    + '«Che cosa collegare», l\'unità del legame, la scheda Misure, la matrice fuori da «Quali gruppi» e il riquadro «In evidenza». '
+    + '«Che cosa collegare», l\'unità del legame, la scheda Misure, la matrice fuori da «Quali gruppi» e la vista «Analisi». '
     + 'Ciò che stavi guardando resta.',
   avanzata: 'Modalità avanzata: in più la scelta della misura e del colore, il peso minimo dei legami, l\'ambito per portale, '
-    + 'tipo e raccolta, «Che cosa collegare», l\'unità del legame, la scheda Misure, la matrice sempre disponibile, il riquadro '
-    + '«In evidenza», le reti salvate e le verifiche. Ciò che stavi guardando resta.',
+    + 'tipo e raccolta, «Che cosa collegare», l\'unità del legame, la scheda Misure, la matrice sempre disponibile, la vista '
+    + '«Analisi» (in evidenza, misure per nodo, verifiche), le reti salvate. Ciò che stavi guardando resta.',
 }
 
 // ------------------------------------------------------------------ indirizzo: parametri dell'interfaccia

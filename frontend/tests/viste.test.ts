@@ -455,7 +455,7 @@ describe('Esplora', () => {
 
   it('REQ-UI-05 le misure per nodo restano chiuse finché non si aprono; poi si ordinano per colonna', async () => {
     simulaApi(api as never, risposte())
-    const { wrapper } = await monta(EsploraView, {}, '/esplora?modo=avanzata')
+    const { wrapper } = await monta(EsploraView, {}, '/esplora?modo=avanzata&mostra=analisi')
     const misure = wrapper.find('details.misure')
     expect(misure.attributes('open')).toBeUndefined()
     expect(misure.find('table').exists()).toBe(false)                                  // nemmeno disegnata
@@ -639,8 +639,10 @@ describe('Esplora', () => {
 
   it('REQ-ANA-13 REQ-ANA-14 filtri della vista e riquadro «In evidenza» calcolato nel browser', async () => {
     simulaApi(api as never, risposte())
-    const { wrapper } = await monta(EsploraView, {}, '/esplora?modo=avanzata')
+    const { wrapper, router } = await monta(EsploraView, {}, '/esplora?modo=avanzata&mostra=analisi')
     const grafo = () => wrapper.findComponent({ name: 'GraphCanvas' })
+    const analisi = async () => { await wrapper.find('.viste button[aria-label="Analisi: in evidenza, misure per nodo e verifiche della rete"]').trigger('click'); await flushPromises() }
+    expect(grafo().exists()).toBe(false)                                       // l'analisi prende il posto del grafo
     const ev = wrapper.find('.evidenza')
     expect(ev.text()).toContain('nodi · legami3 · 2')
     expect(ev.text()).toContain('Primi per forza')
@@ -656,16 +658,20 @@ describe('Esplora', () => {
     expect(ev.text()).toMatch(/Manfredi di Svevia\s*–\s*Galvano Lancia\s*3/)
     expect(ev.text()).toContain('2 nodi, attorno a Manfredi di Svevia')
     await ev.findAll('a').find(a => a.text() === 'Galvano Lancia')!.trigger('click')
-    expect(grafo().props('selected')).toBe('12')
+    await flushPromises()
+    expect(grafo().props('selected')).toBe('12')                               // il nome scelto, di nuovo sul grafo
+    expect(router.currentRoute.value.query.mostra).toBeUndefined()
     // peso minimo: si disegna meno, statistiche e misure restano della rete intera
     await wrapper.find('input[aria-label="Peso minimo dei legami disegnati"]').setValue('2')
     expect(grafo().props('run').nodes.map((n: unknown[]) => n[0])).toEqual([11, 12])
     expect(wrapper.text()).toContain('Si disegnano 2 nodi su 3')
     expect(wrapper.text()).toContain('3 nodi, 2 archi')
+    await analisi()
     expect(wrapper.find('.evidenza').text()).toContain('Le misure per nodo sono quelle della rete intera')
     await wrapper.find('input[aria-label="Peso minimo dei legami disegnati"]').setValue('9')
-    expect(wrapper.text()).toContain('Nessun legame con il peso minimo scelto')
     expect(wrapper.find('.evidenza').exists()).toBe(false)
+    await wrapper.find('.viste button[aria-label="Grafo: chi è citato con chi"]').trigger('click')
+    expect(wrapper.text()).toContain('Nessun legame con il peso minimo scelto')
     await wrapper.findAll('a').find(a => a.text() === 'Disegna tutto')!.trigger('click')
     expect(grafo().props('run').nodes).toHaveLength(3)
     await wrapper.find('.vista-check input').setValue(true)
@@ -682,8 +688,10 @@ describe('Esplora', () => {
     const { wrapper } = await monta(EsploraView, {}, '/esplora?modo=avanzata')
     expect(wrapper.findComponent({ name: 'GraphCanvas' }).props('run').nodes).toHaveLength(1000)
     expect(wrapper.text()).toContain('la rete è grande')
+    await wrapper.find('.viste button[aria-label="Analisi: in evidenza, misure per nodo e verifiche della rete"]').trigger('click')
     expect(wrapper.find('.evidenza').text()).toContain('centralizzazione del grado1')
     expect(wrapper.find('.evidenza').text()).toContain('accentrata')
+    await wrapper.find('.viste button[aria-label="Grafo: chi è citato con chi"]').trigger('click')
     await wrapper.findAll('a').find(a => a.text() === 'Disegna tutto')!.trigger('click')
     expect(wrapper.findComponent({ name: 'GraphCanvas' }).props('run').nodes).toHaveLength(n)
   })
@@ -706,8 +714,9 @@ describe('Esplora', () => {
     expect(wrapper.text()).toContain('dà un risultato diverso')        // impronta del calcolo attuale diversa da quella salvata
     expect(wrapper.findAll('.export').map(a => a.attributes('href')))
       .toEqual(['graphml', 'gexf', 'csv-nodi', 'csv-archi'].map(f => `/api/reti/2/esporta/?formato=${f}`))
-    expect(wrapper.findComponent({ name: 'NetworkChecks' }).exists()).toBe(true)
     expect(wrapper.findComponent({ name: 'GraphCanvas' }).props('run').sha256).toBe('f'.repeat(64))
+    await wrapper.find('.viste button[aria-label="Analisi: in evidenza, misure per nodo e verifiche della rete"]').trigger('click')
+    expect(wrapper.findComponent({ name: 'NetworkChecks' }).exists()).toBe(true)                  // le verifiche, nell'analisi
     await wrapper.findAll('.pannello input[type=number]')[1].setValue('1260')
     await wrapper.findAll('.pannello input[type=number]')[1].trigger('change')
     await attendi()
@@ -815,6 +824,30 @@ describe('Esplora, banco di lavoro', () => {
     expect(wrapper.find('.riquadro-lettura h2.luogo').text()).toBe('Lucera')
   })
 
+  it('REQ-UI-33 su uno schermo grande il banco è alto quanto la finestra, con le domande sopra il grafo', async () => {
+    const togli = vi.fn()
+    vi.stubGlobal('matchMedia', vi.fn((q: string) => ({ matches: q.includes('min-height'), addEventListener: vi.fn(), removeEventListener: togli })))
+    try {
+      simulaApi(api as never, risposte())
+      const { wrapper } = await monta(EsploraView, {}, '/esplora')
+      const banco = wrapper.find('.banco')
+      expect(banco.classes()).toContain('a-schermo')
+      expect(banco.attributes('style')).toMatch(/height: \d+px/)                     // l'altezza della finestra sotto la testata
+      expect(wrapper.find('.lavoro .comandi .domande').exists()).toBe(true)            // le domande, sopra il grafo
+      expect(wrapper.find('.testata .domande').exists()).toBe(false)
+      expect(wrapper.findComponent({ name: 'GraphCanvas' }).props('riempi')).toBe(true)
+      wrapper.unmount()
+      expect(togli).toHaveBeenCalled()
+    } finally {
+      vi.unstubAllGlobals()
+    }
+    // su uno schermo piccolo la pagina scorre come prima
+    simulaApi(api as never, risposte())
+    const { wrapper } = await monta(EsploraView, {}, '/esplora')
+    expect(wrapper.find('.banco').classes()).not.toContain('a-schermo')
+    expect(wrapper.findComponent({ name: 'GraphCanvas' }).props('riempi')).toBe(false)
+  })
+
   it('REQ-CMP-01 REQ-UI-13 REQ-UI-16 interruttore delle modalità: dice che cosa aggiunge o toglie e conserva ciò che si guarda', async () => {
     simulaApi(api as never, risposte())
     const { wrapper, router } = await monta(EsploraView, {}, '/esplora?persona=11')
@@ -823,7 +856,7 @@ describe('Esplora, banco di lavoro', () => {
     expect(wrapper.find('.nota-modo').text()).toContain('Modalità avanzata: in più la scelta della misura')
     expect(router.currentRoute.value.query).toEqual({ persona: '11', modo: 'avanzata' })
     expect(wrapper.findAll('.schede button').map(b => b.text())).toEqual(['Lettura', 'Selezione', 'Misure', 'Livelli'])
-    expect(wrapper.find('.evidenza').exists()).toBe(true)
+    expect(wrapper.find('.viste button[aria-label="Analisi: in evidenza, misure per nodo e verifiche della rete"]').exists()).toBe(true)        // l'analisi è una vista dell'avanzata
     expect(wrapper.findComponent({ name: 'GraphCanvas' }).props('semplice')).toBe(false)
     await bottone(wrapper, 'Misure').trigger('click')
     expect(wrapper.find('.primi-misure').text()).toContain('Manfredi di Svevia')

@@ -16,6 +16,7 @@ import forceAtlas2 from 'graphology-layout-forceatlas2'
 import FA2Layout from 'graphology-layout-forceatlas2/worker'
 import circlepack from 'graphology-layout/circlepack'
 import noverlap from 'graphology-layout-noverlap'
+import { CircleHelp } from 'lucide-vue-next'
 import type { GraphData } from '../api'
 import { cssVar, tema } from '../tema'
 
@@ -35,7 +36,11 @@ const props = defineProps<{
   fissa?: boolean
   /** il legame scelto, in risalto */
   legame?: [number, number] | null
+  /** riempie l'altezza che gli dà la vista (Esplora a tutto schermo): l'aiuto passa in un pulsante «?» */
+  riempi?: boolean
 }>()
+const COME_SI_USA = 'Trascina un nodo per spostarlo, lo sfondo per muovere la rete; rotella o pizzico per lo zoom. '
+  + 'Passando sopra un nodo restano in vista i suoi legami; un clic su un legame ne mostra tipi e prove; un clic sullo sfondo, o Esc, toglie la scelta.'
 const emit = defineEmits<{ select: [id: string]; deselect: []; nonTrovato: [testo: string]; selectEdge: [a: number, b: number] }>()
 const wrap = ref<HTMLDivElement | null>(null)
 const el = ref<HTMLDivElement | null>(null)
@@ -527,7 +532,7 @@ defineExpose({ forze, fermaForze, daCapo, cerchio, comunita, distanzia, adatta, 
 </script>
 
 <template>
-  <div ref="wrap" class="grafo-wrap" :class="{ pieno: schermoIntero }">
+  <div ref="wrap" class="grafo-wrap" :class="{ pieno: schermoIntero, riempi }">
     <div class="barra" role="toolbar" aria-label="Comandi del grafo">
       <span class="gruppo" aria-label="Vista">
         <button type="button" class="secondary icona" title="Avvicina (+)" aria-label="Avvicina" @click="zoomAvanti">+</button>
@@ -549,14 +554,17 @@ defineExpose({ forze, fermaForze, daCapo, cerchio, comunita, distanzia, adatta, 
         <button type="submit" class="secondary">Trova</button>
         <small v-if="trovato === 'nessuno' && !$slots.trovati" class="muted">nessun nodo con questo nome</small>
       </form>
+      <details v-if="riempi" class="come">
+        <summary title="Come si muove il grafo" aria-label="Come si muove il grafo"><CircleHelp :size="16" aria-hidden="true" /></summary>
+        <p class="aiuto">{{ COME_SI_USA }}</p>
+      </details>
     </div>
     <!-- chi non è tra i nodi disegnati: la vista che usa il grafo può cercarlo nell'ambito -->
     <slot v-if="trovato === 'nessuno'" name="trovati" :testo="cerca" />
     <p v-if="senzaWebgl" class="avviso-webgl">Questo browser non può disegnare il grafo (manca WebGL, o è disattivato).
       Misure, «In evidenza», linea del tempo e mappa restano disponibili qui sotto.</p>
     <div ref="el" class="grafo-canvas" tabindex="0" aria-label="Grafo della rete: frecce per spostare, + e − per lo zoom, 0 per adattare" @keydown="tasti"></div>
-    <p class="aiuto muted">Trascina un nodo per spostarlo, lo sfondo per muovere la rete; rotella o pizzico per lo zoom.
-      Passando sopra un nodo restano in vista i suoi legami; un clic su un legame ne mostra tipi e prove; un clic sullo sfondo, o Esc, toglie la scelta.<template v-if="inCorso"> Disposizione in corso: puoi fermarla quando la figura ti basta.<template v-if="senzaArchi"> Intanto si vedono solo i nodi: i legami ricompaiono quando si ferma.</template></template></p>
+    <p v-if="!riempi || inCorso" class="aiuto muted"><template v-if="!riempi">{{ COME_SI_USA }}</template><template v-if="inCorso"> Disposizione in corso: puoi fermarla quando la figura ti basta.<template v-if="senzaArchi"> Intanto si vedono solo i nodi: i legami ricompaiono quando si ferma.</template></template></p>
   </div>
 </template>
 
@@ -574,5 +582,19 @@ defineExpose({ forze, fermaForze, daCapo, cerchio, comunita, distanzia, adatta, 
 .pieno .grafo-canvas { height: auto; flex: 1; }
 .pieno { height: 100vh; }
 .aiuto { font-size: .78rem; margin: 0; }
+/* a tutto schermo: il riquadro prende l'altezza che resta, e l'aiuto si apre dal «?» sopra il grafo */
+.riempi { height: 100%; min-height: 0; }
+.riempi .grafo-canvas { flex: 1 1 auto; height: auto; min-height: 0; }
+.riempi .barra { flex-wrap: nowrap; }
+.riempi .gruppo:not(.cerca) { flex: none; flex-wrap: nowrap; }
+.riempi .cerca { min-width: 0; flex-wrap: nowrap; }
+.riempi .cerca input { width: auto; flex: 1 1 8rem; min-width: 5rem; }
+.riempi.pieno { height: 100vh; }
+.come { position: relative; margin-left: auto; }
+.come summary { list-style: none; cursor: pointer; display: inline-flex; padding: .2rem; color: var(--muted); border-radius: 4px; }
+.come summary::-webkit-details-marker { display: none; }
+.come summary:hover, .come[open] summary { color: var(--ink); background: var(--highlight); }
+.come .aiuto { position: absolute; right: 0; top: 100%; z-index: 5; width: min(26rem, 80vw); background: var(--surface); color: var(--ink);
+  border: 1px solid var(--line); border-radius: var(--radius); padding: .5rem .7rem; box-shadow: 0 4px 16px rgb(0 0 0 / .12); }
 .avviso-webgl { background: var(--warn-bg); color: var(--warn); border-radius: 4px; padding: .4rem .6rem; font-size: .85rem; margin: 0; }
 </style>

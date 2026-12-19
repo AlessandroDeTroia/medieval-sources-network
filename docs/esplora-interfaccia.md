@@ -128,6 +128,27 @@ che occupavano mezza testata e si leggevano come sei azioni separate. Ora sono u
   nodi, archi colorati). Nell'avanzata la riga compare solo con «Relazioni», perché dimensione e colore li sceglie chi
   guarda.
 
+## Tutto nello schermo, senza scorrere
+
+Le domande stavano nella testata e il riquadro «In evidenza», le misure per nodo e le verifiche stavano sotto il
+grafo: per cambiare domanda e guardarne l'effetto, o per passare dal grafo alle misure, bisognava scorrere la pagina
+ogni volta. Ora il banco di lavoro (filtri, grafo, pannello di lettura) occupa l'altezza dello schermo che resta sotto
+la testata, e ogni colonna scorre da sé (REQ-UI-33):
+
+- **le domande stanno sopra il grafo**, accanto alla scelta della vista, così domanda e risposta restano nello stesso
+  sguardo; quando lo spazio è poco i segmenti tengono l'icona e la domanda resta nel suggerimento e nel nome
+  accessibile;
+- il grafo e la mappa **riempiono lo spazio** che resta nella colonna centrale; la linea del tempo diventa una
+  striscia bassa e la sua spiegazione si apre a richiesta; l'aiuto del grafo è un «?» nella barra dei comandi;
+- l'avviso della rete ridotta sta in una riga, con il perché a richiesta; la legenda dei livelli delle relazioni è
+  passata nei filtri;
+- nell'avanzata, «In evidenza», misure per nodo e verifiche delle reti salvate sono una vista, **«Analisi»**, che
+  prende il posto del grafo: un nome scelto lì porta al grafo con quel nodo al centro.
+
+Il banco si adatta all'altezza della finestra e della testata, che cambia con le scelte attive. Su schermi più
+stretti di 1024 punti o più bassi di 560, come quelli dei telefoni, le colonne tornano una sotto l'altra e la pagina
+scorre: lì non c'è spazio per tenerle insieme.
+
 ## Persone: dal grafo, non dai filtri
 
 La rete grande è ridotta ai nodi più legati, e le persone dell'ambito sono decine di migliaia: un campo di ricerca nei
@@ -204,12 +225,13 @@ in `frontend/tests/esplora.test.ts`.
 
 | | Base (predefinita) | Avanzata |
 |---|---|---|
-| In alto | selettore delle domande, Base/Avanzata, Esporta; Indietro e Avanti; scelte attive come etichette rimovibili | uguale |
-| Filtri | una fonte o tutte; periodo | ambito per portale, tipo, raccolta ed edizioni; «Che cosa collegare» (unità e tipi di nodi); inferenze; periodo; reti salvate |
+| In alto | Base/Avanzata, Esporta; Indietro e Avanti; scelte attive come etichette rimovibili | uguale |
+| Sopra il grafo | selettore delle domande; scelta della vista | anche dimensione, colore, peso minimo, nodi, componente principale |
+| Filtri | una fonte o tutte; legenda dei livelli delle relazioni; periodo | ambito per portale, tipo, raccolta ed edizioni; «Che cosa collegare» (unità e tipi di nodi); inferenze; periodo; reti salvate |
 | Grafo | misura e colore decisi dalla domanda; senza comandi di disposizione; «trova un nodo» anche fuori dalla rete disegnata; livelli delle relazioni dalla legenda o con «Relazioni»; clic su un legame | misura, colore, peso minimo, nodi disegnati, componente principale, passi della rete ego; comandi di disposizione; peso di ogni livello |
-| Viste | grafo, grafo e mappa, mappa; matrice solo con «Quali gruppi» | anche la matrice, con l'ordine a scelta |
+| Viste | grafo, grafo e mappa, mappa; matrice solo con «Quali gruppi» | anche la matrice, con l'ordine a scelta, e «Analisi» |
 | Pannello | Lettura, Selezione (con le relazioni della scheda) | anche Misure e Livelli |
-| Sotto | — | «In evidenza», misure per nodo, verifiche delle reti salvate |
+| Vista «Analisi» | — | «In evidenza», misure per nodo, verifiche delle reti salvate; un nome scelto riporta al grafo |
 
 - **Indirizzo.** Accanto ai parametri della rete stanno `modo=avanzata`, `domanda=…` e `mostra=…`, solo quando
   diversi dal predefinito. Le scelte fatte nell'avanzata e invisibili nella base (unità, tipi di nodi, ambito per
