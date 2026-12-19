@@ -34,6 +34,10 @@ versioni di ciascuna fonte.
   - versioni in uso, schede e loro profili;
   - Esplora, quindi anche reti, mappe, linea del tempo e date;
   - controlli del portale e concordanze.
+  - relazioni dei passi (parentele, uffici, signorie e gli altri livelli): non compaiono nella scheda, nella
+    «Selezione» di Esplora, nel dettaglio di un legame, nei livelli né nella revisione in Amministrazione, e non vi
+    se ne aggiungono di nuove. Con esse restano fuori le relazioni delle versioni non in uso. Le parentele di
+    Wikidata restano fuori quando una delle due schede è citata solo in fonti disattivate.
 
   Le schede che compaiono solo in fonti disattivate non si mostrano più nell'elenco. Le reti già salvate restano
   quelle che erano: registrano le versioni usate.
