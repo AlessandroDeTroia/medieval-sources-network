@@ -55,7 +55,7 @@ describe('Date ereditate in Esplora', () => {
     await vi.waitFor(() => expect(wrapper.find('.problemi-date').exists()).toBe(true))
     expect(wrapper.findAll('.problemi-date li')).toHaveLength(5)
     expect(wrapper.find('.problemi-date').text()).toContain('legami fuori dal tempo')
-    expect(wrapper.find('.problemi-date a').attributes('href')).toContain('docs/date-ereditate.md')
+    expect(wrapper.find('.spiega-ereditate a').attributes('href')).toContain('docs/date-ereditate.md')
     const ultima = get.mock.calls.filter(c => c[0] === 'esplora/').at(-1)![1] as Record<string, string>
     expect(ultima.date).toBe('ereditate')
     await vi.waitFor(() => expect(wrapper.text()).toContain('Il 99% del peso nel periodo viene da date ereditate (7 documenti, dalla fonte)'))

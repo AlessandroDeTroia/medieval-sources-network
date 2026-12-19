@@ -8,6 +8,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { COPRESENZA, PESO_MASSIMO, type LivelloDisponibile } from '../api'
+import PerSaperneDiPiu from './PerSaperneDiPiu.vue'
 
 const props = defineProps<{
   disponibili: LivelloDisponibile[]; accesi: string[]; copresenza: boolean; pesi: Record<string, number>
@@ -65,13 +66,16 @@ const peso = (codice: string) => props.pesi[codice] ?? 1
                :value="peso(l.codice)" :aria-label="`Peso del livello ${l.etichetta}`" @change="pesa(l.codice, ($event.target as HTMLInputElement).value)" />
       </li>
     </ul>
-    <p id="livelli-legenda-nota" class="muted nota">
+    <PerSaperneDiPiu class="nota">
+    <p id="livelli-legenda-nota">
       <template v-if="accesi.length">Misure, «In evidenza», colori e dimensioni dei nodi seguono i livelli accesi<template v-if="avanzata">; il
         legame pesa la somma dei livelli per il loro peso</template>.</template>
       <template v-else>Accendi un livello per aggiungere alla rete le relazioni dichiarate dalle fonti: misure e disegno si ricalcolano.</template>
       <template v-if="inferite"> Tinta piena: relazione dichiarata o convalidata; tinta chiara: inferita, da rivedere.</template>
     </p>
-    <p v-for="s in spenti" :key="s.motivo" class="muted spento"><span class="nomi">{{ s.nomi.join(', ') }}</span>: {{ s.motivo }}</p>
+    <p v-for="s in spenti" :key="s.motivo" class="spento"><span class="nomi">{{ s.nomi.join(', ') }}</span>: {{ s.motivo }}</p>
+    <slot />
+    </PerSaperneDiPiu>
     <p v-for="(a, i) in avvertenze" :key="i" class="avviso" role="status">{{ a }}</p>
   </fieldset>
 </template>
@@ -88,7 +92,7 @@ input[type=checkbox]:disabled + .tratto { opacity: .6; }
 .tratto.testo { height: 2px; background: var(--graph-edge, #d6cfc2); outline: 1px solid var(--line); outline-offset: 0; }
 .tratto.relazione { height: 4px; }
 .peso { width: 4.2rem; font-size: .8rem; padding: .05rem .3rem; }
-.nota, .spento { margin: .3rem 0 0; max-width: none; }
+.nota { margin: .3rem 0 0; }
 .nomi { font-style: italic; }
 .avviso { margin: .35rem 0 0; }
 </style>

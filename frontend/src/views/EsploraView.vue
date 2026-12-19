@@ -45,6 +45,7 @@ import NetworkChecks from '../components/NetworkChecks.vue'
 import TimeLine from '../components/TimeLine.vue'
 import LivelliRelazioni from '../components/LivelliRelazioni.vue'
 import LivelliLegenda from '../components/LivelliLegenda.vue'
+import PerSaperneDiPiu from '../components/PerSaperneDiPiu.vue'
 import ProfiloLivelli, { type GruppoProfilo, type VoceProfilo } from '../components/ProfiloLivelli.vue'
 import { caricaSessione, sessione } from '../sessione'
 
@@ -398,6 +399,10 @@ function alternaTipoLuogo(codice: string) {
   vs.tipiLuogo = tutti.every(k => accesi.has(k)) ? null : tutti.filter(k => accesi.has(k))
   void vai()
 }
+/** Il pannello dei legami dentro la mappa: aperto con la sola mappa, chiuso accanto al grafo (dove la mappa è stretta);
+ *  chi lo apre o lo chiude decide per quella vista. */
+const pannelloMappa = reactive<Record<string, boolean>>({})
+const pannelloMappaAperto = computed(() => pannelloMappa[vistaEff.value] ?? vistaEff.value === 'mappa')
 const significatiAccesi = computed(() => tipiLuogo.value.filter(t => tipiLuogoAccesi.value.has(t.codice) && t.coppie > 0))
 const descrivi = (t: PerTipo) => descriviTipi(t, etichetteTipiLuogo.value, w => `citati insieme in ${pesoUnita(w)}`)
 const luoghiMappa = computed(() => {
@@ -1038,14 +1043,18 @@ onBeforeUnmount(() => {
           Non ci sono decisioni personali da applicare: la rete è quella della base comune.</p>
         <SceltaInFiltro v-if="(avail && avail.menzioni.inferite) || q.inferenze" :attiva="q.inferenze" testo="con menzioni inferite"
                         aggiungi="menzioni inferite" togli="Togli le menzioni inferite" @cambia="scegliInferenze" />
-        <p v-if="avail && avail.menzioni.inferite && !q.inferenze" :class="inferredShare === 1 ? 'avviso forte' : 'avviso'">
-          {{ avail.menzioni.inferite }} delle {{ avail.menzioni.totali }} menzioni nell'ambito sono inferenze
-          (dichiarate dalla fonte o ricavate dal portale) e sono escluse.<template v-if="inferredShare === 1"> Senza di esse la rete è vuota.</template>
-        </p>
-        <p v-if="inferenzeAutomatiche && q.inferenze && avail" class="avviso automatico">
-          Qui {{ pct(inferredShare) }} delle menzioni sono inferenze dichiarate dalla fonte (nei registri, le identificazioni
-          delle persone fatte dalla conversione in TEI): senza di esse la rete delle persone sarebbe vuota, perciò sono incluse.
-        </p>
+        <div v-if="avail && avail.menzioni.inferite && !q.inferenze" :class="inferredShare === 1 ? 'avviso forte' : 'breve'">
+          <template v-if="inferredShare === 1">Tutte le menzioni nell'ambito sono inferenze, escluse: senza di esse la rete è vuota.</template>
+          <template v-else>{{ num(avail.menzioni.inferite) }} menzioni inferite escluse.</template>
+          {{ ' ' }}<PerSaperneDiPiu testo="Perché">{{ num(avail.menzioni.inferite) }} delle {{ num(avail.menzioni.totali) }} menzioni nell'ambito sono
+            inferenze, dichiarate dalla fonte o ricavate dal portale: non entrano nella rete finché non si aggiungono con
+            «+ menzioni inferite» o uno studioso non le convalida.</PerSaperneDiPiu>
+        </div>
+        <div v-if="inferenzeAutomatiche && q.inferenze && avail" class="avviso automatico">
+          Menzioni inferite incluse: senza di esse la rete delle persone sarebbe vuota.
+          <PerSaperneDiPiu testo="Perché">Qui {{ pct(inferredShare) }} delle menzioni sono inferenze dichiarate dalla fonte (nei
+            registri, le identificazioni delle persone fatte dalla conversione in TEI), perciò sono incluse.</PerSaperneDiPiu>
+        </div>
       </div>
 
       <!-- quali legami disegnare è una scelta come le altre: sta con i filtri, e lascia al grafo tutta l'altezza -->
@@ -1053,14 +1062,12 @@ onBeforeUnmount(() => {
         <LivelliLegenda v-if="conGrafo && statoLivelli && disponibili.length" :disponibili="disponibili" :accesi="q.livelli ?? []"
                         :copresenza="q.copresenza !== false" :pesi="q.pesi ?? {}" :colori="coloriLivello" :avanzata="avanzata"
                         :unita="UNIT_LABEL[q.unita]" :avvertenze="livelliAggiornati ? statoLivelli.avvertenze : []" :inferite="conInferite"
-                        @cambia="cambiaLivelli" />
-        <p class="livelli small">
-          <span class="campione" aria-hidden="true"></span> Legame grigio: co-presenza {{ UNIT_LABEL[q.unita] }}, cioè chi è citato con chi,
+                        @cambia="cambiaLivelli"><p>Legame grigio: co-presenza {{ UNIT_LABEL[q.unita] }}, cioè chi è citato con chi,
           non che rapporto c'era.<template v-if="q.livelli?.length"> Gli archi colorati sono le relazioni dichiarate dalle fonti, anche tra chi non è
           citato insieme: un clic su un legame ne mostra tipi, livelli e prove</template><template v-else-if="!STATIC"> Le relazioni dichiarate (parentele,
           uffici, signorie, origine) si accendono qui sopra o con la domanda <a href="#" @click.prevent="scegliDomanda('legami')">«Relazioni»</a></template><template
             v-if="avanzata && !STATIC">; le misure per livello sono nel riquadro «Livelli»</template><template v-if="!STATIC">.</template>
-          </p>
+          </p></LivelliLegenda>
       </section>
 
       <section class="card">
@@ -1081,14 +1088,14 @@ onBeforeUnmount(() => {
         <template v-if="avail && conEreditate">
           <SceltaInFiltro class="periodo-ereditate" :attiva="!!q.ereditate" testo="con date ereditate" aggiungi="date ereditate" togli="Togli le date ereditate: solo date proprie"
                           @cambia="q.ereditate = $event">con <TermineSpiegato t="date ereditate" :valore="`${conEreditate} documenti`" :spiega="DEFINIZIONE_EREDITATE" /></SceltaInFiltro>
-          <p class="muted small">{{ conEreditate }} documenti senza data propria hanno la data della fonte o della raccolta<template
-            v-if="riepilogoDate?.ampiezza_media_ereditate_anni">, larga in media {{ riepilogoDate.ampiezza_media_ereditate_anni.toLocaleString('it-IT') }} anni</template>.
-            <template v-if="!q.ereditate">Nella linea del tempo sono in chiaro; nel periodo non entrano.</template></p>
-          <div v-if="q.ereditate" class="avviso problemi-date" role="note">
-            <strong>Che cosa cambia con le date ereditate</strong>
-            <ul><li v-for="(t, i) in PROBLEMI_EREDITATE" :key="i">{{ t }}</li></ul>
-            <a href="https://github.com/AlessandroDeTroia/medieval-sources-network/blob/main/docs/date-ereditate.md" rel="noopener" target="_blank">Perché, con gli esempi</a>
-          </div>
+          <div class="small">
+            <PerSaperneDiPiu class="spiega-ereditate" :testo="q.ereditate ? 'Che cosa cambia con le date ereditate' : 'Per saperne di più'">
+              <p>{{ conEreditate }} documenti senza data propria hanno la data della fonte o della raccolta<template
+                v-if="riepilogoDate?.ampiezza_media_ereditate_anni">, larga in media {{ riepilogoDate.ampiezza_media_ereditate_anni.toLocaleString('it-IT') }} anni</template>.
+                <template v-if="!q.ereditate">Nella linea del tempo sono in chiaro; nel periodo non entrano.</template></p>
+              <ul v-if="q.ereditate" class="problemi-date"><li v-for="(t, i) in PROBLEMI_EREDITATE" :key="i">{{ t }}</li></ul>
+              <p><a href="https://github.com/AlessandroDeTroia/medieval-sources-network/blob/main/docs/date-ereditate.md" rel="noopener" target="_blank">Perché, con gli esempi</a></p>
+            </PerSaperneDiPiu></div>
         </template>
       </section>
 
@@ -1218,21 +1225,31 @@ onBeforeUnmount(() => {
             <p v-else class="card muted">Nessun legame con questi filtri.</p>
           </div>
           <div v-if="conMappa" class="riquadro-mappa">
-            <p class="guida-mappa small">{{ guidaMappa }}</p>
-            <div v-if="tipiLuogo.length > 1" class="tipi-luogo" role="group" aria-label="Tipi di legame tra persone e luoghi">
-              <button v-for="t in tipiLuogo" :key="t.codice" type="button" class="tipo-luogo" :aria-pressed="tipiLuogoAccesi.has(t.codice)"
-                      :disabled="!t.coppie" :title="t.coppie ? t.significato : 'Nessun legame di questo tipo nelle fonti e nel periodo scelti'"
-                      @click="alternaTipoLuogo(t.codice)">
-                <span class="campione" :style="{ background: coloriTipiLuogo[t.codice] }" aria-hidden="true"></span>{{ t.etichetta }}
-                <small class="muted">{{ num(t.coppie) }}</small>
-              </button>
+            <!-- legenda e tipi di legame stanno in un pannello dentro la mappa: fuori la schiacciavano -->
+            <div v-if="luoghiMappa.length" class="mappa-con-pannello">
+              <PlacesMap class="mappa-luoghi" :places="luoghiMappa" :accesi="accesiMappa" :scelto="luogo" :note="noteMappa" :colori="coloriMappa" @select="scegliLuogo" />
+              <details class="pannello-mappa" :open="pannelloMappaAperto" @toggle="pannelloMappa[vistaEff] = ($event.target as HTMLDetailsElement).open">
+                <summary><span class="pallini" aria-hidden="true"><span v-for="t in tipiLuogo.filter(x => tipiLuogoAccesi.has(x.codice) && x.coppie)" :key="t.codice"
+                  class="campione" :style="{ background: coloriTipiLuogo[t.codice] }"></span></span>Legami
+                  <small class="muted">{{ tipiLuogo.filter(x => tipiLuogoAccesi.has(x.codice) && x.coppie).length }} di {{ tipiLuogo.filter(x => x.coppie).length }}</small></summary>
+                <p class="guida-mappa">{{ guidaMappa }}</p>
+                <div v-if="tipiLuogo.length > 1" class="tipi-luogo" role="group" aria-label="Tipi di legame tra persone e luoghi">
+                  <button v-for="t in tipiLuogo" :key="t.codice" type="button" class="tipo-luogo" :aria-pressed="tipiLuogoAccesi.has(t.codice)"
+                          :disabled="!t.coppie" :title="t.coppie ? t.significato : 'Nessun legame di questo tipo nelle fonti e nel periodo scelti'"
+                          @click="alternaTipoLuogo(t.codice)">
+                    <span class="campione" :style="{ background: coloriTipiLuogo[t.codice] }" aria-hidden="true"></span>{{ t.etichetta }}
+                    <small class="muted">{{ num(t.coppie) }}</small>
+                  </button>
+                </div>
+                <PerSaperneDiPiu v-if="significatiAccesi.length" class="significati-mappa">
+                  <ul class="significati">
+                    <li v-for="t in significatiAccesi" :key="t.codice"><strong>{{ t.etichetta }}</strong>: {{ t.significato }}<template
+                      v-if="t.origine === 'esterno'">{{ ' ' }}<span class="esterno">dato esterno</span></template></li>
+                  </ul>
+                </PerSaperneDiPiu>
+              </details>
+              <p v-if="caricandoCollegamenti" class="muted small aggiorno caricando-mappa"><LoaderCircle class="gira" :size="14" aria-hidden="true" /> Carico i legami tra persone e luoghi…</p>
             </div>
-            <ul v-if="significatiAccesi.length" class="significati small">
-              <li v-for="t in significatiAccesi" :key="t.codice"><span class="campione" :style="{ background: coloriTipiLuogo[t.codice] }" aria-hidden="true"></span>
-                <strong>{{ t.etichetta }}</strong>: {{ t.significato }}<template v-if="t.origine === 'esterno'">{{ ' ' }}<span class="esterno">dato esterno</span></template></li>
-            </ul>
-            <p v-if="caricandoCollegamenti" class="muted small aggiorno"><LoaderCircle class="gira" :size="14" aria-hidden="true" /> Carico i legami tra persone e luoghi…</p>
-            <PlacesMap v-if="luoghiMappa.length" class="mappa-luoghi" :places="luoghiMappa" :accesi="accesiMappa" :scelto="luogo" :note="noteMappa" :colori="coloriMappa" @select="scegliLuogo" />
             <p v-else class="muted small">
               Nessun luogo con coordinate nell'ambito{{ q.persone.length ? ` citato insieme ${q.persone.length === 1 ? 'alla persona' : 'alle persone scelte'}` : '' }}{{ q.dal !== null || q.al !== null ? ' nel periodo' : '' }}.
               <template v-if="avail?.tipi.place"> Le fonti dell'ambito hanno {{ num(avail.tipi.place) }} menzioni di luoghi, ma i luoghi non hanno ancora coordinate:
@@ -1573,6 +1590,8 @@ legend { font-size: .85rem; color: var(--muted); margin-bottom: .2rem; padding: 
 .avviso { background: var(--warn-bg); color: var(--warn); border-radius: 4px; padding: .4rem .6rem; font-size: .85rem; }
 .avviso.forte { background: var(--crit-bg); color: var(--crit); }
 .avviso.automatico { background: var(--highlight); color: var(--ink); }
+.avvisi .breve { font-size: .85rem; color: var(--muted); margin: .35rem 0; }
+.avvisi .avviso.forte, .avvisi .avviso.automatico { margin: .35rem 0; }
 .avviso-blu { background: var(--place-bg); color: var(--ink); border-radius: 4px; padding: .35rem .6rem; margin: .3rem 0; max-width: none; }
 /* ---- zona di lavoro */
 .lavoro { min-width: 0; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: .6rem .7rem; }
@@ -1585,13 +1604,25 @@ legend { font-size: .85rem; color: var(--muted); margin-bottom: .2rem; padding: 
 .ridotta details { display: inline; }
 .ridotta summary { display: inline; cursor: pointer; color: var(--link); margin-left: .3rem; }
 .ridotta details[open] summary { margin-right: .3rem; }
-.legami-grafo .livelli { margin: .4rem 0 0; }
 .sintesi p { margin: .2rem 0; }
 .viste-corpo { display: grid; grid-template-columns: minmax(0, 1fr); gap: .7rem; margin-top: .4rem; }
 .viste-corpo.insieme { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); --altezza-mappa: clamp(320px, 62vh, 560px); }
 @media (max-width: 1100px) { .viste-corpo.insieme { grid-template-columns: minmax(0, 1fr); } }
 .viste-corpo.mappa { --altezza-mappa: clamp(320px, 62vh, 600px); }
-.guida-mappa { background: var(--surface); border: 1px solid var(--line); border-radius: 4px; padding: .3rem .6rem; margin: 0 0 .4rem; max-width: none; }
+.mappa-con-pannello { position: relative; }
+.pannello-mappa { position: absolute; top: .5rem; right: .5rem; z-index: 1001; max-width: min(17rem, calc(100% - 4.5rem));
+  max-height: calc(100% - 2.6rem); overflow-y: auto; background: color-mix(in srgb, var(--surface) 94%, transparent);
+  border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 1px 6px rgb(0 0 0 / .15); padding: .25rem .5rem; font-size: .8rem; }
+.pannello-mappa > summary { cursor: pointer; font-weight: 600; display: flex; align-items: center; gap: .35rem; padding: .1rem 0; }
+.pannello-mappa[open] > summary { margin-bottom: .2rem; }
+.pannello-mappa .pallini { display: inline-flex; }
+.pannello-mappa .pallini .campione { width: .55rem; height: .55rem; margin-right: -.15rem; border: 1px solid var(--surface); }
+.pannello-mappa .tipi-luogo { flex-direction: column; align-items: stretch; flex-wrap: nowrap; }
+.pannello-mappa .tipo-luogo { justify-content: flex-start; text-align: left; }
+.pannello-mappa .tipo-luogo small { margin-left: auto; }
+.significati-mappa { margin: .2rem 0; }
+.caricando-mappa { position: absolute; left: 3rem; top: .5rem; z-index: 1001; margin: 0; background: var(--surface); padding: .1rem .4rem; border-radius: 4px; }
+.guida-mappa { color: var(--muted); margin: 0 0 .35rem; max-width: none; line-height: 1.35; }
 .tipi-luogo { display: flex; flex-wrap: wrap; gap: .3rem; margin: 0 0 .3rem; }
 .tipo-luogo { display: inline-flex; align-items: center; gap: .3rem; min-height: 0; padding: .15rem .5rem; font-size: .8rem;
   background: var(--surface); color: var(--muted); border: 1px solid var(--line); border-radius: 999px; }
@@ -1599,13 +1630,12 @@ legend { font-size: .85rem; color: var(--muted); margin-bottom: .2rem; padding: 
 .tipo-luogo[aria-pressed=false] .campione { opacity: .25; }
 .tipo-luogo:disabled { opacity: .45; cursor: default; }
 .campione { display: inline-block; width: .7rem; height: .7rem; border-radius: 50%; flex: none; vertical-align: -.05rem; margin-right: .25rem; }
-.significati { list-style: none; padding: 0; margin: 0 0 .4rem; color: var(--muted); max-width: none; }
+.significati { list-style: none; padding: 0; margin: 0; max-width: none; }
 .significati li { margin: .1rem 0; }
-.significati strong { color: var(--ink); font-weight: 600; }
+.significati strong { font-weight: 600; }
 .nota-inferenze { margin: .3rem 0 0; }
 .esterno { font-size: .7rem; border: 1px dashed currentColor; border-radius: 3px; padding: 0 .25rem; }
 .nota-mappa { margin: .3rem 0 0; }
-.livelli { margin: .5rem 0 0; color: var(--muted); max-width: none; }
 .campione { display: inline-block; width: 1.2rem; border-top: 2px solid var(--graph-edge, #d6cfc2); vertical-align: middle; margin-right: .2rem; }
 .campione.forte { border-top: 0; height: 4px; border-radius: 2px; }
 .legame-titolo .link { font-size: inherit; font-weight: inherit; }
@@ -1702,7 +1732,6 @@ tr.scelta { background: var(--highlight); }
 .scheda dt { color: var(--muted); }
 .scheda dd { margin: 0; overflow-wrap: anywhere; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-.problemi-date ul { margin: .3rem 0; padding-left: 1.1rem; }
 .problemi-date li { margin: .2rem 0; }
 /* ---- tutto nello schermo (schermi da 1024×560 in su): il banco è alto quanto la finestra sotto la testata;
    filtri e lettura scorrono dentro di sé, grafo e mappa prendono l'altezza che avanza, la linea del tempo resta in fondo */
@@ -1714,6 +1743,10 @@ tr.scelta { background: var(--highlight); }
 /* se proprio non ci sta (finestra bassa), scorre la sola colonna centrale e il grafo non si schiaccia sotto i 200 px */
 .a-schermo .lavoro { display: flex; flex-direction: column; min-height: 0; overflow-y: auto; container-type: inline-size; }
 .a-schermo .comandi { align-items: center; }
+/* nella modalità avanzata l'etichetta sta accanto al menu: una riga in meno sopra grafo e mappa */
+.a-schermo .comandi > label:not(.check) { display: inline-flex; flex-direction: row; align-items: center; gap: .3rem; }
+.a-schermo .comandi > label:not(.check) select, .a-schermo .comandi > label:not(.check) input { min-height: 0; padding-top: .2rem; padding-bottom: .2rem; font-size: .85rem; }
+.a-schermo .comandi .vista-check { align-self: center; margin-bottom: 0; }
 .a-schermo .comandi .domande { flex: 0 1 auto; min-width: 0; }
 .a-schermo .viste-corpo { min-height: 280px; }
 .a-schermo .viste-corpo > * { min-height: 0; }
@@ -1727,7 +1760,8 @@ tr.scelta { background: var(--highlight); }
 .a-schermo .riquadro-grafo, .a-schermo .riquadro-mappa { min-height: 0; height: 100%; display: flex; flex-direction: column; }
 .a-schermo .riquadro-grafo > :not(.grafo-wrap) { flex: none; }
 .a-schermo .riquadro-mappa > * { flex: none; }
-.a-schermo .riquadro-mappa > .mappa-luoghi { flex: 1 1 auto; min-height: 180px; }
+.a-schermo .riquadro-mappa > .mappa-con-pannello { flex: 1 1 auto; min-height: 180px; display: flex; flex-direction: column; }
+.a-schermo .mappa-con-pannello > .mappa-luoghi { flex: 1 1 auto; min-height: 0; }
 .a-schermo .striscia-tempo { margin-top: .4rem; }
 @media (max-width: 1400px) {
   .banco.a-schermo { grid-template-columns: 225px minmax(0, 1fr) minmax(220px, 265px); gap: .7rem; }

@@ -142,6 +142,19 @@ la testata, e ogni colonna scorre da sé (REQ-UI-33):
   striscia bassa e la sua spiegazione si apre a richiesta; l'aiuto del grafo è un «?» nella barra dei comandi;
 - l'avviso della rete ridotta sta in una riga, con il perché a richiesta; la legenda dei livelli delle relazioni è
   passata nei filtri;
+- **la legenda della mappa sta dentro la mappa**: i tipi di legame persona–luogo, con la guida e il significato di
+  ciascuno, sono un pannello in alto a destra sopra la mappa, non una fascia sopra di essa che la schiacciava. Con la
+  sola mappa il pannello è aperto; accanto al grafo, dove la mappa è stretta, è chiuso e mostra solo i colori dei tipi
+  accesi («Legami · 2 di 4»); aperto o chiuso, la scelta resta per quella vista. Il significato dei tipi è a
+  richiesta, in «Per saperne di più»;
+- **le spiegazioni lunghe sono a richiesta**: nei filtri restano le scelte e una riga di stato (per esempio «15
+  menzioni inferite escluse»); il perché, la nota della legenda dei livelli, il legame grigio e che cosa cambia con
+  le date ereditate compaiono in un riquadro con «Per saperne di più» o «Perché», al passaggio del puntatore, al tocco
+  o con il tasto Tab (Esc lo chiude). Il riquadro è posato sulla finestra, così non lo taglia un pannello che scorre,
+  e il lettore di schermo lo legge come descrizione del pulsante (Shneiderman 1996, «details on demand»,
+  doi:10.1109/VL.1996.545307);
+- nella modalità avanzata le etichette di dimensione, colore, peso e nodi stanno accanto al menu, e la barra del grafo
+  va a capo quando è stretto accanto alla mappa: righe in meno sopra grafo e mappa;
 - nell'avanzata, «In evidenza», misure per nodo e verifiche delle reti salvate sono una vista, **«Analisi»**, che
   prende il posto del grafo: un nome scelto lì porta al grafo con quel nodo al centro.
 
