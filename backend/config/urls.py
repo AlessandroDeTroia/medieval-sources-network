@@ -5,6 +5,7 @@ from django.urls import include, path
 from config.accesso import accedi, esci, sessione
 from config.api import (explore, explore_pair, explore_persons, explore_save, explore_scope, health, livelli_view, modulo, moduli,
                         multilivello_view, project, router)
+from config.api_textor import textor_chiave, textor_verifica
 
 admin.site.site_header = "Medieval Sources Network – amministrazione"
 admin.site.site_title = "Medieval Sources Network"
@@ -26,6 +27,8 @@ urlpatterns = [
     path("api/multilivello/", multilivello_view, name="multilivello"),
     path("api/livelli/", livelli_view, name="livelli"),
     path("api/moduli/<str:tipo>/<str:nome>/", modulo, name="modulo"),
+    path("api/textor/chiave/", textor_chiave, name="textor-chiave"),
+    path("api/textor/chiave/verifica/", textor_verifica, name="textor-verifica"),
     path("api/", include(router.urls)),
     path("api-auth/", include("rest_framework.urls")),
 ]

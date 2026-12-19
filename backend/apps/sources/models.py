@@ -312,3 +312,33 @@ class DataNelTesto(models.Model):
 
     def __str__(self):
         return f"{self.testo} ({self.not_before}–{self.not_after}, {self.stato})"
+
+
+class ChiaveServizio(models.Model):
+    """La chiave di un servizio esterno, come quella delle proposte verso Textor (REQ-CON-12), cifrata.
+
+    Si tratta come una password: la inserisce un amministratore, poi nessuno la rilegge per intero, né
+    nell'interfaccia né nelle risposte dell'API; resta solo un indizio (inizio e ultime quattro cifre) per
+    riconoscerla. La chiave di cifratura non sta nel database (``apps.sources.chiavi``): chi copia il database non
+    legge la chiave. Non è registrata nell'amministrazione di Django."""
+
+    class Servizio(models.TextChoices):
+        TEXTOR = "textor", "Textor (proposte)"
+
+    servizio = models.CharField(max_length=30, choices=Servizio.choices, unique=True)
+    cifrata = models.BinaryField(editable=False)
+    indizio = models.CharField(max_length=40, help_text="Inizio e ultime cifre, per riconoscerla senza mostrarla")
+    salvata_da = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    salvata_il = models.DateTimeField()
+    verificata_il = models.DateTimeField(null=True, blank=True)
+    esito_verifica = models.CharField(max_length=20, blank=True)
+    messaggio_verifica = models.TextField(blank=True)
+
+    class Meta:
+        verbose_name = "chiave di un servizio"
+        verbose_name_plural = "chiavi dei servizi"
+
+    def __str__(self):
+        return f"{self.get_servizio_display()} ({self.indizio})"
+
+    __repr__ = __str__     # anche nei registri e nei messaggi d'errore, mai il contenuto cifrato
