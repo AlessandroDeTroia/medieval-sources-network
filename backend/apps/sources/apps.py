@@ -8,3 +8,4 @@ class SourcesConfig(AppConfig):
 
     def ready(self):
         import config.sicurezza  # noqa: F401 – registra il controllo della chiave segreta (check --deploy)
+        import config.accesso  # noqa: F401 – registra il controllo di MSN_SEZIONI_PUBBLICHE

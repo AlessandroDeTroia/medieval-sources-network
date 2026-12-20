@@ -117,6 +117,19 @@ se non indicato (`MSN_LETTURE_PUBBLICHE`, per esempio `120/min`): i calcoli di E
 fa poche decine al minuto. Per i motori di ricerca entra negli indici la sola pagina `/esplora` (`robots.txt` e
 testata, vedi `docs/seo.md`).
 
+Se Esplora resta chiusa, `/api/sessione/` dice che cosa legge il server: con `"sezioni_pubbliche":[]` la variabile non
+arriva al servizio `web` o non nomina una sezione che si può aprire. Si controlla con
+
+```sh
+docker compose exec web printenv MSN_ACCESSO_RISERVATO MSN_SEZIONI_PUBBLICHE
+docker compose exec web python manage.py check
+```
+
+Il primo comando deve stampare `True` ed `esplora`; se non stampa nulla, la riga non è nel file `.env` letto da Compose
+(quello nella cartella del repository, o quello indicato da `MSN_ENV_FILE`) oppure i servizi non sono stati ricreati
+dopo averla aggiunta (`docker compose up -d`). Spazi, virgolette e maiuscole intorno al nome si ignorano; un nome che
+non si può aprire è segnalato dal secondo comando (avviso `msn.W001`).
+
 I tentativi di accesso sono limitati per indirizzo: 10 al minuto, modificabili con `MSN_TENTATIVI_ACCESSO`, per esempio `5/min`. Per riconoscere l'indirizzo vero di chi si collega, `MSN_PROXY_INTERMEDI` deve dire quanti proxy ci sono davanti a Django:
 
 - `1` se si raggiunge direttamente l'interfaccia;
