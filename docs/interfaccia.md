@@ -125,6 +125,11 @@ I lavori registrati sono: importazioni, catalogo, aggiornamento notturno, contro
 - il pannello si apre solo a richiesta ed elenca prima i lavori in corso, poi gli ultimi finiti, con il collegamento al punto del portale;
 - quando non gira nulla, lo dice: si può passare ad altre operazioni.
 
+**Numero sulla scheda «Attività».** In Amministrazione la scheda «Attività» porta lo stesso numero dei lavori in coda o
+in corso, come la scheda «Proposte» porta quello delle proposte da decidere; con più di 99 si legge «99+», e chi usa
+un lettore di schermo sente la frase intera. Si aggiorna da solo mentre la pagina è aperta. Richiesta di Alessandro De
+Troia del 20 dicembre 2026.
+
 Il conteggio si aggiorna ogni 3 secondi mentre qualcosa gira e ogni 30 altrimenti, solo con la pagina in primo piano.
 
 **Pulsanti che aspettano.** «Importa», «Aggiorna dal portale», «Aggiorna il catalogo dai portali» e «Riesegui» dei controlli restano in attesa finché il lavoro non finisce:
