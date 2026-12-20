@@ -1234,10 +1234,16 @@ onBeforeUnmount(() => {
             <!-- legenda e tipi di legame stanno in un pannello dentro la mappa: fuori la schiacciavano -->
             <div v-if="luoghiMappa.length" class="mappa-con-pannello">
               <PlacesMap class="mappa-luoghi" :places="luoghiMappa" :accesi="accesiMappa" :scelto="luogo" :note="noteMappa" :colori="coloriMappa" @select="scegliLuogo" />
-              <details class="pannello-mappa" :open="pannelloMappaAperto" @toggle="pannelloMappa[vistaEff] = ($event.target as HTMLDetailsElement).open">
-                <summary><span class="pallini" aria-hidden="true"><span v-for="t in tipiLuogo.filter(x => tipiLuogoAccesi.has(x.codice) && x.coppie)" :key="t.codice"
-                  class="campione" :style="{ background: coloriTipiLuogo[t.codice] }"></span></span>Legami
-                  <small class="muted">{{ tipiLuogo.filter(x => tipiLuogoAccesi.has(x.codice) && x.coppie).length }} di {{ tipiLuogo.filter(x => x.coppie).length }}</small></summary>
+              <!-- un pulsante e non <details>: lo stato aperto/chiuso è solo quello della vista, senza dipendere
+                   da come ogni browser fa scattare l'evento «toggle» quando la vista cambia -->
+              <div class="pannello-mappa" :class="{ aperto: pannelloMappaAperto }">
+                <button type="button" class="testa-pannello" :aria-expanded="pannelloMappaAperto" aria-controls="pannello-mappa-corpo"
+                        @click="pannelloMappa[vistaEff] = !pannelloMappaAperto">
+                  <span class="freccia" aria-hidden="true">{{ pannelloMappaAperto ? '▾' : '▸' }}</span><span class="pallini" aria-hidden="true"><span
+                    v-for="t in tipiLuogo.filter(x => tipiLuogoAccesi.has(x.codice) && x.coppie)" :key="t.codice"
+                    class="campione" :style="{ background: coloriTipiLuogo[t.codice] }"></span></span>Legami
+                  <small class="muted">{{ tipiLuogo.filter(x => tipiLuogoAccesi.has(x.codice) && x.coppie).length }} di {{ tipiLuogo.filter(x => x.coppie).length }}</small></button>
+                <div v-show="pannelloMappaAperto" id="pannello-mappa-corpo" class="corpo-pannello">
                 <p class="guida-mappa">{{ guidaMappa }}</p>
                 <div v-if="tipiLuogo.length > 1" class="tipi-luogo" role="group" aria-label="Tipi di legame tra persone e luoghi">
                   <button v-for="t in tipiLuogo" :key="t.codice" type="button" class="tipo-luogo" :aria-pressed="tipiLuogoAccesi.has(t.codice)"
@@ -1253,7 +1259,8 @@ onBeforeUnmount(() => {
                       v-if="t.origine === 'esterno'">{{ ' ' }}<span class="esterno">dato esterno</span></template></li>
                   </ul>
                 </PerSaperneDiPiu>
-              </details>
+                </div>
+              </div>
               <p v-if="caricandoCollegamenti" class="muted small aggiorno caricando-mappa"><LoaderCircle class="gira" :size="14" aria-hidden="true" /> Carico i legami tra persone e luoghi…</p>
             </div>
             <p v-else class="muted small">
@@ -1621,8 +1628,11 @@ legend { font-size: .85rem; color: var(--muted); margin-bottom: .2rem; padding: 
 .pannello-mappa { position: absolute; top: .5rem; right: .5rem; z-index: 1001; max-width: min(17rem, calc(100% - 4.5rem));
   max-height: calc(100% - 2.6rem); overflow-y: auto; background: color-mix(in srgb, var(--surface) 94%, transparent);
   border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 1px 6px rgb(0 0 0 / .15); padding: .25rem .5rem; font-size: .8rem; }
-.pannello-mappa > summary { cursor: pointer; font-weight: 600; display: flex; align-items: center; gap: .35rem; padding: .1rem 0; }
-.pannello-mappa[open] > summary { margin-bottom: .2rem; }
+.pannello-mappa .testa-pannello { all: unset; box-sizing: border-box; cursor: pointer; font-weight: 600; display: flex; align-items: center;
+  gap: .35rem; padding: .1rem 0; width: 100%; color: var(--ink); }
+.pannello-mappa .testa-pannello:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; border-radius: 3px; }
+.pannello-mappa .freccia { color: var(--muted); width: .7rem; }
+.pannello-mappa.aperto .testa-pannello { margin-bottom: .2rem; }
 .pannello-mappa .pallini { display: inline-flex; }
 .pannello-mappa .pallini .campione { width: .55rem; height: .55rem; margin-right: -.15rem; border: 1px solid var(--surface); }
 .pannello-mappa .tipi-luogo { flex-direction: column; align-items: stretch; flex-wrap: nowrap; }

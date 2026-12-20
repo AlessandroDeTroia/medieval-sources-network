@@ -145,7 +145,8 @@ la testata, e ogni colonna scorre da sé (REQ-UI-33):
 - **la legenda della mappa sta dentro la mappa**: i tipi di legame persona–luogo, con la guida e il significato di
   ciascuno, sono un pannello in alto a destra sopra la mappa, non una fascia sopra di essa che la schiacciava. Con la
   sola mappa il pannello è aperto; accanto al grafo, dove la mappa è stretta, è chiuso e mostra solo i colori dei tipi
-  accesi («Legami · 2 di 4»); aperto o chiuso, la scelta resta per quella vista. Il significato dei tipi è a
+  accesi («Legami · 2 di 4»); aperto o chiuso, la scelta resta per quella vista. Si apre e si chiude con un
+  pulsante (non con `<details>`), così lo stato è solo quello della vista in ogni browser. Il significato dei tipi è a
   richiesta, in «Per saperne di più»;
 - **le spiegazioni lunghe sono a richiesta**: nei filtri restano le scelte e una riga di stato (per esempio «15
   menzioni inferite escluse»); il perché, la nota della legenda dei livelli, il legame grigio e che cosa cambia con
