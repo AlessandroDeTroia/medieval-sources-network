@@ -116,6 +116,52 @@ describe('Portale riservato', () => {
     expect(router.currentRoute.value.name).toBe('accedi')
   })
 
+  it('REQ-NF-14 Esplora pubblica: il visitatore vede solo Esplora; il resto porta alla pagina di accesso', async () => {
+    const VISITATORE = { ...ANONIMO, sezioni_pubbliche: ['esplora'] }
+    fetchMock.mockReturnValue(risposta(200, VISITATORE))
+    await router.push('/')
+    expect(router.currentRoute.value.name).toBe('esplora')                       // la pagina iniziale porta a Esplora
+    for (const path of ['/schede', '/schede/11', '/lettore/7?documento=4', '/revisione', '/amministrazione?scheda=proposte']) {
+      await router.push(path)
+      expect(router.currentRoute.value.name, path).toBe('accedi')
+      expect(router.currentRoute.value.query.dopo).toBe(path)
+    }
+    await router.push('/esplora?rete=3&dal=1250')                                 // una rete salvata non è pubblica
+    expect(router.currentRoute.value.name).toBe('esplora')
+    expect(router.currentRoute.value.query).toEqual({ dal: '1250' })
+    await router.push('/analisi/4')
+    expect(router.currentRoute.value.fullPath).toBe('/esplora')
+
+    const app = mount(App, { global: { plugins: [router], stubs: { RouterView: true } } })
+    await flushPromises()
+    expect(app.findAll('nav.principale a').map(v => v.attributes('aria-label'))).toEqual(['Esplora le reti'])
+    expect(app.find('.accedi').text()).toBe('Accedi')
+    expect(app.find('.campanella').exists()).toBe(false)
+    // un 401 mentre si è in Esplora non porta via il visitatore
+    fetchMock.mockReturnValueOnce(risposta(401, { accesso_riservato: true }))
+    await expect(get('reti/')).rejects.toBeInstanceOf(NonAutenticato)
+    await flushPromises()
+    expect(router.currentRoute.value.name).toBe('esplora')
+    // con l'accesso tornano tutte le sezioni
+    sessione.value = { ...TESTER, sezioni_pubbliche: ['esplora'] }
+    await flushPromises()
+    expect(app.findAll('nav.principale a')).toHaveLength(5)
+  })
+
+  it('REQ-NF-14 pagina di accesso: con Esplora pubblica la propone', async () => {
+    fetchMock.mockReturnValue(risposta(200, { ...ANONIMO, sezioni_pubbliche: ['esplora'] }))
+    await caricaSessione()
+    const r = createRouter({ history: createMemoryHistory(), routes: [...routes, { path: '/accedi', name: 'accedi', component: AccediView }] })
+    await r.push('/accedi')
+    const w = mount(AccediView, { global: { plugins: [r] } })
+    expect(w.find('.pubblica a').attributes('href')).toBe('/esplora')
+    azzeraSessione()
+    fetchMock.mockReturnValue(risposta(200, ANONIMO))
+    await caricaSessione()
+    const senza = mount(AccediView, { global: { plugins: [r] } })
+    expect(senza.find('.pubblica').exists()).toBe(false)
+  })
+
   it('REQ-NF-10 portale aperto: si naviga senza accesso e c\'è il collegamento «Accedi»', async () => {
     fetchMock.mockReturnValueOnce(risposta(200, { ...ANONIMO, accesso_riservato: false }))
     await router.push('/schede')

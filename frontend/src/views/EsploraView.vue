@@ -47,7 +47,7 @@ import LivelliRelazioni from '../components/LivelliRelazioni.vue'
 import LivelliLegenda from '../components/LivelliLegenda.vue'
 import PerSaperneDiPiu from '../components/PerSaperneDiPiu.vue'
 import ProfiloLivelli, { type GruppoProfilo, type VoceProfilo } from '../components/ProfiloLivelli.vue'
-import { caricaSessione, sessione } from '../sessione'
+import { caricaSessione, sessione, visitatore } from '../sessione'
 
 const route = useRoute()
 const router = useRouter()
@@ -459,6 +459,7 @@ async function contaDecisioni() {
   try { mieDecisioni.value = (await get<Decisione[]>('decisioni/')).length } catch { mieDecisioni.value = 0 }
 }
 async function loadSaved(id: number) {
+  if (visitatore.value) return                       // le reti salvate non sono aperte ai visitatori (REQ-NF-14)
   error.value = ''
   try {
     saved.value = await get<NetworkRun>(`reti/${id}/`)
@@ -601,7 +602,8 @@ watch(sceltoId, async id => {
   relazioniScelta.value = []; relazioniSceltaTotale.value = 0
   if (!id || STATIC) return
   try {
-    const r = await get<Page<Relazione>>('relazioni/', { entita: id })
+    // l'indirizzo di Esplora, aperto anche ai visitatori: senza le rifiutate e senza i dati della revisione
+    const r = await get<Page<Relazione>>('esplora/relazioni/', { entita: id })
     if (mio !== sceltaId) return
     relazioniScelta.value = r.results.filter(x => x.status !== 'rifiutato')
     relazioniSceltaTotale.value = r.count - (r.results.length - relazioniScelta.value.length)
@@ -688,7 +690,7 @@ watch(() => [dettaglioLegame.value?.a, dettaglioLegame.value?.b, dettaglioLegame
   }
   if (d.conRelazioni) {
     try {
-      const r = await get<Page<Relazione>>('relazioni/', { entita: String(d.a), con: String(d.b) })
+      const r = await get<Page<Relazione>>('esplora/relazioni/', { entita: String(d.a), con: String(d.b) })
       if (mio === legameId) proveRelazioni.value = r.results.filter(x => x.status !== 'rifiutato')
     } catch { /* le prove dei passi sono un di più */ }
   }
@@ -906,8 +908,12 @@ onMounted(async () => {
   window.addEventListener('keydown', tasto)
   void contaDecisioni()
   try {
+    // reti salvate e versioni non sono aperte ai visitatori (REQ-NF-14): non si chiedono
+    const vuota = <T,>(): Promise<Page<T>> => Promise.resolve({ count: 0, next: null, previous: null, results: [] })
     const [o, r, v] = await Promise.all([
-      get<ScopeOptions>('esplora/ambito/'), get<Page<NetworkRunSummary>>('reti/'), get<Page<SourceVersion>>('versioni/'),
+      get<ScopeOptions>('esplora/ambito/'),
+      visitatore.value ? vuota<NetworkRunSummary>() : get<Page<NetworkRunSummary>>('reti/'),
+      visitatore.value ? vuota<SourceVersion>() : get<Page<SourceVersion>>('versioni/'),
       STATIC ? get<{ k: string; l: string }[]>('esplora/indice/').then(x => { demoIndex.value = x }) : Promise.resolve(),
     ])
     options.value = o
@@ -915,7 +921,7 @@ onMounted(async () => {
     versionSource.value = new Map(v.results.map(x => [x.id, x.source]))
   } catch (e) { error.value = (e as Error).message }
   const rete = route.query.rete ? Number(route.query.rete) : null
-  if (rete) await loadSaved(rete)
+  if (rete && !visitatore.value) await loadSaved(rete)
   else { applyRoute(); await explore() }
   await nextTick()
   pronto = true
@@ -1099,7 +1105,7 @@ onBeforeUnmount(() => {
         </template>
       </section>
 
-      <section v-if="avanzata" class="card">
+      <section v-if="avanzata && !visitatore" class="card">
         <h2>Reti salvate</h2>
         <select v-model="runNumber" aria-label="Rete salvata">
           <option value="">— nessuna: esplorazione libera —</option>
@@ -1113,7 +1119,7 @@ onBeforeUnmount(() => {
           <p v-if="saveStatus" class="small">{{ saveStatus }}</p>
         </template>
       </section>
-      <p v-else class="small altro">Reti salvate, misure per nodo e verifiche:
+      <p v-else-if="!avanzata" class="small altro">{{ visitatore ? 'Misure per nodo e analisi' : 'Reti salvate, misure per nodo e verifiche' }}:
         <a href="#" @click.prevent="scegliModo('avanzata')">modalità avanzata</a>.</p>
       </template>
     </aside>
@@ -1400,7 +1406,8 @@ onBeforeUnmount(() => {
                 <small class="muted">{{ ` · ${ORIGINI_RELAZIONE[r.origine] ?? r.origine}, ${STATO_BREVE[r.status] ?? r.status}` }}</small>
                 <span v-if="inferita(r)" class="inferita">inferita</span>
                 <p class="passo">«{{ r.contesto }}»</p>
-                <RouterLink v-if="r.versione && r.documento_id" class="apri small" :to="{ name: 'lettore', params: { version: r.versione }, query: { documento: String(r.documento_id) } }">{{ r.fonte }}</RouterLink>
+                <span v-if="visitatore" class="apri small muted">{{ r.fonte }}</span>
+                <RouterLink v-else-if="r.versione && r.documento_id" class="apri small" :to="{ name: 'lettore', params: { version: r.versione }, query: { documento: String(r.documento_id) } }">{{ r.fonte }}</RouterLink>
               </li></ul>
             </template>
             <template v-if="dettaglioLegame.testo > 0">
@@ -1410,7 +1417,8 @@ onBeforeUnmount(() => {
               <template v-else-if="passiInsieme && typeof passiInsieme === 'object'">
                 <ul class="primi passi-legame"><li v-for="x in passiInsieme.passi" :key="x.segmento">
                   <p class="passo">«{{ x.testo }}»</p>
-                  <RouterLink class="apri small" :to="{ name: 'lettore', params: { version: x.versione }, query: { documento: String(x.documento_id) } }">{{ x.fonte }} · {{ x.documento }}</RouterLink>
+                  <span v-if="visitatore" class="apri small muted">{{ x.fonte }} · {{ x.documento }}</span>
+                  <RouterLink v-else class="apri small" :to="{ name: 'lettore', params: { version: x.versione }, query: { documento: String(x.documento_id) } }">{{ x.fonte }} · {{ x.documento }}</RouterLink>
                 </li></ul>
                 <p v-if="passiInsieme.totale > passiInsieme.passi.length" class="muted small">E altri {{ passiInsieme.totale - passiInsieme.passi.length }} passi.</p>
               </template>
@@ -1452,7 +1460,7 @@ onBeforeUnmount(() => {
             <table v-if="avanzata" class="misure-nodo"><tbody>
               <tr v-for="k in ['menzioni', 'inferite', ...MEASURES, 'comunita']" :key="k"><td>{{ k }}</td><td class="num">{{ fmt((selectedRow as Record<string, unknown>)[k]) }}</td></tr>
             </tbody></table>
-            <RouterLink :to="{ name: 'scheda', params: { id: selectedRow.id } }">Apri la scheda</RouterLink>
+            <RouterLink v-if="!visitatore" :to="{ name: 'scheda', params: { id: selectedRow.id } }">Apri la scheda</RouterLink>
           </template>
           <template v-else-if="luogoScelto">
             <h2 class="luogo">{{ luogoScelto.label }}</h2>
@@ -1467,7 +1475,7 @@ onBeforeUnmount(() => {
             <ProfiloLivelli v-if="profilo.length" :gruppi="profilo" :io="sceltoId" :disegnato="disegnato"
                             :altre="Math.max(0, relazioniSceltaTotale - relazioniScelta.length)" @apri="apriRelazione" />
             <p v-if="tipiLuogoAccesi.has(COPRESENZA_LUOGO)" class="avviso small">Citati {{ UNIT_LABEL[q.unita] }} non vuol dire presenti nel luogo: l'autore può nominarli insieme per molte ragioni.</p>
-            <RouterLink :to="{ name: 'scheda', params: { id: luogoScelto.id } }">Apri la scheda del luogo</RouterLink>
+            <RouterLink v-if="!visitatore" :to="{ name: 'scheda', params: { id: luogoScelto.id } }">Apri la scheda del luogo</RouterLink>
           </template>
           <p v-else class="muted">Tocca una persona nel grafo o un luogo sulla mappa, o un legame per vederne tipi e prove; un clic sullo sfondo toglie
             la scelta. Grafo e mappa si rispondono: chi scegli da una parte si accende dall'altra. Chi non è disegnato si cerca con «trova un nodo».</p>

@@ -114,7 +114,9 @@ REST_FRAMEWORK = {
     "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
     "PAGE_SIZE": 50,
     # tentativi di accesso per indirizzo (config.accesso)
-    "DEFAULT_THROTTLE_RATES": {"accesso": env("MSN_TENTATIVI_ACCESSO", default="10/min")},
+    "DEFAULT_THROTTLE_RATES": {"accesso": env("MSN_TENTATIVI_ACCESSO", default="10/min"),
+                               # letture delle sezioni pubbliche per indirizzo, senza accesso (config.accesso)
+                               "pubblica": env("MSN_LETTURE_PUBBLICHE", default="300/min")},
     # proxy davanti a Django: 1 = solo l'nginx dell'interfaccia; 2 = nginx più un proxy HTTPS (Caddy…).
     # Serve a riconoscere l'indirizzo vero di chi tenta l'accesso da X-Forwarded-For.
     "NUM_PROXIES": env.int("MSN_PROXY_INTERMEDI", default=1),
@@ -133,6 +135,8 @@ CACHES = {"default": {"BACKEND": "django.core.cache.backends.redis.RedisCache", 
 
 # Installazione di prova: tutto il portale richiede l'accesso (config.accesso, docs/installazione.md)
 ACCESSO_RISERVATO = env.bool("MSN_ACCESSO_RISERVATO", default=False)
+# Con l'accesso riservato, sezioni aperte a tutti in sola lettura (per ora solo «esplora», REQ-NF-14)
+SEZIONI_PUBBLICHE = env.list("MSN_SEZIONI_PUBBLICHE", default=[])
 # indirizzo pubblico del portale per gli indirizzi canonici e le mappe del sito (REQ-NF-13), es.
 # https://network.cesura.info: con più nomi di dominio tutti rimandano a questo; vuoto = il nome della richiesta
 MSN_URL_PUBBLICO = env("MSN_URL_PUBBLICO", default="")

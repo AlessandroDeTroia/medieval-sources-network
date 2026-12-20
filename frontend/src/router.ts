@@ -1,7 +1,7 @@
 // Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516), AGPL-3.0-or-later
 import { createMemoryHistory, createRouter, createWebHistory } from 'vue-router'
 import { STATIC, quandoNonAutenticato } from './api'
-import { caricaSessione, sessione } from './sessione'
+import { caricaSessione, sessione, sezionePubblica } from './sessione'
 import { impostaTesta } from './seo'
 
 export const router = createRouter({
@@ -22,18 +22,27 @@ export const router = createRouter({
   ],
 })
 
-// Portale riservato (installazioni di prova): senza accesso si apre la pagina di accesso
+// Portale riservato (installazioni di prova): senza accesso si apre la pagina di accesso, tranne nelle sezioni
+// aperte a tutti (REQ-NF-14); chi arriva alla pagina iniziale va a Esplora, se è aperta
 router.beforeEach(async to => {
   if (STATIC || to.name === 'accedi') return true
   const s = await caricaSessione()
-  if (s.accesso_riservato && !s.autenticato) return { name: 'accedi', query: { dopo: to.fullPath } }
-  return true
+  if (!s.accesso_riservato || s.autenticato) return true
+  if (typeof to.name === 'string' && sezionePubblica(s, to.name)) {
+    // una rete salvata non è pubblica: Esplora riparte dalla sua vista
+    if (to.name === 'esplora' && to.query.rete) return { name: 'esplora', query: { ...to.query, rete: undefined } }
+    return true
+  }
+  if (to.path === '/' && sezionePubblica(s, 'esplora')) return { name: 'esplora' }
+  return { name: 'accedi', query: { dopo: to.fullPath } }
 })
 
 // Sessione scaduta o revocata mentre si consulta: l'API risponde 401
 quandoNonAutenticato(() => {
   const attuale = router.currentRoute.value
   sessione.value = { ...sessione.value, autenticato: false, utente: null, amministratore: false }
+  // in una sezione aperta a tutti si resta dove si è, da visitatori
+  if (typeof attuale.name === 'string' && sezionePubblica(sessione.value, attuale.name)) return
   if (attuale.name !== 'accedi') void router.push({ name: 'accedi', query: { dopo: attuale.fullPath } })
 })
 

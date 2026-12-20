@@ -1020,7 +1020,7 @@ describe('Esplora, banco di lavoro', () => {
       documento: 'Historia, 12', documento_id: 4, versione: 7, origine: 'fonte', provenance: 'edition', resp: '', cert: 'high', status: 'convalidato', nota: '',
       decisa_da: null, decisa_il: null, contesto: 'Galvanus frater eius' }]))
     simulaApi(api as never, { ...risposte(conLivelli), 'livelli/': { livelli: [], tipi: [{ codice: 'fratello-di', etichetta: 'fratello di' }] },
-      'esplora/legame/': passi, 'relazioni/': prove })
+      'esplora/legame/': passi, 'esplora/relazioni/': prove })
     const { wrapper } = await monta(EsploraView, {}, '/esplora?portale=Textor&persona=11&livelli=feudale,parentela')
     const grafo = () => wrapper.findComponent({ name: 'GraphCanvas' })
     grafo().vm.$emit('selectEdge', 12, 11)
@@ -1068,7 +1068,7 @@ describe('Esplora, banco di lavoro', () => {
       rel(3, [11, 'Manfredi di Svevia', 'person'], [30, 'Casa sveva', 'group'], 'membro-di', 'corretto', 'fonte', []),
       rel(4, [11, 'Manfredi di Svevia', 'person'], [21, 'Lucera', 'place'], 'signore-di', 'rifiutato', 'fonte', ['feudale']),
     ]) : d.page([]))
-    simulaApi(api as never, { ...risposte(conLivelli), 'relazioni/': relazioni })
+    simulaApi(api as never, { ...risposte(conLivelli), 'esplora/relazioni/': relazioni })
     const { wrapper } = await monta(EsploraView, {}, '/esplora?livelli=parentela')
     const grafo = () => wrapper.findComponent({ name: 'GraphCanvas' })
     grafo().vm.$emit('deselect')                                                      // niente di scelto: nulla cambia
@@ -1103,6 +1103,40 @@ describe('Esplora, banco di lavoro', () => {
     await flushPromises()
     expect(grafo().props('selected')).toBeNull()
     expect(wrapper.find('.schede [aria-selected=true]').text()).toBe('Lettura')
+  })
+
+  it('REQ-NF-14 visitatore di un portale riservato con Esplora pubblica: niente reti salvate, schede, lettore né decisioni', async () => {
+    sessione.value = { autenticato: false, utente: null, amministratore: false, accesso_riservato: true, sezioni_pubbliche: ['esplora'] }
+    try {
+      const passi = () => ({ a: 11, b: 12, unita: 'sentence', totale: 1, passi: [
+        { segmento: 7, testo: 'Manfredus et Galvanus', documento: 'Historia, 12', documento_id: 4, versione: 7, fonte: 'Pseudo-Iamsilla' }] })
+      const prove = () => d.page([{ id: 1, segment: 1, soggetto: { id: 11, label: 'Manfredi di Svevia', kind: 'person' },
+        oggetto: { id: 30, label: 'Casa sveva', kind: 'group' }, tipo: 'membro-di', tipo_etichetta: 'membro di', livelli: [], fonte: 'Pseudo-Iamsilla',
+        documento: 'Historia, 12', documento_id: 4, versione: 7, origine: 'fonte', provenance: 'edition', cert: 'high', status: 'convalidato',
+        contesto: 'Galvanus frater eius' }])
+      simulaApi(api as never, { ...risposte(conLivelli), 'esplora/legame/': passi, 'esplora/relazioni/': prove })
+      const { wrapper } = await monta(EsploraView, {}, '/esplora?modo=avanzata&livelli=parentela')
+      await flushPromises()
+      const chieste = get.mock.calls.map(c => c[0] as string)
+      expect(chieste).not.toContain('reti/')
+      expect(chieste).not.toContain('versioni/')
+      expect(chieste).not.toContain('decisioni/')
+      expect(chieste.filter(c => !c.startsWith('esplora/') && !['livelli/', 'multilivello/', 'sessione/', 'progetto/'].includes(c))).toEqual([])
+      expect(wrapper.text()).not.toContain('Reti salvate')
+      expect(wrapper.find('input[placeholder^="es. Manfredi"]').exists()).toBe(false)
+      const grafo = () => wrapper.findComponent({ name: 'GraphCanvas' })
+      grafo().vm.$emit('select', '11')
+      await flushPromises()
+      const lettura = () => wrapper.find('.riquadro-lettura')
+      expect(lettura().text()).not.toContain('Apri la scheda')
+      expect(lettura().find('.profilo-livelli').text()).toContain('Casa sveva')            // il gruppo resta nominato…
+      expect(lettura().findAll('a').filter(x => /\/(schede|lettore)\//.test(x.attributes('href') ?? ''))).toEqual([])  // …senza collegamenti
+      grafo().vm.$emit('selectEdge', 12, 11)
+      await flushPromises()
+      expect(lettura().find('.passi-legame .passo').exists()).toBe(true)                    // i passi si leggono…
+      expect(lettura().find('.passi-legame a').exists()).toBe(false)                         // …ma il lettore non si apre
+      expect(lettura().find('.passi-legame .apri').text()).toContain('Pseudo-Iamsilla')
+    } finally { azzeraSessione() }
   })
 
   it('REQ-UI-17 Indietro e Avanti sui passi di significato', async () => {

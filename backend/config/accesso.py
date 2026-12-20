@@ -6,6 +6,13 @@ L'interfaccia mostra allora la pagina di accesso. L'amministrazione Django ha la
 resta com'è. Senza la variabile il portale si legge liberamente e serve l'accesso solo per scrivere
 (REQ-NF-04).
 
+Con l'accesso riservato si possono aprire a tutti alcune sezioni, in sola lettura, con MSN_SEZIONI_PUBBLICHE (per
+ora solo «esplora», REQ-NF-14). Chi non ha fatto l'accesso può allora chiedere con GET i soli indirizzi
+esatti che quella sezione usa: nessuna scrittura (salvare una rete, decisioni, proposte), nessun altro indirizzo
+(schede, fonti, lettore, versioni, reti salvate, revisione, amministrazione). Gli indirizzi sono confrontati per
+intero, non per prefisso: /api/esplora/ non apre /api/esplora/salva/. Le letture senza accesso sono limitate per
+indirizzo (MSN_LETTURE_PUBBLICHE, 300 al minuto se non indicato): i calcoli di Esplora costano.
+
 Gli account dei tester si creano con `manage.py crea_tester` o dall'amministrazione. I tentativi di
 accesso sono limitati per indirizzo (MSN_TENTATIVI_ACCESSO, 10 al minuto se non indicato).
 
@@ -25,6 +32,26 @@ from rest_framework.throttling import SimpleRateThrottle
 # (la testata per i motori di ricerca, REQ-NF-13, con accesso riservato non mostra dati e chiede di non indicizzare)
 LIBERI = ("/api/salute/", "/api/progetto/", "/api/sessione/", "/api/seo/testa/")
 
+# sezioni che si possono aprire a chi non ha fatto l'accesso: indirizzi esatti dell'API, solo in lettura
+PUBBLICABILI = {
+    "esplora": frozenset({
+        "/api/esplora/", "/api/esplora/ambito/", "/api/esplora/persone/", "/api/esplora/legame/",
+        "/api/esplora/relazioni/",
+        "/api/multilivello/", "/api/livelli/",
+    }),
+}
+LETTURA = ("GET",)
+
+
+def sezioni_pubbliche() -> list[str]:
+    """Le sezioni aperte a tutti, tra quelle che si possono aprire (le altre voci della variabile si ignorano)."""
+    return [s for s in getattr(settings, "SEZIONI_PUBBLICHE", []) if s in PUBBLICABILI]
+
+
+def lettura_pubblica(request) -> bool:
+    """La richiesta legge un indirizzo di una sezione aperta a tutti."""
+    return request.method in LETTURA and any(request.path in PUBBLICABILI[s] for s in sezioni_pubbliche())
+
 
 class AccessoRiservatoMiddleware:
     """Blocca l'API per chi non ha fatto l'accesso, quando MSN_ACCESSO_RISERVATO è attivo."""
@@ -35,8 +62,16 @@ class AccessoRiservatoMiddleware:
     def __call__(self, request):
         if (getattr(settings, "ACCESSO_RISERVATO", False) and request.path.startswith("/api/")
                 and not request.path.startswith(LIBERI) and not request.user.is_authenticated):
-            return JsonResponse({"errore": "accesso riservato: entrare con le proprie credenziali",
-                                 "accesso_riservato": True}, status=401)
+            if not lettura_pubblica(request):
+                return JsonResponse({"errore": "accesso riservato: entrare con le proprie credenziali",
+                                     "accesso_riservato": True}, status=401)
+            limite = LetturePubbliche()
+            if not limite.allow_request(request, None):
+                attesa = limite.wait()
+                r = JsonResponse({"errore": "troppe richieste senza accesso: riprovare tra poco"}, status=429)
+                if attesa:
+                    r["Retry-After"] = str(int(attesa) + 1)
+                return r
         return self.get_response(request)
 
 
@@ -47,6 +82,8 @@ def _stato(request):
         "utente": u.get_username() if u.is_authenticated else None,
         "amministratore": bool(u.is_authenticated and u.is_staff),
         "accesso_riservato": bool(getattr(settings, "ACCESSO_RISERVATO", False)),
+        # sezioni aperte a chi non ha fatto l'accesso quando il portale è riservato
+        "sezioni_pubbliche": sezioni_pubbliche() if getattr(settings, "ACCESSO_RISERVATO", False) else [],
     }
 
 
@@ -64,6 +101,11 @@ class TentativiDiAccesso(SimpleRateThrottle):
 
     def get_cache_key(self, request, view):
         return self.cache_format % {"scope": self.scope, "ident": self.get_ident(request)}
+
+
+class LetturePubbliche(TentativiDiAccesso):
+    """Letture delle sezioni pubbliche senza accesso, per indirizzo."""
+    scope = "pubblica"
 
 
 @api_view(["POST"])
