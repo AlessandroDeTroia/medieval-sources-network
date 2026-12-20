@@ -496,14 +496,29 @@ async function staticGet(path: string, params: Record<string, string | number | 
     if (!e) throw new Error(`404 – ${path}`)
     return e
   }
-  if (res === 'anomalie' && !id) {                          // come il server: «in_uso» e la ricerca nel testo
+  if (res === 'anomalie' && (!id || id === 'gruppi')) {    // come il server: «in_uso», regole e ricerca nel testo
     const tutte = await load<Anomaly[]>('anomalie.json')
     const q = Object.fromEntries(filters.map(([k, v]) => [k, String(v)]))
     const testo = (q.q ?? '').toLowerCase()
-    return asPage(tutte.filter(a => (!q.version || String(a.version) === q.version)
+    const regole = q.regole ? q.regole.split(',') : null
+    const scelte = tutte.filter(a => (!q.version || String(a.version) === q.version)
       && (!q.severity || a.severity === q.severity) && (!q.decision_status || a.decision_status === q.decision_status)
       && (!q.attiva || String(a.attiva) === q.attiva) && (!q.segnalate || !!a.segnalazioni?.length)
-      && (!testo || [a.message, a.target, a.rule].some(x => (x ?? '').toLowerCase().includes(testo)))))
+      && (!q.rule || a.rule === q.rule) && (!regole || regole.includes(a.rule))
+      && (!testo || [a.message, a.target, a.rule].some(x => (x ?? '').toLowerCase().includes(testo))))
+    if (!id) return asPage(scelte)
+    const gruppi = new Map<string, { rule: string; severity: string; n: number; da_rivedere: number; edizioni: Set<number>; esempio: string }>()
+    for (const a of scelte) {
+      const k = `${a.rule}|${a.severity}`
+      const g = gruppi.get(k) ?? { rule: a.rule, severity: a.severity, n: 0, da_rivedere: 0, edizioni: new Set<number>(), esempio: a.message }
+      g.n += 1
+      if (a.decision_status === 'automatica, non rivista') g.da_rivedere += 1
+      if (a.version) g.edizioni.add(a.version)
+      if (a.message < g.esempio) g.esempio = a.message
+      gruppi.set(k, g)
+    }
+    return { count: scelte.length, results: [...gruppi.values()].map(g => ({ ...g, edizioni: g.edizioni.size }))
+      .sort((x, y) => y.n - x.n || x.rule.localeCompare(y.rule)) }
   }
   if (res === 'versioni' && sub === 'indice') return load(`indice-${id}.json`)
   if (res === 'versioni' && sub === 'statistiche') return load(`statistiche-${id}.json`)

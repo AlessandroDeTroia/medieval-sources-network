@@ -48,6 +48,12 @@ const perNome = (w: { find: (s: string) => { trigger: (e: string) => Promise<voi
 type Trova = { findAll: (s: string) => { text: () => string; trigger: (e: string) => Promise<void>; attributes: (a: string) => string | undefined }[] }
 const bottone = (w: Trova, testo: string) => w.findAll('button').find(b => b.text() === testo)!
 
+
+/** Le righe delle anomalie sono compatte: il dettaglio con le scelte si apre con un clic sul messaggio (REQ-UI-35). */
+async function apriTutte(w: { findAll: (s: string) => { trigger: (e: string) => Promise<void> }[] }) {
+  for (const b of w.findAll('li.anomalia .messaggio')) await b.trigger('click')
+}
+
 beforeEach(() => { get.mockReset(); post.mockReset(); azzeraSessione() })
 
 describe('Elenco delle edizioni', () => {
@@ -126,33 +132,45 @@ describe('Un\'edizione', () => {
     expect(wrapper.find('p.avviso.piccolo').text()).toContain('Restano 1 anomalie')
   })
 
-  it('REQ-AGG-10 REQ-VAL-G9 in blocco sull\'edizione o su tutto il gruppo, con ciò che resta da rivedere', async () => {
+  it('REQ-AGG-10 REQ-UI-35 tutto il gruppo insieme: le sue anomalie e l\'esito di tutte le edizioni', async () => {
     sessione.value = { ...ADMIN }
     api_()
     const { wrapper } = await monta(RevisioneView, {}, '/revisione?versione=3&blocco=gruppo')
     const casella = wrapper.find('.gruppo-blocco input[type=checkbox]')
     expect((casella.element as HTMLInputElement).checked).toBe(true)
-    expect(wrapper.find('.gruppo-blocco').text()).toContain('tutte le 48 edizioni del gruppo «Registri»')
-    const blocco = wrapper.findAll('.azioni form')[1]
-    expect(blocco.text()).toContain('di tutto il gruppo')
-    await blocco.find('input').setValue('serie rivista')
-    post.mockResolvedValueOnce({ decise: 300, saltate: 12, edizioni: 48 })
-    await bottone(blocco, 'Escludi').trigger('click'); await flushPromises()
-    expect(post).toHaveBeenCalledWith('anomalie/decidi-in-blocco/', { version: 3, severity: '', decision: 'rifiutare', reason: 'serie rivista', gruppo: true })
-    expect(wrapper.find('.ok').text()).toBe('300 anomalie decise «escludi» in 48 edizioni del gruppo; 12 lasciate da rivedere perché non indicano nulla da escludere.')
-    await casella.setValue(false)
-    await blocco.find('input').setValue('una')
-    post.mockResolvedValueOnce({ decise: 2, saltate: 0 })
-    await bottone(blocco, 'Vanno bene').trigger('click'); await flushPromises()
-    expect(post.mock.calls.at(-1)![1]).not.toHaveProperty('gruppo')
-    expect(wrapper.find('.ok').text()).toBe('2 anomalie decise «va bene».')
-    // l'esito del gruppo
+    expect(wrapper.find('.gruppo-blocco').text()).toContain('Tutto il gruppo «Registri» (48 edizioni) insieme')
+    expect(get).toHaveBeenLastCalledWith('anomalie/', expect.objectContaining({ gruppo: 5, in_uso: 'true' }))
+    expect(get.mock.calls.at(-1)![1]).not.toHaveProperty('version')
+    expect(wrapper.text()).toContain('Anomalie del gruppo «Registri»')
     await wrapper.find('form.esito input').setValue('serie accettata')
-    await casella.setValue(true)
     post.mockResolvedValueOnce({ ...IN_USO, esito: 'accettato con riserva', edizioni_decise: 48 })
     await bottone(wrapper.find('form.esito'), 'Ammetti con riserva').trigger('click'); await flushPromises()
     expect(post.mock.calls.at(-1)).toEqual(['versioni/3/esito/', { esito: 'accettato con riserva', motivazione: 'serie accettata', gruppo: true }])
     expect(wrapper.find('.ok').text()).toBe('Esito di 48 edizioni del gruppo: accettato con riserva.')
+    await casella.setValue(false); await flushPromises()
+    expect(get).toHaveBeenLastCalledWith('anomalie/', expect.objectContaining({ version: 3 }))
+    expect(get.mock.calls.at(-1)![1]).not.toHaveProperty('gruppo')
+  })
+
+  it('REQ-UI-35 REQ-VAL-G8 più edizioni scelte e ammesse insieme', async () => {
+    sessione.value = { ...ADMIN }
+    api_()
+    post.mockResolvedValueOnce({ edizioni_decise: 2, esito: 'accettato' })
+    const { wrapper } = await monta(RevisioneView, {}, '/revisione')
+    expect(wrapper.find('.barra-edizioni').exists()).toBe(false)
+    await wrapper.find('table.edizioni thead input[type=checkbox]').setValue(true)
+    const barra = wrapper.find('.barra-edizioni')
+    expect(barra.text()).toContain('2 edizioni scelte')
+    expect(bottone(barra, 'Ammetti').attributes('aria-disabled')).toBe('true')
+    await barra.find('input').setValue('controllate')
+    await bottone(barra, 'Ammetti').trigger('click'); await flushPromises()
+    expect(post).toHaveBeenCalledWith('versioni/esito-in-blocco/', { ids: [8, 3], esito: 'accettato', motivazione: 'controllate' })
+    expect(wrapper.find('.ok').text()).toBe('Esito di 2 edizioni: accettato.')
+    expect(wrapper.find('.barra-edizioni').exists()).toBe(false)
+    await wrapper.findAll('table.edizioni tbody input[type=checkbox]')[1].setValue(true)
+    expect(wrapper.find('.barra-edizioni').text()).toContain('1 edizioni scelte')
+    await perNome(wrapper, 'Togli la scelta delle edizioni').trigger('click')
+    expect(wrapper.find('.barra-edizioni').exists()).toBe(false)
   })
 
   it('REQ-VAL-G1 ricontrolla l\'edizione; errori mostrati', async () => {
@@ -184,6 +202,7 @@ describe('Anomalie e decisioni', () => {
     const decisa: Anomaly = { ...d.anomalie[0], decision: 'rifiutare', decision_status: 'rivista', decisa_da: 'admin', reason: 'omonimo' }
     post.mockResolvedValueOnce(decisa)
     const { wrapper } = await monta(RevisioneView, {}, '/revisione')
+    await apriTutte(wrapper)
     const riga = wrapper.find('li.anomalia')
     expect(riga.text()).toContain('«Rinaldo» rinvia a «Alessandro IV»')
     expect(riga.find('a').attributes('href')).toBe('/schede/114')
@@ -205,6 +224,7 @@ describe('Anomalie e decisioni', () => {
     sessione.value = { ...ADMIN }
     api_({ 'anomalie/': d.page([d.anomaliaPortale]) })
     const { wrapper } = await monta(RevisioneView, {}, '/revisione')
+    await apriTutte(wrapper)
     const riga = wrapper.find('li.anomalia')
     expect(riga.findAll('.dove a').map(a => a.attributes('href'))).toEqual(['/schede/3', '/schede/9'])
     expect(riga.text()).toContain('intera base')
@@ -222,6 +242,7 @@ describe('Anomalie e decisioni', () => {
     const segnalata: Anomaly = { ...d.anomalie[0], segnalazioni: [{ id: 1, autore: 'studioso', decision: 'accettare', reason: 'è giusto', aggiornata_il: '2026-12-10T10:00:00Z' }] }
     post.mockResolvedValueOnce(segnalata).mockResolvedValueOnce(d.anomalie[0])
     const { wrapper } = await monta(RevisioneView, {}, '/revisione')
+    await apriTutte(wrapper)
     expect(wrapper.find('.azioni').exists()).toBe(false)
     let riga = wrapper.find('li.anomalia')
     expect(riga.find('.scelte').text()).toContain('Segnala:')
@@ -241,6 +262,7 @@ describe('Anomalie e decisioni', () => {
     azzeraSessione()
     api_()
     const { wrapper: w2 } = await monta(RevisioneView, {}, '/revisione')
+    await apriTutte(w2)
     const segnala = perNome(w2.find('li.anomalia'), 'Segnala che cosa fare')
     expect(segnala.attributes('aria-disabled')).toBe('true')
   })
@@ -251,6 +273,7 @@ describe('Anomalie e decisioni', () => {
     api_({ 'anomalie/': d.page([segnalata]) })
     post.mockRejectedValueOnce(new Error('decisione non valida qui'))
     const { wrapper } = await monta(RevisioneView, {}, '/revisione')
+    await apriTutte(wrapper)
     const riga = wrapper.find('li.anomalia')
     await perNome(riga, 'Decidi come propone studioso').trigger('click')
     expect((riga.find('.conferma input').element as HTMLInputElement).value).toBe('Come segnalato da studioso: omonimo')
@@ -266,6 +289,7 @@ describe('Anomalie e decisioni', () => {
     const fetchMock = vi.fn().mockResolvedValue({ json: () => Promise.resolve(d.page([d.anomaliaPortale])) })
     vi.stubGlobal('fetch', fetchMock)
     const { wrapper } = await monta(RevisioneView, {}, '/revisione?gravita=alta&segnalate=true')
+    await apriTutte(wrapper)
     expect(get).toHaveBeenCalledWith('anomalie/', expect.objectContaining({ severity: 'alta', segnalate: 'true' }))
     const form = wrapper.findAll('form').find(f => f.text().includes('solo le segnalate'))!
     const [gravita, stato] = form.findAll('select')

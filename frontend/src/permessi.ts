@@ -52,8 +52,9 @@ export const PERMESSI_REVISIONE: Permesso[] = [
   { testo: 'Vedere le edizioni, le anomalie con le decisioni prese e le statistiche di ogni edizione', chi: 'tutti' },
   { testo: 'Segnalare che cosa fare di un\'anomalia, con una motivazione, e ritirare la propria segnalazione', chi: 'account' },
   { testo: 'Decidere un\'anomalia (va bene, escludi, unire), anche partendo da una segnalazione', chi: 'amministratori' },
-  { testo: 'Decidere in blocco le anomalie di un\'edizione o di un gruppo', chi: 'amministratori' },
-  { testo: 'Ammettere o rifiutare una versione nuova trattenuta, e decidere l\'esito di un\'edizione', chi: 'amministratori' },
+  { testo: 'Scegliere molte anomalie (righe, intervalli, gruppi per regola, tutte quelle dei filtri) e segnalare per tutte', chi: 'account' },
+  { testo: 'Decidere su molte anomalie insieme, dopo l\'anteprima di che cosa cambierà', chi: 'amministratori' },
+  { testo: 'Ammettere o rifiutare una o più versioni nuove trattenute, e decidere l\'esito delle edizioni', chi: 'amministratori' },
   { testo: 'Ricontrollare un\'edizione ed eseguire i controlli', chi: 'amministratori' },
 ]
 

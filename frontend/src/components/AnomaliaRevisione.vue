@@ -3,6 +3,8 @@
      che hanno senso per quell'anomalia, e ciascuna dice prima che cosa farà ai dati (feedforward: Vermeulen et al.
      2013, doi:10.1145/2470654.2466255); si decide sul posto, senza cambiare vista, con la motivazione.
      Gli amministratori decidono, chi ha un account segnala (REQ-VAL-G5).
+     In elenco è una riga compatta con la casella per sceglierla insieme ad altre (REQ-UI-35); il dettaglio si apre
+     a richiesta.
      Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516), AGPL-3.0-or-later -->
 <script setup lang="ts">
 import { Check, CornerDownLeft, Flag, FlagOff, Info, OctagonAlert, TriangleAlert, X } from 'lucide-vue-next'
@@ -11,8 +13,17 @@ import { etichettaDecisione, post, type Anomaly } from '../api'
 import { sessione } from '../sessione'
 import IconaAzione from './IconaAzione.vue'
 
-const props = defineProps<{ anomalia: Anomaly; puoDecidere: boolean; puoSegnalare: boolean; bloccoSegnala?: string }>()
-const emit = defineEmits<{ cambiata: [Anomaly] }>()
+const props = defineProps<{
+  anomalia: Anomaly; puoDecidere: boolean; puoSegnalare: boolean; bloccoSegnala?: string
+  /** casella per la scelta di molte insieme (REQ-UI-35); assente = niente casella */
+  scelta?: boolean
+  /** scelta perché è scelto il suo gruppo intero: la casella è spuntata e non si toglie da sola */
+  sceltaDalGruppo?: boolean
+  /** dettaglio aperto all'inizio */
+  aperta?: boolean
+}>()
+const emit = defineEmits<{ cambiata: [Anomaly]; scegli: [boolean, MouseEvent] }>()
+const dettaglio = ref(props.aperta ?? false)
 
 const GRAVITA: Record<string, Component> = { alta: OctagonAlert, media: TriangleAlert, bassa: Info }
 const a = computed(() => props.anomalia)
@@ -28,6 +39,7 @@ const effettoDi = (d: string) => scelte.value.find(s => s.decisione === d)?.effe
 const parola = (d: string) => { const e = etichettaDecisione(d); return e.charAt(0).toUpperCase() + e.slice(1) }
 
 function apri(d: string, motivo = '') {
+  dettaglio.value = true
   aperta.value = aperta.value === d && !motivo ? null : d
   form.reason = motivo || (!props.puoDecidere && mia.value?.decision === d ? mia.value.reason : '')
   errore.value = ''
@@ -50,11 +62,17 @@ const quando = (s: string) => new Date(s).toLocaleString('it-IT', { dateStyle: '
 </script>
 
 <template>
-  <li class="anomalia" :class="{ rivista }">
+  <li class="anomalia" :class="{ rivista, spuntata: scelta || sceltaDalGruppo, aperta: dettaglio }">
     <div class="testa">
+      <input v-if="scelta !== undefined" type="checkbox" class="casella" :checked="scelta || sceltaDalGruppo"
+             :disabled="sceltaDalGruppo" :aria-label="`Scegli l'anomalia ${a.code}`"
+             @click="emit('scegli', ($event.target as HTMLInputElement).checked, $event)" />
       <span class="tag gravita" :class="a.severity"><component :is="GRAVITA[a.severity] ?? Info" :size="13" aria-hidden="true" /> {{ a.severity }}</span>
-      <span class="messaggio">{{ a.message }}</span>
+      <button type="button" class="messaggio" :aria-expanded="dettaglio" @click="dettaglio = !dettaglio">{{ a.message }}</button>
+      <span v-if="a.segnalazioni?.length" class="tag" :title="`${a.segnalazioni.length} segnalazioni`"><Flag :size="12" aria-hidden="true" /> {{ a.segnalazioni.length }}</span>
+      <span class="stato" :class="{ ok: rivista }">{{ rivista ? parola(a.decision) : 'da rivedere' }}</span>
     </div>
+    <template v-if="dettaglio">
     <p class="dove muted">
       <code>{{ a.rule }}</code>
       <template v-if="a.oggetto?.tipo === 'scheda' || a.oggetto?.tipo === 'coppia'"> ·
@@ -100,14 +118,23 @@ const quando = (s: string) => new Date(s).toLocaleString('it-IT', { dateStyle: '
                    :etichetta="puoDecidere ? 'Conferma la decisione' : 'Invia la segnalazione agli amministratori'" />
       <IconaAzione :icona="X" etichetta="Annulla" @click="aperta = null" />
     </form>
+    </template>
     <p v-if="errore" class="error" role="alert">{{ errore }}</p>
   </li>
 </template>
 
 <style scoped>
-.anomalia { list-style: none; border-top: 1px solid var(--line); padding: .6rem 0; }
+.anomalia { list-style: none; border-top: 1px solid var(--line); padding: .35rem .25rem; max-width: none; }
+.anomalia.spuntata { background: var(--highlight); }
+.anomalia.aperta { padding-bottom: .6rem; }
 .anomalia.rivista .messaggio { color: var(--muted); }
-.testa { display: flex; gap: .5rem; align-items: baseline; }
+.testa { display: flex; gap: .5rem; align-items: center; }
+.casella { flex: none; width: 1.05rem; height: 1.05rem; margin: 0; }
+.messaggio { flex: 1; min-width: 0; text-align: left; background: none; border: 0; padding: 0; color: inherit; font: inherit;
+  cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.anomalia.aperta .messaggio { white-space: normal; }
+.stato { flex: none; font-size: .8rem; color: var(--muted); }
+.stato.ok { color: var(--ok); }
 .tag.gravita { display: inline-flex; align-items: center; gap: .25rem; flex: none; }
 .dove { margin: .2rem 0 0; font-size: .85rem; display: flex; gap: .35rem; flex-wrap: wrap; align-items: baseline; }
 .segnalazioni { margin: .35rem 0 0; padding-left: 1rem; font-size: .85rem; }

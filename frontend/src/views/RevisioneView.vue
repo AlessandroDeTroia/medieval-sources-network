@@ -6,15 +6,18 @@
        usa intanto il portale.
      - Ogni anomalia offre solo le scelte che hanno senso, ciascuna con il suo effetto detto prima (REQ-VAL-G9,
        vedi AnomaliaRevisione.vue). Non ci sono più due viste: chi può decidere decide sul posto, gli altri segnalano.
+     - Molte cose insieme (REQ-UI-35): si scelgono più edizioni per ammetterle o rifiutarle in una volta, e più anomalie
+       (righe, intervalli, gruppi per regola, tutte quelle dei filtri) per decidere o segnalare su tutte, con
+       l'anteprima di che cosa cambierà (vedi ElencoAnomalie.vue).
      Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516), AGPL-3.0-or-later -->
 <script setup lang="ts">
 import {
-  Ban, Check, ChevronLeft, ChevronRight, Eye, ListChecks, RefreshCw, Search, ShieldCheck, X,
+  Ban, ChevronLeft, ChevronRight, Eye, RefreshCw, Search, ShieldCheck, X,
 } from 'lucide-vue-next'
 import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { STATIC, get, post, type Anomaly, type EdizioneRevisione, type ElencoRevisione, type Page } from '../api'
-import AnomaliaRevisione from '../components/AnomaliaRevisione.vue'
+import { STATIC, get, post, type EdizioneRevisione, type ElencoRevisione } from '../api'
+import ElencoAnomalie from '../components/ElencoAnomalie.vue'
 import ControlRuns from '../components/ControlRuns.vue'
 import CosaPuoiFare from '../components/CosaPuoiFare.vue'
 import IconaAzione from '../components/IconaAzione.vue'
@@ -45,6 +48,7 @@ const occupato = ref(false)
 
 async function caricaElenco() {
   try {
+    edizioniScelte.clear()
     elenco.value = await get<ElencoRevisione>('versioni/revisione/', {
       stato: ricerca.stato, pagina: ricerca.pagina, ...(ricerca.q ? { q: ricerca.q } : {}),
       ...(ricerca.gruppo ? { gruppo: ricerca.gruppo } : {}) })
@@ -53,6 +57,19 @@ async function caricaElenco() {
 function filtra(stato: Stato) { ricerca.stato = stato; ricerca.pagina = 1; void caricaElenco() }
 function pagina(delta: number) { ricerca.pagina += delta; void caricaElenco() }
 function cerca() { ricerca.pagina = 1; void caricaElenco() }
+
+// ------------------------------------------------------------------ più edizioni insieme (REQ-UI-35)
+const edizioniScelte = reactive(new Set<number>())
+const tutteLePagina = computed(() => !!elenco.value?.results.length && elenco.value.results.every(e => edizioniScelte.has(e.id)))
+function scegliEdizioniPagina(si: boolean) { for (const e of elenco.value?.results ?? []) si ? edizioniScelte.add(e.id) : edizioniScelte.delete(e.id) }
+const esitoMolte = reactive({ motivazione: '' })
+const esitoInBlocco = (esito: string) => azione(async () => {
+  const r = await post<{ edizioni_decise: number; esito: string }>('versioni/esito-in-blocco/',
+    { ids: [...edizioniScelte], esito, motivazione: esitoMolte.motivazione })
+  esitoMolte.motivazione = ''
+  edizioniScelte.clear()
+  return `Esito di ${r.edizioni_decise} edizioni: ${r.esito}.`
+})
 
 // ------------------------------------------------------------------ un'edizione
 const scelta = computed<number | null>(() => (route.query.versione ? Number(route.query.versione) : null))
@@ -79,30 +96,13 @@ async function caricaEScorri() {
   document.querySelector('section.edizione')?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })
 }
 
-// ------------------------------------------------------------------ anomalie
-const filtri = reactive({ severity: String(route.query.gravita ?? ''), stato: 'da rivedere', q: '',
-  segnalate: route.query.segnalate === 'true' })
-const anomalie = ref<Page<Anomaly> | null>(null)
-const query = computed(() => ({
-  ...(scelta.value ? { version: scelta.value } : { in_uso: 'true' }),
-  ...(filtri.severity ? { severity: filtri.severity } : {}),
-  ...(filtri.stato === 'da rivedere' ? { decision_status: 'automatica, non rivista', attiva: 'true' }
-    : filtri.stato === 'riviste' ? { decision_status: 'rivista' }
-      : filtri.stato === 'non più rilevate' ? { attiva: 'false' } : {}),
-  ...(filtri.segnalate ? { segnalate: 'true' } : {}),
-  ...(filtri.q ? { q: filtri.q } : {}),
-}))
-async function caricaAnomalie(url?: string) {
-  try {
-    anomalie.value = url ? await (await fetch(url, { credentials: 'same-origin' })).json() : await get<Page<Anomaly>>('anomalie/', query.value)
-  } catch (e) { error.value = (e as Error).message }
-}
-function cambiata(nuova: Anomaly) {
-  if (!anomalie.value) return
-  const i = anomalie.value.results.findIndex(x => x.id === nuova.id)
-  if (i >= 0) anomalie.value.results[i] = nuova
-  void Promise.all([caricaElenco(), caricaEdizione()])
-}
+// ------------------------------------------------------------------ anomalie (ElencoAnomalie.vue)
+const elencoAnomalie = ref<InstanceType<typeof ElencoAnomalie> | null>(null)
+/** con l'edizione aperta: le sue anomalie, o quelle di tutto il suo gruppo di fonti (REQ-AGG-10) */
+const tuttoIlGruppo = ref(route.query.blocco === 'gruppo')
+const gruppoAnomalie = computed(() => (tuttoIlGruppo.value && edizione.value?.gruppo ? edizione.value.gruppo.id : null))
+const caricaAnomalie = () => elencoAnomalie.value?.carica()
+function anomalieCambiate() { void Promise.all([caricaElenco(), caricaEdizione()]) }
 
 // ------------------------------------------------------------------ chi può che cosa
 const decide = computed(() => !STATIC && sessione.value.amministratore)
@@ -127,24 +127,13 @@ const ESITO_AZIONI = [
 ] as const
 const decidiEsito = (esito: string) => azione(async () => {
   const r = await post<EdizioneRevisione & { edizioni_decise?: number }>(`versioni/${scelta.value}/esito/`,
-    { esito, motivazione: esitoForm.motivazione, ...(sulGruppo.value ? { gruppo: true } : {}) })
+    { esito, motivazione: esitoForm.motivazione, ...(gruppoAnomalie.value ? { gruppo: true } : {}) })
   esitoForm.motivazione = ''
-  return sulGruppo.value ? `Esito di ${r.edizioni_decise} edizioni del gruppo: ${r.esito}.` : `Esito della versione: ${r.esito}.`
+  return gruppoAnomalie.value ? `Esito di ${r.edizioni_decise} edizioni del gruppo: ${r.esito}.` : `Esito della versione: ${r.esito}.`
 })
 const ricontrolla = () => azione(async () => {
   const r = await post<{ stats: { nuove?: number; non_piu_rilevate?: number; ancora_presenti?: number } }>(`versioni/${scelta.value}/ricontrolla/`, {})
   return `Controlli rieseguiti: ${r.stats.nuove ?? 0} nuove, ${r.stats.ancora_presenti ?? 0} ancora presenti, ${r.stats.non_piu_rilevate ?? 0} non più rilevate.`
-})
-/** Decisione in blocco sulle anomalie da rivedere (filtro di gravità compreso), sull'edizione o sul suo gruppo. */
-const blocco = reactive({ reason: '', gruppo: route.query.blocco === 'gruppo' })
-const sulGruppo = computed(() => blocco.gruppo && !!edizione.value?.gruppo)
-const decidiInBlocco = (decision: 'accettare' | 'rifiutare') => azione(async () => {
-  const r = await post<{ decise: number; saltate: number; edizioni?: number }>('anomalie/decidi-in-blocco/', {
-    version: scelta.value, severity: filtri.severity, decision, reason: blocco.reason, ...(sulGruppo.value ? { gruppo: true } : {}) })
-  blocco.reason = ''
-  const dove = sulGruppo.value ? ` in ${r.edizioni} edizioni del gruppo` : ''
-  return `${r.decise} anomalie decise «${decision === 'accettare' ? 'va bene' : 'escludi'}»${dove}`
-    + (r.saltate ? `; ${r.saltate} lasciate da rivedere perché non indicano nulla da escludere.` : '.')
 })
 const restanoGravi = computed(() => (edizione.value?.anomalie.alta_da_rivedere ?? 0) + (edizione.value?.anomalie.media_da_rivedere ?? 0))
 
@@ -162,8 +151,8 @@ function frase(e: EdizioneRevisione): string {
   }
 }
 
-watch(scelta, () => { messaggio.value = ''; void caricaEScorri(); void caricaAnomalie() })
-onMounted(() => Promise.all([caricaElenco(), caricaEdizione(), caricaAnomalie()]))
+watch(scelta, () => { messaggio.value = ''; void caricaEScorri() })
+onMounted(() => Promise.all([caricaElenco(), caricaEdizione()]))
 </script>
 
 <template>
@@ -199,9 +188,12 @@ onMounted(() => Promise.all([caricaElenco(), caricaEdizione(), caricaAnomalie()]
       <p v-if="!elenco.results.length" class="muted">Nessuna edizione con questi filtri.</p>
       <div v-else class="tabella">
         <table class="edizioni">
-          <thead><tr><th>Edizione</th><th>Nel portale</th><th class="num">Da rivedere</th><th class="num">Segnalate</th><th><span class="sr-only">Azioni</span></th></tr></thead>
+          <thead><tr><th v-if="decide"><input type="checkbox" :checked="tutteLePagina" aria-label="Scegli tutte le edizioni di questa pagina"
+            @change="scegliEdizioniPagina(($event.target as HTMLInputElement).checked)" /></th><th>Edizione</th><th>Nel portale</th><th class="num">Da rivedere</th><th class="num">Segnalate</th><th><span class="sr-only">Azioni</span></th></tr></thead>
           <tbody>
-            <tr v-for="e in elenco.results" :key="e.id" :class="{ scelta: e.id === scelta }">
+            <tr v-for="e in elenco.results" :key="e.id" :class="{ scelta: e.id === scelta, spuntata: edizioniScelte.has(e.id) }">
+              <td v-if="decide"><input type="checkbox" :checked="edizioniScelte.has(e.id)" :aria-label="`Scegli «${e.fonte}» ${versioneDi(e)}`"
+                @change="($event.target as HTMLInputElement).checked ? edizioniScelte.add(e.id) : edizioniScelte.delete(e.id)" /></td>
               <td>{{ e.fonte }} <span class="muted">· {{ versioneDi(e) }} · {{ e.portale }}<template v-if="e.gruppo"> · {{ e.gruppo.nome }}</template></span></td>
               <td><span class="tag" :class="CLASSE_STATO[e.stato ?? '']">{{ e.stato }}</span>
                 <div v-if="e.stato === 'trattenuta' && e.in_uso" class="muted piccolo">in uso: {{ versioneDi(e.in_uso) }}</div></td>
@@ -215,6 +207,14 @@ onMounted(() => Promise.all([caricaElenco(), caricaEdizione(), caricaAnomalie()]
           </tbody>
         </table>
       </div>
+      <p v-if="messaggio && !edizione" class="ok" role="status">{{ messaggio }}</p>
+      <form v-if="decide && edizioniScelte.size" class="barra-edizioni row" aria-label="Edizioni scelte" @submit.prevent>
+        <strong>{{ edizioniScelte.size }} edizioni scelte</strong>
+        <label class="largo">Motivazione (obbligatoria)<input v-model="esitoMolte.motivazione" required /></label>
+        <IconaAzione v-for="x in ESITO_AZIONI" :key="x.esito" :icona="x.icona" :testo="x.testo" :etichetta="`${x.testo} tutte le scelte: ${x.effetto}`"
+                     :disabilitato="occupato || !esitoMolte.motivazione.trim()" @click="esitoInBlocco(x.esito)" />
+        <IconaAzione :icona="X" etichetta="Togli la scelta delle edizioni" variante="tenue" @click="edizioniScelte.clear()" />
+      </form>
       <p v-if="elenco.pagine > 1" class="row pagine">
         <IconaAzione :icona="ChevronLeft" etichetta="Edizioni precedenti" lato="sinistra" :disabilitato="elenco.pagina <= 1" @click="pagina(-1)" />
         <span class="muted">pagina {{ elenco.pagina }} di {{ elenco.pagine }} · {{ elenco.count }} edizioni</span>
@@ -236,9 +236,9 @@ onMounted(() => Promise.all([caricaElenco(), caricaEdizione(), caricaAnomalie()]
 
     <div v-if="decide" class="azioni">
       <p v-if="edizione.gruppo" class="row gruppo-blocco">
-        <label><input v-model="blocco.gruppo" type="checkbox" />
-          Decidi una volta sola per tutte le {{ edizione.gruppo.edizioni }} edizioni del gruppo «{{ edizione.gruppo.nome }}»</label>
-        <span class="muted">vale per l'esito e per la decisione in blocco qui sotto</span>
+        <label><input v-model="tuttoIlGruppo" type="checkbox" />
+          Tutto il gruppo «{{ edizione.gruppo.nome }}» ({{ edizione.gruppo.edizioni }} edizioni) insieme</label>
+        <span class="muted">vale per l'esito qui sotto e per le anomalie mostrate più in basso</span>
       </p>
 
       <form v-if="edizione.stato !== 'scollegata'" class="row esito" @submit.prevent>
@@ -251,13 +251,6 @@ onMounted(() => Promise.all([caricaElenco(), caricaEdizione(), caricaAnomalie()]
         <p v-if="restanoGravi" class="avviso piccolo">Restano {{ restanoGravi }} anomalie di gravità alta o media non ancora riviste.</p>
       </form>
 
-      <form class="row" @submit.prevent>
-        <strong>In blocco</strong>
-        <span class="muted">le anomalie da rivedere {{ sulGruppo ? 'di tutto il gruppo' : 'di questa edizione' }}{{ filtri.severity ? ` di gravità ${filtri.severity}` : '' }}</span>
-        <label class="largo">Motivazione (obbligatoria)<input v-model="blocco.reason" required /></label>
-        <IconaAzione :icona="Check" testo="Vanno bene" etichetta="Tutte «va bene»: i dati restano come sono e contano" :disabilitato="occupato || !blocco.reason.trim()" @click="decidiInBlocco('accettare')" />
-        <IconaAzione :icona="Ban" testo="Escludi" etichetta="Tutte «escludi», dove indicano qualcosa da escludere; le altre restano da rivedere" :disabilitato="occupato || !blocco.reason.trim()" @click="decidiInBlocco('rifiutare')" />
-      </form>
       <p><IconaAzione :icona="RefreshCw" testo="Ricontrolla" etichetta="Riesegue i controlli su questa edizione; le decisioni prese restano"
                       lato="sinistra" :disabilitato="occupato" @click="ricontrolla" /></p>
     </div>
@@ -269,25 +262,10 @@ onMounted(() => Promise.all([caricaElenco(), caricaEdizione(), caricaAnomalie()]
   </section>
 
   <section class="card">
-    <h2>Anomalie <span class="muted piccolo">{{ edizione ? `di «${edizione.fonte}»` : 'delle edizioni in uso e dell\'intera base' }}</span></h2>
-    <form class="row" @submit.prevent="caricaAnomalie()">
-      <label>Gravità<select v-model="filtri.severity" @change="caricaAnomalie()"><option value="">tutte</option><option>alta</option><option>media</option><option>bassa</option></select></label>
-      <label>Stato<select v-model="filtri.stato" @change="caricaAnomalie()"><option>da rivedere</option><option>riviste</option><option>non più rilevate</option><option>tutte</option></select></label>
-      <label class="spunta"><input v-model="filtri.segnalate" type="checkbox" @change="caricaAnomalie()" /> solo le segnalate</label>
-      <label class="largo">Cerca<input v-model="filtri.q" type="search" placeholder="nel messaggio, nella regola, nel bersaglio" /></label>
-      <IconaAzione :icona="ListChecks" testo="Mostra" tipo="submit" etichetta="Applica i filtri alle anomalie" />
-    </form>
-    <template v-if="anomalie">
-      <p class="muted">{{ anomalie.count }} anomalie</p>
-      <ul class="anomalie">
-        <AnomaliaRevisione v-for="a in anomalie.results" :key="a.id" :anomalia="a" :puo-decidere="decide"
-                           :puo-segnalare="puoSegnalare" :blocco-segnala="bloccoSegnala" @cambiata="cambiata" />
-      </ul>
-      <p v-if="anomalie.previous || anomalie.next" class="row">
-        <IconaAzione :icona="ChevronLeft" etichetta="Anomalie precedenti" lato="sinistra" :disabilitato="!anomalie.previous" @click="caricaAnomalie(anomalie.previous!)" />
-        <IconaAzione :icona="ChevronRight" etichetta="Anomalie successive" :disabilitato="!anomalie.next" @click="caricaAnomalie(anomalie.next!)" />
-      </p>
-    </template>
+    <h2>Anomalie <span class="muted piccolo">{{ gruppoAnomalie ? `del gruppo «${edizione?.gruppo?.nome}»` : edizione ? `di «${edizione.fonte}»` : 'delle edizioni in uso e dell\'intera base' }}</span></h2>
+    <ElencoAnomalie ref="elencoAnomalie" :versione="scelta" :gruppo="gruppoAnomalie" :puo-decidere="decide" :puo-segnalare="puoSegnalare"
+                    :blocco-segnala="bloccoSegnala" :severita="String(route.query.gravita ?? '')" :solo-segnalate="route.query.segnalate === 'true'"
+                    @cambiate="anomalieCambiate" />
   </section>
 
   <details class="card controlli">
@@ -317,7 +295,9 @@ tr.scelta td { background: var(--highlight); }
 .ok { color: var(--ok); background: var(--ok-bg); padding: .4rem .6rem; border-radius: var(--radius); }
 .avviso { color: var(--warn); background: var(--warn-bg); padding: .35rem .6rem; border-radius: var(--radius); }
 .azioni .avviso { margin: 0; flex-basis: 100%; }
-.anomalie { padding: 0; margin: 0; }
+tr.spuntata td { background: var(--highlight); }
+.barra-edizioni { position: sticky; bottom: 0; z-index: 5; align-items: end; margin-top: .6rem; padding: .6rem .8rem; background: var(--surface);
+  border: 1px solid var(--accent); border-radius: var(--radius); box-shadow: 0 -4px 14px rgb(0 0 0 / .08); }
 .spunta { flex-direction: row; align-items: center; gap: .3rem; }
 .statistiche summary, .controlli summary { cursor: pointer; font-weight: 600; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

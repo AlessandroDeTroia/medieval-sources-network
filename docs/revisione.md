@@ -34,6 +34,36 @@ Le scelte seguono «prima la panoramica, poi filtri e dettagli a richiesta» (Sh
 (feedforward: Vermeulen et al. 2013, [doi:10.1145/2470654.2466255](https://doi.org/10.1145/2470654.2466255)).
 Le due viste «Consulta» e «Decidi» non ci sono più: ognuno vede le azioni che può fare, sul posto (REQ-UI-28).
 
+## Molte cose insieme (REQ-UI-35)
+
+Richiesta di Alessandro De Troia del 20 dicembre 2026: con tante righe era difficile rivedere molte cose insieme e
+scegliere le modifiche da lanciare tutte assieme.
+
+**Anomalie.** Ogni anomalia è una riga compatta: gravità, messaggio, segnalazioni, stato. Un clic sul messaggio apre
+il dettaglio (che cosa indica, segnalazioni, scelte). Chi può decidere o segnalare ha una casella per riga:
+- clic su una casella: quella riga; clic con il tasto Maiuscolo: tutte le righe tra l'ultima scelta e questa;
+- la casella in testa: tutta la pagina; poi «Scegli tutte le N che rispondono ai filtri», come nelle caselle di posta;
+- «Per regola» raggruppa le anomalie per regola e gravità, le più numerose prima, con un esempio, quante sono e in
+  quante edizioni: si apre un gruppo per rivederlo e lo si sceglie intero con la sua casella.
+
+Con qualcosa di scelto, in basso compare una barra: quante sono e le tre decisioni. Una decisione non parte subito:
+prima un'anteprima dice che cosa cambierà, per tipo (per esempio «280 schede: non contano più in reti…»), e quante
+anomalie si salteranno perché quella scelta non vale per loro. Poi si conferma con la motivazione. Oltre mille
+anomalie la decisione va in coda e si segue tra le attività in corso, interrompibile; oltre duemila l'anteprima è
+una stima da un campione. Al più 20 000 in una volta. Chi ha un account fa lo stesso, ma segnala.
+
+Con un'edizione di un gruppo aperta, «Tutto il gruppo insieme» mostra le anomalie di tutte le edizioni in uso del
+gruppo e decide l'esito per tutte.
+
+**Edizioni.** Gli amministratori scelgono più edizioni con le caselle dell'elenco e le ammettono, ammettono con
+riserva o rifiutano in una volta, con una motivazione.
+
+Fondamenti: prima la panoramica, poi il dettaglio (Shneiderman 1996,
+[doi:10.1109/VL.1996.545307](https://doi.org/10.1109/VL.1996.545307)); dire l'effetto prima dell'azione (Vermeulen
+et al. 2013, [doi:10.1145/2470654.2466255](https://doi.org/10.1145/2470654.2466255)); per le operazioni grandi,
+conferma esplicita e possibilità di tornare indietro (Norman 1983,
+[doi:10.1145/2163.358092](https://doi.org/10.1145/2163.358092)): ogni decisione si annulla cambiandola.
+
 ## L'esito fa da cancello (REQ-VAL-G8)
 
 Il portale usa **l'ultima versione ammessa** di ogni fonte, cioè accettata o accettata con riserva.
@@ -82,7 +112,11 @@ API:
 - `GET /api/anomalie/` con `version`, `in_uso=true`, `severity`, `decision_status`, `attiva`, `segnalate=true`, `q`;
   ogni anomalia porta `oggetto` e `scelte` (decisione, etichetta, effetto);
 - `POST /api/anomalie/<id>/segnala/` con `{decision, reason}` o `{ritira: true}` (accesso richiesto);
-- solo amministratori: `POST /api/anomalie/<id>/decide/` (risponde anche con `effetto`),
+- `GET /api/anomalie/gruppi/` con gli stessi filtri (più `gruppo` e `regole`): gruppi per regola e gravità;
+- `POST /api/anomalie/selezione/` con `{ids?, filtri?, decision, reason, prova?}`: decisione (amministratori) o
+  segnalazione (gli altri) su tutte le scelte; `prova: true` è l'anteprima; oltre mille risponde 202 con `task`;
+- solo amministratori: `POST /api/versioni/esito-in-blocco/` con `{ids, esito, motivazione}`;
+  `POST /api/anomalie/<id>/decide/` (risponde anche con `effetto`),
   `POST /api/anomalie/decidi-in-blocco/` (`accettare`, `rifiutare` o `conferma`; risponde con `decise` e `saltate`),
   `POST /api/versioni/<id>/esito/`, `POST /api/versioni/<id>/ricontrolla/`, `POST /api/controlli/`.
 
