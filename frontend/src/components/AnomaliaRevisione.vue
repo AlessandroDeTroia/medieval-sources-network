@@ -1,0 +1,124 @@
+<!-- Un'anomalia nella revisione (REQ-UI-34, REQ-VAL-G9): che cosa ha trovato il controllo, che cosa indica (una
+     scheda, una coppia, un documento…), le segnalazioni degli studiosi e la decisione. Le scelte possibili sono quelle
+     che hanno senso per quell'anomalia, e ciascuna dice prima che cosa farà ai dati (feedforward: Vermeulen et al.
+     2013, doi:10.1145/2470654.2466255); si decide sul posto, senza cambiare vista, con la motivazione.
+     Gli amministratori decidono, chi ha un account segnala (REQ-VAL-G5).
+     Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516), AGPL-3.0-or-later -->
+<script setup lang="ts">
+import { Check, CornerDownLeft, Flag, FlagOff, Info, OctagonAlert, TriangleAlert, X } from 'lucide-vue-next'
+import { computed, reactive, ref, type Component } from 'vue'
+import { etichettaDecisione, post, type Anomaly } from '../api'
+import { sessione } from '../sessione'
+import IconaAzione from './IconaAzione.vue'
+
+const props = defineProps<{ anomalia: Anomaly; puoDecidere: boolean; puoSegnalare: boolean; bloccoSegnala?: string }>()
+const emit = defineEmits<{ cambiata: [Anomaly] }>()
+
+const GRAVITA: Record<string, Component> = { alta: OctagonAlert, media: TriangleAlert, bassa: Info }
+const a = computed(() => props.anomalia)
+const mia = computed(() => a.value.segnalazioni?.find(x => x.autore === sessione.value.utente))
+const scelte = computed(() => a.value.scelte ?? [])
+const rivista = computed(() => a.value.decision_status !== 'automatica, non rivista')
+/** la scelta aperta: il modulo con l'effetto e la motivazione */
+const aperta = ref<string | null>(null)
+const form = reactive({ reason: '' })
+const errore = ref('')
+const occupato = ref(false)
+const effettoDi = (d: string) => scelte.value.find(s => s.decisione === d)?.effetto ?? ''
+const parola = (d: string) => { const e = etichettaDecisione(d); return e.charAt(0).toUpperCase() + e.slice(1) }
+
+function apri(d: string, motivo = '') {
+  aperta.value = aperta.value === d && !motivo ? null : d
+  form.reason = motivo || (!props.puoDecidere && mia.value?.decision === d ? mia.value.reason : '')
+  errore.value = ''
+}
+async function conferma() {
+  if (!aperta.value) return
+  occupato.value = true; errore.value = ''
+  try {
+    const azione = props.puoDecidere ? 'decide' : 'segnala'
+    const r = await post<Anomaly>(`anomalie/${a.value.id}/${azione}/`, { decision: aperta.value, reason: form.reason })
+    aperta.value = null
+    emit('cambiata', r)
+  } catch (e) { errore.value = (e as Error).message } finally { occupato.value = false }
+}
+async function ritira() {
+  try { emit('cambiata', await post<Anomaly>(`anomalie/${a.value.id}/segnala/`, { ritira: true })) }
+  catch (e) { errore.value = (e as Error).message }
+}
+const quando = (s: string) => new Date(s).toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' })
+</script>
+
+<template>
+  <li class="anomalia" :class="{ rivista }">
+    <div class="testa">
+      <span class="tag gravita" :class="a.severity"><component :is="GRAVITA[a.severity] ?? Info" :size="13" aria-hidden="true" /> {{ a.severity }}</span>
+      <span class="messaggio">{{ a.message }}</span>
+    </div>
+    <p class="dove muted">
+      <code>{{ a.rule }}</code>
+      <template v-if="a.oggetto?.tipo === 'scheda' || a.oggetto?.tipo === 'coppia'"> ·
+        <template v-for="(id, i) in a.oggetto.ids" :key="id"><template v-if="i"> e </template><RouterLink :to="`/schede/${id}`">scheda {{ id }}</RouterLink></template>
+      </template>
+      <template v-else-if="a.oggetto?.tipo === 'documento' && a.version"> ·
+        <RouterLink :to="{ name: 'lettore', params: { version: a.version }, query: { documento: String(a.oggetto.ids[0]) } }">documento nel lettore</RouterLink>
+      </template>
+      <template v-else-if="a.target"> · {{ a.target }}</template>
+      <span v-if="a.ambito === 'portale'" class="tag">intera base</span>
+      <span v-if="a.attiva === false" class="tag ok">non più rilevata</span>
+    </p>
+
+    <ul v-if="a.segnalazioni?.length" class="segnalazioni" :aria-label="`Segnalazioni sull'anomalia ${a.code}`">
+      <li v-for="x in a.segnalazioni" :key="x.id">
+        <Flag :size="12" aria-hidden="true" /> <strong>{{ x.autore }}</strong> propone <em>{{ etichettaDecisione(x.decision) }}</em>: «{{ x.reason }}»
+        <span class="muted">{{ quando(x.aggiornata_il) }}</span>
+        <IconaAzione v-if="puoDecidere && scelte.some(s => s.decisione === x.decision)" :icona="CornerDownLeft" variante="tenue"
+                     :etichetta="`Decidi come propone ${x.autore}`" @click="apri(x.decision, `Come segnalato da ${x.autore}: ${x.reason}`)" />
+      </li>
+    </ul>
+
+    <p v-if="rivista" class="decisione">
+      <Check :size="14" aria-hidden="true" /> <strong>{{ parola(a.decision) }}</strong>
+      <span class="muted"><template v-if="a.decisa_da"> · deciso da {{ a.decisa_da }}</template><template v-if="a.reason">: «{{ a.reason }}»</template></span>
+    </p>
+
+    <div v-if="puoDecidere || puoSegnalare" class="scelte" role="group" :aria-label="`${puoDecidere ? 'Decidi' : 'Segnala'} l'anomalia ${a.code}`">
+      <span class="muted chi">{{ puoDecidere ? (rivista ? 'Cambia:' : 'Decidi:') : (mia ? 'La tua segnalazione:' : 'Segnala:') }}</span>
+      <button v-for="s in scelte" :key="s.decisione" type="button" class="scelta"
+              :class="{ premuta: aperta === s.decisione, attuale: (puoDecidere ? rivista && a.decision : mia?.decision) === s.decisione }"
+              :aria-pressed="aperta === s.decisione" :title="s.effetto" @click="apri(s.decisione)">{{ parola(s.decisione) }}</button>
+      <IconaAzione v-if="!puoDecidere && mia" :icona="FlagOff" variante="tenue" etichetta="Ritira la tua segnalazione" @click="ritira" />
+    </div>
+    <p v-else class="muted chi">
+      <IconaAzione :icona="Flag" variante="tenue" :etichetta="`Segnala che cosa fare dell'anomalia ${a.code}`" :bloccato="bloccoSegnala" />
+    </p>
+
+    <form v-if="aperta" class="conferma" @submit.prevent="conferma">
+      <p class="effetto"><strong>{{ parola(aperta) }}</strong>: {{ effettoDi(aperta) }}<template v-if="!puoDecidere">. Decide un amministratore.</template></p>
+      <label>Motivazione (obbligatoria)<input v-model="form.reason" required /></label>
+      <IconaAzione :icona="Check" tipo="submit" variante="primaria" :testo="puoDecidere ? 'Conferma' : 'Invia'" :disabilitato="occupato"
+                   :etichetta="puoDecidere ? 'Conferma la decisione' : 'Invia la segnalazione agli amministratori'" />
+      <IconaAzione :icona="X" etichetta="Annulla" @click="aperta = null" />
+    </form>
+    <p v-if="errore" class="error" role="alert">{{ errore }}</p>
+  </li>
+</template>
+
+<style scoped>
+.anomalia { list-style: none; border-top: 1px solid var(--line); padding: .6rem 0; }
+.anomalia.rivista .messaggio { color: var(--muted); }
+.testa { display: flex; gap: .5rem; align-items: baseline; }
+.tag.gravita { display: inline-flex; align-items: center; gap: .25rem; flex: none; }
+.dove { margin: .2rem 0 0; font-size: .85rem; display: flex; gap: .35rem; flex-wrap: wrap; align-items: baseline; }
+.segnalazioni { margin: .35rem 0 0; padding-left: 1rem; font-size: .85rem; }
+.decisione { margin: .3rem 0 0; font-size: .9rem; color: var(--ok); }
+.decisione .muted { color: var(--muted); }
+.scelte { display: flex; gap: .35rem; align-items: center; flex-wrap: wrap; margin-top: .35rem; }
+.chi { font-size: .85rem; margin: .3rem 0 0; }
+.scelta { font-size: .85rem; padding: .15rem .7rem; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--ink); cursor: pointer; }
+.scelta.attuale { border-color: var(--ok); color: var(--ok); background: var(--ok-bg); }
+.scelta.premuta { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.conferma { display: flex; flex-wrap: wrap; gap: .5rem; align-items: end; margin-top: .4rem; padding: .5rem; background: var(--highlight); border-radius: var(--radius); }
+.conferma .effetto { flex-basis: 100%; margin: 0; font-size: .9rem; }
+.conferma label { flex: 1; min-width: 14rem; }
+</style>

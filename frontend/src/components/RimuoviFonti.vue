@@ -111,7 +111,7 @@ async function eliminaTutto() {
         </div>
       </div>
       <p v-if="tipo === 'gruppo' && versione" class="blocco">
-        <RouterLink :to="{ name: 'revisione', query: { versione, vista: 'decidi', blocco: 'gruppo' } }">
+        <RouterLink :to="{ name: 'revisione', query: { versione, blocco: 'gruppo' } }">
           <ListChecks :size="15" aria-hidden="true" /> Decidi in blocco anomalie ed esito di tutte le edizioni del gruppo</RouterLink>
       </p>
     </template>

@@ -205,6 +205,9 @@ def _costruisci(version: SourceVersion, corpus, connector, stored: Path, trigger
         held = div in validator.dates_held
         if held:
             attrs["data_esclusa"] = "decisione della validazione"
+            # la data letta si conserva: «Va bene» sull'anomalia la rimette (REQ-VAL-G9)
+            attrs["date_originali"] = [d.get("not_before"), d.get("not_after")]
+            attrs["date_cert_originale"] = (d.get("date_cert") or "")[:10]
         docs[div] = Document.objects.create(
             version=version, xml_id=d.get("xml_id") or div, title=(d.get("title") or div)[:500],
             doc_type=(d.get("doc_type") or "")[:50], attrs=attrs,
@@ -232,6 +235,11 @@ def _costruisci(version: SourceVersion, corpus, connector, stored: Path, trigger
     # primo controllo della versione: registrato, con le anomalie e le decisioni predefinite
     run = start_run(ValidationRun.Scope.VERSION, trigger, version)
     sync(version, findings_from_validator(validator), run)
+    # le decisioni già prese su questa versione o sulla precedente valgono anche ora, con il loro effetto (REQ-VAL-G9)
+    from apps.quality.effetti import eredita, riapplica
+    riapplica(version)
+    eredita(version)
+    _avvisa_se_trattenuta(version)
     # periodo coperto e redazione della fonte inferiti dal connettore (REQ-ARR-30), se è la versione in uso
     from apps.sources.datazione import dalla_versione
     dalla_versione(version)
@@ -340,3 +348,16 @@ def rielabora_versione(version: SourceVersion) -> dict:
     version.meta = {**version.meta, "rielaborazioni": storia + [voce], "rielaborata_il": voce["quando"]}
     version.save(update_fields=["meta"])
     return voce
+
+
+def _avvisa_se_trattenuta(version: SourceVersion) -> None:
+    """Una versione nuova ferma al cancello dell'esito (REQ-VAL-G8): gli amministratori lo sanno subito."""
+    from apps.notifications.servizi import ad_amministratori
+    from apps.sources.versioni import DA_DECIDERE, in_uso
+    uso = in_uso(version.source)
+    if uso is None or uso == version or version.outcome not in DA_DECIDERE or uso.retrieved_at > version.retrieved_at:
+        return
+    ad_amministratori("versione", f"Nuova versione di «{version.source.title}» trattenuta",
+                      testo=f"Esito «{version.outcome}»: resta in uso la versione {uso.label or uso.pk} finché non "
+                            f"la accetti o la rifiuti in Revisione.",
+                      collegamento=f"/revisione?versione={version.pk}")

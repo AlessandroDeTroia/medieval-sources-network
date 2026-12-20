@@ -70,7 +70,7 @@ class Command(BaseCommand):
             def dump(api_path: str, name: str):
                 data = fetch(f"/api/{api_path}")
                 if isinstance(data, dict) and "results" in data:      # elenco paginato: si uniscono le pagine
-                    results, nxt = list(data["results"]), data["next"]
+                    results, nxt = list(data["results"]), data.get("next")
                     while nxt:
                         page = fetch(nxt.replace("http://testserver", ""))
                         results += page["results"]
@@ -83,7 +83,10 @@ class Command(BaseCommand):
                 dump(f"{name}/", f"{name}.json")
             # tutte le schede, comprese le ricondotte, in ordine di menzioni: l'interfaccia filtra e conta da sé
             dump("entita/?stato=tutte", "entita.json")
-            dump("versioni/revisione/", "revisione-edizioni.json")
+            # revisione (REQ-UI-34): tutte le edizioni in una volta, con riepilogo e gruppi; l'interfaccia filtra e pagina da sé
+            (out / "revisione-edizioni.json").write_text(json.dumps(
+                fetch("/api/versioni/revisione/?stato=tutte&per_pagina=tutte"), ensure_ascii=False, separators=(",", ":"),
+                default=str), encoding="utf-8")
             dump("fonti/versioni-in-uso/", "versioni-in-uso.json")
             dump("fonti/panoramica/", "fonti-panoramica.json")         # elenco delle fonti per tutti (REQ-UI-27)
             dump("moduli/", "moduli.json")                            # moduli, opzioni e bibliografia (REQ-UI-30)

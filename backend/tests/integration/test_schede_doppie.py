@@ -135,20 +135,25 @@ def test_unire_un_duplicato_in_revisione(client_amministratore):
     assert r.status_code == 400 and r.json()["errore"] == "le due schede sono già la stessa"
 
 
-@pytest.mark.req("REQ-ARR-28")
-def test_unire_solo_coppie_di_duplicati(client_amministratore, versione):
-    a, b = _persona("Petrus de Prova"), _persona("Petrus de Prua")
-    altra = _anomalia(a, b, rule="identificativo_condiviso_portale")
+@pytest.mark.req("REQ-ARR-28", "REQ-VAL-G9")
+def test_unire_solo_coppie_di_schede(client_amministratore, versione):
+    # ogni anomalia che indica due schede si può decidere unendole, qualunque controllo l'abbia trovata
+    c, d = _persona("Iohannes de Prova"), _persona("Iohannes de Prua")
+    altra = _anomalia(c, d, rule="identificativo_condiviso_portale")
+    assert "unire" in [x["decisione"] for x in client_amministratore.get(f"/api/anomalie/{altra.pk}/").json()["scelte"]]
     r = client_amministratore.post(f"/api/anomalie/{altra.pk}/decide/", {"decision": "unire", "reason": "x"}, format="json")
-    assert r.status_code == 400 and "solo per i duplicati candidati" in r.json()["errore"]
+    assert r.status_code == 200
+    c.refresh_from_db(); d.refresh_from_db()
+    assert c.merged_into_id == d.pk or d.merged_into_id == c.pk
+    a, b = _persona("Petrus de Prova"), _persona("Petrus de Prua")
     luogo = Entity.objects.create(kind="place", label="Prova")
     misto = _anomalia(a, luogo)
     r = client_amministratore.post(f"/api/anomalie/{misto.pk}/decide/", {"decision": "unire", "reason": "x"}, format="json")
     assert r.json()["errore"] == "non si uniscono schede di tipo diverso"
     sparita = _anomalia(a, b)
-    b.delete()
+    b.delete()          # resta una scheda sola: «unire» non si offre più
     r = client_amministratore.post(f"/api/anomalie/{sparita.pk}/decide/", {"decision": "unire", "reason": "x"}, format="json")
-    assert r.json()["errore"] == "una delle due schede non esiste più"
+    assert r.status_code == 400 and "non valida" in r.json()["errore"]
     r = client_amministratore.post("/api/anomalie/decidi-in-blocco/", {"version": versione.pk, "decision": "unire", "reason": "x"},
                                    format="json")
     assert r.status_code == 400 and "una coppia alla volta" in r.json()["errore"]

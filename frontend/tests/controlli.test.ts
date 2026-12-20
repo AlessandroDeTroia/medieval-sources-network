@@ -41,20 +41,18 @@ describe('Controlli successivi nella coda di revisione', () => {
     expect(get.mock.calls.filter(([p]) => p === 'anomalie/').length).toBe(chiamate + 1)
   })
 
-  it('REQ-VAL-G2 REQ-VAL-51 filtra per ambito e rilevamento e segnala le anomalie chiuse', async () => {
+  it('REQ-VAL-G2 REQ-VAL-51 filtra le non più rilevate e segnala le anomalie chiuse dell\'intera base', async () => {
     simulaApi(api as never, {
-      'anomalie/': (p: { ambito?: string }) => d.page(p.ambito === 'portale' ? [d.anomaliaPortale] : d.anomalie),
+      'anomalie/': (p: { attiva?: string }) => d.page(p.attiva === 'false' ? [d.anomaliaPortale] : d.anomalie),
       'controlli/': d.page([]),
     })
     const { wrapper } = await monta(RevisioneView)
     expect(wrapper.find('section.controls').text()).toContain('Nessun controllo registrato')
-    const selects = wrapper.findAll('form select')
-    await selects[2].setValue('portale')
-    await selects[3].setValue('false')
-    await wrapper.find('form').trigger('submit')
+    const form = wrapper.findAll('form').find(f => f.text().includes('solo le segnalate'))!
+    await form.findAll('select')[1].setValue('non più rilevate')
     await flushPromises()
-    expect(get).toHaveBeenLastCalledWith('anomalie/', expect.objectContaining({ ambito: 'portale', attiva: 'false' }))
-    const riga = wrapper.findAll('table').find(t => t.text().includes('Messaggio'))!.find('tbody tr')
+    expect(get).toHaveBeenLastCalledWith('anomalie/', expect.objectContaining({ in_uso: 'true', attiva: 'false' }))
+    const riga = wrapper.find('li.anomalia')
     expect(riga.text()).toContain('duplicato_candidato')
     expect(riga.text()).toContain('intera base')
     expect(riga.text()).toContain('non più rilevata')

@@ -28,9 +28,9 @@ def test_tutti_vedono_chi_ha_un_account_segnala(anonimo, client_studioso, studio
     a.refresh_from_db()
     assert a.decision_status == Anomaly.DecisionStatus.AUTO                      # la segnalazione non decide
     # una sola per persona: la nuova sostituisce la vecchia; si può ritirare
-    client_studioso.post(url, {"decision": "rinviare", "reason": "da vedere sul manoscritto"})
-    assert list(Segnalazione.objects.values_list("decision", flat=True)) == ["rinviare"]
-    assert str(Segnalazione.objects.get()) == f"studioso → rinviare ({a.pk})"
+    client_studioso.post(url, {"decision": "accettare", "reason": "da vedere sul manoscritto"})
+    assert list(Segnalazione.objects.values_list("decision", flat=True)) == ["accettare"]
+    assert str(Segnalazione.objects.get()) == f"studioso → accettare ({a.pk})"
     r = client_studioso.post(url, {"ritira": True}, format="json")
     assert r.status_code == 200 and r.json()["segnalazioni"] == [] and not Segnalazione.objects.exists()
 
@@ -45,7 +45,7 @@ def test_solo_l_amministratore_decide_e_vede_le_segnalate(anonimo, client_studio
     segnalate = anonimo.get("/api/anomalie/", {"segnalate": "true"}).json()
     assert segnalate["count"] == 1 and segnalate["results"][0]["id"] == a.pk            # una volta, con due segnalazioni
     assert len(segnalate["results"][0]["segnalazioni"]) == 2
-    edizione = next(e for e in anonimo.get("/api/versioni/revisione/").json() if e["id"] == versione.pk)
+    edizione = next(e for e in anonimo.get("/api/versioni/revisione/").json()["results"] if e["id"] == versione.pk)
     assert edizione["anomalie"]["segnalate"] == 1
     assert isinstance(edizione["indicatori"], list)
     r = client_amministratore.post(f"/api/anomalie/{a.pk}/decide/", {"decision": "rifiutare", "reason": "come segnalato"})

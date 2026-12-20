@@ -70,7 +70,7 @@ describe('Scollegare o eliminare', () => {
     await flushPromises()
     expect(wrapper.find('.numeri').text()).toContain('2 fonti (1 collegate)')
     expect(wrapper.find('.pericolosa').text()).toContain('anche il gruppo si elimina')
-    expect(wrapper.find('.blocco a').attributes('href')).toBe('/revisione?versione=9&vista=decidi&blocco=gruppo')
+    expect(wrapper.find('.blocco a').attributes('href')).toBe('/revisione?versione=9&blocco=gruppo')
     expect(wrapper.findAll('.strada button').map(b => b.text())).toContain('Ricollega le 1 scollegate')
     const elimina = wrapper.find('.pericolosa button.pericolo')
     expect(elimina.attributes('disabled')).toBeDefined()
@@ -133,42 +133,5 @@ describe('Scollegare o eliminare', () => {
     expect(wrapper.find('.rimuovi').attributes('aria-label')).toBe('Scollegare o eliminare «Pseudo-Iamsilla, Historia»')
     await wrapper.find('.rimuovi button.chiudi').trigger('click')
     expect(wrapper.find('.rimuovi').exists()).toBe(false)
-  })
-})
-
-describe('Decidere su tutto il gruppo', () => {
-  it('REQ-AGG-10 in Revisione, una volta sola per tutte le edizioni del gruppo', async () => {
-    admin()
-    const e = { id: 3, fonte: 'Registri angioini IV', slug: 'mm-ra04', portale: 'Mezzogiorno medievale', versione: 'c', importata: '',
-      esito: 'in quarantena', esito_proposto: 'in quarantena', motivazione: '', esito_deciso_da: null, esito_deciso_il: null,
-      anomalie: { aperte: 2, alta: 0, media: 0, bassa: 2, da_rivedere: 2, alta_da_rivedere: 0, media_da_rivedere: 0, riviste: 0, non_piu_rilevate: 0 },
-      documenti: 1, ultimo_controllo: null, rielaborata_il: null, gruppo: { id: 5, nome: 'Registri', edizioni: 48 } }
-    simulaApi(api as never, { 'versioni/revisione/': [e], 'anomalie/': d.page(d.anomalie), 'controlli/': d.page(d.controlli),
-      'versioni/3/statistiche/': d.statistiche })
-    const { wrapper } = await monta(RevisioneView, {}, '/revisione?versione=3&vista=decidi&blocco=gruppo')
-    await flushPromises()
-    const scelta = wrapper.find('.gruppo-blocco input[type=checkbox]')
-    expect((scelta.element as HTMLInputElement).checked).toBe(true)
-    expect(wrapper.find('.gruppo-blocco').text()).toContain('tutte le 48 edizioni del gruppo «Registri»')
-    const [blocco, esito] = wrapper.findAll('.azioni form')
-    expect(blocco.text()).toContain('di tutte le edizioni del gruppo')
-    expect(esito.text()).toContain('Esito delle edizioni del gruppo')
-    await blocco.find('input[required]').setValue('Serie rivista')
-    post.mockResolvedValueOnce({ decise: 300, edizioni: 48 })
-    await blocco.trigger('submit'); await flushPromises()
-    expect(post.mock.calls.at(-1)![1]).toMatchObject({ version: 3, gruppo: true, reason: 'Serie rivista' })
-    expect(wrapper.find('[role=status]').text()).toContain('300 anomalie segnate come riviste in 48 edizioni del gruppo')
-    await esito.find('input[required]').setValue('Serie accettata')
-    post.mockResolvedValueOnce({ ...e, esito: 'accettato', edizioni_decise: 48 })
-    await esito.trigger('submit'); await flushPromises()
-    expect(post.mock.calls.at(-1)![1]).toMatchObject({ gruppo: true, motivazione: 'Serie accettata' })
-    expect(wrapper.find('[role=status]').text()).toContain('Esito di 48 edizioni del gruppo: accettato')
-    await scelta.setValue(false)
-    expect(wrapper.findAll('.azioni form')[0].text()).toContain('di questa edizione')
-    await wrapper.findAll('.azioni form')[0].find('input[required]').setValue('una')
-    post.mockResolvedValueOnce({ decise: 2 })
-    await wrapper.findAll('.azioni form')[0].trigger('submit'); await flushPromises()
-    expect(post.mock.calls.at(-1)![1]).not.toHaveProperty('gruppo')
-    expect(wrapper.find('[role=status]').text()).toBe('2 anomalie segnate come riviste.')
   })
 })
