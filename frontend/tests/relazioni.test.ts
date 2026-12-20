@@ -8,7 +8,6 @@ vi.mock('../src/api', async (importOriginal) => ({
 import * as api from '../src/api'
 import LivelliRelazioni from '../src/components/LivelliRelazioni.vue'
 import NuovaRelazione from '../src/components/NuovaRelazione.vue'
-import RelazioniRevisione from '../src/components/RelazioniRevisione.vue'
 import { azzeraSessione, sessione } from '../src/sessione'
 import { monta } from './aiuti'
 
@@ -115,36 +114,6 @@ describe('Livelli delle relazioni in Esplora', () => {
     expect(get).toHaveBeenLastCalledWith('multilivello/', { copresenza: '0', esterni: 'no', deduzioni: '1' })
     expect(wrapper.text()).toContain('Dedotte (1)')
     expect(wrapper.text()).toContain('Manfredi – Corrado: fratelli')
-  })
-})
-
-describe('Revisione delle relazioni', () => {
-  it('REQ-ARR-17 convalida subito; rifiuto e correzione chiedono una nota', async () => {
-    const { wrapper } = await monta(RelazioniRevisione)
-    expect(get).toHaveBeenCalledWith('relazioni/', { stato: 'non verificato' })
-    expect(wrapper.text()).toContain('Galvano Lancia fratello o sorella di Manfredi di Svevia')
-    expect(wrapper.text()).toContain('dalle formule (inferenza)')
-    const bottone = (t: string) => wrapper.findAll('button').find(b => b.text() === t)!
-    await bottone('Rifiuta').trigger('click')
-    expect(post).not.toHaveBeenCalled()
-    expect(wrapper.text()).toContain('serve una nota')
-    // il tipo corretto si sceglie tra quelli con lo stesso oggetto (persona), non il tipo attuale
-    const opzioni = wrapper.findAll('select[aria-label="Tipo corretto per la relazione 5"] option').map(o => o.text())
-    expect(opzioni).toEqual(['correggi il tipo…', 'figlio o figlia di'])
-    await wrapper.find('input[aria-label="Nota per la relazione 5"]').setValue('Galvano è zio')
-    await wrapper.find('select[aria-label="Tipo corretto per la relazione 5"]').setValue('figlio-di')
-    await bottone('Correggi').trigger('click')
-    await flushPromises()
-    expect(post).toHaveBeenCalledWith('relazioni/5/decidi/', { esito: 'corretto', nota: 'Galvano è zio', tipo: 'figlio-di' })
-    await bottone('Convalida').trigger('click')
-    expect(post).toHaveBeenLastCalledWith('relazioni/5/decidi/', { esito: 'convalidato', nota: 'Galvano è zio' })
-  })
-
-  it('REQ-ARR-17 chi non è amministratore vede l\'esito ma non decide', async () => {
-    sessione.value = { ...ADMIN, amministratore: false }
-    const { wrapper } = await monta(RelazioniRevisione)
-    expect(wrapper.text()).toContain('non verificato')
-    expect(wrapper.findAll('button').some(b => b.text() === 'Convalida')).toBe(false)
   })
 })
 

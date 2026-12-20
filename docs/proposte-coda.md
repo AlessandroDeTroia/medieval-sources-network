@@ -1,0 +1,143 @@
+# La casella delle proposte
+
+In Amministrazione → **Proposte** c'è tutto ciò che aspetta una decisione, in un posto solo (REQ-UI-36). Prima
+c'erano due schede, Proposte e Relazioni. Anche una relazione letta da un modulo è però una proposta: entra nelle
+reti, ma finché nessuno la guarda è «non verificata». Ora le due schede sono una.
+
+La casella si usa come la posta elettronica: a sinistra l'elenco, a destra il dettaglio della voce aperta. Si scorre
+con la tastiera e, dopo ogni decisione, si apre da sola la voce seguente.
+
+Il vecchio indirizzo `?scheda=relazioni` porta alla casella con le sole relazioni.
+
+## Che cosa c'è
+
+| Tipo | Che cosa si propone | Da chi | Documento |
+|---|---|---|---|
+| Schede | unire, separare, escludere o rimettere nelle reti una scheda (REQ-MOD-10) | studiosi, dalle decisioni personali | `decisioni-personali.md` |
+| Citazioni | marcare un tratto di un passo come una scheda (REQ-MOD-13) | studiosi, dal Lettore o dalla scheda | `proposte-citazioni.md` |
+| Date | una data scritta nel passo e non marcata (REQ-ARR-32) | il modulo «non-marcati» | `non-marcati.md` |
+| Wikidata | una parentela verso un'altra persona del portale (REQ-ARR-21) | la lettura di Wikidata | `wikidata.md` |
+| Relazioni | una relazione tra due schede letta in un passo (REQ-ARR-17) | moduli, fonti, studiosi | `relazioni-multilivello.md` |
+
+Le relazioni contano nel numero sulla voce Amministrazione del menu e sulla scheda Proposte (REQ-UI-32). Solo le
+relazioni ancora «non verificate» sono da decidere. Contano solo le relazioni delle versioni in uso e delle fonti
+attive: una fonte spenta non riempie la casella.
+
+## L'elenco e i filtri
+
+In cima ci sono i **tipi**, ciascuno con il suo numero. Se ne accendono uno o più; «Tutte» li riaccende tutti. Sotto
+ci sono i filtri comuni:
+
+- **stato**: da decidere, accettate, rifiutate, tutte. Per le relazioni, «accettate» vuol dire convalidate o
+  corrette;
+- **cerca**: nomi delle schede, testo del passo, tipo di relazione, nota;
+- **fonte**: solo le fonti attive. Le schede e i dati da Wikidata non hanno una fonte, quindi con questo filtro si
+  spengono;
+- **scheda**: si sceglie dal dettaglio di una voce, con l'imbuto accanto al nome. Si sceglie poi se la si vuole come
+  scheda proposta (o soggetto), come bersaglio (o oggetto) o in ogni ruolo. Comprende le schede ricondotte a essa;
+- per le relazioni, **livello** e **origine** (dalla fonte, dalle formule, dallo studioso). Spengono gli altri tipi;
+- **ordine**: dalla più vecchia o dalla più recente.
+
+Un tipo che i filtri escludono si spegne e lo dice, invece di mostrare zero. Tutti i filtri stanno nell'indirizzo:
+si torna alla stessa vista e la si manda a un collega. Nell'indirizzo c'è anche la voce aperta.
+
+L'elenco carica 40 voci alla volta; scorrendo con la tastiera verso la fine carica le seguenti da solo.
+
+## Il dettaglio
+
+Per ogni voce il dettaglio mostra:
+
+- tipo, stato, titolo in una riga, chi propone e quando, fonte e documento, con un collegamento al Lettore;
+- il **passo** con i tratti evidenziati: il tratto proposto (citazioni), la data (date), soggetto e oggetto
+  (relazioni). Per le relazioni c'è una legenda. Se le due schede non sono marcate nel tratto mostrato, lo dice;
+- le **schede** coinvolte, ciascuna con il collegamento e con l'imbuto che filtra la casella su di essa;
+- i fatti propri del tipo: la marcatura di prima, l'intervallo della data e l'indizione, l'elemento e la proprietà di
+  Wikidata, l'origine, la certezza e i livelli della relazione;
+- gli **avvisi** e la nota di chi propone;
+- che cosa succede accettando, rifiutando o correggendo, detto prima di decidere (REQ-VAL-G9).
+
+## Decidere una voce
+
+Le regole di ogni tipo restano quelle di prima:
+
+| Tipo | Accettare | Rifiutare | Correggere |
+|---|---|---|---|
+| Schede, citazioni | motivazione facoltativa | motivazione obbligatoria | — |
+| Date, Wikidata | motivazione obbligatoria | motivazione obbligatoria | — |
+| Relazioni | «convalida», nota facoltativa | nota obbligatoria | il tipo giusto e una nota |
+
+Una relazione si corregge solo con un tipo adatto al suo oggetto (persona o luogo), diverso da quello che ha.
+
+Dopo la decisione la voce esce dall'elenco «da decidere», il suo numero scende e si apre la voce seguente. Chi ha
+proposto legge l'esito e la motivazione.
+
+## I tasti
+
+| Tasto | Che cosa fa |
+|---|---|
+| `J` / `K` | voce seguente o precedente (nell'elenco anche `↓` `↑`, `Inizio`, `Fine`) |
+| `X` | sceglie la voce aperta; con `Maiuscolo` sceglie l'intervallo dall'ultima scelta |
+| `A` | accetta, o convalida una relazione |
+| `R` | rifiuta; senza motivazione porta nel campo della motivazione |
+| `C` | corregge il tipo di una relazione; senza tipo porta nella sua scelta |
+| `/` | va alla ricerca |
+| `?` | mostra e nasconde i tasti |
+| `Esc` | esce da un campo, chiude l'anteprima, annulla la scelta, sul telefono torna all'elenco |
+| `Ctrl`/`Cmd` + `Invio` | nella motivazione, accetta |
+
+I tasti non agiscono mentre si scrive in un campo, né nei menu e nelle finestre.
+
+## Più voci insieme
+
+Si sceglie con le caselle accanto alle voci, anche di tipi diversi; con `Maiuscolo` si sceglie un intervallo. La
+casella in cima sceglie tutte le voci mostrate. Poi **«Scegli tutte le N dei filtri»** sceglie anche quelle non
+ancora caricate, fino a 20.000.
+
+Accetta…, Rifiuta… e (se le scelte sono tutte relazioni) Correggi… non decidono subito. Prima arriva l'**anteprima**,
+che per ogni tipo dice:
+
+- quante voci si decidono e che cosa succede;
+- quante se ne saltano e perché, raggruppate per motivo. Per esempio, «per rifiutare serve una motivazione»,
+  «è già convalidato», oppure una relazione che non si può correggere in un tipo con un oggetto diverso.
+
+Solo **Conferma** decide. Ogni voce si decide da sé: una che non si può decidere non ferma le altre e resta scelta,
+e il resoconto dice quante sono state decise. Le relazioni si decidono con una sola scrittura per tutte, e le reti si
+ricalcolano una volta.
+
+## Chi non amministra
+
+Chi non amministra vede le sue proposte sulle schede e sulle citazioni, in ogni stato, con l'esito e la
+motivazione. Ritira le proposte sulle citazioni finché sono in attesa e non decide nulla. Il collegamento «Le mie
+decisioni sulle schede» porta alle decisioni personali (REQ-MOD-08), che valgono solo nella propria vista.
+
+## Sul telefono
+
+Sotto i 900 pixel l'elenco occupa tutta la larghezza. Una voce aperta prende il suo posto e «← Elenco» torna
+indietro, alla riga da cui si era partiti. Scorre la pagina e non la casella, così non ci sono due barre di
+scorrimento una dentro l'altra.
+
+## API
+
+| Chiamata | Chi | Che cosa |
+|---|---|---|
+| `GET /api/proposte/coda/` | con accesso | una pagina della casella: `{totale, inizio, quante, per_tipo, risultati}`. Parametri: `tipi` (separati da virgole), `stato` (`attesa`, `accettata`, `rifiutata`, vuoto o `tutte`), `q`, `scheda`, `ruolo` (`proposta`, `bersaglio`, `entrambe`), `fonte`, `livello`, `origine`, `tipo_relazione`, `ordine` (`vecchie`, `recenti`), `inizio`, `quante` (al più 100). Chi non amministra vede solo le sue proposte sulle schede e sulle citazioni |
+| `POST /api/proposte/coda/decidi/` | amministratori | `voci` (`["relazione:12", "scheda:3"]`) oppure `filtri` (gli stessi parametri), `esito` (`accetta`, `rifiuta`, `correggi`), `motivazione`, `tipo_relazione` (per correggere), `anteprima`. Risponde `{decise, errori: [{voce, errore}], per_tipo: {tipo: {decise, saltate}}, prova}` |
+| `GET /api/proposte/da-decidere/` | amministratori | `{schede, citazioni, date, wikidata, relazioni, totale}` |
+
+Ogni voce ha i campi comuni (`voce`, `tipo`, `id`, `stato`, `stato_proprio`, `autore`, `quando`, `fonte`,
+`contesto` come pezzi `{t, ruolo}`, `schede`, `avvisi`, `nota`, `motivazione`, `decisa_da`, `decisa_il`). Ha poi il
+`dettaglio` del suo tipo, uguale a quello delle API di ogni tipo, che restano.
+
+## Limiti
+
+- Le concordanze dei regesti (REQ-ARR-31) non hanno ancora un'interfaccia di decisione e non sono nella casella.
+- Le proposte di Wikidata sono solo le parentele verso schede del portale (REQ-ARR-21).
+- «Tutte quelle dei filtri» si ferma a 20.000 voci per volta.
+
+## File
+
+- `backend/config/coda.py`: tipi, filtri, pagine, conteggi e decisioni in blocco;
+- `backend/config/api.py`: `PropostaViewSet.coda_elenco`, `coda_decidi`, `da_decidere` e `voce_coda`;
+- `frontend/src/components/ProposteCoda.vue` (casella), `VoceProposta.vue` (dettaglio), `MieDecisioni.vue`;
+- `frontend/src/proposte.ts`: titoli, effetti, regole della motivazione, contatore;
+- `backend/tests/integration/test_coda_proposte.py`, `frontend/tests/proposte-coda.test.ts`.

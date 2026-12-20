@@ -1,0 +1,160 @@
+"""Coda unica delle proposte (REQ-UI-36): schede, citazioni, date, dati da Wikidata e relazioni in un elenco solo,
+con filtri comuni e decisioni in blocco, anche miste, con l'anteprima.
+
+Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516).
+"""
+from datetime import date
+
+import pytest
+from django.utils import timezone
+
+from apps.factoids.models import (
+    Factoid,
+    Mention,
+    PropostaMenzione,
+    Provenance,
+    ReviewStatus,
+)
+from apps.factoids.relazioni import assicura_vocabolario
+from apps.prosopography.models import DatoEsterno, Entity, Proposta
+from apps.sources.models import DataNelTesto, Segment
+from rfm import relazioni
+
+URL = "/api/proposte/coda/"
+DECIDI = "/api/proposte/coda/decidi/"
+
+
+@pytest.fixture
+def coda(versione, client_studioso, studioso):
+    """Una voce per tipo, tutte in attesa, più due relazioni."""
+    tipi = assicura_vocabolario(relazioni.carica())
+    m = Mention.objects.filter(segment__document__version=versione).select_related("segment", "entity").first()
+    s = m.segment
+    altra = Mention.objects.filter(segment=s).exclude(entity=m.entity).select_related("entity").first()
+    a, b = m.entity, (altra.entity if altra else Entity.objects.exclude(pk=m.entity_id).filter(kind="person").first())
+    luogo = Entity.objects.create(kind="place", label="Lucera di prova")
+    lancia = Entity.objects.create(kind="person", label="Federico Lancia")
+    i = s.text.index(m.surface)
+    r = client_studioso.post("/api/proposte-citazioni/", {"segmento": s.pk, "start": i, "end": i + len(m.surface),
+                                                         "entita": lancia.pk}, format="json")
+    assert r.status_code == 201, r.json()
+    Proposta.objects.create(autore=studioso, entita=lancia, tipo="escludi", nota="non è nelle fonti")
+    DataNelTesto.objects.create(segmento=s, start=0, end=4, testo=s.text[:4], not_before=date(1266, 1, 1),
+                                not_after=date(1266, 12, 31), precisione="anno", certezza="high", resp="prova")
+    DatoEsterno.objects.create(entita=a, elemento="Q1", letto_il=timezone.now(), proprieta="P22", tipo="parentela",
+                               rapporto="padre", oggetto=b, etichetta=b.label, stato=DatoEsterno.Stato.PROPOSTA)
+    rel = [Factoid.objects.create(kind=Factoid.Kind.RELATION, segment=s, subject=a, obj=b, relation_type=tipi["fratello-di"],
+                                  provenance=Provenance.INFERENCE, resp="rfm.relazioni.formule v0.2"),
+           Factoid.objects.create(kind=Factoid.Kind.RELATION, segment=s, subject=a, obj=luogo, relation_type=tipi["origine-da"],
+                                  provenance=Provenance.INFERENCE, resp="rfm.relazioni.formule v0.2")]
+    return {"a": a, "b": b, "lancia": lancia, "relazioni": rel, "segmento": s, "tipi": tipi}
+
+
+@pytest.mark.req("REQ-UI-36", "REQ-UI-32")
+def test_tutti_i_tipi_in_un_elenco_con_conteggi_e_contatore(coda, client_amministratore):
+    r = client_amministratore.get(URL)
+    assert r.status_code == 200
+    d = r.json()
+    assert d["per_tipo"] == {"scheda": 1, "citazione": 1, "data": 1, "wikidata": 1, "relazione": 2} and d["totale"] == 6
+    assert [v["tipo"] for v in d["risultati"]] == ["scheda", "citazione", "data", "wikidata", "relazione", "relazione"]
+    assert all(v["stato"] == "attesa" and v["voce"] == f"{v['tipo']}:{v['id']}" for v in d["risultati"])
+    rel = d["risultati"][4]
+    assert [x["label"] for x in rel["schede"]] == [coda["a"].label, coda["b"].label]
+    assert {p["ruolo"] for p in rel["contesto"]} >= {"soggetto", None}          # il passo con le schede evidenziate
+    assert all(t["codice"] != "fratello-di" for t in rel["dettaglio"]["tipi_possibili"])
+    cit = d["risultati"][1]
+    assert [p["ruolo"] for p in cit["contesto"]] == [None, "proposta", None] and cit["autore"] == "studioso"
+    # il contatore del menu conta tutto ciò che aspetta, relazioni comprese
+    assert client_amministratore.get("/api/proposte/da-decidere/").json() == {
+        "schede": 1, "citazioni": 1, "date": 1, "wikidata": 1, "relazioni": 2, "totale": 6}
+    # pagine esatte attraverso i tipi
+    p = client_amministratore.get(URL, {"inizio": 3, "quante": 2}).json()
+    assert [v["tipo"] for v in p["risultati"]] == ["wikidata", "relazione"] and p["totale"] == 6
+    assert client_amministratore.get(URL, {"ordine": "recenti", "tipi": "relazione"}).json()["risultati"][0]["id"] == coda["relazioni"][1].pk
+
+
+@pytest.mark.req("REQ-UI-36")
+def test_filtri_comuni_e_filtri_che_escludono_i_tipi(coda, client_amministratore, versione):
+    get = lambda **q: client_amministratore.get(URL, q).json()
+    assert get(tipi="relazione,data")["totale"] == 3
+    assert get(livello="parentela")["per_tipo"] == {"relazione": 1}          # i tipi a cui il filtro non si applica escono
+    assert get(fonte=versione.source_id)["per_tipo"] == {"citazione": 1, "data": 1, "relazione": 2}   # le schede non hanno fonte
+    assert get(scheda=coda["lancia"].pk)["per_tipo"] == {"scheda": 1, "citazione": 1, "data": 0, "wikidata": 0, "relazione": 0}
+    assert get(scheda=coda["b"].pk, ruolo="bersaglio", tipi="relazione,wikidata")["totale"] == 2
+    assert get(scheda=coda["b"].pk, ruolo="proposta", tipi="relazione,wikidata")["totale"] == 0
+    assert get(q="Lucera di prova")["totale"] == 1
+    assert get(stato="accettata")["totale"] == 0 and get(stato="tutte")["totale"] == 6
+    for sbagliati in ({"tipi": "nulla"}, {"stato": "forse"}, {"scheda": "x"}, {"origine": "luna"}, {"inizio": "a"}, {"ruolo": "altro"}):
+        assert client_amministratore.get(URL, sbagliati).status_code == 400
+
+
+@pytest.mark.req("REQ-UI-36", "REQ-MOD-10")
+def test_chi_non_amministra_vede_solo_le_sue_proposte_e_non_decide(coda, client_studioso, anonimo):
+    d = client_studioso.get(URL).json()
+    assert d["per_tipo"] == {"scheda": 1, "citazione": 1} and d["totale"] == 2
+    assert client_studioso.post(DECIDI, {"voci": ["scheda:1"], "esito": "accetta"}, format="json").status_code == 403
+    assert anonimo.get(URL).status_code in (401, 403)
+
+
+@pytest.mark.req("REQ-UI-36", "REQ-ARR-17")
+def test_decisione_mista_con_anteprima_motivazioni_e_voci_saltate(coda, client_amministratore):
+    voci = [v["voce"] for v in client_amministratore.get(URL).json()["risultati"]]
+    # accettare senza motivazione: date e Wikidata la chiedono sempre, gli altri no
+    prova = client_amministratore.post(DECIDI, {"voci": voci, "esito": "accetta", "anteprima": True}, format="json").json()
+    assert prova["prova"] and prova["per_tipo"]["relazione"] == {"decise": 2, "saltate": 0}
+    assert prova["per_tipo"]["data"] == {"decise": 0, "saltate": 1} and prova["per_tipo"]["wikidata"]["saltate"] == 1
+    assert Factoid.objects.filter(status=ReviewStatus.UNREVIEWED).count() == 2           # l'anteprima non decide
+    fatto = client_amministratore.post(DECIDI, {"voci": voci, "esito": "accetta", "motivazione": "riletto il passo"},
+                                       format="json").json()
+    assert not fatto["prova"] and len(fatto["decise"]) == 6 and fatto["errori"] == []
+    assert set(Factoid.objects.filter(kind=Factoid.Kind.RELATION).values_list("status", flat=True)) == {ReviewStatus.VALIDATED}
+    assert PropostaMenzione.objects.get().stato == "accettata" and Proposta.objects.get().stato == "accettata"
+    assert DataNelTesto.objects.get().stato == "accettata" and DatoEsterno.objects.get().stato == "accettato"
+    assert client_amministratore.get("/api/proposte/da-decidere/").json()["totale"] == 0
+    # una seconda volta: tutte saltate, con il perché
+    di_nuovo = client_amministratore.post(DECIDI, {"voci": voci[:1], "esito": "rifiuta", "motivazione": "x"}, format="json").json()
+    assert di_nuovo["decise"] == [] and di_nuovo["errori"][0]["errore"] == "è già accettata"
+
+
+@pytest.mark.req("REQ-UI-36", "REQ-ARR-17")
+def test_rifiutare_chiede_il_motivo_e_correggere_vale_solo_per_relazioni_compatibili(coda, client_amministratore):
+    rel_persona, rel_luogo = coda["relazioni"]
+    senza = client_amministratore.post(DECIDI, {"voci": [f"relazione:{rel_persona.pk}"], "esito": "rifiuta"}, format="json").json()
+    assert senza["errori"] == [{"voce": f"relazione:{rel_persona.pk}", "errore": "per rifiutare serve una motivazione"}]
+    r = client_amministratore.post(DECIDI, {"voci": [f"relazione:{rel_persona.pk}", f"relazione:{rel_luogo.pk}", "scheda:1"],
+                                            "esito": "correggi", "tipo_relazione": "figlio-di", "motivazione": "filius"},
+                                   format="json").json()
+    assert r["decise"] == [f"relazione:{rel_persona.pk}"]
+    errori = {e["voce"]: e["errore"] for e in r["errori"]}
+    assert "vuole come oggetto una persona" in errori[f"relazione:{rel_luogo.pk}"]
+    assert errori["scheda:1"] == "si corregge il tipo solo di una relazione"
+    rel_persona.refresh_from_db()
+    assert rel_persona.status == ReviewStatus.CORRECTED and rel_persona.relation_type.code == "figlio-di"
+    assert rel_persona.nota == "filius" and rel_persona.decisa_da.username == "admin"
+    for corpo in ({"voci": ["relazione:1"], "esito": "forse"}, {"voci": ["relazione:1"], "esito": "correggi"},
+                  {"voci": ["relazione:1"], "esito": "correggi", "tipo_relazione": "boh"}, {"voci": "relazione:1", "esito": "accetta"},
+                  {"voci": ["altro:1"], "esito": "accetta"}, {"filtri": "x", "esito": "accetta"}):
+        assert client_amministratore.post(DECIDI, corpo, format="json").status_code == 400
+
+
+@pytest.mark.req("REQ-UI-36")
+def test_tutte_quelle_dei_filtri(coda, client_amministratore):
+    filtri = {"tipi": "relazione", "livello": "parentela"}
+    prova = client_amministratore.post(DECIDI, {"filtri": filtri, "esito": "rifiuta", "motivazione": "formula letta male",
+                                                "anteprima": True}, format="json").json()
+    assert prova["per_tipo"] == {"relazione": {"decise": 1, "saltate": 0}}
+    client_amministratore.post(DECIDI, {"filtri": filtri, "esito": "rifiuta", "motivazione": "formula letta male"}, format="json")
+    assert sorted(Factoid.objects.filter(kind=Factoid.Kind.RELATION).values_list("status", flat=True)) == [
+        ReviewStatus.UNREVIEWED, ReviewStatus.REJECTED]
+    assert client_amministratore.get(URL, {"stato": "rifiutata"}).json()["risultati"][0]["motivazione"] == "formula letta male"
+    # le relazioni rifiutate non contano più: né in Esplora né nel contatore
+    assert client_amministratore.get("/api/proposte/da-decidere/").json()["relazioni"] == 1
+
+
+@pytest.mark.req("REQ-UI-36", "REQ-AGG-09")
+def test_relazioni_di_fonti_spente_fuori_dalla_coda(coda, client_amministratore, versione):
+    fonte = versione.source
+    fonte.attiva = False
+    fonte.save()
+    assert client_amministratore.get(URL).json()["per_tipo"]["relazione"] == 0
+    assert Segment.objects.filter(pk=coda["segmento"].pk).exists()

@@ -1,12 +1,12 @@
 <!-- Amministrazione a schede (REQ-UI-20): panoramica, catalogo delle edizioni, versioni in uso (REQ-AGG-08),
-     arricchimenti (REQ-ARR-25), proposte (REQ-MOD-10), notifiche (REQ-UI-18), progetto e moduli
+     arricchimenti (REQ-ARR-25), proposte e relazioni in una casella sola (REQ-UI-36), notifiche (REQ-UI-18), progetto e moduli
      installati, con le opzioni dei connettori (la chiave di Textor, REQ-CON-12, sta nel connettore «textor»).
      Una scheda alla volta, aperta dall'indirizzo (?scheda=…) così si può tornare e condividere; si vedono solo le
      schede che il proprio ruolo può usare. Schede con il modello ARIA (frecce, Home, Fine).
      Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516). AGPL-3.0-or-later -->
 <script setup lang="ts">
-import { Activity, BellRing, BookOpen, GitMerge, History, Info, LayoutDashboard, Puzzle, Sparkles, Waypoints } from 'lucide-vue-next'
-import { computed, nextTick, onMounted, ref, type Component } from 'vue'
+import { Activity, BellRing, BookOpen, GitMerge, History, Info, LayoutDashboard, Puzzle, Sparkles } from 'lucide-vue-next'
+import { computed, nextTick, onMounted, ref, watch, type Component } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { STATIC, get, type Project } from '../api'
 import ArricchimentiPannello from '../components/ArricchimentiPannello.vue'
@@ -14,10 +14,8 @@ import CatalogoEdizioni from '../components/CatalogoEdizioni.vue'
 import ModuliPannello from '../components/ModuliPannello.vue'
 import PanoramicaAmministrazione from '../components/PanoramicaAmministrazione.vue'
 import PreferenzeNotifiche from '../components/PreferenzeNotifiche.vue'
-import ProposteCitazioni from '../components/ProposteCitazioni.vue'
-import ProposteSchede from '../components/ProposteSchede.vue'
-import DateNelTesto from '../components/DateNelTesto.vue'
-import RelazioniRevisione from '../components/RelazioniRevisione.vue'
+import MieDecisioni from '../components/MieDecisioni.vue'
+import ProposteCoda from '../components/ProposteCoda.vue'
 import RegistroAttivita from '../components/RegistroAttivita.vue'
 import VersioniInUso from '../components/VersioniInUso.vue'
 import { inCorso } from '../attivita'
@@ -34,7 +32,6 @@ const SCHEDE: Scheda[] = [
   { id: 'attivita', nome: 'Attività', icona: Activity, per: 'amministratori' },
   { id: 'proposte', nome: 'Proposte', icona: GitMerge, per: 'accesso' },
   { id: 'notifiche', nome: 'Notifiche', icona: BellRing, per: 'accesso' },
-  { id: 'relazioni', nome: 'Relazioni', icona: Waypoints, per: 'accesso' },
   { id: 'progetto', nome: 'Progetto', icona: Info, per: 'tutti' },
 ]
 
@@ -45,12 +42,24 @@ const error = ref('')
 const amministratore = computed(() => !STATIC && sessione.value.amministratore)
 const visibili = computed(() => SCHEDE.filter(s => s.per === 'tutti'
   || (s.per === 'accesso' && !STATIC && sessione.value.autenticato) || (s.per === 'amministratori' && amministratore.value)))
-/** Gli indirizzi della vecchia scheda «Textor» portano al connettore, dove ora sta la chiave. */
-const VECCHIE: Record<string, { scheda: string; modulo: string }> = { textor: { scheda: 'moduli', modulo: 'connector/textor' } }
+/** Indirizzi di schede che non ci sono più: «Textor» porta al connettore, dove ora sta la chiave; «Relazioni» alla
+ *  casella delle proposte con le sole relazioni (REQ-UI-36). */
+const VECCHIE: Record<string, Record<string, string>> = {
+  textor: { scheda: 'moduli', modulo: 'connector/textor' },
+  relazioni: { scheda: 'proposte', tipi: 'relazione' },
+}
+watch(() => route.query.scheda, s => {
+  const nuova = VECCHIE[String(s ?? '')]
+  if (nuova) void router.replace({ query: { ...route.query, ...nuova } })
+}, { immediate: true })
+/** Finché l'indirizzo vecchio non è riscritto la casella aspetta: aprendo la prima voce lo riscriverebbe con i parametri di prima. */
+const daRiscrivere = computed(() => !!VECCHIE[String(route.query.scheda ?? '')])
 const attiva = computed(() => {
   const q = VECCHIE[String(route.query.scheda ?? '')]?.scheda ?? String(route.query.scheda ?? '')
   return visibili.value.find(s => s.id === q)?.id ?? visibili.value[0].id
 })
+/** Nella scheda Proposte: la casella o le proprie decisioni personali. */
+const vistaProposte = computed(() => (route.query.vista === 'decisioni' ? 'decisioni' : 'casella'))
 const linguette = ref<HTMLElement[]>([])
 /** Il numero sulla scheda: le proposte che aspettano un amministratore (REQ-UI-32) e le attività in coda o in
  *  corso (REQ-UI-29), come il numero accanto alla campanella; si aggiornano da soli mentre la pagina è aperta. */
@@ -60,9 +69,8 @@ const spiega = (id: string) => id === 'attivita'
   ? `${inCorso.value === 1 ? 'una attività' : `${inCorso.value} attività`} in coda o in corso` : descrivi(daDecidere.value)
 
 function apri(id: string, fuoco = false) {
-  const query = { ...route.query, scheda: id }
-  if (id !== 'edizioni') delete (query as Record<string, unknown>).q
-  void router.replace({ query })
+  // ogni scheda tiene nell'indirizzo i suoi filtri: cambiando scheda si riparte puliti
+  void router.replace({ query: id === attiva.value ? { ...route.query } : { scheda: id } })
   if (fuoco) void nextTick(() => linguette.value[visibili.value.findIndex(s => s.id === id)]?.focus())
 }
 function tasti(ev: KeyboardEvent, i: number) {
@@ -119,8 +127,15 @@ onMounted(async () => { try { project.value = await get<Project>('progetto/') } 
 
     <ModuliPannello v-else-if="attiva === 'moduli'" :apri="String(route.query.modulo ?? VECCHIE[String(route.query.scheda)]?.modulo ?? '')" />
     <RegistroAttivita v-else-if="attiva === 'attivita'" />
-    <template v-else-if="attiva === 'proposte'"><ProposteCitazioni /><ProposteSchede /><DateNelTesto v-if="amministratore" /></template>
-    <RelazioniRevisione v-else-if="attiva === 'relazioni'" />
+    <template v-else-if="attiva === 'proposte'">
+      <template v-if="vistaProposte === 'decisioni'">
+        <p><RouterLink :to="{ query: { scheda: 'proposte' } }">← {{ amministratore ? 'Proposte da decidere' : 'Le mie proposte' }}</RouterLink></p>
+        <MieDecisioni />
+      </template>
+      <ProposteCoda v-else-if="!daRiscrivere">
+        <template #destra><RouterLink :to="{ query: { scheda: 'proposte', vista: 'decisioni' } }">Le mie decisioni sulle schede</RouterLink></template>
+      </ProposteCoda>
+    </template>
     <PreferenzeNotifiche v-else-if="attiva === 'notifiche'" />
 
     <template v-else>
@@ -152,6 +167,7 @@ onMounted(async () => { try { project.value = await get<Project>('progetto/') } 
 .schede button:hover { background: var(--highlight); color: var(--ink); }
 .schede button.attiva { color: var(--ink); border-bottom-color: var(--rubric); font-weight: 600; }
 .tabella { overflow-x: auto; }
+
 .link { background: none; border: 0; color: var(--link); cursor: pointer; font: inherit; padding: 0; text-decoration: underline; min-height: 0; }
 @media (max-width: 899px) {
   .schede .nome { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }

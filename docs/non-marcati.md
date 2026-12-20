@@ -62,7 +62,7 @@ testo, dell'edizione o del modulo, e lo decide chi legge.
 - Non risolve le date relative («il giorno dopo», «nello stesso anno»).
 - Scarta gli anni fuori dall'intervallo delle opzioni (500–1600 di base) e i giorni impossibili (31 febbraio).
 
-**Decidere.** In Amministrazione → Proposte, sotto le proposte sulle schede, un amministratore vede ogni data nel
+**Decidere.** In Amministrazione → Proposte, con il tipo «Date» (`proposte-coda.md`), un amministratore vede ogni data nel
 suo passo, con la data evidenziata, l'intervallo letto, la certezza e l'esito dell'indizione. Per accettare o
 rifiutare serve una motivazione. Accettare una data la assegna al documento del passo, e le reti si ricalcolano.
 Si rifiuta se il documento ha già un'altra data accettata. I rilanci cancellano solo le proposte ancora da
@@ -97,7 +97,7 @@ reale.
 - `rfm/non_marcate.py`: il dizionario e la ricerca, senza Django.
 - `rfm/date_nel_testo.py`: lettura delle clausole di datazione, senza Django.
 - `apps/sources/non_marcate.py`: il lavoro sul database, le decisioni sulle date.
-- `frontend/src/components/DateNelTesto.vue`: la decisione delle date.
+- `frontend/src/components/ProposteCoda.vue` e `VoceProposta.vue`: la decisione delle date, nella casella delle proposte.
 
 ## Riferimenti
 

@@ -152,14 +152,14 @@ def test_errori_varianti_e_rielaborazione(versione, client_studioso, client_ammi
 def test_numero_delle_proposte_da_decidere(versione, client_studioso, client_amministratore, studioso, lancia):
     url = "/api/proposte/da-decidere/"
     assert client_studioso.get(url).status_code == 403
-    assert client_amministratore.get(url).json() == {"schede": 0, "citazioni": 0, "date": 0, "totale": 0}
+    assert client_amministratore.get(url).json() == {"schede": 0, "citazioni": 0, "date": 0, "wikidata": 0, "relazioni": 0, "totale": 0}
     s = passo(versione, "Galvanus")
     a, b = tratto(s, "Galvanus consilium")
     client_studioso.post("/api/proposte-citazioni/", {"segmento": s.pk, "start": a, "end": b, "entita": lancia.pk}, format="json")
     Proposta.objects.create(autore=studioso, entita=lancia, tipo="escludi")
     DataNelTesto.objects.create(segmento=s, start=0, end=1, testo="x", not_before=date(1266, 1, 1), not_after=date(1266, 1, 1),
                                 precisione="anno", certezza="high", resp="prova")
-    assert client_amministratore.get(url).json() == {"schede": 1, "citazioni": 1, "date": 1, "totale": 3}
+    assert client_amministratore.get(url).json() == {"schede": 1, "citazioni": 1, "date": 1, "wikidata": 0, "relazioni": 0, "totale": 3}
     p = PropostaMenzione.objects.get()
     client_amministratore.post(f"/api/proposte-citazioni/{p.pk}/esito/", {"esito": "rifiutata", "motivazione": "no"}, format="json")
     assert client_amministratore.get(url).json()["totale"] == 2

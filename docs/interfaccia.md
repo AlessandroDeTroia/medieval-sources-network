@@ -83,7 +83,7 @@ scheda Proposte mostrano il numero delle proposte ancora da decidere (REQ-UI-32,
 | Edizioni | tutti (il catalogo, solo amministratori) | catalogo delle edizioni |
 | Versioni | tutti | versioni in uso (REQ-AGG-08) |
 | Arricchimenti | tutti (l'avvio, solo amministratori) | moduli e registro (REQ-ARR-25) |
-| Proposte | con accesso | proposte sulla marcatura dei passi (REQ-MOD-13), decisioni personali e proposte sulle schede (REQ-MOD-10), date nel testo (REQ-ARR-32) |
+| Proposte | con accesso | la casella delle proposte (REQ-UI-36, `proposte-coda.md`): proposte sulle schede (REQ-MOD-10) e sulla marcatura dei passi (REQ-MOD-13), date nel testo (REQ-ARR-32), parentele da Wikidata (REQ-ARR-21) e relazioni da rivedere (REQ-ARR-17), con elenco e dettaglio, tasti rapidi e decisioni in blocco; per chi non amministra, le proprie proposte; a parte, le decisioni personali sulle schede (REQ-MOD-08) |
 | Notifiche | con accesso | quali notifiche ricevere |
 | Progetto | tutti | attribuzione, pannello Django, moduli installati |
 
