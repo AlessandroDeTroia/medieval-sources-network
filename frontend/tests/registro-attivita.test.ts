@@ -130,4 +130,32 @@ describe('Registro delle attività', () => {
     expect(wrapper.find('#titolo-registro').text()).toBe('Registro delle attività')
     wrapper.unmount()
   })
+
+  it('REQ-UI-29 il numero delle attività in corso sulla scheda «Attività», come per le proposte', async () => {
+    get.mockImplementation(async (path: string) => (path === 'attivita/registro/' ? registro() : path === 'progetto/' ? {} : []))
+    sessione.value = { autenticato: true, utente: 'admin', amministratore: true, accesso_riservato: false }
+    const { wrapper } = await monta(AmministrazioneView, {}, '/amministrazione?scheda=panoramica')
+    const scheda = () => wrapper.findAll('[role="tab"]').find(t => t.text().startsWith('Attività'))!
+    att.inCorso.value = 0
+    await flushPromises()
+    expect(scheda().find('.contatore-scheda').exists()).toBe(false)
+    expect(scheda().attributes('title')).toBe('Attività')
+    att.inCorso.value = 3
+    await flushPromises()
+    expect(scheda().find('.contatore-scheda [aria-hidden="true"]').text()).toBe('3')
+    expect(scheda().find('.sr-only').text()).toBe(', 3 attività in coda o in corso')
+    expect(scheda().attributes('title')).toBe('Attività: 3 attività in coda o in corso')
+    att.inCorso.value = 1
+    await flushPromises()
+    expect(scheda().attributes('title')).toBe('Attività: una attività in coda o in corso')
+    att.inCorso.value = 120
+    await flushPromises()
+    expect(scheda().find('.contatore-scheda [aria-hidden="true"]').text()).toBe('99+')
+    wrapper.unmount()
+    sessione.value = { autenticato: true, utente: 'studioso', amministratore: false, accesso_riservato: false }
+    const altro = await monta(AmministrazioneView, {}, '/amministrazione')
+    expect(altro.wrapper.findAll('.contatore-scheda')).toHaveLength(0)       // chi non amministra non vede numeri
+    att.inCorso.value = 0
+    altro.wrapper.unmount()
+  })
 })
