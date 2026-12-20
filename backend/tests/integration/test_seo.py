@@ -178,6 +178,21 @@ def test_nginx_inserisce_la_testata_e_inoltra_robots_e_mappe():
     assert "<title>" in indice and 'name="description"' in indice
 
 
+@pytest.mark.req("REQ-NF-13")
+@pytest.mark.django_db
+def test_la_testata_non_arriva_mai_compressa(client):
+    """nginx la inserisce tale e quale nella pagina: compressa, i byte del gzip apparivano in cima al sito."""
+    for parte in (None, "corpo"):
+        r = client.get("/api/seo/testa/", {"percorso": "/esplora", **({"parte": parte} if parte else {})},
+                       HTTP_HOST="network.cesura.info", HTTP_ACCEPT_ENCODING="gzip, deflate, br")
+        assert r.status_code == 200 and not r.has_header("Content-Encoding")
+        assert r.content.decode().lstrip().startswith("<")
+    # nginx non passa a Django la compressione accettata dal browser
+    nginx = (ROOT / "frontend" / "nginx.conf").read_text(encoding="utf-8")
+    seo = nginx[nginx.index("location ~ ^/__seo/"):nginx.index("location @msn_seo_vuoto")]
+    assert 'proxy_set_header Accept-Encoding "";' in seo
+
+
 @pytest.mark.req("REQ-NF-13", "REQ-NF-14")
 def test_installazione_riservata_con_esplora_pubblica_solo_esplora_negli_indici(versione, anonimo, settings):
     settings.ACCESSO_RISERVATO = True

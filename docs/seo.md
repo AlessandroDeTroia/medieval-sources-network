@@ -12,7 +12,10 @@ così.
 (`/api/seo/testa/`) la testata dell'indirizzo richiesto e la inserisce con i Server Side Includes. Si inseriscono:
 titolo, descrizione, indirizzo canonico, Open Graph e dati strutturati schema.org in JSON-LD. Nel corpo si
 aggiunge un blocco `<noscript>` con titolo, descrizione e collegamenti, per chi legge senza JavaScript. Se Django
-non risponde resta la testata predefinita di `index.html`, senza messaggi d'errore.
+non risponde resta la testata predefinita di `index.html`, senza messaggi d'errore. Il frammento non è mai compresso: nginx
+non passa a Django l'`Accept-Encoding` del browser e Django non comprime `/api/seo/testa/`
+(`config/compressione.py`). Compresso, nginx lo inseriva tale e quale e in cima alla pagina comparivano i byte del
+gzip.
 
 | Pagina | Titolo | Dati strutturati | Indicizzata |
 |---|---|---|---|

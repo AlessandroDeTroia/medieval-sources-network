@@ -57,8 +57,9 @@ MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
     # Risposte compresse quando il browser le accetta: la rete di Esplora passa da circa 500 a circa 110 KB.
     # Da Django 4.2 la compressione aggiunge byte casuali contro l'attacco BREACH (documentazione di Django,
-    # «GZip middleware»): per questo si comprime qui e non nell'nginx dell'interfaccia.
-    "django.middleware.gzip.GZipMiddleware",
+    # «GZip middleware»): per questo si comprime qui e non nell'nginx dell'interfaccia. Non si comprime la
+    # testata che nginx inserisce nelle pagine (config/compressione.py).
+    "config.compressione.Compressione",
     "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",

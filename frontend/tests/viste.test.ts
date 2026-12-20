@@ -1302,19 +1302,32 @@ describe('Esplora, banco di lavoro', () => {
     const { wrapper, router } = await monta(EsploraView, {}, '/esplora?mostra=mappa')
     await flushPromises()
     const pannello = () => wrapper.find('.mappa-con-pannello .pannello-mappa')
+    const testa = () => pannello().find('button.testa-pannello')
+    const aperto = () => testa().attributes('aria-expanded') === 'true' && pannello().find('.corpo-pannello').isVisible()
     expect(pannello().exists()).toBe(true)
-    expect(pannello().attributes('open')).toBeDefined()
+    expect(aperto()).toBe(true)
     expect(pannello().find('.guida-mappa').exists()).toBe(true)
+    await testa().trigger('click')
+    expect(aperto()).toBe(false)                                         // si chiude anche con la sola mappa
+    await testa().trigger('click')
     await router.push('/esplora?mostra=insieme')
     await flushPromises()
-    expect(pannello().attributes('open')).toBeUndefined()                // accanto al grafo la mappa è stretta: il pannello si apre a richiesta
-    ;(pannello().element as HTMLDetailsElement).open = true
-    await pannello().trigger('toggle')
+    expect(aperto()).toBe(false)                                         // accanto al grafo la mappa è stretta: il pannello si apre a richiesta
+    await testa().trigger('click')
+    expect(aperto()).toBe(true)
+    await testa().trigger('click')
+    expect(aperto()).toBe(false)                                         // e accanto al grafo si richiude
+    await testa().trigger('click')
     await router.push('/esplora?mostra=mappa')
     await flushPromises()
+    await testa().trigger('click')
+    expect(aperto()).toBe(false)
     await router.push('/esplora?mostra=insieme')
     await flushPromises()
-    expect(pannello().attributes('open')).toBeDefined()                  // la scelta resta per quella vista
+    expect(aperto()).toBe(true)                                          // la scelta resta per quella vista
+    await router.push('/esplora?mostra=mappa')
+    await flushPromises()
+    expect(aperto()).toBe(false)
   })
 
   it('«Che cosa succede senza…»: esperimento sulla vista, con l\'effetto in parole', async () => {
