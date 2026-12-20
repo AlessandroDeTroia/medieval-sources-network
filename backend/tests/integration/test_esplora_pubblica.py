@@ -150,3 +150,22 @@ def test_relazioni_per_esplora_senza_dati_della_revisione(fonte, visitatore):
     for sbagliati in ({}, {"entita": "x"}, {"entita": galvano.pk, "con": "1;2"}):
         assert visitatore.get("/api/esplora/relazioni/", sbagliati).status_code == 400
     assert visitatore.get("/api/relazioni/", {"entita": galvano.pk}).status_code == 401
+
+
+@pytest.mark.req("REQ-NF-14")
+def test_variabile_scritta_a_mano_spazi_virgolette_maiuscole(db, settings):
+    from config.accesso import controlla_sezioni_pubbliche
+    settings.ACCESSO_RISERVATO = True
+    for scritta in ([" esplora"], ["esplora "], ['"esplora"'], ["Esplora"], ["ESPLORA", "esplora"]):
+        settings.SEZIONI_PUBBLICHE = scritta
+        cache.clear()
+        c = Client(HTTP_HOST="localhost")
+        assert c.get("/api/sessione/").json()["sezioni_pubbliche"] == ["esplora"], scritta
+        assert c.get("/api/esplora/ambito/").status_code == 200, scritta
+        assert controlla_sezioni_pubbliche() == []
+    settings.SEZIONI_PUBBLICHE = ["esplora", "schede"]
+    assert [a.id for a in controlla_sezioni_pubbliche()] == ["msn.W001"]
+    assert "schede" in controlla_sezioni_pubbliche()[0].msg
+    settings.SEZIONI_PUBBLICHE = ["esplora"]
+    settings.ACCESSO_RISERVATO = False
+    assert [a.id for a in controlla_sezioni_pubbliche()] == ["msn.W002"]

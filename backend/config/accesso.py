@@ -20,6 +20,7 @@ Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-
 """
 from django.conf import settings
 from django.contrib.auth import authenticate, login, logout
+from django.core.checks import Warning, register
 from django.http import JsonResponse
 from django.views.decorators.csrf import ensure_csrf_cookie
 from rest_framework import permissions
@@ -43,9 +44,33 @@ PUBBLICABILI = {
 LETTURA = ("GET",)
 
 
+def _voci() -> list[str]:
+    """Le voci di MSN_SEZIONI_PUBBLICHE come le si scrive a mano: senza spazi, virgolette e maiuscole."""
+    voci = []
+    for v in getattr(settings, "SEZIONI_PUBBLICHE", []) or []:
+        v = str(v).strip().strip("\"'").strip().lower()
+        if v and v not in voci:
+            voci.append(v)
+    return voci
+
+
 def sezioni_pubbliche() -> list[str]:
     """Le sezioni aperte a tutti, tra quelle che si possono aprire (le altre voci della variabile si ignorano)."""
-    return [s for s in getattr(settings, "SEZIONI_PUBBLICHE", []) if s in PUBBLICABILI]
+    return [s for s in _voci() if s in PUBBLICABILI]
+
+
+@register()
+def controlla_sezioni_pubbliche(app_configs=None, **kwargs):
+    """Avvisa all'avvio (``manage.py check``, registri di ``web``) se la variabile non apre ciò che sembra."""
+    avvisi = []
+    ignote = [v for v in _voci() if v not in PUBBLICABILI]
+    if ignote:
+        avvisi.append(Warning(f"MSN_SEZIONI_PUBBLICHE: {', '.join(ignote)} non si può aprire (si può: "
+                              f"{', '.join(PUBBLICABILI)})", id="msn.W001"))
+    if sezioni_pubbliche() and not getattr(settings, "ACCESSO_RISERVATO", False):
+        avvisi.append(Warning("MSN_SEZIONI_PUBBLICHE non conta: senza MSN_ACCESSO_RISERVATO=True il portale è già "
+                              "aperto in lettura", id="msn.W002"))
+    return avvisi
 
 
 def lettura_pubblica(request) -> bool:
