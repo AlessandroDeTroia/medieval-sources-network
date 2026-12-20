@@ -129,6 +129,8 @@ REST_FRAMEWORK = {
 # decifrano (per cambiarla senza perdere ciò che è salvato). Vuota: si ricava dalla DJANGO_SECRET_KEY.
 MSN_CHIAVE_CIFRATURA = env("MSN_CHIAVE_CIFRATURA", default="")
 MSN_TEXTOR_API = env("MSN_TEXTOR_API", default="https://www.cesura.info/textor/api/v1").rstrip("/")
+# DTS pubblico di Textor: per controllare, prima di inviare, il testo da sostituire nel TEI dell'unità (REQ-CON-11)
+MSN_TEXTOR_DTS = env("MSN_TEXTOR_DTS", default="https://www.cesura.info/textor/dts.php")
 
 _cache = env("MSN_CACHE_URL", default="")
 CACHES = {"default": {"BACKEND": "django.core.cache.backends.redis.RedisCache", "LOCATION": _cache}
@@ -154,6 +156,11 @@ CELERY_BEAT_SCHEDULE = {
     "aggiornamento-fonti": {
         "task": "apps.sources.tasks.aggiornamento_notturno_fonti",
         "schedule": crontab(hour=SOURCES_UPDATE_HOUR, minute=41),
+    },
+    # stato delle proposte inviate a Textor (REQ-CON-13): solo se ci sono voci aperte e una chiave
+    "stato-proposte-textor": {
+        "task": "apps.sources.tasks.stato_proposte_textor",
+        "schedule": crontab(hour=(SOURCES_UPDATE_HOUR + 23) % 24, minute=29),
     },
     "controlli-notturni": {
         "task": "apps.quality.tasks.run_checks",

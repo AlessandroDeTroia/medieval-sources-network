@@ -137,8 +137,22 @@ cronaca). Si possono avere concordanze in due modi:
 La regola è dichiarata. Una coppia si propone se le date sono compatibili, il luogo non è in disaccordo e c'è
 almeno una di queste due cose: metà del testo più breve contenuta nell'altro, oppure due persone rare in comune
 con la data nota. Tra cronache la relazione proposta è «copia o inserto», tra fonti documentarie «stesso atto».
-Le decisioni restano e le coppie rifiutate non si ripropongono. Un amministratore decide con l'API
-`concordanze/<id>/decidi/`, sempre con una motivazione; l'elenco `concordanze/` è visibile a tutti.
+Le decisioni restano e le coppie rifiutate non si ripropongono. Un amministratore decide nella **casella delle
+proposte** (Amministrazione → Proposte, tipo «Concordanze», docs/proposte-coda.md), sempre con una motivazione. Il
+dettaglio mostra i due documenti affiancati, con fonte, data e un estratto, e le prove: data, luogo, persone in
+comune e quota di testo in comune. Accettando si può cambiare la relazione, per esempio da «stesso atto» a «regesto
+dell'atto». Resta anche l'API `concordanze/<id>/decidi/`, e l'elenco `concordanze/` è visibile a tutti.
+
+**Nel Lettore.** Sotto il titolo di un documento compaiono le sue concordanze accettate: la relazione, l'altra
+edizione con il rimando al suo testo e la tavola che la attesta. Agli amministratori compaiono anche le proposte
+ancora da decidere, con il rimando alla casella.
+
+**Nelle reti.** I documenti uniti da concordanze accettate di tipo «stesso atto», «copia o inserto» o «regesto
+dell'atto» formano un solo atto, anche a catena: se A concorda con B e B con C, sono un atto solo. Due persone
+presenti nello stesso atto in due edizioni contano una volta sola, con il peso più alto tra le edizioni, non con la
+somma. «Citato nell'altro» non unisce, perché un documento citato non è lo stesso atto. In Esplora una nota dice
+quanti documenti sono stati contati insieme. Con «Conta ogni edizione da sé» si torna al conteggio separato, e
+l'indirizzo lo conserva (`concordanze=separate`). I parametri dell'analisi registrano la scelta.
 
 **Valutazione sui dati della demo:**
 - **Prima prova sbagliata:** con sequenze di cinque lettere dava 2298 proposte, tutte false. Un breve atto
@@ -271,5 +285,5 @@ comune. Entrambe le cose sono corrette e coperte da test.
 
 - Campione di coppie vere marcato a mano, per misurare la copertura; revisione con uno storico.
 - Doppioni dentro la stessa fonte quando le schede sono per documento (registri angioini).
-- Le concordanze accettate nelle reti (un atto, non due) e nel Lettore (rimando all'altra edizione).
-- Schermata di revisione per duplicati e concordanze, oggi visibili nelle anomalie e nell'API.
+- Schermata di revisione per i duplicati tra fonti, oggi visibili nelle anomalie e nell'API (le concordanze sono
+  nella casella delle proposte).

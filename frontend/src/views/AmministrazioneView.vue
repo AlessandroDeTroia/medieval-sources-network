@@ -1,11 +1,12 @@
 <!-- Amministrazione a schede (REQ-UI-20): panoramica, catalogo delle edizioni, versioni in uso (REQ-AGG-08),
      arricchimenti (REQ-ARR-25), proposte e relazioni in una casella sola (REQ-UI-36), notifiche (REQ-UI-18), progetto e moduli
-     installati, con le opzioni dei connettori (la chiave di Textor, REQ-CON-12, sta nel connettore «textor»).
+     installati, con le opzioni dei connettori (la chiave di Textor, REQ-CON-12, sta nel connettore «textor»), e le
+     proposte verso Textor con il loro esito (REQ-CON-11, REQ-CON-13), solo per gli amministratori.
      Una scheda alla volta, aperta dall'indirizzo (?scheda=…) così si può tornare e condividere; si vedono solo le
      schede che il proprio ruolo può usare. Schede con il modello ARIA (frecce, Home, Fine).
      Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516). AGPL-3.0-or-later -->
 <script setup lang="ts">
-import { Activity, BellRing, BookOpen, GitMerge, History, Info, LayoutDashboard, Puzzle, Sparkles } from 'lucide-vue-next'
+import { Activity, BellRing, BookOpen, GitMerge, History, Info, LayoutDashboard, Puzzle, Send, Sparkles } from 'lucide-vue-next'
 import { computed, nextTick, onMounted, ref, watch, type Component } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { STATIC, get, type Project } from '../api'
@@ -18,6 +19,7 @@ import MieDecisioni from '../components/MieDecisioni.vue'
 import ProposteCoda from '../components/ProposteCoda.vue'
 import RegistroAttivita from '../components/RegistroAttivita.vue'
 import VersioniInUso from '../components/VersioniInUso.vue'
+import VersoTextor from '../components/VersoTextor.vue'
 import { inCorso } from '../attivita'
 import { cifra, daDecidere, descrivi } from '../proposte'
 import { sessione } from '../sessione'
@@ -31,6 +33,7 @@ const SCHEDE: Scheda[] = [
   { id: 'moduli', nome: 'Moduli', icona: Puzzle, per: 'tutti' },
   { id: 'attivita', nome: 'Attività', icona: Activity, per: 'amministratori' },
   { id: 'proposte', nome: 'Proposte', icona: GitMerge, per: 'accesso' },
+  { id: 'textor', nome: 'Verso Textor', icona: Send, per: 'amministratori' },
   { id: 'notifiche', nome: 'Notifiche', icona: BellRing, per: 'accesso' },
   { id: 'progetto', nome: 'Progetto', icona: Info, per: 'tutti' },
 ]
@@ -42,10 +45,9 @@ const error = ref('')
 const amministratore = computed(() => !STATIC && sessione.value.amministratore)
 const visibili = computed(() => SCHEDE.filter(s => s.per === 'tutti'
   || (s.per === 'accesso' && !STATIC && sessione.value.autenticato) || (s.per === 'amministratori' && amministratore.value)))
-/** Indirizzi di schede che non ci sono più: «Textor» porta al connettore, dove ora sta la chiave; «Relazioni» alla
- *  casella delle proposte con le sole relazioni (REQ-UI-36). */
+/** Indirizzi di schede che non ci sono più: «Relazioni» porta alla casella delle proposte con le sole relazioni
+ *  (REQ-UI-36). La chiave di Textor sta nel connettore «textor» dei Moduli; «Verso Textor» è l'invio delle proposte. */
 const VECCHIE: Record<string, Record<string, string>> = {
-  textor: { scheda: 'moduli', modulo: 'connector/textor' },
   relazioni: { scheda: 'proposte', tipi: 'relazione' },
 }
 watch(() => route.query.scheda, s => {
@@ -125,7 +127,7 @@ onMounted(async () => { try { project.value = await get<Project>('progetto/') } 
       </section>
     </template>
 
-    <ModuliPannello v-else-if="attiva === 'moduli'" :apri="String(route.query.modulo ?? VECCHIE[String(route.query.scheda)]?.modulo ?? '')" />
+    <ModuliPannello v-else-if="attiva === 'moduli'" :apri="String(route.query.modulo ?? '')" />
     <RegistroAttivita v-else-if="attiva === 'attivita'" />
     <template v-else-if="attiva === 'proposte'">
       <template v-if="vistaProposte === 'decisioni'">
@@ -136,6 +138,7 @@ onMounted(async () => { try { project.value = await get<Project>('progetto/') } 
         <template #destra><RouterLink :to="{ query: { scheda: 'proposte', vista: 'decisioni' } }">Le mie decisioni sulle schede</RouterLink></template>
       </ProposteCoda>
     </template>
+    <VersoTextor v-else-if="attiva === 'textor'" />
     <PreferenzeNotifiche v-else-if="attiva === 'notifiche'" />
 
     <template v-else>

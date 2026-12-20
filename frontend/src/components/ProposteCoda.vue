@@ -132,7 +132,7 @@ const lavoro = ref(false)
 const erroreVoce = ref('')
 const avviso = ref('')
 const ESITO_FATTO: Record<EsitoVoce, string> = { accetta: 'Accettata', rifiuta: 'Rifiutata', correggi: 'Corretta' }
-async function decidiUna(v: VoceCoda, d: { esito: EsitoVoce; motivazione: string; tipo_relazione?: string }) {
+async function decidiUna(v: VoceCoda, d: { esito: EsitoVoce; motivazione: string; tipo_relazione?: string; relazione_concordanza?: string }) {
   lavoro.value = true
   erroreVoce.value = ''
   try {
@@ -523,6 +523,7 @@ kbd { font-family: var(--font-data); font-size: .72rem; padding: 0 .28rem; borde
 .prima-riga .tipo { font-size: .72rem; padding: 0 .4rem; cursor: inherit; }
 .tipo.scheda { background: var(--pers-bg); } .tipo.citazione { background: var(--place-bg); } .tipo.data { background: var(--warn-bg); }
 .tipo.wikidata { background: var(--ok-bg); } .tipo.relazione { background: var(--surface); }
+.tipo.concordanza { background: var(--crit-bg, var(--surface)); }
 .tipi .tipo[aria-pressed=true] { background: var(--accent); }
 .esito { padding: 0 .35rem; border-radius: 999px; border: 1px solid currentColor; }
 .esito.accettata { color: var(--ok); } .esito.rifiutata { color: var(--crit); }

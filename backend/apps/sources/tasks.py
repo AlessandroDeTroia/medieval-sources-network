@@ -60,3 +60,16 @@ def elimina_fonti(ids: list[int], user_id: int | None = None, gruppo: int | None
     from apps.sources.rimozione import elimina
     user = get_user_model().objects.filter(pk=user_id).first() if user_id else None
     return elimina(ids, user, gruppo)
+
+
+@shared_task
+def stato_proposte_textor() -> dict:
+    """Lettura periodica dello stato delle proposte inviate a Textor (REQ-CON-13). Non chiama Textor se non c'è
+    una chiave o se nessuna voce aspetta ancora una decisione."""
+    from apps.sources import chiavi, textor_proposte, verso_textor
+    if not chiavi.stato(textor_proposte.SERVIZIO)["configurata"]:
+        return {"saltata": "nessuna chiave"}
+    try:
+        return verso_textor.leggi_stato()
+    except (OSError, RuntimeError, chiavi.ChiaveIllegibile) as exc:
+        return {"errore": str(exc)}

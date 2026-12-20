@@ -29,6 +29,9 @@ class Segment:
     paragraph: int
     index: int                   # posizione progressiva nella fonte
     text: str
+    # dove sta il passo nell'edizione d'origine, per citarlo e per proporre (REQ-CON-10): per Textor la chiave del
+    # testo, il riferimento DTS «sezione.unità», il paragrafo dentro l'unità e la posizione nel suo testo
+    rif: dict = field(default_factory=dict)
 
 
 @dataclass

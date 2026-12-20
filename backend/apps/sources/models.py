@@ -190,6 +190,10 @@ class Segment(models.Model):
     # senza, il segmento eredita quella del documento, poi della fonte, poi della raccolta (REQ-ARR-26)
     date_not_before = models.DateField(null=True, blank=True)
     date_not_after = models.DateField(null=True, blank=True)
+    # dove sta il passo nell'edizione d'origine (REQ-CON-10). Per Textor: «testo» (xml:id del TEI del testo),
+    # «ref» (riferimento DTS «sezione.unità»), «p» (quale paragrafo dell'unità, da 0) e «inizio» (dove comincia la
+    # frase nel testo del paragrafo, letto come lo legge il connettore). Vuoto per le altre fonti.
+    riferimento = models.JSONField(default=dict, blank=True)
 
     class Meta:
         ordering = ["document", "index"]
@@ -344,3 +348,72 @@ class ChiaveServizio(models.Model):
         return f"{self.get_servizio_display()} ({self.indizio})"
 
     __repr__ = __str__     # anche nei registri e nei messaggi d'errore, mai il contenuto cifrato
+
+
+class InvioTextor(models.Model):
+    """Una proposta inviata a Textor per un'edizione (REQ-CON-11): la richiesta esatta, mostrata prima
+    all'amministratore che l'ha confermata, e la risposta.
+
+    L'identificativo verso Textor (``id_esterno``) resta lo stesso se l'invio si ripete dopo un errore: Textor non
+    registra due volte la stessa proposta. Lo stato delle voci si legge poi da Textor (REQ-CON-13)."""
+
+    class Stato(models.TextChoices):
+        INVIATO = "inviato", "inviato"                  # Textor l'ha ricevuto (2xx)
+        RIFIUTATO = "rifiutato", "rifiutato da Textor"  # 4xx: chiave, permessi o richiesta non valida
+        NON_INVIATO = "non_inviato", "non inviato"      # Textor irraggiungibile o errore del server: si può riprovare
+
+    edizione = models.CharField(max_length=200, help_text="Codice dell'edizione in Textor")
+    id_esterno = models.CharField(max_length=80, unique=True, help_text="Identificativo della proposta verso Textor")
+    id_textor = models.CharField(max_length=80, blank=True, help_text="Identificativo dato da Textor, se lo restituisce")
+    richiesta = models.JSONField(help_text="Il corpo inviato, identico all'anteprima confermata")
+    stato = models.CharField(max_length=20, choices=Stato.choices, default=Stato.NON_INVIATO)
+    codice_http = models.PositiveSmallIntegerField(null=True, blank=True)
+    risposta = models.JSONField(null=True, blank=True)
+    messaggio = models.TextField(blank=True)
+    tentativi = models.PositiveSmallIntegerField(default=0)
+    inviato_da = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    creato_il = models.DateTimeField(auto_now_add=True)
+    inviato_il = models.DateTimeField(null=True, blank=True)
+    stato_letto_il = models.DateTimeField(null=True, blank=True)
+    risposta_stato = models.JSONField(null=True, blank=True, help_text="L'ultima risposta di Textor sullo stato, com'era")
+
+    class Meta:
+        ordering = ["-creato_il"]
+        verbose_name = "invio a Textor"
+        verbose_name_plural = "invii a Textor"
+
+    def __str__(self):
+        return f"{self.id_esterno} → {self.edizione} ({self.stato})"
+
+
+class VoceTextor(models.Model):
+    """Una voce di un invio a Textor e la decisione dei curatori su di essa. Ogni cosa del portale (una menzione,
+    una data, un'unione…) entra in una voce sola per edizione: non si propone due volte."""
+
+    class Esito(models.TextChoices):
+        PENDING = "pending", "in attesa dei curatori"
+        APPLIED = "applied", "applicata all'edizione"
+        ACCEPTED = "accepted", "accettata"
+        REJECTED = "rejected", "rifiutata"
+        DUPLICATE = "duplicate", "doppia di un'altra proposta"
+        ALREADY_APPLIED = "already_applied", "già applicata"
+        ALREADY_PRESENT = "already_present", "già presente nell'edizione"
+
+    invio = models.ForeignKey(InvioTextor, on_delete=models.CASCADE, related_name="voci")
+    edizione = models.CharField(max_length=200)
+    posizione = models.PositiveSmallIntegerField(help_text="Posizione nella richiesta, da 0")
+    origine = models.CharField(max_length=20, help_text="citazione, menzione, data, unione o wikidata")
+    origine_id = models.PositiveIntegerField()
+    tipo = models.CharField(max_length=20, help_text="markup o suggestion")
+    voce = models.JSONField(help_text="La voce come inviata")
+    descrizione = models.CharField(max_length=500, blank=True)
+    esito = models.CharField(max_length=30, blank=True, help_text="Come lo dice Textor; vuoto finché non si legge")
+    nota_textor = models.TextField(blank=True)
+    esito_il = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["invio", "posizione"]
+        constraints = [models.UniqueConstraint(fields=["origine", "origine_id", "edizione"], name="voce_textor_unica")]
+
+    def __str__(self):
+        return f"{self.origine}:{self.origine_id} ({self.tipo}, {self.esito or 'non letto'})"

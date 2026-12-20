@@ -58,6 +58,11 @@ describe('API del server', () => {
     expect(api.exploreParams({ ...q, ereditate: true }).date).toBe('ereditate')
     expect(api.exploreParams({ ...q, dal: null, ereditate: true })).not.toHaveProperty('date')
     expect(api.parseExplore({ date: 'ereditate', dal: '1268' }).ereditate).toBe(true)
+    // REQ-VAL-32: le edizioni contate da sé solo se chiesto; senza, l'indirizzo resta quello di prima
+    expect(api.exploreParams({ ...q, edizioniSeparate: true }).concordanze).toBe('separate')
+    expect(api.exploreParams(q)).not.toHaveProperty('concordanze')
+    expect(api.parseExplore({ concordanze: 'separate' }).edizioniSeparate).toBe(true)
+    expect(api.parseExplore({})).not.toHaveProperty('edizioniSeparate')
     // più persone: in ordine e senza ripetizioni, così la stessa scelta dà lo stesso indirizzo
     expect(api.exploreParams({ ...q, persone: [12, 11, 12] }).persona).toBe('11,12')
     expect(api.parseExplore({ persona: '12,11,x,11' }).persone).toEqual([12, 11])

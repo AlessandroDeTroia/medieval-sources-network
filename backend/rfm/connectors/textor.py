@@ -128,11 +128,39 @@ class TextorConnector:
     def _texts(self, root) -> list:
         """I testi dell'edizione (TEI di tipo «testo»); le pagine di presentazione e di statistica restano fuori.
         Le esportazioni senza tipo usano la regola precedente: il primo corpo che contiene nomi."""
+        return [(n, body) for n, body, _ in self.testi(root)]
+
+    def testi(self, root) -> list:
+        """Come ``_texts``, con la chiave del testo in Textor: l'``xml:id`` del suo TEI («liber01-testo»), che con
+        il codice dell'edizione forma il «document» delle proposte («saba-malaspina-chronik/liber01-testo»)."""
         texts = root.xpath(self.cfg["texts"], namespaces=self.ns) if self.cfg.get("texts") else []
         if texts:
-            return [(t.get("n") if len(texts) > 1 else None, t.xpath(".//tei:text/tei:body", namespaces=self.ns)[0])
+            return [(t.get("n") if len(texts) > 1 else None, t.xpath(".//tei:text/tei:body", namespaces=self.ns)[0],
+                     t.get(XML_ID) or "")
                     for t in texts if t.xpath(".//tei:text/tei:body", namespaces=self.ns)]
-        return [(None, root.xpath(self.cfg["text"], namespaces=self.ns)[0])]
+        body = root.xpath(self.cfg["text"], namespaces=self.ns)[0]
+        tei = next((a for a in body.iterancestors() if _local(a) == "TEI"), None)
+        return [(None, body, tei.get(XML_ID) or "" if tei is not None else "")]
+
+    @staticmethod
+    def percorso(el, body) -> list[str]:
+        """I numeri (@n) delle divisioni e dell'unità che contengono ``el``, dalla più esterna: [«I», «1»]."""
+        out = []
+        x = el
+        while x is not None and x is not body:
+            if _local(x) in ("div", "p", "l", "ab") and x.get("n"):
+                out.append(x.get("n"))
+            x = x.getparent()
+        return out[::-1]
+
+    @classmethod
+    def riferimento(cls, el, body) -> str:
+        """Il riferimento DTS del passo in Textor: sezione e unità, cioè i primi due numeri del percorso («1.2»,
+        «I.1»). Verificato il 20 dicembre 2026 sulla navigazione DTS di cinque edizioni (Saba Malaspina, Pier della
+        Vigna, Pietro da Eboli, Pseudo Iamsilla, Studium): tutti i paragrafi del primo testo hanno il loro
+        riferimento tra quelli elencati. Nelle lettere di Pier della Vigna l'unità è la lettera («I.1»), che ha
+        più paragrafi."""
+        return ".".join(cls.percorso(el, body)[:2])
 
     def _units(self, body) -> list:
         units = [d for d in body.xpath(self.cfg["divisions"], namespaces=self.ns)
@@ -186,8 +214,9 @@ class TextorConnector:
         m_index = 0
         seen: set[str] = set()
         stats = {"testi": 0, "unita": 0, "menzioni_annidate": 0}
-        for text_n, body in self._texts(root):
+        for text_n, body, chiave in self.testi(root):
             stats["testi"] += 1
+            nel_rif: dict[str, int] = {}                  # quanti paragrafi ha già ogni riferimento
             for u_i, unit in enumerate(self._units(body), start=1):
                 stats["unita"] += 1
                 div_label = self._label(text_n, unit, u_i, seen)
@@ -196,6 +225,9 @@ class TextorConnector:
                     corpus.documents[div_label] = doc
                 for p_n, p in enumerate(unit.xpath(paragraphs, namespaces=self.ns), start=1):
                     text, spans = self._paragraph(p)
+                    ref = self.riferimento(p, body)
+                    p_nel_rif = nel_rif.get(ref, 0)
+                    nel_rif[ref] = p_nel_rif + 1
                     # confini di frase, senza spezzare un nome marcato
                     cuts = [0]
                     for m in splitter.finditer(text):
@@ -208,7 +240,8 @@ class TextorConnector:
                             continue
                         shift = a + (len(raw) - len(raw.lstrip()))
                         seg = Segment(f"{source_id}#s{seg_index}", source_id, "sentence",
-                                      div_label, p_n, seg_index, raw.strip())
+                                      div_label, p_n, seg_index, raw.strip(),
+                                      rif={"testo": chiave, "ref": ref, "p": p_nel_rif, "inizio": shift})
                         corpus.segments.append(seg)
                         for s in sorted(spans, key=lambda x: (x["start"], -x["end"])):
                             if a <= s["start"] < b:

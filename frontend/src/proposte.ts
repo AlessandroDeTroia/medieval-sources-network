@@ -3,10 +3,10 @@
 // amministratori, che le decidono. Nessun avviso che si apre da solo.
 // Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516). AGPL-3.0-or-later.
 import { ref } from 'vue'
-import { STATIC, TIPI_DECISIONE, get, type DaDecidere, type EsitoVoce, type TipoVoce, type VoceCoda } from './api'
+import { RELAZIONI_CONCORDANZA, STATIC, TIPI_DECISIONE, get, type DaDecidere, type EsitoVoce, type TipoVoce, type VoceCoda } from './api'
 
 export const INTERVALLO_MS = 60_000
-const ZERO: DaDecidere = { schede: 0, citazioni: 0, date: 0, wikidata: 0, relazioni: 0, totale: 0 }
+const ZERO: DaDecidere = { schede: 0, citazioni: 0, date: 0, wikidata: 0, concordanze: 0, relazioni: 0, totale: 0 }
 export const daDecidere = ref<DaDecidere>({ ...ZERO })
 
 let timer: ReturnType<typeof setInterval> | null = null
@@ -35,7 +35,8 @@ export const cifra = (n: number) => (n > 99 ? '99+' : String(n))
 export function descrivi(d: DaDecidere): string {
   if (!d.totale) return 'nessuna proposta da decidere'
   const parti = [[d.schede, 'sulle schede'], [d.citazioni, 'sulle citazioni'], [d.date, 'di date nel testo'],
-    [d.wikidata ?? 0, 'da Wikidata'], [d.relazioni ?? 0, 'di relazioni da rivedere']]
+    [d.wikidata ?? 0, 'da Wikidata'], [d.concordanze ?? 0, 'di concordanze tra documenti'],
+    [d.relazioni ?? 0, 'di relazioni da rivedere']]
     .filter(([n]) => n).map(([n, t]) => `${n} ${t}`)
   return `${d.totale} ${d.totale === 1 ? 'proposta' : 'proposte'} da decidere: ${parti.join(', ')}`
 }
@@ -47,6 +48,7 @@ export const TIPI_VOCE: { tipo: TipoVoce; nome: string; uno: string }[] = [
   { tipo: 'citazione', nome: 'Citazioni', uno: 'citazione' },
   { tipo: 'data', nome: 'Date', uno: 'data nel testo' },
   { tipo: 'wikidata', nome: 'Wikidata', uno: 'dato da Wikidata' },
+  { tipo: 'concordanza', nome: 'Concordanze', uno: 'concordanza' },
   { tipo: 'relazione', nome: 'Relazioni', uno: 'relazione' },
 ]
 export const NOME_TIPO = Object.fromEntries(TIPI_VOCE.map(t => [t.tipo, t.uno])) as Record<TipoVoce, string>
@@ -72,6 +74,11 @@ export function titoloVoce(v: VoceCoda): string {
       const d = v.dettaglio
       return `${d.entita_scheda.label}: ${d.rapporto || d.tipo} ${d.oggetto_scheda?.label ?? d.etichetta}`
     }
+    case 'concordanza': {
+      const d = v.dettaglio
+      const nome = (x: typeof d.documento_a) => x.titolo || x.xml_id
+      return `${nome(d.documento_a)} ↔ ${nome(d.documento_b)}: ${RELAZIONI_CONCORDANZA[d.relazione] ?? d.relazione}`
+    }
     case 'relazione': {
       const d = v.dettaglio
       return `${d.soggetto.label} ${d.tipo_etichetta} ${d.oggetto.label}`
@@ -79,9 +86,10 @@ export function titoloVoce(v: VoceCoda): string {
   }
 }
 
-/** Serve la motivazione? Date e dati da Wikidata sempre; gli altri per rifiutare e correggere. */
-export const motivazioneNecessaria = (tipo: TipoVoce, esito: EsitoVoce) =>
-  tipo === 'data' || tipo === 'wikidata' || esito !== 'accetta'
+/** I tipi per cui la motivazione serve sempre, anche accettando: date, dati da Wikidata, concordanze. */
+export const MOTIVO_SEMPRE: ReadonlySet<TipoVoce> = new Set(['data', 'wikidata', 'concordanza'])
+/** Serve la motivazione? Per quei tipi sempre; per gli altri per rifiutare e correggere. */
+export const motivazioneNecessaria = (tipo: TipoVoce, esito: EsitoVoce) => MOTIVO_SEMPRE.has(tipo) || esito !== 'accetta'
 
 /** Che cosa cambia, detto prima di decidere (REQ-VAL-G9): per tipo e per esito. */
 export const EFFETTI: Record<TipoVoce, Partial<Record<EsitoVoce, string>>> = {
@@ -91,6 +99,8 @@ export const EFFETTI: Record<TipoVoce, Partial<Record<EsitoVoce, string>>> = {
     rifiuta: 'la marcatura resta com\'è; chi ha proposto legge la motivazione' },
   data: { accetta: 'la data diventa la data propria del passo, in Esplora e nei profili', rifiuta: 'il passo resta senza questa data' },
   wikidata: { accetta: 'il dato entra nella base, con la provenienza da Wikidata dichiarata', rifiuta: 'il dato resta fuori dalla base' },
+  concordanza: { accetta: 'i due documenti si legano nel Lettore e, se sono lo stesso atto, una copia o un regesto, nelle reti la loro co-presenza conta una volta sola',
+    rifiuta: 'i due documenti restano separati e la coppia non si ripropone' },
   relazione: { accetta: 'la relazione è convalidata ed entra nelle reti a più livelli',
     rifiuta: 'la relazione esce dalle reti, dalle schede e da Esplora', correggi: 'la relazione prende il tipo scelto ed entra nelle reti' },
 }

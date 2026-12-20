@@ -111,6 +111,21 @@ describe('Lettore del testo', () => {
     expect(wrapper.find('article#doc-1').classes()).toContain('cercato')
   })
 
+  it('REQ-VAL-32 sotto il titolo, lo stesso atto nelle altre edizioni; le proposte rimandano alla casella', async () => {
+    const testo = structuredClone(d.testo) as api.TextPage
+    testo.documents[0].concordanze = [
+      { id: 3, relazione: 'regesto', relazione_etichetta: "regesto dell'atto", stato: 'accettata', origine: 'tavola',
+        tavola: 'Concordanza RI–CD (1950)', documento: 41, versione: 9, titolo: 'RI V,1 n. 4790', fonte: 'Regesta Imperii' },
+      { id: 4, relazione: 'copia', relazione_etichetta: 'copia o inserto', stato: 'proposta', origine: 'proposta',
+        tavola: 'rfm.concordanze 0.1', documento: 52, versione: 10, titolo: 'n. 12', fonte: 'Codice diplomatico' }]
+    simulaApi(api as never, { 'versioni/7/testo/': testo, 'versioni/7/indice/': d.indice })
+    const { wrapper } = await monta(LettoreView, { version: '7' }, '/lettore/7')
+    const righe = wrapper.findAll('article .gemelli li')
+    expect(righe[0].text()).toBe("regesto dell'atto: RI V,1 n. 4790 · Regesta Imperii · Concordanza RI–CD (1950)")
+    expect(righe[0].find('a').attributes('href')).toBe('/lettore/9?documento=41')
+    expect(righe[1].find('.da-decidere').attributes('href')).toBe('/amministrazione?scheda=proposte&tipi=concordanza')
+  })
+
   it('ricarica quando cambia la versione; senza indice resta la navigazione', async () => {
     simulaApi(api as never, { 'versioni/7/testo/': d.testo,
       'versioni/8/testo/': { version: 8, documents: [], totale_documenti: 0, pagina: 1, pagine: 1 } })

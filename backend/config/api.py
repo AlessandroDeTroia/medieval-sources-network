@@ -599,7 +599,10 @@ class SourceVersionViewSet(viewsets.ReadOnlyModelViewSet):
 
     @action(detail=True)
     def testo(self, request, pk=None):
-        """Testo per pagine di 50 documenti: ``pagina`` (da 1) oppure ``documento``, che apre la sua pagina."""
+        """Testo per pagine di 50 documenti: ``pagina`` (da 1) oppure ``documento``, che apre la sua pagina.
+
+        Ogni documento porta le sue concordanze (REQ-VAL-32) con i documenti delle altre fonti in uso: le accettate
+        per tutti, le proposte in attesa solo per chi amministra."""
         version = self.get_object()
         docs = version.documents.order_by("pk")
         total = docs.count()
@@ -617,12 +620,13 @@ class SourceVersionViewSet(viewsets.ReadOnlyModelViewSet):
         out = []
         pagina = list(docs.prefetch_related("segments__mentions__entity")[start:start + self.TEXT_PAGE])
         datazioni = per_documento(ids=[d.pk for d in pagina])          # data propria o ereditata (REQ-ARR-26)
+        gemelli = concordanze_dei_documenti([d.pk for d in pagina], bool(request.user.is_staff))
         for d in pagina:
             dz_ = datazioni.get(d.pk)
             out.append({"id": d.pk, "xml_id": d.xml_id, "title": d.title, "doc_type": d.doc_type,
                         "date_not_before": d.date_not_before, "date_not_after": d.date_not_after,
                         "date_cert": d.date_cert, "attrs": d.attrs,
-                        "datazione": dz_.come_dict() if dz_ else None, "segments": [
+                        "datazione": dz_.come_dict() if dz_ else None, "concordanze": gemelli.get(d.pk, []), "segments": [
                 {"id": s.pk, "index": s.index, "paragraph": s.paragraph, "text": s.text, "mentions": menzioni_del_passo(s)}
                 for s in d.segments.all()]})
         return Response({"version": version.pk, "documents": out, "totale_documenti": total,
@@ -1251,7 +1255,8 @@ class PropostaViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
     @action(detail=False, url_path="coda")
     def coda_elenco(self, request):
         """La coda unica (REQ-UI-36): proposte sulle schede e sulle citazioni, date nel testo, dati da Wikidata e
-        relazioni da rivedere, in un elenco solo. Filtri: ``tipi`` (scheda,citazione,data,wikidata,relazione),
+        concordanze tra documenti e relazioni da rivedere, in un elenco solo. Filtri: ``tipi``
+        (scheda,citazione,data,wikidata,concordanza,relazione),
         ``stato`` (attesa, accettata, rifiutata, tutte), ``scheda``, ``fonte``, ``q``, e per le relazioni ``livello``,
         ``origine``, ``tipo_relazione``; ``ordine`` vecchie o recenti; ``inizio`` e ``quante`` (al più 100). Chi non
         amministra vede solo le sue proposte."""
@@ -1271,14 +1276,16 @@ class PropostaViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
     def coda_decidi(self, request):
         """Lo stesso esito per più voci della coda, anche di tipi diversi: ``voci`` (["relazione:12", "scheda:3"]) o
         ``filtri`` (tutte quelle in attesa che rispondono ai filtri), ``esito`` (accetta, rifiuta, correggi: solo
-        relazioni, con ``tipo_relazione``), ``motivazione``. Con ``anteprima: true`` dice che cosa succederebbe, per
-        tipo, senza decidere. Rifiutare e correggere chiedono una motivazione; date e dati da Wikidata sempre."""
+        relazioni, con ``tipo_relazione``), ``motivazione``; per le concordanze accettate ``relazione_concordanza`` cambia
+        la relazione proposta. Con ``anteprima: true`` dice che cosa succederebbe, per
+        tipo, senza decidere. Rifiutare e correggere chiedono una motivazione; date, dati da Wikidata e concordanze
+        sempre."""
         if not request.user.is_staff:
             return Response({"errore": "serve l'accesso come amministratore"}, status=403)
         d = request.data
         try:
             dec = coda.Decisione(request.user, str(d.get("esito") or ""), str(d.get("motivazione") or ""),
-                                 d.get("tipo_relazione"))
+                                 d.get("tipo_relazione"), d.get("relazione_concordanza"))
             if d.get("filtri") is not None:
                 if not isinstance(d["filtri"], dict):
                     raise ValueError("«filtri» vuole un oggetto, come i parametri della coda")
@@ -1883,6 +1890,15 @@ def voce_coda(tipo: str, o, request, tratti=None, tipi=None) -> dict:
                 "schede": [x for x in (d["entita_scheda"], d["oggetto_scheda"]) if x], "avvisi": [], "nota": "",
                 "motivazione": d["motivazione"], "decisa_da": d["decisa_da"], "decisa_il": d["decisa_il"],
                 "stato_proprio": d["stato"], "dettaglio": d}
+    if tipo == "concordanza":
+        d = ConcordanzaSerializer(o, context=ctx).data
+        d["estratti"] = {"a": _estratto(o.documento_a), "b": _estratto(o.documento_b)}
+        d["fonti"] = {"a": o.documento_a.version.source.title, "b": o.documento_b.version.source.title}
+        d["relazioni_possibili"] = [{"codice": c, "etichetta": e} for c, e in Concordanza.Relazione.choices]
+        return {"autore": o.tavola or o.get_origine_display(), "quando": d["creata_il"],
+                "fonte": f"{d['fonti']['a']} ↔ {d['fonti']['b']}", "contesto": None, "schede": [], "avvisi": [],
+                "nota": "", "motivazione": d["motivazione"], "decisa_da": d["decisa_da"], "decisa_il": d["decisa_il"],
+                "stato_proprio": d["stato"], "dettaglio": d}
     d = RelazioneSerializer(o, context=ctx).data
     d["tipi_possibili"] = [{"codice": rt.code, "etichetta": rt.label} for rt in (tipi if tipi is not None else _tipi_relazione())
                            if (rt.oggetto == "luogo") == (o.obj.kind == "place") and rt.code != d["tipo"]]
@@ -1891,6 +1907,37 @@ def voce_coda(tipo: str, o, request, tratti=None, tipi=None) -> dict:
             "schede": [d["soggetto"], d["oggetto"]], "avvisi": [], "nota": "",
             "motivazione": d["nota"], "decisa_da": d["decisa_da"], "decisa_il": d["decisa_il"],
             "stato_proprio": d["status"], "dettaglio": d}
+
+
+def concordanze_dei_documenti(ids: list[int], anche_proposte: bool) -> dict[int, list[dict]]:
+    """Per ogni documento, gli altri documenti a cui lo lega una concordanza (REQ-VAL-32), solo nelle versioni in uso."""
+    from apps.sources.versioni import versioni_in_uso
+    stati = [Concordanza.Stato.ACCETTATA] + ([Concordanza.Stato.PROPOSTA] if anche_proposte else [])
+    in_uso = [v.pk for v in versioni_in_uso()]
+    qs = Concordanza.objects.filter(models_q(documento_a_id__in=ids) | models_q(documento_b_id__in=ids), stato__in=stati,
+                                    documento_a__version_id__in=in_uso, documento_b__version_id__in=in_uso
+                                    ).select_related("documento_a__version__source", "documento_b__version__source")
+    out: dict[int, list[dict]] = {}
+    for c in qs.order_by("pk"):
+        for qui, li in ((c.documento_a, c.documento_b), (c.documento_b, c.documento_a)):
+            if qui.pk in ids:
+                out.setdefault(qui.pk, []).append({
+                    "id": c.pk, "relazione": c.relazione, "relazione_etichetta": c.get_relazione_display(), "stato": c.stato,
+                    "origine": c.origine, "tavola": c.tavola, "documento": li.pk, "versione": li.version_id,
+                    "titolo": li.title or li.xml_id, "fonte": li.version.source.title})
+    return out
+
+
+def _estratto(doc, quanto: int = 400) -> str:
+    """L'inizio del testo di un documento, per confrontare due documenti senza aprire il Lettore."""
+    pezzi, n = [], 0
+    for t in doc.segments.order_by("index").values_list("text", flat=True)[:40]:
+        pezzi.append(t)
+        n += len(t) + 1
+        if n >= quanto:
+            break
+    testo = " ".join(pezzi)
+    return testo[:quanto].rstrip() + ("…" if len(testo) > quanto else "")
 
 
 def _tipi_relazione():

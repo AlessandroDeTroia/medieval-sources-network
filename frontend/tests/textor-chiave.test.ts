@@ -109,10 +109,9 @@ describe('Chiave di Textor (REQ-CON-12)', () => {
     ]
     get.mockImplementation(async (p: string) => p === 'textor/chiave/' ? { ...VUOTA } : p === 'moduli/' ? MODULI
       : p === 'proposte/da-decidere/' ? { schede: 0, citazioni: 0, date: 0, totale: 0 } : [])
-    // niente scheda a parte: il vecchio indirizzo apre i Moduli con il connettore già aperto
-    const { wrapper } = await monta(AmministrazioneView, {}, '/amministrazione?scheda=textor')
+    // la chiave sta nel connettore; la scheda «Verso Textor» è per scegliere e inviare le proposte (REQ-CON-11)
+    const { wrapper } = await monta(AmministrazioneView, {}, '/amministrazione?scheda=moduli&modulo=connector/textor')
     await flushPromises()
-    expect(wrapper.find('#linguetta-textor').exists()).toBe(false)
     expect(wrapper.find('#linguetta-moduli').attributes('aria-selected')).toBe('true')
     expect(wrapper.find('#modulo-connector-textor .textor-chiave').exists()).toBe(true)
     expect(wrapper.find('.textor-chiave h4').text()).toContain('facoltativa')
@@ -126,6 +125,7 @@ describe('Chiave di Textor (REQ-CON-12)', () => {
     const studioso = (await monta(AmministrazioneView, {}, '/amministrazione?scheda=moduli&modulo=connector/textor')).wrapper
     await flushPromises()
     expect(studioso.find('#modulo-connector-textor').exists()).toBe(true)
+    expect(studioso.find('#linguetta-textor').exists()).toBe(false)
     expect(studioso.find('.textor-chiave').exists()).toBe(false)
     expect(studioso.find('[title="Chiave facoltativa per le proposte"]').exists()).toBe(false)
     expect(get).not.toHaveBeenCalledWith('textor/chiave/')

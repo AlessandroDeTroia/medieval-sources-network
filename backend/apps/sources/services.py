@@ -222,7 +222,8 @@ def _costruisci(version: SourceVersion, corpus, connector, stored: Path, trigger
                                           doc_type="cronaca" if source.kind == Source.Kind.NARRATIVA else "")
             docs[div] = doc
         created = Segment.objects.bulk_create([
-            Segment(document=doc, level=s.level, division=div, paragraph=s.paragraph, index=s.index, text=s.text)
+            Segment(document=doc, level=s.level, division=div, paragraph=s.paragraph, index=s.index, text=s.text,
+                    riferimento=getattr(s, "rif", None) or {})
             for s in segs])
         seg_map.update({s.id: obj for s, obj in zip(segs, created)})
 

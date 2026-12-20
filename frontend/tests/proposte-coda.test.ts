@@ -82,6 +82,23 @@ const relazione = (id: number, sog: string, ogg: string): api.VoceCoda => ({
   } as unknown as api.RelazioneInCoda,
 })
 const REL1 = relazione(5, 'Galvano Lancia', 'Manfredi di Svevia')
+const doc = (id: number, titolo: string, fonte: string, versione: number): api.DocumentoBreve =>
+  ({ id, xml_id: `d${id}`, titolo, fonte, versione, dal: '1266-02-26', al: '1266-02-26' })
+const CONCORDANZA: api.VoceCoda = {
+  ...comune, voce: 'concordanza:8', id: 8, tipo: 'concordanza', autore: 'rfm.concordanze 0.1', stato_proprio: 'proposta',
+  fonte: 'Regesta Imperii ↔ Codice diplomatico',
+  dettaglio: {
+    id: 8, documento_a: doc(40, 'RI V,1 n. 4790', 'regesta', 2), documento_b: doc(41, 'CD n. 12', 'codice', 3), relazione: 'regesto',
+    origine: 'proposta', tavola: 'rfm.concordanze 0.1', stato: 'proposta', motivazione: '', decisa_da: null, decisa_il: null,
+    creata_il: '2026-12-18T10:00:00Z',
+    evidenza: { data: 'stessa', giorni: 0, luogo: 'Foggia', persone_in_comune: ['Manfredi', 'Galvano Lancia'], contenimento_del_testo: 0.42,
+      motivo: 'stessa data e stesso luogo, persone in comune' },
+    estratti: { a: 'Manfred bestätigt dem Galvan Lancia…', b: 'Manfredus Dei gratia rex Sicilie…' },
+    fonti: { a: 'Regesta Imperii', b: 'Codice diplomatico' },
+    relazioni_possibili: [{ codice: 'stesso_atto', etichetta: 'stesso atto' }, { codice: 'regesto', etichetta: "regesto dell'atto" },
+      { codice: 'copia', etichetta: 'copia o inserto' }, { codice: 'citato', etichetta: "citato nell'altro" }],
+  },
+}
 const REL2 = relazione(6, 'Corrado', 'Manfredi di Svevia')
 const VOC: api.Vocabolario = {
   livelli: [{ codice: 'parentela', etichetta: 'parentela e matrimonio' }, { codice: 'copresenza', etichetta: 'co-presenza nel testo' }],
@@ -141,7 +158,7 @@ describe('Una casella sola per proposte e relazioni (REQ-UI-36)', () => {
   it('REQ-UI-36 REQ-MOD-10 REQ-MOD-13 REQ-ARR-32 REQ-ARR-17 tutti i tipi in un elenco, con i numeri; il dettaglio a fianco dice che cosa si propone', async () => {
     const { wrapper } = await monta(ProposteCoda, {}, AMM)
     expect(ultimaCoda()).toMatchObject({ tipi: '', stato: 'attesa', ordine: 'vecchie', inizio: 0, quante: 40 })
-    expect(wrapper.findAll('.tipi .tipo').map(b => b.text())).toEqual(['Tutte 6', 'Schede 1', 'Citazioni 1', 'Date 1', 'Wikidata 1', 'Relazioni 2'])
+    expect(wrapper.findAll('.tipi .tipo').map(b => b.text())).toEqual(['Tutte 6', 'Schede 1', 'Citazioni 1', 'Date 1', 'Wikidata 1', 'Concordanze –', 'Relazioni 2'])
     expect(titoli(wrapper)).toEqual([
       'Carlo I d\'Angiò ricondotta a Karolus', '«Federicus Lancee» → Federico Lancia', '«anno Domini MCCLXVI, indictione nona» → 1266',
       'Davide: padre Alessandro IV papa', 'Galvano Lancia fratello o sorella di Manfredi di Svevia', 'Corrado fratello o sorella di Manfredi di Svevia',
@@ -446,5 +463,31 @@ describe('Proposte e relazioni in Amministrazione (REQ-UI-36)', () => {
     expect(wrapper.find('tbody tr').text()).toContain('rifiutata · persone diverse')
     get.mockRejectedValue(new Error('rete assente'))
     expect((await monta(MieDecisioni)).wrapper.find('.error').text()).toBe('rete assente')
+  })
+
+  it('REQ-VAL-32 REQ-UI-36 una concordanza: i due documenti affiancati con le prove; accettando si può cambiare la relazione', async () => {
+    tutte = [structuredClone(CONCORDANZA)]
+    const { wrapper } = await monta(ProposteCoda, {}, AMM)
+    expect(titoli(wrapper)).toEqual(["RI V,1 n. 4790 ↔ CD n. 12: regesto dell'atto"])
+    const lati = wrapper.findAll('.lato-dettaglio .coppia section')
+    expect(lati.map(l => l.find('h4').text())).toEqual(['RI V,1 n. 4790', 'CD n. 12'])
+    expect(lati[1].find('a').attributes('href')).toBe('/lettore/3?documento=41')
+    expect(lati[0].text()).toContain('Regesta Imperii · 1266-02-26')
+    const fatti = wrapper.find('.lato-dettaglio .fatti').text()
+    expect(fatti).toContain('stessa data e stesso luogo')
+    expect(fatti).toContain('Manfredi, Galvano Lancia')
+    expect(fatti).toContain('42% del più breve')
+    expect(wrapper.find('.lato-dettaglio .motivo').text()).toContain('sempre obbligatoria')
+    // senza motivazione non parte nulla
+    await pulsante(wrapper, 'Accetta')!.trigger('click'); await attendi()
+    expect(post).not.toHaveBeenCalled()
+    expect(wrapper.find('.lato-dettaglio [role=alert]').text()).toContain('serve sempre una motivazione')
+    await wrapper.find('.lato-dettaglio textarea').setValue('stesso atto: il regesto è dell\'originale')
+    await wrapper.find('select[aria-label="Relazione tra i due documenti"]').setValue('stesso_atto')
+    post.mockResolvedValueOnce(esito(['concordanza:8']))
+    await pulsante(wrapper, 'Accetta')!.trigger('click'); await attendi()
+    expect(post).toHaveBeenCalledWith('proposte/coda/decidi/', { voci: ['concordanza:8'], esito: 'accetta',
+      motivazione: 'stesso atto: il regesto è dell\'originale', relazione_concordanza: 'stesso_atto' })
+    expect(pr.descrivi({ schede: 0, citazioni: 0, date: 0, concordanze: 2, totale: 2 })).toBe('2 proposte da decidere: 2 di concordanze tra documenti')
   })
 })

@@ -18,9 +18,11 @@ Il vecchio indirizzo `?scheda=relazioni` porta alla casella con le sole relazion
 | Date | una data scritta nel passo e non marcata (REQ-ARR-32) | il modulo «non-marcati» | `non-marcati.md` |
 | Wikidata | una parentela verso un'altra persona del portale (REQ-ARR-21) | la lettura di Wikidata | `wikidata.md` |
 | Relazioni | una relazione tra due schede letta in un passo (REQ-ARR-17) | moduli, fonti, studiosi | `relazioni-multilivello.md` |
+| Concordanze | lo stesso atto in due edizioni: stesso atto, regesto, copia o inserto, citato (REQ-VAL-32) | `proponi_concordanze`, solo amministratori | `abbinamento.md` |
 
 Le relazioni contano nel numero sulla voce Amministrazione del menu e sulla scheda Proposte (REQ-UI-32). Solo le
-relazioni ancora «non verificate» sono da decidere. Contano solo le relazioni delle versioni in uso e delle fonti
+relazioni ancora «non verificate» sono da decidere. Le concordanze si vedono e si decidono solo dagli
+amministratori, e contano solo se i due documenti sono in versioni in uso. Contano solo le relazioni delle versioni in uso e delle fonti
 attive: una fonte spenta non riempie la casella.
 
 ## L'elenco e i filtri
@@ -130,7 +132,6 @@ Ogni voce ha i campi comuni (`voce`, `tipo`, `id`, `stato`, `stato_proprio`, `au
 
 ## Limiti
 
-- Le concordanze dei regesti (REQ-ARR-31) non hanno ancora un'interfaccia di decisione e non sono nella casella.
 - Le proposte di Wikidata sono solo le parentele verso schede del portale (REQ-ARR-21).
 - «Tutte quelle dei filtri» si ferma a 20.000 voci per volta.
 
