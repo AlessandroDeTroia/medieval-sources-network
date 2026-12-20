@@ -708,7 +708,29 @@ export interface AnteprimaCitazione {
   entita: SchedaBreve | null; nuova: { label: string; kind: string } | null
 }
 /** Proposte che aspettano un amministratore, per tipo (REQ-UI-32). */
-export interface DaDecidere { schede: number; citazioni: number; date: number; totale: number }
+export interface DaDecidere { schede: number; citazioni: number; date: number; wikidata?: number; relazioni?: number; totale: number }
+
+// ------------------------------------------------------------------ coda unica delle proposte (REQ-UI-36)
+export type TipoVoce = 'scheda' | 'citazione' | 'data' | 'wikidata' | 'relazione'
+export type StatoVoce = 'attesa' | 'accettata' | 'rifiutata'
+export type EsitoVoce = 'accetta' | 'rifiuta' | 'correggi'
+/** Un pezzo del passo: i tratti con un ruolo si evidenziano (le due schede di una relazione, il tratto proposto, la data). */
+export interface PezzoPasso { t: string; ruolo: null | 'soggetto' | 'oggetto' | 'proposta' | 'data' }
+interface VoceComune {
+  voce: string; id: number; stato: StatoVoce; stato_proprio: string; autore: string; quando: string | null
+  fonte: string | null; contesto: PezzoPasso[] | null; schede: SchedaBreve[]; avvisi: string[]; nota: string
+  motivazione: string; decisa_da: string | null; decisa_il: string | null
+}
+export type RelazioneInCoda = Relazione & { tipi_possibili: { codice: string; etichetta: string }[] }
+export type VoceCoda = VoceComune & (
+  | { tipo: 'scheda'; dettaglio: Proposta } | { tipo: 'citazione'; dettaglio: PropostaCitazione }
+  | { tipo: 'data'; dettaglio: DataNelTesto } | { tipo: 'wikidata'; dettaglio: DatoEsterno }
+  | { tipo: 'relazione'; dettaglio: RelazioneInCoda })
+export interface PaginaCoda { totale: number; inizio: number; quante: number; per_tipo: Partial<Record<TipoVoce, number>>; risultati: VoceCoda[] }
+export interface EsitoCoda {
+  decise: string[]; errori: { voce: string; errore: string }[]
+  per_tipo: Partial<Record<TipoVoce, { decise: number; saltate: number }>>; prova: boolean
+}
 /** Una data scritta in un passo e non marcata, proposta dal modulo «non-marcati» (REQ-ARR-32). */
 export interface DataNelTesto {
   id: number; segmento: number

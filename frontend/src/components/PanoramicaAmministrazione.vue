@@ -4,7 +4,7 @@
 <script setup lang="ts">
 import { BookOpen, GitMerge, History, Sparkles } from 'lucide-vue-next'
 import { computed, onMounted, ref } from 'vue'
-import { get, type Arricchimento, type Notifica, type Proposta, type StatoVersioni } from '../api'
+import { get, type Arricchimento, type DaDecidere, type Notifica, type StatoVersioni } from '../api'
 import type { Edizione } from '../catalogo'
 import { caricaElenco, elenco, quando } from '../notifiche'
 
@@ -12,13 +12,13 @@ const emit = defineEmits<{ apri: [scheda: string] }>()
 const catalogo = ref<Edizione[]>([])
 const versioni = ref<StatoVersioni[]>([])
 const lavori = ref<Arricchimento[]>([])
-const proposte = ref<Proposta[]>([])
+const proposte = ref<DaDecidere | null>(null)
 const errore = ref('')
 
 onMounted(async () => {
   const r = await Promise.allSettled([
     get<Edizione[]>('catalogo/'), get<StatoVersioni[]>('fonti/versioni-in-uso/'),
-    get<{ results: Arricchimento[] }>('arricchimenti/'), get<Proposta[]>('proposte/', { stato: 'in attesa' }), caricaElenco()])
+    get<{ results: Arricchimento[] }>('arricchimenti/'), get<DaDecidere>('proposte/da-decidere/'), caricaElenco()])
   if (r[0].status === 'fulfilled') catalogo.value = r[0].value
   if (r[1].status === 'fulfilled') versioni.value = r[1].value
   if (r[2].status === 'fulfilled') lavori.value = r[2].value.results ?? []
@@ -36,7 +36,8 @@ const riquadri = computed(() => [
   { scheda: 'arricchimenti', icona: Sparkles, titolo: 'Arricchimenti',
     cifra: lavori.value.filter(l => l.stato === 'in coda' || l.stato === 'in corso').length,
     testo: `in corso · ${lavori.value.filter(l => l.stato === 'errore').length} in errore tra gli ultimi` },
-  { scheda: 'proposte', icona: GitMerge, titolo: 'Proposte', cifra: proposte.value.length, testo: 'in attesa di decisione' },
+  { scheda: 'proposte', icona: GitMerge, titolo: 'Proposte', cifra: proposte.value?.totale ?? 0,
+    testo: `in attesa di decisione${proposte.value?.relazioni ? `, di cui ${proposte.value.relazioni.toLocaleString('it-IT')} ${proposte.value.relazioni === 1 ? 'relazione' : 'relazioni'}` : ''}` },
 ])
 </script>
 

@@ -59,16 +59,18 @@ scheda, le due risultano già la stessa.
 
 ## Dalla vista personale alla base comune
 
-Da ogni decisione, **Proponi per la base comune** crea una proposta, con la nota e gli avvisi. In *Amministrazione*:
+Da ogni decisione, **Proponi per la base comune** crea una proposta, con la nota e gli avvisi. In *Amministrazione →
+Proposte*, nella casella delle proposte (`proposte-coda.md`), con il tipo «Schede»:
 
-- ognuno vede le sue decisioni e le sue proposte, con l'esito;
+- ognuno vede le sue proposte, con l'esito; le sue decisioni sono in «Le mie decisioni sulle schede»;
 - un amministratore vede tutte le proposte e le **accetta** o le **rifiuta**. Per rifiutare serve una motivazione, che
   chi ha proposto legge accanto alla decisione;
-- si **filtrano** per stato, tipo e scheda. Una scheda si cerca per nome o con il pulsante accanto al suo nome in
-  una riga, e si sceglie se la si vuole come scheda proposta, come bersaglio o tutte e due: così si vede insieme
+- si **filtrano** per stato, tipo e scheda. Una scheda si sceglie con l'imbuto accanto al suo nome nel dettaglio
+  di una proposta, e si sceglie se la si vuole come scheda proposta, come bersaglio o tutte e due: così si vede insieme
   tutto ciò che la riguarda;
-- si **decidono più proposte insieme**: si scelgono una per una o tutte quelle in attesa mostrate, poi «Accetta» o
-  «Rifiuta» (con la motivazione), sempre con una conferma. Ogni proposta si decide da sé: una che non si può decidere
+- si **decidono più proposte insieme**, anche insieme a voci di altri tipi: si scelgono una per una, tutte quelle
+  mostrate o tutte quelle dei filtri, poi «Accetta…» o «Rifiuta…» (con la motivazione), sempre dopo un'anteprima e
+  una conferma. Ogni proposta si decide da sé: una che non si può decidere
   (già decisa da altri, o un'unione circolare, cioè verso una scheda già ricondotta a questa) non ferma le altre,
   resta scelta e il resoconto dice perché.
 
@@ -90,7 +92,7 @@ lì, ma il loro esito si decide dall'interfaccia, che registra chi decide e quan
 | `POST /api/decisioni/<id>/proponi/` | propone la decisione per la base comune |
 | `GET /api/proposte/?stato=&tipo=&scheda=&ruolo=` | le mie proposte, o tutte per un amministratore; `scheda` comprende le schede ricondotte a essa, `ruolo` è `proposta`, `bersaglio` o (se manca) tutte e due |
 | `POST /api/proposte/<id>/esito/` | `{esito: accettata\|rifiutata, motivazione}`, solo amministratori |
-| `POST /api/proposte/esiti/` | `{ids, esito, motivazione}`: lo stesso esito per più proposte; risponde `{decise, errori}` |
+| `POST /api/proposte/esiti/` | `{ids, esito, motivazione}`: lo stesso esito per più proposte; risponde `{decise, errori}`. L'interfaccia usa ora `POST /api/proposte/coda/decidi/` (`proposte-coda.md`) |
 | `GET /api/esplora/?vista=personale` | esplorazione con le mie decisioni |
 | `GET /api/entita/<id>/menzioni/?vista=personale` | menzioni comprese quelle delle schede che ho ricondotto |
 

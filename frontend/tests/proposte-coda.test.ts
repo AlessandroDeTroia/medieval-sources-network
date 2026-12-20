@@ -1,0 +1,450 @@
+// La casella delle proposte (REQ-UI-36): proposte sulle schede (REQ-MOD-10) e sulle citazioni (REQ-MOD-13), date nel
+// testo (REQ-ARR-32), dati da Wikidata e relazioni da rivedere (REQ-ARR-17) in un elenco solo, con il dettaglio a
+// fianco, i filtri nell'indirizzo, i tasti rapidi e le decisioni su più voci con anteprima e conferma.
+import { enableAutoUnmount, flushPromises } from '@vue/test-utils'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+vi.mock('../src/api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../src/api')>()), get: vi.fn(), post: vi.fn(), elimina: vi.fn(),
+}))
+import * as api from '../src/api'
+import MieDecisioni from '../src/components/MieDecisioni.vue'
+import ProposteCoda from '../src/components/ProposteCoda.vue'
+import * as pr from '../src/proposte'
+import { azzeraSessione, sessione } from '../src/sessione'
+import AmministrazioneView from '../src/views/AmministrazioneView.vue'
+import { monta } from './aiuti'
+
+const get = api.get as unknown as ReturnType<typeof vi.fn>
+const post = api.post as unknown as ReturnType<typeof vi.fn>
+const elimina = api.elimina as unknown as ReturnType<typeof vi.fn>
+const ADMIN = { autenticato: true, utente: 'admin', amministratore: true, accesso_riservato: false }
+const STUDIOSA = { autenticato: true, utente: 'studiosa', amministratore: false, accesso_riservato: false }
+const attendi = async (ms = 0) => { if (ms) await new Promise(r => setTimeout(r, ms)); await flushPromises() }
+
+const comune = {
+  stato: 'attesa' as api.StatoVoce, stato_proprio: 'in attesa', autore: 'studiosa', quando: '2026-12-18T10:00:00Z', fonte: null,
+  contesto: null, schede: [], avvisi: [], nota: '', motivazione: '', decisa_da: null, decisa_il: null,
+}
+const breve = (id: number, label: string, kind = 'person'): api.SchedaBreve => ({ id, label, kind })
+const CARLO = breve(1, 'Carlo I d\'Angiò')
+const KAROLUS = breve(2, 'Karolus')
+
+const SCHEDA: api.VoceCoda = {
+  ...comune, voce: 'scheda:5', id: 5, tipo: 'scheda', schede: [CARLO, KAROLUS], nota: 'regesti', avvisi: ['stessa frase'],
+  dettaglio: { id: 5, autore_nome: 'studiosa', entita: 1, entita_scheda: CARLO, tipo: 'unisci', bersaglio: 2, bersaglio_scheda: KAROLUS,
+    nota: 'regesti', avvisi: [], stato: 'in attesa', motivazione: '', decisa_da_nome: null, decisa_il: null, creata_il: '2026-12-18T10:00:00Z' },
+}
+const CITAZIONE: api.VoceCoda = {
+  ...comune, voce: 'citazione:31', id: 31, tipo: 'citazione', fonte: 'Pseudo-Iamsilla, Historia', schede: [breve(8, 'Federico Lancia')],
+  contesto: [{ t: 'Tunc ', ruolo: null }, { t: 'Federicus Lancee', ruolo: 'proposta' }, { t: ' comes venit', ruolo: null }],
+  avvisi: ['Prende il posto di «Federicus» → Federico.'], nota: 'il cognome è nel testo',
+  dettaglio: {
+    id: 31, autore_nome: 'studiosa', mia: true, versione: 7, fonte: 'Pseudo-Iamsilla, Historia', documento: 1, documento_xml_id: 'book 1',
+    segmento: 5, start: 5, end: 21, testo: 'Federicus Lancee', contesto: { prima: 'Tunc ', testo: 'Federicus Lancee', dopo: ' comes venit' },
+    entita: 8, entita_scheda: breve(8, 'Federico Lancia'), nuova_label: '', nuova_kind: '',
+    prima: [{ id: 40, start: 5, end: 14, surface: 'Federicus', entita: 3, label: 'Federico', kind: 'person', provenance: 'prov-edition' }],
+    avvisi: [], nota: 'il cognome è nel testo', stato: 'in attesa', motivazione: '', sostituite: [], menzione_creata: null,
+    decisa_da_nome: null, decisa_il: null, creata_il: '2026-12-18T10:00:00Z',
+  },
+}
+const DATA: api.VoceCoda = {
+  ...comune, voce: 'data:7', id: 7, tipo: 'data', autore: 'non-marcati 0.1', fonte: 'Cronaca di prova', stato_proprio: 'proposta',
+  contesto: [{ t: 'Datum … ', ruolo: null }, { t: 'anno Domini MCCLXVI, indictione nona', ruolo: 'data' }, { t: ' apud Fogiam', ruolo: null }],
+  dettaglio: {
+    id: 7, segmento: 3, documento: { id: 1, xml_id: 'd1', titolo: 'Privilegio', fonte: 'prova', versione: 1, dal: null, al: null },
+    fonte_titolo: 'Cronaca di prova', start: 10, end: 40, testo: 'anno Domini MCCLXVI, indictione nona',
+    contesto: { prima: 'Datum … ', data: 'anno Domini MCCLXVI, indictione nona', dopo: ' apud Fogiam' },
+    not_before: '1266-01-01', not_after: '1266-12-31', precisione: 'anno', certezza: 'high', metodo: 'rfm.date_nel_testo 0.1',
+    evidenza: { indizione: { citata: 9, stile: 'bizantina', attesa: 9, concorda: true } },
+    resp: 'non-marcati 0.1', stato: 'proposta', motivazione: '', decisa_da: null, decisa_il: null, creata_il: '2026-12-18T10:00:00Z',
+  },
+}
+const WIKIDATA: api.VoceCoda = {
+  ...comune, voce: 'wikidata:13', id: 13, tipo: 'wikidata', autore: 'Wikidata', stato_proprio: 'proposta',
+  schede: [breve(4, 'Davide'), breve(5, 'Alessandro IV papa')],
+  dettaglio: {
+    id: 13, entita: 4, entita_scheda: breve(4, 'Davide'), archivio: 'wikidata', elemento: 'Q12345', revisione: null,
+    letto_il: '2026-12-18T10:00:00Z', proprieta: 'P22', tipo: 'parentela', rapporto: 'padre', oggetto_qid: '', oggetto: 5,
+    oggetto_scheda: breve(5, 'Alessandro IV papa'), etichetta: 'Alessandro IV papa', anno_da: null, anno_a: null, tempo: {}, rango: '',
+    riferimenti: 2, stato: 'proposta', motivazione: '', decisa_da: null, decisa_il: null,
+  } as unknown as api.DatoEsterno,
+}
+const relazione = (id: number, sog: string, ogg: string): api.VoceCoda => ({
+  ...comune, voce: `relazione:${id}`, id, tipo: 'relazione', autore: 'rfm.relazioni.formule v0.2', quando: null, fonte: 'Cronaca di prova',
+  stato_proprio: 'non verificato', schede: [breve(id * 10, sog), breve(id * 10 + 1, ogg)],
+  contesto: [{ t: 'Galvanus', ruolo: 'soggetto' }, { t: ' frater ', ruolo: null }, { t: 'Manfredi', ruolo: 'oggetto' }, { t: ' venit.', ruolo: null }],
+  dettaglio: {
+    id, segment: 3, soggetto: breve(id * 10, sog), oggetto: breve(id * 10 + 1, ogg), tipo: 'fratello-di', tipo_etichetta: 'fratello o sorella di',
+    livelli: ['parentela'], fonte: 'Cronaca di prova', documento: 'liber 1', documento_id: 2, versione: 1, origine: 'modulo',
+    provenance: 'prov-inference', resp: 'rfm.relazioni.formule v0.2', cert: 'high', status: 'non verificato', nota: '', decisa_da: null,
+    decisa_il: null, contesto: 'Galvanus frater Manfredi venit.', tipi_possibili: [{ codice: 'figlio-di', etichetta: 'figlio o figlia di' }],
+  } as unknown as api.RelazioneInCoda,
+})
+const REL1 = relazione(5, 'Galvano Lancia', 'Manfredi di Svevia')
+const REL2 = relazione(6, 'Corrado', 'Manfredi di Svevia')
+const VOC: api.Vocabolario = {
+  livelli: [{ codice: 'parentela', etichetta: 'parentela e matrimonio' }, { codice: 'copresenza', etichetta: 'co-presenza nel testo' }],
+  tipi: [{ codice: 'figlio-di', etichetta: 'figlio o figlia di', inverso: 'genitore di', livelli: ['parentela'], oggetto: 'persona', simmetrico: false }],
+  regole: {},
+}
+
+let tutte: api.VoceCoda[] = []
+/** La coda simulata: filtra per tipo e stato, conta per tipo senza la scelta dei tipi, come il server. */
+function coda(p: Record<string, unknown>): api.PaginaCoda {
+  const stato = String(p.stato ?? 'attesa')
+  const tipi = String(p.tipi ?? '').split(',').filter(Boolean)
+  const perStato = tutte.filter(v => ['', 'tutte'].includes(stato) || v.stato === stato)
+  const per_tipo: api.PaginaCoda['per_tipo'] = {}
+  for (const v of perStato) per_tipo[v.tipo] = (per_tipo[v.tipo] ?? 0) + 1
+  const elenco = perStato.filter(v => !tipi.length || tipi.includes(v.tipo))
+  const inizio = Number(p.inizio ?? 0)
+  const quante = Number(p.quante ?? 40)
+  return { totale: elenco.length, inizio, quante, per_tipo, risultati: structuredClone(elenco.slice(inizio, inizio + quante)) }
+}
+const esito = (decise: string[], errori: { voce: string; errore: string }[] = [], per_tipo = {}, prova = false): api.EsitoCoda =>
+  ({ decise, errori, per_tipo, prova })
+
+enableAutoUnmount(afterEach)
+let larghezza = true
+beforeEach(() => {
+  get.mockReset(); post.mockReset(); elimina.mockReset(); azzeraSessione(); pr.fermaDaDecidere()
+  sessione.value = { ...ADMIN }
+  tutte = [SCHEDA, CITAZIONE, DATA, WIKIDATA, REL1, REL2].map(v => structuredClone(v))
+  larghezza = true
+  vi.stubGlobal('matchMedia', (q: string) => ({ matches: larghezza, media: q, addEventListener() {}, removeEventListener() {} }))
+  get.mockImplementation(async (path: string, params: Record<string, unknown> = {}) => {
+    if (path === 'proposte/coda/') return coda(params)
+    if (path === 'livelli/') return VOC
+    if (path === 'fonti/') return [{ id: 3, title: 'Cronaca di prova', attiva: true }, { id: 4, title: 'Spenta', attiva: false }]
+    if (path === 'proposte/da-decidere/') return { schede: 1, citazioni: 1, date: 1, wikidata: 1, relazioni: 2, totale: 6 }
+    if (path === 'decisioni/') return []
+    if (path === 'sessione/') return { ...sessione.value }
+    if (path === 'notifiche/conteggio/') return { non_lette: 0 }
+    throw new Error(`404 – ${path}`)
+  })
+})
+afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); pr.fermaDaDecidere(); document.body.innerHTML = '' })
+
+const AMM = '/amministrazione?scheda=proposte'
+type W = Awaited<ReturnType<typeof monta>>['wrapper']
+const titoli = (w: W) => w.findAll('.elenco .riga .titolo').map(t => t.text())
+const aperta = (w: W) => w.find('.lato-dettaglio h3').text()
+/** Un pulsante dal suo testo, fuori dagli stati («Accettate», «Rifiutate»). */
+const pulsante = (w: W, inizio: string) => w.findAll('button').find(b => !b.element.closest('.stati') && b.text().startsWith(inizio))
+const ultimaCoda = () => get.mock.calls.filter(c => c[0] === 'proposte/coda/').at(-1)![1] as Record<string, unknown>
+const premi = async (key: string, opz: KeyboardEventInit = {}) => {
+  document.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...opz })); await attendi()
+}
+
+describe('Una casella sola per proposte e relazioni (REQ-UI-36)', () => {
+  it('REQ-UI-36 REQ-MOD-10 REQ-MOD-13 REQ-ARR-32 REQ-ARR-17 tutti i tipi in un elenco, con i numeri; il dettaglio a fianco dice che cosa si propone', async () => {
+    const { wrapper } = await monta(ProposteCoda, {}, AMM)
+    expect(ultimaCoda()).toMatchObject({ tipi: '', stato: 'attesa', ordine: 'vecchie', inizio: 0, quante: 40 })
+    expect(wrapper.findAll('.tipi .tipo').map(b => b.text())).toEqual(['Tutte 6', 'Schede 1', 'Citazioni 1', 'Date 1', 'Wikidata 1', 'Relazioni 2'])
+    expect(titoli(wrapper)).toEqual([
+      'Carlo I d\'Angiò ricondotta a Karolus', '«Federicus Lancee» → Federico Lancia', '«anno Domini MCCLXVI, indictione nona» → 1266',
+      'Davide: padre Alessandro IV papa', 'Galvano Lancia fratello o sorella di Manfredi di Svevia', 'Corrado fratello o sorella di Manfredi di Svevia',
+    ])
+    // su uno schermo largo la prima voce si apre da sola
+    expect(aperta(wrapper)).toBe('Carlo I d\'Angiò ricondotta a Karolus')
+    expect(wrapper.find('.lato-dettaglio .avvisi').text()).toBe('stessa frase')
+    expect(wrapper.find('.lato-dettaglio .nota').text()).toBe('Nota di chi propone: regesti')
+    expect(wrapper.find('.lato-dettaglio .effetti').text()).toContain('Accettando:')
+
+    // citazione: il tratto proposto evidenziato nel passo e la marcatura che lascerebbe il posto
+    await wrapper.findAll('.elenco .riga')[1].trigger('click'); await attendi()
+    expect(wrapper.find('.lato-dettaglio mark.proposta').text()).toBe('Federicus Lancee')
+    expect(wrapper.find('.lato-dettaglio .fatti').text()).toContain('«Federicus» → Federico')
+    expect(wrapper.find('.lato-dettaglio a[href^="/lettore/7"]').exists()).toBe(true)
+
+    // data: la data evidenziata, l'intervallo e l'indizione che concorda; la motivazione è sempre obbligatoria
+    await wrapper.findAll('.elenco .riga')[2].trigger('click'); await attendi()
+    expect(wrapper.find('.lato-dettaglio mark.data').text()).toBe('anno Domini MCCLXVI, indictione nona')
+    expect(wrapper.find('.lato-dettaglio .fatti').text()).toContain('1266-01-01 – 1266-12-31')
+    expect(wrapper.find('.lato-dettaglio .fatti').text()).toContain('citata 9, attesa 9 (bizantina): concorda')
+    expect(wrapper.find('.lato-dettaglio .motivo').text()).toContain('sempre obbligatoria')
+
+    // wikidata: l'elemento e la proprietà
+    await wrapper.findAll('.elenco .riga')[3].trigger('click'); await attendi()
+    expect(wrapper.find('.lato-dettaglio .fatti a').attributes('href')).toBe('https://www.wikidata.org/wiki/Q12345')
+
+    // relazione: soggetto e oggetto nel passo, origine, e i soli tipi adatti per correggerla
+    await wrapper.findAll('.elenco .riga')[4].trigger('click'); await attendi()
+    expect(wrapper.find('.lato-dettaglio mark.soggetto').text()).toBe('Galvanus')
+    expect(wrapper.find('.lato-dettaglio mark.oggetto').text()).toBe('Manfredi')
+    expect(wrapper.find('.lato-dettaglio .fatti').text()).toContain('dalle formule (inferenza)')
+    expect(wrapper.findAll('select[aria-label="Tipo giusto della relazione"] option').map(o => o.text())).toEqual(['correggi il tipo…', 'figlio o figlia di'])
+    expect(pulsante(wrapper, 'Convalida')).toBeTruthy()
+  })
+
+  it('REQ-UI-36 i filtri stanno nell\'indirizzo: tipo, stato, testo, scheda e ruolo, fonte; un tipo escluso si spegne', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const { wrapper, router } = await monta(ProposteCoda, {}, AMM)
+    await wrapper.findAll('.tipi .tipo').find(b => b.text().startsWith('Relazioni'))!.trigger('click'); await attendi()
+    expect(router.currentRoute.value.query).toMatchObject({ scheda: 'proposte', tipi: 'relazione' })
+    expect(ultimaCoda()).toMatchObject({ tipi: 'relazione' })
+    expect(titoli(wrapper)).toHaveLength(2)
+    // per le relazioni ci sono anche livello e origine (la co-presenza non è un livello da rivedere)
+    expect(wrapper.findAll('.filtri label').map(l => l.text().split(' ')[0])).toEqual(['Cerca', 'Fonte', 'Livello', 'Origine'])
+    expect(wrapper.findAll('.filtri select')[1].findAll('option').map(o => o.text())).toEqual(['tutti', 'parentela e matrimonio'])
+    // solo le fonti attive
+    expect(wrapper.findAll('.filtri select')[0].findAll('option').map(o => o.text())).toEqual(['tutte', 'Cronaca di prova'])
+    await wrapper.findAll('.filtri select')[0].setValue('3'); await attendi()
+    expect(ultimaCoda()).toMatchObject({ fonte: '3', tipi: 'relazione' })
+
+    await pulsante(wrapper, 'Tutte')!.trigger('click'); await attendi()                       // «Tutte» dei tipi
+    expect(router.currentRoute.value.query.tipi).toBeUndefined()
+    await wrapper.findAll('.stati button').find(b => b.text() === 'Tutte')!.trigger('click'); await attendi()
+    expect(router.currentRoute.value.query.stato).toBe('tutte')
+    expect(ultimaCoda()).toMatchObject({ stato: 'tutte' })
+
+    // la ricerca va nell'indirizzo poco dopo
+    await wrapper.find('.cerca input').setValue('Manfredi')
+    await vi.advanceTimersByTimeAsync(350); await attendi()
+    expect(router.currentRoute.value.query.q).toBe('Manfredi')
+    expect(ultimaCoda()).toMatchObject({ q: 'Manfredi' })
+
+    // dalla scheda nel dettaglio: tutte le sue voci, come proposta o bersaglio
+    await wrapper.find('button[aria-label="Solo le voci di Karolus"]').trigger('click'); await attendi()
+    expect(router.currentRoute.value.query).toMatchObject({ entita: '2', entita_nome: 'Karolus' })
+    expect(wrapper.find('.chip-scheda').text()).toContain('Scheda: Karolus')
+    expect(ultimaCoda()).toMatchObject({ scheda: '2', ruolo: 'entrambe' })
+    await wrapper.find('select[aria-label="Come compare la scheda"]').setValue('bersaglio'); await attendi()
+    expect(ultimaCoda()).toMatchObject({ scheda: '2', ruolo: 'bersaglio' })
+
+    // un tipo che i filtri escludono non si sceglie
+    get.mockImplementationOnce(async () => ({ ...coda({ tipi: 'relazione' }), per_tipo: { relazione: 2 } }))
+    await pulsante(wrapper, 'più vecchie prima')!.trigger('click'); await attendi()
+    expect(ultimaCoda()).toMatchObject({ ordine: 'recenti' })
+    const schede = wrapper.findAll('.tipi .tipo').find(b => b.text().startsWith('Schede'))!
+    expect(schede.attributes('disabled')).toBeDefined()
+    expect(schede.text()).toBe('Schede –')
+
+    await pulsante(wrapper, 'Togli i filtri')!.trigger('click'); await attendi()
+    expect(router.currentRoute.value.query).toEqual({ scheda: 'proposte', stato: 'tutte', ordine: 'recenti', voce: 'scheda:5' })
+  })
+
+  it('REQ-UI-36 REQ-MOD-10 una decisione alla volta: le regole di ogni tipo, poi si passa da soli alla voce seguente', async () => {
+    pr.avviaDaDecidere()
+    const { wrapper, router } = await monta(ProposteCoda, {}, AMM)
+    // rifiutare senza motivazione non parte
+    await pulsante(wrapper, 'Rifiuta')!.trigger('click')
+    expect(post).not.toHaveBeenCalled()
+    expect(wrapper.find('.lato-dettaglio .error').text()).toBe('Per rifiutare serve una motivazione.')
+    // accettare sì, con la motivazione se c'è; la voce esce e si apre la seguente
+    post.mockResolvedValueOnce(esito(['scheda:5']))
+    await wrapper.find('.lato-dettaglio textarea').setValue('confermato dai regesti')
+    await pulsante(wrapper, 'Accetta')!.trigger('click'); await attendi()
+    expect(post).toHaveBeenCalledWith('proposte/coda/decidi/', { voci: ['scheda:5'], esito: 'accetta', motivazione: 'confermato dai regesti' })
+    expect(wrapper.find('.avviso').text()).toBe('Accettata: Carlo I d\'Angiò ricondotta a Karolus')
+    expect(titoli(wrapper)).toHaveLength(5)
+    expect(wrapper.findAll('.tipi .tipo')[1].text()).toBe('Schede 0')
+    expect(aperta(wrapper)).toBe('«Federicus Lancee» → Federico Lancia')
+    expect(router.currentRoute.value.query.voce).toBe('citazione:31')
+    expect(wrapper.find('.lato-dettaglio textarea').element).toHaveProperty('value', '')   // la motivazione non passa alla voce seguente
+    expect(get).toHaveBeenCalledWith('proposte/da-decidere/')                                  // il contatore si aggiorna
+
+    // la data vuole sempre la motivazione
+    await wrapper.findAll('.elenco .riga')[1].trigger('click'); await attendi()
+    await pulsante(wrapper, 'Accetta')!.trigger('click')
+    expect(wrapper.find('.lato-dettaglio .error').text()).toBe('Per questo tipo serve sempre una motivazione.')
+
+    // correggere una relazione: tipo e nota; quello che il server non accetta si legge
+    await wrapper.findAll('.elenco .riga')[3].trigger('click'); await attendi()
+    await wrapper.find('select[aria-label="Tipo giusto della relazione"]').setValue('figlio-di')
+    await pulsante(wrapper, 'Correggi')!.trigger('click')
+    expect(wrapper.find('.lato-dettaglio .error').text()).toBe('Per correggere serve una nota.')
+    await wrapper.find('.lato-dettaglio textarea').setValue('Galvano è zio')
+    post.mockResolvedValueOnce(esito([], [{ voce: 'relazione:5', errore: 'ha già questo tipo' }]))
+    await pulsante(wrapper, 'Correggi')!.trigger('click'); await attendi()
+    expect(post).toHaveBeenLastCalledWith('proposte/coda/decidi/',
+      { voci: ['relazione:5'], esito: 'correggi', motivazione: 'Galvano è zio', tipo_relazione: 'figlio-di' })
+    expect(wrapper.find('.lato-dettaglio .error').text()).toBe('ha già questo tipo')
+    expect(titoli(wrapper)).toHaveLength(5)
+    post.mockRejectedValueOnce(new api.ErroreApi(400, 'rete assente'))
+    await pulsante(wrapper, 'Convalida')!.trigger('click'); await attendi()
+    expect(wrapper.find('.lato-dettaglio .error').text()).toBe('rete assente')
+    post.mockResolvedValueOnce(esito(['relazione:5']))
+    await pulsante(wrapper, 'Convalida')!.trigger('click'); await attendi()
+    expect(wrapper.find('.avviso').text()).toBe('Convalidata: Galvano Lancia fratello o sorella di Manfredi di Svevia')
+    expect(aperta(wrapper)).toBe('Corrado fratello o sorella di Manfredi di Svevia')
+  })
+
+  it('REQ-UI-36 i tasti: J e K scorrono, A accetta, R rifiuta, X sceglie (con Maiuscolo un intervallo), ? aiuta, Esc annulla', async () => {
+    const { wrapper } = await monta(ProposteCoda, {}, AMM)
+    await premi('j')
+    expect(aperta(wrapper)).toBe('«Federicus Lancee» → Federico Lancia')
+    await premi('k')
+    expect(aperta(wrapper)).toBe('Carlo I d\'Angiò ricondotta a Karolus')
+    await premi('?')
+    expect(wrapper.find('.tasti').text()).toContain('sceglie la voce aperta')
+    await premi('Escape')
+    expect(wrapper.find('.tasti').exists()).toBe(false)
+
+    // X sulla prima, poi Maiuscolo+X due voci più in basso: tre scelte, di tre tipi
+    await premi('x')
+    await premi('j'); await premi('j')
+    await premi('X', { shiftKey: true })
+    expect(wrapper.find('.barra .tutte').text()).toBe('3 scelte: 1 scheda, 1 citazione, 1 data nel testo')
+    await premi('Escape')
+    expect(wrapper.find('.barra .tutte').text()).toBe('Scegli le 6 mostrate')
+
+    // R senza motivazione porta nel campo; A accetta e apre la seguente
+    await premi('r')
+    expect(post).not.toHaveBeenCalled()
+    expect(wrapper.find('.lato-dettaglio .error').text()).toBe('Per rifiutare serve una motivazione.')
+    await premi('k'); await premi('k')
+    post.mockResolvedValueOnce(esito(['scheda:5']))
+    await premi('a')
+    expect(post).toHaveBeenCalledWith('proposte/coda/decidi/', { voci: ['scheda:5'], esito: 'accetta', motivazione: '' })
+    expect(aperta(wrapper)).toBe('«Federicus Lancee» → Federico Lancia')
+    // nei campi i tasti scrivono e basta
+    const cerca = wrapper.find('.cerca input').element as HTMLInputElement
+    cerca.dispatchEvent(new KeyboardEvent('keydown', { key: 'j', bubbles: true }))
+    await attendi()
+    expect(aperta(wrapper)).toBe('«Federicus Lancee» → Federico Lancia')
+  })
+
+  it('REQ-UI-36 più voci di tipi diversi: anteprima per tipo di che cosa si decide e che cosa si salta, poi la conferma', async () => {
+    const { wrapper } = await monta(ProposteCoda, {}, AMM)
+    const caselle = () => wrapper.findAll('.elenco input[type=checkbox]')
+    expect(caselle()).toHaveLength(6)
+    await caselle()[0].trigger('click')
+    await caselle()[2].trigger('click', { shiftKey: true })                                   // intervallo
+    await caselle()[4].trigger('click')
+    expect(wrapper.find('.barra .tutte').text()).toBe('4 scelte: 1 scheda, 1 citazione, 1 data nel testo, 1 relazione')
+    expect(pulsante(wrapper, 'Correggi…')).toBeUndefined()                                   // correggere solo se sono tutte relazioni
+    expect(wrapper.find('.barra').text()).toContain('Date e dati da Wikidata si decidono solo con una motivazione')
+
+    // l'anteprima: nulla cambia ancora
+    post.mockResolvedValueOnce(esito(['scheda:5', 'citazione:31'], [
+      { voce: 'data:7', errore: 'serve una motivazione' }, { voce: 'relazione:5', errore: 'per rifiutare serve una motivazione' },
+    ], { scheda: { decise: 1, saltate: 0 }, citazione: { decise: 1, saltate: 0 }, data: { decise: 0, saltate: 1 }, relazione: { decise: 0, saltate: 1 } }, true))
+    await pulsante(wrapper, 'Accetta…')!.trigger('click'); await attendi()
+    expect(post).toHaveBeenLastCalledWith('proposte/coda/decidi/',
+      { voci: ['scheda:5', 'citazione:31', 'data:7', 'relazione:5'], esito: 'accetta', motivazione: '', anteprima: true })
+    const anteprima = wrapper.find('.anteprima').text()
+    expect(anteprima).toContain('Schede: si decidono 1 —')
+    expect(anteprima).toContain('Date: si decidono 0, se ne saltano 1.')
+    expect(wrapper.findAll('.saltate li').map(l => l.text())).toEqual(['saltate 1: serve una motivazione', 'saltate 1: per rifiutare serve una motivazione'])
+    await pulsante(wrapper, 'Indietro')!.trigger('click')
+    expect(wrapper.find('.anteprima').exists()).toBe(false)
+    post.mockResolvedValueOnce(esito(['scheda:5', 'citazione:31'], [], { scheda: { decise: 1, saltate: 0 }, citazione: { decise: 1, saltate: 0 } }, true))
+    await pulsante(wrapper, 'Accetta…')!.trigger('click'); await attendi()
+
+    // la conferma: le decise escono, quelle saltate restano scelte
+    post.mockResolvedValueOnce(esito(['scheda:5', 'citazione:31'], [
+      { voce: 'data:7', errore: 'serve una motivazione' }, { voce: 'relazione:5', errore: 'per rifiutare serve una motivazione' }]))
+    await pulsante(wrapper, 'Conferma: accetta 2')!.trigger('click'); await attendi()
+    expect(post).toHaveBeenLastCalledWith('proposte/coda/decidi/',
+      { voci: ['scheda:5', 'citazione:31', 'data:7', 'relazione:5'], esito: 'accetta', motivazione: '', anteprima: false })
+    expect(wrapper.find('.resoconto').text()).toContain('Decise 2 voci; 2 non decise (restano scelte).')
+    expect(titoli(wrapper)).toHaveLength(4)
+    expect(wrapper.find('.barra .tutte').text()).toBe('2 scelte: 1 data nel testo, 1 relazione')
+  })
+
+  it('REQ-UI-36 REQ-ARR-17 tutte le voci dei filtri, oltre quelle caricate; le relazioni si correggono insieme', async () => {
+    tutte = Array.from({ length: 45 }, (_, i) => relazione(100 + i, `Persona ${i}`, 'Manfredi di Svevia'))
+    const { wrapper } = await monta(ProposteCoda, {}, `${AMM}&tipi=relazione`)
+    expect(titoli(wrapper)).toHaveLength(40)
+    expect(pulsante(wrapper, 'Altre 5 (di 5)')).toBeTruthy()
+    await wrapper.find('.barra .tutte input').setValue(true)
+    expect(wrapper.find('.barra .tutte').text()).toBe('40 scelte: 40 relazioni')
+    await pulsante(wrapper, 'Scegli tutte le 45 dei filtri')!.trigger('click')
+    expect(wrapper.find('.barra .tutte').text()).toBe('45 scelte: 45 relazioni')
+    // il tipo giusto, poi l'anteprima con i filtri al posto delle voci
+    expect(pulsante(wrapper, 'Correggi…')!.attributes('disabled')).toBeDefined()
+    await wrapper.find('select[aria-label="Tipo giusto per le relazioni scelte"]').setValue('figlio-di')
+    await wrapper.find('input[aria-label="Motivazione per le voci scelte"]').setValue('lettura sbagliata di frater')
+    post.mockResolvedValueOnce(esito([], [], { relazione: { decise: 45, saltate: 0 } }, true))
+    await pulsante(wrapper, 'Correggi…')!.trigger('click'); await attendi()
+    expect(post).toHaveBeenLastCalledWith('proposte/coda/decidi/', {
+      filtri: { tipi: 'relazione', stato: 'attesa', q: '', scheda: '', ruolo: '', fonte: '', livello: '', origine: '', ordine: 'vecchie' },
+      esito: 'correggi', motivazione: 'lettura sbagliata di frater', tipo_relazione: 'figlio-di', anteprima: true,
+    })
+    expect(wrapper.find('.anteprima').text()).toContain('Relazioni: si correggono 45')
+    // senza voci da decidere non si conferma
+    expect(pulsante(wrapper, 'Conferma: correggi 0')!.attributes('disabled')).toBeDefined()
+    post.mockResolvedValueOnce(esito(Array.from({ length: 45 }, (_, i) => `relazione:${100 + i}`), [], { relazione: { decise: 45, saltate: 0 } }, true))
+    await pulsante(wrapper, 'Indietro')!.trigger('click')
+    await pulsante(wrapper, 'Correggi…')!.trigger('click'); await attendi()
+    tutte = []
+    post.mockResolvedValueOnce(esito(Array.from({ length: 45 }, (_, i) => `relazione:${100 + i}`)))
+    await pulsante(wrapper, 'Conferma: correggi 45')!.trigger('click'); await attendi()
+    expect(wrapper.find('.resoconto').text()).toContain('Decise 45 voci')
+    expect(wrapper.find('.vuota').exists()).toBe(true)
+  })
+
+  it('REQ-UI-36 REQ-MOD-10 REQ-MOD-13 chi non amministra vede le sue proposte e il loro esito, e ritira le sue', async () => {
+    sessione.value = { ...STUDIOSA }
+    tutte = [structuredClone(SCHEDA), { ...structuredClone(CITAZIONE), stato: 'rifiutata', stato_proprio: 'rifiutata', motivazione: 'è il padre',
+      decisa_da: 'admin', decisa_il: '2026-12-18T12:00:00Z' }, structuredClone(CITAZIONE)]
+    tutte[2].voce = 'citazione:32'; tutte[2].id = 32
+    const { wrapper } = await monta(ProposteCoda, {}, AMM)
+    expect(ultimaCoda()).toMatchObject({ stato: 'tutte' })
+    expect(get).not.toHaveBeenCalledWith('livelli/')
+    expect(wrapper.find('h2').text()).toBe('Le mie proposte')
+    expect(wrapper.findAll('.tipi .tipo').map(b => b.text().split(' ')[0])).toEqual(['Tutte', 'Schede', 'Citazioni'])
+    expect(wrapper.find('.elenco input[type=checkbox]').exists()).toBe(false)
+    expect(wrapper.find('.barra').exists()).toBe(false)
+    expect(wrapper.find('.lato-dettaglio').text()).toContain('In attesa della decisione di un amministratore.')
+    expect(pulsante(wrapper, 'Accetta')).toBeUndefined()
+    await premi('a')
+    expect(post).not.toHaveBeenCalled()
+    await wrapper.findAll('.elenco .riga')[1].trigger('click'); await attendi()
+    expect(wrapper.find('.lato-dettaglio .decisa').text()).toContain('rifiutata da admin')
+    expect(wrapper.find('.lato-dettaglio .decisa').text()).toContain('è il padre')
+    expect(wrapper.findAll('.elenco .riga')[1].find('.esito').text()).toBe('rifiutata')
+    await wrapper.findAll('.elenco .riga')[2].trigger('click'); await attendi()
+    await pulsante(wrapper, 'Ritira la proposta')!.trigger('click'); await attendi()
+    expect(elimina).toHaveBeenCalledWith('proposte-citazioni/32/')
+    expect(wrapper.find('.avviso').text()).toBe('Ritirata: «Federicus Lancee» → Federico Lancia')
+  })
+
+  it('REQ-UI-36 sul telefono il dettaglio prende il posto dell\'elenco e «← Elenco» torna indietro; errori e casella vuota', async () => {
+    larghezza = false
+    const { wrapper, router } = await monta(ProposteCoda, {}, AMM)
+    expect(wrapper.find('.lato-dettaglio h3').exists()).toBe(false)                          // niente si apre da solo
+    expect(wrapper.find('.casella').classes()).not.toContain('con-dettaglio')
+    await wrapper.findAll('.elenco .riga')[1].trigger('click'); await attendi()
+    expect(wrapper.find('.casella').classes()).toContain('con-dettaglio')
+    expect(router.currentRoute.value.query.voce).toBe('citazione:31')
+    await pulsante(wrapper, 'Elenco')!.trigger('click'); await attendi()
+    expect(router.currentRoute.value.query.voce).toBeUndefined()
+    await wrapper.findAll('.elenco .riga')[1].trigger('click'); await attendi()
+    await premi('Escape')
+    expect(router.currentRoute.value.query.voce).toBeUndefined()
+
+    tutte = []
+    const vuota = (await monta(ProposteCoda, {}, AMM)).wrapper
+    expect(vuota.find('.vuota').text()).toContain('Niente da decidere')
+    get.mockRejectedValue(new Error('rete assente'))
+    const rotta = (await monta(ProposteCoda, {}, AMM)).wrapper
+    expect(rotta.find('.error').text()).toBe('rete assente')
+  })
+})
+
+describe('Proposte e relazioni in Amministrazione (REQ-UI-36)', () => {
+  it('REQ-UI-36 REQ-MOD-08 una scheda sola «Proposte»; il vecchio indirizzo delle relazioni porta lì; le mie decisioni a parte', async () => {
+    const { wrapper, router } = await monta(AmministrazioneView, {}, '/amministrazione?scheda=relazioni')
+    await attendi()
+    expect(router.currentRoute.value.query).toEqual({ scheda: 'proposte', tipi: 'relazione', voce: 'relazione:5' })
+    expect(wrapper.findAll('[role="tab"]').map(t => t.text()).some(t => t.startsWith('Relazioni'))).toBe(false)
+    expect(wrapper.find('.coda').exists()).toBe(true)
+    await wrapper.find('a[href*="vista=decisioni"]').trigger('click'); await attendi()
+    expect(router.currentRoute.value.query.vista).toBe('decisioni')
+    expect(wrapper.findComponent(MieDecisioni).exists()).toBe(true)
+    expect(wrapper.find('.coda').exists()).toBe(false)
+  })
+
+  it('REQ-MOD-08 le mie decisioni sulle schede, con l\'esito della proposta', async () => {
+    get.mockImplementation(async () => [{ id: 1, entita: 1, entita_scheda: CARLO, tipo: 'unisci', bersaglio: 2, bersaglio_scheda: KAROLUS,
+      nota: 'regesti', avvisi: [], creata_il: '', aggiornata_il: '', proposta: { id: 5, stato: 'rifiutata', motivazione: 'persone diverse' } }])
+    const { wrapper } = await monta(MieDecisioni)
+    expect(wrapper.find('tbody tr').text()).toContain('ricondotta a Karolus')
+    expect(wrapper.find('tbody tr').text()).toContain('rifiutata · persone diverse')
+    get.mockRejectedValue(new Error('rete assente'))
+    expect((await monta(MieDecisioni)).wrapper.find('.error').text()).toBe('rete assente')
+  })
+})

@@ -31,8 +31,8 @@ esempio «ha un ufficio in» sta in «politico-istituzionale» e in «persone e 
 
 ## Revisione e raccolta a mano
 
-- **Amministrazione → Relazioni** elenca le relazioni dei passi, con filtri per stato, livello e origine, e ne
-  mostra il passo. Un amministratore può:
+- **Amministrazione → Proposte**, con il tipo «Relazioni», elenca le relazioni dei passi, con filtri per stato,
+  livello, origine, fonte e scheda, e ne mostra il passo con soggetto e oggetto evidenziati (`proposte-coda.md`). Un amministratore può:
   - convalidarle;
   - correggerne il tipo, scegliendo tra i tipi con lo stesso oggetto (persona o luogo);
   - rifiutarle.
@@ -152,7 +152,7 @@ dati esterni, menzioni, schede o versioni.
 - `config/api.py`: le API.
 - `apps/networks/livelli.py`: i livelli sopra la co-presenza in Esplora, la loro disponibilità e i passi di un legame.
 - `frontend/src/comunita.ts`: le frasi sui gruppi a confronto.
-- `frontend/src/components/`: `LivelliRelazioni.vue`, `RelazioniRevisione.vue`, `NuovaRelazione.vue`, `LivelliLegenda.vue`, `ProfiloLivelli.vue`.
+- `frontend/src/components/`: `LivelliRelazioni.vue`, `ProposteCoda.vue` e `VoceProposta.vue` (revisione), `NuovaRelazione.vue`, `LivelliLegenda.vue`, `ProfiloLivelli.vue`.
 - Prove: `tests/unit/test_multilivello.py`, `tests/integration/test_multilivello.py`, `tests/integration/test_livelli_esplora.py`, `frontend/tests/relazioni.test.ts`, `frontend/tests/comunita.test.ts`, `frontend/tests/viste.test.ts`, `frontend/tests/grafo.test.ts`.
 
 ## Riferimenti

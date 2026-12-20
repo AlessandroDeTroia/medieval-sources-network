@@ -33,7 +33,10 @@ beforeEach(() => {
     if (path === 'catalogo/') return [{ id: 1, fonte: 3, segui: true }, { id: 2, fonte: null, segui: false }]
     if (path === 'fonti/versioni-in-uso/') return [{ fonte: 1, titolo: 'A', fissata: true, versioni: [] }, { fonte: 2, titolo: 'B', fissata: false, versioni: [] }]
     if (path === 'arricchimenti/') return { results: [{ stato: 'in corso' }, { stato: 'errore' }] }
-    if (path === 'proposte/') return [{ id: 9 }]
+    if (path === 'proposte/da-decidere/') return { schede: 0, citazioni: 0, date: 0, wikidata: 0, relazioni: 1, totale: 1 }
+    if (path === 'proposte/coda/') return { totale: 0, inizio: 0, quante: 40, per_tipo: {}, risultati: [] }
+    if (path === 'fonti/') return []
+    if (path === 'livelli/') return { livelli: [], tipi: [], regole: {} }
     if (path === 'progetto/') return { name: 'MSN', author: 'A', email: 'a@b', orcid: 'https://orcid.org/x', license: 'AGPL', plugins: [] }
     throw new Error(`404 – ${path}`)
   })
@@ -163,6 +166,7 @@ describe('Amministrazione a schede', () => {
     const r = wrapper.findAll('.riquadro')
     expect(r.map(x => x.find('.cifra').text())).toEqual(['1', '2', '1', '1'])
     expect(r[1].text()).toContain('1 con una versione precedente fissata')
+    expect(r[3].text()).toContain('in attesa di decisione, di cui 1 relazione')
     expect(wrapper.find('.attivita').text()).toContain('studioso segnala')
     await r[3].trigger('click'); await flushPromises()
     expect(router.currentRoute.value.query.scheda).toBe('proposte')

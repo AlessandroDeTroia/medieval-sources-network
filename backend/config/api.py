@@ -10,6 +10,8 @@ from rest_framework.decorators import action, api_view, permission_classes
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.response import Response
 
+from config import coda
+
 from apps.networks.models import NetworkCheck, NetworkRun, NetworkSpec
 from apps.notifications.api import AttivitaViewSet, NotificaViewSet
 from apps.networks import explore as exploration
@@ -1246,13 +1248,62 @@ class PropostaViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
         except ValueError as exc:
             return Response({"errore": str(exc)}, status=400)
 
+    @action(detail=False, url_path="coda")
+    def coda_elenco(self, request):
+        """La coda unica (REQ-UI-36): proposte sulle schede e sulle citazioni, date nel testo, dati da Wikidata e
+        relazioni da rivedere, in un elenco solo. Filtri: ``tipi`` (scheda,citazione,data,wikidata,relazione),
+        ``stato`` (attesa, accettata, rifiutata, tutte), ``scheda``, ``fonte``, ``q``, e per le relazioni ``livello``,
+        ``origine``, ``tipo_relazione``; ``ordine`` vecchie o recenti; ``inizio`` e ``quante`` (al più 100). Chi non
+        amministra vede solo le sue proposte."""
+        f = coda.Filtri.da(request.query_params)
+        if f.errori:
+            return Response({"errore": "; ".join(f.errori)}, status=400)
+        try:
+            inizio = max(0, int(request.query_params.get("inizio") or 0))
+            quante = min(100, max(1, int(request.query_params.get("quante") or 30)))
+        except ValueError:
+            return Response({"errore": "«inizio» e «quante» vogliono numeri"}, status=400)
+        voci, totale = coda.pagina(f, request.user, inizio, quante)
+        return Response({"totale": totale, "inizio": inizio, "quante": quante, "per_tipo": coda.conteggi(f, request.user),
+                         "risultati": voci_coda(voci, request)})
+
+    @action(detail=False, methods=["post"], url_path="coda/decidi")
+    def coda_decidi(self, request):
+        """Lo stesso esito per più voci della coda, anche di tipi diversi: ``voci`` (["relazione:12", "scheda:3"]) o
+        ``filtri`` (tutte quelle in attesa che rispondono ai filtri), ``esito`` (accetta, rifiuta, correggi: solo
+        relazioni, con ``tipo_relazione``), ``motivazione``. Con ``anteprima: true`` dice che cosa succederebbe, per
+        tipo, senza decidere. Rifiutare e correggere chiedono una motivazione; date e dati da Wikidata sempre."""
+        if not request.user.is_staff:
+            return Response({"errore": "serve l'accesso come amministratore"}, status=403)
+        d = request.data
+        try:
+            dec = coda.Decisione(request.user, str(d.get("esito") or ""), str(d.get("motivazione") or ""),
+                                 d.get("tipo_relazione"))
+            if d.get("filtri") is not None:
+                if not isinstance(d["filtri"], dict):
+                    raise ValueError("«filtri» vuole un oggetto, come i parametri della coda")
+                f = coda.Filtri.da(d["filtri"])
+                if f.errori:
+                    raise ValueError("; ".join(f.errori))
+                per = coda.scelte_dai_filtri(f, request.user)
+            else:
+                per = coda.leggi_chiavi(d.get("voci"))
+                if sum(len(v) for v in per.values()) > coda.MASSIMO_IN_BLOCCO:
+                    raise ValueError(f"al più {coda.MASSIMO_IN_BLOCCO} voci per volta")
+        except ValueError as exc:
+            return Response({"errore": str(exc)}, status=400)
+        esito = dec.applica(per, prova=bool(d.get("anteprima")))
+        if not esito["prova"]:
+            esito["errori"] = esito["errori"][:200]
+        return Response(esito)
+
     @action(detail=False, url_path="da-decidere")
     def da_decidere(self, request):
         """Quante proposte aspettano una decisione, per tipo (schede, citazioni, date): il numero sulla voce del menu
         e sulla scheda Proposte (REQ-UI-32). Solo per gli amministratori, che le decidono."""
         if not request.user.is_staff:
             return Response({"errore": "serve l'accesso come amministratore"}, status=403)
-        return Response(citazioni.da_decidere())
+        return Response(coda.da_decidere())
 
 
 class PropostaMenzioneSerializer(serializers.ModelSerializer):
@@ -1751,6 +1802,111 @@ def explore_relations(request):
     pagine = PageNumberPagination()
     pagina = pagine.paginate_queryset(qs, request)
     return pagine.get_paginated_response(RelazioneEsploraSerializer(pagina, many=True).data)
+
+
+
+# ------------------------------------------------------------------ coda unica delle proposte (REQ-UI-36)
+def _pezzi(testo: str, tratti: list[tuple[int, int, str]], margine: int = 140) -> list[dict]:
+    """Il passo intorno ai tratti evidenziati, a pezzi: [{"t": "…", "ruolo": None|"soggetto"|…}]."""
+    tratti = sorted((a, b, r) for a, b, r in tratti if 0 <= a < b <= len(testo))
+    if not tratti:
+        corto = testo if len(testo) <= 2 * margine else testo[:2 * margine] + "…"
+        return [{"t": corto, "ruolo": None}]
+    a0, b0 = max(0, tratti[0][0] - margine), min(len(testo), tratti[-1][1] + margine)
+    out, i = [], a0
+    if a0:
+        out.append({"t": "…", "ruolo": None})
+    for a, b, r in tratti:
+        if a < i:
+            continue                                   # tratti sovrapposti: vale il primo
+        if a > i:
+            out.append({"t": testo[i:a], "ruolo": None})
+        out.append({"t": testo[a:b], "ruolo": r})
+        i = b
+    if i < b0:
+        out.append({"t": testo[i:b0], "ruolo": None})
+    if b0 < len(testo):
+        out.append({"t": "…", "ruolo": None})
+    return out
+
+
+def _menzioni_relazioni(relazioni) -> dict[int, list[tuple[int, int, str]]]:
+    """Per ogni relazione, dove sono soggetto e oggetto nel suo passo (anche come schede ricondotte a loro)."""
+    if not relazioni:
+        return {}
+    segmenti = {r.segment_id for r in relazioni}
+    schede = {r.subject_id for r in relazioni} | {r.obj_id for r in relazioni}
+    righe = list(Mention.objects.filter(segment_id__in=segmenti).filter(
+        models_q(entity_id__in=schede) | models_q(entity__merged_into_id__in=schede))
+        .values_list("segment_id", "entity_id", "entity__merged_into_id", "start", "end"))
+    out = {}
+    for r in relazioni:
+        tratti = []
+        for seg, e, padre, a, b in righe:
+            if seg != r.segment_id:
+                continue
+            if r.subject_id in (e, padre):
+                tratti.append((a, b, "soggetto"))
+            elif r.obj_id in (e, padre):
+                tratti.append((a, b, "oggetto"))
+        out[r.pk] = tratti
+    return out
+
+
+def voce_coda(tipo: str, o, request, tratti=None, tipi=None) -> dict:
+    """Una voce della coda: i campi comuni per l'elenco e, in «dettaglio», quelli del suo tipo."""
+    ctx = {"request": request}
+    if tipo == "scheda":
+        d = PropostaSerializer(o, context=ctx).data
+        return {"autore": d["autore_nome"], "quando": d["creata_il"], "fonte": None, "contesto": None,
+                "schede": [x for x in (d["entita_scheda"], d["bersaglio_scheda"]) if x], "avvisi": [a.get("messaggio", "") for a in d["avvisi"]],
+                "nota": d["nota"], "motivazione": d["motivazione"], "decisa_da": d["decisa_da_nome"], "decisa_il": d["decisa_il"],
+                "stato_proprio": d["stato"], "dettaglio": d}
+    if tipo == "citazione":
+        d = PropostaMenzioneSerializer(o, context=ctx).data
+        c = d["contesto"]
+        return {"autore": d["autore_nome"], "quando": d["creata_il"], "fonte": d["fonte"],
+                "contesto": [{"t": c["prima"], "ruolo": None}, {"t": c["testo"], "ruolo": "proposta"}, {"t": c["dopo"], "ruolo": None}],
+                "schede": [d["entita_scheda"]] if d["entita_scheda"] else [], "avvisi": [a.get("messaggio", "") for a in d["avvisi"]],
+                "nota": d["nota"], "motivazione": d["motivazione"], "decisa_da": d["decisa_da_nome"], "decisa_il": d["decisa_il"],
+                "stato_proprio": d["stato"], "dettaglio": d}
+    if tipo == "data":
+        d = DataNelTestoSerializer(o, context=ctx).data
+        c = d["contesto"]
+        return {"autore": d["resp"], "quando": d["creata_il"], "fonte": d["fonte_titolo"],
+                "contesto": [{"t": c["prima"], "ruolo": None}, {"t": c["data"], "ruolo": "data"}, {"t": c["dopo"], "ruolo": None}],
+                "schede": [], "avvisi": [], "nota": "", "motivazione": d["motivazione"], "decisa_da": d["decisa_da"],
+                "decisa_il": d["decisa_il"], "stato_proprio": d["stato"], "dettaglio": d}
+    if tipo == "wikidata":
+        d = DatoEsternoSerializer(o, context=ctx).data
+        return {"autore": "Wikidata", "quando": d["letto_il"], "fonte": None, "contesto": None,
+                "schede": [x for x in (d["entita_scheda"], d["oggetto_scheda"]) if x], "avvisi": [], "nota": "",
+                "motivazione": d["motivazione"], "decisa_da": d["decisa_da"], "decisa_il": d["decisa_il"],
+                "stato_proprio": d["stato"], "dettaglio": d}
+    d = RelazioneSerializer(o, context=ctx).data
+    d["tipi_possibili"] = [{"codice": rt.code, "etichetta": rt.label} for rt in (tipi if tipi is not None else _tipi_relazione())
+                           if (rt.oggetto == "luogo") == (o.obj.kind == "place") and rt.code != d["tipo"]]
+    return {"autore": d["resp"], "quando": None, "fonte": d["fonte"],
+            "contesto": _pezzi(o.segment.text, tratti or []),
+            "schede": [d["soggetto"], d["oggetto"]], "avvisi": [], "nota": "",
+            "motivazione": d["nota"], "decisa_da": d["decisa_da"], "decisa_il": d["decisa_il"],
+            "stato_proprio": d["status"], "dettaglio": d}
+
+
+def _tipi_relazione():
+    from apps.factoids.models import RelationType
+    return list(RelationType.objects.order_by("label"))
+
+
+def voci_coda(voci, request) -> list[dict]:
+    tratti = _menzioni_relazioni([o for t, o in voci if t == "relazione"])
+    tipi = _tipi_relazione() if tratti else None
+    out = []
+    for tipo, o in voci:
+        v = voce_coda(tipo, o, request, tratti.get(o.pk) if tipo == "relazione" else None, tipi)
+        out.append({"voce": coda.chiave(tipo, o.pk), "tipo": tipo, "id": o.pk,
+                    "stato": coda.stato_di(tipo, v["stato_proprio"]), **v})
+    return out
 
 
 router.register("relazioni", RelazioneViewSet, basename="relazioni")

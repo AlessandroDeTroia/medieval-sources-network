@@ -1,0 +1,401 @@
+"""Coda unica delle proposte (REQ-UI-36): tutto ciò che aspetta la decisione di un amministratore, in un posto solo.
+
+Cinque tipi, ciascuno con le sue regole, che qui restano quelle di sempre (le funzioni che decidono sono le stesse
+delle code separate):
+
+- ``scheda``: proposte per la base comune (unire, separare, cambiare tipo… REQ-MOD-10);
+- ``citazione``: proposte sulla marcatura di un passo (REQ-MOD-13);
+- ``data``: date scritte nel testo e non marcate (REQ-ARR-32);
+- ``wikidata``: dati da Wikidata assenti dalla base (REQ-ARR-21), senza le presenze dei Regesta, che sono un'altra cosa;
+- ``relazione``: relazioni dei passi ancora da rivedere (REQ-ARR-17), di ogni origine, solo delle versioni in uso.
+
+Con una scheda scelta, ``ruolo`` dice come deve comparire: ``proposta`` (la scheda di cui si propone qualcosa, il
+soggetto di una relazione o di un dato), ``bersaglio`` (la scheda verso cui la si unisce, l'oggetto) o ``entrambe``.
+Nelle citazioni e nelle date la scheda conta in tutti e due i casi.
+
+Lo stato si legge allo stesso modo per tutti: ``attesa``, ``accettata`` (per le relazioni: convalidate o corrette),
+``rifiutata``. Un filtro che non vale per un tipo lo esclude: con una fonte scelta non compaiono le proposte sulle
+schede, che non hanno una fonte; con un livello o un'origine restano solo le relazioni.
+
+L'elenco «tutti i tipi» li mette uno dopo l'altro, prima quelli che vengono da una persona (schede, citazioni), poi
+quelli dei moduli (date, Wikidata, relazioni), ciascuno dal più vecchio o dal più recente; così le pagine sono
+esatte anche con migliaia di relazioni.
+
+Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516), AGPL-3.0-or-later
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+from django.db import transaction
+from django.db.models import Q
+from django.utils import timezone
+
+from apps.factoids import citazioni, multilivello
+from apps.factoids.models import Factoid, PropostaMenzione, RelationType, ReviewStatus
+from apps.prosopography.models import DatoEsterno, Entity, Proposta
+from apps.prosopography.vista import Vista, applica_proposta
+from apps.prosopography.wikidata import decidi as decidi_dato
+from apps.sources.models import DataNelTesto
+from apps.sources.non_marcate import decidi_data
+
+TIPI = ("scheda", "citazione", "data", "wikidata", "relazione")
+STATI = ("attesa", "accettata", "rifiutata")
+ESITI = ("accetta", "rifiuta", "correggi")
+#: oltre questo numero una scelta «tutte quelle dei filtri» si restringe prima di decidere
+MASSIMO_IN_BLOCCO = 20_000
+#: chi decide deve sempre motivare per questi tipi (anche accettando); per gli altri solo rifiutando o correggendo
+MOTIVO_SEMPRE = frozenset({"data", "wikidata"})
+
+_STATI_DI = {
+    "scheda": {"attesa": [Proposta.Stato.IN_ATTESA], "accettata": [Proposta.Stato.ACCETTATA],
+               "rifiutata": [Proposta.Stato.RIFIUTATA]},
+    "citazione": {"attesa": [PropostaMenzione.Stato.IN_ATTESA], "accettata": [PropostaMenzione.Stato.ACCETTATA],
+                  "rifiutata": [PropostaMenzione.Stato.RIFIUTATA]},
+    "data": {"attesa": [DataNelTesto.Stato.PROPOSTA], "accettata": [DataNelTesto.Stato.ACCETTATA],
+             "rifiutata": [DataNelTesto.Stato.RIFIUTATA]},
+    "wikidata": {"attesa": [DatoEsterno.Stato.PROPOSTA], "accettata": [DatoEsterno.Stato.ACCETTATO],
+                 "rifiutata": [DatoEsterno.Stato.RIFIUTATO]},
+    "relazione": {"attesa": [ReviewStatus.UNREVIEWED], "accettata": [ReviewStatus.VALIDATED, ReviewStatus.CORRECTED],
+                  "rifiutata": [ReviewStatus.REJECTED]},
+}
+_CAMPO_STATO = {"scheda": "stato", "citazione": "stato", "data": "stato", "wikidata": "stato", "relazione": "status"}
+
+
+def stato_di(tipo: str, valore: str) -> str:
+    """Lo stato comune (attesa, accettata, rifiutata) di uno stato proprio del tipo."""
+    for comune, propri in _STATI_DI[tipo].items():
+        if valore in propri:
+            return comune
+    return valore
+
+
+@dataclass
+class Filtri:
+    tipi: tuple[str, ...] = TIPI
+    stato: str = "attesa"                 # attesa, accettata, rifiutata o "" per tutti
+    scheda: int | None = None             # con le schede ricondotte a essa
+    ruolo: str = "entrambe"               # la scheda come «proposta» (soggetto), come «bersaglio» (oggetto) o entrambe
+    fonte: int | None = None
+    testo: str = ""
+    livello: str = ""                     # solo relazioni
+    origine: str = ""                     # solo relazioni: fonte, modulo, studioso
+    tipo_relazione: str = ""              # solo relazioni
+    ordine: str = "vecchie"               # vecchie o recenti
+    errori: list[str] = field(default_factory=list)
+
+    @classmethod
+    def da(cls, q) -> Filtri:
+        """Dai parametri di una richiesta (GET) o dal corpo di una decisione in blocco."""
+        f = cls()
+        get = q.get
+        tipi = get("tipi") or get("tipo") or ""
+        if isinstance(tipi, str):
+            tipi = [t for t in tipi.split(",") if t]
+        if tipi:
+            sconosciuti = [t for t in tipi if t not in TIPI]
+            if sconosciuti:
+                f.errori.append(f"tipo sconosciuto: {', '.join(sconosciuti)} (tipi: {', '.join(TIPI)})")
+            f.tipi = tuple(t for t in TIPI if t in tipi)
+        stato = get("stato")
+        if stato is not None:
+            stato = "" if stato in ("", "tutte", "tutti") else str(stato)
+            if stato and stato not in STATI:
+                f.errori.append(f"stato: {', '.join(STATI)} o tutte")
+            f.stato = stato
+        for nome in ("scheda", "fonte"):
+            v = get(nome)
+            if v not in (None, ""):
+                try:
+                    setattr(f, nome, int(v))
+                except (TypeError, ValueError):
+                    f.errori.append(f"«{nome}» vuole un numero")
+        ruolo = str(get("ruolo") or "entrambe")
+        if ruolo not in ("entrambe", "proposta", "bersaglio"):
+            f.errori.append("ruolo: entrambe, proposta o bersaglio")
+        f.ruolo = ruolo
+        f.testo = str(get("q") or get("testo") or "").strip()[:200]
+        f.livello = str(get("livello") or "")
+        f.origine = str(get("origine") or "")
+        f.tipo_relazione = str(get("tipo_relazione") or "")
+        if f.origine and f.origine not in set(multilivello.ORIGINE.values()):
+            f.errori.append(f"origine: {', '.join(sorted(set(multilivello.ORIGINE.values())))}")
+        ordine = str(get("ordine") or "vecchie")
+        f.ordine = ordine if ordine in ("vecchie", "recenti") else "vecchie"
+        return f
+
+    def vale_per(self, tipo: str) -> bool:
+        """Un filtro che non ha senso per un tipo lo esclude."""
+        if tipo not in self.tipi:
+            return False
+        if (self.livello or self.origine or self.tipo_relazione) and tipo != "relazione":
+            return False
+        return not (self.fonte is not None and tipo in ("scheda", "wikidata"))
+
+
+def _alias(scheda: int) -> set[int]:
+    return Vista.comune().alias({scheda}) | set(Entity.objects.filter(merged_into_id=scheda).values_list("pk", flat=True))
+
+
+def queryset(tipo: str, f: Filtri, utente):
+    """Le voci di un tipo con i filtri, nell'ordine scelto; None se il tipo non entra (filtro o permessi)."""
+    if not f.vale_per(tipo):
+        return None
+    staff = bool(getattr(utente, "is_staff", False))
+    if not staff and tipo not in ("scheda", "citazione"):
+        return None                       # chi non amministra vede solo le sue proposte
+    ids = _alias(f.scheda) if f.scheda is not None else None
+    t = f.testo
+
+    def ruolo(principale: str, altra: str) -> Q:
+        """La scheda scelta come principale (di cui si propone, soggetto) o come bersaglio (unione, oggetto)."""
+        a, b = Q(**{f"{principale}__in": ids}), Q(**{f"{altra}__in": ids})
+        return a if f.ruolo == "proposta" else b if f.ruolo == "bersaglio" else a | b
+    if tipo == "scheda":
+        qs = Proposta.objects.select_related("entita", "bersaglio", "autore", "decisa_da")
+        if ids is not None:
+            qs = qs.filter(ruolo("entita_id", "bersaglio_id"))
+        if t:
+            qs = qs.filter(Q(entita__label__icontains=t) | Q(bersaglio__label__icontains=t) | Q(nota__icontains=t))
+    elif tipo == "citazione":
+        qs = PropostaMenzione.objects.select_related("autore", "decisa_da", "entita", "segmento", "versione__source")
+        if ids is not None:
+            qs = qs.filter(entita_id__in=ids)
+        if f.fonte is not None:
+            qs = qs.filter(versione__source_id=f.fonte)
+        if t:
+            qs = qs.filter(Q(testo__icontains=t) | Q(entita__label__icontains=t) | Q(nuova_label__icontains=t)
+                           | Q(nota__icontains=t))
+    elif tipo == "data":
+        qs = DataNelTesto.objects.select_related("segmento__document__version__source", "decisa_da")
+        if ids is not None:
+            qs = qs.filter(segmento__mentions__entity_id__in=ids).distinct()
+        if f.fonte is not None:
+            qs = qs.filter(segmento__document__version__source_id=f.fonte)
+        if t:
+            qs = qs.filter(Q(testo__icontains=t) | Q(segmento__document__title__icontains=t))
+    elif tipo == "wikidata":
+        qs = DatoEsterno.objects.filter(archivio="wikidata").exclude(tipo=DatoEsterno.Tipo.PRESENZA).filter(
+            stato__in=[DatoEsterno.Stato.PROPOSTA, DatoEsterno.Stato.ACCETTATO, DatoEsterno.Stato.RIFIUTATO]
+        ).select_related("entita", "oggetto", "decisa_da")
+        if ids is not None:
+            qs = qs.filter(ruolo("entita_id", "oggetto_id"))
+        if t:
+            qs = qs.filter(Q(entita__label__icontains=t) | Q(etichetta__icontains=t) | Q(oggetto__label__icontains=t))
+    else:
+        qs = multilivello.relazioni({k: v for k, v in (("livello", f.livello), ("origine", f.origine),
+                                                       ("tipo", f.tipo_relazione)) if v})
+        if ids is not None:
+            qs = qs.filter(ruolo("subject_id", "obj_id"))
+        if f.fonte is not None:
+            qs = qs.filter(segment__document__version__source_id=f.fonte)
+        if t:
+            qs = qs.filter(Q(subject__label__icontains=t) | Q(obj__label__icontains=t)
+                           | Q(relation_type__label__icontains=t))
+    if not staff:
+        qs = qs.filter(autore=utente)
+    if f.stato:
+        qs = qs.filter(**{f"{_CAMPO_STATO[tipo]}__in": _STATI_DI[tipo][f.stato]})
+    return qs.order_by("pk" if f.ordine == "vecchie" else "-pk")
+
+
+def conteggi(f: Filtri, utente) -> dict[str, int]:
+    """Quante voci per tipo con tutti i filtri tranne la scelta dei tipi: i numeri accanto a ogni tipo."""
+    tutti = Filtri(**{**f.__dict__, "tipi": TIPI, "errori": []})
+    out = {}
+    for tipo in TIPI:
+        qs = queryset(tipo, tutti, utente)
+        if qs is not None:
+            out[tipo] = qs.count()
+    return out
+
+
+def pagina(f: Filtri, utente, inizio: int, quante: int) -> tuple[list[tuple[str, object]], int]:
+    """Una pagina dell'elenco: i tipi uno dopo l'altro. Restituisce le voci (tipo, oggetto) e il totale."""
+    pezzi = [(tipo, qs, qs.count()) for tipo in TIPI if (qs := queryset(tipo, f, utente)) is not None]
+    totale = sum(n for _, _, n in pezzi)
+    voci, salta, resta = [], inizio, quante
+    for tipo, qs, n in pezzi:
+        if resta <= 0:
+            break
+        if salta >= n:
+            salta -= n
+            continue
+        for o in qs[salta:salta + resta]:
+            voci.append((tipo, o))
+        resta -= min(n - salta, resta)
+        salta = 0
+    return voci, totale
+
+
+def chiave(tipo: str, pk: int) -> str:
+    return f"{tipo}:{pk}"
+
+
+def leggi_chiavi(chiavi) -> dict[str, list[int]]:
+    """Da ["relazione:12", "scheda:3"] a {"relazione": [12], "scheda": [3]}, nell'ordine dato e senza doppioni."""
+    if not isinstance(chiavi, list) or not all(isinstance(c, str) for c in chiavi):
+        raise ValueError("«voci» vuole un elenco come [\"relazione:12\", \"scheda:3\"]")
+    per: dict[str, list[int]] = {}
+    for c in dict.fromkeys(chiavi):
+        tipo, _, pk = c.partition(":")
+        if tipo not in TIPI or not pk.isdigit():
+            raise ValueError(f"voce non valida: {c}")
+        per.setdefault(tipo, []).append(int(pk))
+    return per
+
+
+# ------------------------------------------------------------------ decidere
+class Decisione:
+    """Lo stesso esito per molte voci, anche di tipi diversi; ``prova`` dice che cosa succederebbe senza decidere.
+
+    Ogni voce si decide da sé (una che non si può decidere non ferma le altre, e si dice perché). Le relazioni si
+    decidono in blocco con un aggiornamento solo, e la cache delle reti si svuota una volta alla fine."""
+
+    def __init__(self, utente, esito: str, motivazione: str = "", tipo_relazione: str | None = None):
+        if esito not in ESITI:
+            raise ValueError(f"esito: {', '.join(ESITI)}")
+        self.utente, self.esito = utente, esito
+        self.motivazione = (motivazione or "").strip()
+        self.tipo_relazione = tipo_relazione or None
+        self.rt = None
+        if esito == "correggi":
+            if not self.tipo_relazione:
+                raise ValueError("per correggere serve il tipo di relazione giusto")
+            self.rt = RelationType.objects.filter(code=self.tipo_relazione).first()
+            if self.rt is None:
+                raise ValueError(f"tipo di relazione sconosciuto: {self.tipo_relazione}")
+
+    def _motivo_mancante(self, tipo: str) -> str | None:
+        if self.motivazione:
+            return None
+        if tipo in MOTIVO_SEMPRE:
+            return "serve una motivazione"
+        if self.esito == "rifiuta":
+            return "per rifiutare serve una motivazione"
+        if self.esito == "correggi":
+            return "per correggere serve una nota"
+        return None
+
+    def _oggetti(self, tipo: str, ids: list[int]) -> dict[int, object]:
+        f = Filtri(tipi=(tipo,), stato="")
+        qs = queryset(tipo, f, self.utente)
+        return {} if qs is None else {o.pk: o for o in qs.filter(pk__in=ids)}
+
+    def applica(self, per: dict[str, list[int]], prova: bool = False) -> dict:
+        decise: list[str] = []
+        errori: list[dict] = []
+        per_tipo: dict[str, dict[str, int]] = {}
+        relazioni_cambiate = False
+        for tipo in TIPI:
+            ids = per.get(tipo)
+            if not ids:
+                continue
+            conto = per_tipo.setdefault(tipo, {"decise": 0, "saltate": 0})
+
+            def salta(pk: int, perche: str, tipo=tipo, conto=conto):
+                errori.append({"voce": chiave(tipo, pk), "errore": perche})
+                conto["saltate"] += 1
+
+            if self.esito == "correggi" and tipo != "relazione":
+                for pk in ids:
+                    salta(pk, "si corregge il tipo solo di una relazione")
+                continue
+            if motivo := self._motivo_mancante(tipo):
+                for pk in ids:
+                    salta(pk, motivo)
+                continue
+            oggetti = self._oggetti(tipo, ids)
+            if tipo == "relazione":
+                relazioni_cambiate |= self._relazioni(ids, oggetti, prova, decise, salta, conto)
+                continue
+            for pk in ids:
+                o = oggetti.get(pk)
+                if o is None:
+                    salta(pk, "voce inesistente")
+                    continue
+                stato = stato_di(tipo, getattr(o, _CAMPO_STATO[tipo]))
+                if stato != "attesa":
+                    salta(pk, f"è già {stato}")
+                    continue
+                if prova:
+                    conto["decise"] += 1
+                    decise.append(chiave(tipo, pk))
+                    continue
+                try:
+                    with transaction.atomic():
+                        self._uno(tipo, o)
+                except (ValueError, citazioni.PropostaError) as exc:
+                    salta(pk, str(exc))
+                    continue
+                conto["decise"] += 1
+                decise.append(chiave(tipo, pk))
+        if relazioni_cambiate and not prova:
+            multilivello._invalida()
+        return {"decise": decise, "errori": errori, "per_tipo": per_tipo, "prova": prova}
+
+    def _uno(self, tipo: str, o) -> None:
+        accetta = self.esito == "accetta"
+        if tipo == "scheda":
+            applica_proposta(o, self.utente, accetta, self.motivazione)
+        elif tipo == "citazione":
+            citazioni.decidi(o, self.utente, accetta, self.motivazione)
+        elif tipo == "data":
+            decidi_data(o, self.utente, accetta, self.motivazione)
+        elif tipo == "wikidata":
+            decidi_dato(o, self.utente, accetta, self.motivazione)
+
+    def _relazioni(self, ids, oggetti, prova, decise, salta, conto) -> bool:
+        buone = []
+        for pk in ids:
+            r = oggetti.get(pk)
+            if r is None:
+                salta(pk, "relazione inesistente o di una fonte non in uso")
+            elif r.status != ReviewStatus.UNREVIEWED:
+                salta(pk, f"è già {stato_di('relazione', r.status)}")
+            elif self.rt is not None and (self.rt.oggetto == "luogo") != (r.obj.kind == "place"):
+                salta(pk, f"«{self.rt.label}» vuole come oggetto "
+                          f"{'un luogo' if self.rt.oggetto == 'luogo' else 'una persona o un gruppo'}")
+            elif self.rt is not None and r.relation_type_id == self.rt.pk:
+                salta(pk, "ha già questo tipo")
+            else:
+                buone.append(pk)
+        conto["decise"] += len(buone)
+        decise.extend(chiave("relazione", pk) for pk in buone)
+        if prova or not buone:
+            return False
+        stato = {"accetta": ReviewStatus.VALIDATED, "rifiuta": ReviewStatus.REJECTED, "correggi": ReviewStatus.CORRECTED}
+        campi = {"status": stato[self.esito], "nota": self.motivazione, "decisa_da": self.utente,
+                 "decisa_il": timezone.now()}
+        if self.rt is not None:
+            campi["relation_type"] = self.rt
+        with transaction.atomic():
+            Factoid.objects.filter(pk__in=buone, status=ReviewStatus.UNREVIEWED).update(**campi)
+        return True
+
+
+def scelte_dai_filtri(f: Filtri, utente) -> dict[str, list[int]]:
+    """Le voci in attesa che rispondono ai filtri, per decidere «tutte quelle dei filtri»."""
+    f = Filtri(**{**f.__dict__, "stato": "attesa", "errori": []})
+    per, n = {}, 0
+    for tipo in TIPI:
+        qs = queryset(tipo, f, utente)
+        if qs is None:
+            continue
+        ids = list(qs.values_list("pk", flat=True)[:MASSIMO_IN_BLOCCO + 1 - n])
+        n += len(ids)
+        if ids:
+            per[tipo] = ids
+        if n > MASSIMO_IN_BLOCCO:
+            raise ValueError(f"più di {MASSIMO_IN_BLOCCO} voci: restringi i filtri")
+    return per
+
+
+def da_decidere() -> dict:
+    """Quante voci aspettano un amministratore, per tipo: il numero sulla voce del menu (REQ-UI-32)."""
+    out = citazioni.da_decidere()
+    out.pop("totale", None)
+    out["wikidata"] = DatoEsterno.objects.filter(archivio="wikidata", stato=DatoEsterno.Stato.PROPOSTA).exclude(
+        tipo=DatoEsterno.Tipo.PRESENZA).count()
+    out["relazioni"] = multilivello.relazioni({"stato": ReviewStatus.UNREVIEWED}).count()
+    return {**out, "totale": sum(out.values())}

@@ -66,6 +66,7 @@ l'esito con la motivazione; l'esito arriva anche tra le notifiche.
 
 ## Decidere, in Amministrazione → Proposte
 
+Le proposte sulle citazioni sono nella casella delle proposte, con il tipo «Citazioni» (`proposte-coda.md`).
 Ogni proposta mostra:
 
 - il passo, con il tratto evidenziato e qualche parola prima e dopo;
@@ -88,8 +89,8 @@ di revisione, quindi una menzione rifiutata ma presente continuerebbe a pesare.
 ## Il contatore delle proposte da decidere
 
 Gli amministratori vedono un numero sulla voce Amministrazione del menu e sulla scheda Proposte, come i contatori
-dei social network. Il numero somma le proposte sulle schede (REQ-MOD-10), sulle citazioni e sulle date nel testo
-(REQ-ARR-32).
+dei social network. Il numero somma le proposte sulle schede (REQ-MOD-10), sulle citazioni, sulle date nel testo
+(REQ-ARR-32), le parentele proposte da Wikidata (REQ-ARR-21) e le relazioni da rivedere (REQ-ARR-17, REQ-UI-36).
 
 - Si aggiorna ogni minuto, solo con la pagina in primo piano, e subito dopo ogni decisione.
 - Sparisce quando non ci sono proposte. Oltre 99 diventa «99+».
@@ -116,7 +117,7 @@ dei social network. Il numero somma le proposte sulle schede (REQ-MOD-10), sulle
 | `POST /api/proposte-citazioni/` | con accesso | `segmento`, `start`, `end` (in caratteri nel passo), `entita` oppure `nuova: {label, kind}`, `menzione` (facoltativa), `nota`. Con `anteprima: true` restituisce tratto e avvisi senza salvare |
 | `DELETE /api/proposte-citazioni/{id}/` | chi l'ha fatta | ritira una proposta in attesa |
 | `POST /api/proposte-citazioni/{id}/esito/` | amministratori | `esito`: `accettata` o `rifiutata`, con `motivazione` |
-| `GET /api/proposte/da-decidere/` | amministratori | `{schede, citazioni, date, totale}` |
+| `GET /api/proposte/da-decidere/` | amministratori | `{schede, citazioni, date, wikidata, relazioni, totale}` |
 
 Il testo del Lettore (`GET /api/versioni/{id}/testo/`) ora dà anche l'`id` di ogni menzione, per partire da quella.
 
@@ -124,7 +125,7 @@ Codice:
 
 - backend: `backend/apps/factoids/citazioni.py` (regole), il modello `PropostaMenzione` in
   `backend/apps/factoids/models.py`, e le notifiche in `backend/apps/notifications/segnali.py`;
-- frontend: `frontend/src/components/ProponiCitazione.vue`, `ProposteCitazioni.vue` e `frontend/src/proposte.ts`
+- frontend: `frontend/src/components/ProponiCitazione.vue`, `ProposteCoda.vue`, `VoceProposta.vue` e `frontend/src/proposte.ts`
   (contatore).
 
 Test:

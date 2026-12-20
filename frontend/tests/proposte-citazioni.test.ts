@@ -9,7 +9,6 @@ vi.mock('../src/api', async (importOriginal) => ({
 }))
 import * as api from '../src/api'
 import ProponiCitazione from '../src/components/ProponiCitazione.vue'
-import ProposteCitazioni from '../src/components/ProposteCitazioni.vue'
 import * as pr from '../src/proposte'
 import { azzeraSessione, sessione } from '../src/sessione'
 import AmministrazioneView from '../src/views/AmministrazioneView.vue'
@@ -52,7 +51,9 @@ beforeEach(() => {
     if (path === 'versioni/7/testo/') return structuredClone(d.testo)
     if (path === 'versioni/7/indice/') return structuredClone(d.indice)
     if (path === 'notifiche/conteggio/') return { non_lette: 0 }
-    if (path === 'date-nel-testo/') return pagina([])
+    if (path === 'proposte/coda/') return { totale: 0, inizio: 0, quante: 40, per_tipo: {}, risultati: [] }
+    if (path === 'fonti/') return []
+    if (path === 'livelli/') return { livelli: [], tipi: [], regole: {} }
     if (['proposte/', 'decisioni/'].includes(path)) return []
     throw new Error(`404 – ${path}`)
   })
@@ -244,42 +245,6 @@ describe('Proporre una marcatura dalle menzioni della scheda (REQ-MOD-13)', () =
   })
 })
 
-describe('Decidere le proposte sulle citazioni (REQ-MOD-13)', () => {
-  it('REQ-MOD-13 l\'amministratore vede passo, marcatura di prima e proposta, e decide; «tutte» toglie il filtro', async () => {
-    post.mockResolvedValue({ ...PROPOSTA, stato: 'accettata' })
-    const { wrapper } = await monta(ProposteCitazioni)
-    expect(get).toHaveBeenCalledWith('proposte-citazioni/', { stato: 'in attesa' })
-    expect(wrapper.find('mark').text()).toBe('Federicus Lancee')
-    expect(wrapper.find('.da').text()).toBe('«Federicus» Federico')
-    expect(wrapper.find('.cambio a').attributes('href')).toBe('/schede/8')
-    expect(wrapper.text()).toContain('studioso, ')
-    expect(wrapper.text()).toContain('il cognome è nel testo')
-    await wrapper.find('input[aria-label="Motivazione per la proposta «Federicus Lancee»"]').setValue('cognome esplicito')
-    await wrapper.findAll('button').find(b => b.text() === 'Accetta')!.trigger('click')
-    await flushPromises()
-    expect(post).toHaveBeenCalledWith('proposte-citazioni/31/esito/', { esito: 'accettata', motivazione: 'cognome esplicito' })
-    await wrapper.find('input[value=""]').setValue(true)
-    await flushPromises()
-    expect(get).toHaveBeenLastCalledWith('proposte-citazioni/', {})
-  })
-
-  it('REQ-MOD-13 chi propone non decide: vede l\'attesa o l\'esito e ritira le sue', async () => {
-    sessione.value = { ...STUDIOSO }
-    const { wrapper } = await monta(ProposteCitazioni)
-    expect(wrapper.find('h2').text()).toBe('Le mie proposte sulle citazioni')
-    expect(wrapper.findAll('button').some(b => b.text() === 'Accetta')).toBe(false)
-    expect(wrapper.text()).toContain('In attesa di decisione.')
-    await wrapper.findAll('button').find(b => b.text() === 'Ritira')!.trigger('click')
-    await flushPromises()
-    expect(elimina).toHaveBeenCalledWith('proposte-citazioni/31/')
-
-    get.mockImplementation(async () => pagina([{ ...PROPOSTA, stato: 'rifiutata', motivazione: 'è il padre', decisa_da_nome: 'admin', decisa_il: '2026-12-18T12:00:00Z' }]))
-    const deciso = (await monta(ProposteCitazioni)).wrapper
-    expect(deciso.find('.esito').text()).toContain('rifiutata')
-    expect(deciso.find('.esito').text()).toContain('è il padre')
-  })
-})
-
 describe('Proposte da decidere nel menu (REQ-UI-32)', () => {
   it('REQ-UI-32 cifra, descrizione accessibile, controllo periodico solo con la pagina in vista', async () => {
     expect(pr.cifra(7)).toBe('7')
@@ -344,6 +309,6 @@ describe('Proposte da decidere nel menu (REQ-UI-32)', () => {
     expect(scheda.find('.sr-only').text()).toContain('5 proposte da decidere')
     expect(scheda.attributes('title')).toContain('3 sulle citazioni')
     expect(wrapper.findAll('.contatore-scheda')).toHaveLength(1)
-    expect(wrapper.find('.proposte-citazioni').exists()).toBe(true)
+    expect(wrapper.find('.coda').exists()).toBe(true)
   })
 })
