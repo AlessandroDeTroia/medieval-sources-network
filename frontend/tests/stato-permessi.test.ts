@@ -182,7 +182,7 @@ describe('REQ-UI-23 che cosa si può fare', () => {
     sessione.value = { autenticato: true, utente: 'studioso', amministratore: false, accesso_riservato: false }
     const w = mount(CosaPuoiFare, { props: { sezione: 'prova', voci: PERMESSI_REVISIONE }, global: { plugins: [router] } })
     expect(w.find('details').attributes('open')).toBeUndefined()                   // chiuso, anche alla prima visita
-    expect(w.find('summary').text()).toContain('con accesso · 2 su 6')
+    expect(w.find('summary').text()).toContain('con accesso · 3 su 7')
     expect(w.findAll('li.no')).toHaveLength(4)
     ;(w.find('details').element as HTMLDetailsElement).open = true
     await w.find('details').trigger('toggle')

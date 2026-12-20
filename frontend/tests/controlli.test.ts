@@ -14,6 +14,12 @@ import * as d from './dati'
 const get = api.get as unknown as ReturnType<typeof vi.fn>
 const post = api.post as unknown as ReturnType<typeof vi.fn>
 const ADMIN = { autenticato: true, utente: 'admin', amministratore: true, accesso_riservato: false }
+
+/** Le righe delle anomalie sono compatte: il dettaglio con le scelte si apre con un clic sul messaggio (REQ-UI-35). */
+async function apriTutte(w: { findAll: (s: string) => { trigger: (e: string) => Promise<void> }[] }) {
+  for (const b of w.findAll('li.anomalia .messaggio')) await b.trigger('click')
+}
+
 beforeEach(() => { get.mockReset(); post.mockReset(); azzeraSessione() })
 
 describe('Controlli successivi nella coda di revisione', () => {
@@ -47,11 +53,13 @@ describe('Controlli successivi nella coda di revisione', () => {
       'controlli/': d.page([]),
     })
     const { wrapper } = await monta(RevisioneView)
+    await apriTutte(wrapper)
     expect(wrapper.find('section.controls').text()).toContain('Nessun controllo registrato')
     const form = wrapper.findAll('form').find(f => f.text().includes('solo le segnalate'))!
     await form.findAll('select')[1].setValue('non più rilevate')
     await flushPromises()
     expect(get).toHaveBeenLastCalledWith('anomalie/', expect.objectContaining({ in_uso: 'true', attiva: 'false' }))
+    await apriTutte(wrapper)
     const riga = wrapper.find('li.anomalia')
     expect(riga.text()).toContain('duplicato_candidato')
     expect(riga.text()).toContain('intera base')
@@ -63,6 +71,7 @@ describe('Controlli successivi nella coda di revisione', () => {
     post.mockRejectedValueOnce(new Error("serve l'accesso come amministratore"))
     sessione.value = { ...ADMIN }
     const { wrapper } = await monta(RevisioneView)
+    await apriTutte(wrapper)
     await wrapper.find('section.controls button').trigger('click')
     await flushPromises()
     expect(wrapper.find('section.controls > p.error').text()).toContain("serve l'accesso")
@@ -72,6 +81,7 @@ describe('Controlli successivi nella coda di revisione', () => {
     simulaApi(api as never, { 'anomalie/': d.page(d.anomalie), 'controlli/': d.page(d.controlli) })
     sessione.value = { ...ADMIN, utente: 'studioso', amministratore: false }
     const { wrapper } = await monta(RevisioneView)
+    await apriTutte(wrapper)
     expect(wrapper.find('section.controls tbody tr').exists()).toBe(true)
     const riesegui = wrapper.find('section.controls button')                     // visibile, con il motivo (REQ-UI-23)
     expect(riesegui.attributes('aria-disabled')).toBe('true')

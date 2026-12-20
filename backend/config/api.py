@@ -578,6 +578,23 @@ class SourceVersionViewSet(viewsets.ReadOnlyModelViewSet):
         version.refresh_from_db()
         return Response({**self._revisione(version), "edizioni_decise": len(tutte)})
 
+    @action(detail=False, methods=["post"], url_path="esito-in-blocco", permission_classes=[permissions.IsAdminUser])
+    def esito_in_blocco(self, request):
+        """Lo stesso esito, con la stessa motivazione, per più versioni scelte nella revisione (REQ-UI-35):
+        per esempio ammettere insieme le versioni nuove trattenute (REQ-VAL-G8)."""
+        ids = [int(x) for x in (request.data.get("ids") or []) if str(x).isdigit()]
+        esito = request.data.get("esito")
+        motivazione = (request.data.get("motivazione") or "").strip()
+        if esito not in SourceVersion.Outcome.values:
+            return Response({"errore": f"esito non valido: {esito}"}, status=400)
+        if not motivazione:
+            return Response({"errore": "la motivazione è obbligatoria"}, status=400)
+        if not ids:
+            return Response({"errore": "nessuna versione scelta"}, status=400)
+        n = SourceVersion.objects.filter(pk__in=ids).update(
+            outcome=esito, outcome_reason=motivazione, outcome_decided_by=request.user, outcome_decided_at=timezone.now())
+        return Response({"edizioni_decise": n, "esito": esito})
+
     @action(detail=True)
     def testo(self, request, pk=None):
         """Testo per pagine di 50 documenti: ``pagina`` (da 1) oppure ``documento``, che apre la sua pagina."""
@@ -743,7 +760,13 @@ class AnomalyViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.
 
     def get_queryset(self):
         qs = Anomaly.objects.select_related("decided_by").prefetch_related("segnalazioni__autore").order_by("version", "code")
-        q = self.request.query_params
+        return self.filtra(qs, self.request.query_params)
+
+    MASSIMO_SELEZIONE = 20_000
+
+    @staticmethod
+    def filtra(qs, q):
+        """I filtri dell'elenco, usati anche per scegliere «tutte quelle che rispondono ai filtri» (REQ-UI-35)."""
         if q.get("segnalate") == "true":                  # coda dell'amministratore: segnalate e non ancora decise
             qs = qs.filter(segnalazioni__isnull=False, decision_status=Anomaly.DecisionStatus.AUTO).distinct()
         for param in ("severity", "decision_status", "rule", "version", "level"):
@@ -759,7 +782,75 @@ class AnomalyViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.
         if testo := (q.get("q") or "").strip():
             qs = qs.filter(models_q(message__icontains=testo) | models_q(target__icontains=testo)
                            | models_q(rule__icontains=testo))
+        if (gruppo := str(q.get("gruppo") or "")).isdigit():   # le edizioni di un gruppo di fonti (REQ-AGG-10)
+            qs = qs.filter(version__source__gruppo_id=int(gruppo))
+        if regole := q.get("regole"):
+            elenco = regole if isinstance(regole, list) else str(regole).split(",")
+            qs = qs.filter(rule__in=[r for r in elenco if r])
         return qs
+
+    @action(detail=False)
+    def gruppi(self, request):
+        """Le anomalie che rispondono ai filtri raggruppate per regola e gravità, le più numerose prima (REQ-UI-35):
+        per rivedere insieme le cose dello stesso tipo. Per ogni gruppo un messaggio d'esempio e quante edizioni."""
+        from django.db.models import Count, Min
+        qs = self.filtra(Anomaly.objects.all(), request.query_params).order_by()
+        righe = (qs.values("rule", "severity")
+                 .annotate(n=Count("pk", distinct=True), edizioni=Count("version", distinct=True), esempio=Min("message"),
+                           da_rivedere=Count("pk", distinct=True, filter=models_q(decision_status=Anomaly.DecisionStatus.AUTO)))
+                 .order_by("-n", "rule"))
+        return Response({"count": qs.values("pk").distinct().count(), "results": list(righe[:500])})
+
+    def _selezione(self, data):
+        """Le anomalie scelte: ``ids`` (scelte una per una) più quelle che rispondono a ``filtri`` (gli stessi
+        parametri dell'elenco, con ``regole`` per i gruppi interi). Al più MASSIMO_SELEZIONE."""
+        ids = [int(x) for x in (data.get("ids") or []) if str(x).isdigit()]
+        cond = models_q(pk__in=ids)
+        if isinstance(data.get("filtri"), dict):
+            cond |= models_q(pk__in=self.filtra(Anomaly.objects.all(), data["filtri"]).values("pk"))
+        elif not ids:
+            return None
+        return Anomaly.objects.filter(cond).order_by("pk")
+
+    SINCRONE = 1000          # oltre, la decisione va in coda come attività interrompibile (REQ-UI-31)
+    CAMPIONE_PROVA = 2000    # oltre, l'anteprima guarda un campione e stima il resto
+
+    @action(detail=False, methods=["post"], permission_classes=[permissions.IsAuthenticated])
+    def selezione(self, request):
+        """Una decisione (amministratori) o una segnalazione (chi ha un account) su molte anomalie insieme (REQ-UI-35).
+
+        ``{ids?, filtri?, decision, reason, prova?}``. Ogni anomalia riceve la decisione solo se è tra le sue scelte
+        (REQ-VAL-G9): le altre si saltano e si contano. Con ``prova: true`` non cambia nulla e dice che cosa succederebbe,
+        per tipo di oggetto, con l'effetto di ciascun tipo: è l'anteprima che si vede prima di confermare. Oltre
+        SINCRONE anomalie la decisione va in coda (risposta 202 con ``task``) e si segue nelle Attività."""
+        from apps.quality.effetti import decidi_molte
+        decision = request.data.get("decision")
+        reason = (request.data.get("reason") or "").strip()
+        prova = bool(request.data.get("prova"))
+        if decision not in (Anomaly.Decision.ACCEPT, Anomaly.Decision.REJECT, Anomaly.Decision.MERGE):
+            return Response({"errore": "decisione: «accettare» (va bene), «rifiutare» (escludi) o «unire»"}, status=400)
+        if not prova and not reason:
+            return Response({"errore": "la motivazione è obbligatoria"}, status=400)
+        qs = self._selezione(request.data)
+        if qs is None:
+            return Response({"errore": "nessuna anomalia scelta (ids o filtri)"}, status=400)
+        ids = list(qs.values_list("pk", flat=True)[:self.MASSIMO_SELEZIONE + 1])
+        if len(ids) > self.MASSIMO_SELEZIONE:
+            return Response({"errore": f"troppe anomalie in una volta: al più {self.MASSIMO_SELEZIONE}; "
+                                       "restringere i filtri"}, status=400)
+        if prova:
+            return Response(decidi_molte(ids, decision, reason, request.user, prova=True, campione=self.CAMPIONE_PROVA))
+        if len(ids) <= self.SINCRONE:
+            with transaction.atomic():
+                return Response(decidi_molte(ids, decision, reason, request.user))
+        from apps.notifications.attivita import avviata_da
+        from apps.quality.tasks import decidi_selezione
+        r = decidi_selezione.delay(ids, decision, reason, request.user.pk)
+        avviata_da(r.id, request.user)
+        payload = {"task": r.id, "totale": len(ids), "in_coda": True}
+        if r.ready():                                   # esecuzione immediata (collaudo)
+            payload.update(r.get())
+        return Response(payload, status=202)
 
     @action(detail=False, methods=["post"], url_path="decidi-in-blocco", permission_classes=[permissions.IsAdminUser])
     def decidi_in_blocco(self, request):

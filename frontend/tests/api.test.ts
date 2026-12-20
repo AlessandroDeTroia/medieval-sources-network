@@ -174,6 +174,11 @@ describe('Versione dimostrativa statica', () => {
     expect((await api.get<E>('anomalie/', { in_uso: 'true', decision_status: 'automatica, non rivista', attiva: 'true' })).count).toBe(1)
     expect((await api.get<E>('anomalie/', { q: 'stessa persona' })).results.map(a => a.id)).toEqual([2])
     expect((await api.get<E>('anomalie/', { version: 7, segnalate: 'true' })).count).toBe(0)
+    // REQ-UI-35: gruppi per regola anche nella versione dimostrativa
+    const g = await api.get<{ count: number; results: { rule: string; n: number; edizioni: number }[] }>('anomalie/gruppi/', {})
+    expect(g.count).toBe(2)
+    expect(g.results.map(x => [x.rule, x.n])).toEqual([['duplicato_candidato', 1], [d.anomalie[0].rule, 1]].sort((a, b) => String(a[0]).localeCompare(String(b[0]))))
+    expect((await api.get<E>('anomalie/', { regole: 'duplicato_candidato' })).count).toBe(1)
   })
 
   it('REQ-ESP-05 REQ-ANA-11 esplorazione: combinazioni precalcolate cercate per chiave', async () => {

@@ -203,3 +203,49 @@ def eredita(version) -> int:
         a.save()
         n += 1
     return n
+
+
+def decidi_molte(ids: list[int], decisione: str, motivo: str, utente, *, prova: bool = False,
+                 campione: int | None = None) -> dict:
+    """La stessa decisione (amministratori) o segnalazione (gli altri) su molte anomalie (REQ-UI-35).
+
+    Ogni anomalia la riceve solo se è tra le sue scelte; le altre si saltano e si contano, per tipo. Con ``prova``
+    non cambia nulla: dice che cosa succederebbe. Con ``campione`` la prova guarda solo le prime N e stima il resto
+    in proporzione (``stima: true``), perché riconoscere l'oggetto di ogni anomalia costa una lettura del database."""
+    from collections import Counter
+
+    from apps.quality.models import Segnalazione
+    from rfm.avanzamento import ciclo
+    guardate = ids[:campione] if prova and campione else ids
+    per_tipo: Counter = Counter()
+    saltate: Counter = Counter()
+    fatte = 0
+    amministratore = bool(getattr(utente, "is_staff", False))
+    per_id = Anomaly.objects.in_bulk(guardate)
+    for pk in ciclo(guardate, fase="decisioni"):
+        a = per_id.get(pk)
+        if a is None:
+            continue
+        ogg = oggetto(a)
+        if decisione not in scelte(a, ogg):
+            saltate[ogg["tipo"]] += 1
+            continue
+        per_tipo[ogg["tipo"]] += 1
+        if prova:
+            continue
+        if amministratore:
+            decidi(a, decisione, motivo, utente)
+        else:
+            Segnalazione.objects.update_or_create(anomaly=a, autore=utente,
+                                                  defaults={"decision": decisione, "reason": motivo})
+        fatte += 1
+    fattore = len(ids) / len(guardate) if guardate else 1
+    stima = lambda n: round(n * fattore)
+    return {
+        "totale": len(ids), "azione": "decide" if amministratore else "segnala", "prova": prova,
+        "stima": fattore != 1, "fatte": fatte, "saltate": stima(sum(saltate.values())),
+        "per_tipo": [{"tipo": t, "n": stima(n), "effetto": SPIEGAZIONI.get((t, decisione), "")}
+                     for t, n in per_tipo.most_common()],
+        "saltate_per_tipo": [{"tipo": t, "n": stima(n)} for t, n in saltate.most_common()],
+        "etichetta": ETICHETTE.get(decisione, decisione),
+    }

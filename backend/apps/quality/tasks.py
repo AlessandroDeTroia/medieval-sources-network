@@ -17,6 +17,16 @@ def run_checks(trigger: str = ValidationRun.Trigger.SCHEDULED, user_id: int | No
     return [r.pk for r in run_all(trigger, user, versions=versions, portal=portal)]
 
 
+@shared_task(atomico=True)
+def decidi_selezione(ids: list[int], decisione: str, motivo: str, user_id: int) -> dict:
+    """Una decisione su molte anomalie scelte nella revisione (REQ-UI-35): in coda, seguibile e interrompibile;
+    tutto in una transazione, quindi un'interruzione non lascia decisioni a metà."""
+    from django.contrib.auth import get_user_model
+    from apps.quality.effetti import decidi_molte
+    utente = get_user_model().objects.get(pk=user_id)
+    return decidi_molte(ids, decisione, motivo, utente)
+
+
 def altre_importazioni(task_id: str = "") -> bool:
     """C'è un'importazione dopo questa, in coda o partita più tardi? Allora i controlli li farà lei.
 

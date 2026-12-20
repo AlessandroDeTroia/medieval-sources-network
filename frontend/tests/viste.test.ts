@@ -20,6 +20,12 @@ import * as d from './dati'
 const get = api.get as unknown as ReturnType<typeof vi.fn>
 const post = api.post as unknown as ReturnType<typeof vi.fn>
 
+
+/** Le righe delle anomalie sono compatte: il dettaglio con le scelte si apre con un clic sul messaggio (REQ-UI-35). */
+async function apriTutte(w: { findAll: (s: string) => { trigger: (e: string) => Promise<void> }[] }) {
+  for (const b of w.findAll('li.anomalia .messaggio')) await b.trigger('click')
+}
+
 beforeEach(() => { get.mockReset(); post.mockReset() })
 
 describe('Fonti e corpus', () => {
@@ -1428,6 +1434,7 @@ describe('Coda di revisione', () => {
       'anomalie/': d.page(d.anomalie), 'controlli/': d.page(d.controlli) })
     post.mockResolvedValue({ ...d.anomalie[0], decision: 'rifiutare', decision_status: 'rivista', reason: 'Marcatura errata' })
     const { wrapper } = await monta(RevisioneView)
+    await apriTutte(wrapper)
     expect(get).toHaveBeenCalledWith('anomalie/', expect.objectContaining({ decision_status: 'automatica, non rivista', attiva: 'true' }))
     expect(wrapper.text()).toContain('1 anomalie')
     await wrapper.findAll('li.anomalia button.scelta')[1].trigger('click')
@@ -1444,6 +1451,7 @@ describe('Coda di revisione', () => {
     simulaApi(api as never, { 'anomalie/': d.page(d.anomalie, '/api/anomalie/?page=2'), 'controlli/': d.page(d.controlli) })
     globalThis.fetch = vi.fn().mockResolvedValue({ json: async () => d.page([]) }) as never
     const { wrapper } = await monta(RevisioneView)
+    await apriTutte(wrapper)
     const form = wrapper.findAll('form').find(f => f.text().includes('solo le segnalate'))!
     await form.findAll('select')[0].setValue('alta')
     await flushPromises()
@@ -1460,6 +1468,7 @@ describe('Coda di revisione', () => {
     simulaApi(api as never, { 'anomalie/': d.page(d.anomalie), 'controlli/': d.page(d.controlli) })
     post.mockRejectedValue(new Error('la motivazione è obbligatoria'))
     const { wrapper } = await monta(RevisioneView)
+    await apriTutte(wrapper)
     await wrapper.find('li.anomalia button.scelta').trigger('click')
     await wrapper.find('.conferma input[required]').setValue(' ')
     await wrapper.find('.conferma').trigger('submit')
