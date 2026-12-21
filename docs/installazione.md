@@ -397,9 +397,10 @@ docker compose up -d --build
 
 Il servizio `migrate` applica le nuove migrazioni prima che partano `web`, `worker` e `beat`.
 
-Le versioni recenti di Docker aggiungono a ogni immagine i metadati di provenienza («resolving provenance for
-metadata file»). Il portale non li usa, e su una macchina con poca memoria quel passo può durare minuti per ciascuno
-dei quattro servizi del backend. Per saltarlo:
+Le immagini si costruiscono senza i metadati di provenienza («resolving provenance for metadata file»), che il
+portale non usa e che su una macchina con poca memoria costano minuti per ciascuno dei servizi del backend
+(`provenance: false` in `docker-compose.yml`, provato con Docker Compose 5.7). Con una versione più vecchia, che rifiuta la
+chiave, la si toglie e si ottiene lo stesso effetto così:
 
 ```sh
 BUILDX_NO_DEFAULT_ATTESTATIONS=1 docker compose up -d --build
