@@ -33,7 +33,10 @@ indicizzata.
 **robots.txt** (RFC 9309). Esclude le pagine di servizio e l'API e indica la mappa del sito. Nelle installazioni ad
 accesso riservato (`MSN_ACCESSO_RISERVATO=True`) esclude tutto, e le mappe del sito non esistono. Con Esplora aperta a
 tutti (`MSN_SEZIONI_PUBBLICHE=esplora`, REQ-NF-14) `robots.txt` lascia passare la sola `/esplora`, che ha la sua
-testata indicizzabile; le altre pagine restano fuori dagli indici e senza dati.
+testata indicizzabile; le altre pagine restano fuori dagli indici e senza dati. Lascia passare anche gli script
+(`/assets/`) e le sole letture dell'API già aperte a tutti (sessione, progetto e gli indirizzi di Esplora, confrontati
+per intero): Google esegue il JavaScript e indicizza la pagina come la vede, e con script e dati bloccati vedrebbe una
+pagina vuota. `robots.txt` indica la mappa del sito, che in questo caso contiene la sola `/esplora`.
 
 **Mappe del sito** (protocollo sitemaps.org). `/sitemap.xml` è un indice che rimanda a `sitemap-pagine.xml` (pagine
 principali e lettore di ogni fonte attiva, con la data della versione in uso) e a `sitemap-schede-1.xml`,

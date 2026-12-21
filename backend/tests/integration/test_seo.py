@@ -197,11 +197,23 @@ def test_la_testata_non_arriva_mai_compressa(client):
 def test_installazione_riservata_con_esplora_pubblica_solo_esplora_negli_indici(versione, anonimo, settings):
     settings.ACCESSO_RISERVATO = True
     settings.SEZIONI_PUBBLICHE = ["esplora"]
-    assert anonimo.get("/robots.txt").content.decode() == "User-agent: *\nDisallow: /\nAllow: /esplora$\nAllow: /esplora?\n"
+    settings.MSN_URL_PUBBLICO = "https://network.cesura.info"
+    robots = anonimo.get("/robots.txt").content.decode()
+    assert robots.startswith("User-agent: *\nDisallow: /\nAllow: /esplora$\nAllow: /esplora?\n")
+    # Google esegue il JavaScript: script e letture aperte di Esplora non vanno bloccati, o vede una pagina vuota
+    for aperto in ("Allow: /assets/", "Allow: /api/esplora/$", "Allow: /api/esplora/?", "Allow: /api/sessione/$",
+                   "Allow: /api/livelli/$"):
+        assert aperto in robots
+    assert "/api/fonti/" not in robots and "Allow: /api/\n" not in robots and "Allow: /schede" not in robots
+    assert "Sitemap: https://network.cesura.info/sitemap.xml" in robots
+    mappe = [s.text for s in ET.fromstring(anonimo.get("/sitemap.xml").content).findall("s:sitemap/s:loc", NS)]
+    assert mappe == ["https://network.cesura.info/sitemap-pagine.xml"]
+    pagine = [u.text for u in ET.fromstring(anonimo.get("/sitemap-pagine.xml").content).findall("s:url/s:loc", NS)]
+    assert pagine == ["https://network.cesura.info/esplora"]
+    assert anonimo.get("/sitemap-schede-1.xml").status_code == 404
     html = chiedi_testa(anonimo, "/esplora")
     assert "Esplora le reti sociali delle fonti" in html and "noindex" not in html and "canonical" in html
     assert 'href="/"' not in chiedi_testa(anonimo, "/esplora", parte="corpo")     # la pagina iniziale resta chiusa
     html = chiedi_testa(anonimo, f"/schede/{citata(versione).pk}")
     assert "noindex" in html and citata(versione).label not in html
     assert "noindex" in chiedi_testa(anonimo, "/")
-    assert anonimo.get("/sitemap.xml").status_code == 404
