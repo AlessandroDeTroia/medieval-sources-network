@@ -40,14 +40,19 @@ EXTERNAL_SCHEMES = ("wikidata", "geonames", "viaf", "gnd", "pleiades", "uri")
 
 
 def _source_of(entity_ids) -> dict[int, set[str]]:
-    """Fonti in cui ogni entità compare (dalle chiavi delle fonti e dalle menzioni)."""
+    """Fonti in cui ogni entità compare (dalle chiavi delle fonti e dalle menzioni).
+
+    Si leggono tutte le righe e si tengono quelle delle entità chieste: con decine di migliaia di schede una lista
+    ``IN`` lunga quanto la base costa più della lettura intera."""
+    ids = set(entity_ids)
     out: dict[int, set[str]] = defaultdict(set)
-    for eid, value in ExternalId.objects.filter(entity_id__in=entity_ids, scheme="source").values_list("entity_id", "value"):
-        out[eid].add(value.split("#")[0])
-    rows = (Entity.objects.filter(pk__in=entity_ids)
-            .values_list("pk", "mentions__segment__document__version__source__slug").distinct())
+    for eid, value in ExternalId.objects.filter(scheme="source").values_list("entity_id", "value").iterator(chunk_size=5000):
+        if eid in ids:
+            out[eid].add(value.split("#")[0])
+    rows = (Mention.objects.values_list("entity_id", "segment__document__version__source__slug")
+            .distinct().iterator(chunk_size=5000))
     for eid, slug in rows:
-        if slug:
+        if slug and eid in ids:
             out[eid].add(slug)
     return out
 
@@ -65,8 +70,11 @@ def _distanza_km(a: Entity, b: Entity) -> float | None:
 def _vicini(person_ids) -> dict[int, set[int]]:
     """Persone citate nella stessa frase di ciascuna persona."""
     per_frase: dict[int, set[int]] = defaultdict(set)
-    for eid, sid in Mention.objects.filter(entity_id__in=person_ids).values_list("entity_id", "segment_id"):
-        per_frase[sid].add(eid)
+    ids = set(person_ids)
+    for eid, sid in (Mention.objects.filter(entity__kind=Entity.Kind.PERSON).values_list("entity_id", "segment_id")
+                     .iterator(chunk_size=5000)):
+        if eid in ids:
+            per_frase[sid].add(eid)
     out: dict[int, set[int]] = defaultdict(set)
     for membri in per_frase.values():
         for e in membri:
@@ -76,10 +84,12 @@ def _vicini(person_ids) -> dict[int, set[int]]:
 
 def _persone(entities, sources, ext, params) -> list[Finding]:
     persone = [e for e in entities if e.kind == "person"]
-    chiavi = {e.pk: abbinamento.analizza(e.label).chiave for e in persone}
+    nomi = {e.pk: abbinamento.analizza(e.label) for e in persone}
+    chiavi = {pk: n.chiave for pk, n in nomi.items()}
     vicini = _vicini([e.pk for e in persone])
     schede = [abbinamento.scheda(e.pk, sources.get(e.pk) or {"?"}, e.label,
-                                 {chiavi[v] for v in vicini.get(e.pk, ()) if v in chiavi}) for e in persone]
+                                 {chiavi[v] for v in vicini.get(e.pk, ()) if v in chiavi}, nome=nomi[e.pk])
+              for e in persone]
     giudizi, modello = abbinamento.giudica(
         schede, float(params.get("soglia_probabile", .9)), float(params.get("soglia_possibile", .5)),
         abbinamento.stima(schede, params.get("m")), params.get("nomi_nudi", "esclusi"))
@@ -109,7 +119,7 @@ def duplicates(params: dict) -> list[Finding]:
                     .only("pk", "kind", "label", "latitude", "longitude"))
     sources = _source_of([e.pk for e in entities])
     ext: dict[int, set[str]] = defaultdict(set)
-    for eid, value in (ExternalId.objects.filter(entity__in=entities, ignored=False, scheme__in=EXTERNAL_SCHEMES)
+    for eid, value in (ExternalId.objects.filter(entity__merged_into__isnull=True, ignored=False, scheme__in=EXTERNAL_SCHEMES)
                        .values_list("entity_id", "value")):
         ext[eid].add(value)
     by_id = {e.pk: e for e in entities}

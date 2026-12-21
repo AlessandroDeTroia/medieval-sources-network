@@ -77,6 +77,8 @@ def sync(version: SourceVersion | None, findings: list[Finding], run: Validation
     per_rule: Counter = Counter()
     seen: set[str] = set()
     new: list[Anomaly] = []
+    cambiate: list[Anomaly] = []
+    uguali: list[int] = []
     for i, f in enumerate(findings, start=1):
         if f.key in seen:                              # la stessa anomalia due volte nello stesso controllo
             continue
@@ -93,9 +95,18 @@ def sync(version: SourceVersion | None, findings: list[Finding], run: Validation
         if not a.active:
             stats["riapparse"] += 1
         stats["ancora_presenti"] += 1
+        if (a.level, a.severity, a.message, a.evidence, a.active, a.resolved_at) == (
+                f.level, f.severity, f.message, f.evidence, True, None):
+            uguali.append(a.pk)                        # nulla da riscrivere: solo l'ultimo controllo che l'ha vista
+            continue
         a.level, a.severity, a.message, a.evidence = f.level, f.severity, f.message, f.evidence
         a.active, a.resolved_at, a.last_run = True, None, run
-        a.save(update_fields=["level", "severity", "message", "evidence", "active", "resolved_at", "last_run"])
+        cambiate.append(a)
+    # in blocco: dopo ogni importazione le anomalie ancora presenti sono migliaia, una scrittura ciascuna era il collo
+    Anomaly.objects.bulk_update(cambiate, ["level", "severity", "message", "evidence", "active", "resolved_at", "last_run"],
+                                batch_size=500)
+    for k in range(0, len(uguali), 5000):
+        Anomaly.objects.filter(pk__in=uguali[k:k + 5000]).update(last_run=run)
     Anomaly.objects.bulk_create(new, batch_size=2000)
     gone = [a.pk for k, a in existing.items() if k not in seen and a.active]
     Anomaly.objects.filter(pk__in=gone).update(active=False, resolved_at=now, last_run=run)

@@ -11,7 +11,14 @@ from django.core.management import call_command
 from apps.networks.models import NetworkSpec
 from apps.networks.services import compute
 from apps.prosopography.models import Entity, ExternalId
-from apps.quality.controls import revalidate_version, run_all, validate_portal
+from apps.quality.controls import (
+    Finding,
+    revalidate_version,
+    run_all,
+    start_run,
+    sync,
+    validate_portal,
+)
 from apps.quality.models import Anomaly, ValidationRun
 from apps.sources.models import Source
 from apps.sources.services import import_version
@@ -64,6 +71,27 @@ def test_riesecuzione_senza_cambiamenti_conserva_anomalie_e_decisioni(versione, 
     assert run.stats["ancora_presenti"] == versione.anomalies.count()
     a.refresh_from_db()
     assert (a.decision, a.decision_status, a.reason, a.last_run) == ("rifiutare", "rivista", "verificato", run)
+
+
+@pytest.mark.django_db
+@pytest.mark.req("REQ-VAL-G1", "REQ-VAL-G2")
+def test_riesecuzione_aggiorna_in_blocco_solo_le_anomalie_cambiate(django_assert_max_num_queries):
+    """Le anomalie ancora presenti si riscrivono in blocco (non una scrittura ciascuna): quelle uguali cambiano solo
+    l'ultimo controllo, quelle cambiate anche testo e prove; quelle chiuse riaprono."""
+    def trovate(testo_3="Anomalia 3"):
+        return [Finding(rule="prova", level="base dati", target=f"entita-{i}",
+                        message=testo_3 if i == 3 else f"Anomalia {i}", evidence={"i": i}) for i in range(50)]
+    primo = start_run(ValidationRun.Scope.PORTAL, ValidationRun.Trigger.REQUEST)
+    sync(None, trovate(), primo)
+    Anomaly.objects.filter(target="entita-7").update(active=False)
+    secondo = start_run(ValidationRun.Scope.PORTAL, ValidationRun.Trigger.REQUEST)
+    with django_assert_max_num_queries(12):
+        stats = sync(None, trovate("Anomalia 3, con un testo nuovo"), secondo)
+    assert (stats["nuove"], stats["ancora_presenti"], stats["riapparse"]) == (0, 50, 1)
+    tre, sette, otto = (Anomaly.objects.get(target=f"entita-{i}") for i in (3, 7, 8))
+    assert tre.message == "Anomalia 3, con un testo nuovo" and tre.first_run == primo and tre.last_run == secondo
+    assert sette.active and sette.resolved_at is None and sette.last_run == secondo
+    assert otto.last_run == secondo and otto.message == "Anomalia 8" and otto.first_run == primo
 
 
 @pytest.mark.req("REQ-VAL-G1", "REQ-VAL-G2")
@@ -132,8 +160,8 @@ def test_duplicati_con_evidenza_campo_per_campo_e_distanza_dei_luoghi(versione, 
 
 @pytest.mark.req("REQ-VAL-51")
 def test_duplicato_probabile_ha_gravita_media(versione, tmp_path):
-    from apps.quality import portal
     from apps.prosopography.models import Entity as E
+    from apps.quality import portal
     seconda_fonte(tmp_path, sostituzioni=[("Gervasio de Matino", "Gervasius de Matino")])
     # nella politica: soglie basse, così la coppia diventa «probabile» con nome e cognome che concordano
     risultati = portal.duplicates({"soglia_probabile": 0.6, "soglia_possibile": 0.3})

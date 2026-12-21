@@ -13,11 +13,14 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from functools import lru_cache
 
 REFERENCES = ["Fellegi e Sunter 1969", "Jaro 1989", "Winkler 1990", "Christen 2012"]
 
 
+@lru_cache(maxsize=1 << 17)
 def normalize(name: str) -> str:
+    """Le stesse parole e gli stessi nomi tornano migliaia di volte nei controlli: il risultato si tiene."""
     s = "".join(c for c in unicodedata.normalize("NFKD", name or "") if not unicodedata.combining(c))
     s = re.sub(r"[\W_]+", " ", s.lower())               # apostrofi e punteggiatura separano le parole
     s = s.encode("ascii", "ignore").decode().replace("j", "i").replace("v", "u")
@@ -72,13 +75,18 @@ def candidate_pairs(items: list[tuple[object, str, str]], threshold: float = 0.9
     for item_id, group, name in items:
         blocks.setdefault(block_key(name, size), []).append((item_id, group, normalize(name)))
     out = []
+    punteggi: dict[tuple[str, str], float] = {}         # gli stessi nomi tornano da fonti diverse: si calcolano una volta
     for key in sorted(blocks):
+        if not key:
+            continue
         members = sorted(blocks[key], key=lambda x: str(x[0]))
         for i, (a, ga, na) in enumerate(members):
             for b, gb, nb in members[i + 1:]:
-                if ga == gb or not key:
+                if ga == gb:
                     continue
-                score = jaro_winkler(na, nb)
+                score = punteggi.get((na, nb))
+                if score is None:
+                    score = punteggi[(na, nb)] = jaro_winkler(na, nb)
                 if score >= threshold:
                     out.append((a, b, score))
     return out
