@@ -99,7 +99,7 @@ riferimenti. All'importazione ogni passo (`Segment.riferimento`) conserva:
 Le versioni importate prima si completano senza reimportare, rileggendo l'originale conservato:
 
 ```bash
-python manage.py riferimenti_dei_passi            # tutte le versioni di Textor; --fonte <slug> per una sola
+docker compose exec web python manage.py riferimenti_dei_passi   # tutte le versioni di Textor; --fonte <slug> per una sola
 ```
 
 Un passo il cui testo non è più uguale a quello che il connettore legge oggi resta senza riferimento: il comando li
@@ -204,7 +204,7 @@ non contiene si chiedono una per una con `?ext=<id>`. L'esito di ogni voce si re
 curatore, e gli amministratori ricevono un avviso. Senza chiave il lavoro notturno non fa nulla.
 
 ```bash
-python manage.py stato_textor                     # la stessa lettura, da riga di comando
+docker compose exec web python manage.py stato_textor            # la stessa lettura, da riga di comando
 ```
 
 Quando una voce è `applied`, la nuova versione dell'edizione si reimporta in coda (REQ-CON-08). La marcatura del
