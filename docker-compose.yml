@@ -8,7 +8,9 @@
 # Interfaccia su http://localhost:8080 – guida completa in docs/installazione.md
 
 x-backend: &backend
-  build: ./backend
+  # provenance: false salta i metadati di provenienza delle immagini, che il portale non usa e che su una macchina
+  # con poca memoria costano minuti per servizio (chiave delle versioni recenti di Docker Compose, provata con la 5.7)
+  build: { context: ./backend, provenance: false }
   env_file: ${MSN_ENV_FILE:-.env}
   environment:
     DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
@@ -64,7 +66,12 @@ services:
 
   worker:
     <<: *backend
-    command: celery -A config worker --loglevel=info --concurrency=2
+    # Un processo che dopo un lavoro tiene più di MSN_WORKER_MEMORIA_KB (in KB) si sostituisce con uno nuovo, e
+    # ognuno si rinnova comunque dopo MSN_WORKER_LAVORI lavori: dopo un'importazione o un arricchimento grandi la
+    # memoria torna libera. La sostituzione avviene a lavoro finito, mai durante.
+    command: >-
+      celery -A config worker --loglevel=info --concurrency=${MSN_WORKER_PROCESSI:-2}
+      --max-memory-per-child=${MSN_WORKER_MEMORIA_KB:-600000} --max-tasks-per-child=${MSN_WORKER_LAVORI:-50}
     depends_on:
       migrate: { condition: service_completed_successfully }
 
@@ -75,7 +82,7 @@ services:
       migrate: { condition: service_completed_successfully }
 
   frontend:
-    build: ./frontend
+    build: { context: ./frontend, provenance: false }
     ports:
       - "${MSN_PORT:-8080}:80"
     depends_on:
