@@ -41,6 +41,9 @@ class Units:
     document: dict[str, int] = field(default_factory=dict)       # unità → documento
     excluded: dict[str, set[int]] = field(default_factory=lambda: {"non_datati": set(), "fuori_periodo": set()})
     ereditate: dict[int, str] = field(default_factory=dict)      # documento pesato con una data ereditata → origine
+    # documenti che una concordanza accettata dice essere lo stesso atto (REQ-VAL-32) → il documento che li rappresenta
+    atto: dict[int, int] = field(default_factory=dict)
+    concordanze: list[tuple[int, int]] = field(default_factory=list)  # le coppie usate, nell'impronta della rete
 
     def without(self, group: dict[str, object], value: object) -> "Units":
         """Le stesse unità senza quelle di una sezione o di una fonte."""
@@ -49,7 +52,7 @@ class Units:
                      source={k: v for k, v in self.source.items() if k in keep},
                      weight={k: v for k, v in self.weight.items() if k in keep},
                      document={k: v for k, v in self.document.items() if k in keep},
-                     labels=self.labels, kinds=self.kinds)
+                     labels=self.labels, kinds=self.kinds, atto=self.atto, concordanze=self.concordanze)
         kept.units = defaultdict(set, {k: v for k, v in self.units.items() if k in keep})
         nodes = {e for members in kept.units.values() for e in members}
         kept.counts = defaultdict(int, {e: c for e, c in self.counts.items() if e in nodes})
@@ -94,6 +97,10 @@ def collect_units(versions, kinds: list[str], unit: str = "sentence", include_in
     nel periodo (peso aoristico); i documenti non datati e quelli fuori periodo restano fuori e si contano.
     Con ``filters["date"] == "ereditate"`` un documento senza data propria usa quella della fonte o della
     raccolta (REQ-ARR-26); quali documenti l'hanno usata resta in ``Units.ereditate``.
+
+    I documenti che una concordanza accettata dice essere lo stesso atto, una sua copia o il suo regesto (REQ-VAL-32)
+    si legano in ``Units.atto``: la rete conta una volta sola la co-presenza che l'atto attesta in più edizioni.
+    Con ``filters["concordanze"] == "separate"`` ogni documento conta da sé, come prima.
     """
     # Si leggono solo le colonne che servono, senza costruire oggetti: con decine di edizioni e centinaia di migliaia
     # di menzioni la lettura degli oggetti completi era la parte più lenta dell'esplorazione (REQ-NF-06).
@@ -150,24 +157,70 @@ def collect_units(versions, kinds: list[str], unit: str = "sentence", include_in
         u.counts[eid] += 1
         u.inferred[eid] += prov == Provenance.INFERENCE
         u.kinds.setdefault(eid, kind)
+    if (filters or {}).get("concordanze") != "separate":
+        u.atto, u.concordanze = atti_concordanti(set(u.document.values()))
     ids = list(u.counts)
     for i in range(0, len(ids), 20000):                 # il nome della scheda canonica
         u.labels.update(Entity.objects.filter(pk__in=ids[i:i + 20000]).values_list("pk", "label"))
     return u
 
 
+#: relazioni di concordanza per cui due documenti attestano lo stesso atto; «citato» è un altro atto
+CONCORDANZE_STESSO_ATTO = ("stesso_atto", "copia", "regesto")
+
+
+def atti_concordanti(documenti: set[int]) -> tuple[dict[int, int], list[tuple[int, int]]]:
+    """Dai documenti della rete, quelli che le concordanze accettate legano: documento → rappresentante dell'atto
+    (il documento più antico nel database del gruppo, unione e ricerca), e le coppie usate."""
+    from apps.sources.models import Concordanza
+    if len(documenti) < 2:
+        return {}, []
+    coppie = sorted(Concordanza.objects.filter(
+        stato=Concordanza.Stato.ACCETTATA, relazione__in=CONCORDANZE_STESSO_ATTO,
+        documento_a_id__in=documenti, documento_b_id__in=documenti).values_list("documento_a_id", "documento_b_id"))
+    padre: dict[int, int] = {}
+
+    def radice(x: int) -> int:
+        while padre.setdefault(x, x) != x:
+            padre[x] = padre[padre[x]]
+            x = padre[x]
+        return x
+    for a, b in coppie:
+        ra, rb = radice(a), radice(b)
+        if ra != rb:
+            padre[max(ra, rb)] = min(ra, rb)
+    return {d: radice(d) for d in padre}, [tuple(c) for c in coppie]
+
+
 def graph_from_units(u: Units) -> nx.Graph:
+    """La rete di co-occorrenza. La co-presenza di due entità in un atto attestato da più documenti concordanti
+    (``Units.atto``) vale quanto nel documento che la attesta di più, non la somma: due edizioni dello stesso atto
+    non sono due incontri (REQ-VAL-32)."""
     g = nx.Graph()
     for eid in sorted(u.counts):                            # ordine fisso: risultati riproducibili
         g.add_node(eid, label=u.labels[eid], tipo=u.kinds[eid], menzioni=u.counts[eid],
                    menzioni_inferite=u.inferred.get(eid, 0))
+    per_atto: dict[tuple[int, int, int], dict[int, float]] = defaultdict(lambda: defaultdict(int))
     for key, members in u.units.items():
         w = u.weight.get(key, 1)
+        atto = u.atto.get(u.document.get(key)) if u.atto else None
         for a, b in itertools.combinations(sorted(members), 2):
-            if g.has_edge(a, b):
+            if atto is not None:
+                per_atto[(atto, a, b)][u.document[key]] += w
+            elif g.has_edge(a, b):
                 g[a][b]["weight"] += w
             else:
                 g.add_edge(a, b, weight=w)
+    for (_, a, b), per_doc in sorted(per_atto.items()):
+        w = max(per_doc.values())
+        if g.has_edge(a, b):
+            g[a][b]["weight"] += w
+        else:
+            g.add_edge(a, b, weight=w)
+    if u.concordanze:
+        g.graph["documenti_concordanti"] = len(u.atto)
+        g.graph["atti_concordanti"] = len(set(u.atto.values()))
+        g.graph["concordanze"] = [list(c) for c in u.concordanze]
     for _, _, d in g.edges(data=True):
         if isinstance(d["weight"], float):
             d["weight"] = round(d["weight"], 4)
@@ -255,6 +308,8 @@ def analyse(spec: NetworkSpec, versions: list[SourceVersion], units: Units | Non
     params = {"metodo": spec.method, "unita": spec.unit, "tipi": spec.kinds, "include_inferenze": spec.include_inferred,
               "filtri": spec.filters, "versioni": {v.pk: v.sha256 for v in versions},
               "profilo": str(spec.profile) if spec.profile else None}
+    if g.graph.get("concordanze"):                  # le concordanze usate fanno parte della rete: nell'impronta
+        params["concordanze"] = g.graph["concordanze"]
     edges = sorted([a, b, d["weight"]] for a, b, d in g.edges(data=True))
     nodes = [[n, d["label"], d["menzioni"], d["tipo"], d["menzioni_inferite"]] for n, d in g.nodes(data=True)]
     out = {"params": params, "stats": stats, "nodes": nodes, "edges": edges, "ridotta": ridotta,

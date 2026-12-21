@@ -164,3 +164,25 @@ def test_lettere_con_regesto_e_datazione_dell_editore(raccolta):
     assert ep8["not_before"] is None and ep8["attrs"]["datazione_editore"] == "incerta."
     assert raccolta.meta["statistiche"]["documenti_con_regesto"] == 2
     assert raccolta.meta["statistiche"]["date_editore"] == 1
+
+
+# ------------------------------------------------- riferimento DTS di ogni passo (REQ-CON-10)
+@pytest.mark.req("REQ-CON-10")
+def test_ogni_passo_conserva_testo_riferimento_dts_e_posizione(raccolta):
+    rif = [s.rif for s in raccolta.segments]
+    # due frasi dello stesso paragrafo: stessa unità «1.1», stesso paragrafo, posizioni diverse nel suo testo
+    assert rif[0] == {"testo": "liber01-testo", "ref": "1.1", "p": 0, "inizio": 1}
+    assert rif[1]["ref"] == "1.1" and rif[1]["p"] == 0 and rif[1]["inizio"] > rif[0]["inizio"]
+    # più testi: la chiave del testo distingue i riferimenti; nell'epistola annidata l'unità è «libro.epistola»
+    assert [(r["testo"], r["ref"], r["p"]) for r in rif[2:]] == [
+        ("liber02-testo", "2.7", 0), ("liber02-testo", "2.7", 1), ("liber02-testo", "2.7", 2), ("liber02-testo", "2.8", 0)]
+
+
+@pytest.mark.req("REQ-CON-10")
+def test_il_riferimento_dts_sono_i_primi_due_n_del_percorso():
+    from lxml import etree
+    body = etree.fromstring('<body><div n="I"><div n="3"><p n="9"><s>x</s></p></div></div><div><p>y</p></div></body>')
+    p_annidato, p_senza_n = body.iter("p")
+    assert TextorConnector.percorso(p_annidato, body) == ["I", "3", "9"]
+    assert TextorConnector.riferimento(p_annidato, body) == "I.3"
+    assert TextorConnector.riferimento(p_senza_n, body) == ""

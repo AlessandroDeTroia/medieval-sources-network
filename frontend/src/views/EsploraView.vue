@@ -441,7 +441,7 @@ function paramsOfRun(run: NetworkRun | NetworkRunSummary): Record<string, string
     tipi: run.params.tipi ?? ['person'], unita: run.params.unita ?? 'sentence', inferenze: !!run.params.include_inferenze,
     dal: (f.dal as number) ?? null, al: (f.al as number) ?? null, raggio: (f.raggio as number) ?? 1,
     persone: f.persona == null ? [] : ([] as number[]).concat(f.persona as number | number[]),
-    personale: !!f.decisioni,
+    personale: !!f.decisioni, ereditate: f.date === 'ereditate', edizioniSeparate: f.concordanze === 'separate',
     ...(f.livelli ? livelliDaFiltri(f.livelli as { accesi?: string[]; copresenza?: boolean; pesi?: Record<string, number> }) : {}),
   })
 }
@@ -779,6 +779,8 @@ const etichette = computed<Etichetta[]>(() => {
   if (senza.value !== null) out.push({ testo: `senza ${breve(nomeDi(senza.value))}`, togli: () => { senza.value = null }, aria: `Rimetti ${nomeDi(senza.value)}`, tipo: 'senza' })
   if (q.inferenze) out.push({ testo: 'con menzioni inferite', togli: () => scegliInferenze(false), aria: 'Togli le menzioni inferite', tipo: 'inferite' })
   if (q.ereditate) out.push({ testo: 'con date ereditate', togli: () => { q.ereditate = false }, aria: 'Solo date proprie', tipo: 'ereditate' })
+  if (q.edizioniSeparate) out.push({ testo: 'edizioni contate da sé', togli: () => { q.edizioniSeparate = false },
+    aria: 'Conta una volta lo stesso atto in più edizioni', tipo: 'concordanze' })
   if (q.livelli?.length) out.push({
     testo: `con ${[...q.livelli].sort((a, b) => ordineLivelli(a) - ordineLivelli(b)).map(k => etichetteLivelli.value[k] ?? k).join(', ')}${q.copresenza === false ? ', senza co-presenza' : ''}`,
     togli: () => cambiaLivelli({ livelli: [], copresenza: true, pesi: {} }), aria: 'Spegni i livelli delle relazioni', tipo: 'livelli' })
@@ -1191,6 +1193,10 @@ onBeforeUnmount(() => {
             ({{ result.date.documenti_con_data_ereditata }} documenti, dalla {{ Object.keys(result.date.origini).map(o => o === 'fonte' ? 'fonte' : 'raccolta').join(' e dalla ') }}):
             <template v-if="result.date.quota_peso_ereditato >= 0.5">è soprattutto la forma delle opere, non del periodo.</template>
             <template v-else>legami e misure ne dipendono in parte.</template></p>
+          <p v-if="stats.atti_concordanti" class="muted small concordanti">
+            {{ stats.documenti_concordanti }} documenti di edizioni diverse sono {{ stats.atti_concordanti }}
+            {{ stats.atti_concordanti === 1 ? 'atto' : 'atti' }} secondo le concordanze accettate: la co-presenza che attestano conta una volta.
+            <button type="button" class="link" @click="q.edizioniSeparate = true">Conta ogni edizione da sé</button></p>
           <p v-for="p in (result?.persone ?? []).filter(x => !x.nella_rete)" :key="p.id" class="avviso">{{ p.label }} non ha legami con questi filtri.</p>
           <p v-if="saved" class="small">
             Rete salvata «{{ saved.spec_name }}», calcolata il {{ new Date(saved.created_at).toLocaleString('it-IT') }} · impronta <code>{{ saved.sha256.slice(0, 16) }}…</code>

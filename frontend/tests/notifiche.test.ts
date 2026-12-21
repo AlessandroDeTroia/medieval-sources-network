@@ -174,6 +174,8 @@ describe('Amministrazione a schede', () => {
     expect(tab.text()).toBe('Proposte')
     expect(tab.attributes('tabindex')).toBe('0')
     await tab.trigger('keydown', { key: 'ArrowRight' }); await flushPromises()
+    expect(router.currentRoute.value.query.scheda).toBe('textor')                       // Verso Textor, solo amministratori
+    await wrapper.find('[role=tab][aria-selected=true]').trigger('keydown', { key: 'ArrowRight' }); await flushPromises()
     expect(router.currentRoute.value.query.scheda).toBe('notifiche')
     expect(wrapper.find('[role=tabpanel]').attributes('aria-labelledby')).toBe('linguetta-notifiche')
     expect(wrapper.findAll('.tipi input')[1].element.checked).toBe(false)            // «Versioni» spente

@@ -60,7 +60,8 @@ async function togli() {
     <h4 id="textor-chiave-titolo"><KeyRound :size="15" aria-hidden="true" /> Chiave per le proposte <span class="tag">facoltativa</span></h4>
     <p class="muted">L'importazione delle fonti da Textor non la usa. Serve per proporre a Textor marcature e suggerimenti:
       Textor le accetta solo dai sistemi con una chiave, che si chiede alla redazione di CESURA. Si inserisce qui come una password: viene cifrata nel database e <strong>nessuno può
-      rileggerla per intero</strong>, nemmeno chi amministra. Per cambiarla se ne inserisce una nuova.</p>
+      rileggerla per intero</strong>, nemmeno chi amministra. Per cambiarla se ne inserisce una nuova. Le proposte si
+      scelgono e si inviano in <RouterLink :to="{ query: { scheda: 'textor' } }">Verso Textor</RouterLink>.</p>
 
     <p v-if="!stato && !errore" class="muted" aria-live="polite">Carico…</p>
     <template v-if="stato">

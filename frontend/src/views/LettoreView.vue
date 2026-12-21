@@ -2,7 +2,9 @@
      I documenti arrivano per pagine di 50; l'indice permette di cercare un documento per segnatura,
      titolo o anno e di aprirlo. ?documento=<id> apre la pagina del documento e lo porta in vista.
      Chi ha un account può proporre una marcatura (REQ-MOD-13): selezionando un tratto del testo, o partendo da una
-     menzione, e scegliendo la scheda; decide un amministratore. -->
+     menzione, e scegliendo la scheda; decide un amministratore.
+     Sotto il titolo di un documento, gli altri documenti che una concordanza dice essere lo stesso atto, una copia,
+     un regesto o un rinvio (REQ-VAL-32): le accettate per tutti, le proposte in attesa per chi amministra. -->
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { X } from 'lucide-vue-next'
@@ -148,6 +150,15 @@ watch(() => [route.query.pagina, route.query.documento], load)
         <p v-else-if="d.datazione?.ereditata" class="muted small data-ereditata" :title="d.datazione.nota">
           {{ d.xml_id }} · senza data propria · data ereditata {{ d.datazione.origine === 'fonte' ? 'dalla fonte' : 'dalla raccolta' }}:
           {{ fmtDate(d.datazione.da, d.datazione.a) }}. Vale per tutta l'opera, non per questo passo.</p>
+        <ul v-if="d.concordanze?.length" class="gemelli small" aria-label="Lo stesso atto in altre edizioni">
+          <li v-for="g in d.concordanze" :key="g.id" :class="g.stato">
+            <span class="relazione">{{ g.relazione_etichetta }}:</span> <RouterLink
+              :to="{ name: 'lettore', params: { version: g.versione }, query: { documento: String(g.documento) } }">{{ g.titolo }}</RouterLink>
+            <span class="muted"> · {{ g.fonte }}<template v-if="g.origine === 'tavola'"> · {{ g.tavola }}</template></span>
+            <RouterLink v-if="g.stato === 'proposta'" class="da-decidere" title="Proposta del portale: da decidere nella casella delle proposte"
+                        :to="{ name: 'amministrazione', query: { scheda: 'proposte', tipi: 'concordanza' } }">da decidere</RouterLink>
+          </li>
+        </ul>
         <p v-for="s in d.segments" :key="s.id" class="testo-fonte" :data-segmento="s.id">
           <template v-for="(p, i) in pieces(s.text, s.mentions)" :key="i">
             <span v-if="p.m" :class="[p.m.kind === 'place' ? 'm-place' : 'm-person', p.m.provenance === 'prov-inference' && 'm-inferred']"
@@ -182,6 +193,10 @@ watch(() => [route.query.pagina, route.query.documento], load)
 </template>
 
 <style scoped>
+.gemelli { list-style: none; margin: -.2rem 0 .5rem; padding: .3rem .55rem; border-left: 3px solid var(--line); background: var(--surface); }
+.gemelli li.proposta { opacity: .85; }
+.gemelli .relazione { color: var(--muted); }
+.gemelli .da-decidere { margin-left: .4rem; font-size: .72rem; padding: 0 .4rem; border-radius: 999px; border: 1px solid var(--warn); color: var(--warn); }
 /* nel pannello il modulo delle proposte sta da solo: niente filetto sopra */
 aside .proponi { border-top: 0; margin-top: 0; padding-top: 0; }
 .naviga { margin-bottom: 1rem; }

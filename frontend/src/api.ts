@@ -259,6 +259,9 @@ export interface ExploreQuery {
   /** nel periodo, anche i documenti con la sola data ereditata dalla fonte o dalla raccolta (REQ-ARR-26);
    *  nell'indirizzo «date=ereditate» */
   ereditate?: boolean
+  /** i documenti che una concordanza accettata dice essere lo stesso atto contano ciascuno da sé (REQ-VAL-32);
+   *  nell'indirizzo «concordanze=separate». Senza, la co-presenza attestata in più edizioni conta una volta */
+  edizioniSeparate?: boolean
   /** nodi mostrati al massimo (REQ-NF-06): oltre, i più legati; nell'indirizzo «limite=…» se non è quello solito */
   limite?: number
   /** livelli delle relazioni accesi sopra la co-presenza (REQ-ANA-15); nell'indirizzo «livelli=parentela,feudale» */
@@ -363,6 +366,7 @@ export function exploreParams(q: ExploreQuery): Record<string, string> {
   if (q.personale) out.vista = 'personale'
   // conta solo con un periodo: senza, la rete è la stessa e la combinazione non deve cambiare chiave
   if (q.ereditate && (q.dal !== null || q.al !== null)) out.date = 'ereditate'
+  if (q.edizioniSeparate) out.concordanze = 'separate'
   if (q.limite && q.limite !== LIMITE_NODI) out.limite = String(q.limite)
   const livelli = [...new Set(q.livelli ?? [])].filter(l => l && l !== COPRESENZA).sort()
   if (livelli.length) {
@@ -389,6 +393,7 @@ export function parseExplore(raw: Record<string, unknown>): ExploreQuery {
     dal: num('dal'), al: num('al'), raggio: num('raggio') ?? 1,
     persone: [...new Set((str('persona') ?? '').split(',').filter(Boolean).map(Number).filter(n => !isNaN(n)))],
     personale: str('vista') === 'personale', ereditate: str('date') === 'ereditate',
+    ...(str('concordanze') === 'separate' ? { edizioniSeparate: true } : {}),
     ...(num('limite') ? { limite: num('limite')! } : {}),
     livelli: [...new Set((str('livelli') ?? '').split(',').map(x => x.trim()).filter(x => x && x !== COPRESENZA))],
     copresenza: str('copresenza') !== '0',
@@ -423,7 +428,12 @@ export interface TextPage { version: number; documents: TextDocument[]; totale_d
 export interface DocIndexEntry { id: number; xml_id: string; title: string; date_not_before: string | null; date_not_after: string | null; pagina: number }
 
 export interface Mention { id?: number; start: number; end: number; surface: string; entity: number; kind: string; label: string; provenance: string; cert: string }
-export interface TextDocument { id: number; xml_id: string; title: string; date_not_before?: string | null; date_not_after?: string | null; doc_type?: string; datazione?: Datazione | null; segments: { id: number; index: number; paragraph: number; text: string; mentions: Mention[] }[] }
+/** Un altro documento legato da una concordanza (REQ-VAL-32), come lo dà il Lettore. */
+export interface Gemello {
+  id: number; relazione: string; relazione_etichetta: string; stato: 'proposta' | 'accettata'; origine: 'tavola' | 'proposta'
+  tavola: string; documento: number; versione: number; titolo: string; fonte: string
+}
+export interface TextDocument { id: number; xml_id: string; title: string; date_not_before?: string | null; date_not_after?: string | null; doc_type?: string; datazione?: Datazione | null; concordanze?: Gemello[]; segments: { id: number; index: number; paragraph: number; text: string; mentions: Mention[] }[] }
 export interface Project {
   name: string; author: string; email: string; orcid: string; license: string
   plugins: { tipo: string; nome: string; versione: string; descrizione: string; riferimenti: string[] }[]
@@ -633,7 +643,10 @@ export async function elimina(path: string): Promise<void> {
     method: 'DELETE', credentials: 'same-origin', headers: { Accept: 'application/json', 'X-CSRFToken': csrf() },
   })
   controlla401(res)
-  if (!res.ok) throw new ErroreApi(res.status, `${res.status}`)
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({})) as { detail?: string }
+    throw new ErroreApi(res.status, data.detail ?? `${res.status}`)
+  }
 }
 
 // ------------------------------------------------------------------ decisioni personali sulle schede (REQ-MOD-08…10)
@@ -708,10 +721,30 @@ export interface AnteprimaCitazione {
   entita: SchedaBreve | null; nuova: { label: string; kind: string } | null
 }
 /** Proposte che aspettano un amministratore, per tipo (REQ-UI-32). */
-export interface DaDecidere { schede: number; citazioni: number; date: number; wikidata?: number; relazioni?: number; totale: number }
+export interface DaDecidere {
+  schede: number; citazioni: number; date: number; wikidata?: number; concordanze?: number; relazioni?: number; totale: number
+}
+
+/** Un documento in breve, come lo danno concordanze e date nel testo. */
+export interface DocumentoBreve { id: number; xml_id: string; titolo: string; fonte: string; versione: number; dal: string | null; al: string | null }
+export type RelazioneConcordanza = 'stesso_atto' | 'regesto' | 'copia' | 'citato'
+export const RELAZIONI_CONCORDANZA: Record<RelazioneConcordanza, string> = {
+  stesso_atto: 'stesso atto', regesto: "regesto dell'atto", copia: 'copia o inserto', citato: "citato nell'altro",
+}
+/** Due documenti di edizioni diverse che attestano lo stesso atto (REQ-VAL-32), da una tavola o proposti dal portale. */
+export interface Concordanza {
+  id: number; documento_a: DocumentoBreve; documento_b: DocumentoBreve; relazione: RelazioneConcordanza
+  origine: 'tavola' | 'proposta'; tavola: string
+  evidenza: { data?: string; giorni?: number | null; luogo?: string; persone_in_comune?: string[]; rarita_persone?: number
+    contenimento_del_testo?: number; motivo?: string; modulo?: string }
+  stato: 'proposta' | 'accettata' | 'rifiutata'; motivazione: string; decisa_da: string | null; decisa_il: string | null; creata_il: string
+}
+export type ConcordanzaInCoda = Concordanza & {
+  estratti: { a: string; b: string }; fonti: { a: string; b: string }; relazioni_possibili: { codice: RelazioneConcordanza; etichetta: string }[]
+}
 
 // ------------------------------------------------------------------ coda unica delle proposte (REQ-UI-36)
-export type TipoVoce = 'scheda' | 'citazione' | 'data' | 'wikidata' | 'relazione'
+export type TipoVoce = 'scheda' | 'citazione' | 'data' | 'wikidata' | 'concordanza' | 'relazione'
 export type StatoVoce = 'attesa' | 'accettata' | 'rifiutata'
 export type EsitoVoce = 'accetta' | 'rifiuta' | 'correggi'
 /** Un pezzo del passo: i tratti con un ruolo si evidenziano (le due schede di una relazione, il tratto proposto, la data). */
@@ -725,7 +758,7 @@ export type RelazioneInCoda = Relazione & { tipi_possibili: { codice: string; et
 export type VoceCoda = VoceComune & (
   | { tipo: 'scheda'; dettaglio: Proposta } | { tipo: 'citazione'; dettaglio: PropostaCitazione }
   | { tipo: 'data'; dettaglio: DataNelTesto } | { tipo: 'wikidata'; dettaglio: DatoEsterno }
-  | { tipo: 'relazione'; dettaglio: RelazioneInCoda })
+  | { tipo: 'concordanza'; dettaglio: ConcordanzaInCoda } | { tipo: 'relazione'; dettaglio: RelazioneInCoda })
 export interface PaginaCoda { totale: number; inizio: number; quante: number; per_tipo: Partial<Record<TipoVoce, number>>; risultati: VoceCoda[] }
 export interface EsitoCoda {
   decise: string[]; errori: { voce: string; errore: string }[]
@@ -823,3 +856,38 @@ export const ORIGINI_RELAZIONE: Record<string, string> = {
   fonte: 'dichiarata dalla fonte', modulo: 'dalle formule (inferenza)', studioso: 'letta da uno studioso',
   esterno: 'fonte esterna', wikidata: 'Wikidata (accettata)', deduzione: 'dedotta', copresenza: 'co-presenza',
 }
+
+// ------------------------------------------------------------------ proposte verso Textor (REQ-CON-11, REQ-CON-13)
+export type OrigineTextor = 'citazione' | 'menzione' | 'data' | 'unione' | 'wikidata'
+/** Una voce dell'API delle proposte di Textor, esattamente come partirebbe. */
+export interface VoceVersoTextor {
+  type: 'markup' | 'suggestion' | 'correction'; document: string; ref: string; find: string; replace?: string
+  occurrence: number; note?: string
+}
+export interface CandidataTextor {
+  chiave: string; origine: OrigineTextor; descrizione: string; edizione: string
+  fonte: { id: number; titolo: string; slug: string }; versione: number
+  passo: { prima: string; tratto: string; dopo: string; riferimento: string; documento: number } | null
+  tipo: VoceVersoTextor['type'] | null; voce: VoceVersoTextor | null; motivo: string
+}
+export interface CandidateTextor {
+  totale: number; inizio: number; quante: number; per_origine: Record<OrigineTextor, number>; origini: OrigineTextor[]
+  fonti: { id: number; titolo: string; edizione: string; candidate: number }[]; fonti_textor: number; chiave: boolean
+  risultati: CandidataTextor[]
+}
+export interface ControlloDts { esito: 'confermato' | 'diverso' | 'non verificabile' | 'non verificato'; perche: string }
+export interface AnteprimaTextor {
+  impronta: string; voci: number; chiave: boolean
+  richieste: { edizione: string; corpo: { edition: string; id: string; note: string; items: VoceVersoTextor[] }
+    voci: { chiave: string; origine: OrigineTextor; descrizione: string; controllo: ControlloDts | null }[] }[]
+  escluse: { chiave: string; descrizione: string; motivo: string }[]
+}
+export interface InvioTextor {
+  id: number; edizione: string; id_esterno: string; id_textor: string
+  stato: 'inviato' | 'rifiutato' | 'non_inviato'; stato_nome: string; codice_http: number | null; messaggio: string
+  tentativi: number; inviato_da: string | null; creato_il: string; inviato_il: string | null; stato_letto_il: string | null
+  richiesta: AnteprimaTextor['richieste'][number]['corpo']; risposta: unknown; esiti: Record<string, number>
+  voci: { posizione: number; origine: OrigineTextor; origine_id: number; tipo: string; descrizione: string; esito: string
+    esito_nome: string; nota_textor: string; esito_il: string | null }[]
+}
+export interface StatoLettoTextor { letti: number; cambiate: number; applicate: number; reimportate: string[]; non_trovati: number }

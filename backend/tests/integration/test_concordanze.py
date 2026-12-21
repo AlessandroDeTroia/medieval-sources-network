@@ -105,3 +105,92 @@ def test_tra_fonti_documentarie_la_proposta_e_lo_stesso_atto(due_edizioni):
     Source.objects.update(kind=Source.Kind.DOCUMENTARIA)
     proponi()
     assert set(Concordanza.objects.values_list("relazione", flat=True)) == {"stesso_atto"}
+
+
+# ------------------------------------------------- nella casella delle proposte e nelle reti
+CODA = "/api/proposte/coda/"
+
+
+def test_le_proposte_si_decidono_dalla_casella_anche_cambiando_la_relazione(due_edizioni, client_amministratore,
+                                                                            client_studioso):
+    prima, seconda = due_edizioni
+    proponi()
+    d = client_amministratore.get(CODA, {"tipi": "concordanza"}).json()
+    assert d["per_tipo"]["concordanza"] == 2 and d["totale"] == 2
+    v = d["risultati"][0]
+    assert v["tipo"] == "concordanza" and v["stato"] == "attesa" and v["autore"] == "rfm.concordanze 0.1"
+    assert v["fonte"] == f"{prima.source.title} ↔ Seconda edizione"
+    assert v["dettaglio"]["estratti"]["a"] and v["dettaglio"]["evidenza"]["motivo"]
+    assert {r["codice"] for r in v["dettaglio"]["relazioni_possibili"]} == {"stesso_atto", "regesto", "copia", "citato"}
+    assert client_amministratore.get("/api/proposte/da-decidere/").json()["concordanze"] == 2
+    # filtri: per fonte (una delle due), per testo, per scheda citata in uno dei documenti
+    assert client_amministratore.get(CODA, {"tipi": "concordanza", "fonte": seconda.source_id}).json()["totale"] == 2
+    assert client_amministratore.get(CODA, {"tipi": "concordanza", "q": "nessun titolo così"}).json()["totale"] == 0
+    # chi non amministra non le vede
+    assert "concordanza" not in client_studioso.get(CODA).json()["per_tipo"]
+    # la motivazione serve sempre; la relazione si può cambiare accettando
+    no = client_amministratore.post(f"{CODA}decidi/", {"voci": [v["voce"]], "esito": "accetta"}, format="json").json()
+    assert no["errori"][0]["errore"] == "serve una motivazione"
+    assert client_amministratore.post(f"{CODA}decidi/", {"voci": [v["voce"]], "esito": "accetta", "motivazione": "x",
+                                                         "relazione_concordanza": "zio"}, format="json").status_code == 400
+    ok = client_amministratore.post(f"{CODA}decidi/", {"voci": [v["voce"]], "esito": "accetta", "motivazione": "stesso atto",
+                                                       "relazione_concordanza": "stesso_atto"}, format="json").json()
+    assert ok["decise"] == [v["voce"]]
+    c = Concordanza.objects.get(pk=v["id"])
+    assert (c.stato, c.relazione, c.motivazione, c.decisa_da.username) == ("accettata", "stesso_atto", "stesso atto", "admin")
+    # una fonte disattivata porta fuori dalla casella le sue concordanze
+    Source.objects.filter(pk=seconda.source_id).update(attiva=False)
+    assert client_amministratore.get(CODA, {"tipi": "concordanza", "stato": ""}).json()["totale"] == 0
+
+
+def test_nelle_reti_lo_stesso_atto_in_due_edizioni_conta_una_volta(due_edizioni, client_amministratore):
+    from apps.factoids.models import Mention
+    from apps.networks.services import atti_concordanti, collect_units, graph_from_units
+    prima, seconda = due_edizioni
+    versioni = [prima, seconda]
+    # le schede della seconda edizione unite a quelle della prima, come dopo l'abbinamento delle persone
+    della_prima = dict(Mention.objects.filter(segment__document__version=prima).values_list("source_key", "entity_id"))
+    for m in Mention.objects.filter(segment__document__version=seconda):
+        m.entity_id = della_prima.get(m.source_key, m.entity_id)
+        m.save(update_fields=["entity"])
+    separate = graph_from_units(collect_units(versioni, ["person"], "document"))
+    proponi()
+    in_attesa = graph_from_units(collect_units(versioni, ["person"], "document"))
+    assert sorted(in_attesa.edges(data="weight")) == sorted(separate.edges(data="weight"))   # le proposte non contano
+    Concordanza.objects.update(stato=Concordanza.Stato.ACCETTATA)
+    u = collect_units(versioni, ["person"], "document")
+    assert len(u.concordanze) == 2 and len(set(u.atto.values())) == 2
+    unite = graph_from_units(u)
+    assert unite.graph["atti_concordanti"] == 2 and unite.graph["documenti_concordanti"] == 4
+    assert any(w > 1 for _, _, w in separate.edges(data="weight"))
+    for a, b, w in separate.edges(data="weight"):              # la stessa cronaca due volte: conta una volta
+        assert unite[a][b]["weight"] == (w + 1) // 2
+    tenute = graph_from_units(collect_units(versioni, ["person"], "document", filters={"concordanze": "separate"}))
+    assert sorted(tenute.edges(data="weight")) == sorted(separate.edges(data="weight"))
+    # «citato nell'altro» non è lo stesso atto
+    Concordanza.objects.update(relazione=Concordanza.Relazione.CITATO)
+    assert atti_concordanti(set(u.document.values())) == ({}, [])
+    Concordanza.objects.update(relazione=Concordanza.Relazione.COPIA)
+    # in Esplora: dichiarate nell'impronta e nelle statistiche; «concordanze=separate» le tiene separate
+    d = client_amministratore.get("/api/esplora/", {"unita": "document"}).json()
+    assert d["stats"]["atti_concordanti"] == 2 and d["params"]["concordanze"] and d["filtri"]["concordanze"] == "unite"
+    s = client_amministratore.get("/api/esplora/", {"unita": "document", "concordanze": "separate"}).json()
+    assert "atti_concordanti" not in s["stats"] and s["filtri"]["concordanze"] == "separate" and s["sha256"] != d["sha256"]
+
+
+def test_nel_lettore_ogni_documento_porta_le_sue_concordanze(due_edizioni, client_studioso, client_amministratore):
+    prima, seconda = due_edizioni
+    proponi()
+    c = Concordanza.objects.order_by("pk").first()
+    testo = lambda cl: {d["id"]: d["concordanze"] for d in cl.get(f"/api/versioni/{prima.pk}/testo/").json()["documents"]}
+    assert all(v == [] for v in testo(client_studioso).values())               # le proposte solo a chi amministra
+    gemelli = testo(client_amministratore)
+    qui = c.documento_a_id if c.documento_a.version_id == prima.pk else c.documento_b_id
+    li = c.documento_b if qui == c.documento_a_id else c.documento_a
+    assert gemelli[qui] == [{"id": c.pk, "relazione": "copia", "relazione_etichetta": "copia o inserto", "stato": "proposta",
+                             "origine": "proposta", "tavola": "rfm.concordanze 0.1", "documento": li.pk,
+                             "versione": seconda.pk, "titolo": li.title or li.xml_id, "fonte": "Seconda edizione"}]
+    Concordanza.objects.filter(pk=c.pk).update(stato=Concordanza.Stato.ACCETTATA)
+    assert testo(client_studioso)[qui][0]["stato"] == "accettata"
+    Source.objects.filter(pk=seconda.source_id).update(attiva=False)             # fonte disattivata: il legame sparisce
+    assert testo(client_studioso)[qui] == []

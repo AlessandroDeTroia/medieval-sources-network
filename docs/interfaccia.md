@@ -83,7 +83,8 @@ scheda Proposte mostrano il numero delle proposte ancora da decidere (REQ-UI-32,
 | Edizioni | tutti (il catalogo, solo amministratori) | catalogo delle edizioni |
 | Versioni | tutti | versioni in uso (REQ-AGG-08) |
 | Arricchimenti | tutti (l'avvio, solo amministratori) | moduli e registro (REQ-ARR-25) |
-| Proposte | con accesso | la casella delle proposte (REQ-UI-36, `proposte-coda.md`): proposte sulle schede (REQ-MOD-10) e sulla marcatura dei passi (REQ-MOD-13), date nel testo (REQ-ARR-32), parentele da Wikidata (REQ-ARR-21) e relazioni da rivedere (REQ-ARR-17), con elenco e dettaglio, tasti rapidi e decisioni in blocco; per chi non amministra, le proprie proposte; a parte, le decisioni personali sulle schede (REQ-MOD-08) |
+| Proposte | con accesso | la casella delle proposte (REQ-UI-36, `proposte-coda.md`): proposte sulle schede (REQ-MOD-10) e sulla marcatura dei passi (REQ-MOD-13), date nel testo (REQ-ARR-32), parentele da Wikidata (REQ-ARR-21), relazioni da rivedere (REQ-ARR-17) e, per gli amministratori, concordanze tra documenti (REQ-VAL-32), con elenco e dettaglio, tasti rapidi e decisioni in blocco; per chi non amministra, le proprie proposte; a parte, le decisioni personali sulle schede (REQ-MOD-08) |
+| Verso Textor | amministratori | proposte verso Textor (REQ-CON-11, `connettore-textor.md`): candidate filtrate per tipo, fonte e testo, scelta di una, alcune o tutte, anteprima della richiesta con il controllo su DTS, conferma a ogni invio; invii con l'esito di ogni voce letto da Textor (REQ-CON-13), nuovo tentativo o annullamento con conferma |
 | Notifiche | con accesso | quali notifiche ricevere |
 | Progetto | tutti | attribuzione, pannello Django, moduli installati |
 

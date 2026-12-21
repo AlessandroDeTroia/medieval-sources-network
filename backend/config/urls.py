@@ -5,7 +5,8 @@ from django.urls import include, path
 from config.accesso import accedi, esci, sessione
 from config.api import (explore, explore_pair, explore_persons, explore_relations, explore_save, explore_scope, health,
                         livelli_view, modulo, moduli, multilivello_view, project, router)
-from config.api_textor import textor_chiave, textor_verifica
+from config.api_textor import (textor_anteprima, textor_candidate, textor_chiave, textor_invia, textor_invii, textor_invio,
+                               textor_stato, textor_verifica)
 from config.seo import robots_txt, sitemap_indice, sitemap_pagine, sitemap_schede, testa
 
 admin.site.site_header = "Medieval Sources Network – amministrazione"
@@ -38,6 +39,12 @@ urlpatterns = [
     path("api/moduli/<str:tipo>/<str:nome>/", modulo, name="modulo"),
     path("api/textor/chiave/", textor_chiave, name="textor-chiave"),
     path("api/textor/chiave/verifica/", textor_verifica, name="textor-verifica"),
+    path("api/textor/candidate/", textor_candidate, name="textor-candidate"),
+    path("api/textor/anteprima/", textor_anteprima, name="textor-anteprima"),
+    path("api/textor/invia/", textor_invia, name="textor-invia"),
+    path("api/textor/invii/", textor_invii, name="textor-invii"),
+    path("api/textor/invii/<int:pk>/", textor_invio, name="textor-invio"),
+    path("api/textor/stato/", textor_stato, name="textor-stato"),
     path("api/", include(router.urls)),
     path("api-auth/", include("rest_framework.urls")),
 ]

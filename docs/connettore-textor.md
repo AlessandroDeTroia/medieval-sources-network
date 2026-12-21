@@ -86,32 +86,35 @@ scaduta, sospesa o non abilitata dà 403 con la spiegazione.
 la decisione su ogni voce: `pending`, `applied`, `accepted`, `rejected`, `duplicate`, `already_applied`,
 `already_present`. Le voci uguali a proposte già applicate o in attesa non tornano ai curatori.
 
-### Che cosa manca al portale
+### Il riferimento dei passi (REQ-CON-10)
 
-1. **Il riferimento del passo (REQ-CON-10).** Nell'API DTS il riferimento è la sezione più il numero dell'unità.
-   In Pietro da Eboli, per esempio, `I.1` è il verso `<l n="1">` della *particula* I, e
-   `dts.php?route=navigation&resource=pietro-da-eboli&down=2` elenca 1747 riferimenti, da `Guardia` a `I.1` e
-   oltre. Il connettore oggi divide il testo in frasi (`Segment`) e conserva solo un'etichetta di sezione
-   («book 3», «liber01 3»). Non conserva il numero dell'unità né la chiave del testo nelle edizioni con più
-   testi. Senza questi dati non si può indicare a Textor dove sta la parola.
-2. **Il testo TEI del passo.** `find` deve essere il TEI dell'unità, non il testo piano del portale. Per esempio
-   il verso I.1 contiene `<lb …/>` e i nomi già marcati. Il connettore dovrà prendere il frammento da
-   `dts.php?route=document&resource=…&ref=…` subito prima dell'invio e controllare che `find` vi compaia.
-3. **Il bersaglio della marcatura.** Le schede importate da Textor conservano già l'identificativo dello
-   `standOff` dell'edizione (`<fonte>#Rug2`). Una menzione inferita (docs/non-marcati.md) e convalidata si può
-   quindi proporre come `markup` con `<persName ref="#Rug2">…</persName>`. Per una scheda che non viene da
-   quell'edizione non c'è un `@ref` da usare: in quel caso si invia un `suggestion` con la nota e l'eventuale
-   Wikidata.
-4. **La chiave (REQ-CON-12).** Fatto: si inserisce nelle opzioni del connettore «textor» ed è conservata cifrata (vedi sotto).
+Nell'API DTS il riferimento è la sezione più il numero dell'unità. In Pietro da Eboli, per esempio, `I.1` è il verso
+`<l n="1">` della *particula* I, e `dts.php?route=navigation&resource=pietro-da-eboli&down=2` elenca 1747
+riferimenti. All'importazione ogni passo (`Segment.riferimento`) conserva:
+
+- `testo`: la chiave del testo, per le edizioni con più testi (`raccolta/epistola-2`);
+- `ref`: i primi due `@n` del percorso `div`/`p`/`l`/`ab` fino all'unità, uniti da un punto (`I.1`);
+- `p` e `inizio`: il paragrafo dentro l'unità e dove il passo comincia nel suo testo.
+
+Le versioni importate prima si completano senza reimportare, rileggendo l'originale conservato:
+
+```bash
+python manage.py riferimenti_dei_passi            # tutte le versioni di Textor; --fonte <slug> per una sola
+```
+
+Un passo il cui testo non è più uguale a quello che il connettore legge oggi resta senza riferimento: il comando li
+conta («passi con testo diverso, da rielaborare») e la versione va rielaborata (REQ-ARR-05).
+
+**Limite di Textor.** Le route `navigation` e `document` di DTS espongono solo il **primo testo** di un'edizione con
+più testi: gli altri non hanno un indirizzo DTS. Le proposte sugli altri testi indicano comunque `document`
+(`edizione/chiave`) e `ref`, ma il portale non può controllarle sul TEI pubblicato.
 
 ### La chiave nel portale (REQ-CON-12)
 
 La chiave si inserisce nella pagina **Amministrazione**, scheda «Moduli», aprendo il connettore «textor»: sotto le
 opzioni c'è il riquadro «Chiave per le proposte», visibile solo agli amministratori. È **facoltativa**: l'importazione
-delle edizioni da Textor non la usa, serve solo per le proposte. Non c'è una scheda a parte: ne servirà una solo
-quando il portale invierà davvero proposte, e allora si dovrà poter scegliere che cosa inviare (tutto, una parte, una
-sola modifica, una fonte) con una conferma a ogni invio. Il vecchio indirizzo `?scheda=textor` apre il connettore.
-La chiave è trattata come una password:
+delle edizioni da Textor non la usa, serve solo per le proposte, che si scelgono e si inviano nella scheda
+«Verso Textor» (vedi sotto). La chiave è trattata come una password:
 
 - **Inserita, non si rilegge.** Il campo è di tipo password e si svuota dopo il salvataggio. Nessuna risposta
   dell'API contiene la chiave, nemmeno per gli amministratori. Resta un indizio per riconoscerla: l'inizio fino al
@@ -140,12 +143,8 @@ La chiave è trattata come una password:
 Il messaggio d'errore di Textor si riporta tra virgolette. La verifica non si ripete da sola. Una nuova chiave va
 verificata di nuovo.
 
-Limiti noti:
-
-- **L'invio.** Una chiave può essere abilitata alla sola consultazione. L'abilitazione all'invio si vedrà al primo
-  invio vero (REQ-CON-11): non si mandano proposte di prova.
-- **Lo stato delle proposte (REQ-CON-13).** La pagina di Textor non descrive il formato della risposta di
-  `GET /proposals`. La lettura dello stato si scriverà sulla prima risposta vera, con la chiave.
+L'abilitazione all'invio si vedrà al primo invio vero: una chiave può aprire la sola consultazione, e non si mandano
+proposte di prova.
 
 ### Che cosa proporre, e che cosa no
 
@@ -157,6 +156,67 @@ Limiti noti:
 | unione di schede accettata, identificazione Wikidata | `suggestion` |
 | correzione del testo | nessuna: il portale non modifica il testo delle fonti (REQ-CON-04) |
 
-Si invia solo ciò che un amministratore ha deciso, dopo l'anteprima della richiesta (REQ-CON-11). Lo stato si
-legge periodicamente (REQ-CON-13). Quando Textor applica una voce, la nuova versione dell'edizione si reimporta:
-la marcatura del curatore, con provenienza editoriale, prende il posto della menzione inferita.
+### Le proposte dal portale (REQ-CON-11)
+
+Nella pagina **Amministrazione**, scheda **«Verso Textor»** (solo amministratori), sono elencate le candidate:
+ciò che il portale ha deciso sulle edizioni di Textor in uso e non ha ancora inviato. Sono di cinque tipi.
+
+| Nel portale | Verso Textor |
+| --- | --- |
+| marcatura proposta su una citazione e accettata (REQ-MOD-11), scheda dello `standOff` | `markup` |
+| nome non marcato trovato dall'arricchitore e convalidato, scheda dello `standOff` | `markup` |
+| gli stessi, con una scheda che non è nello `standOff` dell'edizione | `suggestion` |
+| data nel testo accettata (REQ-ARR-32) | `suggestion`, con l'intervallo, la clausola e l'esito dell'indizione |
+| unione accettata di due voci dello `standOff` | `suggestion` sul primo passo della prima, con i due `@xml:id` |
+| identificazione con Wikidata di una voce dello `standOff`, se l'edizione non la riporta già | `suggestion` |
+| correzione del testo | nessuna: il portale non modifica il testo delle fonti (REQ-CON-04) |
+
+Per una marcatura, `find` è il **TEI dell'unità**, non il testo piano del portale: si prende dall'originale importato
+e si scrive con le entità XML (`&amp;`). `occurrence` conta le volte che `find` compare nel TEI dell'unità prima del
+punto marcato. `replace` è lo stesso testo dentro `persName`, `placeName` o `orgName` con `@ref="#xml:id"`. Un nome
+che nell'edizione è già marcato, o che attraversa elementi TEI, non diventa `markup`: la riga lo dice e non si può
+scegliere.
+
+**Scegliere.** Si filtra per tipo, per fonte e per testo. Si sceglie una voce, alcune, tutte quelle mostrate o tutte
+quelle dei filtri (al più 1000 per invio).
+
+**Anteprima.** Mostra le richieste esatte, una per edizione e al più 100 voci ciascuna, con il JSON che partirebbe
+e le voci escluse con il perché. Le marcature del primo testo si controllano sul TEI che Textor pubblica con DTS: se
+`find` vi compare un numero diverso di volte che nella versione importata, l'edizione è cambiata, la voce esce e
+l'edizione va reimportata. Se DTS non risponde, la voce resta «non verificabile» e parte comunque; i curatori la
+vedono prima di applicarla. Il controllo si fa su al più 30 unità per anteprima.
+
+**Conferma, ogni volta.** «Invia a Textor» si abilita solo con la spunta «Ho controllato», e manda l'impronta
+dell'anteprima (SHA-256 dei corpi). Se nel frattempo la richiesta è cambiata, il server non invia nulla (409) e
+l'anteprima va rifatta. L'invio riusa i controlli DTS dell'anteprima, conservati in cache per mezz'ora, così una
+risposta lenta di DTS non cambia ciò che parte.
+
+**Identificativo stabile.** L'`id` della proposta è `msn-` più 20 cifre esadecimali dello SHA-256 dell'edizione
+e delle voci scelte. Una voce già inviata non torna tra le candidate. Se Textor non risponde o dà un errore, l'invio
+resta «non inviato»: si può **riprovare**, con lo stesso identificativo e con una nuova conferma, oppure
+**annullare**, e le voci tornano tra le candidate. Un rifiuto (401, 403, 4xx) si registra con il messaggio di Textor.
+
+### L'esito delle proposte (REQ-CON-13)
+
+Ogni notte, un'ora prima dell'aggiornamento delle fonti, e a richiesta con «Leggi l'esito da Textor», il portale
+chiede le proprie proposte con `GET /proposals?since=` dal giorno del primo invio aperto. Quelle che la risposta
+non contiene si chiedono una per una con `?ext=<id>`. L'esito di ogni voce si registra con l'eventuale nota del
+curatore, e gli amministratori ricevono un avviso. Senza chiave il lavoro notturno non fa nulla.
+
+```bash
+python manage.py stato_textor                     # la stessa lettura, da riga di comando
+```
+
+Quando una voce è `applied`, la nuova versione dell'edizione si reimporta in coda (REQ-CON-08). La marcatura del
+curatore arriva con provenienza editoriale, e l'arricchitore dei nomi non marcati non ripropone ciò che è già
+marcato.
+
+**Limiti.**
+
+- **Il formato della risposta di `GET /proposals` non è documentato.** La lettura è tollerante: riconosce la
+  proposta dal nostro `id` o dal numero che Textor ha restituito all'invio. Riconosce l'esito delle voci dalla
+  posizione dichiarata (da 0 o da 1) o, se manca, dall'ordine della richiesta. La risposta grezza si conserva con
+  l'invio. Va verificata sulla **prima risposta vera**, così come il significato di `?id=`, cioè se indica il
+  nostro identificativo o quello di Textor; per questo il portale usa `?ext=`.
+- **Nessun invio vero è stato fatto durante lo sviluppo.** La chiave è solo nel database di produzione e non si
+  mandano proposte di prova. Le prove simulano Textor.

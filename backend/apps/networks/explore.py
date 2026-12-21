@@ -100,6 +100,8 @@ def parse(query, utente=None) -> dict:
         "inferenze": str(query.get("inferenze", "")).lower() in ("1", "true", "sì", "si"),
         # date ereditate dalla fonte o dalla raccolta nel periodo (REQ-ARR-26): solo su richiesta
         "date": "ereditate" if str(query.get("date", "")) == "ereditate" else "proprie",
+        # documenti concordanti contati come un atto solo (REQ-VAL-32), salvo chi li vuole separati
+        "concordanze": "separate" if str(query.get("concordanze", "")) == "separate" else "unite",
         "dal": year("dal"), "al": year("al"),
         # una persona resta un numero, come nelle reti salvate prima: stessa combinazione, stessa impronta
         "persona": (persone[0] if len(persone) == 1 else persone) or None, "raggio": radius,
@@ -133,6 +135,8 @@ def spec_for(p: dict, name: str = "Esplorazione") -> NetworkSpec:
         filters["date"] = "ereditate"               # solo con un periodo e se richiesto: le impronte di prima restano
     if p["persone"]:
         filters["raggio"] = p["raggio"]
+    if p["concordanze"] == "separate":
+        filters["concordanze"] = "separate"         # solo se chiesto: le impronte di prima restano
     filters["ambito"] = {k: p[k] for k in SCOPE_KEYS if p[k]}       # nell'impronta: stessa rete, stesso ambito
     filters.update(p["vista"].filtri())                              # decisioni personali: nell'impronta anche loro
     from apps.networks import livelli
@@ -363,7 +367,7 @@ def _explore(p: dict, versions) -> dict:
         **result,
         "ambito": {k: p[k] for k in SCOPE_KEYS},
         "filtri": {k: p[k] for k in ("tipi", "unita", "inferenze", "dal", "al", "persona", "persone", "raggio", "date",
-                                     "limite", "livelli", "copresenza", "pesi")},
+                                     "concordanze", "limite", "livelli", "copresenza", "pesi")},
         "disponibili": _faccette(versions, p),
         "esclusi": {"documenti_non_datati": len(u.excluded["non_datati"]),
                     "documenti_fuori_periodo": len(u.excluded["fuori_periodo"]),

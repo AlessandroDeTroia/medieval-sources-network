@@ -1,24 +1,27 @@
 """Coda unica delle proposte (REQ-UI-36): tutto ciò che aspetta la decisione di un amministratore, in un posto solo.
 
-Cinque tipi, ciascuno con le sue regole, che qui restano quelle di sempre (le funzioni che decidono sono le stesse
+Sei tipi, ciascuno con le sue regole, che qui restano quelle di sempre (le funzioni che decidono sono le stesse
 delle code separate):
 
 - ``scheda``: proposte per la base comune (unire, separare, cambiare tipo… REQ-MOD-10);
 - ``citazione``: proposte sulla marcatura di un passo (REQ-MOD-13);
 - ``data``: date scritte nel testo e non marcate (REQ-ARR-32);
 - ``wikidata``: dati da Wikidata assenti dalla base (REQ-ARR-21), senza le presenze dei Regesta, che sono un'altra cosa;
+- ``concordanza``: due documenti di edizioni diverse che il portale propone come lo stesso atto, una copia o un
+  regesto (REQ-VAL-32), solo tra versioni in uso; chi decide può cambiare la relazione proposta;
 - ``relazione``: relazioni dei passi ancora da rivedere (REQ-ARR-17), di ogni origine, solo delle versioni in uso.
 
 Con una scheda scelta, ``ruolo`` dice come deve comparire: ``proposta`` (la scheda di cui si propone qualcosa, il
 soggetto di una relazione o di un dato), ``bersaglio`` (la scheda verso cui la si unisce, l'oggetto) o ``entrambe``.
-Nelle citazioni e nelle date la scheda conta in tutti e due i casi.
+Nelle citazioni e nelle date la scheda conta in tutti e due i casi; nelle concordanze, se è citata in uno dei due
+documenti.
 
 Lo stato si legge allo stesso modo per tutti: ``attesa``, ``accettata`` (per le relazioni: convalidate o corrette),
 ``rifiutata``. Un filtro che non vale per un tipo lo esclude: con una fonte scelta non compaiono le proposte sulle
 schede, che non hanno una fonte; con un livello o un'origine restano solo le relazioni.
 
 L'elenco «tutti i tipi» li mette uno dopo l'altro, prima quelli che vengono da una persona (schede, citazioni), poi
-quelli dei moduli (date, Wikidata, relazioni), ciascuno dal più vecchio o dal più recente; così le pagine sono
+quelli dei moduli (date, Wikidata, concordanze, relazioni), ciascuno dal più vecchio o dal più recente; così le pagine sono
 esatte anche con migliaia di relazioni.
 
 Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516), AGPL-3.0-or-later
@@ -36,16 +39,18 @@ from apps.factoids.models import Factoid, PropostaMenzione, RelationType, Review
 from apps.prosopography.models import DatoEsterno, Entity, Proposta
 from apps.prosopography.vista import Vista, applica_proposta
 from apps.prosopography.wikidata import decidi as decidi_dato
-from apps.sources.models import DataNelTesto
+from apps.sources.concordanze import decidi as decidi_concordanza
+from apps.sources.models import Concordanza, DataNelTesto
 from apps.sources.non_marcate import decidi_data
+from apps.sources.versioni import versioni_in_uso
 
-TIPI = ("scheda", "citazione", "data", "wikidata", "relazione")
+TIPI = ("scheda", "citazione", "data", "wikidata", "concordanza", "relazione")
 STATI = ("attesa", "accettata", "rifiutata")
 ESITI = ("accetta", "rifiuta", "correggi")
 #: oltre questo numero una scelta «tutte quelle dei filtri» si restringe prima di decidere
 MASSIMO_IN_BLOCCO = 20_000
 #: chi decide deve sempre motivare per questi tipi (anche accettando); per gli altri solo rifiutando o correggendo
-MOTIVO_SEMPRE = frozenset({"data", "wikidata"})
+MOTIVO_SEMPRE = frozenset({"data", "wikidata", "concordanza"})
 
 _STATI_DI = {
     "scheda": {"attesa": [Proposta.Stato.IN_ATTESA], "accettata": [Proposta.Stato.ACCETTATA],
@@ -56,10 +61,13 @@ _STATI_DI = {
              "rifiutata": [DataNelTesto.Stato.RIFIUTATA]},
     "wikidata": {"attesa": [DatoEsterno.Stato.PROPOSTA], "accettata": [DatoEsterno.Stato.ACCETTATO],
                  "rifiutata": [DatoEsterno.Stato.RIFIUTATO]},
+    "concordanza": {"attesa": [Concordanza.Stato.PROPOSTA], "accettata": [Concordanza.Stato.ACCETTATA],
+                    "rifiutata": [Concordanza.Stato.RIFIUTATA]},
     "relazione": {"attesa": [ReviewStatus.UNREVIEWED], "accettata": [ReviewStatus.VALIDATED, ReviewStatus.CORRECTED],
                   "rifiutata": [ReviewStatus.REJECTED]},
 }
-_CAMPO_STATO = {"scheda": "stato", "citazione": "stato", "data": "stato", "wikidata": "stato", "relazione": "status"}
+_CAMPO_STATO = {"scheda": "stato", "citazione": "stato", "data": "stato", "wikidata": "stato", "concordanza": "stato",
+               "relazione": "status"}
 
 
 def stato_di(tipo: str, valore: str) -> str:
@@ -174,6 +182,20 @@ def queryset(tipo: str, f: Filtri, utente):
             qs = qs.filter(segmento__document__version__source_id=f.fonte)
         if t:
             qs = qs.filter(Q(testo__icontains=t) | Q(segmento__document__title__icontains=t))
+    elif tipo == "concordanza":
+        in_uso = [v.pk for v in versioni_in_uso()]
+        qs = Concordanza.objects.filter(documento_a__version_id__in=in_uso, documento_b__version_id__in=in_uso
+                                        ).select_related("documento_a__version__source", "documento_b__version__source",
+                                                         "decisa_da")
+        if ids is not None:
+            qs = qs.filter(Q(documento_a__segments__mentions__entity_id__in=ids)
+                           | Q(documento_b__segments__mentions__entity_id__in=ids)).distinct()
+        if f.fonte is not None:
+            qs = qs.filter(Q(documento_a__version__source_id=f.fonte) | Q(documento_b__version__source_id=f.fonte))
+        if t:
+            qs = qs.filter(Q(documento_a__title__icontains=t) | Q(documento_b__title__icontains=t)
+                           | Q(documento_a__xml_id__icontains=t) | Q(documento_b__xml_id__icontains=t)
+                           | Q(tavola__icontains=t))
     elif tipo == "wikidata":
         qs = DatoEsterno.objects.filter(archivio="wikidata").exclude(tipo=DatoEsterno.Tipo.PRESENZA).filter(
             stato__in=[DatoEsterno.Stato.PROPOSTA, DatoEsterno.Stato.ACCETTATO, DatoEsterno.Stato.RIFIUTATO]
@@ -252,9 +274,13 @@ class Decisione:
     Ogni voce si decide da sé (una che non si può decidere non ferma le altre, e si dice perché). Le relazioni si
     decidono in blocco con un aggiornamento solo, e la cache delle reti si svuota una volta alla fine."""
 
-    def __init__(self, utente, esito: str, motivazione: str = "", tipo_relazione: str | None = None):
+    def __init__(self, utente, esito: str, motivazione: str = "", tipo_relazione: str | None = None,
+                 relazione_concordanza: str | None = None):
         if esito not in ESITI:
             raise ValueError(f"esito: {', '.join(ESITI)}")
+        self.relazione_concordanza = relazione_concordanza or None
+        if self.relazione_concordanza and self.relazione_concordanza not in Concordanza.Relazione.values:
+            raise ValueError(f"relazione della concordanza: {', '.join(Concordanza.Relazione.values)}")
         self.utente, self.esito = utente, esito
         self.motivazione = (motivazione or "").strip()
         self.tipo_relazione = tipo_relazione or None
@@ -344,6 +370,9 @@ class Decisione:
             decidi_data(o, self.utente, accetta, self.motivazione)
         elif tipo == "wikidata":
             decidi_dato(o, self.utente, accetta, self.motivazione)
+        elif tipo == "concordanza":
+            decidi_concordanza(o, self.utente, accetta, self.motivazione,
+                               self.relazione_concordanza if accetta else None)
 
     def _relazioni(self, ids, oggetti, prova, decise, salta, conto) -> bool:
         buone = []
@@ -397,5 +426,8 @@ def da_decidere() -> dict:
     out.pop("totale", None)
     out["wikidata"] = DatoEsterno.objects.filter(archivio="wikidata", stato=DatoEsterno.Stato.PROPOSTA).exclude(
         tipo=DatoEsterno.Tipo.PRESENZA).count()
+    in_uso = [v.pk for v in versioni_in_uso()]
+    out["concordanze"] = Concordanza.objects.filter(stato=Concordanza.Stato.PROPOSTA, documento_a__version_id__in=in_uso,
+                                                    documento_b__version_id__in=in_uso).count()
     out["relazioni"] = multilivello.relazioni({"stato": ReviewStatus.UNREVIEWED}).count()
     return {**out, "totale": sum(out.values())}

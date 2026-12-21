@@ -154,6 +154,10 @@ la testata, e ogni colonna scorre da sé (REQ-UI-33):
   o con il tasto Tab (Esc lo chiude). Il riquadro è posato sulla finestra, così non lo taglia un pannello che scorre,
   e il lettore di schermo lo legge come descrizione del pulsante (Shneiderman 1996, «details on demand»,
   doi:10.1109/VL.1996.545307);
+- **edizioni dello stesso atto** (REQ-VAL-32): quando la rete contiene documenti uniti da concordanze accettate,
+  una riga sotto i filtri dice quanti documenti sono stati contati come un atto solo, con «Conta ogni edizione da
+  sé» per tornare al conteggio separato; la scelta resta nell'indirizzo ed è un'etichetta tra i filtri attivi
+  (docs/abbinamento.md);
 - nella modalità avanzata le etichette di dimensione, colore, peso e nodi stanno accanto al menu, e la barra del grafo
   va a capo quando è stretto accanto alla mappa: righe in meno sopra grafo e mappa;
 - nell'avanzata, «In evidenza», misure per nodo e verifiche delle reti salvate sono una vista, **«Analisi»**, che

@@ -1,0 +1,268 @@
+"""Proposte verso Textor (REQ-CON-11) e lettura del loro stato (REQ-CON-13), con Textor simulato: nessuna proposta
+di prova parte davvero (docs/connettore-textor.md).
+
+Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516).
+"""
+import re
+from datetime import date
+
+import pytest
+
+from apps.factoids.models import Mention, Provenance, ReviewStatus
+from apps.notifications.models import Notifica
+from apps.prosopography.models import Entity, ExternalId, Proposta
+from apps.sources import chiavi, textor_proposte, verso_textor
+from apps.sources.models import DataNelTesto, Edizione, InvioTextor, Segment, VoceTextor
+
+CHIAVE = "txp_4b7e1c9d2a6f8e03b5c1d7a9e2f4f3a9"
+LISTA, ANTEPRIMA, INVIA = "/api/textor/candidate/", "/api/textor/anteprima/", "/api/textor/invia/"
+
+
+class Textor:
+    """Al posto di Textor: registra le richieste e risponde come gli si dice."""
+
+    def __init__(self):
+        self.richieste, self.risposte = [], []
+
+    def __call__(self, metodo, percorso, params=None, corpo=None):
+        self.richieste.append((metodo, percorso, params, corpo))
+        r = self.risposte.pop(0) if self.risposte else (200, {})
+        if isinstance(r, Exception):
+            raise r
+        return r
+
+
+@pytest.fixture(autouse=True)
+def _senza_anteprime_vecchie():
+    from django.core.cache import cache
+    cache.clear()                                    # i controlli DTS delle anteprime restano in cache con l'impronta
+
+
+@pytest.fixture
+def textor(monkeypatch):
+    t = Textor()
+    monkeypatch.setattr(textor_proposte, "richiesta", t)
+    monkeypatch.setattr(verso_textor, "_dts", lambda ed, ref: None)        # DTS non risponde, salvo dove si dice
+    return t
+
+
+def _entita(slug_ref):
+    return ExternalId.objects.get(scheme="source", value=f"cronaca-prova#{slug_ref}").entity
+
+
+@pytest.fixture
+def decise(versione, amministratore, studioso):
+    """Ciò che il portale ha deciso sulla cronaca di prova: un nome non marcato convalidato (scheda dello standOff),
+    uno di una scheda nuova, una data nel testo, un'unione di due voci dello standOff, un'identificazione Wikidata."""
+    Edizione.objects.create(portale="textor", codice="cronaca", titolo="Cronaca di prova", url="https://example.org/c",
+                            fonte=versione.source)
+    segs = list(Segment.objects.filter(document__version=versione).order_by("index"))
+    s = next(x for x in segs if "rex" in x.text)
+    i = s.text.index("rex")
+    rex = Mention.objects.create(segment=s, entity=_entita("persona-4"), start=i, end=i + 3, surface="rex",
+                                 provenance=Provenance.INFERENCE, resp="rfm.non_marcate v0.1", status=ReviewStatus.VALIDATED)
+    nuova = Entity.objects.create(kind="person", label="Consiglieri di Manfredi")
+    i = segs[1].text.index("consilium")
+    consilium = Mention.objects.create(segment=segs[1], entity=nuova, start=i, end=i + 9, surface="consilium",
+                                       provenance=Provenance.INFERENCE, resp="rfm.non_marcate v0.1", status=ReviewStatus.VALIDATED)
+    Mention.objects.create(segment=segs[1], entity=nuova, start=0, end=3, surface="Ibi", provenance=Provenance.INFERENCE,
+                           resp="rfm.non_marcate v0.1", status=ReviewStatus.UNREVIEWED)           # non convalidata: no
+    i = segs[0].text.index("venit")
+    data = DataNelTesto.objects.create(segmento=segs[0], start=i, end=i + 5, testo="venit", not_before=date(1255, 1, 1),
+                                       not_after=date(1255, 12, 31), precisione="anno", certezza="medium", resp="rfm.date v0.1",
+                                       stato=DataNelTesto.Stato.ACCETTATA, motivazione="anno dell'assedio",
+                                       evidenza={"indizione": {"citata": 13, "attesa": 13, "stile": "bizantina", "concorda": True}})
+    unione = Proposta.objects.create(autore=studioso, entita=_entita("persona-6"), bersaglio=_entita("persona-5"), tipo="unisci",
+                                     stato=Proposta.Stato.ACCETTATA, motivazione="Rinaldo di Ostia divenne Alessandro IV")
+    wd = ExternalId.objects.create(entity=_entita("persona-3"), scheme="wikidata", value="Q9000009")
+    return {"rex": rex, "consilium": consilium, "data": data, "unione": unione, "wikidata": wd}
+
+
+@pytest.mark.req("REQ-CON-11")
+def test_solo_gli_amministratori(decise, client, client_studioso):
+    for c in (client, client_studioso):
+        assert c.get(LISTA).status_code in (401, 403)
+        assert c.post(ANTEPRIMA, {"filtri": {}}, format="json").status_code in (401, 403)
+        assert c.post(INVIA, {"filtri": {}, "conferma": "x"}, format="json").status_code in (401, 403)
+        assert c.get("/api/textor/invii/").status_code in (401, 403)
+        assert c.post("/api/textor/stato/").status_code in (401, 403)
+
+
+@pytest.mark.req("REQ-CON-11")
+def test_candidate_con_la_voce_che_partirebbe(decise, client_amministratore, textor):
+    d = client_amministratore.get(LISTA).json()
+    assert d["per_origine"] == {"citazione": 0, "menzione": 2, "data": 1, "unione": 1, "wikidata": 1}
+    assert d["fonti"] == [{"id": decise["rex"].segment.document.version.source_id, "titolo": "Cronaca di prova",
+                           "edizione": "cronaca", "candidate": 5}] and not d["chiave"]
+    per = {r["chiave"]: r for r in d["risultati"]}
+    rex = per[f"menzione:{decise['rex'].pk}@cronaca"]
+    assert rex["tipo"] == "markup" and rex["passo"]["tratto"] == "rex" and rex["passo"]["riferimento"] == "1"
+    assert rex["voce"] == {"type": "markup", "document": "cronaca/testo", "ref": "1", "find": "rex",
+                           "replace": '<persName ref="#persona-4">rex</persName>', "occurrence": 1,
+                           "note": "Nome non marcato trovato da rfm.non_marcate v0.1 e convalidato nel portale."}
+    cons = per[f"menzione:{decise['consilium'].pk}@cronaca"]["voce"]          # scheda fuori dallo standOff: suggerimento
+    assert cons["type"] == "suggestion" and cons["find"] == "consilium" and "non è nello standOff" in cons["note"]
+    data = per[f"data:{decise['data'].pk}@cronaca"]["voce"]
+    assert data["type"] == "suggestion" and data["find"] == "venit" and "1255-01-01 – 1255-12-31" in data["note"]
+    assert "indizione citata 13, attesa 13 (bizantina): concorda" in data["note"] and "anno dell'assedio" in data["note"]
+    un = per[f"unione:{decise['unione'].pk}@cronaca"]["voce"]
+    assert un["type"] == "suggestion" and "#persona-6" in un["note"] and "#persona-5" in un["note"] and un["ref"] == "2"
+    wd = per[f"wikidata:{decise['wikidata'].pk}@cronaca"]["voce"]
+    assert "Q9000009" in wd["note"] and "#persona-3" in wd["note"]
+    # filtri: per origine e per testo
+    assert client_amministratore.get(LISTA, {"origine": "data,unione"}).json()["totale"] == 2
+    assert client_amministratore.get(LISTA, {"q": "consiglieri"}).json()["totale"] == 1
+    assert client_amministratore.get(LISTA, {"origine": "correzione"}).status_code == 400
+    assert textor.richieste == []                                     # elencare non chiama Textor
+
+
+@pytest.mark.req("REQ-CON-11")
+def test_wikidata_gia_nello_standoff_e_nomi_gia_marcati_non_si_propongono(decise, client_amministratore, textor):
+    ExternalId.objects.get_or_create(entity=_entita("persona-1"), scheme="wikidata",
+                                     value="https://www.wikidata.org/wiki/Q9000001")      # come lo dà lo standOff
+    m = Mention.objects.filter(segment__document__version=decise["rex"].segment.document.version, surface="Manfredus").first()
+    m.provenance, m.status = Provenance.INFERENCE, ReviewStatus.VALIDATED
+    m.save()
+    righe = client_amministratore.get(LISTA, {"origine": "wikidata,menzione"}).json()["risultati"]
+    assert [r for r in righe if "Q9000001" in r["descrizione"]] == []             # l'edizione lo riporta già
+    gia = next(r for r in righe if r["chiave"] == f"menzione:{m.pk}@cronaca")
+    assert gia["voce"] is None and gia["motivo"] == "il nome è già marcato nell'edizione"
+
+
+@pytest.mark.req("REQ-CON-11")
+def test_anteprima_conferma_e_invio_senza_doppioni(decise, client_amministratore, amministratore, textor, monkeypatch):
+    voci = [f"menzione:{decise['rex'].pk}@cronaca", f"data:{decise['data'].pk}@cronaca"]
+    a = client_amministratore.post(ANTEPRIMA, {"voci": voci}, format="json").json()
+    assert a["voci"] == 2 and a["escluse"] == [] and len(a["richieste"]) == 1
+    corpo = a["richieste"][0]["corpo"]
+    assert corpo["edition"] == "cronaca" and corpo["id"].startswith("msn-") and len(corpo["items"]) == 2
+    assert "decisa da un amministratore" in corpo["note"] or "deciso" in corpo["note"]
+    assert not re.search(r"\w@\w", json_dumps(corpo))                       # nessun recapito personale
+    assert a["richieste"][0]["voci"][0]["controllo"] == {"esito": "non verificabile", "perche": "Textor non ha risposto a DTS"}
+    assert textor.richieste == []                                           # l'anteprima non invia nulla
+    # senza chiave non parte nulla
+    r = client_amministratore.post(INVIA, {"voci": voci, "conferma": a["impronta"]}, format="json")
+    assert r.status_code == 400 and "chiave" in r.json()["detail"].lower()
+    chiavi.salva("textor", CHIAVE, amministratore)
+    # una conferma che non è quella dell'anteprima: non parte nulla
+    assert client_amministratore.post(INVIA, {"voci": voci, "conferma": "altra"}, format="json").status_code == 409
+    assert textor.richieste == [] and not InvioTextor.objects.exists()
+    textor.risposte = [(201, {"id": 77, "status": "received"})]
+    r = client_amministratore.post(INVIA, {"voci": voci, "conferma": a["impronta"]}, format="json")
+    assert r.status_code == 200, r.json()
+    inv = r.json()["invii"][0]
+    assert (inv["stato"], inv["id_textor"], inv["id_esterno"], inv["codice_http"]) == ("inviato", "77", corpo["id"], 201)
+    assert textor.richieste == [("POST", "proposals", None, corpo)]           # esattamente la richiesta vista
+    assert [v["origine"] for v in inv["voci"]] == ["menzione", "data"]
+    # ciò che è inviato non torna tra le candidate; un secondo invio delle stesse voci non si fa
+    assert client_amministratore.get(LISTA).json()["totale"] == 3
+    r = client_amministratore.post(INVIA, {"voci": voci, "conferma": a["impronta"]}, format="json")
+    assert r.status_code == 400 and "non più da inviare" in r.json()["detail"]
+    # lo stesso insieme di voci dà lo stesso identificativo: Textor non registra due volte
+    assert verso_textor._id_stabile("cronaca", list(reversed(voci))) == corpo["id"]
+
+
+def json_dumps(x):
+    import json
+    return json.dumps(x, ensure_ascii=False)
+
+
+@pytest.mark.req("REQ-CON-11")
+def test_dts_conferma_o_esclude_le_marcature(decise, client_amministratore, amministratore, textor, monkeypatch):
+    voce = f"menzione:{decise['rex'].pk}@cronaca"
+    monkeypatch.setattr(verso_textor, "_dts", lambda ed, ref: '<div n="1"><p>Sicut rex David dixit.</p></div>')
+    a = client_amministratore.post(ANTEPRIMA, {"voci": [voce]}, format="json").json()
+    assert a["richieste"][0]["voci"][0]["controllo"]["esito"] == "confermato"
+    # l'invio riusa il controllo dell'anteprima: DTS che nel frattempo non risponde non cambia ciò che parte
+    chiavi.salva("textor", CHIAVE, amministratore)
+    monkeypatch.setattr(verso_textor, "_dts", lambda ed, ref: None)
+    textor.risposte = [(201, {"id": 5})]
+    assert client_amministratore.post(INVIA, {"voci": [voce], "conferma": a["impronta"]}, format="json").status_code == 200
+    VoceTextor.objects.all().delete()
+    InvioTextor.objects.all().delete()
+    monkeypatch.setattr(verso_textor, "_dts", lambda ed, ref: '<div n="1"><p>rex rex rex</p></div>')
+    a = client_amministratore.post(ANTEPRIMA, {"voci": [voce]}, format="json").json()
+    assert a["richieste"] == [] and "l'edizione è cambiata" in a["escluse"][0]["motivo"]
+
+
+@pytest.mark.req("REQ-CON-11")
+def test_textor_irraggiungibile_si_riprova_con_lo_stesso_identificativo_o_si_annulla(decise, client_amministratore,
+                                                                                    amministratore, textor):
+    chiavi.salva("textor", CHIAVE, amministratore)
+    filtri = {"origine": "unione"}
+    a = client_amministratore.post(ANTEPRIMA, {"filtri": filtri}, format="json").json()
+    textor.risposte = [OSError("rete")]
+    inv = client_amministratore.post(INVIA, {"filtri": filtri, "conferma": a["impronta"]}, format="json").json()["invii"][0]
+    assert inv["stato"] == "non_inviato" and "non risponde" in inv["messaggio"]
+    textor.risposte = [(403, {"error": "chiave non abilitata all'invio"})]
+    r = client_amministratore.post(f"/api/textor/invii/{inv['id']}/").json()
+    assert r["stato"] == "rifiutato" and "chiave non abilitata all'invio" in r["messaggio"] and r["tentativi"] == 2
+    textor.risposte = [(200, {"ok": True})]
+    r = client_amministratore.post(f"/api/textor/invii/{inv['id']}/").json()
+    assert r["stato"] == "inviato" and r["id_esterno"] == inv["id_esterno"] and r["id_textor"] == ""
+    assert [x[3]["id"] for x in textor.richieste] == [inv["id_esterno"]] * 3
+    assert client_amministratore.post(f"/api/textor/invii/{inv['id']}/").status_code == 400    # già arrivato
+    assert client_amministratore.delete(f"/api/textor/invii/{inv['id']}/").status_code == 400
+    # un invio non arrivato si annulla e le voci tornano tra le candidate
+    a = client_amministratore.post(ANTEPRIMA, {"filtri": {"origine": "wikidata"}}, format="json").json()
+    textor.risposte = [(500, {"error": "guasto"})]
+    inv2 = client_amministratore.post(INVIA, {"filtri": {"origine": "wikidata"}, "conferma": a["impronta"]},
+                                      format="json").json()["invii"][0]
+    assert inv2["stato"] == "non_inviato" and client_amministratore.get(LISTA, {"origine": "wikidata"}).json()["totale"] == 0
+    assert client_amministratore.delete(f"/api/textor/invii/{inv2['id']}/").json() == {"annullate": 1}
+    assert client_amministratore.get(LISTA, {"origine": "wikidata"}).json()["totale"] == 1
+
+
+@pytest.mark.req("REQ-CON-13")
+def test_stato_letto_da_textor_e_reimportazione_dopo_una_voce_applicata(decise, client_amministratore, amministratore,
+                                                                         textor, monkeypatch):
+    chiavi.salva("textor", CHIAVE, amministratore)
+    voci = [f"menzione:{decise['rex'].pk}@cronaca", f"data:{decise['data'].pk}@cronaca"]
+    a = client_amministratore.post(ANTEPRIMA, {"voci": voci}, format="json").json()
+    textor.risposte = [(201, {"ok": True})]
+    inv = client_amministratore.post(INVIA, {"voci": voci, "conferma": a["impronta"]}, format="json").json()["invii"][0]
+    reimportate = []
+    from apps.sources import tasks
+    monkeypatch.setattr(tasks.importa_edizione_dal_portale, "delay", lambda pk: reimportate.append(pk))
+    # il formato della risposta non è documentato: la si legge in modo tollerante
+    textor.risposte = [(200, {"proposals": [{"id": 9, "ext": inv["id_esterno"], "items": [
+        {"index": 0, "status": "applied", "note": "marcato"}, {"index": 1, "status": "Pending"}]}]})]
+    r = client_amministratore.post("/api/textor/stato/").json()
+    assert r == {"letti": 1, "cambiate": 2, "applicate": 1, "reimportate": ["cronaca"], "non_trovati": 0}
+    assert textor.richieste[-1][:3] == ("GET", "proposals", {"since": textor.richieste[-1][2]["since"]})
+    esiti = dict(VoceTextor.objects.values_list("origine", "esito"))
+    assert esiti == {"menzione": "applied", "data": "pending"}
+    assert VoceTextor.objects.get(origine="menzione").nota_textor == "marcato"
+    assert reimportate == [Edizione.objects.get(codice="cronaca").pk]
+    assert Notifica.objects.filter(titolo__startswith="Textor: decise 2 voci").exists()
+    # la proposta non è nella risposta per data: la si chiede per identificativo; voci senza posizione, in ordine
+    textor.risposte = [(200, []), (200, [{"external_id": inv["id_esterno"], "voci": [{"stato": "applied"}, {"stato": "rejected", "motivazione": "data incerta"}]}])]
+    r = client_amministratore.post("/api/textor/stato/").json()
+    assert r["cambiate"] == 1 and textor.richieste[-1][2] == {"ext": inv["id_esterno"]}
+    assert VoceTextor.objects.get(origine="data").nota_textor == "data incerta"
+    # tutte decise: non si chiede più nulla
+    n = len(textor.richieste)
+    assert client_amministratore.post("/api/textor/stato/").json()["letti"] == 0 and len(textor.richieste) == n
+    invii = client_amministratore.get("/api/textor/invii/").json()
+    assert invii["risultati"][0]["esiti"] == {"applied": 1, "rejected": 1}
+
+
+@pytest.mark.req("REQ-CON-13")
+def test_lavoro_pianificato_e_comando(decise, amministratore, textor, capsys):
+    from django.core.management import call_command
+    from django.core.management.base import CommandError
+
+    from apps.sources.tasks import stato_proposte_textor
+    assert stato_proposte_textor() == {"saltata": "nessuna chiave"} and textor.richieste == []
+    with pytest.raises(CommandError, match="chiave"):
+        textor.risposte = [textor_proposte.SenzaChiave("Nessuna chiave di Textor salvata.")]
+        InvioTextor.objects.create(edizione="cronaca", id_esterno="msn-x", richiesta={}, stato="inviato")
+        VoceTextor.objects.create(invio=InvioTextor.objects.get(), edizione="cronaca", posizione=0, origine="data",
+                                  origine_id=1, tipo="suggestion", voce={})
+        call_command("stato_textor")
+    chiavi.salva("textor", CHIAVE, amministratore)
+    textor.risposte = [(401, {"error": "chiave ritirata"})]
+    assert "chiave ritirata" in stato_proposte_textor()["errore"]
+    textor.risposte = [(200, [])]
+    call_command("stato_textor")
+    assert "non trovate nella risposta: 1" in capsys.readouterr().out

@@ -1,34 +1,52 @@
 <!-- Il dettaglio di una voce della casella delle proposte (REQ-UI-36): che cosa si propone, il passo con i tratti
      evidenziati, le schede coinvolte, gli avvisi e la nota; per chi amministra, le decisioni possibili per quel tipo,
      ciascuna con il suo effetto detto prima (REQ-VAL-G9). Le regole sono quelle di sempre: motivazione per rifiutare,
-     per correggere una relazione e sempre per date e dati da Wikidata.
+     per correggere una relazione e sempre per date, dati da Wikidata e concordanze. Di una concordanza (REQ-VAL-32) si
+     vedono i due documenti affiancati, con l'inizio del testo, e chi accetta può cambiare la relazione proposta.
      Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516). AGPL-3.0-or-later -->
 <script setup lang="ts">
 import { BookOpen, Check, Filter, Pencil, Undo2, X } from 'lucide-vue-next'
 import { computed, ref, watch } from 'vue'
-import { ORIGINI_RELAZIONE, type EsitoVoce, type SchedaBreve, type VoceCoda } from '../api'
+import { ORIGINI_RELAZIONE, RELAZIONI_CONCORDANZA, type DocumentoBreve, type EsitoVoce, type SchedaBreve, type VoceCoda } from '../api'
 import { TIPO_ENTITA } from '../etichette'
-import { EFFETTI, NOME_TIPO, motivazioneNecessaria, titoloVoce } from '../proposte'
+import { EFFETTI, MOTIVO_SEMPRE, NOME_TIPO, motivazioneNecessaria, titoloVoce } from '../proposte'
 
 const props = defineProps<{ voce: VoceCoda; amministratore: boolean; lavoro?: boolean; errore?: string }>()
 const emit = defineEmits<{
-  decidi: [d: { esito: EsitoVoce; motivazione: string; tipo_relazione?: string }]
+  decidi: [d: { esito: EsitoVoce; motivazione: string; tipo_relazione?: string; relazione_concordanza?: string }]
   ritira: []
   scheda: [s: SchedaBreve]
 }>()
 
 const motivazione = ref('')
 const nuovoTipo = ref('')
+const relazioneConcordanza = ref('')
 const avviso = ref('')
 const campoMotivo = ref<HTMLTextAreaElement | null>(null)
 const sceltaTipo = ref<HTMLSelectElement | null>(null)
-watch(() => props.voce.voce, () => { motivazione.value = ''; nuovoTipo.value = ''; avviso.value = '' })
+watch(() => props.voce.voce, () => {
+  motivazione.value = ''; nuovoTipo.value = ''; avviso.value = ''
+  relazioneConcordanza.value = props.voce.tipo === 'concordanza' ? props.voce.dettaglio.relazione : ''
+}, { immediate: true })
 
 const decidibile = computed(() => props.amministratore && props.voce.stato === 'attesa')
-const sempreMotivo = computed(() => props.voce.tipo === 'data' || props.voce.tipo === 'wikidata')
+const sempreMotivo = computed(() => MOTIVO_SEMPRE.has(props.voce.tipo))
 const CERTEZZA: Record<string, string> = { high: 'alta', medium: 'media', low: 'bassa' }
 const ESITO: Record<string, string> = { attesa: 'da decidere', accettata: 'accettata', rifiutata: 'rifiutata' }
 const giorno = (s: string | null) => (s ? new Date(s).toLocaleDateString('it-IT') : '')
+/** I due documenti di una concordanza, con l'inizio del testo e dove aprirli nel Lettore. */
+const coppia = computed(() => {
+  const v = props.voce
+  if (v.tipo !== 'concordanza') return []
+  const d = v.dettaglio
+  const uno = (doc: DocumentoBreve, fonte: string, estratto: string) => ({
+    doc, fonte, estratto, nome: doc.titolo || doc.xml_id,
+    date: doc.dal ? (doc.al && doc.al !== doc.dal ? `${doc.dal} – ${doc.al}` : doc.dal) : 'senza data',
+    lettore: { name: 'lettore', params: { version: doc.versione }, query: { documento: String(doc.id) } },
+  })
+  return [uno(d.documento_a, d.fonti.a, d.estratti.a), uno(d.documento_b, d.fonti.b, d.estratti.b)]
+})
+const percento = (x: number | undefined) => (x == null ? '' : `${Math.round(x * 100)}%`)
 
 /** Dove aprire il passo nel Lettore. */
 const lettore = computed(() => {
@@ -56,7 +74,10 @@ function decidi(esito: EsitoVoce) {
     campoMotivo.value?.focus()
     return
   }
-  emit('decidi', { esito, motivazione: motivazione.value.trim(), ...(esito === 'correggi' ? { tipo_relazione: nuovoTipo.value } : {}) })
+  const cambiata = props.voce.tipo === 'concordanza' && esito === 'accetta' && relazioneConcordanza.value
+    && relazioneConcordanza.value !== props.voce.dettaglio.relazione
+  emit('decidi', { esito, motivazione: motivazione.value.trim(), ...(esito === 'correggi' ? { tipo_relazione: nuovoTipo.value } : {}),
+    ...(cambiata ? { relazione_concordanza: relazioneConcordanza.value } : {}) })
 }
 function correggi() {
   if (props.voce.tipo !== 'relazione') return
@@ -88,6 +109,14 @@ defineExpose({ decidi, correggi, motiva: () => campoMotivo.value?.focus() })
       <template v-if="!voce.contesto.some(p => p.ruolo)"> · le due schede non sono marcate in questo tratto del passo</template></p>
     <RouterLink v-if="lettore" :to="lettore" class="apri small"><BookOpen :size="14" aria-hidden="true" /> Apri il passo nel Lettore</RouterLink>
 
+    <div v-if="coppia.length" class="coppia">
+      <section v-for="(c, i) in coppia" :key="c.doc.id" :aria-label="`Documento ${i ? 'B' : 'A'}`">
+        <h4><RouterLink :to="c.lettore">{{ c.nome }}</RouterLink></h4>
+        <p class="muted small">{{ c.fonte }} · {{ c.date }}</p>
+        <blockquote class="passo">{{ c.estratto || '(nessun testo)' }}</blockquote>
+      </section>
+    </div>
+
     <ul v-if="voce.schede.length" class="schede">
       <li v-for="s in voce.schede" :key="s.id">
         <RouterLink :to="`/schede/${s.id}`">{{ s.label }}</RouterLink> <span class="muted small">{{ TIPO_ENTITA[s.kind] ?? s.kind }}</span>
@@ -118,6 +147,18 @@ defineExpose({ decidi, correggi, motiva: () => campoMotivo.value?.focus() })
         <dt>Da</dt><dd><a :href="`https://www.wikidata.org/wiki/${voce.dettaglio.elemento}`" rel="noopener" target="_blank">{{ voce.dettaglio.elemento }}</a>,
           proprietà {{ voce.dettaglio.proprieta }} · {{ voce.dettaglio.riferimenti }} {{ voce.dettaglio.riferimenti === 1 ? 'riferimento' : 'riferimenti' }}</dd>
       </template>
+      <template v-else-if="voce.tipo === 'concordanza'">
+        <dt>Relazione</dt><dd>{{ RELAZIONI_CONCORDANZA[voce.dettaglio.relazione] ?? voce.dettaglio.relazione }}</dd>
+        <dt>Da</dt><dd>{{ voce.dettaglio.origine === 'tavola' ? 'tavola di concordanza' : 'proposta del portale' }} · {{ voce.dettaglio.tavola }}</dd>
+        <template v-if="voce.dettaglio.evidenza.motivo"><dt>Perché</dt><dd>{{ voce.dettaglio.evidenza.motivo }}</dd></template>
+        <template v-if="voce.dettaglio.evidenza.data"><dt>Data</dt><dd>{{ voce.dettaglio.evidenza.data }}<template
+          v-if="voce.dettaglio.evidenza.giorni != null"> ({{ voce.dettaglio.evidenza.giorni }} giorni di scarto)</template></dd></template>
+        <template v-if="voce.dettaglio.evidenza.luogo"><dt>Luogo</dt><dd>{{ voce.dettaglio.evidenza.luogo }}</dd></template>
+        <template v-if="voce.dettaglio.evidenza.persone_in_comune?.length"><dt>Persone in comune</dt>
+          <dd>{{ voce.dettaglio.evidenza.persone_in_comune.join(', ') }}</dd></template>
+        <template v-if="voce.dettaglio.evidenza.contenimento_del_testo != null"><dt>Testo in comune</dt>
+          <dd>{{ percento(voce.dettaglio.evidenza.contenimento_del_testo) }} del più breve</dd></template>
+      </template>
       <template v-else-if="voce.tipo === 'citazione'">
         <template v-if="voce.dettaglio.prima.length">
           <dt>Marcatura di prima</dt>
@@ -141,6 +182,10 @@ defineExpose({ decidi, correggi, motiva: () => campoMotivo.value?.focus() })
         <button type="button" :disabled="lavoro" @click="decidi('accetta')"><Check :size="15" aria-hidden="true" />
           {{ voce.tipo === 'relazione' ? 'Convalida' : 'Accetta' }} <kbd>A</kbd></button>
         <button type="button" class="secondary" :disabled="lavoro" @click="decidi('rifiuta')"><X :size="15" aria-hidden="true" /> Rifiuta <kbd>R</kbd></button>
+        <label v-if="voce.tipo === 'concordanza'" class="correggi small">accettando, come
+          <select v-model="relazioneConcordanza" aria-label="Relazione tra i due documenti">
+            <option v-for="r in voce.dettaglio.relazioni_possibili" :key="r.codice" :value="r.codice">{{ r.etichetta }}</option>
+          </select></label>
         <span v-if="voce.tipo === 'relazione' && voce.dettaglio.tipi_possibili.length" class="correggi">
           <select ref="sceltaTipo" v-model="nuovoTipo" aria-label="Tipo giusto della relazione">
             <option value="">correggi il tipo…</option>
@@ -177,6 +222,11 @@ header p { margin: 0; }
 .tipo, .esito { font-size: .75rem; padding: .05rem .45rem; border-radius: 999px; border: 1px solid var(--line); }
 .tipo.scheda { background: var(--pers-bg); } .tipo.citazione { background: var(--place-bg); } .tipo.data { background: var(--warn-bg); }
 .tipo.wikidata { background: var(--ok-bg); } .tipo.relazione { background: var(--highlight); }
+.tipo.concordanza { background: var(--crit-bg, var(--surface)); }
+.coppia { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: .6rem; }
+.coppia section { display: flex; flex-direction: column; gap: .2rem; min-width: 0; }
+.coppia h4 { margin: 0; font-size: .95rem; } .coppia p { margin: 0; }
+.coppia .passo { font-size: .9rem; max-height: 9.5rem; overflow: auto; }
 .esito.accettata { color: var(--ok); border-color: var(--ok); } .esito.rifiutata { color: var(--crit); border-color: var(--crit); }
 .passo { margin: 0; padding: .55rem .75rem; border-left: 3px solid var(--line); background: var(--surface); font-family: var(--font-text);
   line-height: 1.6; white-space: pre-wrap; }
