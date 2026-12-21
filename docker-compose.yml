@@ -8,9 +8,11 @@
 # Interfaccia su http://localhost:8080 – guida completa in docs/installazione.md
 
 x-backend: &backend
-  # provenance: false salta i metadati di provenienza delle immagini, che il portale non usa e che su una macchina
-  # con poca memoria costano minuti per servizio (chiave delle versioni recenti di Docker Compose, provata con la 5.7)
-  build: { context: ./backend, provenance: false }
+  # Una sola immagine per migrate, web, worker e beat: la costruisce migrate, gli altri la usano. Con una sezione
+  # build in ogni servizio Compose esportava e scompattava la stessa immagine quattro volte, e a ogni aggiornamento
+  # restavano quattro immagini vecchie da 650 MB.
+  image: ${MSN_BACKEND_IMAGE:-${COMPOSE_PROJECT_NAME:-medieval-sources-network}-backend}
+  pull_policy: never        # l'immagine si costruisce qui: non c'è nulla da scaricare (e niente «pull access denied»)
   env_file: ${MSN_ENV_FILE:-.env}
   environment:
     DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
@@ -48,11 +50,20 @@ services:
 
   migrate:
     <<: *backend
+    # provenance: false salta i metadati di provenienza delle immagini, che il portale non usa e che su una macchina
+    # con poca memoria costano minuti (chiave delle versioni recenti di Docker Compose, provata con la 5.7)
+    build: { context: ./backend, provenance: false }
     command: python manage.py migrate --noinput
     restart: "no"
 
   web:
     <<: *backend
+    # --preload: Django si carica una volta e i processi lo condividono (circa 45 MB in meno con tre processi);
+    # --max-requests: ogni processo si rinnova dopo circa mille richieste, così la memoria presa da una richiesta
+    # grande (Esplora, esportazioni) torna libera
+    command: >-
+      gunicorn config.wsgi:application --bind 0.0.0.0:8000 --workers ${MSN_WEB_PROCESSI:-3} --timeout 120 --preload
+      --max-requests 1000 --max-requests-jitter 100
     depends_on:
       migrate: { condition: service_completed_successfully }
     healthcheck:
@@ -62,7 +73,9 @@ services:
       interval: 10s
       timeout: 6s
       retries: 12
-      start_period: 20s
+      # su una macchina piccola, durante un aggiornamento, l'avvio può essere lento: prima di dichiarare web
+      # «unhealthy» (e lasciare spenta l'interfaccia) si aspetta fino a tre minuti
+      start_period: 60s
 
   worker:
     <<: *backend

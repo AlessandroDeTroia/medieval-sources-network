@@ -392,15 +392,51 @@ Il percorso intero (installazione, dati di prova, copia, azzeramento, ripristino
 ```sh
 # prima, una copia (vedi sopra)
 git pull
-docker compose up -d --build
+docker compose build           # il portale resta acceso mentre si costruiscono le immagini
+docker compose up -d           # sostituisce i servizi con le immagini nuove
+docker image prune -f          # toglie le immagini vecchie rimaste senza nome
 ```
 
-Il servizio `migrate` applica le nuove migrazioni prima che partano `web`, `worker` e `beat`.
+`docker compose up -d --build` fa le prime due cose insieme. Il servizio `migrate` applica le nuove migrazioni prima
+che partano `web`, `worker` e `beat`.
+
+Il backend ha **una sola immagine** (`medieval-sources-network-backend`), costruita dal servizio `migrate` e usata
+anche da `web`, `worker` e `beat`. Fino al 21 dicembre 2026 ogni servizio aveva la sua: la stessa immagine da 650 MB
+si esportava quattro volte e a ogni aggiornamento ne restavano quattro vecchie sul disco. Dopo il primo
+aggiornamento con questa versione, le immagini di prima si tolgono così:
+
+```sh
+docker image rm medieval-sources-network-web medieval-sources-network-worker medieval-sources-network-beat medieval-sources-network-migrate
+docker image prune -f
+```
+
+Su una macchina con 4 GB la costruzione occupa circa 1 GB in più mentre il portale gira, soprattutto per l'interfaccia
+(`npm ci`, controllo dei tipi e `vite build`). Se la memoria non basta (la costruzione si ferma o il sistema diventa
+lentissimo), si fermano prima i lavori in coda, che riprendono dopo:
+
+```sh
+docker compose stop worker beat
+docker compose build
+docker compose up -d
+```
+
+Se qualcosa non riparte:
+
+```sh
+docker compose ps                          # stato dei servizi: web deve essere «healthy»
+docker compose logs --tail=80 web          # o migrate, worker, frontend
+free -h                                    # memoria e swap
+docker system df                           # spazio occupato da immagini e cache di costruzione
+docker builder prune -f                    # libera la cache di costruzione se il disco è pieno
+```
+
+`web` ha fino a tre minuti per rispondere alla verifica di salute; l'interfaccia (`frontend`) parte solo dopo. Se
+`migrate` fallisce, `web`, `worker` e `beat` restano fermi: il motivo è in `docker compose logs migrate`.
 
 Le immagini si costruiscono senza i metadati di provenienza («resolving provenance for metadata file»), che il
-portale non usa e che su una macchina con poca memoria costano minuti per ciascuno dei servizi del backend
-(`provenance: false` in `docker-compose.yml`, provato con Docker Compose 5.7). Con una versione più vecchia, che rifiuta la
-chiave, la si toglie e si ottiene lo stesso effetto così:
+portale non usa e che su una macchina con poca memoria costano minuti (`provenance: false` in `docker-compose.yml`,
+provato con Docker Compose 5.7). Con una versione più vecchia, che rifiuta la chiave, la si toglie e si ottiene lo
+stesso effetto così:
 
 ```sh
 BUILDX_NO_DEFAULT_ATTESTATIONS=1 docker compose up -d --build
@@ -422,6 +458,10 @@ Si cambia in `.env`, poi `docker compose up -d`:
 | `MSN_WORKER_PROCESSI` | 2 | lavori in parallelo; con 2 GB di memoria, 1 |
 | `MSN_WORKER_MEMORIA_KB` | 600000 | memoria (KB) oltre la quale un processo si rinnova a lavoro finito |
 | `MSN_WORKER_LAVORI` | 50 | lavori dopo i quali un processo si rinnova comunque |
+| `MSN_WEB_PROCESSI` | 3 | processi del server web (gunicorn); con 2 GB di memoria, 2 |
+
+Il server web carica Django una volta e lo condivide tra i processi (`--preload`), e ogni processo si rinnova dopo
+circa mille richieste (`--max-requests`): la memoria presa da una richiesta grande torna libera.
 
 Per vedere la memoria:
 
