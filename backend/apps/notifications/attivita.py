@@ -37,6 +37,12 @@ def _fonte(sid):
     return s.title if s else f"fonte {sid}"
 
 
+def _fonte_slug(slug):
+    from apps.sources.models import Source
+    s = Source.objects.filter(slug=slug).first()
+    return s.title if s else slug
+
+
 def _arricchimento(lid):
     from apps.prosopography.models import Arricchimento
     a = Arricchimento.objects.filter(pk=lid).first()
@@ -59,6 +65,10 @@ DESCRIZIONI = {
         "eliminazione", lambda a: (f"Eliminazione di «{_fonte(a[0][0])}»" if len(a[0]) == 1
                                    else f"Eliminazione di {len(a[0])} fonti"),
         lambda a: f"gruppo:{a[2]}" if len(a) > 2 and a[2] else f"fonte:{a[0][0]}", "/fonti"),
+    "apps.sources.tasks.aggiorna_riferimenti_dei_passi": (
+        "riferimenti", lambda a: (f"Riferimenti DTS dei passi di «{_fonte_slug(a[0])}»" if a and a[0]
+                                  else "Riferimenti DTS dei passi delle fonti di Textor"),
+        lambda a: f"riferimenti:{a[0] if a and a[0] else 'tutte'}", "/amministrazione?scheda=textor"),
     "apps.quality.tasks.decidi_selezione": (
         "decisioni", lambda a: f"Decisione «{a[1]}» su {len(a[0])} anomalie", lambda a: "decisioni", "/revisione"),
     "apps.quality.tasks.run_checks": (
@@ -108,6 +118,14 @@ def riassumi(compito: str, risultato) -> str:
                           for p, x in risultato.items() if isinstance(x, dict))
     if compito.endswith("esegui_arricchimento") and isinstance(risultato, dict):
         return str(risultato.get("errore") or risultato.get("esito") or risultato.get("stato") or "")[:500]
+    if compito.endswith("aggiorna_riferimenti_dei_passi") and isinstance(risultato, dict):
+        frase = f"{risultato.get('passi_aggiornati', 0)} passi con il riferimento"
+        if risultato.get("passi_diversi"):
+            frase += (f"; {risultato['passi_diversi']} passi con un testo diverso dall'originale: la versione va "
+                      "rielaborata (rielabora_versione)")
+        if risultato.get("versioni_illeggibili"):
+            frase += f"; {risultato['versioni_illeggibili']} originali illeggibili"
+        return frase
     if compito.endswith("decidi_selezione") and isinstance(risultato, dict):
         return f"{risultato.get('fatte')} anomalie decise, {risultato.get('saltate')} saltate"
     if compito.endswith("elimina_fonti") and isinstance(risultato, dict):

@@ -9,15 +9,18 @@ Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-
 """
 from collections import Counter
 
+from django.db.models import Count
 from django.views.decorators.debug import sensitive_post_parameters, sensitive_variables
 from rest_framework import permissions
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.response import Response
 
+from apps.notifications.models import Attivita
 from apps.sources import chiavi, textor_proposte, verso_textor
-from apps.sources.models import InvioTextor, VoceTextor
+from apps.sources.models import InvioTextor, Segment, VoceTextor
 
 SERVIZIO = textor_proposte.SERVIZIO
+LAVORO_RIFERIMENTI = "apps.sources.tasks.aggiorna_riferimenti_dei_passi"
 
 
 @sensitive_post_parameters("chiave")
@@ -131,7 +134,57 @@ def textor_candidate(request):
         "fonti": [{"id": i, "titolo": t, "edizione": e, "candidate": n} for (i, t, e), n in sorted(fonti.items(), key=lambda x: x[0][1])],
         "fonti_textor": len(ctx.versioni), "chiave": chiavi.stato(SERVIZIO)["configurata"],
         "risultati": [_riga(ctx, c) for c in scelte[inizio:inizio + quante]],
+        "senza_riferimento": _senza_riferimento(ctx),
     })
+
+
+def _ultimo_lavoro(slug: str) -> dict | None:
+    a = (Attivita.objects.filter(compito=LAVORO_RIFERIMENTI, oggetto__in=[f"riferimenti:{slug}", "riferimenti:tutte"])
+         .order_by("-creata_il").first())
+    if a is None:
+        return None
+    return {"task": a.task_id, "stato": a.stato, "esito": a.esito,
+            "il": (a.finita_il or a.iniziata_il or a.creata_il).isoformat()}
+
+
+def _senza_riferimento(ctx) -> list[dict]:
+    """Le versioni in uso con passi senza riferimento DTS (importate prima di REQ-CON-10): le loro marcature e date
+    non possono partire finché i riferimenti non si riempiono. Con l'ultimo lavoro che ha provato a riempirli."""
+    conti = {r["document__version"]: r["n"] for r in Segment.objects.filter(document__version__in=ctx.versioni, riferimento={})
+             .values("document__version").annotate(n=Count("pk"))}
+    return [{"fonte": {"id": v.source_id, "titolo": v.source.title, "slug": v.source.slug}, "versione": v.pk,
+             "passi": conti[v.pk], "lavoro": _ultimo_lavoro(v.source.slug)}
+            for v in sorted(ctx.versioni, key=lambda v: v.source.title) if conti.get(v.pk)]
+
+
+@api_view(["POST"])
+@permission_classes([permissions.IsAdminUser])
+def textor_riferimenti(request):
+    """Riempie in coda i riferimenti DTS dei passi (``fonte``: lo slug di una fonte di Textor in uso; senza, tutte).
+    Lo stesso lavoro del comando ``riferimenti_dei_passi``; si segue nelle Attività."""
+    from apps.notifications.attivita import avviata_da
+    from apps.sources.tasks import aggiorna_riferimenti_dei_passi
+    fonte = request.data.get("fonte") if hasattr(request.data, "get") else None
+    ctx = verso_textor.Contesto()
+    if fonte not in (None, "") and fonte not in {v.source.slug for v in ctx.versioni}:
+        return Response({"detail": "«fonte» non è una fonte di Textor in uso"}, status=400)
+    fonte = fonte or None
+    oggetti = [f"riferimenti:{fonte}", "riferimenti:tutte"] if fonte else None
+    in_corso = Attivita.objects.filter(compito=LAVORO_RIFERIMENTI, stato__in=[Attivita.Stato.IN_CODA, Attivita.Stato.IN_CORSO])
+    if oggetti:
+        in_corso = in_corso.filter(oggetto__in=oggetti)
+    gia = in_corso.order_by("-creata_il").first()
+    if gia is not None:
+        return Response({"detail": "Lo stesso lavoro è già in coda o in corso: si segue nelle Attività.", "task": gia.task_id},
+                        status=409)
+    r = aggiorna_riferimenti_dei_passi.delay(fonte)
+    avviata_da(r.id, request.user)
+    payload = {"task": r.id}
+    if r.ready():                                  # esecuzione immediata (collaudo)
+        if r.failed():
+            return Response({"task": r.id, "detail": str(r.result)}, status=502)
+        payload["esito"] = r.get()
+    return Response(payload, status=202)
 
 
 def _anteprima_json(esito: dict, scelti: list) -> dict:

@@ -266,3 +266,37 @@ def test_lavoro_pianificato_e_comando(decise, amministratore, textor, capsys):
     textor.risposte = [(200, [])]
     call_command("stato_textor")
     assert "non trovate nella risposta: 1" in capsys.readouterr().out
+
+
+@pytest.mark.req("REQ-CON-10", "REQ-CON-11")
+def test_passi_senza_riferimento_si_riempiono_dalla_scheda(decise, client_amministratore, client_studioso, textor):
+    """Una versione importata prima dei riferimenti DTS: la scheda lo dice, con quanti passi, e un amministratore li
+    riempie con un lavoro in coda (lo stesso del comando), che si vede nelle Attività."""
+    from apps.notifications.models import Attivita
+    v = decise["rex"].segment.document.version
+    Segment.objects.filter(document__version=v).update(riferimento={})
+    d = client_amministratore.get(LISTA).json()
+    assert [(x["fonte"]["slug"], x["versione"]) for x in d["senza_riferimento"]] == [("cronaca-prova", v.pk)]
+    assert d["senza_riferimento"][0]["passi"] == Segment.objects.filter(document__version=v).count()
+    assert d["senza_riferimento"][0]["lavoro"] is None
+    assert all("riferimento DTS" in r["motivo"] for r in d["risultati"] if r["origine"] in ("menzione", "data"))
+
+    assert client_studioso.post("/api/textor/riferimenti/", {"fonte": "cronaca-prova"}, format="json").status_code == 403
+    assert client_amministratore.post("/api/textor/riferimenti/", {"fonte": "altra"}, format="json").status_code == 400
+    r = client_amministratore.post("/api/textor/riferimenti/", {"fonte": "cronaca-prova"}, format="json")
+    assert r.status_code == 202 and r.json()["esito"]["passi_aggiornati"] == Segment.objects.filter(document__version=v).count()
+    assert not Segment.objects.filter(document__version=v, riferimento={}).exists()
+    a = Attivita.objects.get(task_id=r.json()["task"])
+    assert a.titolo == "Riferimenti DTS dei passi di «Cronaca di prova»" and "passi con il riferimento" in a.esito
+    d = client_amministratore.get(LISTA).json()
+    assert d["senza_riferimento"] == []
+    assert any(r["voce"] for r in d["risultati"] if r["origine"] == "menzione")
+
+
+@pytest.mark.req("REQ-CON-10")
+def test_un_solo_lavoro_sui_riferimenti_alla_volta(decise, client_amministratore, textor):
+    from apps.notifications.models import Attivita
+    Attivita.objects.create(tipo="riferimenti", compito="apps.sources.tasks.aggiorna_riferimenti_dei_passi", task_id="t1",
+                            titolo="Riferimenti", oggetto="riferimenti:tutte", stato=Attivita.Stato.IN_CORSO)
+    r = client_amministratore.post("/api/textor/riferimenti/", {"fonte": "cronaca-prova"}, format="json")
+    assert r.status_code == 409 and r.json()["task"] == "t1"

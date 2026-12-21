@@ -874,6 +874,12 @@ export interface CandidateTextor {
   totale: number; inizio: number; quante: number; per_origine: Record<OrigineTextor, number>; origini: OrigineTextor[]
   fonti: { id: number; titolo: string; edizione: string; candidate: number }[]; fonti_textor: number; chiave: boolean
   risultati: CandidataTextor[]
+  /** Versioni in uso con passi senza riferimento DTS e l'ultimo lavoro che ha provato a riempirli (REQ-CON-10). */
+  senza_riferimento: SenzaRiferimentoTextor[]
+}
+export interface SenzaRiferimentoTextor {
+  fonte: { id: number; titolo: string; slug: string }; versione: number; passi: number
+  lavoro: { task: string; stato: 'in coda' | 'in corso' | 'finita' | 'errore' | 'interrotta'; esito: string; il: string } | null
 }
 export interface ControlloDts { esito: 'confermato' | 'diverso' | 'non verificabile' | 'non verificato'; perche: string }
 export interface AnteprimaTextor {

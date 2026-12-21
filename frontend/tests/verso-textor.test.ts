@@ -164,6 +164,44 @@ describe('Verso Textor (REQ-CON-11, REQ-CON-13)', () => {
     expect(wrapper.find('.voci').text()).toContain('Textor: «marcato»')
   })
 
+  it('REQ-CON-10 passi senza riferimento DTS: l\'avviso lo spiega e il pulsante li aggiorna in coda, seguendo il lavoro', async () => {
+    vi.useFakeTimers()
+    const SENZA = { fonte: { id: 7, titolo: 'Saba Malaspina', slug: 'saba' }, versione: 3, passi: 2033, lavoro: null as unknown }
+    let fase = 0
+    get.mockImplementation(async (p: string) => p === 'textor/candidate/' ? {
+      ...CANDIDATE(), senza_riferimento: fase === 0 ? [SENZA] : fase === 1 ? [{ ...SENZA, lavoro: { task: 't1', stato: 'in corso', esito: '', il: '2026-12-21T10:00:00Z' } }] : [],
+    } : p === 'textor/invii/' ? { risultati: [] } : [])
+    const { wrapper } = await monta(VersoTextor)
+    const avviso = wrapper.find('.riferimenti')
+    expect(avviso.text()).toContain('Saba Malaspina: 2033 passi sono stati importati prima che il portale conservasse il riferimento DTS')
+    expect(avviso.text()).toContain('non si possono scegliere né inviare')
+    post.mockResolvedValueOnce({ task: 't1' })
+    fase = 1
+    await bottone(wrapper, 'Aggiorna i riferimenti dei passi').trigger('click')
+    await flushPromises()
+    expect(post).toHaveBeenCalledWith('textor/riferimenti/', { fonte: 'saba' })
+    expect(wrapper.find('[role="status"]').text()).toContain('avviato: si segue nelle Attività')
+    expect(bottone(wrapper, 'Aggiorna i riferimenti dei passi').attributes('disabled')).toBeDefined()
+    expect(wrapper.find('.riferimenti').text()).toContain('In corso, nelle Attività')
+    fase = 2
+    await vi.advanceTimersByTimeAsync(4000)
+    await flushPromises()
+    expect(wrapper.find('.riferimenti').exists()).toBe(false)
+    expect(wrapper.find('[role="status"]').text()).toBe('Riferimenti aggiornati: le candidate si possono scegliere.')
+    vi.useRealTimers()
+  })
+
+  it('REQ-CON-10 dopo un aggiornamento che non basta si dice come rielaborare la versione', async () => {
+    get.mockImplementation(async (p: string) => p === 'textor/candidate/' ? {
+      ...CANDIDATE(), senza_riferimento: [{ fonte: { id: 7, titolo: 'Saba Malaspina', slug: 'saba' }, versione: 3, passi: 12,
+        lavoro: { task: 't1', stato: 'finita', esito: '0 passi con il riferimento; 12 passi con un testo diverso dall\'originale', il: '2026-12-21T10:00:00Z' } }],
+    } : p === 'textor/invii/' ? { risultati: [] } : [])
+    const { wrapper } = await monta(VersoTextor)
+    const t = wrapper.find('.riferimenti').text()
+    expect(t).toContain('12 passi con un testo diverso')
+    expect(t).toContain('manage.py rielabora_versione --fonte saba')
+  })
+
   it('REQ-CON-11 la scheda c\'è solo per gli amministratori', async () => {
     api_()
     const { wrapper } = await monta(AmministrazioneView, {}, '/amministrazione?scheda=textor')
