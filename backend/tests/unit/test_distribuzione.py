@@ -14,10 +14,14 @@ def test_compose_definisce_tutti_i_servizi():
     assert set(servizi) == {"db", "valkey", "migrate", "web", "worker", "beat", "frontend"}
     # postgis/postgis su x86_64; su ARM si sceglie postgres:16 con MSN_DB_IMAGE (stessa versione principale)
     assert servizi["db"]["image"] == "${MSN_DB_IMAGE:-postgis/postgis:16-3.5}"
-    # web, worker, beat e migrate usano la stessa immagine del backend
+    # web, worker, beat e migrate usano la stessa immagine del backend, costruita una volta sola (da migrate)
+    immagine = "${MSN_BACKEND_IMAGE:-${COMPOSE_PROJECT_NAME:-medieval-sources-network}-backend}"
+    assert {servizi[s]["image"] for s in ("web", "worker", "beat", "migrate")} == {immagine}
+    assert [s for s in servizi if "build" in servizi[s]] == ["migrate", "frontend"]
     # senza attestazione di provenienza: con BuildKit recente la costruzione resta ferma su «resolving provenance»
-    assert all(servizi[s]["build"] == {"context": "./backend", "provenance": False} for s in ("web", "worker", "beat", "migrate"))
+    assert servizi["migrate"]["build"] == {"context": "./backend", "provenance": False}
     assert servizi["frontend"]["build"] == {"context": "./frontend", "provenance": False}
+    assert "--preload" in servizi["web"]["command"] and "--max-requests" in servizi["web"]["command"]
     for s in ("web", "worker", "beat"):
         assert servizi[s]["depends_on"]["migrate"]["condition"] == "service_completed_successfully"
 
