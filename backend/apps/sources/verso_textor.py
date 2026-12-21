@@ -324,7 +324,7 @@ def _passo(c: Candidato) -> tuple[dict, str]:
     """Il riferimento del passo della candidata e il «document» delle proposte («edizione/chiave del testo»)."""
     seg = c.menzione.segment if c.menzione else (c.dati["data"].segmento if "data" in c.dati else None)
     if seg is None or not seg.riferimento.get("ref"):
-        raise Escluso("il passo non ha un riferimento DTS: la versione va rielaborata (riferimenti_dei_passi)")
+        raise Escluso("il passo non ha ancora il riferimento DTS: aggiorna i riferimenti dei passi (avviso in alto)")
     return seg.riferimento, f"{c.edizione}/{seg.riferimento.get('testo', '')}"
 
 

@@ -73,3 +73,11 @@ def stato_proposte_textor() -> dict:
         return verso_textor.leggi_stato()
     except (OSError, RuntimeError, chiavi.ChiaveIllegibile) as exc:
         return {"errore": str(exc)}
+
+
+@shared_task
+def aggiorna_riferimenti_dei_passi(fonte: str | None = None) -> dict:
+    """I riferimenti DTS dei passi Textor importati prima che il connettore li conservasse (REQ-CON-10), dalla scheda
+    «Verso Textor»: lo stesso lavoro del comando ``riferimenti_dei_passi``."""
+    from apps.sources.riferimenti import riempi
+    return riempi(fonte)

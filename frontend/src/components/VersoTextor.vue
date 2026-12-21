@@ -6,10 +6,10 @@
      Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516). AGPL-3.0-or-later -->
 <script setup lang="ts">
 import { Send } from 'lucide-vue-next'
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import {
   elimina, get, post, type AnteprimaTextor, type CandidataTextor, type CandidateTextor, type InvioTextor,
-  type OrigineTextor, type StatoLettoTextor,
+  type OrigineTextor, type SenzaRiferimentoTextor, type StatoLettoTextor,
 } from '../api'
 
 const ORIGINI: Record<OrigineTextor, { nome: string; spiega: string }> = {
@@ -35,7 +35,7 @@ const errore = ref('')
 const scelta = ref<{ voci?: string[]; filtri?: Record<string, string> } | null>(null)
 const anteprima = ref<AnteprimaTextor | null>(null)
 const controllato = ref(false)
-const lavoro = ref<'' | 'anteprima' | 'invio' | 'stato' | number>('')
+const lavoro = ref<'' | 'anteprima' | 'invio' | 'stato' | 'riferimenti' | number>('')
 const fatto = ref('')
 const invii = ref<InvioTextor[]>([])
 /** La conferma di un nuovo tentativo o di un annullamento, chiesta ogni volta. */
@@ -56,6 +56,29 @@ async function carica(altre = false) {
     if (!altre) scelte.value = new Set()
   } catch (e) { errore.value = (e as Error).message } finally { carico.value = false }
 }
+/** I riferimenti DTS dei passi di una fonte: un lavoro in coda (Attività); la scheda si ricarica finché non finisce. */
+const inCorso = (s: SenzaRiferimentoTextor) => s.lavoro?.stato === 'in coda' || s.lavoro?.stato === 'in corso'
+let controllo: ReturnType<typeof setTimeout> | undefined
+async function aggiornaRiferimenti(s: SenzaRiferimentoTextor) {
+  lavoro.value = 'riferimenti'; errore.value = ''; fatto.value = ''
+  try {
+    const r = await post<{ task: string; esito?: { passi_aggiornati?: number } }>('textor/riferimenti/', { fonte: s.fonte.slug })
+    fatto.value = r.esito ? `Riferimenti aggiornati: ${r.esito.passi_aggiornati ?? 0} passi di «${s.fonte.titolo}».`
+      : `Aggiornamento dei riferimenti di «${s.fonte.titolo}» avviato: si segue nelle Attività, la scheda si aggiorna da sola.`
+    await carica()
+    if (!r.esito) segui(s.fonte.slug)
+  } catch (e) { errore.value = (e as Error).message } finally { lavoro.value = '' }
+}
+function segui(slug: string, volte = 0) {
+  clearTimeout(controllo)
+  controllo = setTimeout(async () => {
+    await carica()
+    const s = dati.value?.senza_riferimento?.find(x => x.fonte.slug === slug)
+    if (s && inCorso(s) && volte < 90) segui(slug, volte + 1)
+    else if (!s) fatto.value = 'Riferimenti aggiornati: le candidate si possono scegliere.'
+  }, 4000)
+}
+onUnmounted(() => clearTimeout(controllo))
 async function caricaInvii() {
   try { invii.value = (await get<{ risultati: InvioTextor[] }>('textor/invii/')).risultati } catch (e) { errore.value = (e as Error).message }
 }
@@ -138,6 +161,19 @@ async function aggiornaStato() {
       inviare, si controlla l'anteprima e si conferma: nulla parte da solo.</p>
     <p v-if="dati && !dati.chiave" class="avviso" role="note">Manca la chiave di Textor: si vedono le candidate e l'anteprima,
       ma per inviare va inserita in <RouterLink :to="{ query: { scheda: 'moduli', modulo: 'connector/textor' } }">Moduli → textor</RouterLink>.</p>
+    <div v-for="s in dati?.senza_riferimento ?? []" :key="s.versione" class="avviso riferimenti" role="note">
+      <p><strong>{{ s.fonte.titolo }}</strong>: {{ s.passi === 1 ? 'un passo è stato importato' : `${s.passi} passi sono stati importati` }}
+        prima che il portale conservasse il riferimento DTS del passo in Textor. Senza, le citazioni, i nomi e le date di
+        questa fonte non si possono scegliere né inviare: Textor non saprebbe dove applicarli.</p>
+      <div class="barra">
+        <button type="button" :disabled="lavoro === 'riferimenti' || inCorso(s)" @click="aggiornaRiferimenti(s)">Aggiorna i riferimenti dei passi</button>
+        <span v-if="inCorso(s)" class="small" aria-live="polite">In corso, nelle Attività…</span>
+        <span v-else-if="s.lavoro" class="small">Ultimo tentativo {{ data(s.lavoro.il) }}: {{ s.lavoro.stato === 'finita' ? s.lavoro.esito : s.lavoro.stato }}</span>
+      </div>
+      <p v-if="s.lavoro?.stato === 'finita'" class="small">Se dopo l'aggiornamento restano passi senza riferimento, l'originale
+        conservato si legge oggi in un altro modo e la versione va rielaborata:
+        <code>docker compose exec web python manage.py rielabora_versione --fonte {{ s.fonte.slug }}</code></p>
+    </div>
     <p v-if="errore" class="error" role="alert">{{ errore }}</p>
     <p v-if="fatto" class="fatto" role="status">{{ fatto }}</p>
 
@@ -255,6 +291,8 @@ async function aggiornaStato() {
 <style scoped>
 .verso-textor h2 { display: flex; align-items: center; gap: .4rem; }
 .avviso { background: var(--warn-bg); color: var(--warn); padding: .5rem .75rem; border-radius: var(--radius); }
+.riferimenti p { margin: .2rem 0; }
+.riferimenti code { color: var(--ink); }
 .fatto { background: var(--ok-bg); color: var(--ok); padding: .5rem .75rem; border-radius: var(--radius); }
 .filtri { display: flex; flex-wrap: wrap; gap: .6rem 1rem; align-items: center; margin-bottom: .6rem; }
 .origini { display: flex; flex-wrap: wrap; gap: .35rem; }

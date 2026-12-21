@@ -96,14 +96,20 @@ riferimenti. All'importazione ogni passo (`Segment.riferimento`) conserva:
 - `ref`: i primi due `@n` del percorso `div`/`p`/`l`/`ab` fino all'unità, uniti da un punto (`I.1`);
 - `p` e `inizio`: il paragrafo dentro l'unità e dove il passo comincia nel suo testo.
 
-Le versioni importate prima si completano senza reimportare, rileggendo l'originale conservato:
+Le versioni importate prima si completano senza reimportare, rileggendo l'originale conservato. Finché mancano, le
+loro citazioni, nomi e date sono nella scheda **«Verso Textor»** ma non si possono scegliere: Textor non saprebbe
+dove applicarli. In cima alla scheda un avviso per ogni fonte dice quanti passi sono senza riferimento. Il pulsante
+**«Aggiorna i riferimenti dei passi»** li riempie con un lavoro in coda, che si segue nelle Attività; la scheda si
+aggiorna da sola quando il lavoro finisce. Lo stesso lavoro da riga di comando:
 
 ```bash
 docker compose exec web python manage.py riferimenti_dei_passi   # tutte le versioni di Textor; --fonte <slug> per una sola
 ```
 
 Un passo il cui testo non è più uguale a quello che il connettore legge oggi resta senza riferimento: il comando li
-conta («passi con testo diverso, da rielaborare») e la versione va rielaborata (REQ-ARR-05).
+conta («passi con testo diverso, da rielaborare») e la versione va rielaborata (REQ-ARR-05). L'avviso nella scheda
+riporta l'esito dell'ultimo aggiornamento e, se restano passi senza riferimento, il comando di rielaborazione
+(`rielabora_versione --fonte <slug>`).
 
 **Limite di Textor.** Le route `navigation` e `document` di DTS espongono solo il **primo testo** di un'edizione con
 più testi: gli altri non hanno un indirizzo DTS. Le proposte sugli altri testi indicano comunque `document`

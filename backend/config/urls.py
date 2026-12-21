@@ -6,7 +6,7 @@ from config.accesso import accedi, esci, sessione
 from config.api import (explore, explore_pair, explore_persons, explore_relations, explore_save, explore_scope, health,
                         livelli_view, modulo, moduli, multilivello_view, project, router)
 from config.api_textor import (textor_anteprima, textor_candidate, textor_chiave, textor_invia, textor_invii, textor_invio,
-                               textor_stato, textor_verifica)
+                               textor_riferimenti, textor_stato, textor_verifica)
 from config.seo import robots_txt, sitemap_indice, sitemap_pagine, sitemap_schede, testa
 
 admin.site.site_header = "Medieval Sources Network – amministrazione"
@@ -45,6 +45,7 @@ urlpatterns = [
     path("api/textor/invii/", textor_invii, name="textor-invii"),
     path("api/textor/invii/<int:pk>/", textor_invio, name="textor-invio"),
     path("api/textor/stato/", textor_stato, name="textor-stato"),
+    path("api/textor/riferimenti/", textor_riferimenti, name="textor-riferimenti"),
     path("api/", include(router.urls)),
     path("api-auth/", include("rest_framework.urls")),
 ]
