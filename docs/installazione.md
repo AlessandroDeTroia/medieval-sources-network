@@ -397,6 +397,17 @@ docker compose up -d --build
 
 Il servizio `migrate` applica le nuove migrazioni prima che partano `web`, `worker` e `beat`.
 
+Le versioni recenti di Docker aggiungono a ogni immagine i metadati di provenienza («resolving provenance for
+metadata file»). Il portale non li usa, e su una macchina con poca memoria quel passo può durare minuti per ciascuno
+dei quattro servizi del backend. Per saltarlo:
+
+```sh
+BUILDX_NO_DEFAULT_ATTESTATIONS=1 docker compose up -d --build
+```
+
+Interrompere la ricostruzione con Ctrl+C non tocca il portale: i servizi già avviati continuano con le immagini di
+prima.
+
 ### Memoria
 
 I lavori in coda (importazioni, arricchimenti, controlli, reti) girano nel servizio `worker`, con due processi. Un
