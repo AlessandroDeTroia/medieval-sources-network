@@ -28,7 +28,7 @@ import logging
 import re
 import urllib.parse
 import urllib.request
-from collections import Counter
+from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import timedelta
@@ -92,8 +92,17 @@ class Candidato:
     edizione: str                      # codice Textor; vuoto se la fonte non è legata al catalogo
     versione: SourceVersion
     descrizione: str
-    menzione: Mention | None = None    # il passo a cui si aggancia la voce
+    m: Mention | None = None           # il passo a cui si aggancia la voce, se già noto
     dati: dict = field(default_factory=dict)
+    cerca: tuple | None = None         # (schede, versione): il passo si cerca solo quando serve (_ancora)
+    _cercato: bool = field(default=False, repr=False)
+
+    @property
+    def menzione(self) -> Mention | None:
+        if self.m is None and self.cerca and not self._cercato:
+            self._cercato = True
+            self.m = _ancora(*self.cerca)
+        return self.m
 
     @property
     def chiave(self) -> str:
@@ -111,7 +120,11 @@ def _radice(percorso: str, impronta: str):
 
 
 class Contesto:
-    """Le versioni Textor in uso, le loro edizioni nel catalogo e ciò che è già stato inviato."""
+    """Le versioni Textor in uso, le loro edizioni nel catalogo e ciò che è già stato inviato.
+
+    Le corrispondenze che servono per ogni voce dello standOff (schede unite, identificativi dello standOff e di
+    Wikidata) si leggono una volta sola, alla prima richiesta, e poi si consultano in memoria: con centinaia di
+    edizioni una lettura per voce voleva dire centinaia di migliaia di letture a ogni apertura della pagina."""
 
     def __init__(self):
         from . import opzioni
@@ -121,6 +134,11 @@ class Contesto:
         self.gia = set(VoceTextor.objects.values_list("origine", "origine_id", "edizione"))
         self.vista = Vista.comune()
         self.connettore = opzioni.connettore("textor") if self.versioni else None
+        self._membri: dict[int, set[int]] | None = None
+        self._fonte: dict[int, list[tuple[int, str]]] | None = None
+        self._per_slug: dict[str, list[tuple[int, str]]] | None = None
+        self._wd: dict[int, list[tuple[int, str]]] | None = None
+        self._alias: dict[int, frozenset[int]] = {}
 
     def edizione(self, v: SourceVersion) -> str:
         return self.edizioni.get(v.source_id, "")
@@ -129,27 +147,71 @@ class Contesto:
         percorso = Path(settings.SOURCE_STORE) / v.file_path
         return _radice(str(percorso), v.sha256)
 
-    def alias(self, entity_id: int) -> set[int]:
+    # ------------------------------------------------------------ corrispondenze, lette una volta
+    def _carica_fonti(self) -> None:
+        slugs = {v.source.slug for v in self.versioni}
+        self._fonte, self._per_slug = defaultdict(list), defaultdict(list)
+        for pk, eid, valore in (ExternalId.objects.filter(scheme="source").order_by("pk")
+                                .values_list("pk", "entity_id", "value").iterator(chunk_size=5000)):
+            slug = valore.split("#", 1)[0]
+            if slug in slugs and "#" in valore:
+                self._fonte[eid].append((pk, valore))
+                self._per_slug[slug].append((eid, valore))
+        for righe in self._per_slug.values():
+            righe.sort(key=lambda r: r[1])
+
+    def fonte_ids(self, entity_id: int) -> list[tuple[int, str]]:
+        """Gli identificativi dello standOff (``slug#xml:id``) di questa scheda, senza le sue unite, per numero."""
+        if self._fonte is None:
+            self._carica_fonti()
+        return self._fonte.get(entity_id, [])
+
+    def standoff_di(self, slug: str) -> list[tuple[int, str]]:
+        """Le voci dello standOff di una fonte: (scheda, ``slug#xml:id``), in ordine di identificativo."""
+        if self._per_slug is None:
+            self._carica_fonti()
+        return self._per_slug.get(slug, [])
+
+    def wikidata_ids(self, entity_id: int) -> list[tuple[int, str]]:
+        if self._wd is None:
+            self._wd = defaultdict(list)
+            for pk, eid, valore in (ExternalId.objects.filter(scheme="wikidata", ignored=False).order_by("pk")
+                                    .values_list("pk", "entity_id", "value")):
+                self._wd[eid].append((pk, valore))
+        return self._wd.get(entity_id, [])
+
+    def alias(self, entity_id: int) -> frozenset[int]:
+        """La scheda, quella a cui è ricondotta e tutte quelle ricondotte alla stessa (unioni del portale)."""
+        if entity_id in self._alias:
+            return self._alias[entity_id]
+        if self._membri is None:
+            self.vista.alias(set())                        # carica le unioni del portale una volta
+            self._membri = defaultdict(set)
+            for e in set(self.vista._padri or {}) | set(self.vista.unisci):
+                self._membri[self.vista.canonico(e)].add(e)
         c = self.vista.canonico(entity_id)
-        ids = self.vista.alias({c}) | {c, entity_id}
-        return ids | set(Entity.objects.filter(merged_into_id__in=ids).values_list("pk", flat=True))
+        ids = frozenset(self._membri.get(c, set()) | {c, entity_id})
+        for e in ids:
+            if self.vista.canonico(e) == c:
+                self._alias[e] = ids
+        self._alias[entity_id] = ids
+        return ids
 
     def standoff(self, entity_id: int, slug: str) -> list[str]:
         """Gli identificativi dello standOff dell'edizione che portano a questa scheda («Rug2»)."""
-        valori = ExternalId.objects.filter(entity_id__in=self.alias(entity_id), scheme="source",
-                                           value__startswith=f"{slug}#").values_list("value", flat=True)
-        return sorted({v.split("#", 1)[1] for v in valori})
+        prefisso = f"{slug}#"
+        return sorted({v.split("#", 1)[1] for e in self.alias(entity_id) for _, v in self.fonte_ids(e)
+                       if v.startswith(prefisso)})
 
     def wikidata(self, entity_id: int) -> list[str]:
-        valori = ExternalId.objects.filter(entity_id__in=self.alias(entity_id), scheme="wikidata",
-                                           ignored=False).values_list("value", flat=True)
-        return sorted({m.group(1) for v in valori if (m := _WD.search(v.strip()))})
+        return sorted({m.group(1) for e in self.alias(entity_id) for _, v in self.wikidata_ids(e)
+                       if (m := _WD.search(v.strip()))})
 
     def nuovo(self, origine: str, origine_id: int, edizione: str) -> bool:
         return (origine, origine_id, edizione) not in self.gia
 
 
-def _ancora(ids: set[int], v: SourceVersion) -> Mention | None:
+def _ancora(ids, v: SourceVersion) -> Mention | None:
     """Il primo passo della versione in cui compare la scheda, per dire ai curatori dove guardare."""
     return (Mention.objects.filter(entity_id__in=ids, segment__document__version=v).exclude(segment__riferimento={})
             .select_related("segment", "entity").order_by("segment__index", "start").first())
@@ -215,37 +277,40 @@ def elenca(ctx: Contesto, origini=None, fonte: int | None = None) -> list[Candid
                 ed = ctx.edizione(v)
                 if not ctx.nuovo("unione", pr.pk, ed):
                     continue
-                a = ExternalId.objects.filter(entity=pr.entita, scheme="source", value__startswith=f"{v.source.slug}#").first()
-                b = ExternalId.objects.filter(entity=pr.bersaglio, scheme="source", value__startswith=f"{v.source.slug}#").first()
-                if a and b and a.value != b.value:
+                prefisso = f"{v.source.slug}#"
+                a = next((x for _, x in ctx.fonte_ids(pr.entita_id) if x.startswith(prefisso)), None)
+                b = next((x for _, x in ctx.fonte_ids(pr.bersaglio_id) if x.startswith(prefisso)), None)
+                if a and b and a != b:
                     out.append(Candidato("unione", pr.pk, ed, v, f"{pr.entita.label} = {pr.bersaglio.label}",
-                                         _ancora(ctx.alias(pr.entita_id), v),
-                                         {"proposta": pr, "a": a.value.split("#", 1)[1], "b": b.value.split("#", 1)[1]}))
+                                         dati={"proposta": pr, "a": a.split("#", 1)[1], "b": b.split("#", 1)[1]},
+                                         cerca=(ctx.alias(pr.entita_id), v)))
     if "wikidata" in origini:
+        trovate = []
         for v in versioni:
             ed = ctx.edizione(v)
             dello_standoff = None
             visti: set[int] = set()
-            fonte_ids = (ExternalId.objects.filter(scheme="source", value__startswith=f"{v.source.slug}#")
-                         .select_related("entity").order_by("value"))
-            for x in fonte_ids:
-                canonica = ctx.vista.canonico(x.entity_id)
+            for eid, valore in ctx.standoff_di(v.source.slug):
+                canonica = ctx.vista.canonico(eid)
                 if canonica in visti:
                     continue
                 visti.add(canonica)
-                ids = ExternalId.objects.filter(entity_id__in=ctx.alias(x.entity_id), scheme="wikidata", ignored=False)
-                for w in ids:
-                    q = _WD.search(w.value.strip())
-                    if not q or not ctx.nuovo("wikidata", w.pk, ed):
-                        continue
-                    if dello_standoff is None:
-                        dello_standoff = _wikidata_dello_standoff(ctx, v)
-                    xid = x.value.split("#", 1)[1]
-                    if q.group(1) in dello_standoff.get(xid, set()):
-                        continue                       # l'edizione lo riporta già
-                    entita = Entity.objects.get(pk=canonica)
-                    out.append(Candidato("wikidata", w.pk, ed, v, f"{entita.label} = {q.group(1)}",
-                                         _ancora(ctx.alias(x.entity_id), v), {"xid": xid, "qid": q.group(1), "entita": entita}))
+                for e in sorted(ctx.alias(eid)):
+                    for pk, w in ctx.wikidata_ids(e):
+                        q = _WD.search(w.strip())
+                        if not q or not ctx.nuovo("wikidata", pk, ed):
+                            continue
+                        if dello_standoff is None:
+                            dello_standoff = _wikidata_dello_standoff(ctx, v)
+                        xid = valore.split("#", 1)[1]
+                        if q.group(1) in dello_standoff.get(xid, set()):
+                            continue                       # l'edizione lo riporta già
+                        trovate.append((pk, ed, v, canonica, xid, q.group(1), eid))
+        schede = Entity.objects.in_bulk({t[3] for t in trovate})
+        for pk, ed, v, canonica, xid, qid, eid in trovate:
+            entita = schede[canonica]
+            out.append(Candidato("wikidata", pk, ed, v, f"{entita.label} = {qid}",
+                                 dati={"xid": xid, "qid": qid, "entita": entita}, cerca=(ctx.alias(eid), v)))
     return out
 
 

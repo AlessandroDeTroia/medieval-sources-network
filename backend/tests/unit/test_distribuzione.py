@@ -15,7 +15,9 @@ def test_compose_definisce_tutti_i_servizi():
     # postgis/postgis su x86_64; su ARM si sceglie postgres:16 con MSN_DB_IMAGE (stessa versione principale)
     assert servizi["db"]["image"] == "${MSN_DB_IMAGE:-postgis/postgis:16-3.5}"
     # web, worker, beat e migrate usano la stessa immagine del backend
-    assert {servizi[s]["build"] for s in ("web", "worker", "beat", "migrate")} == {"./backend"}
+    # senza attestazione di provenienza: con BuildKit recente la costruzione resta ferma su «resolving provenance»
+    assert all(servizi[s]["build"] == {"context": "./backend", "provenance": False} for s in ("web", "worker", "beat", "migrate"))
+    assert servizi["frontend"]["build"] == {"context": "./frontend", "provenance": False}
     for s in ("web", "worker", "beat"):
         assert servizi[s]["depends_on"]["migrate"]["condition"] == "service_completed_successfully"
 

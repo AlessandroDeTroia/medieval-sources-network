@@ -74,6 +74,7 @@ def carica(percorso: str | None = None) -> dict:
     return cfg
 
 
+@lru_cache(maxsize=1 << 17)
 def ortografia(s: str) -> str:
     """Grafie equivalenti ricondotte: th → t, ph → f, y → i, ch → c, h muta tolta, doppie scempie."""
     s = normalize(s).replace("th", "t").replace("ph", "f").replace("y", "i").replace("ch", "c").replace("h", "")
@@ -170,8 +171,10 @@ class Scheda:
     vicini: frozenset = frozenset()
 
 
-def scheda(id_: object, fonti, etichetta: str, chiavi_vicini=(), cfg: dict | None = None) -> Scheda:
-    n = analizza(etichetta, cfg)
+def scheda(id_: object, fonti, etichetta: str, chiavi_vicini=(), cfg: dict | None = None, nome: Nome | None = None
+           ) -> Scheda:
+    """``nome``: il nome già analizzato dall'etichetta, se lo si ha (si evita di analizzarlo due volte)."""
+    n = nome or analizza(etichetta, cfg)
     return Scheda(id_, frozenset(fonti), etichetta, n, frozenset(k for k in chiavi_vicini if k != n.chiave))
 
 
@@ -188,6 +191,7 @@ def levenshtein(a: str, b: str) -> int:
     return prima[-1]
 
 
+@lru_cache(maxsize=1 << 18)
 def stessa_aggiunta(x: str, y: str, quota: float = .25) -> bool:
     """Cognomi e luoghi d'origine: meno di una lettera su quattro diversa. Jaro-Winkler qui non basta,
     perché premia il prefisso e fa concordare «Monteforte» con «Montefeltro»; e a una lettera su quattro
@@ -196,6 +200,12 @@ def stessa_aggiunta(x: str, y: str, quota: float = .25) -> bool:
 
 
 def _aggiunte_concordano(a: list[str], b: list[str]) -> bool:
+    return _concordano(tuple(a), tuple(b))
+
+
+@lru_cache(maxsize=1 << 16)
+def _concordano(a: tuple[str, ...], b: tuple[str, ...]) -> bool:
+    """Le aggiunte si ripetono molto tra le persone: il confronto si fa una volta per coppia di aggiunte."""
     ord_a, ord_b = {x for x in a if x.startswith("#")}, {x for x in b if x.startswith("#")}
     if ord_a and ord_b and not (ord_a & ord_b):
         return False
@@ -208,14 +218,7 @@ def _aggiunte_concordano(a: list[str], b: list[str]) -> bool:
 def confronta(a: Scheda, b: Scheda) -> dict[str, str | None]:
     """Livello di accordo per campo; ``None`` quando il campo manca in una delle due."""
     na, nb = a.nome, b.nome
-    if not na.nome or not nb.nome:
-        nome = None
-    elif na.nome == nb.nome:
-        nome = "uguale"
-    elif na.nome in carica()["nomi"] and nb.nome in carica()["nomi"]:
-        nome = "diverso"                                # due nomi distinti della tavola: Corrado non è Corradino
-    else:
-        nome = "simile" if jaro_winkler(na.nome, nb.nome) >= 0.9 else "diverso"
+    nome = _livello_nome(na.nome, nb.nome)
     aggiunta = None if not na.aggiunte or not nb.aggiunte else (
         "concorda" if _aggiunte_concordano(na.aggiunte, nb.aggiunte) else "discorda")
     titolo = None if not na.titoli or not nb.titoli else ("concorda" if na.titoli & nb.titoli else "discorda")
@@ -225,6 +228,18 @@ def confronta(a: Scheda, b: Scheda) -> dict[str, str | None]:
         comuni = len(a.vicini & b.vicini)
         vicini = "molti" if comuni >= 2 else "uno" if comuni == 1 else "nessuno"
     return {"nome": nome, "aggiunta": aggiunta, "titolo": titolo, "vicini": vicini}
+
+
+@lru_cache(maxsize=1 << 16)
+def _livello_nome(x: str, y: str) -> str | None:
+    """Accordo di due nomi di battesimo: dipende solo dai due nomi, che si ripetono molto, e si calcola una volta."""
+    if not x or not y:
+        return None
+    if x == y:
+        return "uguale"
+    if x in carica()["nomi"] and y in carica()["nomi"]:
+        return "diverso"                                # due nomi distinti della tavola: Corrado non è Corradino
+    return "simile" if jaro_winkler(x, y) >= 0.9 else "diverso"
 
 
 # ------------------------------------------------------------------ pesi
@@ -350,23 +365,80 @@ def candidate(schede: list[Scheda], con: set | None = None) -> list[tuple[Scheda
     return out
 
 
+def _nomi_vicini(nomi: list[str]) -> dict[str, list[str]]:
+    """Per ogni nome del blocco, i nomi con cui può fare coppia (uguale o simile, nei due versi)."""
+    out: dict[str, list[str]] = {x: [] for x in nomi}
+    for i, x in enumerate(nomi):
+        for y in nomi[i:]:
+            if _livello_nome(x, y) in ("uguale", "simile") or _livello_nome(y, x) in ("uguale", "simile"):
+                out[x].append(y)
+                if y != x:
+                    out[y].append(x)
+    return out
+
+
 def _confronta_con(membri: list[Scheda], con: set, out: list, conta) -> None:
+    vicini = _nomi_vicini(sorted({s.nome.nome for s in membri}))
     for i, a in enumerate(membri):
         conta.avanza()
         if a.id not in con:
             continue
+        ammessi = vicini[a.nome.nome]
         for j, b in enumerate(membri):
             if j == i or (b.id in con and j < i):            # la coppia tra due schede di ``con`` una volta sola
                 continue
+            if b.nome.nome not in ammessi:
+                continue                                       # nomi diversi: la coppia non passerebbe
             x, y = (a, b) if i < j else (b, a)                 # nell'ordine del blocco, come senza ``con``
             _valuta(x, y, out)
 
 
 def _confronta_blocco(membri: list[Scheda], out: list, conta) -> None:
-    for i, a in enumerate(membri):
-        conta.avanza(len(membri) - i - 1)              # le coppie di ``a`` con chi lo segue nel blocco
-        for b in membri[i + 1:]:
-            _valuta(a, b, out)
+    """Tutte le coppie del blocco, nell'ordine del blocco, con lo stesso esito di ``_valuta`` su ciascuna.
+
+    Si confrontano solo i gruppi di schede con nomi che possono concordare (uguali o simili): le altre coppie non
+    passerebbero il primo campo, e in un blocco grande sono quasi tutte (con 300 schede che iniziano per «Ri», Riccardo
+    e Rinaldo non si confrontano 20.000 volte). Tra le coppie rimaste si scartano prima, senza il confronto completo,
+    quelle con aggiunte che discordano e meno di due compagni in comune; l'accordo delle aggiunte si calcola una volta
+    per coppia di aggiunte del blocco."""
+    per_nome: dict[str, list[int]] = {}
+    for i, s in enumerate(membri):
+        per_nome.setdefault(s.nome.nome, []).append(i)
+    vicini = _nomi_vicini(sorted(per_nome))
+    aggiunte = [tuple(s.nome.aggiunte) for s in membri]
+    accordo: dict[tuple, bool] = {}
+    trovate: list[tuple[int, int, tuple]] = []
+    fatte = 0
+    for x, posti in per_nome.items():
+        for y in vicini[x]:
+            if y < x:
+                continue                                       # ogni coppia di nomi una volta sola
+            altri = per_nome[y]
+            if y == x:
+                coppie = ((i, j) for k, i in enumerate(posti) for j in posti[k + 1:])
+                n = len(posti) * (len(posti) - 1) // 2
+            else:
+                coppie = ((min(i, j), max(i, j)) for i in posti for j in altri)
+                n = len(posti) * len(altri)
+            for i, j in coppie:
+                a, b = membri[i], membri[j]
+                if a.fonti & b.fonti:
+                    continue                                   # stessa fonte: le voci distinte dell'indice sono volute
+                if y != x and _livello_nome(a.nome.nome, b.nome.nome) not in ("uguale", "simile"):
+                    continue
+                ka, kb = aggiunte[i], aggiunte[j]
+                if ka and kb:
+                    c = accordo.get((ka, kb))
+                    if c is None:
+                        c = accordo[(ka, kb)] = _concordano(ka, kb)
+                    if not c and (not a.vicini or not b.vicini or len(a.vicini & b.vicini) < 2):
+                        continue                               # aggiunte che discordano e pochi compagni comuni
+                trovate.append((i, j, (a, b, confronta(a, b))))
+            conta.avanza(n)
+            fatte += n
+    trovate.sort(key=lambda t: (t[0], t[1]))
+    out.extend(coppia for _i, _j, coppia in trovate)
+    conta.avanza(len(membri) * (len(membri) - 1) // 2 - fatte)  # le coppie saltate contano come fatte
 
 
 def _valuta(a: Scheda, b: Scheda, out: list) -> None:

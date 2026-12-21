@@ -196,6 +196,13 @@ e delle voci scelte. Una voce già inviata non torna tra le candidate. Se Textor
 resta «non inviato»: si può **riprovare**, con lo stesso identificativo e con una nuova conferma, oppure
 **annullare**, e le voci tornano tra le candidate. Un rifiuto (401, 403, 4xx) si registra con il messaggio di Textor.
 
+**Tempi.** L'elenco delle candidate legge una volta, all'inizio, le chiavi delle voci dello `standOff`, gli
+identificativi Wikidata e le unioni tra schede; non una lettura per scheda. Sulla base di sviluppo si passa da 6.634
+query e 5,8 s a 12 query e 0,05 s, con le stesse candidate. Su una base di prova con 20 edizioni sintetiche e
+24.000 schede si passa da 9.000 query e 31 s a 11 query e 0,25 s. Prima, su una base più grande o su un server più
+lento, la pagina poteva superare il tempo massimo di una richiesta (120 secondi) e restare su «Carico…». La
+citazione di una riga si cerca solo quando la riga si mostra o si invia.
+
 ### L'esito delle proposte (REQ-CON-13)
 
 Ogni notte, un'ora prima dell'aggiornamento delle fonti, e a richiesta con «Leggi l'esito da Textor», il portale

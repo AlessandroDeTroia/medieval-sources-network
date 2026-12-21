@@ -270,6 +270,32 @@ comune. Entrambe le cose sono corrette e coperte da test.
 - *abbinamento-persone*: soglie di «probabile» e «possibile», nomi nudi, criteri del verso, lingua preferita, unione automatica e la sua soglia;
 - *confronto-fonte-schede*: probabilità minima, anche le coppie solo «possibili», anche la stessa fonte, errori di individuazione, luoghi e gruppi, distanza massima tra luoghi omonimi.
 
+## Tempi dei controlli sull'intera base (21 dicembre 2026)
+
+I controlli sull'intera base girano dopo ogni importazione, nelle Attività («controlli sull'intera base»). Con molte
+fonti il confronto delle persone era lento per tre motivi:
+- il nome di ogni persona si analizzava due volte, parola per parola;
+- in ogni blocco (le prime due lettere del nome) si confrontavano tutte le coppie, anche Riccardo con Rinaldo, che
+  il primo campo scarta subito;
+- le anomalie ancora presenti si riscrivevano una per una.
+
+Ora:
+- l'ortografia delle parole e l'accordo di due nomi o di due aggiunte si calcolano una volta;
+- nel blocco si confrontano solo i gruppi di schede con nomi uguali o simili;
+- le coppie con aggiunte che discordano e meno di due compagni comuni si scartano prima del confronto completo;
+- le anomalie invariate cambiano solo l'ultimo controllo, con una scrittura in blocco.
+
+Le coppie, il loro ordine e le anomalie restano gli stessi: lo verifica un test che confronta il percorso nuovo con
+il confronto coppia per coppia.
+
+| Base | Prima | Dopo |
+|---|---|---|
+| base di sviluppo, 6.000 schede (3.000 persone), 401 anomalie: controlli e registrazione | 3,4 s, 435 query | 0,7 s, 35 query |
+| 20 edizioni sintetiche, 24.000 schede, 642.000 coppie: solo il controllo dei duplicati | 301 s | 44 s |
+
+Le edizioni sintetiche hanno pochissimi nomi diversi (20 nomi di battesimo e 18 cognomi), quindi moltissime coppie
+vere da giudicare: sono un caso peggiore di una base reale. Le anomalie trovate sono identiche prima e dopo.
+
 ## Codice e test
 
 - `backend/rfm/abbinamento.py`, `backend/rfm/config/nomi.json`, `backend/apps/quality/portal.py`;

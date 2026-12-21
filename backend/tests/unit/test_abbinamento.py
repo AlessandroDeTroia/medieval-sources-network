@@ -153,3 +153,40 @@ def test_nome_raro_e_un_vicino_comune():
     assert ab.giudica([a, b], modello=mod)[0] == []                            # «Manfredus» da solo non dice chi è
     giudizi, _ = ab.giudica([a, b], modello=mod, nomi_nudi="possibili")
     assert giudizi[0].esito == "possibile" and giudizi[0].probabilita > .9    # al più «possibile», anche se molto probabile
+
+
+def _tutte_le_coppie(schede):
+    """Il confronto di riferimento: ogni coppia di ogni blocco, una per una."""
+    blocchi = {}
+    for x in schede:
+        if x.nome.nome and not x.nome.generico:
+            blocchi.setdefault(x.nome.nome[:2], []).append(x)
+    out = []
+    for k in sorted(blocchi):
+        membri = sorted(blocchi[k], key=lambda x: str(x.id))
+        for i, a in enumerate(membri):
+            for b in membri[i + 1:]:
+                ab._valuta(a, b, out)
+    return out
+
+
+def test_coppie_candidate_uguali_al_confronto_una_per_una():
+    """Il blocco si confronta per gruppi di nomi e scarta prima le aggiunte che discordano: le coppie, il loro ordine e i
+    livelli devono restare quelli del confronto di ogni coppia (con nomi simili, aggiunte, compagni comuni, stesse fonti)."""
+    import random
+    rnd = random.Random(7)
+    nomi = ["Riccardo", "Ricardus", "Rinaldo", "Raynaldus", "Rizzardo", "Roberto", "Robertus", "Rogerius", "Ruggero",
+            "Gualterius", "Gualtiero", "Guglielmo", "Guillelmus", "Guido", "Iohannes", "Giovanni", "Riccius"]
+    aggiunte = ["", " de Monte", " de Montefortis", " de Montefeltro", " Filangerius", " Filangieri", " de Aquino",
+                " de Aquila", " II", " III", " comes Acerrarum", " de Sancto Severino"]
+    vicini = [f"compagno{i}|" for i in range(6)]
+    schede = [ab.scheda(i, {f"f{rnd.randrange(4)}"}, rnd.choice(nomi) + rnd.choice(aggiunte),
+                        set(rnd.sample(vicini, rnd.randrange(4)))) for i in range(400)]
+    veloce = ab.candidate(schede)
+    lento = _tutte_le_coppie(schede)
+    assert len(veloce) > 100
+    assert [(a.id, b.id, lv) for a, b, lv in veloce] == [(a.id, b.id, lv) for a, b, lv in lento]
+    con = {x.id for x in schede[:30]}
+    attese = [(a.id, b.id, lv) for a, b, lv in lento if a.id in con or b.id in con]
+    assert sorted((a.id, b.id, str(lv)) for a, b, lv in ab.candidate(schede, con)) == sorted(
+        (a, b, str(lv)) for a, b, lv in attese)
