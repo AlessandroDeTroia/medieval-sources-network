@@ -145,6 +145,19 @@ jobs:
         env:
           BRANCH: ${{ github.head_ref || github.ref_name }}
         run: git clone --depth 1 --branch "$BRANCH" "https://github.com/${{ github.repository }}.git" .
+      # L'immagine ubuntu-24.04-arm ha Docker Compose 2.38, che rifiuta `provenance` sotto `build`:
+      # si installa la stessa versione dell'immagine x86_64 (5.1.3), verificandone l'impronta.
+      - name: Docker Compose recente (arm64)
+        if: matrix.arch == 'arm64'
+        env:
+          COMPOSE_VERSION: v5.1.3
+        run: |
+          dir="$HOME/.docker/cli-plugins" && mkdir -p "$dir" && cd "$dir"
+          base="https://github.com/docker/compose/releases/download/$COMPOSE_VERSION/docker-compose-linux-aarch64"
+          curl -fsSL -o docker-compose-linux-aarch64 "$base"
+          curl -fsSL "$base.sha256" | sha256sum -c -
+          mv docker-compose-linux-aarch64 docker-compose && chmod +x docker-compose
+          docker compose version
       - name: Configurazione valida
         run: cp .env.example .env && docker compose config -q
       - name: Installazione, dati di prova, copia e ripristino (scripts/prova_installazione.sh)
