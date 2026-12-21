@@ -263,11 +263,25 @@ def testa(request):
     return r
 
 
+def _percorsi_esplora_pubblica() -> list[str]:
+    """Con Esplora aperta a tutti, gli indirizzi che un motore di ricerca deve poter leggere per vedere la pagina.
+
+    Google esegue il JavaScript e mostra la pagina come la vede: se robots.txt blocca gli script (/assets/) o le
+    letture dell'API che Esplora fa, la pagina che indicizza è vuota. Si aprono la pagina, gli script e le sole
+    letture già aperte a tutti (config.accesso), confrontate per intero come fa il portale.
+    """
+    from config.accesso import PUBBLICABILI
+    return ["/esplora", "/api/sessione/", "/api/progetto/", *sorted(PUBBLICABILI["esplora"])]
+
+
 @require_GET
 def robots_txt(request):
     radice = base(request)
     if _esplora_pubblica():
-        testo = "User-agent: *\nDisallow: /\nAllow: /esplora$\nAllow: /esplora?\n"
+        testo = ("User-agent: *\nDisallow: /\n"
+                 + "".join(f"Allow: {p}$\nAllow: {p}?\n" for p in _percorsi_esplora_pubblica())
+                 + "Allow: /assets/\nAllow: /favicon.svg$\n\n"
+                 + f"Sitemap: {radice}/sitemap.xml\n")
     elif _riservato():
         testo = "User-agent: *\nDisallow: /\n"
     else:
@@ -295,9 +309,11 @@ def _url(loc: str, lastmod: str | None = None) -> str:
 
 @require_GET
 def sitemap_indice(request):
-    if _riservato():
+    if _riservato() and not _esplora_pubblica():
         return HttpResponse(status=404)
     radice = base(request)
+    if _riservato():       # Esplora aperta a tutti: la sola pagina indicizzabile
+        return _xml(f"  <sitemap><loc>{xml_escape(radice)}/sitemap-pagine.xml</loc></sitemap>\n", "sitemapindex")
     n = _schede_indicizzabili().count()
     voci = [f"{radice}/sitemap-pagine.xml"] + [f"{radice}/sitemap-schede-{i}.xml"
                                               for i in range(1, max(1, -(-n // PER_FILE)) + 1) if n]
@@ -306,9 +322,11 @@ def sitemap_indice(request):
 
 @require_GET
 def sitemap_pagine(request):
-    if _riservato():
+    if _riservato() and not _esplora_pubblica():
         return HttpResponse(status=404)
     radice = base(request)
+    if _riservato():
+        return _xml(_url(f"{radice}/esplora"), "urlset")
     corpo = "".join(_url(f"{radice}{p}") for p in ("/", "/schede", "/esplora"))
     for v in sorted(versioni.versioni_in_uso(), key=lambda v: v.pk):
         corpo += _url(f"{radice}/lettore/{v.pk}", v.retrieved_at.date().isoformat() if v.retrieved_at else None)
