@@ -17,7 +17,8 @@ Il repository contiene solo il codice e, per le prove, le edizioni sintetiche de
 ## Requisiti
 
 - Docker Engine 24 o successivo, con il plugin Compose v2 (`docker compose`)
-- 2 GB di memoria e qualche GB di disco: la base di dati e l'archivio degli originali crescono con le fonti
+- 4 GB di memoria consigliati (2 GB bastano con un solo processo per i lavori in coda, vedi [Memoria](#memoria)) e
+  qualche GB di disco: la base di dati e l'archivio degli originali crescono con le fonti
 - Per la pubblicazione: un nome di dominio e un proxy che termina HTTPS (Caddy, Traefik, nginx…)
 
 ## 1. Configurazione
@@ -395,6 +396,30 @@ docker compose up -d --build
 ```
 
 Il servizio `migrate` applica le nuove migrazioni prima che partano `web`, `worker` e `beat`.
+
+### Memoria
+
+I lavori in coda (importazioni, arricchimenti, controlli, reti) girano nel servizio `worker`, con due processi. Un
+processo Python non restituisce al sistema la memoria presa per un lavoro grande: senza limiti, dopo qualche
+importazione il `worker` può tenere 3 GB anche fermo, e su una macchina da 4 GB il resto finisce nello swap e tutto
+rallenta. Per questo ogni processo si rinnova a lavoro finito quando supera circa 600 MB, e comunque ogni 50 lavori.
+Si cambia in `.env`, poi `docker compose up -d`:
+
+| Variabile | Predefinito | Che cosa |
+|---|---|---|
+| `MSN_WORKER_PROCESSI` | 2 | lavori in parallelo; con 2 GB di memoria, 1 |
+| `MSN_WORKER_MEMORIA_KB` | 600000 | memoria (KB) oltre la quale un processo si rinnova a lavoro finito |
+| `MSN_WORKER_LAVORI` | 50 | lavori dopo i quali un processo si rinnova comunque |
+
+Per vedere la memoria:
+
+```sh
+free -h              # «available» vicino a 0 e swap pieno: manca memoria
+docker stats         # memoria per servizio (Ctrl+C per uscire)
+```
+
+Se il `worker` tiene molta memoria da fermo, `docker compose restart worker` la libera subito. Controllare prima in
+Amministrazione → Attività che non ci siano lavori in corso: quello in corso si interrompe, quelli in coda restano.
 
 Quando un aggiornamento cambia il modo in cui un connettore legge le fonti, le versioni già importate restano com'erano. Per applicare la lettura nuova:
 

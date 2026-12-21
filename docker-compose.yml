@@ -64,7 +64,12 @@ services:
 
   worker:
     <<: *backend
-    command: celery -A config worker --loglevel=info --concurrency=2
+    # Un processo che dopo un lavoro tiene più di MSN_WORKER_MEMORIA_KB (in KB) si sostituisce con uno nuovo, e
+    # ognuno si rinnova comunque dopo MSN_WORKER_LAVORI lavori: dopo un'importazione o un arricchimento grandi la
+    # memoria torna libera. La sostituzione avviene a lavoro finito, mai durante.
+    command: >-
+      celery -A config worker --loglevel=info --concurrency=${MSN_WORKER_PROCESSI:-2}
+      --max-memory-per-child=${MSN_WORKER_MEMORIA_KB:-600000} --max-tasks-per-child=${MSN_WORKER_LAVORI:-50}
     depends_on:
       migrate: { condition: service_completed_successfully }
 
