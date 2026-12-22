@@ -14,7 +14,7 @@ import { ArrowDownUp, ArrowLeft, Inbox, Keyboard, Search, X } from 'lucide-vue-n
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
-  ORIGINI_RELAZIONE, elimina, get, post, type EsitoCoda, type EsitoVoce, type PaginaCoda, type SchedaBreve, type Source,
+  ORIGINI_RELAZIONE, elimina, get, post, type DataCorretta, type EsitoCoda, type EsitoVoce, type PaginaCoda, type SchedaBreve, type Source,
   type TipoVoce, type Vocabolario, type VoceCoda,
 } from '../api'
 import { EFFETTI, NOME_TIPO, TIPI_VOCE, aggiornaDaDecidere, motivazioneNecessaria, titoloVoce } from '../proposte'
@@ -137,7 +137,7 @@ const lavoro = computed(() => !!inCorso.value)
 const erroreVoce = ref('')
 const avviso = ref('')
 const ESITO_FATTO: Record<EsitoVoce, string> = { accetta: 'Accettata', rifiuta: 'Rifiutata', correggi: 'Corretta' }
-async function decidiUna(v: VoceCoda, d: { esito: EsitoVoce; motivazione: string; tipo_relazione?: string; relazione_concordanza?: string }) {
+async function decidiUna(v: VoceCoda, d: { esito: EsitoVoce; motivazione: string; tipo_relazione?: string; relazione_concordanza?: string; data_corretta?: DataCorretta }) {
   inCorso.value = d.esito
   erroreVoce.value = ''
   try {
@@ -378,7 +378,7 @@ const ESITO_BREVE: Record<string, string> = { accettata: 'accettata', rifiutata:
       <p><kbd>J</kbd> <kbd>K</kbd> voce seguente e precedente (nell'elenco anche <kbd>↓</kbd> <kbd>↑</kbd>) · <kbd>/</kbd> cerca ·
         <kbd>Esc</kbd> annulla la scelta o chiude</p>
       <p v-if="amministratore"><kbd>X</kbd> sceglie la voce aperta (con <kbd>Maiuscolo</kbd> un intervallo) · <kbd>A</kbd> accetta ·
-        <kbd>R</kbd> rifiuta · <kbd>C</kbd> corregge il tipo di una relazione · <kbd>Ctrl</kbd>+<kbd>Invio</kbd> nella motivazione accetta.
+        <kbd>R</kbd> rifiuta · <kbd>C</kbd> corregge il tipo di una relazione o apre la correzione di una data · <kbd>Ctrl</kbd>+<kbd>Invio</kbd> nella motivazione accetta.
         Dopo una decisione si apre la voce seguente.</p>
     </div>
 

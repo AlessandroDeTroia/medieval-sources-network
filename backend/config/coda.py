@@ -41,7 +41,7 @@ from apps.prosopography.vista import Vista, applica_proposta
 from apps.prosopography.wikidata import decidi as decidi_dato
 from apps.sources.concordanze import decidi as decidi_concordanza
 from apps.sources.models import Concordanza, DataNelTesto
-from apps.sources.non_marcate import decidi_data
+from apps.sources.non_marcate import decidi_data, leggi_correzione
 from apps.sources.versioni import id_in_uso
 
 TIPI = ("scheda", "citazione", "data", "wikidata", "concordanza", "relazione")
@@ -275,7 +275,7 @@ class Decisione:
     decidono in blocco con un aggiornamento solo, e la cache delle reti si svuota una volta alla fine."""
 
     def __init__(self, utente, esito: str, motivazione: str = "", tipo_relazione: str | None = None,
-                 relazione_concordanza: str | None = None):
+                 relazione_concordanza: str | None = None, data_corretta: dict | None = None):
         if esito not in ESITI:
             raise ValueError(f"esito: {', '.join(ESITI)}")
         self.relazione_concordanza = relazione_concordanza or None
@@ -284,8 +284,11 @@ class Decisione:
         self.utente, self.esito = utente, esito
         self.motivazione = (motivazione or "").strip()
         self.tipo_relazione = tipo_relazione or None
+        self.data_corretta = data_corretta
+        if data_corretta is not None and (esito != "correggi" or not isinstance(data_corretta, dict)):
+            raise ValueError("«data_corretta» vuole un oggetto con start, end, da, a e vale solo per correggere")
         self.rt = None
-        if esito == "correggi":
+        if esito == "correggi" and data_corretta is None:
             if not self.tipo_relazione:
                 raise ValueError("per correggere serve il tipo di relazione giusto")
             self.rt = RelationType.objects.filter(code=self.tipo_relazione).first()
@@ -323,9 +326,14 @@ class Decisione:
                 errori.append({"voce": chiave(tipo, pk), "errore": perche})
                 conto["saltate"] += 1
 
-            if self.esito == "correggi" and tipo != "relazione":
+            if self.esito == "correggi" and tipo != ("relazione" if self.data_corretta is None else "data"):
                 for pk in ids:
-                    salta(pk, "si corregge il tipo solo di una relazione")
+                    salta(pk, "si corregge il tipo solo di una relazione" if self.data_corretta is None
+                          else "tratto e data si correggono solo in una data")
+                continue
+            if self.data_corretta is not None and len(ids) > 1:
+                for pk in ids:
+                    salta(pk, "le date si correggono una per volta")
                 continue
             if motivo := self._motivo_mancante(tipo):
                 for pk in ids:
@@ -345,6 +353,12 @@ class Decisione:
                     salta(pk, f"è già {stato}")
                     continue
                 if prova:
+                    if self.data_corretta is not None:
+                        try:
+                            leggi_correzione(o, self.data_corretta)
+                        except ValueError as exc:
+                            salta(pk, str(exc))
+                            continue
                     conto["decise"] += 1
                     decise.append(chiave(tipo, pk))
                     continue
@@ -367,7 +381,7 @@ class Decisione:
         elif tipo == "citazione":
             citazioni.decidi(o, self.utente, accetta, self.motivazione)
         elif tipo == "data":
-            decidi_data(o, self.utente, accetta, self.motivazione)
+            decidi_data(o, self.utente, accetta or self.data_corretta is not None, self.motivazione, self.data_corretta)
         elif tipo == "wikidata":
             decidi_dato(o, self.utente, accetta, self.motivazione)
         elif tipo == "concordanza":
