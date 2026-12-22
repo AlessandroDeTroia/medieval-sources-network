@@ -18,6 +18,8 @@ const props = withDefaults(defineProps<{
   /** motivo per cui l'azione non si può fare: il pulsante resta, con un lucchetto */
   bloccato?: string
   disabilitato?: boolean
+  /** la risposta del server sta arrivando (REQ-UI-37): la rotellina al posto dell'icona, e intanto non si ripreme */
+  occupato?: boolean
   tipo?: 'button' | 'submit'
   variante?: 'normale' | 'primaria' | 'tenue'
   lato?: 'centro' | 'destra' | 'sinistra'
@@ -63,7 +65,7 @@ onBeforeUnmount(nascondi)
 const suggerimento = computed(() => props.bloccato ? `${props.etichetta} — ${props.bloccato}` : props.etichetta)
 
 function clic(e: MouseEvent) {
-  if (props.bloccato || props.disabilitato) { e.preventDefault(); mostra(true); return }
+  if (props.bloccato || props.disabilitato || props.occupato) { e.preventDefault(); mostra(true); return }
   nascondi()
   emit('click', e)
 }
@@ -76,9 +78,9 @@ function clic(e: MouseEvent) {
       <component :is="icona" :size="18" aria-hidden="true" /><span v-if="testo" class="testo">{{ testo }}</span>
     </RouterLink>
     <button v-else :type="tipo" class="pulsante" :aria-label="testo ? undefined : etichetta" :aria-pressed="ruolo === 'tab' ? undefined : premuto" :aria-selected="ruolo === 'tab' ? !!premuto : undefined"
-            :aria-disabled="bloccato || disabilitato ? 'true' : undefined" :aria-describedby="bloccato || testo ? id : undefined"
+            :aria-disabled="bloccato || disabilitato || occupato ? 'true' : undefined" :aria-busy="occupato || undefined" :aria-describedby="bloccato || testo ? id : undefined"
             :role="ruolo" @click="clic">
-      <component :is="icona" :size="18" aria-hidden="true" /><span v-if="testo" class="testo">{{ testo }}</span>
+      <component :is="icona" v-if="!occupato" :size="18" aria-hidden="true" /><span v-if="testo" class="testo">{{ testo }}</span>
       <Lock v-if="bloccato" class="lucchetto" :size="11" aria-hidden="true" />
     </button>
     <span :id="id" ref="nuvola" role="tooltip" class="suggerimento" :style="posizione" :hidden="!aperto" :aria-hidden="!testo && !bloccato">{{ suggerimento }}</span>
@@ -99,6 +101,9 @@ function clic(e: MouseEvent) {
 .tenue .pulsante:hover { border-color: var(--line); }
 .bloccato .pulsante, .pulsante[aria-disabled='true'] { opacity: .55; cursor: not-allowed; }
 .bloccato .pulsante:hover { color: var(--ink); border-color: var(--line); }
+/* la distanza la dà già il pulsante */
+.pulsante[aria-busy='true']::before { margin-right: 0; width: 18px; height: 18px; }
+.pulsante[aria-busy='true'] { opacity: .8; cursor: progress; }
 .lucchetto { position: absolute; right: -3px; bottom: -3px; background: var(--surface); border-radius: 50%; padding: 1px; }
 .suggerimento { position: fixed; top: 0; left: 0; z-index: 60;
   background: var(--ink); color: var(--surface); font-size: .78rem; line-height: 1.3; padding: .3rem .5rem; border-radius: 4px;
