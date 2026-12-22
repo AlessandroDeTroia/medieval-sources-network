@@ -1,4 +1,4 @@
-<!-- Amministrazione a schede (REQ-UI-20): panoramica, catalogo delle edizioni, versioni in uso (REQ-AGG-08),
+<!-- Amministrazione a schede (REQ-UI-20): panoramica, edizioni con le loro versioni (REQ-UI-39, REQ-AGG-08),
      arricchimenti (REQ-ARR-25), proposte e relazioni in una casella sola (REQ-UI-36), notifiche (REQ-UI-18), progetto e moduli
      installati, con le opzioni dei connettori (la chiave di Textor, REQ-CON-12, sta nel connettore «textor»), e le
      proposte verso Textor con il loro esito (REQ-CON-11, REQ-CON-13), solo per gli amministratori.
@@ -6,7 +6,7 @@
      schede che il proprio ruolo può usare. Schede con il modello ARIA (frecce, Home, Fine).
      Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516). AGPL-3.0-or-later -->
 <script setup lang="ts">
-import { Activity, BellRing, BookOpen, GitMerge, History, Info, LayoutDashboard, Puzzle, Send, Sparkles } from 'lucide-vue-next'
+import { Activity, BellRing, BookOpen, GitMerge, Info, LayoutDashboard, Puzzle, Send, Sparkles } from 'lucide-vue-next'
 import { computed, nextTick, onMounted, ref, watch, type Component } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { STATIC, get, type Project } from '../api'
@@ -18,6 +18,7 @@ import PreferenzeNotifiche from '../components/PreferenzeNotifiche.vue'
 import MieDecisioni from '../components/MieDecisioni.vue'
 import ProposteCoda from '../components/ProposteCoda.vue'
 import RegistroAttivita from '../components/RegistroAttivita.vue'
+import Rotella from '../components/Rotella.vue'
 import VersioniInUso from '../components/VersioniInUso.vue'
 import VersoTextor from '../components/VersoTextor.vue'
 import { inCorso } from '../attivita'
@@ -28,7 +29,6 @@ interface Scheda { id: string; nome: string; icona: Component; per: 'tutti' | 'a
 const SCHEDE: Scheda[] = [
   { id: 'panoramica', nome: 'Panoramica', icona: LayoutDashboard, per: 'amministratori' },
   { id: 'edizioni', nome: 'Edizioni', icona: BookOpen, per: 'tutti' },
-  { id: 'versioni', nome: 'Versioni', icona: History, per: 'tutti' },
   { id: 'arricchimenti', nome: 'Arricchimenti', icona: Sparkles, per: 'tutti' },
   { id: 'moduli', nome: 'Moduli', icona: Puzzle, per: 'tutti' },
   { id: 'attivita', nome: 'Attività', icona: Activity, per: 'amministratori' },
@@ -45,9 +45,10 @@ const error = ref('')
 const amministratore = computed(() => !STATIC && sessione.value.amministratore)
 const visibili = computed(() => SCHEDE.filter(s => s.per === 'tutti'
   || (s.per === 'accesso' && !STATIC && sessione.value.autenticato) || (s.per === 'amministratori' && amministratore.value)))
-/** Indirizzi di schede che non ci sono più: «Relazioni» porta alla casella delle proposte con le sole relazioni
+/** Indirizzi di schede che non ci sono più: «Versioni» sta nelle Edizioni, su quelle importate (REQ-UI-39); «Relazioni» porta alla casella delle proposte con le sole relazioni
  *  (REQ-UI-36). La chiave di Textor sta nel connettore «textor» dei Moduli; «Verso Textor» è l'invio delle proposte. */
 const VECCHIE: Record<string, Record<string, string>> = {
+  versioni: { scheda: 'edizioni', stato: 'importate' },
   relazioni: { scheda: 'proposte', tipi: 'relazione' },
 }
 watch(() => route.query.scheda, s => {
@@ -105,15 +106,13 @@ onMounted(async () => { try { project.value = await get<Project>('progetto/') } 
 
     <template v-else-if="attiva === 'edizioni'">
       <CatalogoEdizioni v-if="amministratore" />
-      <section v-else class="card">
-        <h2>Catalogo delle edizioni</h2>
-        <p class="muted">L'elenco delle edizioni dei portali, con l'importazione e gli aggiornamenti notturni, è riservato agli
+      <template v-else>
+        <VersioniInUso />
+        <p class="muted">Il catalogo completo dei portali, con l'importazione e gli aggiornamenti notturni, è riservato agli
           amministratori<template v-if="STATIC">; non è disponibile nella versione dimostrativa.</template><template v-else>:
             <RouterLink to="/accedi?dopo=/amministrazione">accedere</RouterLink> con un account di amministratore.</template></p>
-      </section>
+      </template>
     </template>
-
-    <VersioniInUso v-else-if="attiva === 'versioni'" />
 
     <template v-else-if="attiva === 'arricchimenti'">
       <ArricchimentiPannello v-if="amministratore" />
@@ -142,6 +141,7 @@ onMounted(async () => { try { project.value = await get<Project>('progetto/') } 
     <PreferenzeNotifiche v-else-if="attiva === 'notifiche'" />
 
     <template v-else>
+      <p v-if="!project && !error"><Rotella testo="Carico…" /></p>
       <section v-if="project" class="card">
         <h2>{{ project.name }}</h2>
         <p>Opera di <strong>{{ project.author }}</strong> · <a :href="`mailto:${project.email}`">{{ project.email }}</a> ·
@@ -164,9 +164,10 @@ onMounted(async () => { try { project.value = await get<Project>('progetto/') } 
 </template>
 
 <style scoped>
-.schede { display: flex; gap: .2rem; border-bottom: 1px solid var(--line); margin-bottom: 1rem; overflow-x: auto; scrollbar-width: thin; }
+.schede { position: relative; display: flex; gap: .2rem; border-bottom: 1px solid var(--line); margin-bottom: 1rem; overflow-x: auto; scrollbar-width: thin; }
 .schede button { display: inline-flex; align-items: center; gap: .4rem; padding: .55rem .9rem; background: none; border: 0;
   border-bottom: 3px solid transparent; color: var(--muted); font: inherit; cursor: pointer; white-space: nowrap; border-radius: 6px 6px 0 0; }
+.schede svg { flex: none; }
 .schede button:hover { background: var(--highlight); color: var(--ink); }
 .schede button.attiva { color: var(--ink); border-bottom-color: var(--rubric); font-weight: 600; }
 .tabella { overflow-x: auto; }

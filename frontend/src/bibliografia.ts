@@ -1,4 +1,4 @@
-// Bibliografia del portale (REQ-UI-37): gli studi usati nelle note di metodo e nel codice, ordinati per temi.
+// Bibliografia del portale (REQ-UI-40): gli studi usati nelle note di metodo e nel codice, ordinati per temi.
 // I dati stanno in bibliografia.json; un test controlla che ogni DOI citato in docs/ vi compaia, con la nota che lo cita.
 // Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516), AGPL-3.0-or-later
 import dati from './bibliografia.json'

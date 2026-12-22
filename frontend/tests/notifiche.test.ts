@@ -155,7 +155,7 @@ describe('Amministrazione a schede', () => {
   it('REQ-UI-20 le schede dipendono dal ruolo; panoramica per gli amministratori; frecce e indirizzo', async () => {
     let { wrapper, router } = await monta(AmministrazioneView, {}, '/amministrazione')
     const nomi = () => wrapper.findAll('[role=tab]').map(t => t.text())
-    expect(nomi()).toEqual(['Edizioni', 'Versioni', 'Arricchimenti', 'Moduli', 'Progetto'])      // senza accesso
+    expect(nomi()).toEqual(['Edizioni', 'Arricchimenti', 'Moduli', 'Progetto'])      // senza accesso
     sessione.value = { ...ADMIN, amministratore: false };
     ({ wrapper, router } = await monta(AmministrazioneView, {}, '/amministrazione?scheda=sconosciuta'))
     expect(nomi()).toContain('Notifiche')
@@ -164,11 +164,11 @@ describe('Amministrazione a schede', () => {
     ({ wrapper, router } = await monta(AmministrazioneView, {}, '/amministrazione'))
     expect(nomi()[0]).toBe('Panoramica')
     const r = wrapper.findAll('.riquadro')
-    expect(r.map(x => x.find('.cifra').text())).toEqual(['1', '2', '1', '1'])
-    expect(r[1].text()).toContain('1 con una versione precedente fissata')
-    expect(r[3].text()).toContain('in attesa di decisione, di cui 1 relazione')
+    expect(r.map(x => x.find('.cifra').text())).toEqual(['1', '1', '1'])
+    expect(r[0].text()).toContain('1 con una versione precedente fissata')
+    expect(r[2].text()).toContain('in attesa di decisione, di cui 1 relazione')
     expect(wrapper.find('.attivita').text()).toContain('studioso segnala')
-    await r[3].trigger('click'); await flushPromises()
+    await r[2].trigger('click'); await flushPromises()
     expect(router.currentRoute.value.query.scheda).toBe('proposte')
     const tab = wrapper.find('[role=tab][aria-selected=true]')
     expect(tab.text()).toBe('Proposte')
@@ -193,7 +193,7 @@ describe('Amministrazione a schede', () => {
     await wrapper.find('[role=tab][aria-selected=true]').trigger('keydown', { key: 'a' })
     await router.push('/amministrazione?scheda=edizioni&q=ra'); await flushPromises()
     await wrapper.findAll('[role=tab]')[2].trigger('click'); await flushPromises()
-    expect(router.currentRoute.value.query).toEqual({ scheda: 'versioni' })           // la ricerca resta al catalogo
+    expect(router.currentRoute.value.query).toEqual({ scheda: 'arricchimenti' })           // la ricerca resta al catalogo
   })
 
   it('REQ-UI-18 preferenze e panoramica con errori', async () => {

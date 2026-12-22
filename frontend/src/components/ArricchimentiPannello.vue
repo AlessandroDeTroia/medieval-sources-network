@@ -5,6 +5,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { get, post, type Arricchimento, type ModuloArricchimento, type Page, type Source } from '../api'
+import Rotella from './Rotella.vue'
 import AvanzamentoLavoro from './AvanzamentoLavoro.vue'
 
 const REPO = 'https://github.com/AlessandroDeTroia/medieval-sources-network/blob/main/'
@@ -16,6 +17,10 @@ const valori = reactive<Record<string, Record<string, number | boolean | string 
 const file = reactive<Record<string, File | null>>({})
 const letto = reactive<Record<string, boolean>>({})
 const inviando = ref('')
+/** moduli, fonti e registro non ancora arrivati: «nessun lavoro» si dice solo dopo la risposta (REQ-UI-37) */
+const caricandoModuli = ref(true)
+const caricandoFonti = ref(false)
+const caricandoRegistro = ref(true)
 const errore = reactive<Record<string, string>>({})
 const erroreGenerale = ref('')
 let timer: ReturnType<typeof setInterval> | null = null
@@ -38,12 +43,16 @@ onMounted(async () => {
       letto[m.nome] = !m.avviso
     }
     moduli.value = elenco
+    caricandoModuli.value = false
     if (elenco.some(m => m.parametri.some(p => p.tipo === 'fonte'))) {
+      caricandoFonti.value = true
       const r = await get<Page<Source> | Source[]>('fonti/')
       fonti.value = (Array.isArray(r) ? r : r.results ?? []).map(f => ({ id: f.id, title: f.title }))
     }
   } catch (e) { erroreGenerale.value = (e as Error).message }
+  finally { caricandoModuli.value = false; caricandoFonti.value = false }
   await caricaRegistro()
+  caricandoRegistro.value = false
   if (attivi.value) segui()
 })
 onUnmounted(() => { if (timer) clearInterval(timer) })
@@ -106,6 +115,7 @@ function parametri(a: Arricchimento): string {
       non è rivisto. Ogni lavoro va in coda; il registro qui sotto dice chi l'ha avviato e com'è andato. Un lavoro in
       corso si può interrompere: tutto ciò che aveva scritto viene annullato.</p>
     <p v-if="erroreGenerale" class="error">{{ erroreGenerale }}</p>
+    <p v-if="caricandoModuli"><Rotella testo="Carico i moduli…" /></p>
     <details v-for="m in moduli" :key="m.nome" class="modulo">
       <summary><h3>{{ m.titolo }} <span class="muted small"><code>{{ m.nome }}</code> v{{ m.versione }}</span></h3></summary>
       <p>{{ m.descrizione }}
@@ -121,21 +131,22 @@ function parametri(a: Arricchimento): string {
           <span class="muted small">{{ m.file }}</span></label>
         <template v-for="p in m.parametri" :key="p.nome">
           <label v-if="p.tipo === 'fonte'">{{ p.etichetta }}
-            <select v-model.number="valori[m.nome][p.nome]" required>
+            <select v-model.number="valori[m.nome][p.nome]" required :aria-busy="caricandoFonti">
               <option :value="null" disabled>scegli una fonte</option>
               <option v-for="f in fonti" :key="f.id" :value="f.id">{{ f.title }}</option></select></label>
           <label v-else-if="p.tipo === 'anno'">{{ p.etichetta }}
             <input v-model.number="valori[m.nome][p.nome]" type="number" min="1" max="2100" class="anno" /></label>
           <label v-else><input v-model="valori[m.nome][p.nome]" type="checkbox" /> {{ p.etichetta }}</label>
         </template>
-        <button type="button" :disabled="!pronto(m)" @click="avvia(m)">{{ inviando === m.nome ? 'Avvio…' : 'Avvia' }}</button>
+        <button type="button" :disabled="!pronto(m)" :aria-busy="inviando === m.nome" @click="avvia(m)">{{ inviando === m.nome ? 'Avvio…' : 'Avvia' }}</button>
       </div>
       <p v-if="errore[m.nome]" class="error">{{ errore[m.nome] }}</p>
       <p class="muted small"><RouterLink to="/amministrazione?scheda=moduli">Opzioni e bibliografia del modulo</RouterLink></p>
     </details>
 
     <h3>Registro</h3>
-    <p v-if="!registro.length" class="muted">Nessun lavoro avviato dal pannello.</p>
+    <p v-if="caricandoRegistro && !registro.length"><Rotella testo="Carico il registro…" /></p>
+    <p v-else-if="!registro.length" class="muted">Nessun lavoro avviato dal pannello.</p>
     <table v-else class="registro">
       <thead><tr><th>Avviato</th><th>Modulo</th><th>Da</th><th>Parametri</th><th>Stato</th><th>Esito</th></tr></thead>
       <tbody>

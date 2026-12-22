@@ -38,6 +38,7 @@ import TermineSpiegato from '../components/TermineSpiegato.vue'
 import ScegliFonti from '../components/ScegliFonti.vue'
 import SceltaInFiltro from '../components/SceltaInFiltro.vue'
 import IconaAzione from '../components/IconaAzione.vue'
+import Rotella from '../components/Rotella.vue'
 import { motivoBlocco, ruoloDi } from '../permessi'
 import PlacesMap from '../components/PlacesMap.vue'
 import MatriceRete from '../components/MatriceRete.vue'
@@ -84,6 +85,10 @@ const trovate = ref<{ id: number; label: string; menzioni: number }[]>([])
 const cercando = ref(false)
 const saveName = ref('')
 const saveStatus = ref('')
+const salvando = ref(false)
+const aprendoRete = ref(false)
+/** ambito, reti salvate e versioni: finché non arrivano i menu dei filtri sono vuoti (REQ-UI-37) */
+const ambitoInArrivo = ref(true)
 const sizeBy = ref('forza')
 const colorBy = ref('comunita')
 const sortBy = ref('forza')
@@ -460,23 +465,24 @@ async function contaDecisioni() {
 }
 async function loadSaved(id: number) {
   if (visitatore.value) return                       // le reti salvate non sono aperte ai visitatori (REQ-NF-14)
-  error.value = ''
+  error.value = ''; aprendoRete.value = true
   try {
     saved.value = await get<NetworkRun>(`reti/${id}/`)
     selected.value = null
     assign(parseExplore(paramsOfRun(saved.value)))
     vai({ rete: String(id) })
+    aprendoRete.value = false                        // da qui il calcolo lo dice da sé
     await explore()
-  } catch (e) { error.value = (e as Error).message }
+  } catch (e) { error.value = (e as Error).message } finally { aprendoRete.value = false }
 }
 async function save() {
-  saveStatus.value = 'Salvataggio…'; error.value = ''
+  saveStatus.value = 'Salvataggio…'; error.value = ''; salvando.value = true
   try {
     const res = await post<{ task: string; run?: number }>('esplora/salva/', { ...exploreParams(q), nome: saveName.value })
     runs.value = (await get<Page<NetworkRunSummary>>('reti/')).results
     if (res.run) { saveStatus.value = 'Rete salvata.'; await loadSaved(res.run) }
     else saveStatus.value = `Calcolo accodato (lavoro ${res.task}): la rete comparirà tra quelle salvate.`
-  } catch (e) { error.value = (e as Error).message; saveStatus.value = '' }
+  } catch (e) { error.value = (e as Error).message; saveStatus.value = '' } finally { salvando.value = false }
 }
 const runNumber = computed({
   get: () => saved.value?.id ?? '',
@@ -595,11 +601,13 @@ const senzaLivelli = (p: Record<string, string>) => { const { livelli: _l, copre
 // Relazioni della scheda scelta (persona, luogo o gruppo), come le registra la revisione
 const relazioniScelta = ref<Relazione[]>([])
 const relazioniSceltaTotale = ref(0)
+const relazioniInArrivo = ref(false)
 let sceltaId = 0
 const sceltoId = computed(() => selected.value ?? (luogo.value === null ? null : String(luogo.value)))
 watch(sceltoId, async id => {
   const mio = ++sceltaId
   relazioniScelta.value = []; relazioniSceltaTotale.value = 0
+  relazioniInArrivo.value = !!id && !STATIC
   if (!id || STATIC) return
   try {
     // l'indirizzo di Esplora, aperto anche ai visitatori: senza le rifiutate e senza i dati della revisione
@@ -608,6 +616,7 @@ watch(sceltoId, async id => {
     relazioniScelta.value = r.results.filter(x => x.status !== 'rifiutato')
     relazioniSceltaTotale.value = r.count - (r.results.length - relazioniScelta.value.length)
   } catch { /* le relazioni sono un di più: la selezione resta utile anche senza */ }
+  finally { if (mio === sceltaId) relazioniInArrivo.value = false }
 })
 /** Dall'altra scheda di una relazione: nel grafo se c'è; altrimenti una persona diventa il centro della rete, un luogo si
  *  sceglie sulla mappa. */
@@ -676,11 +685,12 @@ const dettaglioLegame = computed(() => {
 })
 const passiInsieme = ref<PassiInsieme | 'carico' | 'errore' | null>(null)
 const proveRelazioni = ref<Relazione[]>([])
+const proveInArrivo = ref(false)
 let legameId = 0
 watch(() => [dettaglioLegame.value?.a, dettaglioLegame.value?.b, dettaglioLegame.value?.testo, dettaglioLegame.value?.conRelazioni], async () => {
   const d = dettaglioLegame.value
   const mio = ++legameId
-  passiInsieme.value = null; proveRelazioni.value = []
+  passiInsieme.value = null; proveRelazioni.value = []; proveInArrivo.value = false
   if (!d || STATIC) return
   const { persona: _p, raggio: _r, limite: _l, livelli: _v, copresenza: _c, pesi: _w, ...ambito } = exploreParams(q)
   if (d.testo > 0) {
@@ -689,10 +699,12 @@ watch(() => [dettaglioLegame.value?.a, dettaglioLegame.value?.b, dettaglioLegame
       .then(r => { if (mio === legameId) passiInsieme.value = r }, () => { if (mio === legameId) passiInsieme.value = 'errore' })
   }
   if (d.conRelazioni) {
+    proveInArrivo.value = true
     try {
       const r = await get<Page<Relazione>>('esplora/relazioni/', { entita: String(d.a), con: String(d.b) })
       if (mio === legameId) proveRelazioni.value = r.results.filter(x => x.status !== 'rifiutato')
     } catch { /* le prove dei passi sono un di più */ }
+    finally { if (mio === legameId) proveInArrivo.value = false }
   }
 })
 
@@ -921,7 +933,7 @@ onMounted(async () => {
     options.value = o
     runs.value = r.results.sort((a, b) => a.id - b.id)
     versionSource.value = new Map(v.results.map(x => [x.id, x.source]))
-  } catch (e) { error.value = (e as Error).message }
+  } catch (e) { error.value = (e as Error).message } finally { ambitoInArrivo.value = false }
   const rete = route.query.rete ? Number(route.query.rete) : null
   if (rete && !visitatore.value) await loadSaved(rete)
   else { applyRoute(); await explore() }
@@ -1011,11 +1023,11 @@ onBeforeUnmount(() => {
         <h2>{{ avanzata ? 'Ambito' : 'Fonti' }}</h2>
         <template v-if="avanzata">
           <label>Portale di provenienza
-            <select v-model="q.portale"><option value="">tutti</option>
+            <select v-model="q.portale" :aria-busy="ambitoInArrivo"><option value="">tutti</option>
               <option v-for="p in options?.portali ?? []" :key="p.nome" :value="p.nome">{{ p.nome }} ({{ p.edizioni.length }})</option></select>
           </label>
           <label>Tipo di fonte
-            <select v-model="q.tipo_fonte"><option value="">tutti</option>
+            <select v-model="q.tipo_fonte" :aria-busy="ambitoInArrivo"><option value="">tutti</option>
               <option v-for="t in options?.tipi_fonte ?? []" :key="t.valore" :value="t.valore">{{ t.nome }} ({{ t.edizioni }})</option></select>
           </label>
           <label v-if="options?.raccolte.length">Raccolta
@@ -1024,7 +1036,7 @@ onBeforeUnmount(() => {
           </label>
           <p class="etichetta-campo">Edizioni <span class="muted">(nessuna scelta: tutte quelle sopra)</span></p>
         </template>
-        <ScegliFonti :edizioni="editions" :scelte="q.fonti" :gruppi="options?.gruppi" :nome-tipo="kindName" @aggiungi="aggiungiFonte" @togli="togliFonte" />
+        <ScegliFonti :in-arrivo="ambitoInArrivo" :edizioni="editions" :scelte="q.fonti" :gruppi="options?.gruppi" :nome-tipo="kindName" @aggiungi="aggiungiFonte" @togli="togliFonte" />
         <p v-if="!avanzata && (q.portale || q.tipo_fonte || q.raccolta)" class="muted small">Ambito scelto nella modalità avanzata: {{ scopeLabel }}.
           <a href="#" @click.prevent="togliAmbito">Tutte le fonti</a>.</p>
       </section>
@@ -1109,14 +1121,14 @@ onBeforeUnmount(() => {
 
       <section v-if="avanzata && !visitatore" class="card">
         <h2>Reti salvate</h2>
-        <select v-model="runNumber" aria-label="Rete salvata">
+        <select v-model="runNumber" aria-label="Rete salvata" :aria-busy="ambitoInArrivo || aprendoRete">
           <option value="">— nessuna: esplorazione libera —</option>
           <option v-for="r in runs" :key="r.id" :value="r.id">{{ r.spec_name }} ({{ r.stats.nodi }} nodi)</option>
         </select>
         <template v-if="!saved">
           <label>Nome<input v-model="saveName" placeholder="es. Manfredi 1258-1266" /></label>
           <IconaAzione :icona="Save" testo="Salva" variante="primaria" lato="sinistra" :bloccato="bloccoSalva"
-                       :disabilitato="!saveName.trim() || !result?.nodes.length"
+                       :disabilitato="!saveName.trim() || !result?.nodes.length" :occupato="salvando"
                        :etichetta="saveName.trim() ? 'Salva questa combinazione: ambito, filtri, versioni delle fonti e impronta' : 'Dai un nome alla rete per salvarla'" @click="save" />
           <p v-if="saveStatus" class="small">{{ saveStatus }}</p>
         </template>
@@ -1160,6 +1172,7 @@ onBeforeUnmount(() => {
           <IconaAzione :icona="RotateCw" testo="Riprova" etichetta="Ricalcola la rete con le scelte attuali" lato="destra" @click="explore" />
         </template>
       </div>
+      <p v-if="aprendoRete || (ambitoInArrivo && !graph && fase === 'fermo')"><Rotella :testo="aprendoRete ? 'Apro la rete salvata…' : 'Preparo le fonti e i filtri…'" /></p>
       <p v-if="error && fase !== 'errore'" class="error" role="alert">{{ error }}</p>
       <div v-if="ridotta" class="ridotta" role="note">
         <Shrink :size="18" aria-hidden="true" />
@@ -1269,6 +1282,7 @@ onBeforeUnmount(() => {
               </div>
               <p v-if="caricandoCollegamenti" class="muted small aggiorno caricando-mappa"><LoaderCircle class="gira" :size="14" aria-hidden="true" /> Carico i legami tra persone e luoghi…</p>
             </div>
+            <p v-else-if="caricandoCollegamenti" class="small"><Rotella testo="Carico i legami tra persone e luoghi…" /></p>
             <p v-else class="muted small">
               Nessun luogo con coordinate nell'ambito{{ q.persone.length ? ` citato insieme ${q.persone.length === 1 ? 'alla persona' : 'alle persone scelte'}` : '' }}{{ q.dal !== null || q.al !== null ? ' nel periodo' : '' }}.
               <template v-if="avail?.tipi.place"> Le fonti dell'ambito hanno {{ num(avail.tipi.place) }} menzioni di luoghi, ma i luoghi non hanno ancora coordinate:
@@ -1391,6 +1405,7 @@ onBeforeUnmount(() => {
             </template>
             <p class="muted small">Frasi fisse riempite con i numeri della rete disegnata; le soglie sono indicative. L'interpretazione storica spetta a chi legge.</p>
           </template>
+          <p v-else-if="ambitoInArrivo || aprendoRete || loading"><Rotella testo="Aspetto la rete…" /></p>
           <p v-else class="muted">Nessuna rete da leggere con queste scelte.</p>
         </template>
 
@@ -1412,6 +1427,7 @@ onBeforeUnmount(() => {
             </dl>
             <p v-if="dettaglioLegame.conRelazioni && dettaglioLegame.testo === 0 && q.copresenza !== false" class="avviso-blu small">
               Mai citati insieme {{ UNIT_LABEL[q.unita] }}: la sola co-presenza non vedrebbe questo legame.</p>
+            <p v-if="proveInArrivo" class="small"><Rotella testo="Cerco i passi delle relazioni…" /></p>
             <template v-if="proveRelazioni.length">
               <p class="muted small titolo-primi">Passi delle relazioni</p>
               <ul class="primi passi-legame"><li v-for="r in proveRelazioni" :key="r.id">
@@ -1455,6 +1471,7 @@ onBeforeUnmount(() => {
                 <span class="campione" :style="{ background: coloriTipiLuogo[tipoPrincipale(t)] }" aria-hidden="true"></span>
                 <button type="button" class="link" @click="scegliLuogo(id)">{{ nomeLuogo(id) }}</button> <small class="muted">{{ descrivi(t) }}</small></li></ul>
             </template>
+            <p v-if="relazioniInArrivo" class="small"><Rotella testo="Cerco le relazioni…" /></p>
             <ProfiloLivelli v-if="profilo.length" :gruppi="profilo" :io="sceltoId" :disegnato="disegnato"
                             :altre="Math.max(0, relazioniSceltaTotale - relazioniScelta.length)" @apri="apriRelazione" />
             <div class="azioni">
@@ -1485,6 +1502,7 @@ onBeforeUnmount(() => {
                 <span class="campione" :style="{ background: coloriTipiLuogo[tipoPrincipale(t)] }" aria-hidden="true"></span>
                 <button type="button" class="link" @click="scegliNodo(String(id))">{{ collegamenti?.nodes.find(n => n[0] === id)?.[1] ?? nomeDi(id) }}</button>{{ ' ' }}<small class="muted">{{ descrivi(t) }}</small></li></ul>
             </template>
+            <p v-if="relazioniInArrivo" class="small"><Rotella testo="Cerco le relazioni…" /></p>
             <ProfiloLivelli v-if="profilo.length" :gruppi="profilo" :io="sceltoId" :disegnato="disegnato"
                             :altre="Math.max(0, relazioniSceltaTotale - relazioniScelta.length)" @apri="apriRelazione" />
             <p v-if="tipiLuogoAccesi.has(COPRESENZA_LUOGO)" class="avviso small">Citati {{ UNIT_LABEL[q.unita] }} non vuol dire presenti nel luogo: l'autore può nominarli insieme per molte ragioni.</p>

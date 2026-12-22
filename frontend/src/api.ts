@@ -127,7 +127,7 @@ export interface EdizioneRevisione {
   fissata?: boolean
 }
 export type StatoEdizione = 'in uso' | 'trattenuta' | 'precedente' | 'rifiutata' | 'scollegata'
-/** Elenco delle edizioni in revisione, a pagine, le attive per prime (REQ-UI-34). */
+/** Elenco delle edizioni in revisione, dieci per pagina, prima quelle con più anomalie da rivedere (REQ-UI-34). */
 export interface ElencoRevisione {
   count: number; pagina: number; pagine: number
   riepilogo: { attive: number; trattenute: number; da_rivedere: number; segnalate: number; tutte: number }
@@ -469,15 +469,14 @@ export function revisioneStatica(tutte: ElencoRevisione, params: Record<string, 
     da_rivedere: e => attiva(e) && e.anomalie.da_rivedere > 0, segnalate: e => attiva(e) && (e.anomalie.segnalate ?? 0) > 0,
   }
   const testo = String(params.q ?? '').toLowerCase()
-  const ordine = ['trattenuta', 'in uso', 'precedente', 'rifiutata', 'scollegata']
   const scelte = tutte.results
     .filter(scegli[stato] ?? attiva)
     .filter(e => !testo || [e.fonte, e.portale, e.versione].some(x => (x ?? '').toLowerCase().includes(testo)))
     .filter(e => !params.gruppo || String(e.gruppo?.id) === String(params.gruppo))
-    .sort((a, b) => ordine.indexOf(a.stato ?? '') - ordine.indexOf(b.stato ?? '')
-      || (b.anomalie.segnalate ?? 0) - (a.anomalie.segnalate ?? 0) || b.anomalie.da_rivedere - a.anomalie.da_rivedere
+    .sort((a, b) => Number(attiva(b)) - Number(attiva(a))
+      || b.anomalie.da_rivedere - a.anomalie.da_rivedere || (b.anomalie.segnalate ?? 0) - (a.anomalie.segnalate ?? 0)
       || a.fonte.localeCompare(b.fonte, 'it'))
-  const n = 25
+  const n = 10
   const pagine = Math.max(1, Math.ceil(scelte.length / n))
   const pagina = Math.min(Math.max(1, Number(params.pagina) || 1), pagine)
   return { ...tutte, count: scelte.length, pagina, pagine, results: scelte.slice((pagina - 1) * n, pagina * n) }

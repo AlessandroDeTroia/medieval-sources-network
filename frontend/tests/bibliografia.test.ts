@@ -1,4 +1,4 @@
-// Bibliografia per temi (REQ-UI-37): dati coerenti con le note di docs/, ricerca, scelta del tema.
+// Bibliografia per temi (REQ-UI-40): dati coerenti con le note di docs/, ricerca, scelta del tema.
 // Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516), AGPL-3.0-or-later
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -19,7 +19,7 @@ function doiDi(testo: string): string[] {
 const ALTRI = new Set(['10.1016/j.socnet.2022.01.008', '10.7910/dvn/pz2vkq'])
 
 describe('Bibliografia', () => {
-  it('REQ-UI-37 ogni DOI citato nelle note è nella bibliografia, con la nota che lo cita', () => {
+  it('REQ-UI-40 ogni DOI citato nelle note è nella bibliografia, con la nota che lo cita', () => {
     const perDoi = new Map(VOCI.filter(v => v.doi).map(v => [pulisci(v.doi!), v]))
     const mancanti: string[] = []
     let citati = 0
@@ -34,7 +34,7 @@ describe('Bibliografia', () => {
     expect([...new Set(mancanti)]).toEqual([])
   })
 
-  it('REQ-UI-37 voci complete, senza doppioni, con temi e note che esistono', () => {
+  it('REQ-UI-40 voci complete, senza doppioni, con temi e note che esistono', () => {
     const temi = new Set(TEMI.map(t => t.id))
     expect(new Set(VOCI.map(v => v.id)).size).toBe(VOCI.length)
     const doi = VOCI.flatMap(v => (v.doi ? [pulisci(v.doi)] : []))
@@ -49,7 +49,7 @@ describe('Bibliografia', () => {
     for (const t of TEMI) expect(VOCI.some(v => v.tema === t.id), t.id).toBe(true)
   })
 
-  it('REQ-UI-37 la ricerca ignora accenti e maiuscole e vuole tutte le parole', () => {
+  it('REQ-UI-40 la ricerca ignora accenti e maiuscole e vuole tutte le parole', () => {
     expect(cerca(VOCI, 'rose emma 2017').map(v => v.id)).toEqual(['rose-2017'])
     expect(cerca(VOCI, '  ')).toHaveLength(VOCI.length)
     expect(cerca(VOCI, 'parola-inesistente')).toEqual([])
@@ -59,7 +59,7 @@ describe('Bibliografia', () => {
     expect(nomeNota('backend/rfm/quality.py')).toBe('quality.py')
   })
 
-  it('REQ-UI-37 voci per temi; il tema scelto sta nell\'indirizzo e la ricerca restringe', async () => {
+  it('REQ-UI-40 voci per temi; il tema scelto sta nell\'indirizzo e la ricerca restringe', async () => {
     const { wrapper, router } = await monta(BibliografiaView, {}, '/bibliografia')
     expect(wrapper.findAll('section')).toHaveLength(TEMI.length)
     expect(wrapper.findAll('.voci li')).toHaveLength(VOCI.length)
@@ -81,7 +81,7 @@ describe('Bibliografia', () => {
     expect(wrapper.text()).toContain('Nessuna voce con questa ricerca in questo tema.')
   })
 
-  it('REQ-UI-37 un tema sconosciuto nell\'indirizzo mostra tutto', async () => {
+  it('REQ-UI-40 un tema sconosciuto nell\'indirizzo mostra tutto', async () => {
     const { wrapper } = await monta(BibliografiaView, {}, '/bibliografia?tema=altro')
     expect(wrapper.findAll('.voci li')).toHaveLength(VOCI.length)
   })

@@ -1,16 +1,22 @@
 <!-- Catalogo delle edizioni dei portali: aggiornare l'elenco, importare, seguire ogni notte (REQ-CON-07, REQ-CON-08).
      Con oltre mille edizioni: panoramica per portale, filtri a faccette con i conteggi, ricerca, ordine e pagine da 25;
      le importate e le seguite vengono prima (REQ-UI-20, vedi src/catalogo.ts per la letteratura).
+     Ogni edizione importata apre sotto di sé le versioni della sua fonte (FonteVersioni.vue): quale si usa, fissarne una,
+     disattivare la fonte; le fonti che non vengono dal catalogo stanno in fondo (REQ-UI-39).
      Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516), AGPL-3.0-or-later -->
 <script setup lang="ts">
-import { Bell, BellOff, ChevronLeft, ChevronRight, Download, ExternalLink, RefreshCw, Search, X } from 'lucide-vue-next'
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { Bell, BellOff, ChevronDown, ChevronLeft, ChevronRight, Download, ExternalLink, RefreshCw, Search, X } from 'lucide-vue-next'
+import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { get, post, type Attivita } from '../api'
+import { get, post, type Attivita, type StatoVersioni } from '../api'
 import { durata, segui as seguiLavoro, vivaPer } from '../attivita'
+import { usaAttesa } from '../attesa'
 import {
   NOMI_PORTALI, STATI, conteggi, filtra, ordina, pagina, type Edizione, type Faccetta, type Filtri, type Ordine,
 } from '../catalogo'
+import Rotella from './Rotella.vue'
+import FonteVersioni from './FonteVersioni.vue'
+import VersioniInUso from './VersioniInUso.vue'
 
 export type { Edizione }
 
@@ -44,10 +50,50 @@ const ordine = ref<Ordine>('importate')
 const n = ref(1)
 
 async function carica() {
-  try { edizioni.value = await get<Edizione[]>('catalogo/') } catch (e) { errore.value = (e as Error).message }
+  const [c, v] = await Promise.allSettled([get<Edizione[]>('catalogo/'), get<StatoVersioni[]>('fonti/versioni-in-uso/')])
+  if (c.status === 'fulfilled') edizioni.value = c.value
+  if (v.status === 'fulfilled') fonti.value = v.value
+  for (const f of fonti.value) segnaStato(f)
+  const ko = [c, v].find(x => x.status === 'rejected') as PromiseRejectedResult | undefined
+  if (ko) errore.value = (ko.reason as Error).message
   caricato.value = true
 }
-onMounted(carica)
+
+// ------------------------------------------------------------------ versioni della fonte, sotto la riga (REQ-UI-39)
+const fonti = ref<StatoVersioni[]>([])
+const perFonte = computed(() => new Map(fonti.value.map(f => [f.fonte, f])))
+/** Fonti nella base che non corrispondono a nessuna edizione del catalogo: importate da file o non più elencate. */
+const fuoriCatalogo = computed(() => {
+  const nel = new Set(edizioni.value.map(e => e.fonte))
+  return fonti.value.filter(f => !nel.has(f.fonte))
+})
+/** Edizioni con le versioni aperte (per edizione: una fonte può venire da più edizioni). */
+const aperte = reactive(new Set<number>())
+function alterna(id: number) { if (!aperte.delete(id)) aperte.add(id) }
+/** Lo stato della fonte sulle righe del catalogo, per i filtri e le etichette. */
+function segnaStato(f: StatoVersioni) {
+  for (const e of edizioni.value) if (e.fonte === f.fonte) { e.versione_fissata = f.fissata; e.fonte_attiva = f.attiva !== false }
+}
+function fonteCambiata(nuova: StatoVersioni) {
+  fonti.value = fonti.value.map(x => (x.fonte === nuova.fonte ? nuova : x))
+  segnaStato(nuova)
+}
+const daAprire = computed(() => Number(route?.query.fonte) || null)
+/** Dall'indirizzo: ?fonte=… apre le versioni di quella fonte (le notifiche), ?stato=… e ?q=… filtrano il catalogo. */
+async function daIndirizzo() {
+  const id = daAprire.value
+  const stato = String(route?.query.stato ?? '')
+  if (id) {
+    const e = edizioni.value.find(x => x.fonte === id)
+    if (e) { azzera(); filtri.q = e.fonte_slug ?? e.codice; aperte.add(e.id) }
+    else {
+      await nextTick()
+      document.querySelector(`[data-fonte="${id}"]`)?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })
+    }
+  } else if (stato in STATI) filtri.stato = stato
+}
+onMounted(async () => { await carica(); await daIndirizzo() })
+watch(() => [route?.query.fonte, route?.query.stato], daIndirizzo)
 watch(filtri, () => { n.value = 1 })
 watch(() => filtri.portale, () => { filtri.gruppo = '' })
 
@@ -105,13 +151,18 @@ function importa(e: Edizione) {
   })
 }
 
+/** «Segui» ha un'attesa sua: gira la campanella, non l'importazione (REQ-UI-37). */
+const attesa = usaAttesa()
 function segui(e: Edizione, valore: boolean) {
-  return lavoro(e.id, async () => {
-    const r = await post<Edizione>(`catalogo/${e.id}/segui/`, { segui: valore })
-    Object.assign(e, r)
-    return valore ? `«${e.titolo}» sarà controllata ogni notte.` : `«${e.titolo}» non sarà più controllata.`
+  return attesa.durante(e.id, async () => {
+    errore.value = ''; messaggio.value = ''
+    try {
+      Object.assign(e, await post<Edizione>(`catalogo/${e.id}/segui/`, { segui: valore }))
+      messaggio.value = valore ? `«${e.titolo}» sarà controllata ogni notte.` : `«${e.titolo}» non sarà più controllata.`
+    } catch (x) { errore.value = (x as Error).message }
   })
 }
+const quante = (e: Edizione) => `${e.versioni} ${e.versioni === 1 ? 'versione' : 'versioni'}`
 const azione = (e: Edizione) => (e.fonte ? `Aggiorna «${e.titolo}» dal portale` : `Importa «${e.titolo}»`)
 </script>
 
@@ -125,9 +176,11 @@ const azione = (e: Edizione) => (e.fonte ? `Aggiorna «${e.titolo}» dal portale
     </div>
     <p class="muted">Le edizioni elencate da Textor e da Mezzogiorno medievale. «Importa» scarica l'edizione con gli
       authority file aggiornati e crea una versione nuova solo se il contenuto è cambiato; le edizioni seguite si
-      controllano ogni notte.</p>
+      controllano ogni notte. Su quelle importate, «versioni» mostra che cosa è cambiato, quale versione si usa e permette
+      di fissarne una precedente o di disattivare la fonte.</p>
     <p v-if="messaggio" class="ok" role="status">{{ messaggio }}</p>
     <p v-if="errore" class="error" role="alert">{{ errore }}</p>
+    <p v-if="!caricato"><Rotella testo="Carico le edizioni…" /></p>
     <p v-if="caricato && !edizioni.length && !errore" class="muted">Il catalogo è vuoto: aggiornarlo dai portali.</p>
 
     <template v-if="edizioni.length">
@@ -181,15 +234,18 @@ const azione = (e: Edizione) => (e.fonte ? `Aggiorna «${e.titolo}» dal portale
                   <template v-if="e.doi"> · DOI <a :href="`https://doi.org/${e.doi}`">{{ e.doi }}</a></template>
                   <template v-if="e.note"> · {{ e.note }}</template><template v-if="!e.presente"> · non più elencata dal portale</template></div>
                 <div v-if="e.fonte_slug" class="nel-portale"><span class="tag accettato">nel portale</span>
-                  <code>{{ e.fonte_slug }}</code>, {{ e.versioni }} {{ e.versioni === 1 ? 'versione' : 'versioni' }}
+                  <code>{{ e.fonte_slug }}</code>, <button v-if="perFonte.has(e.fonte!)" type="button" class="leggero versioni" :aria-expanded="aperte.has(e.id)"
+                    :aria-label="`${quante(e)} di «${e.titolo}»`" @click="alterna(e.id)">{{ quante(e) }}
+                    <component :is="aperte.has(e.id) ? ChevronDown : ChevronRight" :size="14" aria-hidden="true" /></button><template v-else>{{ quante(e) }}</template>
+                  <span v-if="e.versione_fissata" class="tag attenzione" title="Reti ed Esplora usano una versione precedente, scelta da un amministratore">versione fissata</span>
                   <span v-if="e.esito" class="muted esito"> · {{ e.esito }}</span>
-                  <span v-if="e.fonte_attiva === false" class="tag rifiutato" title="Fonte disattivata in Amministrazione → Versioni: non conta e non si aggiorna di notte">
+                  <span v-if="e.fonte_attiva === false" class="tag rifiutato" title="Fonte disattivata da un amministratore: non conta e non si aggiorna di notte">
                     disattivata<template v-if="e.segui">: aggiornamento sospeso</template></span></div>
                 <div v-else-if="e.esito" class="muted esito">{{ e.esito }}</div>
                 <div v-if="statoLavoro(e.id)" class="lavoro" role="status">Importazione {{ statoLavoro(e.id) }}…</div>
               </div>
               <div class="azioni">
-                <button type="button" class="icona" :class="{ acceso: e.segui }" :aria-pressed="e.segui" :disabled="inCorso.has(e.id)"
+                <button type="button" class="icona" :class="{ acceso: e.segui }" :aria-pressed="e.segui" :disabled="attesa.di(e.id)" :aria-busy="attesa.di(e.id)"
                         :aria-label="`${e.segui ? 'Non seguire più' : 'Segui ogni notte'} «${e.titolo}»`"
                         :title="e.segui ? 'Seguita ogni notte: clic per smettere' : 'Segui ogni notte'" @click="segui(e, !e.segui)">
                   <Bell v-if="e.segui" :size="18" aria-hidden="true" /><BellOff v-else :size="18" aria-hidden="true" /></button>
@@ -199,6 +255,7 @@ const azione = (e: Edizione) => (e.fonte ? `Aggiorna «${e.titolo}» dal portale
                   <RefreshCw v-if="occupato(e.id) || e.fonte" :size="18" aria-hidden="true" :class="{ gira: occupato(e.id) }" />
                   <Download v-else :size="18" aria-hidden="true" /></button>
               </div>
+              <FonteVersioni v-if="aperte.has(e.id) && perFonte.has(e.fonte!)" class="dettaglio" :fonte="perFonte.get(e.fonte!)!" @cambiata="fonteCambiata" />
             </li>
           </ul>
 
@@ -211,6 +268,12 @@ const azione = (e: Edizione) => (e.fonte ? `Aggiorna «${e.titolo}» dal portale
       </div>
     </template>
   </section>
+
+  <VersioniInUso v-if="caricato && fuoriCatalogo.length" :fonti="fuoriCatalogo" :apri="daAprire"
+                 :titolo="edizioni.length ? 'Fonti fuori dal catalogo' : 'Fonti importate'" @cambiata="fonteCambiata">
+    <template v-if="edizioni.length">Fonti nella base che non corrispondono a un'edizione dei portali, per esempio importate da un file.</template>
+    <template v-else>Le fonti già nella base, con le loro versioni.</template>
+  </VersioniInUso>
 </template>
 
 <style scoped>
@@ -225,7 +288,7 @@ const azione = (e: Edizione) => (e.fonte ? `Aggiorna «${e.titolo}» dal portale
 .riquadro.scelto { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); background: var(--highlight); }
 .riquadro span { color: var(--muted); font-size: .88rem; }
 .riquadro b { color: var(--ink); }
-.corpo { display: grid; grid-template-columns: 15rem 1fr; gap: 1.2rem; align-items: start; }
+.corpo { display: grid; grid-template-columns: 15rem minmax(0, 1fr); gap: 1.2rem; align-items: start; }
 .faccette { position: sticky; top: 4.5rem; display: flex; flex-direction: column; gap: .5rem; }
 .cerca { display: flex; flex-direction: row; align-items: center; gap: .35rem; border: 1px solid var(--line); border-radius: 999px; padding: .2rem .6rem; background: var(--surface); }
 .cerca input { border: 0; background: transparent; padding: .2rem 0; width: 100%; outline-offset: 2px; }
@@ -245,7 +308,8 @@ details li button.scelto { background: var(--accent); color: var(--accent-ink); 
 .leggero { background: none; border: 0; color: var(--link); cursor: pointer; font: inherit; font-size: .85rem; padding: 0; }
 .ordine { margin-left: auto; flex-direction: row; align-items: center; gap: .35rem; font-size: .88rem; }
 .righe { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
-.righe li { display: flex; gap: .8rem; align-items: flex-start; padding: .65rem .2rem; border-bottom: 1px solid var(--line); }
+.righe > li { max-width: none; }
+.righe li { display: flex; flex-wrap: wrap; gap: .4rem .8rem; align-items: flex-start; padding: .65rem .2rem; border-bottom: 1px solid var(--line); }
 .lavoro { font-size: .85rem; color: var(--accent); }
 .righe li.importata { background: color-mix(in srgb, var(--ok-bg) 45%, transparent); }
 .righe li.assente { opacity: .6; }
@@ -253,6 +317,10 @@ details li button.scelto { background: var(--accent); color: var(--accent-ink); 
 .titolo { font-weight: 600; }
 .info .muted { font-size: .86rem; overflow-wrap: anywhere; }
 .nel-portale { font-size: .86rem; margin-top: .2rem; }
+.nel-portale .tag { margin-right: .3rem; }
+.icona[aria-busy="true"]::before { margin: 0; }
+.versioni { display: inline-flex; align-items: center; gap: .1rem; font-size: inherit; min-height: 0; }
+.dettaglio { flex-basis: 100%; min-width: 0; padding: .6rem .8rem; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
 .esito { font-size: .85rem; }
 .azioni { display: flex; gap: .3rem; flex: none; }
 .icona { display: grid; place-items: center; width: 2.2rem; height: 2.2rem; padding: 0; border-radius: 50%; border: 1px solid var(--line);
@@ -266,7 +334,7 @@ details li button.scelto { background: var(--accent); color: var(--accent-ink); 
 .pagine { display: flex; justify-content: center; align-items: center; gap: .8rem; margin-top: .8rem; }
 .pagine button { display: grid; place-items: center; padding: .3rem; }
 @media (max-width: 860px) {
-  .corpo { grid-template-columns: 1fr; }
+  .corpo { grid-template-columns: minmax(0, 1fr); }
   .faccette { position: static; }
   .riquadro { min-width: 0; flex: 1; }
 }

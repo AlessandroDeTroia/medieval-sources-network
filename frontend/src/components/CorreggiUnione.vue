@@ -43,7 +43,7 @@ async function conferma() {
         Le reti si ricalcolano con la nuova base comune.</p>
       <label>Motivo <textarea v-model="motivo" rows="2" required placeholder="es. unione fatta nel verso sbagliato"></textarea></label>
       <p class="riga">
-        <button type="submit" :disabled="occupato">{{ azione === 'separa' ? 'Annulla l\'unione' : 'Rendi principale' }}</button>
+        <button type="submit" :disabled="occupato" :aria-busy="occupato">{{ azione === 'separa' ? 'Annulla l\'unione' : 'Rendi principale' }}</button>
         <button type="button" class="secondary" @click="azione = null">Lascia com'è</button>
       </p>
       <p v-if="errore" class="error" role="alert">{{ errore }}</p>

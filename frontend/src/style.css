@@ -198,3 +198,43 @@ button:disabled { opacity: .5; cursor: default; }
 }
 /* testo per i lettori di schermo, nascosto alla vista */
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* ------------------------------------------------------------------ attese (REQ-UI-37)
+   Una rotellina sull'elemento che aspetta il server, a partire da aria-busy (vedi attesa.ts e Rotella.vue).
+   Compare dopo un istante: una risposta immediata non fa lampeggiare niente. */
+@keyframes rotella-gira { to { transform: rotate(360deg); } }
+@keyframes rotella-appare { from { opacity: 0; } }
+.rotella, button[aria-busy='true']::before, .attende[aria-busy='true']::before {
+  content: ''; box-sizing: border-box; display: inline-block; flex: none; width: 1em; height: 1em; border-radius: 50%;
+  border: 2px solid currentColor; border-right-color: transparent;
+  animation: rotella-gira .9s linear infinite, rotella-appare .2s .15s backwards;
+}
+.rotella-riga { display: inline-flex; align-items: center; gap: .45rem; }
+/* pulsante: la rotellina prende il posto dell'icona, il testo resta */
+button[aria-busy='true']::before { margin-right: .4em; vertical-align: -.125em; }
+button[aria-busy='true'] > svg:first-child { display: none; }
+button[aria-busy='true']:disabled { opacity: .8; cursor: progress; }
+/* campo di testo o menu: la rotellina sta dentro, in fondo a destra. Uno sfondo, perché un campo non può contenere altro;
+   il grigio si legge sul fondo chiaro e su quello scuro */
+:is(input:not([type='checkbox'], [type='radio']), select, textarea)[aria-busy='true'] {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23808891' stroke-width='3' stroke-linecap='round'%3E%3Cpath d='M12 3a9 9 0 1 0 9 9'%3E%3CanimateTransform attributeName='transform' type='rotate' from='0 12 12' to='360 12 12' dur='.9s' repeatCount='indefinite'/%3E%3C/path%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right .5rem center; background-size: 1.1em; padding-right: 2rem;
+}
+/* tabella o elenco già presente: si vela e la rotellina resta in vista anche scorrendo */
+.attende[aria-busy='true']::before { display: block; position: sticky; top: 6rem; z-index: 5; width: 1.8rem; height: 1.8rem;
+  margin: 0 auto -1.8rem; border-width: 3px; color: var(--accent); }
+.attende > * { transition: opacity .15s; }
+.attende[aria-busy='true'] > * { opacity: .45; transition-delay: .15s; pointer-events: none; }
+/* si sta aprendo un'altra pagina */
+.apertura { position: absolute; left: 0; right: 0; bottom: -3px; height: 3px; overflow: hidden; }
+.apertura::before { content: ''; display: block; width: 35%; height: 100%; background: var(--accent);
+  animation: apertura-scorre 1.1s ease-in-out infinite, rotella-appare .2s .15s backwards; }
+@keyframes apertura-scorre { from { transform: translateX(-100%); } to { transform: translateX(290%); } }
+@media (prefers-reduced-motion: reduce) {
+  /* ferma, ma presente: la regola generale sopra non tocca gli pseudo-elementi */
+  button[aria-busy='true']::before, .attende[aria-busy='true']::before { animation: none; }
+  .apertura::before { animation: none; width: 100%; }
+  :is(input:not([type='checkbox'], [type='radio']), select, textarea)[aria-busy='true'] {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23808891' stroke-width='3' stroke-linecap='round'%3E%3Cpath d='M12 3a9 9 0 1 0 9 9'/%3E%3C/svg%3E");
+  }
+}

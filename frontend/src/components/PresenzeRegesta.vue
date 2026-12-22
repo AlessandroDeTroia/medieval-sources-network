@@ -5,16 +5,19 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { get, post, type Presenza, type Presenze, type Tappa } from '../api'
+import { usaAttesa } from '../attesa'
 import { caricaSessione, sessione } from '../sessione'
+import Rotella from './Rotella.vue'
 
 const props = defineProps<{ entita: number }>()
 const dati = ref<Presenze | null>(null)
 const errore = ref('')
+const attesa = usaAttesa()
 const motivazioni = reactive<Record<number, string>>({})
 
 async function carica() {
   errore.value = ''
-  try { dati.value = await get<Presenze>(`entita/${props.entita}/presenze/`) }
+  try { dati.value = await attesa.durante('dati', () => get<Presenze>(`entita/${props.entita}/presenze/`)) }
   catch (e) { errore.value = (e as Error).message }
 }
 onMounted(() => { caricaSessione(); carica() })
@@ -53,7 +56,11 @@ function conflitto(t: Tappa): boolean { return voci(t).some(p => p.incompatibile
 
 async function rifiuta(p: Presenza) {
   errore.value = ''
-  try { await post(`dati-esterni/${p.id}/decidi/`, { esito: 'rifiutato', motivazione: motivazioni[p.id] ?? '' }); await carica() }
+  try {
+    await attesa.durante(p.id, async () => {
+      await post(`dati-esterni/${p.id}/decidi/`, { esito: 'rifiutato', motivazione: motivazioni[p.id] ?? '' }); await carica()
+    })
+  }
   catch (e) { errore.value = (e as Error).message }
 }
 </script>
@@ -91,13 +98,14 @@ async function rifiuta(p: Presenza) {
           <ul v-if="sessione.amministratore" class="decidi">
             <li v-for="p in voci(t)" :key="p.id">
               <label>Motivazione per {{ p.regesto }} <input v-model="motivazioni[p.id]" type="text" /></label>
-              <button type="button" @click="rifiuta(p)">Rifiuta</button>
+              <button type="button" :disabled="attesa.qualcuna.value" :aria-busy="attesa.di(p.id)" @click="rifiuta(p)">Rifiuta</button>
             </li>
           </ul>
         </li>
       </ol>
     </details>
   </section>
+  <p v-else-if="attesa.di('dati')"><Rotella testo="Cerco le presenze nei Regesta Imperii…" /></p>
 </template>
 
 <style scoped>

@@ -1,7 +1,8 @@
 <!-- Revisione in una pagina sola (REQ-UI-34), pensata per moltissime edizioni.
      - Panoramica prima, poi filtri e dettaglio a richiesta (Shneiderman 1996, doi:10.1109/VL.1996.545307): in testa
        quante edizioni sono attive, trattenute, da rivedere, segnalate, e ognuno di questi numeri è un filtro;
-       l'elenco è a pagine, con ricerca e gruppi, e mostra per prime le versioni trattenute, poi quelle in uso.
+       l'elenco mostra le dieci edizioni con più anomalie da rivedere, così il dettaglio resta vicino; le altre si
+       raggiungono con le pagine, la ricerca e i gruppi.
      - L'esito fa da cancello (REQ-VAL-G8): una versione nuova si ammette o si rifiuta qui, e la pagina dice che cosa
        usa intanto il portale.
      - Ogni anomalia offre solo le scelte che hanno senso, ciascuna con il suo effetto detto prima (REQ-VAL-G9,
@@ -21,8 +22,10 @@ import ElencoAnomalie from '../components/ElencoAnomalie.vue'
 import ControlRuns from '../components/ControlRuns.vue'
 import CosaPuoiFare from '../components/CosaPuoiFare.vue'
 import IconaAzione from '../components/IconaAzione.vue'
+import Rotella from '../components/Rotella.vue'
 import StatisticheEdizione from '../components/StatisticheEdizione.vue'
 import { PERMESSI_REVISIONE, motivoBlocco, ruoloDi } from '../permessi'
+import { usaAttesa } from '../attesa'
 import { sessione } from '../sessione'
 
 const route = useRoute()
@@ -44,15 +47,20 @@ const ricerca = reactive({
 })
 const error = ref('')
 const messaggio = ref('')
+/** «elenco» e «edizione» per le letture, il nome dell'azione per le decisioni (REQ-UI-37) */
+const attesa = usaAttesa()
 const occupato = ref(false)
+let richiestaElenco = 0
 
 async function caricaElenco() {
+  const mia = ++richiestaElenco
   try {
     edizioniScelte.clear()
-    elenco.value = await get<ElencoRevisione>('versioni/revisione/', {
+    const r = await attesa.durante('elenco', () => get<ElencoRevisione>('versioni/revisione/', {
       stato: ricerca.stato, pagina: ricerca.pagina, ...(ricerca.q ? { q: ricerca.q } : {}),
-      ...(ricerca.gruppo ? { gruppo: ricerca.gruppo } : {}) })
-  } catch (e) { error.value = (e as Error).message }
+      ...(ricerca.gruppo ? { gruppo: ricerca.gruppo } : {}) }))
+    if (mia === richiestaElenco) elenco.value = r
+  } catch (e) { if (mia === richiestaElenco) error.value = (e as Error).message }
 }
 function filtra(stato: Stato) { ricerca.stato = stato; ricerca.pagina = 1; void caricaElenco() }
 function pagina(delta: number) { ricerca.pagina += delta; void caricaElenco() }
@@ -63,7 +71,7 @@ const edizioniScelte = reactive(new Set<number>())
 const tutteLePagina = computed(() => !!elenco.value?.results.length && elenco.value.results.every(e => edizioniScelte.has(e.id)))
 function scegliEdizioniPagina(si: boolean) { for (const e of elenco.value?.results ?? []) si ? edizioniScelte.add(e.id) : edizioniScelte.delete(e.id) }
 const esitoMolte = reactive({ motivazione: '' })
-const esitoInBlocco = (esito: string) => azione(async () => {
+const esitoInBlocco = (esito: string) => azione(`blocco-${esito}`, async () => {
   const r = await post<{ edizioni_decise: number; esito: string }>('versioni/esito-in-blocco/',
     { ids: [...edizioniScelte], esito, motivazione: esitoMolte.motivazione })
   esitoMolte.motivazione = ''
@@ -78,7 +86,11 @@ async function caricaEdizione() {
   // ricaricando la stessa edizione la pagina resta com'è (moduli compresi); cambiandola si svuota
   if (edizione.value?.id !== scelta.value) edizione.value = null
   if (!scelta.value) return
-  try { edizione.value = await get<EdizioneRevisione>(`versioni/${scelta.value}/revisione/`) }
+  const id = scelta.value
+  try {
+    const r = await attesa.durante(`edizione-${id}`, () => get<EdizioneRevisione>(`versioni/${id}/revisione/`))
+    if (id === scelta.value) edizione.value = r
+  }
   catch (e) { error.value = (e as Error).message }
 }
 /** scelta dall'elenco: aperta l'edizione, la pagina ci porta (il dettaglio sta sotto l'elenco) */
@@ -111,9 +123,9 @@ const ruolo = computed(() => ruoloDi(sessione.value, STATIC))
 const bloccoSegnala = computed(() => motivoBlocco('account', ruolo.value))
 
 // ------------------------------------------------------------------ azioni sull'edizione (amministratori)
-async function azione(fn: () => Promise<string>) {
+async function azione(nome: string, fn: () => Promise<string>) {
   error.value = ''; messaggio.value = ''; occupato.value = true
-  try { messaggio.value = await fn(); await Promise.all([caricaElenco(), caricaEdizione(), caricaAnomalie()]) }
+  try { messaggio.value = await attesa.durante(nome, fn); await Promise.all([caricaElenco(), caricaEdizione(), caricaAnomalie()]) }
   catch (e) { error.value = (e as Error).message }
   finally { occupato.value = false }
 }
@@ -125,13 +137,13 @@ const ESITO_AZIONI = [
   { esito: 'accettato con riserva', testo: 'Ammetti con riserva', icona: ShieldCheck, effetto: 'entra nel portale, segnalata con la riserva' },
   { esito: 'rifiutato', testo: 'Rifiuta', icona: Ban, effetto: 'non entra nel portale; resta in uso la versione di prima' },
 ] as const
-const decidiEsito = (esito: string) => azione(async () => {
+const decidiEsito = (esito: string) => azione(`esito-${esito}`, async () => {
   const r = await post<EdizioneRevisione & { edizioni_decise?: number }>(`versioni/${scelta.value}/esito/`,
     { esito, motivazione: esitoForm.motivazione, ...(gruppoAnomalie.value ? { gruppo: true } : {}) })
   esitoForm.motivazione = ''
   return gruppoAnomalie.value ? `Esito di ${r.edizioni_decise} edizioni del gruppo: ${r.esito}.` : `Esito della versione: ${r.esito}.`
 })
-const ricontrolla = () => azione(async () => {
+const ricontrolla = () => azione('ricontrolla', async () => {
   const r = await post<{ stats: { nuove?: number; non_piu_rilevate?: number; ancora_presenti?: number } }>(`versioni/${scelta.value}/ricontrolla/`, {})
   return `Controlli rieseguiti: ${r.stats.nuove ?? 0} nuove, ${r.stats.ancora_presenti ?? 0} ancora presenti, ${r.stats.non_piu_rilevate ?? 0} non più rilevate.`
 })
@@ -157,11 +169,12 @@ onMounted(() => Promise.all([caricaElenco(), caricaEdizione()]))
 
 <template>
   <h1>Revisione</h1>
-  <p class="muted">Che cosa hanno trovato i controlli nelle edizioni, e che cosa farne. In testa le versioni nuove da ammettere,
-    poi le edizioni in uso nel portale.</p>
+  <p class="muted">Che cosa hanno trovato i controlli nelle edizioni, e che cosa farne. In testa le edizioni con più
+    anomalie da rivedere.</p>
   <CosaPuoiFare sezione="revisione" :voci="PERMESSI_REVISIONE" />
   <p v-if="error" class="error" role="alert">{{ error }}</p>
 
+  <p v-if="attesa.di('elenco') && !elenco"><Rotella testo="Carico le edizioni…" /></p>
   <!-- panoramica: ogni numero è un filtro -->
   <div v-if="elenco" class="riepilogo" role="group" aria-label="Quali edizioni mostrare">
     <button v-for="f in FILTRI" :key="f.stato" type="button" class="filtro" :class="{ premuto: ricerca.stato === f.stato, urgente: f.stato === 'trattenute' && elenco.riepilogo.trattenute }"
@@ -172,21 +185,24 @@ onMounted(() => Promise.all([caricaElenco(), caricaEdizione()]))
   <p v-if="elenco?.riepilogo.trattenute && ricerca.stato !== 'trattenute'" class="avviso" role="status">
     {{ elenco.riepilogo.trattenute === 1 ? 'Una versione nuova aspetta' : `${elenco.riepilogo.trattenute} versioni nuove aspettano` }}
     di essere ammessa o rifiutata: finché non si decide, il portale usa la versione di prima.
+    <button type="button" class="link" @click="filtra('trattenute')">{{ elenco.riepilogo.trattenute === 1 ? 'Mostrala' : 'Mostrale' }}</button>
   </p>
 
   <section class="card">
     <form class="row cerca" role="search" @submit.prevent="cerca">
-      <label class="largo">Cerca una fonte o un portale<input v-model="ricerca.q" type="search" placeholder="es. Registri, Textor" /></label>
-      <label v-if="elenco?.gruppi.length">Gruppo<select v-model="ricerca.gruppo" @change="cerca">
+      <label class="largo">Cerca una fonte o un portale<input v-model="ricerca.q" type="search" :aria-busy="attesa.di('elenco') && !!ricerca.q" placeholder="es. Registri, Textor" /></label>
+      <label v-if="elenco?.gruppi.length">Gruppo<select v-model="ricerca.gruppo" :aria-busy="attesa.di('elenco') && !!ricerca.gruppo" @change="cerca">
         <option value="">tutti</option>
         <option v-for="g in elenco.gruppi" :key="g.id" :value="String(g.id)">{{ g.nome }} ({{ g.edizioni }}<template v-if="g.da_rivedere">, {{ g.da_rivedere }} da rivedere</template>)</option>
       </select></label>
       <IconaAzione :icona="Search" testo="Cerca" tipo="submit" etichetta="Cerca tra le edizioni" />
     </form>
 
-    <template v-if="elenco">
+    <div v-if="elenco" class="attende" :aria-busy="attesa.di('elenco')">
       <p v-if="!elenco.results.length" class="muted">Nessuna edizione con questi filtri.</p>
-      <div v-else class="tabella">
+      <p v-else-if="elenco.pagine > 1 && elenco.pagina === 1" class="muted piccolo prime">Le prime {{ elenco.results.length }} edizioni
+        su {{ elenco.count }}, da quella con più anomalie da rivedere. Le altre sono nelle pagine seguenti o con la ricerca.</p>
+      <div v-if="elenco.results.length" class="tabella">
         <table class="edizioni">
           <thead><tr><th v-if="decide"><input type="checkbox" :checked="tutteLePagina" aria-label="Scegli tutte le edizioni di questa pagina"
             @change="scegliEdizioniPagina(($event.target as HTMLInputElement).checked)" /></th><th>Edizione</th><th>Nel portale</th><th class="num">Da rivedere</th><th class="num">Segnalate</th><th><span class="sr-only">Azioni</span></th></tr></thead>
@@ -200,7 +216,7 @@ onMounted(() => Promise.all([caricaElenco(), caricaEdizione()]))
               <td class="num"><strong>{{ e.anomalie.da_rivedere }}</strong>
                 <span v-if="e.anomalie.alta_da_rivedere" class="muted piccolo"> · {{ e.anomalie.alta_da_rivedere }} alta</span></td>
               <td class="num">{{ e.anomalie.segnalate ?? 0 }}</td>
-              <td><IconaAzione :icona="Eye" lato="destra" :premuto="e.id === scelta"
+              <td><IconaAzione :icona="Eye" lato="destra" :premuto="e.id === scelta" :occupato="e.id !== edizione?.id && attesa.di(`edizione-${e.id}`)"
                 :etichetta="e.id === scelta ? 'Chiudi l\'edizione' : `Rivedi «${e.fonte}» ${versioneDi(e)}`"
                 @click="scegli(e.id === scelta ? null : e.id)" /></td>
             </tr>
@@ -212,7 +228,7 @@ onMounted(() => Promise.all([caricaElenco(), caricaEdizione()]))
         <strong>{{ edizioniScelte.size }} edizioni scelte</strong>
         <label class="largo">Motivazione (obbligatoria)<input v-model="esitoMolte.motivazione" required /></label>
         <IconaAzione v-for="x in ESITO_AZIONI" :key="x.esito" :icona="x.icona" :testo="x.testo" :etichetta="`${x.testo} tutte le scelte: ${x.effetto}`"
-                     :disabilitato="occupato || !esitoMolte.motivazione.trim()" @click="esitoInBlocco(x.esito)" />
+                     :disabilitato="occupato || !esitoMolte.motivazione.trim()" :occupato="attesa.di(`blocco-${x.esito}`)" @click="esitoInBlocco(x.esito)" />
         <IconaAzione :icona="X" etichetta="Togli la scelta delle edizioni" variante="tenue" @click="edizioniScelte.clear()" />
       </form>
       <p v-if="elenco.pagine > 1" class="row pagine">
@@ -220,9 +236,10 @@ onMounted(() => Promise.all([caricaElenco(), caricaEdizione()]))
         <span class="muted">pagina {{ elenco.pagina }} di {{ elenco.pagine }} · {{ elenco.count }} edizioni</span>
         <IconaAzione :icona="ChevronRight" etichetta="Edizioni successive" :disabilitato="elenco.pagina >= elenco.pagine" @click="pagina(1)" />
       </p>
-    </template>
+    </div>
   </section>
 
+  <p v-if="scelta && !edizione && attesa.di(`edizione-${scelta}`)" class="card"><Rotella testo="Apro l'edizione…" /></p>
   <section v-if="edizione" class="card edizione">
     <h2>{{ edizione.fonte }} <span class="muted">· {{ versioneDi(edizione) }}</span>
       <IconaAzione :icona="X" etichetta="Chiudi l'edizione" variante="tenue" lato="destra" @click="scegli(null)" /></h2>
@@ -246,13 +263,13 @@ onMounted(() => Promise.all([caricaElenco(), caricaEdizione()]))
         <label class="largo">Motivazione (obbligatoria)<input v-model="esitoForm.motivazione" required /></label>
         <IconaAzione v-for="x in ESITO_AZIONI" :key="x.esito" :icona="x.icona" :testo="x.testo"
                      :variante="x.esito === 'accettato' && edizione.stato === 'trattenuta' ? 'primaria' : 'normale'"
-                     :etichetta="`${x.testo}: ${x.effetto}`" :disabilitato="occupato || !esitoForm.motivazione.trim() || edizione.esito === x.esito"
+                     :etichetta="`${x.testo}: ${x.effetto}`" :disabilitato="occupato || !esitoForm.motivazione.trim() || edizione.esito === x.esito" :occupato="attesa.di(`esito-${x.esito}`)"
                      @click="decidiEsito(x.esito)" />
         <p v-if="restanoGravi" class="avviso piccolo">Restano {{ restanoGravi }} anomalie di gravità alta o media non ancora riviste.</p>
       </form>
 
       <p><IconaAzione :icona="RefreshCw" testo="Ricontrolla" etichetta="Riesegue i controlli su questa edizione; le decisioni prese restano"
-                      lato="sinistra" :disabilitato="occupato" @click="ricontrolla" /></p>
+                      lato="sinistra" :disabilitato="occupato" :occupato="attesa.di('ricontrolla')" @click="ricontrolla" /></p>
     </div>
 
     <details class="statistiche">
@@ -281,6 +298,8 @@ onMounted(() => Promise.all([caricaElenco(), caricaEdizione()]))
 .filtro.urgente:not(.premuto) { border-color: var(--warn); }
 .filtro.urgente:not(.premuto) strong { color: var(--warn); }
 .tabella { overflow-x: auto; }
+.prime { margin: .5rem 0 .2rem; }
+.link { background: none; border: 0; color: var(--link); cursor: pointer; font: inherit; padding: 0; text-decoration: underline; min-height: 0; }
 tr.scelta td { background: var(--highlight); }
 .piccolo { font-size: .8rem; }
 .largo { flex: 1; min-width: 12rem; }

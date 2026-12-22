@@ -2,6 +2,7 @@
 import { createMemoryHistory, createRouter, createWebHistory } from 'vue-router'
 import { STATIC, quandoNonAutenticato } from './api'
 import { caricaSessione, sessione, sezionePubblica } from './sessione'
+import { navigando } from './attesa'
 import { impostaTesta } from './seo'
 
 export const router = createRouter({
@@ -22,6 +23,11 @@ export const router = createRouter({
     { path: '/amministrazione', name: 'amministrazione', component: () => import('./views/AmministrazioneView.vue'), meta: { title: 'Amministrazione' } },
   ],
 })
+
+// Mentre si apre una pagina (codice della vista, sessione) la testata lo dice (REQ-UI-37)
+router.beforeEach(() => { navigando.value = true })
+router.afterEach(() => { navigando.value = false })
+router.onError(() => { navigando.value = false })
 
 // Portale riservato (installazioni di prova): senza accesso si apre la pagina di accesso, tranne nelle sezioni
 // aperte a tutti (REQ-NF-14); chi arriva alla pagina iniziale va a Esplora, se è aperta

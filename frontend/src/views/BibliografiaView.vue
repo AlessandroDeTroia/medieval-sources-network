@@ -1,4 +1,4 @@
-<!-- Bibliografia (REQ-UI-37): gli studi usati dal portale, raccolti per temi, con la ricerca e il collegamento alle note
+<!-- Bibliografia (REQ-UI-40): gli studi usati dal portale, raccolti per temi, con la ricerca e il collegamento alle note
      di metodo che li citano. Il tema scelto sta nell'indirizzo (?tema=…), così si può citare.
      Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516), AGPL-3.0-or-later -->
 <script setup lang="ts">

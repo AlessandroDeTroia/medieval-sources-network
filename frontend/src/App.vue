@@ -5,7 +5,7 @@
 // sugli schermi larghi perché icone con etichetta si imparano e si ricordano meglio delle sole icone
 // (Wiedenbeck 1999, doi:10.1080/014492999119129); la pagina attiva è sempre evidente (Nielsen e Molich 1990).
 import { BookMarked, ClipboardCheck, Library, Network, Settings, Users } from 'lucide-vue-next'
-import { computed, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AttributionBand from './components/AttributionBand.vue'
 import CreditiPortale from './components/CreditiPortale.vue'
@@ -13,6 +13,7 @@ import AttivitaInCorso from './components/AttivitaInCorso.vue'
 import CampanellaNotifiche from './components/CampanellaNotifiche.vue'
 import MenuUtente from './components/MenuUtente.vue'
 import { STATIC } from './api'
+import { navigando } from './attesa'
 import { avviaAttivita, fermaAttivita } from './attivita'
 import { avviaControllo, fermaControllo } from './notifiche'
 import { avviaDaDecidere, cifra, daDecidere, descrivi, fermaDaDecidere } from './proposte'
@@ -40,8 +41,10 @@ watch(() => sessione.value.amministratore, a => (a ? avviaDaDecidere() : fermaDa
 const conProposte = (a: string) => a === '/amministrazione' && !STATIC && sessione.value.amministratore && daDecidere.value.totale > 0
 const titoloVoce = (v: { a: string; titolo: string }) => conProposte(v.a) ? `${v.titolo}: ${descrivi(daDecidere.value)}` : v.titolo
 
+const uscendo = ref(false)
 async function chiudiSessione() {
-  await esci()
+  uscendo.value = true
+  try { await esci() } finally { uscendo.value = false }
   await router.push(!sessione.value.accesso_riservato ? '/' : sezionePubblica(sessione.value, 'esplora') ? { name: 'esplora' } : { name: 'accedi' })
 }
 </script>
@@ -60,8 +63,9 @@ async function chiudiSessione() {
     <div class="azioni">
       <AttivitaInCorso v-if="!STATIC && sessione.amministratore" />
       <CampanellaNotifiche v-if="!STATIC && sessione.autenticato" />
-      <MenuUtente @esci="chiudiSessione" />
+      <MenuUtente :uscendo="uscendo" @esci="chiudiSessione" />
     </div>
+    <div v-if="navigando" class="apertura" role="status"><span class="sr-only">Apro la pagina…</span></div>
   </header>
   <div v-if="STATIC" class="demo">
     Versione dimostrativa in sola lettura: un'istantanea dei dati del portale.

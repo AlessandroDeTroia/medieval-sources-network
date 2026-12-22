@@ -11,8 +11,10 @@ import CosaPuoiFare from '../components/CosaPuoiFare.vue'
 import FonteRiga from '../components/FonteRiga.vue'
 import GruppoFontiEditor from '../components/GruppoFontiEditor.vue'
 import IconaAzione from '../components/IconaAzione.vue'
+import Rotella from '../components/Rotella.vue'
 import QualitaVersione from '../components/QualitaVersione.vue'
 import RimuoviFonti from '../components/RimuoviFonti.vue'
+import { usaAttesa } from '../attesa'
 import { contaStati, filtraFonti, numero, ordinaVolumi, ordineNelGruppo, quotaRivista, riassunto, type FiltroStato } from '../fonti'
 import { PERMESSI_FONTI } from '../permessi'
 import { sessione } from '../sessione'
@@ -21,6 +23,7 @@ const dati = ref<Panoramica>({ fonti: [], gruppi: [] })
 const proposte = ref<PropostaGruppo[]>([])
 const errore = ref('')
 const caricato = ref(false)
+const attesa = usaAttesa()
 const testo = ref('')
 const stato = ref<FiltroStato>('')
 const aperti = ref<Set<number>>(new Set())
@@ -55,7 +58,7 @@ function apriChiudi(id: number) {
 }
 async function carica() {
   errore.value = ''
-  try { dati.value = await get<Panoramica>('fonti/panoramica/') } catch (e) { errore.value = (e as Error).message }
+  try { dati.value = await attesa.durante('elenco', () => get<Panoramica>('fonti/panoramica/')) } catch (e) { errore.value = (e as Error).message }
   caricato.value = true
   if (amministra.value) {
     try { proposte.value = await get<PropostaGruppo[]>('gruppi/proposte/') } catch { proposte.value = [] }
@@ -65,7 +68,7 @@ async function apriQualita(fonte: number) {
   if (qualitaDi.value === fonte) { qualitaDi.value = null; qualita.value = null; return }
   const v = dati.value.fonti.find(f => f.id === fonte)?.in_uso
   if (!v) return
-  try { qualita.value = await get<SourceVersion>(`versioni/${v.id}/`); qualitaDi.value = fonte } catch (e) { errore.value = (e as Error).message }
+  try { qualita.value = await attesa.durante(`qualita-${fonte}`, () => get<SourceVersion>(`versioni/${v.id}/`)); qualitaDi.value = fonte } catch (e) { errore.value = (e as Error).message }
 }
 function nuovoGruppo(p?: PropostaGruppo) {
   editor.value = p
@@ -78,7 +81,7 @@ async function gruppoSalvato(g: GruppoFonti) {
   await carica()
 }
 async function sciogli(id: number) {
-  try { await elimina(`gruppi/${id}/`); daSciogliere.value = null; await carica() } catch (e) { errore.value = (e as Error).message }
+  try { await attesa.durante('sciogli', () => elimina(`gruppi/${id}/`)); daSciogliere.value = null; await carica() } catch (e) { errore.value = (e as Error).message }
 }
 const fmt = numero
 
@@ -101,7 +104,7 @@ onMounted(carica)
   <div class="barra">
     <div class="filtri" role="group" aria-label="Stato della revisione">
       <button v-for="x in FILTRI" v-show="x.valore === '' || conti[x.valore]" :key="x.valore || 'tutte'" type="button" class="chip"
-              :aria-pressed="stato === x.valore" @click="stato = x.valore">{{ x.nome }} <span class="n">{{ conti[x.valore] }}</span></button>
+              :aria-pressed="stato === x.valore" @click="stato = x.valore">{{ x.nome }} <span class="n">{{ caricato ? conti[x.valore] : '…' }}</span></button>
     </div>
     <IconaAzione v-if="amministra" :icona="FolderPlus" testo="Nuovo gruppo" etichetta="Raccogli più fonti in un gruppo, come i volumi di una serie"
                  lato="destra" :premuto="!!editor && !editor.gruppo" @click="editor ? (editor = null) : nuovoGruppo()" />
@@ -118,6 +121,8 @@ onMounted(carica)
   <GruppoFontiEditor v-if="editor" :key="editor.gruppo?.id ?? 'nuovo'" :fonti="dati.fonti" :gruppo="editor.gruppo" :iniziali="editor.iniziali"
                      :nome-proposto="editor.nome" @fatto="gruppoSalvato" @chiudi="editor = null" />
 
+  <p v-if="!caricato"><Rotella testo="Carico le fonti…" /></p>
+  <div class="attende" :aria-busy="caricato && attesa.di('elenco')">
   <p v-if="caricato && !filtrate.length" class="muted vuoto">Nessuna fonte<template v-if="cercando"> con questi criteri</template>.</p>
 
   <section v-for="b in blocchi" :key="b.gruppo.id" class="gruppo" :aria-labelledby="`gruppo-${b.gruppo.id}`">
@@ -142,7 +147,7 @@ onMounted(carica)
     </div>
     <p v-if="daSciogliere === b.gruppo.id" class="conferma" role="alert">
       Sciogliere «{{ b.gruppo.nome }}»? Le fonti restano, senza gruppo.
-      <button type="button" class="pericolo" @click="sciogli(b.gruppo.id)">Sciogli</button>
+      <button type="button" class="pericolo" :disabled="attesa.di('sciogli')" :aria-busy="attesa.di('sciogli')" @click="sciogli(b.gruppo.id)">Sciogli</button>
       <button type="button" class="tenue" @click="daSciogliere = null">Annulla</button>
     </p>
     <RimuoviFonti v-if="daRimuovere === b.gruppo.id" tipo="gruppo" :id="b.gruppo.id" :nome="b.gruppo.nome"
@@ -150,7 +155,7 @@ onMounted(carica)
     <template v-if="aperto(b.gruppo.id)">
       <p v-if="b.gruppo.descrizione" class="muted descrizione">{{ b.gruppo.descrizione }}</p>
       <ul v-if="b.fonti.length" class="elenco">
-        <FonteRiga v-for="f in b.fonti" :key="f.id" :fonte="f" :amministra="amministra" :gruppi="dati.gruppi" :qualita-aperta="qualitaDi === f.id"
+        <FonteRiga v-for="f in b.fonti" :key="f.id" :fonte="f" :amministra="amministra" :gruppi="dati.gruppi" :qualita-aperta="qualitaDi === f.id" :qualita-in-arrivo="attesa.di(`qualita-${f.id}`)"
                    @qualita="apriQualita" @cambiata="carica">
           <QualitaVersione v-if="qualitaDi === f.id && qualita" :versione="qualita" :nome="f.nome" :etichetta="f.in_uso?.etichetta ?? ''" @chiudi="apriQualita(f.id)" />
         </FonteRiga>
@@ -162,12 +167,13 @@ onMounted(carica)
   <section v-if="senzaGruppo.length" class="gruppo libere" aria-labelledby="senza-gruppo">
     <h2 id="senza-gruppo" class="titolo-libere">{{ dati.gruppi.length ? 'Senza gruppo' : 'Fonti' }} <span class="muted n">{{ senzaGruppo.length }}</span></h2>
     <ul class="elenco">
-      <FonteRiga v-for="f in senzaGruppo" :key="f.id" :fonte="f" :amministra="amministra" :gruppi="dati.gruppi" :qualita-aperta="qualitaDi === f.id"
+      <FonteRiga v-for="f in senzaGruppo" :key="f.id" :fonte="f" :amministra="amministra" :gruppi="dati.gruppi" :qualita-aperta="qualitaDi === f.id" :qualita-in-arrivo="attesa.di(`qualita-${f.id}`)"
                  @qualita="apriQualita" @cambiata="carica">
         <QualitaVersione v-if="qualitaDi === f.id && qualita" :versione="qualita" :nome="f.nome" :etichetta="f.in_uso?.etichetta ?? ''" @chiudi="apriQualita(f.id)" />
       </FonteRiga>
     </ul>
   </section>
+  </div>
 </template>
 
 <style scoped>
