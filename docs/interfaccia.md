@@ -256,6 +256,31 @@ avanti sulla rete vecchia; se la rete non cambia, resta sorpreso.
 
 Codice: `frontend/src/esplora.ts` (`esitoAggiornamento`, `reteSuperata`) e `EsploraView.vue`.
 
+## Attese: che cosa sta caricando (REQ-UI-37)
+
+Ogni volta che il portale aspetta una risposta dal server lo dice sull'elemento che l'aspetta, non in un punto generico
+della pagina:
+
+| Dove | Che cosa si vede |
+|---|---|
+| Pulsante premuto | la rotellina al posto dell'icona; non si ripreme finché la risposta non arriva |
+| Campo di testo o menu | la rotellina dentro il campo, a destra |
+| Tabella o elenco che si ricarica | i dati di prima restano, velati, con la rotellina sopra |
+| Parte della pagina non ancora arrivata | la rotellina con una frase: «Carico le fonti…» |
+| Apertura di un'altra pagina | una striscia che scorre sotto la testata |
+
+- «Nessun risultato» compare solo dopo la risposta. Se si cambia filtro mentre si aspetta, vale solo l'ultima richiesta.
+- Non si mostrano gli aggiornamenti periodici in sottofondo (attività in corso, notifiche, registro) né i dati di
+  contorno che nessuno ha chiesto e che, se mancano, non cambiano la lettura (i gruppi proposti dal catalogo, il numero
+  delle proprie decisioni, il vocabolario delle relazioni in Esplora).
+- Chi ha chiesto al sistema di ridurre le animazioni vede il segno fermo; i lettori di schermo ricevono `aria-busy` e, dove
+  c'è una frase, `role="status"`.
+
+Per chi sviluppa: `usaAttesa()` in `src/attesa.ts` tiene il conto delle richieste; l'aspetto viene da `aria-busy` in
+`style.css` (per tabelle ed elenchi il contenitore ha la classe `attende`); `Rotella.vue` serve dove non c'è ancora niente;
+`IconaAzione` ha la proprietà `occupato`. Un test (`tests/attesa-ovunque.test.ts`) fallisce se un componente che chiede
+dati al server non mostra l'attesa; le eccezioni sono elencate lì con il motivo.
+
 ## Icone con suggerimento
 
 Le azioni che si ripetono, o che occupano spazio prezioso, diventano icone.
@@ -367,7 +392,7 @@ Richiesta di Alessandro De Troia del 15 dicembre 2026. La pagina «Fonti e corpu
 ### Scollegare o eliminare edizioni e gruppi (REQ-AGG-10)
 
 Richiesta di Alessandro De Troia del 15 dicembre 2026. Con una cinquantina di edizioni non era chiaro dove togliere
-un'edizione: la disattivazione stava in Amministrazione → Versioni, l'eliminazione non c'era, e per un gruppo bisognava
+un'edizione: la disattivazione stava in Amministrazione → Versioni (ora Edizioni), l'eliminazione non c'era, e per un gruppo bisognava
 ripetere tutto per ogni volume.
 
 **Un solo punto.** Gli amministratori trovano l'icona «Scollega o elimina» in due posti di «Fonti e corpus»:

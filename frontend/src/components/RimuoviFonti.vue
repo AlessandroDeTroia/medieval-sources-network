@@ -5,11 +5,12 @@
      (doi:10.1145/2163.358092) e Nielsen, Molich 1990 (doi:10.1145/97243.97281).
      Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516), AGPL-3.0-or-later -->
 <script setup lang="ts">
-import { ListChecks, LoaderCircle, Plug, Trash2, Unplug, X } from 'lucide-vue-next'
+import { ListChecks, Plug, Trash2, Unplug, X } from 'lucide-vue-next'
 import { computed, onMounted, ref } from 'vue'
 import { get, post, type Attivita, type RiepilogoRimozione } from '../api'
 import { segui } from '../attivita'
 import { numero } from '../fonti'
+import Rotella from './Rotella.vue'
 
 const props = defineProps<{ tipo: 'fonte' | 'gruppo'; id: number; nome: string; versione?: number | null }>()
 const emit = defineEmits<{ cambiata: []; chiudi: [] }>()
@@ -19,7 +20,9 @@ const motivo = ref('')
 const scritto = ref('')
 const errore = ref('')
 const esito = ref('')
-const occupato = ref(false)
+/** l'azione di cui si aspetta la risposta */
+const inCorso = ref<'' | 'scollega' | 'ricollega' | 'elimina'>('')
+const occupato = computed(() => !!inCorso.value)
 const inCoda = ref(false)
 const fmt = numero
 const base = computed(() => (props.tipo === 'fonte' ? `fonti/${props.id}` : `gruppi/${props.id}`))
@@ -35,25 +38,25 @@ onMounted(carica)
 
 async function collega(attiva: boolean) {
   if (!attiva && !motivo.value.trim()) { errore.value = 'Scrivi il motivo: resta visibile agli altri amministratori.'; return }
-  errore.value = ''; esito.value = ''; occupato.value = true
+  errore.value = ''; esito.value = ''; inCorso.value = attiva ? 'ricollega' : 'scollega'
   try {
     await post(`${base.value}/attiva/`, attiva ? { attiva } : { attiva, motivo: motivo.value.trim() })
     esito.value = attiva ? 'Ricollegata: conta di nuovo ovunque.' : 'Scollegata: i dati restano, si ricollega quando si vuole.'
     motivo.value = ''
     await carica(); emit('cambiata')
   } catch (e) { errore.value = (e as Error).message }
-  finally { occupato.value = false }
+  finally { inCorso.value = '' }
 }
 
 function finito(a: Pick<Attivita, 'stato' | 'esito'>) {
-  inCoda.value = false; occupato.value = false
+  inCoda.value = false; inCorso.value = ''
   if (a.stato === 'errore') { errore.value = `Eliminazione non riuscita: ${a.esito}`; return }
   esito.value = `Eliminazione fatta: ${a.esito}.`
   emit('cambiata')
 }
 async function eliminaTutto() {
   if (!confermato.value) return
-  errore.value = ''; esito.value = ''; occupato.value = true
+  errore.value = ''; esito.value = ''; inCorso.value = 'elimina'
   try {
     const risposta = await post<{ task: string; esito?: Record<string, number> }>(`${base.value}/elimina/`, { conferma: scritto.value })
     scritto.value = ''
@@ -61,7 +64,7 @@ async function eliminaTutto() {
       const e = risposta.esito
       finito({ stato: 'finita', esito: `${e.versioni} versioni, ${e.documenti} documenti; ${e.schede_eliminate} schede eliminate, ${e.schede_conservate} conservate` })
     } else { inCoda.value = true; segui(risposta.task, finito) }
-  } catch (e) { errore.value = (e as Error).message; occupato.value = false }
+  } catch (e) { errore.value = (e as Error).message; inCorso.value = '' }
 }
 </script>
 
@@ -71,7 +74,7 @@ async function eliminaTutto() {
       <strong>Scollegare o eliminare «{{ nome }}»</strong>
       <button type="button" class="chiudi" aria-label="Chiudi" @click="emit('chiudi')"><X :size="16" aria-hidden="true" /></button>
     </header>
-    <p v-if="!r && !errore" class="muted"><LoaderCircle :size="14" class="gira" aria-hidden="true" /> Conto che cosa cambierebbe…</p>
+    <p v-if="!r && !errore" ><Rotella testo="Conto che cosa cambierebbe…" /></p>
     <template v-if="r">
       <p class="numeri">
         <template v-if="tipo === 'gruppo'">{{ quante }} fonti ({{ r.attive }} collegate) · </template>{{ fmt(r.versioni) }} versioni ·
@@ -86,9 +89,9 @@ async function eliminaTutto() {
             aggiorna di notte. Si ricollega quando si vuole, com'era.</p>
           <template v-if="!tutteSpente">
             <label>Motivo <input v-model="motivo" :placeholder="`perché scolleghi ${oggetto}`" /></label>
-            <button type="button" :disabled="occupato" @click="collega(false)"><Unplug :size="15" aria-hidden="true" /> Scollega {{ oggetto }}</button>
+            <button type="button" :disabled="occupato" :aria-busy="inCorso === 'scollega'" @click="collega(false)"><Unplug :size="15" aria-hidden="true" /> Scollega {{ oggetto }}</button>
           </template>
-          <button v-if="r.attive < quante" type="button" class="secondary" :disabled="occupato" @click="collega(true)">
+          <button v-if="r.attive < quante" type="button" class="secondary" :disabled="occupato" :aria-busy="inCorso === 'ricollega'" @click="collega(true)">
             <Plug :size="15" aria-hidden="true" /> Ricollega{{ tipo === 'gruppo' ? ` le ${quante - r.attive} scollegate` : '' }}</button>
         </div>
         <div class="strada pericolosa">
@@ -106,7 +109,7 @@ async function eliminaTutto() {
             <label>Per confermare scrivi <strong>{{ nome }}</strong>
               <input v-model="scritto" autocomplete="off" spellcheck="false" :aria-describedby="`nome-${tipo}-${id}`" /></label>
             <span :id="`nome-${tipo}-${id}`" class="sr-only">Il nome esatto, per evitare eliminazioni per sbaglio</span>
-            <button type="submit" class="pericolo" :disabled="!confermato || occupato"><Trash2 :size="15" aria-hidden="true" /> Elimina</button>
+            <button type="submit" class="pericolo" :disabled="!confermato || occupato" :aria-busy="inCorso === 'elimina'"><Trash2 :size="15" aria-hidden="true" /> Elimina</button>
           </form>
         </div>
       </div>
@@ -115,7 +118,7 @@ async function eliminaTutto() {
           <ListChecks :size="15" aria-hidden="true" /> Decidi in blocco anomalie ed esito di tutte le edizioni del gruppo</RouterLink>
       </p>
     </template>
-    <p v-if="inCoda" class="muted" role="status"><LoaderCircle :size="14" class="gira" aria-hidden="true" /> Eliminazione in corso: si vede anche tra le Attività.</p>
+    <p v-if="inCoda" ><Rotella testo="Eliminazione in corso: si vede anche tra le Attività." /></p>
     <p v-if="esito" class="ok" role="status">{{ esito }}</p>
     <p v-if="errore" class="error" role="alert">{{ errore }}</p>
   </section>
@@ -141,8 +144,5 @@ button.pericolo { background: var(--crit); border-color: var(--crit); color: #ff
 .blocco { margin: .5rem 0 0; }
 .blocco a { display: inline-flex; gap: .3rem; align-items: center; }
 .ok { color: var(--ok); }
-.gira { animation: gira 1.1s linear infinite; vertical-align: -2px; }
-@keyframes gira { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .gira { animation: none; } }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 </style>

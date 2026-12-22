@@ -65,7 +65,7 @@ async function salva() {
     </fieldset>
     <div class="azioni">
       <IconaAzione :icona="ListOrdered" testo="Ordina per volume" etichetta="Ordina le fonti per numero di volume (romano o arabo) e poi per nome" :disabilitato="scelte.length < 2" @click="ordinaPerVolume" />
-      <IconaAzione :icona="Check" :testo="gruppo ? 'Salva il gruppo' : 'Crea il gruppo'" :etichetta="gruppo ? 'Salva il gruppo' : 'Crea il gruppo'" tipo="submit" variante="primaria" :disabilitato="occupato || !nome.trim()" />
+      <IconaAzione :icona="Check" :testo="gruppo ? 'Salva il gruppo' : 'Crea il gruppo'" :etichetta="gruppo ? 'Salva il gruppo' : 'Crea il gruppo'" tipo="submit" variante="primaria" :disabilitato="!nome.trim()" :occupato="occupato" />
     </div>
     <p v-if="errore" class="error" role="alert">{{ errore }}</p>
   </form>

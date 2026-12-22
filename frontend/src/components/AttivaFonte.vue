@@ -32,7 +32,7 @@ async function imposta(attiva: boolean) {
     <p v-if="fonte.attiva === false" class="avviso forte" role="status">
       <PowerOff :size="15" aria-hidden="true" /> <strong>Fonte disattivata</strong><template v-if="fonte.disattivata_da"> da {{ fonte.disattivata_da }}</template><template v-if="fonte.disattivata_il"> il {{ data(fonte.disattivata_il) }}</template>:
       «{{ fonte.disattivata_motivo }}». Non conta in schede, reti, Esplora, mappe, date e controlli, e non si aggiorna di notte.
-      <button v-if="modifica" type="button" class="secondary" :disabled="occupato" @click="imposta(true)"><Power :size="14" aria-hidden="true" /> Riattiva</button>
+      <button v-if="modifica" type="button" class="secondary" :disabled="occupato" :aria-busy="occupato" @click="imposta(true)"><Power :size="14" aria-hidden="true" /> Riattiva</button>
     </p>
     <template v-else-if="modifica">
       <button type="button" class="secondary spegni" :aria-expanded="chiede" @click="chiede = !chiede; errore = ''">
@@ -41,7 +41,7 @@ async function imposta(attiva: boolean) {
         <p class="small">Disattivata, «{{ fonte.titolo }}» resta nella base con tutte le versioni, ma non conta più da nessuna parte
           (schede, reti, Esplora, mappe, date, controlli) e non si aggiorna di notte. Si riattiva quando si vuole, com'era.</p>
         <label>Motivo <textarea v-model="motivo" rows="2" required placeholder="es. edizione importata per errore, da rivedere"></textarea></label>
-        <p class="riga"><button type="submit" :disabled="occupato">Disattiva</button>
+        <p class="riga"><button type="submit" :disabled="occupato" :aria-busy="occupato">Disattiva</button>
           <button type="button" class="secondary" @click="chiede = false">Lascia attiva</button></p>
       </form>
     </template>

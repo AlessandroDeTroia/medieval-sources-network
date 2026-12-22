@@ -59,7 +59,7 @@ async function conferma() {
         Una nuova versione della fonte non rimette il tipo di prima. Si torna indietro rifacendo il cambio.</p>
       <label>Motivo <textarea v-model="motivo" rows="2" required placeholder="es. toponimo marcato come persona nella fonte"></textarea></label>
       <p class="riga">
-        <button type="submit" :disabled="occupato || !nuovo">Diventa {{ nome(nuovo) }}</button>
+        <button type="submit" :disabled="occupato || !nuovo" :aria-busy="occupato">Diventa {{ nome(nuovo) }}</button>
         <button type="button" class="secondary" @click="aperto = false">Lascia com'è</button>
       </p>
       <p v-if="errore" class="error" role="alert">{{ errore }}</p>

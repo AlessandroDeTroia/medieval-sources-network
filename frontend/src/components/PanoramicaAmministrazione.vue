@@ -7,6 +7,7 @@ import { computed, onMounted, ref } from 'vue'
 import { get, type Arricchimento, type DaDecidere, type Notifica, type StatoVersioni } from '../api'
 import type { Edizione } from '../catalogo'
 import { caricaElenco, elenco, quando } from '../notifiche'
+import Rotella from './Rotella.vue'
 
 const emit = defineEmits<{ apri: [scheda: string] }>()
 const catalogo = ref<Edizione[]>([])
@@ -14,6 +15,7 @@ const versioni = ref<StatoVersioni[]>([])
 const lavori = ref<Arricchimento[]>([])
 const proposte = ref<DaDecidere | null>(null)
 const errore = ref('')
+const caricato = ref(false)
 
 onMounted(async () => {
   const r = await Promise.allSettled([
@@ -23,6 +25,7 @@ onMounted(async () => {
   if (r[1].status === 'fulfilled') versioni.value = r[1].value
   if (r[2].status === 'fulfilled') lavori.value = r[2].value.results ?? []
   if (r[3].status === 'fulfilled') proposte.value = r[3].value
+  caricato.value = true
   const ko = r.filter(x => x.status === 'rejected') as PromiseRejectedResult[]
   if (ko.length) errore.value = (ko[0].reason as Error).message
 })
@@ -47,12 +50,14 @@ const riquadri = computed(() => [
       <button v-for="r in riquadri" :key="r.scheda" type="button" class="riquadro" @click="emit('apri', r.scheda)">
         <component :is="r.icona" :size="22" aria-hidden="true" class="ico" />
         <span class="titolo">{{ r.titolo }}</span>
-        <span><b class="cifra">{{ r.cifra.toLocaleString('it-IT') }}</b> {{ r.testo }}</span>
+        <span v-if="!caricato"><span class="rotella" aria-hidden="true"></span><span class="sr-only">in arrivo</span></span>
+        <span v-else><b class="cifra">{{ r.cifra.toLocaleString('it-IT') }}</b> {{ r.testo }}</span>
       </button>
     </div>
     <section class="card attivita">
       <h2>Ultime attività</h2>
-      <p v-if="!elenco.length" class="muted">Nessuna notifica per ora: importazioni, arricchimenti, segnalazioni e proposte compariranno qui.</p>
+      <p v-if="!caricato && !elenco.length"><Rotella testo="Carico le ultime attività…" /></p>
+      <p v-else-if="!elenco.length" class="muted">Nessuna notifica per ora: importazioni, arricchimenti, segnalazioni e proposte compariranno qui.</p>
       <ul v-else>
         <li v-for="n in elenco.slice(0, 8)" :key="n.id" :class="[n.esito, { nuova: !n.letta }]">
           <RouterLink :to="n.collegamento || '/amministrazione'">{{ n.titolo }}</RouterLink>

@@ -10,9 +10,11 @@ import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { get, post, type Attivita, type StatoVersioni } from '../api'
 import { durata, segui as seguiLavoro, vivaPer } from '../attivita'
+import { usaAttesa } from '../attesa'
 import {
   NOMI_PORTALI, STATI, conteggi, filtra, ordina, pagina, type Edizione, type Faccetta, type Filtri, type Ordine,
 } from '../catalogo'
+import Rotella from './Rotella.vue'
 import FonteVersioni from './FonteVersioni.vue'
 import VersioniInUso from './VersioniInUso.vue'
 
@@ -149,11 +151,15 @@ function importa(e: Edizione) {
   })
 }
 
+/** «Segui» ha un'attesa sua: gira la campanella, non l'importazione (REQ-UI-37). */
+const attesa = usaAttesa()
 function segui(e: Edizione, valore: boolean) {
-  return lavoro(e.id, async () => {
-    const r = await post<Edizione>(`catalogo/${e.id}/segui/`, { segui: valore })
-    Object.assign(e, r)
-    return valore ? `«${e.titolo}» sarà controllata ogni notte.` : `«${e.titolo}» non sarà più controllata.`
+  return attesa.durante(e.id, async () => {
+    errore.value = ''; messaggio.value = ''
+    try {
+      Object.assign(e, await post<Edizione>(`catalogo/${e.id}/segui/`, { segui: valore }))
+      messaggio.value = valore ? `«${e.titolo}» sarà controllata ogni notte.` : `«${e.titolo}» non sarà più controllata.`
+    } catch (x) { errore.value = (x as Error).message }
   })
 }
 const quante = (e: Edizione) => `${e.versioni} ${e.versioni === 1 ? 'versione' : 'versioni'}`
@@ -174,6 +180,7 @@ const azione = (e: Edizione) => (e.fonte ? `Aggiorna «${e.titolo}» dal portale
       di fissarne una precedente o di disattivare la fonte.</p>
     <p v-if="messaggio" class="ok" role="status">{{ messaggio }}</p>
     <p v-if="errore" class="error" role="alert">{{ errore }}</p>
+    <p v-if="!caricato"><Rotella testo="Carico le edizioni…" /></p>
     <p v-if="caricato && !edizioni.length && !errore" class="muted">Il catalogo è vuoto: aggiornarlo dai portali.</p>
 
     <template v-if="edizioni.length">
@@ -230,7 +237,7 @@ const azione = (e: Edizione) => (e.fonte ? `Aggiorna «${e.titolo}» dal portale
                   <code>{{ e.fonte_slug }}</code>, <button v-if="perFonte.has(e.fonte!)" type="button" class="leggero versioni" :aria-expanded="aperte.has(e.id)"
                     :aria-label="`${quante(e)} di «${e.titolo}»`" @click="alterna(e.id)">{{ quante(e) }}
                     <component :is="aperte.has(e.id) ? ChevronDown : ChevronRight" :size="14" aria-hidden="true" /></button><template v-else>{{ quante(e) }}</template>
-                  <span v-if="e.versione_fissata" class="tag quarantena" title="Reti ed Esplora usano una versione precedente, scelta da un amministratore">versione fissata</span>
+                  <span v-if="e.versione_fissata" class="tag attenzione" title="Reti ed Esplora usano una versione precedente, scelta da un amministratore">versione fissata</span>
                   <span v-if="e.esito" class="muted esito"> · {{ e.esito }}</span>
                   <span v-if="e.fonte_attiva === false" class="tag rifiutato" title="Fonte disattivata da un amministratore: non conta e non si aggiorna di notte">
                     disattivata<template v-if="e.segui">: aggiornamento sospeso</template></span></div>
@@ -238,7 +245,7 @@ const azione = (e: Edizione) => (e.fonte ? `Aggiorna «${e.titolo}» dal portale
                 <div v-if="statoLavoro(e.id)" class="lavoro" role="status">Importazione {{ statoLavoro(e.id) }}…</div>
               </div>
               <div class="azioni">
-                <button type="button" class="icona" :class="{ acceso: e.segui }" :aria-pressed="e.segui" :disabled="inCorso.has(e.id)"
+                <button type="button" class="icona" :class="{ acceso: e.segui }" :aria-pressed="e.segui" :disabled="attesa.di(e.id)" :aria-busy="attesa.di(e.id)"
                         :aria-label="`${e.segui ? 'Non seguire più' : 'Segui ogni notte'} «${e.titolo}»`"
                         :title="e.segui ? 'Seguita ogni notte: clic per smettere' : 'Segui ogni notte'" @click="segui(e, !e.segui)">
                   <Bell v-if="e.segui" :size="18" aria-hidden="true" /><BellOff v-else :size="18" aria-hidden="true" /></button>
@@ -281,7 +288,7 @@ const azione = (e: Edizione) => (e.fonte ? `Aggiorna «${e.titolo}» dal portale
 .riquadro.scelto { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); background: var(--highlight); }
 .riquadro span { color: var(--muted); font-size: .88rem; }
 .riquadro b { color: var(--ink); }
-.corpo { display: grid; grid-template-columns: 15rem 1fr; gap: 1.2rem; align-items: start; }
+.corpo { display: grid; grid-template-columns: 15rem minmax(0, 1fr); gap: 1.2rem; align-items: start; }
 .faccette { position: sticky; top: 4.5rem; display: flex; flex-direction: column; gap: .5rem; }
 .cerca { display: flex; flex-direction: row; align-items: center; gap: .35rem; border: 1px solid var(--line); border-radius: 999px; padding: .2rem .6rem; background: var(--surface); }
 .cerca input { border: 0; background: transparent; padding: .2rem 0; width: 100%; outline-offset: 2px; }
@@ -301,6 +308,7 @@ details li button.scelto { background: var(--accent); color: var(--accent-ink); 
 .leggero { background: none; border: 0; color: var(--link); cursor: pointer; font: inherit; font-size: .85rem; padding: 0; }
 .ordine { margin-left: auto; flex-direction: row; align-items: center; gap: .35rem; font-size: .88rem; }
 .righe { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+.righe > li { max-width: none; }
 .righe li { display: flex; flex-wrap: wrap; gap: .4rem .8rem; align-items: flex-start; padding: .65rem .2rem; border-bottom: 1px solid var(--line); }
 .lavoro { font-size: .85rem; color: var(--accent); }
 .righe li.importata { background: color-mix(in srgb, var(--ok-bg) 45%, transparent); }
@@ -309,6 +317,8 @@ details li button.scelto { background: var(--accent); color: var(--accent-ink); 
 .titolo { font-weight: 600; }
 .info .muted { font-size: .86rem; overflow-wrap: anywhere; }
 .nel-portale { font-size: .86rem; margin-top: .2rem; }
+.nel-portale .tag { margin-right: .3rem; }
+.icona[aria-busy="true"]::before { margin: 0; }
 .versioni { display: inline-flex; align-items: center; gap: .1rem; font-size: inherit; min-height: 0; }
 .dettaglio { flex-basis: 100%; min-width: 0; padding: .6rem .8rem; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
 .esito { font-size: .85rem; }
@@ -324,7 +334,7 @@ details li button.scelto { background: var(--accent); color: var(--accent-ink); 
 .pagine { display: flex; justify-content: center; align-items: center; gap: .8rem; margin-top: .8rem; }
 .pagine button { display: grid; place-items: center; padding: .3rem; }
 @media (max-width: 860px) {
-  .corpo { grid-template-columns: 1fr; }
+  .corpo { grid-template-columns: minmax(0, 1fr); }
   .faccette { position: static; }
   .riquadro { min-width: 0; flex: 1; }
 }

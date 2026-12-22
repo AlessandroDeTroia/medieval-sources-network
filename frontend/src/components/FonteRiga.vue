@@ -14,7 +14,9 @@ import IconaAzione from './IconaAzione.vue'
 import RimuoviFonti from './RimuoviFonti.vue'
 import RinominaFonte from './RinominaFonte.vue'
 
-const props = defineProps<{ fonte: FonteInElenco; amministra: boolean; gruppi: GruppoFonti[]; qualitaAperta?: boolean }>()
+const props = defineProps<{ fonte: FonteInElenco; amministra: boolean; gruppi: GruppoFonti[]; qualitaAperta?: boolean
+  /** gli indicatori di qualità di questa fonte stanno arrivando */
+  qualitaInArrivo?: boolean }>()
 const emit = defineEmits<{ qualita: [number]; cambiata: [] }>()
 
 const f = computed(() => props.fonte)
@@ -24,15 +26,16 @@ const periodo = computed(() => datazione(f.value))
 const pannello = ref<'' | 'nome' | 'gruppo' | 'rimuovi'>('')
 const gruppoScelto = ref<number | ''>(f.value.gruppo ?? '')
 const errore = ref('')
+const occupato = ref(false)
 const fmt = numero
 const apri = (p: 'nome' | 'gruppo' | 'rimuovi') => { pannello.value = pannello.value === p ? '' : p; gruppoScelto.value = f.value.gruppo ?? '' }
 
 async function sposta() {
-  errore.value = ''
+  errore.value = ''; occupato.value = true
   try {
     await post(`fonti/${f.value.id}/gruppo/`, { gruppo: gruppoScelto.value || null })
     pannello.value = ''; emit('cambiata')
-  } catch (e) { errore.value = (e as Error).message }
+  } catch (e) { errore.value = (e as Error).message } finally { occupato.value = false }
 }
 </script>
 
@@ -79,7 +82,7 @@ async function sposta() {
 
     <div class="azioni">
       <template v-if="f.in_uso">
-        <IconaAzione :icona="Gauge" :etichetta="`Indicatori di qualità: ${f.nome}`" lato="destra" :premuto="!!qualitaAperta" @click="emit('qualita', f.id)" />
+        <IconaAzione :icona="Gauge" :etichetta="`Indicatori di qualità: ${f.nome}`" lato="destra" :premuto="!!qualitaAperta" :occupato="qualitaInArrivo" @click="emit('qualita', f.id)" />
         <IconaAzione :icona="BookOpen" :etichetta="`Leggi il testo: ${f.nome}`" lato="destra" :to="{ name: 'lettore', params: { version: f.in_uso.id } }" />
         <IconaAzione :icona="ClipboardCheck" :etichetta="`Revisione: ${f.nome}`" lato="destra" :to="{ name: 'revisione', query: { versione: f.in_uso.id } }" />
       </template>
@@ -100,7 +103,7 @@ async function sposta() {
         <option value="">nessun gruppo</option>
         <option v-for="g in gruppi" :key="g.id" :value="g.id">{{ g.nome }}</option>
       </select>
-      <button type="submit" :disabled="gruppoScelto === (f.gruppo ?? '')">Sposta</button>
+      <button type="submit" :disabled="occupato || gruppoScelto === (f.gruppo ?? '')" :aria-busy="occupato">Sposta</button>
       <button type="button" class="tenue" @click="pannello = ''">Annulla</button>
       <p v-if="!gruppi.length" class="muted piccolo">Non ci sono ancora gruppi: creane uno con «Nuovo gruppo».</p>
       <p v-if="errore" class="error" role="alert">{{ errore }}</p>

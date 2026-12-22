@@ -8,6 +8,7 @@ import { STATIC } from '../api'
 import { sessione } from '../sessione'
 import { TEMI, applicaTema, tema, type Tema } from '../tema'
 
+defineProps<{ uscendo?: boolean }>()
 const emit = defineEmits<{ esci: [] }>()
 const aperto = ref(false)
 const radice = ref<HTMLElement | null>(null)
@@ -27,8 +28,8 @@ onBeforeUnmount(() => { document.removeEventListener('click', fuori); document.r
     <RouterLink v-if="!STATIC && !sessione.autenticato" to="/accedi" class="accedi" title="Accedi">
       <LogIn :size="20" aria-hidden="true" /><span class="etichetta">Accedi</span></RouterLink>
     <button type="button" class="avatar" :class="{ anonimo: !sessione.autenticato }" :aria-label="titolo" :title="titolo"
-            :aria-expanded="aperto" aria-controls="menu-utente" @click.stop="aperto = !aperto">
-      <template v-if="sessione.autenticato">{{ iniziale }}</template><Palette v-else :size="20" aria-hidden="true" />
+            :aria-busy="uscendo || undefined" :aria-expanded="aperto" aria-controls="menu-utente" @click.stop="aperto = !aperto">
+      <template v-if="uscendo" /><template v-else-if="sessione.autenticato">{{ iniziale }}</template><Palette v-else :size="20" aria-hidden="true" />
     </button>
     <div v-if="aperto" id="menu-utente" class="tendina">
       <div v-if="sessione.autenticato" class="chi">
@@ -51,6 +52,7 @@ onBeforeUnmount(() => { document.removeEventListener('click', fuori); document.r
 </template>
 
 <style scoped>
+.avatar[aria-busy='true']::before { margin: 0; }
 .menu-utente { position: relative; display: flex; align-items: center; gap: .4rem; }
 .accedi { display: inline-flex; align-items: center; gap: .3rem; text-decoration: none; color: var(--ink); padding: .3rem .5rem; border-radius: 999px; }
 .accedi:hover { background: var(--highlight); }

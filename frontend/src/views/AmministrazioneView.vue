@@ -18,6 +18,7 @@ import PreferenzeNotifiche from '../components/PreferenzeNotifiche.vue'
 import MieDecisioni from '../components/MieDecisioni.vue'
 import ProposteCoda from '../components/ProposteCoda.vue'
 import RegistroAttivita from '../components/RegistroAttivita.vue'
+import Rotella from '../components/Rotella.vue'
 import VersioniInUso from '../components/VersioniInUso.vue'
 import VersoTextor from '../components/VersoTextor.vue'
 import { inCorso } from '../attivita'
@@ -140,6 +141,7 @@ onMounted(async () => { try { project.value = await get<Project>('progetto/') } 
     <PreferenzeNotifiche v-else-if="attiva === 'notifiche'" />
 
     <template v-else>
+      <p v-if="!project && !error"><Rotella testo="Carico…" /></p>
       <section v-if="project" class="card">
         <h2>{{ project.name }}</h2>
         <p>Opera di <strong>{{ project.author }}</strong> · <a :href="`mailto:${project.email}`">{{ project.email }}</a> ·
@@ -165,6 +167,7 @@ onMounted(async () => { try { project.value = await get<Project>('progetto/') } 
 .schede { display: flex; gap: .2rem; border-bottom: 1px solid var(--line); margin-bottom: 1rem; overflow-x: auto; scrollbar-width: thin; }
 .schede button { display: inline-flex; align-items: center; gap: .4rem; padding: .55rem .9rem; background: none; border: 0;
   border-bottom: 3px solid transparent; color: var(--muted); font: inherit; cursor: pointer; white-space: nowrap; border-radius: 6px 6px 0 0; }
+.schede svg { flex: none; }
 .schede button:hover { background: var(--highlight); color: var(--ink); }
 .schede button.attiva { color: var(--ink); border-bottom-color: var(--rubric); font-weight: 600; }
 .tabella { overflow-x: auto; }

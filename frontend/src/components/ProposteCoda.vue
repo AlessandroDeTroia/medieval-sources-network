@@ -10,7 +10,7 @@
        per tipo di che cosa si decide e che cosa si salta, poi la conferma (come REQ-UI-35).
      Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516). AGPL-3.0-or-later -->
 <script setup lang="ts">
-import { ArrowDownUp, ArrowLeft, Inbox, Keyboard, LoaderCircle, Search, X } from 'lucide-vue-next'
+import { ArrowDownUp, ArrowLeft, Inbox, Keyboard, Search, X } from 'lucide-vue-next'
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
@@ -19,6 +19,7 @@ import {
 } from '../api'
 import { EFFETTI, NOME_TIPO, TIPI_VOCE, aggiornaDaDecidere, motivazioneNecessaria, titoloVoce } from '../proposte'
 import { sessione } from '../sessione'
+import Rotella from './Rotella.vue'
 import VoceProposta from './VoceProposta.vue'
 
 const QUANTE = 40
@@ -69,6 +70,8 @@ const voci = ref<VoceCoda[]>([])
 const totale = ref(0)
 const perTipo = ref<PaginaCoda['per_tipo']>({})
 const caricando = ref(false)
+/** l'elenco si rifà da capo (filtri cambiati): si vela; «Altre…» invece aggiunge in fondo */
+const daCapo = ref(false)
 const errore = ref('')
 const parametri = computed(() => {
   const f = filtri.value
@@ -78,7 +81,7 @@ const parametri = computed(() => {
 let richiesta = 0
 async function carica(da = 0) {
   const mia = ++richiesta
-  caricando.value = true
+  caricando.value = true; daCapo.value = !da
   errore.value = ''
   try {
     const r = await get<PaginaCoda>('proposte/coda/', { ...parametri.value, inizio: da, quante: QUANTE })
@@ -128,12 +131,14 @@ function sposta(d: number, fuoco = false) {
 
 // ------------------------------------------------------------------ decidere una voce
 const dettaglio = ref<InstanceType<typeof VoceProposta> | null>(null)
-const lavoro = ref(false)
+/** che cosa si sta decidendo: l'esito di una voce, «ritira», «insieme-…» per molte, «conferma»; vuoto se nulla */
+const inCorso = ref('')
+const lavoro = computed(() => !!inCorso.value)
 const erroreVoce = ref('')
 const avviso = ref('')
 const ESITO_FATTO: Record<EsitoVoce, string> = { accetta: 'Accettata', rifiuta: 'Rifiutata', correggi: 'Corretta' }
 async function decidiUna(v: VoceCoda, d: { esito: EsitoVoce; motivazione: string; tipo_relazione?: string; relazione_concordanza?: string }) {
-  lavoro.value = true
+  inCorso.value = d.esito
   erroreVoce.value = ''
   try {
     const r = await post<EsitoCoda>('proposte/coda/decidi/', { voci: [v.voce], ...d })
@@ -141,7 +146,7 @@ async function decidiUna(v: VoceCoda, d: { esito: EsitoVoce; motivazione: string
     const titolo = titoloVoce(v)
     avviso.value = `${d.esito === 'accetta' && v.tipo === 'relazione' ? 'Convalidata' : ESITO_FATTO[d.esito]}: ${titolo}`
     dopoDecisione([v.voce], v.voce)
-  } catch (e) { erroreVoce.value = (e as Error).message } finally { lavoro.value = false }
+  } catch (e) { erroreVoce.value = (e as Error).message } finally { inCorso.value = '' }
 }
 /** Le voci decise escono dall'elenco «da decidere» e si apre la seguente; con gli altri stati si ricarica. */
 function dopoDecisione(decise: string[], corrente?: string) {
@@ -164,9 +169,9 @@ function dopoDecisione(decise: string[], corrente?: string) {
   }
 }
 async function ritira(v: VoceCoda) {
-  lavoro.value = true
+  inCorso.value = 'ritira'
   try { await elimina(`proposte-citazioni/${v.id}/`); avviso.value = `Ritirata: ${titoloVoce(v)}`; dopoDecisione([v.voce], v.voce); void carica() }
-  catch (e) { erroreVoce.value = (e as Error).message } finally { lavoro.value = false }
+  catch (e) { erroreVoce.value = (e as Error).message } finally { inCorso.value = '' }
 }
 
 // ------------------------------------------------------------------ più voci insieme
@@ -220,9 +225,9 @@ async function prepara(esito: EsitoVoce) {
   resoconto.value = null
   if (esito === 'correggi' && !insieme.tipo) { erroreInsieme.value = 'Scegli il tipo giusto delle relazioni.'; return }
   insieme.esito = esito
-  lavoro.value = true
+  inCorso.value = `insieme-${esito}`
   try { anteprima.value = await post<EsitoCoda>('proposte/coda/decidi/', corpo(true)) }
-  catch (e) { erroreInsieme.value = (e as Error).message } finally { lavoro.value = false }
+  catch (e) { erroreInsieme.value = (e as Error).message } finally { inCorso.value = '' }
 }
 /** Le voci saltate, raggruppate per motivo: «per rifiutare serve una motivazione» × 12. */
 const motiviSaltate = computed(() => {
@@ -233,7 +238,7 @@ const motiviSaltate = computed(() => {
 const daDecidereInsieme = computed(() => anteprima.value?.decise.length ?? 0)
 async function conferma() {
   if (!anteprima.value || !insieme.esito) return
-  lavoro.value = true
+  inCorso.value = 'conferma'
   erroreInsieme.value = ''
   try {
     const r = await post<EsitoCoda>('proposte/coda/decidi/', corpo(false))
@@ -245,7 +250,7 @@ async function conferma() {
     scelte.value = new Set([...scelte.value].filter(k => rimaste.has(k)))   // restano scelte quelle non decise
     insieme.motivazione = ''
     if (tutte) { void aggiornaDaDecidere(); void carica() } else dopoDecisione(r.decise, r.decise.includes(apertaChiave.value) ? apertaChiave.value : undefined)
-  } catch (e) { erroreInsieme.value = (e as Error).message } finally { lavoro.value = false }
+  } catch (e) { erroreInsieme.value = (e as Error).message } finally { inCorso.value = '' }
 }
 const NOME_ESITO: Record<EsitoVoce, string> = { accetta: 'accetta', rifiuta: 'rifiuta', correggi: 'correggi' }
 const motivoMancante = computed(() => !insieme.motivazione.trim()
@@ -328,7 +333,7 @@ const ESITO_BREVE: Record<string, string> = { accettata: 'accettata', rifiutata:
     <div ref="testa" class="testa">
     <div class="tipi" role="group" aria-label="Tipi di proposta">
       <button type="button" class="tipo" :aria-pressed="!tipiScelti.size" @click="alternaTipo(null)">
-        Tutte <span class="n">{{ totaleTipi.toLocaleString('it-IT') }}</span></button>
+        Tutte <span class="n">{{ caricando && !totaleTipi ? '…' : totaleTipi.toLocaleString('it-IT') }}</span></button>
       <template v-for="t in TIPI_VOCE" :key="t.tipo">
         <button v-if="amministratore || t.tipo === 'scheda' || t.tipo === 'citazione'" type="button" class="tipo" :class="t.tipo"
                 :aria-pressed="tipiScelti.has(t.tipo)" :disabled="perTipo[t.tipo] === undefined && !tipiScelti.has(t.tipo)"
@@ -345,7 +350,7 @@ const ESITO_BREVE: Record<string, string> = { accettata: 'accettata', rifiutata:
         <button v-for="[s, nome] in STATI" :key="s" type="button" :aria-pressed="filtri.stato === s" @click="imposta({ stato: s })">{{ nome }}</button>
       </div>
       <label class="cerca"><Search :size="15" aria-hidden="true" /><span class="sr-only">Cerca</span>
-        <input ref="cerca" v-model="testo" type="search" placeholder="Cerca nomi, testo, tipi… ( / )" /></label>
+        <input ref="cerca" v-model="testo" type="search" :aria-busy="caricando && daCapo && !!testo" placeholder="Cerca nomi, testo, tipi… ( / )" /></label>
       <label v-if="fonti.length">Fonte <select :value="filtri.fonte" @change="imposta({ fonte: ($event.target as HTMLSelectElement).value })">
         <option value="">tutte</option><option v-for="f in fonti" :key="f.id" :value="String(f.id)">{{ f.title }}</option></select></label>
       <template v-if="conRelazioni">
@@ -382,7 +387,7 @@ const ESITO_BREVE: Record<string, string> = { accettata: 'accettata', rifiutata:
     </div>
 
     <div ref="casella" class="casella" :class="{ 'con-dettaglio': !!aperta }" :style="largo ? { height: altezza } : undefined">
-      <div class="lato-elenco">
+      <div class="lato-elenco attende" :aria-busy="caricando && daCapo && !!voci.length">
         <div v-if="amministratore && (sceglibili.length || nScelte || resoconto || erroreInsieme)" class="barra" :class="{ attiva: nScelte }">
           <label class="tutte"><input type="checkbox" :checked="tutteMostrate || tutteDeiFiltri"
             :indeterminate="!!scelte.size && !tutteMostrate && !tutteDeiFiltri" @change="scegliMostrate(($event.target as HTMLInputElement).checked)" />
@@ -396,12 +401,12 @@ const ESITO_BREVE: Record<string, string> = { accettata: 'accettata', rifiutata:
             <input v-model="insieme.motivazione" type="text" class="motivo" placeholder="motivazione (per rifiutare è obbligatoria)"
                    aria-label="Motivazione per le voci scelte" />
             <div class="azioni">
-              <button type="button" :disabled="lavoro" @click="prepara('accetta')">Accetta…</button>
-              <button type="button" class="secondary" :disabled="lavoro" @click="prepara('rifiuta')">Rifiuta…</button>
+              <button type="button" :disabled="lavoro" :aria-busy="inCorso === 'insieme-accetta'" @click="prepara('accetta')">Accetta…</button>
+              <button type="button" class="secondary" :disabled="lavoro" :aria-busy="inCorso === 'insieme-rifiuta'" @click="prepara('rifiuta')">Rifiuta…</button>
               <template v-if="soloRelazioni && voc">
                 <select v-model="insieme.tipo" aria-label="Tipo giusto per le relazioni scelte">
                   <option value="">correggi il tipo…</option><option v-for="t in voc.tipi" :key="t.codice" :value="t.codice">{{ t.etichetta }}</option></select>
-                <button type="button" class="secondary" :disabled="lavoro || !insieme.tipo" @click="prepara('correggi')">Correggi…</button>
+                <button type="button" class="secondary" :disabled="lavoro || !insieme.tipo" :aria-busy="inCorso === 'insieme-correggi'" @click="prepara('correggi')">Correggi…</button>
               </template>
             </div>
             <p v-if="motivoMancante" class="muted small">Date e dati da Wikidata si decidono solo con una motivazione: senza, si saltano.</p>
@@ -418,8 +423,7 @@ const ESITO_BREVE: Record<string, string> = { accettata: 'accettata', rifiutata:
             </ul>
             <ul v-if="motiviSaltate.length" class="saltate small"><li v-for="[m, n] in motiviSaltate" :key="m">saltate {{ n }}: {{ m }}</li></ul>
             <div class="azioni">
-              <button type="button" :disabled="lavoro || !daDecidereInsieme" @click="conferma">
-                <LoaderCircle v-if="lavoro" class="gira" :size="14" aria-hidden="true" />
+              <button type="button" :disabled="lavoro || !daDecidereInsieme" :aria-busy="inCorso === 'conferma'" @click="conferma">
                 Conferma: {{ NOME_ESITO[insieme.esito] }} {{ daDecidereInsieme.toLocaleString('it-IT') }}</button>
               <button type="button" class="secondary" @click="anteprima = null">Indietro</button>
             </div>
@@ -447,7 +451,7 @@ const ESITO_BREVE: Record<string, string> = { accettata: 'accettata', rifiutata:
             </button>
           </li>
           <li v-if="voci.length < totale" class="altre">
-            <button type="button" class="secondary" :disabled="caricando" @click="carica(voci.length)">
+            <button type="button" class="secondary" :disabled="caricando" :aria-busy="caricando && !daCapo" @click="carica(voci.length)">
               {{ caricando ? 'Carico…' : `Altre ${Math.min(QUANTE, totale - voci.length)} (di ${(totale - voci.length).toLocaleString('it-IT')})` }}</button></li>
         </ul>
         <div v-else-if="!caricando" class="vuota">
@@ -455,12 +459,12 @@ const ESITO_BREVE: Record<string, string> = { accettata: 'accettata', rifiutata:
           <p>{{ filtri.stato === 'attesa' && !filtriAccesi ? 'Niente da decidere: la casella è vuota.' : 'Nessuna voce con questi filtri.' }}</p>
           <button v-if="filtriAccesi" type="button" class="secondary" @click="azzera">Togli i filtri</button>
         </div>
-        <p v-else class="muted small caricando"><LoaderCircle class="gira" :size="14" aria-hidden="true" /> Carico…</p>
+        <p v-else class="small caricando"><Rotella testo="Carico le proposte…" /></p>
       </div>
 
       <div class="lato-dettaglio" :aria-busy="lavoro">
         <button v-if="aperta" type="button" class="secondary indietro" @click="chiudi"><ArrowLeft :size="15" aria-hidden="true" /> Elenco</button>
-        <VoceProposta v-if="aperta" ref="dettaglio" :voce="aperta" :amministratore="amministratore" :lavoro="lavoro" :errore="erroreVoce"
+        <VoceProposta v-if="aperta" ref="dettaglio" :voce="aperta" :amministratore="amministratore" :lavoro="lavoro" :in-corso="inCorso" :errore="erroreVoce"
                       @decidi="d => decidiUna(aperta!, d)" @ritira="ritira(aperta!)" @scheda="scegliScheda" />
         <p v-else-if="voci.length" class="muted vuota">Scegli una voce dall'elenco<template v-if="amministratore">, o premi <kbd>J</kbd></template>.</p>
       </div>

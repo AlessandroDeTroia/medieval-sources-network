@@ -72,7 +72,7 @@ async function salva(versione: number | null) {
       <label v-if="cambiata && serveMotivo">Motivo (obbligatorio)
         <textarea v-model="motivo" rows="2" required placeholder="Perché si usa questa versione e non l'ultima"></textarea>
       </label>
-      <button type="submit" :disabled="!cambiata || (serveMotivo && !motivo.trim()) || inviando">
+      <button type="submit" :disabled="!cambiata || (serveMotivo && !motivo.trim()) || inviando" :aria-busy="inviando">
         {{ serveMotivo ? 'Usa la versione scelta' : 'Torna all\'ultima versione' }}</button>
       <span v-if="esito" role="status" class="muted"> {{ esito }}</span>
     </form>
@@ -80,7 +80,7 @@ async function salva(versione: number | null) {
 </template>
 
 <style scoped>
-.tabella { overflow-x: auto; }
+.tabella { overflow-x: auto; position: relative; }
 tr.in-uso td { font-weight: 600; }
 .cambiamenti { margin: 0; padding-left: 1rem; }
 .scelta { margin-top: .6rem; display: flex; flex-wrap: wrap; gap: .6rem; align-items: end; }

@@ -8,6 +8,7 @@ import { ChevronsLeft, ChevronsRight } from 'lucide-vue-next'
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { get, post, type AnteprimaCitazione, type Entity, type Mention, type Page } from '../api'
 import { TIPO_ENTITA } from '../etichette'
+import Rotella from './Rotella.vue'
 
 const props = defineProps<{
   segmento: { id: number; text: string; mentions: Mention[] }
@@ -61,15 +62,20 @@ const tipoCerca = ref('')
 const trovate = ref<Entity[]>([])
 const scelta = ref<Entity | null>(null)
 const nuova = ref({ label: '', kind: props.menzione?.kind ?? 'person' })
+/** da quando si scrive a quando arriva la risposta: intanto «nessuna scheda» non si può dire */
+const cercando = ref(false)
+let cercaId = 0
 let timer: ReturnType<typeof setTimeout> | undefined
 watch([cerca, tipoCerca], ([t]) => {
   clearTimeout(timer)
-  if (t.trim().length < 2) { trovate.value = []; return }
+  const mia = ++cercaId
+  cercando.value = t.trim().length >= 2
+  if (!cercando.value) { trovate.value = []; return }
   timer = setTimeout(async () => {
     try {
       const r = await get<Page<Entity>>('entita/', { q: t.trim(), ...(tipoCerca.value ? { kind: tipoCerca.value } : {}) })
-      trovate.value = r.results.slice(0, 8)
-    } catch { trovate.value = [] }
+      if (mia === cercaId) trovate.value = r.results.slice(0, 8)
+    } catch { if (mia === cercaId) trovate.value = [] } finally { if (mia === cercaId) cercando.value = false }
   }, 250)
 }, { immediate: true })
 
@@ -168,7 +174,7 @@ async function invia() {
         </div>
         <template v-if="modo === 'esistente'">
           <div class="cerca">
-            <input v-model="cerca" type="search" placeholder="cerca per nome o forma" aria-label="Cerca la scheda" />
+            <input v-model="cerca" type="search" placeholder="cerca per nome o forma" aria-label="Cerca la scheda" :aria-busy="cercando" />
             <select v-model="tipoCerca" aria-label="Tipo di scheda">
               <option value="">ogni tipo</option>
               <option v-for="(n, k) in TIPO" :key="k" :value="k">{{ n }}</option>
@@ -180,7 +186,7 @@ async function invia() {
                 {{ e.label }} <small class="muted">{{ TIPO[e.kind] ?? e.kind }}<template v-if="e.mention_count !== undefined"> · {{ e.mention_count }} {{ e.mention_count === 1 ? 'menzione' : 'menzioni' }}</template></small></button>
             </li>
           </ul>
-          <p v-else-if="cerca.trim().length > 1" class="muted small">Nessuna scheda con questo nome: puoi proporne una nuova.</p>
+          <p v-else-if="cerca.trim().length > 1 && !cercando" class="muted small">Nessuna scheda con questo nome: puoi proporne una nuova.</p>
         </template>
         <div v-else class="nuova">
           <label>Nome della scheda <input v-model="nuova.label" type="text" placeholder="es. Federico Lancia" /></label>
@@ -197,7 +203,7 @@ async function invia() {
       <div v-else class="passo">
         <p class="riassunto"><mark>{{ testo }}</mark> → <strong>{{ nomeScheda }}</strong>
           <small class="muted"> ({{ TIPO[tipoScheda] ?? tipoScheda }}<template v-if="modo === 'nuova'">, nuova</template>)</small></p>
-        <p v-if="!anteprima && !errore" class="muted small" aria-live="polite">Controllo che cosa cambierebbe…</p>
+        <p v-if="!anteprima && !errore" class="small"><Rotella testo="Controllo che cosa cambierebbe…" /></p>
         <ul v-if="anteprima?.avvisi.length" class="avvisi" aria-live="polite">
           <li v-for="a in anteprima.avvisi" :key="a.codice + a.messaggio" :class="a.livello">{{ a.messaggio }}</li>
         </ul>
@@ -205,7 +211,7 @@ async function invia() {
         <p v-if="errore" class="error" role="alert">{{ errore }}</p>
         <label class="nota">Nota per chi decide <textarea v-model="nota" rows="2" placeholder="perché: che cosa dice il testo, una fonte che lo conferma"></textarea></label>
         <div class="azioni">
-          <button type="button" :disabled="!pronta || inviando || !!errore || !anteprima" @click="invia">Invia la proposta</button>
+          <button type="button" :disabled="!pronta || inviando || !!errore || !anteprima" :aria-busy="inviando" @click="invia">Invia la proposta</button>
           <button type="button" class="secondary" @click="vai(2)">Indietro</button>
         </div>
         <p class="muted small">Il testo della fonte non cambia: si propone che cosa è marcato e a quale scheda rimanda.</p>

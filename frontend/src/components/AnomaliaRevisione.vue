@@ -10,6 +10,7 @@
 import { Check, CornerDownLeft, Flag, FlagOff, Info, OctagonAlert, TriangleAlert, X } from 'lucide-vue-next'
 import { computed, reactive, ref, type Component } from 'vue'
 import { etichettaDecisione, post, type Anomaly } from '../api'
+import { usaAttesa } from '../attesa'
 import { sessione } from '../sessione'
 import IconaAzione from './IconaAzione.vue'
 
@@ -34,7 +35,7 @@ const rivista = computed(() => a.value.decision_status !== 'automatica, non rivi
 const aperta = ref<string | null>(null)
 const form = reactive({ reason: '' })
 const errore = ref('')
-const occupato = ref(false)
+const attesa = usaAttesa()
 const effettoDi = (d: string) => scelte.value.find(s => s.decisione === d)?.effetto ?? ''
 const parola = (d: string) => { const e = etichettaDecisione(d); return e.charAt(0).toUpperCase() + e.slice(1) }
 
@@ -46,16 +47,16 @@ function apri(d: string, motivo = '') {
 }
 async function conferma() {
   if (!aperta.value) return
-  occupato.value = true; errore.value = ''
+  errore.value = ''
   try {
     const azione = props.puoDecidere ? 'decide' : 'segnala'
-    const r = await post<Anomaly>(`anomalie/${a.value.id}/${azione}/`, { decision: aperta.value, reason: form.reason })
+    const r = await attesa.durante('conferma', () => post<Anomaly>(`anomalie/${a.value.id}/${azione}/`, { decision: aperta.value, reason: form.reason }))
     aperta.value = null
     emit('cambiata', r)
-  } catch (e) { errore.value = (e as Error).message } finally { occupato.value = false }
+  } catch (e) { errore.value = (e as Error).message }
 }
 async function ritira() {
-  try { emit('cambiata', await post<Anomaly>(`anomalie/${a.value.id}/segnala/`, { ritira: true })) }
+  try { emit('cambiata', await attesa.durante('ritira', () => post<Anomaly>(`anomalie/${a.value.id}/segnala/`, { ritira: true }))) }
   catch (e) { errore.value = (e as Error).message }
 }
 const quando = (s: string) => new Date(s).toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' })
@@ -105,7 +106,7 @@ const quando = (s: string) => new Date(s).toLocaleString('it-IT', { dateStyle: '
       <button v-for="s in scelte" :key="s.decisione" type="button" class="scelta"
               :class="{ premuta: aperta === s.decisione, attuale: (puoDecidere ? rivista && a.decision : mia?.decision) === s.decisione }"
               :aria-pressed="aperta === s.decisione" :title="s.effetto" @click="apri(s.decisione)">{{ parola(s.decisione) }}</button>
-      <IconaAzione v-if="!puoDecidere && mia" :icona="FlagOff" variante="tenue" etichetta="Ritira la tua segnalazione" @click="ritira" />
+      <IconaAzione v-if="!puoDecidere && mia" :icona="FlagOff" variante="tenue" etichetta="Ritira la tua segnalazione" :occupato="attesa.di('ritira')" @click="ritira" />
     </div>
     <p v-else class="muted chi">
       <IconaAzione :icona="Flag" variante="tenue" :etichetta="`Segnala che cosa fare dell'anomalia ${a.code}`" :bloccato="bloccoSegnala" />
@@ -114,7 +115,7 @@ const quando = (s: string) => new Date(s).toLocaleString('it-IT', { dateStyle: '
     <form v-if="aperta" class="conferma" @submit.prevent="conferma">
       <p class="effetto"><strong>{{ parola(aperta) }}</strong>: {{ effettoDi(aperta) }}<template v-if="!puoDecidere">. Decide un amministratore.</template></p>
       <label>Motivazione (obbligatoria)<input v-model="form.reason" required /></label>
-      <IconaAzione :icona="Check" tipo="submit" variante="primaria" :testo="puoDecidere ? 'Conferma' : 'Invia'" :disabilitato="occupato"
+      <IconaAzione :icona="Check" tipo="submit" variante="primaria" :testo="puoDecidere ? 'Conferma' : 'Invia'" :disabilitato="attesa.qualcuna.value" :occupato="attesa.di('conferma')"
                    :etichetta="puoDecidere ? 'Conferma la decisione' : 'Invia la segnalazione agli amministratori'" />
       <IconaAzione :icona="X" etichetta="Annulla" @click="aperta = null" />
     </form>

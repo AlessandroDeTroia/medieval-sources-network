@@ -11,6 +11,7 @@ import {
   elimina, get, post, type AnteprimaTextor, type CandidataTextor, type CandidateTextor, type InvioTextor,
   type OrigineTextor, type SenzaRiferimentoTextor, type StatoLettoTextor,
 } from '../api'
+import Rotella from './Rotella.vue'
 
 const ORIGINI: Record<OrigineTextor, { nome: string; spiega: string }> = {
   citazione: { nome: 'Citazioni', spiega: 'marcature proposte su una citazione e accettate' },
@@ -30,6 +31,10 @@ const dati = ref<CandidateTextor | null>(null)
 const righe = ref<CandidataTextor[]>([])
 const scelte = ref<Set<string>>(new Set())
 const carico = ref(false)
+const altreInArrivo = ref(false)
+const inviiCaricati = ref(false)
+/** la fonte di cui si aggiornano i riferimenti */
+const riferimentiDi = ref('')
 const errore = ref('')
 /** Che cosa si sta per inviare: le voci scelte o tutte quelle dei filtri; l'anteprima che il server ha calcolato. */
 const scelta = ref<{ voci?: string[]; filtri?: Record<string, string> } | null>(null)
@@ -47,20 +52,25 @@ const inviabili = computed(() => righe.value.filter(r => r.voce))
 const tutteScelte = computed(() => inviabili.value.length > 0 && inviabili.value.every(r => scelte.value.has(r.chiave)))
 const proposte = computed(() => anteprima.value?.richieste.length ?? 0)
 
-async function carica(altre = false) {
-  carico.value = true; errore.value = ''
+let richiesta = 0
+/** «inSottofondo»: il controllo periodico di un lavoro in coda, che non vela l'elenco (REQ-UI-37) */
+async function carica(altre = false, inSottofondo = false) {
+  const mia = ++richiesta
+  if (!inSottofondo) { carico.value = true; altreInArrivo.value = altre }
+  errore.value = ''
   try {
     const d = await get<CandidateTextor>('textor/candidate/', { ...parametri(), inizio: altre ? righe.value.length : 0, quante: PAGINA })
+    if (mia !== richiesta) return
     dati.value = d
     righe.value = altre ? [...righe.value, ...d.risultati] : d.risultati
     if (!altre) scelte.value = new Set()
-  } catch (e) { errore.value = (e as Error).message } finally { carico.value = false }
+  } catch (e) { if (mia === richiesta) errore.value = (e as Error).message } finally { if (mia === richiesta) carico.value = false }
 }
 /** I riferimenti DTS dei passi di una fonte: un lavoro in coda (Attività); la scheda si ricarica finché non finisce. */
 const inCorso = (s: SenzaRiferimentoTextor) => s.lavoro?.stato === 'in coda' || s.lavoro?.stato === 'in corso'
 let controllo: ReturnType<typeof setTimeout> | undefined
 async function aggiornaRiferimenti(s: SenzaRiferimentoTextor) {
-  lavoro.value = 'riferimenti'; errore.value = ''; fatto.value = ''
+  lavoro.value = 'riferimenti'; riferimentiDi.value = s.fonte.slug; errore.value = ''; fatto.value = ''
   try {
     const r = await post<{ task: string; esito?: { passi_aggiornati?: number } }>('textor/riferimenti/', { fonte: s.fonte.slug })
     fatto.value = r.esito ? `Riferimenti aggiornati: ${r.esito.passi_aggiornati ?? 0} passi di «${s.fonte.titolo}».`
@@ -72,7 +82,7 @@ async function aggiornaRiferimenti(s: SenzaRiferimentoTextor) {
 function segui(slug: string, volte = 0) {
   clearTimeout(controllo)
   controllo = setTimeout(async () => {
-    await carica()
+    await carica(false, true)
     const s = dati.value?.senza_riferimento?.find(x => x.fonte.slug === slug)
     if (s && inCorso(s) && volte < 90) segui(slug, volte + 1)
     else if (!s) fatto.value = 'Riferimenti aggiornati: le candidate si possono scegliere.'
@@ -81,6 +91,7 @@ function segui(slug: string, volte = 0) {
 onUnmounted(() => clearTimeout(controllo))
 async function caricaInvii() {
   try { invii.value = (await get<{ risultati: InvioTextor[] }>('textor/invii/')).risultati } catch (e) { errore.value = (e as Error).message }
+  inviiCaricati.value = true
 }
 onMounted(() => { void carica(); void caricaInvii() })
 let attesa: ReturnType<typeof setTimeout> | undefined
@@ -166,7 +177,8 @@ async function aggiornaStato() {
         prima che il portale conservasse il riferimento DTS del passo in Textor. Senza, le citazioni, i nomi e le date di
         questa fonte non si possono scegliere né inviare: Textor non saprebbe dove applicarli.</p>
       <div class="barra">
-        <button type="button" :disabled="lavoro === 'riferimenti' || inCorso(s)" @click="aggiornaRiferimenti(s)">Aggiorna i riferimenti dei passi</button>
+        <button type="button" :disabled="lavoro === 'riferimenti' || inCorso(s)"
+                :aria-busy="inCorso(s) || (lavoro === 'riferimenti' && riferimentiDi === s.fonte.slug)" @click="aggiornaRiferimenti(s)">Aggiorna i riferimenti dei passi</button>
         <span v-if="inCorso(s)" class="small" aria-live="polite">In corso, nelle Attività…</span>
         <span v-else-if="s.lavoro" class="small">Ultimo tentativo {{ data(s.lavoro.il) }}: {{ s.lavoro.stato === 'finita' ? s.lavoro.esito : s.lavoro.stato }}</span>
       </div>
@@ -187,19 +199,19 @@ async function aggiornaStato() {
         <option value="">tutte</option>
         <option v-for="f in dati?.fonti ?? []" :key="f.id" :value="f.id">{{ f.titolo }} ({{ f.candidate }})</option>
       </select></label>
-      <label>Cerca <input v-model="filtri.q" type="search" placeholder="nome, testo, scheda" /></label>
+      <label>Cerca <input v-model="filtri.q" type="search" :aria-busy="carico && !altreInArrivo && !!filtri.q" placeholder="nome, testo, scheda" /></label>
     </div>
 
-    <p v-if="carico && !righe.length" class="muted" aria-live="polite">Carico…</p>
+    <p v-if="carico && !righe.length" ><Rotella testo="Carico le candidate…" /></p>
     <p v-else-if="dati && !dati.totale" class="muted">Nulla da inviare<template v-if="filtri.origini.length || filtri.fonte !== '' || filtri.q"> con questi filtri</template>.
       <template v-if="!dati.fonti_textor"> Nessuna fonte di Textor è in uso.</template></p>
-    <template v-else-if="dati">
+    <div v-else-if="dati" class="attende" :aria-busy="carico && !altreInArrivo">
       <div class="barra">
         <label class="spunta"><input type="checkbox" :checked="tutteScelte" :disabled="!inviabili.length" @change="scegliTutte" />
           tutte quelle mostrate</label>
         <span class="muted">{{ scelte.size }} scelte · {{ dati.totale }} con questi filtri</span>
-        <button type="button" :disabled="!scelte.size || lavoro === 'anteprima'" @click="vedi('scelte')">Anteprima delle scelte</button>
-        <button type="button" class="secondary" :disabled="lavoro === 'anteprima'" @click="vedi('filtri')">Anteprima di tutte le {{ dati.totale }} dei filtri</button>
+        <button type="button" :disabled="!scelte.size || lavoro === 'anteprima'" :aria-busy="lavoro === 'anteprima' && !!scelta?.voci" @click="vedi('scelte')">Anteprima delle scelte</button>
+        <button type="button" class="secondary" :disabled="lavoro === 'anteprima'" :aria-busy="lavoro === 'anteprima' && !!scelta?.filtri" @click="vedi('filtri')">Anteprima di tutte le {{ dati.totale }} dei filtri</button>
       </div>
       <ul class="candidate">
         <li v-for="r in righe" :key="r.chiave" :class="{ esclusa: !r.voce }">
@@ -215,11 +227,11 @@ async function aggiornaStato() {
           </div>
         </li>
       </ul>
-      <button v-if="righe.length < dati.totale" type="button" class="secondary" :disabled="carico" @click="carica(true)">
+      <button v-if="righe.length < dati.totale" type="button" class="secondary" :disabled="carico" :aria-busy="carico && altreInArrivo" @click="carica(true)">
         Altre {{ Math.min(PAGINA, dati.totale - righe.length) }}</button>
-    </template>
+    </div>
 
-    <p v-if="lavoro === 'anteprima'" class="muted" aria-live="polite">Preparo l'anteprima e controllo il testo su Textor (DTS)…</p>
+    <p v-if="lavoro === 'anteprima'" ><Rotella testo="Preparo l'anteprima e controllo il testo su Textor (DTS)…" /></p>
     <section v-if="anteprima" class="anteprima" aria-labelledby="anteprima-titolo">
       <h3 id="anteprima-titolo">Anteprima: {{ anteprima.voci }} voci in {{ proposte === 1 ? 'una proposta' : `${proposte} proposte` }}</h3>
       <p class="muted small">Le richieste esatte che partirebbero, una per edizione. Le marcature del primo testo di
@@ -239,7 +251,7 @@ async function aggiornaStato() {
       <div v-if="anteprima.voci" class="conferma">
         <label class="spunta"><input v-model="controllato" type="checkbox" :disabled="!anteprima.chiave" />
           Ho controllato: inviare a Textor {{ anteprima.voci }} voci in {{ proposte === 1 ? 'una proposta' : `${proposte} proposte` }}</label>
-        <button type="button" :disabled="!controllato || !anteprima.chiave || lavoro === 'invio'" @click="invia">Invia a Textor</button>
+        <button type="button" :disabled="!controllato || !anteprima.chiave || lavoro === 'invio'" :aria-busy="lavoro === 'invio'" @click="invia">Invia a Textor</button>
         <button type="button" class="secondary" @click="chiudi">Annulla</button>
         <p v-if="!anteprima.chiave" class="muted small">Senza la chiave di Textor non si può inviare.</p>
       </div>
@@ -248,10 +260,11 @@ async function aggiornaStato() {
 
     <h3>Inviate</h3>
     <div class="barra">
-      <button type="button" class="secondary" :disabled="lavoro === 'stato' || !invii.length" @click="aggiornaStato">Leggi l'esito da Textor</button>
+      <button type="button" class="secondary" :disabled="lavoro === 'stato' || !invii.length" :aria-busy="lavoro === 'stato'" @click="aggiornaStato">Leggi l'esito da Textor</button>
       <span class="muted small">Si legge anche da solo ogni notte; una voce applicata fa reimportare l'edizione.</span>
     </div>
-    <p v-if="!invii.length" class="muted">Nessun invio.</p>
+    <p v-if="!inviiCaricati"><Rotella testo="Carico gli invii…" /></p>
+    <p v-else-if="!invii.length" class="muted">Nessun invio.</p>
     <ul v-else class="invii">
       <li v-for="i in invii" :key="i.id">
         <details>
@@ -274,7 +287,7 @@ async function aggiornaStato() {
             <template v-if="chiedi?.invio.id === i.id">
               <span>{{ chiedi.azione === 'riprova' ? `Inviare di nuovo a Textor la proposta ${i.id_esterno} (${i.voci.length} voci, stesso identificativo)?`
                 : `Annullare l'invio ${i.id_esterno}? Le sue voci tornano tra quelle da inviare.` }}</span>
-              <button type="button" :disabled="lavoro === i.id" @click="conferma">{{ chiedi.azione === 'riprova' ? 'Sì, invia di nuovo' : 'Sì, annulla l\'invio' }}</button>
+              <button type="button" :disabled="lavoro === i.id" :aria-busy="lavoro === i.id" @click="conferma">{{ chiedi.azione === 'riprova' ? 'Sì, invia di nuovo' : 'Sì, annulla l\'invio' }}</button>
               <button type="button" class="secondary" @click="chiedi = null">No</button>
             </template>
             <template v-else>

@@ -54,7 +54,7 @@ async function invia() {
         <input v-model="password" name="password" type="password" autocomplete="current-password" required>
       </label>
       <p v-if="errore" class="errore" role="alert">{{ errore }}</p>
-      <button type="submit" :disabled="invio">{{ invio ? 'Accesso in corso…' : 'Accedi' }}</button>
+      <button type="submit" :disabled="invio" :aria-busy="invio">{{ invio ? 'Accesso in corso…' : 'Accedi' }}</button>
     </form>
   </section>
 </template>

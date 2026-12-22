@@ -4,11 +4,14 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { TIPI_DECISIONE, get, type Decisione } from '../api'
+import Rotella from './Rotella.vue'
 
 const decisioni = ref<Decisione[]>([])
 const errore = ref('')
+const caricato = ref(false)
 onMounted(async () => {
   try { decisioni.value = await get<Decisione[]>('decisioni/') } catch (e) { errore.value = (e as Error).message }
+  caricato.value = true
 })
 </script>
 
@@ -27,6 +30,7 @@ onMounted(async () => {
         </tr>
       </tbody>
     </table>
+    <p v-else-if="!caricato"><Rotella testo="Carico le tue decisioni…" /></p>
     <p v-else-if="!errore" class="muted">Nessuna decisione personale.</p>
     <p v-if="errore" class="error">{{ errore }}</p>
   </section>
