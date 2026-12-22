@@ -42,10 +42,25 @@ describe('REQ-UI-24 schede nella versione dimostrativa', () => {
     expect(f.stati).toEqual({ rivista: 1, 'non-rivista': 2, esclusa: 1, ricondotta: 1 })
     expect(f.identificata).toEqual({ si: 1, no: 2 })
     expect(f.fonti).toEqual([{ id: 1, titolo: 'A', n: 2 }, { id: 2, titolo: 'B', n: 1 }])
+    expect(f.menzioni).toEqual({ con: 3, senza: 0 })
     const p = paginaSchede(ELENCO, 2, 2)
     expect(ids(p.results)).toEqual([3, 4])
     expect(p).toMatchObject({ count: 5, next: '3', previous: '1' })
     expect(paginaSchede(ELENCO, 0, 10)).toMatchObject({ next: null, previous: null })
+  })
+})
+
+describe('REQ-UI-38 schede senza menzioni nella versione dimostrativa', () => {
+  const muta = e(6, 'Solo nell\'indice', { mention_count: 0, fonti: [] })
+  const varianteMuta = e(7, 'Variante muta', { mention_count: 0, merged_into: 1 })
+  const tutte = [...ELENCO, muta, varianteMuta]
+  it('REQ-UI-38 si separano con il filtro e si contano; le varianti restano tra le ricondotte', () => {
+    expect(ids(filtraSchede(tutte, { menzioni: 'con' }))).toEqual([1, 2, 3, 5])
+    expect(ids(filtraSchede(tutte, { menzioni: 'senza' }))).toEqual([6])
+    expect(ids(filtraSchede(tutte, { menzioni: 'con', stato: 'ricondotta' }))).toEqual([4, 7])
+    const f = faccetteSchede(tutte, { menzioni: 'con' })
+    expect(f.menzioni).toEqual({ con: 4, senza: 1 })
+    expect(f.tipi).toEqual({ person: 3, place: 1 })
   })
 })
 

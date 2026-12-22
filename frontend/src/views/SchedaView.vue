@@ -8,11 +8,12 @@
 <script setup lang="ts">
 import {
   ArrowLeft, ArrowUpRight, BadgeCheck, BookOpen, CircleDashed, Copy, ExternalLink, EyeOff, FileText, GitBranch, GitMerge,
-  LayoutDashboard, Library, Link, MapPin, Network, Quote, Scale, Sparkles, User, Users, X,
+  LayoutDashboard, Library, Link, MapPin, Network, Quote, Scale, Sparkles, Unlink, User, Users, X,
 } from 'lucide-vue-next'
-import { computed, onMounted, ref, watch, type Component } from 'vue'
+import { computed, ref, watch, type Component } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { STATIC, get, type Entity, type Menzione, type Page, type Passo, type ProfiloScheda, type VicinoScheda } from '../api'
+import { usaAttesa } from '../attesa'
 import CambiaTipo from '../components/CambiaTipo.vue'
 import CorreggiUnione from '../components/CorreggiUnione.vue'
 import CosaPuoiFare from '../components/CosaPuoiFare.vue'
@@ -21,9 +22,10 @@ import DecisioniScheda from '../components/DecisioniScheda.vue'
 import IconaAzione from '../components/IconaAzione.vue'
 import PresenzeRegesta from '../components/PresenzeRegesta.vue'
 import ProponiCitazione from '../components/ProponiCitazione.vue'
+import Rotella from '../components/Rotella.vue'
 import { SCHEMA_ID, TIPO_ENTITA, attributi, valoreId } from '../etichette'
 import { PERMESSI_SCHEDA } from '../permessi'
-import { anniDi, evidenzia, iniziale } from '../schede'
+import { anniDi, evidenzia, iniziale, schedaVista, ultimoIndirizzo } from '../schede'
 import { caricaSessione, sessione } from '../sessione'
 import { impostaTesta } from '../seo'
 
@@ -99,24 +101,58 @@ function testataScheda(e: Entity, dest: Entity | null) {
     canonico: dest && !dest.merged_into ? `/schede/${dest.id}` : `/schede/${e.id}`,
   })
 }
+/** Il riassunto della scheda sta arrivando. */
+const caricoProfilo = ref(false)
+const caricoMenzioni = ref(false)
+const allungoMenzioni = ref(false)
+// passando in fretta da una scheda all'altra, la risposta di quella lasciata non sovrascrive quella aperta
+let giro = 0
+let giroMenzioni = 0
+
+/** Scheda e riassunto insieme, ciascuno mostrato appena arriva; nome e segni ci sono già se si viene dall'elenco. */
 async function carica() {
-  error.value = ''; profilo.value = null; principale.value = null
-  try {
-    entity.value = await get<Entity>(`entita/${props.id}/`)
-    if (entity.value.merged_into) principale.value = await get<Entity>(`entita/${entity.value.merged_into}/`).catch(() => null)
-    testataScheda(entity.value, principale.value)
-  } catch (e) { error.value = (e as Error).message; impostaTesta({ titolo: 'Scheda non trovata', canonico: null }); return }
-  try {
-    const p = await get<ProfiloScheda>(`entita/${props.id}/profilo/`)
+  const mio = ++giro
+  error.value = ''
+  if (String(entity.value?.id) !== props.id) { entity.value = schedaVista(props.id); profilo.value = null; principale.value = null }
+  caricoProfilo.value = true
+  menzioniDi.value = ''
+  void menzioniSeServono()
+  const riassunto = get<ProfiloScheda>(`entita/${props.id}/profilo/`).catch(() => null).then(p => {
+    if (mio !== giro) return
     profilo.value = p && Array.isArray(p.fonti) && p.menzioni ? p : null        // un server più vecchio non ha il profilo
-  } catch { profilo.value = null }
-  await caricaMenzioni()
+    caricoProfilo.value = false
+  })
+  try {
+    const e = await get<Entity>(`entita/${props.id}/`)
+    if (mio !== giro) return
+    entity.value = e
+    const dest = e.merged_into ? await get<Entity>(`entita/${e.merged_into}/`).catch(() => null) : null
+    if (mio !== giro) return
+    principale.value = dest
+    testataScheda(e, dest)
+  } catch (e) {
+    if (mio !== giro) return
+    entity.value = null; error.value = (e as Error).message
+    impostaTesta({ titolo: 'Scheda non trovata', canonico: null })
+  }
+  await riassunto
+}
+/** Le menzioni si chiedono quando si apre la loro sezione, e una volta sola per ogni scelta di filtri. */
+const menzioniDi = ref('')
+const sceltaMenzioni = computed(() => JSON.stringify([props.id, personale.value, fonte.value, forma.value]))
+async function menzioniSeServono() {
+  if (vista.value === 'menzioni' && menzioniDi.value !== sceltaMenzioni.value) await caricaMenzioni()
 }
 async function caricaMenzioni(aggiungi = false) {
+  const mio = ++giroMenzioni
+  menzioniDi.value = sceltaMenzioni.value
+  caricoMenzioni.value = true; allungoMenzioni.value = aggiungi
   const p = aggiungi ? paginaMenzioni.value + 1 : 1
   const r = await get<Page<Menzione>>(`entita/${props.id}/menzioni/`, {
     ...(personale.value ? { vista: 'personale' } : {}), fonte: fonte.value || undefined, forma: forma.value || undefined, page: p > 1 ? p : undefined,
-  }).catch(e => { error.value = (e as Error).message; return null })
+  }).catch(e => { if (mio === giroMenzioni) error.value = (e as Error).message; return null })
+  if (mio !== giroMenzioni) return
+  caricoMenzioni.value = false; allungoMenzioni.value = false
   if (!r) return
   const voci = r.results ?? []
   menzioni.value = aggiungi ? [...menzioni.value, ...voci] : voci
@@ -127,9 +163,14 @@ async function caricaMenzioni(aggiungi = false) {
 const puoProporre = computed(() => !STATIC && sessione.value.autenticato)
 const proposta = ref<{ chiave: number; passo: Passo; start: number; end: number } | null>(null)
 const erroreProposta = ref('')
+const attesa = usaAttesa()
 async function proponi(m: Menzione) {
   if (m.id === undefined || m.segmento === undefined) return
   erroreProposta.value = ''
+  await attesa.durante(m.id, () => apriProposta(m))
+}
+async function apriProposta(m: Menzione) {
+  if (m.id === undefined) return
   try {
     const passo = await get<Passo>(`segmenti/${m.segmento}/`)
     const dentro = passo.mentions.find(x => x.id === m.id)
@@ -139,13 +180,30 @@ async function proponi(m: Menzione) {
 const menzioneDelPasso = computed(() => proposta.value?.passo.mentions.find(x => x.id === proposta.value?.chiave) ?? null)
 watch(() => props.id, () => { proposta.value = null })
 
-onMounted(() => { void caricaSessione(); void carica() })
-watch(() => props.id, carica)
-watch([personale, fonte, forma], () => caricaMenzioni())
+void caricaSessione()
+void carica()
+watch(() => props.id, () => {                              // un'altra scheda: i filtri e le menzioni erano della prima
+  fonte.value = ''; forma.value = ''; menzioni.value = []; contaMenzioni.value = 0; altreMenzioni.value = false
+  void carica()
+})
+watch([vista, personale, fonte, forma], () => { void menzioniSeServono() })
 function filtraMenzioni(campo: 'fonte' | 'forma', valore: string) {
   if (campo === 'fonte') { fonte.value = valore; forma.value = '' } else { forma.value = valore; fonte.value = '' }
   apri('menzioni')
 }
+
+// ------------------------------------------------------------------ tornare all'elenco (REQ-UI-38)
+// con la ricerca e i filtri che si avevano; se l'elenco è la pagina prima di questa si torna indietro davvero, e il
+// browser ritrova anche il punto in cui si era
+const versoElenco = computed(() => ({ name: 'schede', query: ultimoIndirizzo() }))
+function tornaAllElenco(e: MouseEvent) {
+  if (e.metaKey || e.ctrlKey || e.shiftKey || e.button) return
+  if (window.history.state?.back !== router.resolve(versoElenco.value).fullPath) return
+  e.preventDefault()
+  router.back()
+}
+/** Nessuna fonte in uso la cita, né lei né le sue varianti. */
+const senzaMenzioni = computed(() => !!profilo.value && !profilo.value.menzioni.totale && !entity.value?.merged_into)
 
 // ------------------------------------------------------------------ attività negli anni (date proprie dei documenti)
 const serie = computed(() => {
@@ -192,8 +250,9 @@ const gruppiVicini = computed<{ titolo: string; voci: VicinoScheda[]; classe: st
 </script>
 
 <template>
-  <p class="indietro"><RouterLink :to="{ name: 'schede' }"><ArrowLeft :size="16" aria-hidden="true" /> Schede</RouterLink></p>
+  <p class="indietro"><RouterLink :to="versoElenco" @click.capture="tornaAllElenco"><ArrowLeft :size="16" aria-hidden="true" /> Schede</RouterLink></p>
   <p v-if="error" class="error" role="alert">{{ error }}</p>
+  <p v-if="!entity && !error" class="attesa-scheda"><Rotella testo="Carico la scheda…" /></p>
   <template v-if="entity">
     <!-- testata del profilo -->
     <header class="profilo" :class="entity.kind">
@@ -232,7 +291,11 @@ const gruppiVicini = computed<{ titolo: string; voci: VicinoScheda[]; classe: st
     </header>
     <p v-if="esito" class="esito small" role="status">{{ esito }}</p>
 
+    <p v-if="senzaMenzioni" class="avviso-blu senza"><Unlink :size="15" aria-hidden="true" /> Nessuna fonte in uso cita questa scheda: la fonte da cui viene
+      è stata cancellata, scollegata o aggiornata, oppure la elenca solo nell'indice. Resta nella base, ma non compare nell'elenco.</p>
+
     <!-- i quattro numeri -->
+    <p v-if="!profilo && caricoProfilo" class="attesa-scheda"><Rotella testo="Conto menzioni, fonti e anni…" /></p>
     <dl v-if="profilo" class="numeri">
       <div><dt>menzioni</dt><dd>{{ n(profilo.menzioni.totale) }}</dd>
         <span v-if="profilo.menzioni.inferite" class="nota" :title="'Menzioni non lette nel testo ma dedotte (identificazioni della fonte o del portale)'">{{ n(profilo.menzioni.inferite) }} inferite</span></div>
@@ -255,7 +318,8 @@ const gruppiVicini = computed<{ titolo: string; voci: VicinoScheda[]; classe: st
     <section :id="`pannello-${vista}`" role="tabpanel" :aria-labelledby="`scheda-${vista}`" class="pannello">
       <!-- Panoramica -->
       <template v-if="vista === 'panoramica'">
-        <p v-if="!profilo" class="muted">Il riassunto della scheda non è disponibile.</p>
+        <template v-if="!profilo && caricoProfilo" />
+        <p v-else-if="!profilo" class="muted">Il riassunto della scheda non è disponibile.</p>
         <div v-else class="griglia">
           <section class="card">
             <h2>Negli anni</h2>
@@ -321,15 +385,17 @@ const gruppiVicini = computed<{ titolo: string; voci: VicinoScheda[]; classe: st
       <template v-else-if="vista === 'menzioni'">
         <div class="filtri">
           <label class="chip"><BookOpen :size="15" aria-hidden="true" /><span class="sr-only">Fonte</span>
-            <select v-model="fonte" aria-label="Fonte"><option value="">tutte le fonti</option>
+            <select v-model="fonte" aria-label="Fonte" :aria-busy="caricoProfilo"><option value="">tutte le fonti</option>
               <option v-for="x in profilo?.fonti ?? []" :key="x.versione" :value="String(x.id)">{{ x.titolo }} ({{ n(x.n) }})</option></select></label>
           <label class="chip"><Quote :size="15" aria-hidden="true" /><span class="sr-only">Forma</span>
-            <select v-model="forma" aria-label="Forma del nome"><option value="">tutte le forme</option>
+            <select v-model="forma" aria-label="Forma del nome" :aria-busy="caricoProfilo"><option value="">tutte le forme</option>
               <option v-for="x in profilo?.forme ?? []" :key="x.forma" :value="x.forma">{{ x.forma }} ({{ n(x.n) }})</option></select></label>
           <button v-if="fonte || forma" type="button" class="togli" @click="fonte = ''; forma = ''"><X :size="14" aria-hidden="true" /> Togli i filtri</button>
           <label v-if="!STATIC && sessione.autenticato" class="check"><input v-model="personale" type="checkbox" /> <span>comprese le schede che ho ricondotto a questa</span></label>
-          <span class="muted small conto" role="status">{{ n(contaMenzioni) }} {{ contaMenzioni === 1 ? 'menzione' : 'menzioni' }}</span>
+          <span v-if="!caricoMenzioni || menzioni.length" class="muted small conto" role="status">{{ n(contaMenzioni) }} {{ contaMenzioni === 1 ? 'menzione' : 'menzioni' }}</span>
         </div>
+        <p v-if="caricoMenzioni && !menzioni.length" class="attesa-scheda"><Rotella testo="Carico le menzioni…" /></p>
+        <div class="attende" :aria-busy="caricoMenzioni && !allungoMenzioni && !!menzioni.length">
         <ol class="feed">
           <li v-for="(m, i) in menzioni" :key="i" class="voce">
             <p class="capo">
@@ -342,7 +408,7 @@ const gruppiVicini = computed<{ titolo: string; voci: VicinoScheda[]; classe: st
               <span :class="{ inferita: inferita(m.provenance) }" :title="PROVENIENZA[m.provenance] ?? m.provenance">
                 <component :is="inferita(m.provenance) ? Sparkles : FileText" :size="13" aria-hidden="true" /> {{ PROVENIENZA[m.provenance] ?? m.provenance }}</span>
               <span class="muted">forma «{{ m.surface }}»</span>
-              <button v-if="puoProporre && m.id !== undefined && proposta?.chiave !== m.id" type="button" class="link correggi"
+              <button v-if="puoProporre && m.id !== undefined && proposta?.chiave !== m.id" type="button" class="link correggi" :aria-busy="attesa.di(m.id)" :disabled="attesa.di(m.id)"
                       @click="proponi(m)">Proponi una correzione</button>
               <RouterLink class="apri" :to="{ name: 'lettore', params: { version: m.versione }, query: m.documento ? { documento: String(m.documento) } : {} }">
                 Apri nel testo <ArrowUpRight :size="14" aria-hidden="true" /></RouterLink>
@@ -351,9 +417,10 @@ const gruppiVicini = computed<{ titolo: string; voci: VicinoScheda[]; classe: st
                               :end="proposta.end" :menzione="menzioneDelPasso" @chiudi="proposta = null" />
           </li>
         </ol>
+        </div>
         <p v-if="erroreProposta" class="error">{{ erroreProposta }}</p>
-        <p v-if="!menzioni.length" class="muted">Nessuna menzione con queste scelte.</p>
-        <p v-if="altreMenzioni" class="altre"><button type="button" class="secondary" @click="caricaMenzioni(true)">Mostra altre
+        <p v-if="!menzioni.length && !caricoMenzioni" class="muted">Nessuna menzione con queste scelte.</p>
+        <p v-if="altreMenzioni" class="altre"><button type="button" class="secondary" :disabled="caricoMenzioni" :aria-busy="allungoMenzioni" @click="caricaMenzioni(true)">Mostra altre
           <span class="muted">· ne restano {{ n(contaMenzioni - menzioni.length) }}</span></button></p>
       </template>
 
@@ -372,7 +439,8 @@ const gruppiVicini = computed<{ titolo: string; voci: VicinoScheda[]; classe: st
             </li>
           </ul>
         </section>
-        <p v-if="!profilo?.relazioni.length" class="muted">Nessuna relazione letta nelle fonti per questa scheda.</p>
+        <p v-if="!profilo && caricoProfilo"><Rotella testo="Carico le relazioni…" /></p>
+        <p v-else-if="!profilo?.relazioni.length" class="muted">Nessuna relazione letta nelle fonti per questa scheda.</p>
         <p v-else-if="profilo.relazioni_totale > profilo.relazioni.length" class="muted small">Si mostrano le prime {{ profilo.relazioni.length }} di {{ profilo.relazioni_totale }}.</p>
       </template>
 
@@ -417,6 +485,9 @@ const gruppiVicini = computed<{ titolo: string; voci: VicinoScheda[]; classe: st
 </template>
 
 <style scoped>
+.attesa-scheda { max-width: none; margin: 1.2rem 0; text-align: center; }
+.avviso-blu.senza { margin: .8rem 0 0; max-width: none; flex-wrap: nowrap; }
+.senza svg { flex: none; }
 .indietro { margin: 0 0 .5rem; font-size: .9rem; }
 .indietro a { display: inline-flex; align-items: center; gap: .25rem; text-decoration: none; }
 .profilo { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 1rem; align-items: start; background: var(--surface);
@@ -482,7 +553,8 @@ const gruppiVicini = computed<{ titolo: string; voci: VicinoScheda[]; classe: st
 .attributi dd { margin: 0; overflow-wrap: anywhere; }
 .filtri { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; margin-bottom: .8rem; }
 .chip { display: inline-flex; flex-direction: row; margin: 0; align-items: center; gap: .3rem; border: 1px solid var(--line); border-radius: 999px; padding: .1rem .3rem .1rem .6rem; background: var(--surface); font-size: .85rem; }
-.chip select { border: 0; background: transparent; font: inherit; color: inherit; max-width: 15rem; min-height: 0; }
+.chip select { border: 0; background-color: transparent; font: inherit; color: inherit; max-width: 15rem; min-height: 0; }
+.chip select[aria-busy='true'] { padding-right: 2.6rem; background-position: right 1.4rem center; }
 .togli { display: inline-flex; align-items: center; gap: .2rem; border: 0; background: none; color: var(--link); cursor: pointer; font: inherit; font-size: .85rem; }
 .conto { margin-left: auto; }
 .check { flex-direction: row; align-items: center; gap: .35rem; font-size: .85rem; }

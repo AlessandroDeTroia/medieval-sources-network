@@ -14,13 +14,14 @@ from __future__ import annotations
 
 from collections import Counter, defaultdict
 
-from django.db.models import Count, Exists, Max, Min, OuterRef, Q, QuerySet
+from django.db.models import Count, Max, Min, Q, QuerySet
 
 from apps.factoids.models import Factoid, Mention, Provenance
 from apps.networks.cache import memorizza
 from apps.prosopography.models import Entity, ExternalId
-from apps.sources.models import Source
-from apps.sources.versioni import versioni_in_uso
+from apps.prosopography.vista import Vista
+from apps.sources.models import Source, SourceVersion
+from apps.sources.versioni import id_in_uso
 
 #: chiavi della fonte stessa, non di un archivio di autorità: non contano come identificazione
 SCHEMI_DELLA_FONTE = ("source",)
@@ -31,29 +32,56 @@ PRIMI_GRUPPI = 6
 PRIMI_FORME = 10
 MASSIMO_RELAZIONI = 60
 #: i parametri che scelgono le schede dell'elenco e le faccette (la pagina no: si taglia dopo)
-FILTRI = ("q", "kind", "stato", "identificata", "fonte", "ordine")
+FILTRI = ("q", "kind", "stato", "identificata", "menzioni", "fonte", "ordine")
 
 
 def id_versioni_in_uso() -> list[int]:
-    return [v.pk for v in versioni_in_uso()]
+    return id_in_uso()
+
+
+def indice(versioni: list[int]) -> dict:
+    """Ciò che serve a filtrare, contare e ordinare tutte le schede, letto una volta e tenuto in cache.
+
+    ``righe``: (id, tipo, provvisoria, esclusa, identificata, ricondotta a), in ordine di nome; ``menzioni``: quante
+    menzioni ha ogni scheda nelle versioni in uso (chi non ne ha manca); ``fonti``: in quali fonti sono. Le menzioni e le
+    fonti di una variante contano anche nella scheda principale, come nel profilo. Così ogni combinazione di filtri
+    si ricava da qui, senza ricontare centinaia di migliaia di menzioni a ogni clic."""
+    def calcola() -> dict:
+        fonte_di = dict(SourceVersion.objects.filter(pk__in=versioni).values_list("pk", "source_id"))
+        escluse = Vista.esclusi_comuni()
+        identificate = set(ExternalId.objects.filter(ignored=False).exclude(scheme__in=SCHEMI_DELLA_FONTE)
+                           .values_list("entity_id", flat=True))
+        righe = [(pk, kind, provvisoria, pk in escluse, pk in identificate, padre)
+                 for pk, kind, provvisoria, padre in Entity.objects.order_by("label", "pk")
+                 .values_list("pk", "kind", "provisional", "merged_into_id")]
+        padri = {r[0]: r[5] for r in righe if r[5] is not None}
+        menzioni: Counter = Counter()
+        fonti: dict[int, set[int]] = defaultdict(set)
+        for eid, vid, n in (Mention.objects.filter(segment__document__version_id__in=versioni).order_by()
+                            .values_list("entity_id", "segment__document__version_id").annotate(n=Count("pk"))):
+            for pk in {eid, _principale(eid, padri)}:
+                menzioni[pk] += n
+                fonti[pk].add(fonte_di[vid])
+        return {"righe": righe, "menzioni": dict(menzioni), "fonti": {k: tuple(v) for k, v in fonti.items()}}
+    return memorizza("schede-indice", {"versioni": versioni}, calcola, una_volta=20)[0]
+
+
+def _principale(pk: int, padri: dict[int, int]) -> int:
+    """La scheda a cui ``pk`` è ricondotta, seguendo la catena; un ciclo si ferma dov'è."""
+    visti = {pk}
+    while (padre := padri.get(pk)) is not None and padre not in visti:
+        visti.add(padre)
+        pk = padre
+    return pk
 
 
 def menzioni_per_scheda(versioni: list[int]) -> dict[int, int]:
-    """Quante menzioni ha ogni scheda nelle versioni in uso (le schede senza menzioni mancano).
-
-    Un solo raggruppamento sulle menzioni, conservato nella cache finché i dati non cambiano: serve a tutti i filtri
-    e a tutte le pagine dell'elenco."""
-    def calcola() -> dict[int, int]:
-        return dict(Mention.objects.filter(segment__document__version_id__in=versioni).order_by()
-                    .values_list("entity_id").annotate(n=Count("pk")))
-    return memorizza("schede-menzioni", {"versioni": versioni}, calcola)[0]
+    """Quante menzioni ha ogni scheda nelle versioni in uso, con quelle delle sue varianti (chi non ne ha manca)."""
+    return indice(versioni)["menzioni"]
 
 
 def solo_in_fonti_spente(versioni: list[int]) -> list[int]:
-    """Le schede citate in fonti disattivate e in nessuna versione in uso (REQ-AGG-09), in ordine.
-
-    Si calcola una volta e resta nella cache con i conteggi delle menzioni: prima ogni conteggio delle faccette
-    ripeteva due sottoquery su tutte le schede (4 s su 43.000 schede, contro 0,2 s senza fonti spente)."""
+    """Le schede citate in fonti disattivate e in nessuna versione in uso (REQ-AGG-09): non si mostrano."""
     def calcola() -> list[int]:
         if not Source.objects.filter(attiva=False).exists():
             return []
@@ -63,43 +91,44 @@ def solo_in_fonti_spente(versioni: list[int]) -> list[int]:
     return memorizza("schede-spente", {"versioni": versioni}, calcola)[0]
 
 
-def identificata() -> Exists:
-    return Exists(ExternalId.objects.filter(entity=OuterRef("pk"), ignored=False).exclude(scheme__in=SCHEMI_DELLA_FONTE))
+def _con_testo(q: str) -> set[int]:
+    """Le schede con ``q`` nel nome preferito o in una delle forme lette nelle fonti."""
+    return memorizza("schede-ricerca", {"q": q}, lambda: set(
+        Entity.objects.filter(Q(label__icontains=q) | Q(attrs__forme__icontains=q)).values_list("pk", flat=True)))[0]
 
 
-def filtra(qs: QuerySet, p, salta: str | None = None, versioni: list[int] | None = None) -> QuerySet:
-    """Applica i filtri dell'elenco; `salta` toglie quello della faccetta che si sta contando."""
-    if salta != "kind" and (kind := p.get("kind")):
-        qs = qs.filter(kind=kind)
-    if q := (p.get("q") or "").strip():                       # nome preferito o una delle forme lette nelle fonti
-        qs = qs.filter(Q(label__icontains=q) | Q(attrs__forme__icontains=q))
-    stato = p.get("stato") or ""
-    if salta == "stato":                                       # contando gli stati, le varianti ricondotte a parte
-        qs = qs.filter(merged_into=None)
-    else:
-        if stato == "ricondotta":
-            qs = qs.exclude(merged_into=None)
-        elif stato == "tutte":                                 # tutte, comprese le ricondotte (versione dimostrativa)
-            pass
-        else:                                                  # le varianti ricondotte stanno nella scheda principale
-            qs = qs.filter(merged_into=None)
-            if stato == "rivista":
-                qs = qs.filter(provisional=False)
-            elif stato == "non-rivista":
-                qs = qs.filter(provisional=True)
-            elif stato == "esclusa":
-                qs = qs.filter(attrs__escluso_dalle_reti=True)
-    if salta != "identificata" and (ident := p.get("identificata")) in ("si", "no"):
-        qs = qs.filter(identificata()) if ident == "si" else qs.exclude(identificata())
-    # le schede che compaiono solo in fonti disattivate non si mostrano (REQ-AGG-09)
-    versioni = versioni if versioni is not None else id_versioni_in_uso()
-    if nascoste := solo_in_fonti_spente(versioni):
-        qs = qs.exclude(pk__in=nascoste)
-    if salta != "fonte" and (fonte := p.get("fonte")):
-        versioni = versioni if versioni is not None else id_versioni_in_uso()
-        qs = qs.filter(pk__in=Mention.objects.filter(segment__document__version_id__in=versioni,
-                                                     segment__document__version__source_id=fonte).values("entity_id"))
-    return qs
+def _sceglie(p, versioni: list[int]):
+    """Una funzione che dà le righe dell'indice scelte dai filtri; ``salta`` toglie quello della faccetta che si conta."""
+    ind = indice(versioni)
+    menzioni, fonti = ind["menzioni"], ind["fonti"]
+    q = (p.get("q") or "").strip()
+    trovate = _con_testo(q) if q else None
+    nascoste = set(solo_in_fonti_spente(versioni))
+    base = [r for r in ind["righe"] if r[0] not in nascoste and (trovate is None or r[0] in trovate)]
+    kind, ident, fonte = p.get("kind"), p.get("identificata"), (p.get("fonte") or "")
+    con_menzioni = {"con": True, "senza": False}.get(p.get("menzioni") or "")
+    ident = {"si": True, "no": False}.get(ident or "")
+    fonte = None if not fonte else int(fonte) if str(fonte).isdecimal() else -1
+
+    def scegli(salta: str | None = None, stato: str = p.get("stato") or "") -> list[tuple]:
+        # una variante sta comunque nella sua scheda principale: «con menzioni» non la toglie dalle ricondotte
+        menzionata = None if con_menzioni and stato == "ricondotta" else con_menzioni
+
+        def va(r: tuple) -> bool:
+            pk, tipo, provvisoria, esclusa, identificata, padre = r
+            if stato == "ricondotta":
+                if padre is None:
+                    return False
+            elif stato != "tutte":                             # le varianti ricondotte stanno nella scheda principale
+                if (padre is not None or (stato == "rivista" and provvisoria)
+                        or (stato == "non-rivista" and not provvisoria) or (stato == "esclusa" and not esclusa)):
+                    return False
+            return not ((kind and salta != "kind" and tipo != kind)
+                        or (ident is not None and salta != "identificata" and identificata != ident)
+                        or (menzionata is not None and salta != "menzioni" and (pk in menzioni) != menzionata)
+                        or (fonte is not None and salta != "fonte" and fonte not in fonti.get(pk, ())))
+        return [r for r in base if va(r)]
+    return scegli
 
 
 def _chiave(p, versioni: list[int]) -> dict:
@@ -108,53 +137,45 @@ def _chiave(p, versioni: list[int]) -> dict:
 
 
 def elenco(p, versioni: list[int] | None = None) -> list[int]:
-    """Gli id delle schede dell'elenco, nell'ordine scelto.
+    """Gli id delle schede dell'elenco, nell'ordine scelto, dall'indice in cache (REQ-NF-06).
 
-    Ordinare per numero di menzioni vuol dire contare le menzioni di tutte le schede: su una base grande (decine di
-    migliaia di schede, centinaia di migliaia di menzioni) è il passo che costa. I conteggi e l'ordine si calcolano una
-    volta e si conservano nella cache insieme a quella di Esplora (REQ-NF-06): la stessa generazione lo invalida quando cambiano
-    schede, menzioni, fonti, versioni o identificativi. Le pagine successive e il ritorno all'elenco lo ritrovano.
-    """
+    Anche il risultato di ogni combinazione di filtri resta in cache: le pagine successive e il ritorno all'elenco lo
+    ritrovano. La generazione delle schede lo invalida quando cambiano schede, menzioni, fonti, versioni o
+    identificativi."""
     versioni = versioni if versioni is not None else id_versioni_in_uso()
 
     def calcola() -> list[int]:
-        ids = list(filtra(Entity.objects.all(), p, versioni=versioni).order_by("label", "pk").values_list("pk", flat=True))
+        ids = [r[0] for r in _sceglie(p, versioni)()]          # in ordine di nome, quello del database
         if p.get("ordine") != "nome":                          # per menzioni; a parità resta l'ordine per nome
-            n = menzioni_per_scheda(versioni)                  # del database (l'ordinamento di Python è stabile)
+            n = menzioni_per_scheda(versioni)                  # (l'ordinamento di Python è stabile)
             ids.sort(key=lambda pk: -n.get(pk, 0))
         return ids
     return memorizza("schede-elenco", _chiave(p, versioni), calcola)[0]
 
 
 def faccette(p) -> dict:
-    """Conteggi per tipo, stato, identificazione e fonte; ciascuno con gli altri filtri attivi (Yee et al. 2003).
-
-    In cache come l'elenco: cambiano solo quando cambiano i dati."""
+    """Conteggi per tipo, stato, identificazione, menzioni e fonte; ciascuno con gli altri filtri attivi (Yee et al. 2003)."""
     p = dict(p.items())                                        # QueryDict: un valore per chiave
     versioni = id_versioni_in_uso()
     return memorizza("schede-faccette", _chiave(p, versioni), lambda: _faccette(p, versioni))[0]
 
 
 def _faccette(p: dict, versioni: list[int]) -> dict:
-    base = Entity.objects.all()
-    tipi = dict(filtra(base, p, "kind", versioni).values_list("kind").annotate(n=Count("pk")))
-    per_stato = filtra(base, {**p, "stato": ""}, "stato", versioni)
-    stati = {
-        "rivista": per_stato.filter(provisional=False).count(),
-        "non-rivista": per_stato.filter(provisional=True).count(),
-        "esclusa": per_stato.filter(attrs__escluso_dalle_reti=True).count(),
-        "ricondotta": filtra(base, {**p, "stato": "ricondotta"}, None, versioni).count(),
-    }
-    per_ident = filtra(base, p, "identificata", versioni)
-    ident = {"si": per_ident.filter(identificata()).count(), "no": per_ident.exclude(identificata()).count()}
-    scelte = filtra(base, p, "fonte", versioni)
-    # coppie distinte (fonte, scheda) contate qui: COUNT(DISTINCT) in PostgreSQL ordina tutte le menzioni ed è
-    # più lento di un raggruppamento delle coppie
-    coppie = (Mention.objects.filter(segment__document__version_id__in=versioni, entity__in=scelte).order_by()
-              .values_list("segment__document__version__source_id", "entity_id").distinct())
-    per_fonte = Counter(fonte for fonte, _ in coppie)
+    scegli = _sceglie(p, versioni)
+    ind = indice(versioni)
+    per_stato = scegli("stato", "")
+    riviste = sum(not r[2] for r in per_stato)
+    per_ident = scegli("identificata")
+    si = sum(r[4] for r in per_ident)
+    per_menzioni = scegli("menzioni")
+    con = sum(r[0] in ind["menzioni"] for r in per_menzioni)
+    per_fonte = Counter(f for r in scegli("fonte") for f in ind["fonti"].get(r[0], ()))
     titoli = dict(Source.objects.filter(pk__in=per_fonte).values_list("pk", "title"))
-    return {"tipi": tipi, "stati": stati, "identificata": ident,
+    return {"tipi": dict(Counter(r[1] for r in scegli("kind"))),
+            "stati": {"rivista": riviste, "non-rivista": len(per_stato) - riviste, "esclusa": sum(r[3] for r in per_stato),
+                      "ricondotta": len(scegli("stato", "ricondotta"))},
+            "identificata": {"si": si, "no": len(per_ident) - si},
+            "menzioni": {"con": con, "senza": len(per_menzioni) - con},
             "fonti": [{"id": f, "titolo": titoli[f], "n": n}
                       for f, n in sorted(per_fonte.items(), key=lambda x: (-x[1], titoli[x[0]]))]}
 

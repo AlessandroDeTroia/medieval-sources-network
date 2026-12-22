@@ -14,6 +14,7 @@ import RevisioneView from '../src/views/RevisioneView.vue'
 import SchedaView from '../src/views/SchedaView.vue'
 import SchedeView from '../src/views/SchedeView.vue'
 import { azzeraSessione, sessione } from '../src/sessione'
+import { dimenticaSchede } from '../src/schede'
 import { aggiungiFonte, monta, simulaApi } from './aiuti'
 import * as d from './dati'
 
@@ -26,7 +27,7 @@ async function apriTutte(w: { findAll: (s: string) => { trigger: (e: string) => 
   for (const b of w.findAll('li.anomalia .messaggio')) await b.trigger('click')
 }
 
-beforeEach(() => { get.mockReset(); post.mockReset() })
+beforeEach(() => { get.mockReset(); post.mockReset(); dimenticaSchede() })
 
 describe('Fonti e corpus', () => {
   it('REQ-UI-01 REQ-UI-27 elenca le fonti con versione, esito e revisione; REQ-QUA-03 mostra gli indicatori', async () => {
@@ -164,19 +165,19 @@ describe('Schede', () => {
     expect(wrapper.find('.tipi').text()).toContain('Persone 2')
     await wrapper.find('.cerca input').setValue('Manfr')
     await new Promise(r => setTimeout(r, 300)); await flushPromises()
-    expect(get).toHaveBeenCalledWith('entita/', { q: 'Manfr', page: undefined })
+    expect(get).toHaveBeenCalledWith('entita/', { q: 'Manfr', menzioni: 'con', page: undefined })
     expect(router.currentRoute.value.query).toEqual({ q: 'Manfr' })
     expect(wrapper.find('[role=status]').text()).toBe('1 scheda con queste scelte')
     const rivista = wrapper.findAll('.filtri button').find(b => b.text().startsWith('riviste'))!
     await rivista.trigger('click'); await flushPromises()
-    expect(get).toHaveBeenCalledWith('entita/faccette/', { q: 'Manfr', stato: 'rivista' })
+    expect(get).toHaveBeenCalledWith('entita/faccette/', { q: 'Manfr', stato: 'rivista', menzioni: 'con' })
     expect(rivista.attributes('aria-pressed')).toBe('true')
     await rivista.trigger('click'); await flushPromises()                          // un secondo clic toglie il filtro
     expect(router.currentRoute.value.query).toEqual({ q: 'Manfr' })
     await wrapper.findAll('.tipi button')[2].trigger('click'); await flushPromises()
     expect(router.currentRoute.value.query).toEqual({ q: 'Manfr', tipo: 'place' })
     await wrapper.find('button[aria-label="In ordine alfabetico"]').trigger('click'); await flushPromises()
-    expect(get).toHaveBeenCalledWith('entita/faccette/', { q: 'Manfr', kind: 'place', ordine: 'nome' })
+    expect(get).toHaveBeenCalledWith('entita/faccette/', { q: 'Manfr', kind: 'place', ordine: 'nome', menzioni: 'con' })
     await wrapper.find('.chip.fonte select').setValue('1'); await flushPromises()
     expect(router.currentRoute.value.query.fonte).toBe('1')
     await wrapper.find('.togli').trigger('click')
@@ -187,7 +188,7 @@ describe('Schede', () => {
   it('REQ-UI-24 varianti ricondotte ed escluse, filtri dall\'indirizzo, nessun risultato', async () => {
     simulaApi(api as never, { 'entita/': (p: { stato?: string }) => d.page(p.stato === 'ricondotta' ? [d.rinaldo] : []), 'entita/faccette/': faccette })
     const { wrapper } = await monta(SchedeView, {}, '/schede?stato=ricondotta&identificata=no')
-    expect(get).toHaveBeenCalledWith('entita/', { stato: 'ricondotta', identificata: 'no', page: undefined })
+    expect(get).toHaveBeenCalledWith('entita/', { stato: 'ricondotta', identificata: 'no', menzioni: 'con', page: undefined })
     const carta = wrapper.find('li.carta')
     expect(carta.find('a.segno').attributes('href')).toBe('/schede/13')                 // alla scheda principale
     expect(carta.text()).toContain('esclusa dalle reti')
@@ -197,7 +198,7 @@ describe('Schede', () => {
     expect(wrapper.find('.vuoto').text()).toContain('Nessuna scheda con queste scelte')
     await wrapper.find('.vuoto button').trigger('click')
     await flushPromises()
-    expect(get).toHaveBeenCalledWith('entita/faccette/', {})
+    expect(get).toHaveBeenCalledWith('entita/faccette/', { menzioni: 'con' })
   })
 
   it('REQ-UI-24 REQ-NF-06 elenco e faccette partono insieme; una risposta superata non sovrascrive la nuova', async () => {

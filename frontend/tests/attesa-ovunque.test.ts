@@ -29,8 +29,6 @@ afterEach(() => { vi.useRealTimers() })
 const ECCEZIONI: Record<string, string> = {
   'components/CatalogoEdizioni.vue': 'in rifacimento a parte (REQ-UI-39)',
   'components/VersioniInUso.vue': 'in rifacimento a parte (REQ-UI-39)',
-  'views/SchedeView.vue': 'in rifacimento con la sezione Schede',
-  'views/SchedaView.vue': 'in rifacimento con la sezione Schede',
 }
 
 describe('attese in tutto il portale', () => {

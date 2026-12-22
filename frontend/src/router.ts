@@ -8,6 +8,8 @@ import { impostaTesta } from './seo'
 export const router = createRouter({
   // la versione dimostrativa gira dentro pagine ospitate: la navigazione resta interna
   history: STATIC ? createMemoryHistory() : createWebHistory(),
+  // una pagina nuova si apre dall'alto; tornando indietro si ritrova il punto in cui si era (REQ-UI-38)
+  scrollBehavior: (to, from, salvata) => salvata ?? (to.path !== from.path && !to.hash ? { top: 0 } : undefined),
   routes: [
     { path: '/', name: 'fonti', component: () => import('./views/FontiView.vue'), meta: { title: 'Medieval Sources Network – reti sociali nelle fonti medievali', indicizza: true } },
     { path: '/lettore/:version', name: 'lettore', component: () => import('./views/LettoreView.vue'), props: true, meta: { title: 'Lettore del testo', indicizza: true } },
