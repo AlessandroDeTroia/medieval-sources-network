@@ -1,4 +1,7 @@
 """Validazione: regole sull'edizione e sui dati estratti, con decisioni predefinite."""
+import json
+import re
+
 import pytest
 
 from rfm.model import Corpus, Entity, Mention, Segment
@@ -65,6 +68,23 @@ def test_figura_non_storica_esclusa_dalle_reti():
     v = run(corpus([person("a", "Davide", "Q41370"), person("b", "Manfredi", "Q5")]))
     assert v.excluded == {"a"}
     assert next(a for a in v.anomalies if a.rule == "figura_non_storica").decision == "rinviare"
+
+
+@pytest.mark.req("REQ-VAL-14", "REQ-RET-08")
+def test_figure_bibliche_e_antiche_solo_citate_escluse_dalle_reti():
+    """Mosè e Aristotele restano come schede ma non come attori; un medievale solo citato resta (criterio: l'epoca)."""
+    v = run(corpus([person("a", "Mosè", "Q9077"), person("b", "Aristotele", "Q868"), person("c", "Dante", "Q1067")]))
+    assert v.excluded == {"a", "b"}
+    # una scelta del portale già applicata non deve trattenere la versione
+    assert {a.severity for a in v.anomalies if a.rule == "figura_non_storica"} == {"bassa"}
+
+
+@pytest.mark.req("REQ-VAL-14")
+def test_ogni_figura_non_storica_ha_forma_canonica_e_nome():
+    nh = json.loads((CONFIG_DIR / "policy.json").read_text(encoding="utf-8"))["non_historical"]
+    assert len(set(nh["external_ids"])) == len(nh["external_ids"])
+    assert all(re.fullmatch(r"https://www\.wikidata\.org/wiki/Q\d+", x) for x in nh["external_ids"])
+    assert set(nh["nomi"]) <= {x.rsplit("/", 1)[1] for x in nh["external_ids"]}
 
 
 @pytest.mark.req("REQ-VAL-12")

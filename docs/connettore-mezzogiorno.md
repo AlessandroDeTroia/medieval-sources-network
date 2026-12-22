@@ -361,7 +361,7 @@ luoghi senza scheda.
 - una persona collegata dal curatore non si segnala come «marcatura di tipo sospetto»;
 - lo stesso nome senza collegamento, in un altro punto, non diventa la stessa persona.
 
-**Esito** (menzioni nel testo dei documenti; quelle nelle note e nei regesti non si importano):
+**Esito** (menzioni nel testo importato; quelle fuori, per esempio nelle note, non si contano):
 
 | | `st90` prima | `st90` ora | `st91` prima | `st91` ora |
 |---|---:|---:|---:|---:|
@@ -370,9 +370,13 @@ luoghi senza scheda.
 | schede di persona con Wikidata | 0 | 31 | 0 | 5 |
 | schede di luogo con Wikidata | 16 | 39 | 36 | 38 |
 
-Tra le persone identificate ci sono anche figure bibliche e classiche (Mosè, Aristotele, Cicerone), citate ma non
-attori dei documenti. Il connettore non le esclude dalle reti: serve una scelta in `non_historical` della politica
-dei controlli.
+**Figure solo citate.** Tra le persone identificate in `st90` ce ne sono 19 bibliche, mitologiche o dell'antichità
+(Mosè, Aristotele, Cicerone…), citate ma non attori dei documenti. La politica dei controlli (`non_historical`) le
+esclude dalle reti, in tutte le fonti; schede, menzioni e testo restano, e un amministratore può rimetterle dalla
+Revisione. Il criterio è l'epoca: le persone del medioevo restano, anche quando sono soltanto citate (Dante, Carlo IV
+di Boemia, Guglielmo di Conches). La segnalazione `figura_non_storica` ha gravità bassa: con quella alta di prima, 19
+figure sarebbero bastate a mettere l'edizione in quarantena. `st90` ci finisce comunque per un altro motivo: tolte
+queste figure, le persone identificate sono 12 su 54 (0,22, sotto la soglia critica di 0,30).
 
 **Edizioni già importate.** Vanno rielaborate (`manage.py rielabora_versione --fonte <slug>`): il file non è cambiato,
 quindi una nuova importazione non creerebbe una versione.

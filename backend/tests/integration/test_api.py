@@ -42,9 +42,9 @@ def test_filtri_delle_entita(anonimo, versione):
 @pytest.mark.req("REQ-VAL-D6")
 def test_filtri_della_coda_di_revisione(anonimo, versione):
     tutte = anonimo.get("/api/anomalie/").json()["count"]
-    alte = anonimo.get("/api/anomalie/", {"severity": "alta"}).json()
-    assert 0 < alte["count"] < tutte
-    assert {a["severity"] for a in alte["results"]} == {"alta"}
+    medie = anonimo.get("/api/anomalie/", {"severity": "media"}).json()
+    assert 0 < medie["count"] < tutte
+    assert {a["severity"] for a in medie["results"]} == {"media"}
     rinvio = anonimo.get("/api/anomalie/", {"rule": "voce_di_rinvio", "version": versione.pk}).json()
     assert rinvio["count"] == 1
     assert anonimo.get("/api/anomalie/", {"decision_status": "rivista"}).json()["count"] == 0
