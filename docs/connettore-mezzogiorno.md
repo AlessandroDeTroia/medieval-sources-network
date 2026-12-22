@@ -55,6 +55,7 @@ cambiando la configurazione, senza toccare il codice, cambiano le regole di lett
 | Responsabile | `@resp` risolto nei `respStmt` del documento | `Mention.resp` (es. «Mezzogiorno medievale – procedura di conversione») |
 | Certezza | `@cert`; se manca, `medium` per la marcatura automatica | `Mention.cert` |
 | Persone | `persName/@key`, o `@ref` verso `persone.xml` | entità *persona nel documento* (vedi sotto) |
+| Persone e luoghi collegati dal curatore | `persName/@ref` e `placeName/@ref` diretti a Wikidata | un'entità per identificativo, con il nome dato dal curatore in `@key` (vedi «Collegamenti a Wikidata dei curatori») |
 | Luoghi | `placeName/@ref` verso `luoghi.xml` | un'entità per voce del gazetteer, comune a tutte le edizioni, con Wikidata, GeoNames, Pleiades, coordinate |
 | Data | `creation/date` (`@when`, `@notBefore`, `@notAfter`, `@from`, `@to`, `@cert`) | `date_not_before`/`date_not_after`/`date_cert`, precisione e provenienza negli attributi |
 | Clausola | `seg[@type='datatio']`, `note[@type='dating'][@subtype='clausola']` | `attrs.clausola` con testo, data e intervallo |
@@ -341,6 +342,45 @@ Esito:
   - 14 hanno il numero e sono tutte concordi.
   - 116 hanno «R. n. a.» senza numero. Il numero si è perso nella conversione del portale: per esempio n. 116, che nell'edizione a stampa ha «R. n. a. II». Il connettore lo segnala con `anno_di_regno_senza_numero` (gravità bassa) e conta queste clausole.
 - **Volume IV**: nessuna clausola con l'anno di regno. Le due occorrenze (p9-798, p9-822) stanno nel testo, fuori dalla clausola di datazione.
+
+## Collegamenti a Wikidata dei curatori (REQ-CON-14, 22 dicembre 2026)
+
+In alcune edizioni i curatori hanno identificato a mano persone e luoghi, con un `@ref` diretto a Wikidata invece che
+agli authority file. Fino alla versione 0.3 il connettore li ignorava: le persone restavano senza identificativo e i
+luoghi senza scheda.
+
+**Dove sono.** Un controllo dei 271 archivi TEI del portale (22 dicembre 2026) li trova solo in due edizioni:
+- `st90`, F. Delle Donne, *Storia dello «Studium» di Napoli in età sveva*;
+- `st91`, *Documenti per la storia dello «Studium» di Napoli in età angioina*, a cura di C. Amendola.
+
+**Come si leggono** (`curated_refs` nella mappatura):
+- una voce per identificativo, la stessa in tutte le edizioni; il nome è quello del curatore (`@key`: «Federico II»);
+- se una sola voce di `persone.xml` o di `luoghi.xml` ha quell'identificativo, vale quella voce;
+- all'importazione la voce si abbina alla scheda del portale con lo stesso Wikidata, come per le altre fonti;
+- non è un'inferenza del portale: niente certezza «media», e la menzione conserva `@resp` e provenienza della fonte;
+- una persona collegata dal curatore non si segnala come «marcatura di tipo sospetto»;
+- lo stesso nome senza collegamento, in un altro punto, non diventa la stessa persona.
+
+**Esito** (menzioni nel testo dei documenti; quelle nelle note e nei regesti non si importano):
+
+| | `st90` prima | `st90` ora | `st91` prima | `st91` ora |
+|---|---:|---:|---:|---:|
+| menzioni di persona identificate | 0 | 82 | 0 | 11 |
+| menzioni di luogo senza scheda | 48 | 0 | 2 | 0 |
+| schede di persona con Wikidata | 0 | 31 | 0 | 5 |
+| schede di luogo con Wikidata | 16 | 39 | 36 | 38 |
+
+Tra le persone identificate ci sono anche figure bibliche e classiche (Mosè, Aristotele, Cicerone), citate ma non
+attori dei documenti. Il connettore non le esclude dalle reti: serve una scelta in `non_historical` della politica
+dei controlli.
+
+**Edizioni già importate.** Vanno rielaborate (`manage.py rielabora_versione --fonte <slug>`): il file non è cambiato,
+quindi una nuova importazione non creerebbe una versione.
+Prova su una base temporanea con le due edizioni: 36 persone hanno ora Wikidata (prima nessuna) e 63 schede di persona,
+sostituite da quelle identificate, restano senza menzioni e finiscono dietro il filtro omonimo dell'elenco.
+
+**L'indice delle persone del sito** (`data/indici.json`) non si importa: su 105.698 voci solo 31 sono collegate a
+un'identità. Le altre sono nomi riconosciuti in automatico, con gli omonimi riuniti in una voce.
 
 ## Opzioni del connettore (REQ-UI-30, 15 dicembre 2026)
 

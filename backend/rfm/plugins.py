@@ -126,7 +126,7 @@ def _mezzogiorno():
 
 
 register(PluginInfo(
-    kind="connector", name="mezzogiorno-medievale", version="0.3.0", factory=_mezzogiorno,
+    kind="connector", name="mezzogiorno-medievale", version="0.4.0", factory=_mezzogiorno,
     description="Edizioni TEI P5 di Mezzogiorno medievale: un file per documento, provenienza prov-* (@ana, @resp, "
                 "@cert), persone per @key, luoghi da luoghi.xml (Wikidata, GeoNames, coordinate), data come intervallo "
                 "e clausola, tipologia, tradizione",
