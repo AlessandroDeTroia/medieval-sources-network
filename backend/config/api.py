@@ -437,18 +437,19 @@ class SourceVersionViewSet(viewsets.ReadOnlyModelViewSet):
                        if v.source.gruppo_id else None),
         }
 
-    REVISIONE_PAGINA = 25
+    REVISIONE_PAGINA = 10
     STATI_REVISIONE = ("attive", "trattenute", "da_rivedere", "segnalate", "tutte")
 
     @action(detail=False)
     def revisione(self, request):
-        """Le edizioni con lo stato della revisione, a pagine, le attive per prime (REQ-UI-34).
+        """Le edizioni con lo stato della revisione, dieci per pagina, prima quelle con più anomalie da rivedere (REQ-UI-34).
 
         Ogni versione ha uno ``stato`` rispetto al portale: «in uso», «trattenuta» (più recente di quella in uso e
         ferma al cancello dell'esito, REQ-VAL-G8), «precedente», «rifiutata», «scollegata» (fonte disattivata).
         Filtri: ``stato`` (attive = in uso e trattenute, predefinito; trattenute; da_rivedere; segnalate; tutte),
-        ``q`` (nome della fonte o del portale), ``gruppo`` (id), ``pagina`` (``per_pagina=tutte``: una pagina sola). Ordine: le trattenute, che aspettano
-        una decisione, poi le altre per segnalazioni e anomalie da rivedere, poi per nome.
+        ``q`` (nome della fonte o del portale), ``gruppo`` (id), ``pagina`` (``per_pagina=tutte``: una pagina sola).
+        Ordine: le attive, poi le altre (solo con ``tutte``); dentro, per anomalie da rivedere, segnalazioni e nome.
+        Oltre l'ultima pagina risponde l'ultima: decidendo le anomalie l'elenco si accorcia.
         Risponde con ``riepilogo`` (quante per stato, per i filtri) e ``gruppi`` (totali per gruppo di fonti)."""
         from django.db.models import Count, Q
         from apps.sources import versioni as vv
@@ -509,14 +510,15 @@ class SourceVersionViewSet(viewsets.ReadOnlyModelViewSet):
                          or testo in (v.source.portal or "").casefold() or testo in (v.label or "").casefold()]
         if (gruppo := q.get("gruppo")) and gruppo.isdigit():
             risultati = [v for v in risultati if v.source.gruppo_id == int(gruppo)]
-        ordine = {"trattenuta": 0, "in uso": 1, "precedente": 2, "rifiutata": 3, "scollegata": 4}
-        risultati.sort(key=lambda v: (ordine[stato[v.pk]], -segn(v), -da_riv(v), v.source.title.casefold(),
+        risultati.sort(key=lambda v: (not attiva(v), -da_riv(v), -segn(v), v.source.title.casefold(),
                                       -v.retrieved_at.timestamp() if v.retrieved_at else 0))
         try:
             pagina = max(1, int(q.get("pagina") or 1))
         except ValueError:
             pagina = 1
         n = (len(risultati) or 1) if q.get("per_pagina") == "tutte" else self.REVISIONE_PAGINA   # tutte: versione dimostrativa
+        pagine = max(1, -(-len(risultati) // n))
+        pagina = min(pagina, pagine)
         per_gruppo = dict(GruppoFonti.objects.annotate(n=Count("fonti", filter=Q(fonti__attiva=True)))
                           .values_list("pk", "n"))
         usi = {sid: next((x for x in elenco if stato[x.pk] == "in uso"), None) for sid, elenco in per_fonte.items()}
@@ -529,7 +531,7 @@ class SourceVersionViewSet(viewsets.ReadOnlyModelViewSet):
                            if uso is not None and uso.pk != v.pk else None)
             d["fissata"] = v.source.versione_in_uso_id == v.pk
             pezzo.append(d)
-        return Response({"count": len(risultati), "pagina": pagina, "pagine": max(1, -(-len(risultati) // n)),
+        return Response({"count": len(risultati), "pagina": pagina, "pagine": pagine,
                          "riepilogo": riepilogo, "gruppi": sorted(gruppi.values(), key=lambda g: g["nome"].casefold()),
                          "results": pezzo})
 

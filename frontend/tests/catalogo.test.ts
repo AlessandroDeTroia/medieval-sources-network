@@ -35,9 +35,23 @@ const faccetta = (w: ReturnType<typeof mount>, nome: string) => w.findAll('detai
 const valore = (w: ReturnType<typeof mount>, nome: string, testo: string) =>
   faccetta(w, nome).findAll('li button').find(b => b.text().startsWith(testo))!
 
+/** Il catalogo (o l'errore) e, a parte, le fonti con le loro versioni. */
+function rispondi(catalogo: Edizione[] | Error, fonti: api.StatoVersioni[] | Error = []) {
+  get.mockImplementation(async (path: string) => {
+    const r = path === 'fonti/versioni-in-uso/' ? fonti : path === 'catalogo/' ? catalogo : []
+    if (r instanceof Error) throw r
+    return structuredClone(r)
+  })
+}
+function fonte(over: Partial<api.StatoVersioni> = {}): api.StatoVersioni {
+  const v = (id: number) => ({ id, etichetta: `stato ${id}`, importata: '2026-12-01T10:00:00Z', esito: 'accettato', conformita_schema: 1, confronto: null })
+  return { fonte: 7, titolo: 'Pseudo Iamsilla', slug: 'pseudo-iamsilla', portale: 'Textor', in_uso: 6, ultima: 6, fissata: false, motivo: '',
+    scelta_il: null, scelta_da: null, attiva: true, versioni: [v(6), v(5)], ...over }
+}
+
 beforeEach(() => {
   get.mockReset(); post.mockReset(); azzeraSessione()
-  get.mockImplementation(async (path: string) => ['decisioni/', 'proposte/'].includes(path) ? [] : structuredClone(CATALOGO))
+  get.mockImplementation(async (path: string) => ['decisioni/', 'proposte/', 'fonti/versioni-in-uso/'].includes(path) ? [] : structuredClone(CATALOGO))
 })
 
 describe('Funzioni del catalogo', () => {
@@ -108,7 +122,7 @@ describe('Catalogo delle edizioni', () => {
   })
 
   it('REQ-UI-20 pagine da 25', async () => {
-    get.mockResolvedValueOnce(Array.from({ length: 60 }, (_, i) => ed({ id: i + 1, codice: `ed${i}`, titolo: `Edizione ${String(i).padStart(2, '0')}` })))
+    rispondi(Array.from({ length: 60 }, (_, i) => ed({ id: i + 1, codice: `ed${i}`, titolo: `Edizione ${String(i).padStart(2, '0')}` })))
     const w = mount(CatalogoEdizioni)
     await flushPromises()
     expect(righe(w)).toHaveLength(25)
@@ -176,11 +190,11 @@ describe('Catalogo delle edizioni', () => {
   })
 
   it('REQ-CON-07 catalogo vuoto o non leggibile', async () => {
-    get.mockResolvedValueOnce([])
+    rispondi([])
     const w = mount(CatalogoEdizioni)
     await flushPromises()
     expect(w.text()).toContain('Il catalogo è vuoto')
-    get.mockRejectedValueOnce(new Error('403 Forbidden'))
+    rispondi(new Error('403 Forbidden'))
     const w2 = mount(CatalogoEdizioni)
     await flushPromises()
     expect(w2.find('[role=alert]').text()).toContain('403')
@@ -189,7 +203,7 @@ describe('Catalogo delle edizioni', () => {
   it('REQ-CON-07 REQ-UI-20 nell\'Amministrazione il catalogo è solo per gli amministratori; la ricerca arriva dall\'indirizzo', async () => {
     get.mockImplementation(async (path: string) => path === 'progetto/'
       ? { name: 'MSN', author: 'Alessandro De Troia', email: 'a@b', orcid: 'https://orcid.org/0009-0004-0661-6516', license: 'AGPL', plugins: [] }
-      : ['decisioni/', 'proposte/', 'arricchimenti/moduli/'].includes(path) ? []
+      : ['decisioni/', 'proposte/', 'arricchimenti/moduli/', 'fonti/versioni-in-uso/'].includes(path) ? []
         : path === 'arricchimenti/' ? { results: [] } : structuredClone(CATALOGO))
     let { wrapper } = await monta(AmministrazioneView, {}, '/amministrazione?scheda=edizioni')
     expect(wrapper.text()).toContain('riservato agli amministratori')
@@ -204,10 +218,76 @@ describe('Catalogo delle edizioni', () => {
 describe('Edizioni di fonti disattivate', () => {
   it('REQ-AGG-09 la riga dice che la fonte è disattivata e l\'aggiornamento sospeso', async () => {
     sessione.value = { autenticato: true, utente: 'admin', amministratore: true, accesso_riservato: false }
-    get.mockResolvedValue([ed({ fonte: 9, fonte_slug: 'saba', versioni: 2, segui: true, fonte_attiva: false })])
+    rispondi([ed({ fonte: 9, fonte_slug: 'saba', versioni: 2, segui: true, fonte_attiva: false })])
     const w = mount(CatalogoEdizioni, { global: { stubs: { RouterLink: true } } })
     await flushPromises()
     expect(w.find('.nel-portale .tag.rifiutato').text()).toBe('disattivata: aggiornamento sospeso')
     azzeraSessione()
+  })
+})
+
+describe('Edizioni e versioni insieme', () => {
+  const ADMIN = { autenticato: true, utente: 'admin', amministratore: true, accesso_riservato: false }
+  const FUORI = fonte({ fonte: 20, titolo: 'Cronaca da file', slug: 'cronaca-file', portale: 'altro' })
+
+  it('REQ-UI-39 REQ-AGG-08 le versioni si aprono sotto l\'edizione importata; fissarne una aggiorna riga e filtri', async () => {
+    sessione.value = { ...ADMIN }
+    rispondi(CATALOGO, [fonte(), FUORI])
+    const { wrapper: w } = await monta(CatalogoEdizioni, {}, '/amministrazione?scheda=edizioni')
+    expect(w.findAll('.righe .versioni')).toHaveLength(1)                          // solo sulle importate
+    expect(w.find('.fonte-versioni').exists()).toBe(false)
+    await w.find('.righe .versioni').trigger('click')
+    expect(w.find('.righe .versioni').attributes('aria-expanded')).toBe('true')
+    const dettaglio = () => w.find('.righe .fonte-versioni')
+    expect(dettaglio().findAll('tbody tr')).toHaveLength(2)
+    post.mockResolvedValueOnce(fonte({ in_uso: 5, fissata: true, motivo: 'verifica', scelta_da: 'admin' }))
+    await dettaglio().findAll('input[type=radio]')[1].setValue(true)
+    await dettaglio().find('form.scelta textarea').setValue('verifica')
+    await dettaglio().find('form.scelta').trigger('submit'); await flushPromises()
+    expect(post).toHaveBeenCalledWith('fonti/7/versione-in-uso/', { versione: 5, motivo: 'verifica' })
+    expect(w.find('.nel-portale').text()).toContain('versione fissata')
+    await valore(w, 'Stato', 'con versione fissata').trigger('click')
+    expect(codici(w)).toEqual(['pseudo-iamsilla-historia'])
+    await w.find('.righe .versioni').trigger('click')
+    expect(dettaglio().exists()).toBe(false)
+    azzeraSessione()
+  })
+
+  it('REQ-UI-39 le fonti fuori dal catalogo restano raggiungibili, anche se il catalogo è vuoto', async () => {
+    rispondi(CATALOGO, [fonte(), FUORI])
+    const { wrapper: w } = await monta(CatalogoEdizioni)
+    expect(w.find('.versioni-in-uso h2').text()).toBe('Fonti fuori dal catalogo')
+    expect(w.findAll('.versioni-in-uso .fonti > li').map(x => x.attributes('data-fonte'))).toEqual(['20'])
+    rispondi([], [fonte(), FUORI])
+    const { wrapper: vuoto } = await monta(CatalogoEdizioni)
+    expect(vuoto.findAll('.versioni-in-uso .fonti > li')).toHaveLength(2)
+    await vuoto.findAll('.versioni-in-uso .testa')[1].trigger('click')
+    expect(vuoto.findAll('.fonte-versioni')).toHaveLength(1)
+  })
+
+  it('REQ-UI-39 dall\'indirizzo: ?fonte= apre le versioni, il vecchio ?scheda=versioni porta alle importate', async () => {
+    sessione.value = { ...ADMIN }
+    rispondi(CATALOGO, [fonte(), FUORI])
+    const { wrapper: w, router } = await monta(CatalogoEdizioni, {}, '/amministrazione?scheda=edizioni&fonte=7')
+    expect(codici(w)).toEqual(['pseudo-iamsilla-historia'])
+    expect(w.findAll('.fonte-versioni')).toHaveLength(1)
+    await router.push('/amministrazione?scheda=edizioni&fonte=20'); await flushPromises()
+    expect(w.find('[data-fonte="20"] .fonte-versioni').exists()).toBe(true)
+    const vecchio = await monta(AmministrazioneView, {}, '/amministrazione?scheda=versioni')
+    expect(vecchio.router.currentRoute.value.query).toEqual({ scheda: 'edizioni', stato: 'importate' })
+    expect(codici(vecchio.wrapper)).toEqual(['pseudo-iamsilla-historia'])
+    azzeraSessione()
+  })
+
+  it('REQ-UI-39 chi non amministra consulta tutte le fonti con le versioni, con la ricerca quando sono molte', async () => {
+    rispondi(CATALOGO, Array.from({ length: 12 }, (_, i) => fonte({ fonte: i + 1, titolo: `Fonte ${i + 1}`, slug: `f${i + 1}` })))
+    const { wrapper: w } = await monta(AmministrazioneView, {}, '/amministrazione?scheda=edizioni')
+    expect(get).not.toHaveBeenCalledWith('catalogo/')
+    expect(w.findAll('.fonti > li')).toHaveLength(12)
+    await w.find('.versioni-in-uso input[type=search]').setValue('fonte 12')
+    expect(w.findAll('.fonti > li')).toHaveLength(1)
+    await w.find('.fonti .testa').trigger('click')
+    expect(w.find('.fonte-versioni').text()).toContain('In uso l\'ultima versione importata')
+    expect(w.find('.fonte-versioni form').exists()).toBe(false)
   })
 })

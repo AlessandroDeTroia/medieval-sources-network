@@ -2,7 +2,7 @@
      e le ultime notifiche come in un flusso di attività.
      Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516). AGPL-3.0-or-later -->
 <script setup lang="ts">
-import { BookOpen, GitMerge, History, Sparkles } from 'lucide-vue-next'
+import { BookOpen, GitMerge, Sparkles } from 'lucide-vue-next'
 import { computed, onMounted, ref } from 'vue'
 import { get, type Arricchimento, type DaDecidere, type Notifica, type StatoVersioni } from '../api'
 import type { Edizione } from '../catalogo'
@@ -33,9 +33,8 @@ onMounted(async () => {
 const riquadri = computed(() => [
   { scheda: 'edizioni', icona: BookOpen, titolo: 'Edizioni',
     cifra: catalogo.value.filter(e => e.fonte !== null).length,
-    testo: `importate su ${catalogo.value.length.toLocaleString('it-IT')} nel catalogo · ${catalogo.value.filter(e => e.segui).length} seguite` },
-  { scheda: 'versioni', icona: History, titolo: 'Versioni', cifra: versioni.value.length,
-    testo: `fonti · ${versioni.value.filter(v => v.fissata).length} con una versione precedente fissata` },
+    testo: `importate su ${catalogo.value.length.toLocaleString('it-IT')} nel catalogo · ${catalogo.value.filter(e => e.segui).length} seguite`
+      + ` · ${versioni.value.filter(v => v.fissata).length} con una versione precedente fissata` },
   { scheda: 'arricchimenti', icona: Sparkles, titolo: 'Arricchimenti',
     cifra: lavori.value.filter(l => l.stato === 'in coda' || l.stato === 'in corso').length,
     testo: `in corso · ${lavori.value.filter(l => l.stato === 'errore').length} in errore tra gli ultimi` },

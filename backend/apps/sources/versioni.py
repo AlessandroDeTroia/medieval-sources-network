@@ -132,7 +132,7 @@ def attiva(source: Source, accesa: bool, motivo: str, user=None, avvisa: bool = 
     chi = user.get_username() if getattr(user, "is_authenticated", False) else "il sistema"
     ad_amministratori("versione", f"{'Riattivata' if accesa else 'Disattivata'} «{source.title}»",
                       testo=f"{chi}: {motivo.strip()}" if motivo.strip() else chi,
-                      collegamento="/amministrazione?scheda=versioni", escludi=user)
+                      collegamento=f"/amministrazione?scheda=edizioni&fonte={source.pk}", escludi=user)
     return source
 
 

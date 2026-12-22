@@ -60,7 +60,7 @@ def versione(sender, instance: SourceVersion, created, **kw):
     if fonte.versione_in_uso_id and fonte.versione_in_uso_id != instance.pk:
         ad_amministratori(T.VERSIONE, f"«{fonte.title}»: c'è una versione più recente di quella in uso",
                           testo=f"In uso la versione fissata {fonte.versione_in_uso_id}: {fonte.versione_motivo}"[:300],
-                          collegamento="/amministrazione?scheda=versioni", chiave=f"superata:{fonte.pk}:{instance.pk}")
+                          collegamento=f"/amministrazione?scheda=edizioni&fonte={fonte.pk}", chiave=f"superata:{fonte.pk}:{instance.pk}")
 
 
 @receiver(post_save, sender=Segnalazione, dispatch_uid="notifiche-segnalazione")

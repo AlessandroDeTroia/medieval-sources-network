@@ -57,7 +57,7 @@ async function apriTutte(w: { findAll: (s: string) => { trigger: (e: string) => 
 beforeEach(() => { get.mockReset(); post.mockReset(); azzeraSessione() })
 
 describe('Elenco delle edizioni', () => {
-  it('REQ-UI-34 panoramica come filtri, trattenute in testa con l\'avviso, a pagine', async () => {
+  it('REQ-UI-34 panoramica come filtri, avviso per le trattenute, le prime e poi le pagine', async () => {
     api_({ 'versioni/revisione/': (p: { pagina?: number; stato?: string }) =>
       elenco(p.pagina === 2 ? { pagina: 2, pagine: 2, results: [ed({ id: 11, fonte: 'Annali' })] } : { pagine: 2 }) })
     const { wrapper } = await monta(RevisioneView, {}, '/revisione')
@@ -73,10 +73,12 @@ describe('Elenco delle edizioni', () => {
     expect(righe[1].text()).toContain('Registri')
     expect(righe[1].text()).toContain('2 alta')
     expect(wrapper.find('.pagine').text()).toContain('pagina 1 di 2')
+    expect(wrapper.find('.prime').text()).toContain('da quella con più anomalie da rivedere')
     await perNome(wrapper, 'Edizioni successive').trigger('click'); await flushPromises()
     expect(get).toHaveBeenLastCalledWith('versioni/revisione/', { stato: 'attive', pagina: 2 })
     expect(wrapper.find('table.edizioni').text()).toContain('Annali')
-    await filtri[1].trigger('click'); await flushPromises()
+    expect(wrapper.find('.prime').exists()).toBe(false)
+    await wrapper.find('p.avviso button').trigger('click'); await flushPromises()
     expect(get).toHaveBeenLastCalledWith('versioni/revisione/', { stato: 'trattenute', pagina: 1 })
     expect(wrapper.find('p.avviso').exists()).toBe(false)            // già filtrate: niente avviso
   })
