@@ -65,10 +65,26 @@ Le regole di ogni tipo restano quelle di prima:
 | Tipo | Accettare | Rifiutare | Correggere |
 |---|---|---|---|
 | Schede, citazioni | motivazione facoltativa | motivazione obbligatoria | — |
-| Date, Wikidata | motivazione obbligatoria | motivazione obbligatoria | — |
+| Date | motivazione obbligatoria | motivazione obbligatoria | il testo, la data o l'intervallo, e una motivazione |
+| Wikidata | motivazione obbligatoria | motivazione obbligatoria | — |
 | Relazioni | «convalida», nota facoltativa | nota obbligatoria | il tipo giusto e una nota |
 
 Una relazione si corregge solo con un tipo adatto al suo oggetto (persona o luogo), diverso da quello che ha.
+
+### Correggere una data
+
+Una data proposta può essere giusta solo in parte: il modulo si ferma prima dell'indizione, legge un anno sbagliato,
+o la data è un intervallo. **Correggi** (`C`) apre la correzione dentro la voce (REQ-UI-41):
+
+- **il testo**: si seleziona nel passo il tratto giusto, oppure se ne spostano l'inizio e la fine una parola alla
+  volta. Ci sono 400 caratteri prima e 400 dopo la data; il tratto è lungo al più 500 caratteri;
+- **la data o l'intervallo**: nei campi «Dal» e «Al» si scrive l'anno (`1258`), il mese (`8/1258`) o il giorno
+  (`10/8/1258`). Con «Al» vuoto vale il solo «Dal»: `1258` è tutto l'anno. Sotto si legge l'intervallo che ne risulta.
+
+Il pulsante diventa **Accetta corretta**: la data corretta è la data propria del passo. L'indizione si rilegge nel
+tratto nuovo e si confronta con la data nuova: se concorda la certezza è alta, se discorda è bassa, se non c'è è
+media (o quella di prima, se è cambiato solo il testo). La lettura del modulo resta registrata e si vede nella voce
+decisa; un rilancio del modulo non la ripropone. Si corregge una data per volta, e solo finché è da decidere.
 
 Dopo la decisione la voce esce dall'elenco «da decidere», il suo numero scende e si apre la voce seguente. Chi ha
 proposto legge l'esito e la motivazione.
@@ -81,7 +97,7 @@ proposto legge l'esito e la motivazione.
 | `X` | sceglie la voce aperta; con `Maiuscolo` sceglie l'intervallo dall'ultima scelta |
 | `A` | accetta, o convalida una relazione |
 | `R` | rifiuta; senza motivazione porta nel campo della motivazione |
-| `C` | corregge il tipo di una relazione; senza tipo porta nella sua scelta |
+| `C` | corregge il tipo di una relazione; senza tipo porta nella sua scelta. Per una data apre e chiude la correzione |
 | `/` | va alla ricerca |
 | `?` | mostra e nasconde i tasti |
 | `Esc` | esce da un campo, chiude l'anteprima, annulla la scelta, sul telefono torna all'elenco |
@@ -123,7 +139,7 @@ scorrimento una dentro l'altra.
 | Chiamata | Chi | Che cosa |
 |---|---|---|
 | `GET /api/proposte/coda/` | con accesso | una pagina della casella: `{totale, inizio, quante, per_tipo, risultati}`. Parametri: `tipi` (separati da virgole), `stato` (`attesa`, `accettata`, `rifiutata`, vuoto o `tutte`), `q`, `scheda`, `ruolo` (`proposta`, `bersaglio`, `entrambe`), `fonte`, `livello`, `origine`, `tipo_relazione`, `ordine` (`vecchie`, `recenti`), `inizio`, `quante` (al più 100). Chi non amministra vede solo le sue proposte sulle schede e sulle citazioni |
-| `POST /api/proposte/coda/decidi/` | amministratori | `voci` (`["relazione:12", "scheda:3"]`) oppure `filtri` (gli stessi parametri), `esito` (`accetta`, `rifiuta`, `correggi`), `motivazione`, `tipo_relazione` (per correggere), `anteprima`. Risponde `{decise, errori: [{voce, errore}], per_tipo: {tipo: {decise, saltate}}, prova}` |
+| `POST /api/proposte/coda/decidi/` | amministratori | `voci` (`["relazione:12", "scheda:3"]`) oppure `filtri` (gli stessi parametri), `esito` (`accetta`, `rifiuta`, `correggi`), `motivazione`, `tipo_relazione` (per correggere una relazione), `data_corretta` (per correggere una data: `{start, end, da, a}`, con `da` e `a` come `AAAA`, `AAAA-MM` o `AAAA-MM-GG`), `anteprima`. Risponde `{decise, errori: [{voce, errore}], per_tipo: {tipo: {decise, saltate}}, prova}` |
 | `GET /api/proposte/da-decidere/` | amministratori | `{schede, citazioni, date, wikidata, relazioni, totale}` |
 
 Ogni voce ha i campi comuni (`voce`, `tipo`, `id`, `stato`, `stato_proprio`, `autore`, `quando`, `fonte`,
@@ -133,6 +149,8 @@ Ogni voce ha i campi comuni (`voce`, `tipo`, `id`, `stato`, `stato_proprio`, `au
 ## Limiti
 
 - Le proposte di Wikidata sono solo le parentele verso schede del portale (REQ-ARR-21).
+- Le date si controllano sul calendario gregoriano, come nel resto del portale: il 29 febbraio degli anni bisestili
+  solo nel giuliano (1300, 1400) non si può scrivere.
 - «Tutte quelle dei filtri» si ferma a 20.000 voci per volta.
 
 ## File
@@ -140,5 +158,6 @@ Ogni voce ha i campi comuni (`voce`, `tipo`, `id`, `stato`, `stato_proprio`, `au
 - `backend/config/coda.py`: tipi, filtri, pagine, conteggi e decisioni in blocco;
 - `backend/config/api.py`: `PropostaViewSet.coda_elenco`, `coda_decidi`, `da_decidere` e `voce_coda`;
 - `frontend/src/components/ProposteCoda.vue` (casella), `VoceProposta.vue` (dettaglio), `MieDecisioni.vue`;
+- `frontend/src/components/CorreggiData.vue`, `frontend/src/date-corrette.ts`: la correzione di una data;
 - `frontend/src/proposte.ts`: titoli, effetti, regole della motivazione, contatore;
 - `backend/tests/integration/test_coda_proposte.py`, `frontend/tests/proposte-coda.test.ts`.

@@ -129,3 +129,16 @@ def test_un_rifiuto_torna_solo_se_cambia_il_bersaglio(amministratore, fonte, v1)
     assert Mention.objects.get(pk=proposta.pk).status == ReviewStatus.REJECTED          # il rifiuto resta
     assert esito["date"]["date_proposte"] == 2
     assert nel_1260.get().stato == DataNelTesto.Stato.PROPOSTA                     # la proposta nuova, accanto al rifiuto
+
+
+@pytest.mark.req("REQ-UI-41", "REQ-ARR-32")
+def test_una_data_corretta_non_si_ripropone(amministratore, fonte, v1, client_amministratore):
+    cerca(lavoro(fonte, amministratore))
+    d = DataNelTesto.objects.get(not_before=datetime.date(1260, 1, 1))
+    r = client_amministratore.post("/api/proposte/coda/decidi/", {
+        "voci": [f"data:{d.pk}"], "esito": "correggi", "motivazione": "la data è quella che precede",
+        "data_corretta": {"start": 0, "end": d.start - 1, "da": "1259"}}, format="json")
+    assert r.json()["decise"] == [f"data:{d.pk}"], r.json()
+    cerca(lavoro(fonte, amministratore))
+    # né il tratto corretto né quello letto prima dal modulo tornano tra le proposte
+    assert not DataNelTesto.objects.filter(segmento=d.segmento_id, stato=DataNelTesto.Stato.PROPOSTA).exists()

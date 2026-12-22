@@ -26,6 +26,7 @@ from apps.prosopography.models import Arricchimento, Entity
 from apps.sources.models import DataNelTesto, Segment, Source
 from rfm import date_nel_testo, non_marcate
 from rfm.avanzamento import ciclo, fasi
+from rfm.dates import indiction_in_text, indictions_in, parse_w3c
 
 NOME = "non-marcati"
 TIPI = ("person", "place", "group")
@@ -103,12 +104,15 @@ def date(versione, segmenti, anno_minimo: int, anno_massimo: int, stile: str) ->
     rifatte, _ = DataNelTesto.objects.filter(segmento__document__version=versione, stato=DataNelTesto.Stato.PROPOSTA).delete()
     decise: dict[int, list[tuple[int, int]]] = defaultdict(list)
     rifiutate: dict[int, list[tuple[int, int, str, str]]] = defaultdict(list)   # stesso tratto, stessa data: non torna
-    for seg, a, b, stato, nb, na in (DataNelTesto.objects.filter(segmento__document__version=versione)
-                                     .values_list("segmento_id", "start", "end", "stato", "not_before", "not_after")):
+    for seg, a, b, stato, nb, na, ev in (DataNelTesto.objects.filter(segmento__document__version=versione)
+                                         .values_list("segmento_id", "start", "end", "stato", "not_before", "not_after",
+                                                      "evidenza")):
         if stato == DataNelTesto.Stato.RIFIUTATA:
             rifiutate[seg].append((a, b, str(nb), str(na)))
         else:
             decise[seg].append((a, b))
+            if letta := (ev or {}).get("proposta"):          # corretta: neanche il tratto letto dal modulo torna
+                decise[seg].append((letta["start"], letta["end"]))
     nuove, per_precisione, discordi = [], defaultdict(int), 0
     for seg_id, testo in ciclo(segmenti, fase="date nei passi"):
         for d in date_nel_testo.trova(testo, anno_minimo, anno_massimo, stile, decise.get(seg_id, ())):
@@ -146,13 +150,82 @@ def cerca(lavoro: Arricchimento) -> dict:
     return esito
 
 
+TESTO_MASSIMO = DataNelTesto._meta.get_field("testo").max_length
+
+
+def _precisione(da, a) -> str:
+    """giorno, mese o anno se l'intervallo è proprio quello; altrimenti «intervallo»."""
+    for valore, nome in ((da.isoformat(), "giorno"), (da.isoformat()[:7], "mese"), (da.isoformat()[:4], "anno")):
+        if parse_w3c(valore)[:2] == (da, a):
+            return nome
+    return "intervallo"
+
+
+def leggi_correzione(d: DataNelTesto, corretta) -> dict:
+    """I campi della proposta con il tratto e la data dati da chi decide; ValueError se non vanno bene.
+
+    ``corretta`` ha ``start`` e ``end`` (il tratto nel testo del passo) e ``da`` e ``a`` (AAAA, AAAA-MM o
+    AAAA-MM-GG; senza ``a`` vale il solo ``da``). Ciò che manca resta come nella proposta. L'indizione si rilegge
+    nel tratto nuovo e si confronta con la data nuova; la lettura del modulo resta in ``evidenza["proposta"]``."""
+    if not isinstance(corretta, dict):
+        raise ValueError("«data_corretta» vuole un oggetto con start, end, da, a")
+    testo = d.segmento.text
+    start, end = corretta.get("start", d.start), corretta.get("end", d.end)
+    if type(start) is not int or type(end) is not int or not 0 <= start < end <= len(testo):
+        raise ValueError("il tratto non sta nel passo")
+    tratto = testo[start:end]
+    start, end = start + len(tratto) - len(tratto.lstrip()), end - (len(tratto) - len(tratto.rstrip()))
+    if start >= end:
+        raise ValueError("il tratto è vuoto")
+    if end - start > TESTO_MASSIMO:
+        raise ValueError(f"il tratto è troppo lungo: al più {TESTO_MASSIMO} caratteri")
+    da, a = d.not_before, d.not_after
+    if corretta.get("da") or corretta.get("a"):
+        prima = parse_w3c(str(corretta.get("da") or ""))
+        ultima = parse_w3c(str(corretta.get("a") or corretta.get("da") or ""))
+        if prima is None or ultima is None:
+            raise ValueError("data non valida: si scrive AAAA, AAAA-MM o AAAA-MM-GG")
+        da, a = prima[0], ultima[1]
+    if da > a:
+        raise ValueError("la fine dell'intervallo viene prima dell'inizio")
+    data_cambiata = (da, a) != (d.not_before, d.not_after)
+    if not data_cambiata and (start, end) == (d.start, d.end):
+        raise ValueError("la correzione è uguale alla proposta: basta accettarla")
+    if DataNelTesto.objects.filter(segmento=d.segmento_id, start=start, end=end, not_before=da, not_after=a
+                                   ).exclude(pk=d.pk).exists():
+        raise ValueError("per questo tratto c'è già una proposta con la stessa data")
+
+    vecchia = d.evidenza or {}
+    evidenza = {k: v for k, v in vecchia.items() if k != "indizione"} if not data_cambiata else {}
+    certezza = "medium"
+    if citata := indiction_in_text(testo[start:end]):
+        from apps.sources.opzioni import valori
+        stile = (vecchia.get("indizione") or {}).get("stile") or valori("enricher", NOME)["stile_indizione"]
+        attese = indictions_in(da.isoformat(), a.isoformat(), stile)
+        evidenza["indizione"] = {"citata": citata, "stile": stile, "attesa": sorted(attese), "concorda": citata in attese}
+        certezza = "high" if citata in attese else "low"
+    elif not data_cambiata and "indizione" not in vecchia:
+        certezza = d.certezza                    # stessa data e nessuna indizione da pesare: resta la certezza di prima
+    evidenza["proposta"] = {"start": d.start, "end": d.end, "testo": d.testo, "not_before": d.not_before.isoformat(),
+                            "not_after": d.not_after.isoformat(), "precisione": d.precisione, "certezza": d.certezza,
+                            "metodo": d.metodo, "evidenza": vecchia}
+    return {"start": start, "end": end, "testo": testo[start:end], "not_before": da, "not_after": a,
+            "precisione": _precisione(da, a) if data_cambiata else d.precisione, "certezza": certezza,
+            "metodo": "corretta da chi amministra" if data_cambiata else d.metodo, "evidenza": evidenza}
+
+
 @transaction.atomic
-def decidi_data(d: DataNelTesto, utente, accetta: bool, motivazione: str) -> DataNelTesto:
-    """Accettata, la data diventa la data propria del passo; un passo ha una data propria sola."""
+def decidi_data(d: DataNelTesto, utente, accetta: bool, motivazione: str, corretta: dict | None = None) -> DataNelTesto:
+    """Accettata, la data diventa la data propria del passo; un passo ha una data propria sola.
+
+    Con ``corretta`` si accetta la lettura di chi decide al posto di quella del modulo (``leggi_correzione``)."""
     if d.stato != DataNelTesto.Stato.PROPOSTA:
         raise ValueError(f"non è una proposta in attesa (stato: {d.stato})")
     if not motivazione.strip():
         raise ValueError("serve una motivazione")
+    if accetta and corretta is not None:
+        for campo, valore in leggi_correzione(d, corretta).items():
+            setattr(d, campo, valore)
     if accetta:
         seg = Segment.objects.select_for_update().get(pk=d.segmento_id)
         altra = DataNelTesto.objects.filter(segmento=seg, stato=DataNelTesto.Stato.ACCETTATA).exclude(pk=d.pk).first()

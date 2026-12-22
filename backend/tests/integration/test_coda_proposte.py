@@ -159,3 +159,83 @@ def test_relazioni_di_fonti_spente_fuori_dalla_coda(coda, client_amministratore,
     fonte.save()
     assert client_amministratore.get(URL).json()["per_tipo"]["relazione"] == 0
     assert Segment.objects.filter(pk=coda["segmento"].pk).exists()
+
+
+def _data_nel_passo(coda, tratto: str, da: date, a: date, **campi):
+    """La proposta di data della coda, spostata su un tratto vero di un testo di prova."""
+    s = coda["segmento"]
+    s.text = "Actum anno Domini M°CC°LVIII°, die decimo augusti, prime indictionis, apud Fogiam."
+    s.save()
+    d = DataNelTesto.objects.get()
+    d.start = s.text.index(tratto)
+    d.end, d.testo, d.not_before, d.not_after = d.start + len(tratto), tratto, da, a
+    for k, v in campi.items():
+        setattr(d, k, v)
+    d.save()
+    return d, s
+
+
+def _correggi(client, d, corretta, **altro):
+    r = client.post(DECIDI, {"voci": [f"data:{d.pk}"], "esito": "correggi", "motivazione": "riletto", "data_corretta": corretta,
+                             **altro}, format="json")
+    return r.json() if r.status_code == 200 else r
+
+
+@pytest.mark.req("REQ-UI-41", "REQ-ARR-32")
+def test_una_data_si_accetta_corretta_nel_testo_e_nell_intervallo(coda, client_amministratore):
+    d, s = _data_nel_passo(coda, "anno Domini M°CC°LVIII°", date(1257, 1, 1), date(1257, 12, 31), certezza="medium")
+    intorno = client_amministratore.get(URL, {"tipi": "data"}).json()["risultati"][0]["dettaglio"]["intorno"]
+    assert intorno["prima"] + intorno["data"] + intorno["dopo"] == s.text and intorno["inizio"] == 0
+    fine = s.text.index(", apud")
+    corretta = {"start": d.start, "end": fine, "da": "1258-08-10"}                 # il tratto arriva all'indizione
+    assert _correggi(client_amministratore, d, corretta, anteprima=True)["decise"] == [f"data:{d.pk}"]
+    d.refresh_from_db()
+    assert d.stato == "proposta" and d.not_before == date(1257, 1, 1)                      # l'anteprima non tocca nulla
+    assert _correggi(client_amministratore, d, corretta)["errori"] == []
+    d.refresh_from_db(), s.refresh_from_db()
+    assert d.stato == "accettata" and d.testo == s.text[d.start:d.end] and d.testo.endswith("prime indictionis")
+    assert (d.not_before, d.not_after, d.precisione) == (date(1258, 8, 10), date(1258, 8, 10), "giorno")
+    assert (s.date_not_before, s.date_not_after) == (date(1258, 8, 10), date(1258, 8, 10))
+    assert d.evidenza["indizione"]["concorda"] is True and d.certezza == "high"
+    assert d.evidenza["proposta"]["not_before"] == "1257-01-01" and d.evidenza["proposta"]["testo"] == "anno Domini M°CC°LVIII°"
+
+
+@pytest.mark.req("REQ-UI-41")
+def test_solo_il_testo_o_solo_l_intervallo(coda, client_amministratore):
+    d, s = _data_nel_passo(coda, "anno Domini", date(1258, 1, 1), date(1258, 12, 31), certezza="low", metodo="numeri romani")
+    _correggi(client_amministratore, d, {"start": d.start, "end": d.end + 11})             # con uno spazio in testa e senza date
+    d.refresh_from_db()
+    assert d.testo == "anno Domini M°CC°LVIII" and (d.precisione, d.certezza, d.metodo) == ("anno", "low", "numeri romani")
+    d.stato, d.evidenza = "proposta", {}
+    d.save()
+    _correggi(client_amministratore, d, {"da": "1258", "a": "1260-03"})
+    d.refresh_from_db()
+    assert (d.not_before, d.not_after, d.precisione, d.certezza) == (date(1258, 1, 1), date(1260, 3, 31), "intervallo", "medium")
+
+
+@pytest.mark.req("REQ-UI-41")
+def test_correzioni_che_non_valgono(coda, client_amministratore):
+    d, s = _data_nel_passo(coda, "anno Domini", date(1258, 1, 1), date(1258, 12, 31))
+    for corretta, perche in (({}, "uguale alla proposta"), ({"da": "1258-13"}, "data non valida"), ({"a": "1259"}, "data non valida"),
+                             ({"da": "1260", "a": "1259"}, "prima dell'inizio"), ({"start": -1}, "non sta nel passo"),
+                             ({"start": "0"}, "non sta nel passo"), ({"end": len(s.text) + 1}, "non sta nel passo"),
+                             ({"start": 5, "end": 6}, "vuoto")):
+        for prova in (True, False):
+            r = _correggi(client_amministratore, d, corretta, anteprima=prova)
+            assert r["decise"] == [] and perche in r["errori"][0]["errore"], corretta
+    assert "motivazione" in _correggi(client_amministratore, d, {"da": "1259"}, motivazione="")["errori"][0]["errore"]
+    s.text = "a" * 600
+    s.save()
+    assert "troppo lungo" in _correggi(client_amministratore, d, {"start": 0, "end": 600})["errori"][0]["errore"]
+    # accanto a un rifiuto con la stessa lettura non si crea un doppione
+    altra = DataNelTesto.objects.create(segmento=s, start=d.start, end=d.end, testo="x", not_before=date(1259, 1, 1),
+                                        not_after=date(1259, 12, 31), precisione="anno", certezza="low", resp="prova", stato="rifiutata")
+    assert "già una proposta" in _correggi(client_amministratore, d, {"da": "1259"})["errori"][0]["errore"]
+    r = _correggi(client_amministratore, d, {"da": "1261"}, voci=[f"data:{d.pk}", f"data:{altra.pk}"])
+    assert {e["errore"] for e in r["errori"]} == {"le date si correggono una per volta"}
+    r = _correggi(client_amministratore, d, {"da": "1261"}, voci=[f"relazione:{coda['relazioni'][0].pk}"])
+    assert r["errori"][0]["errore"] == "tratto e data si correggono solo in una data"
+    assert _correggi(client_amministratore, d, "1261").status_code == 400
+    assert _correggi(client_amministratore, d, {"da": "1261"}, esito="accetta").status_code == 400
+    d.refresh_from_db()
+    assert d.stato == "proposta"

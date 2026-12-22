@@ -64,7 +64,7 @@ testo, dell'edizione o del modulo, e lo decide chi legge.
 
 **Decidere.** In Amministrazione → Proposte, con il tipo «Date» (`proposte-coda.md`), un amministratore vede ogni data nel
 suo passo, con la data evidenziata, l'intervallo letto, la certezza e l'esito dell'indizione. Per accettare o
-rifiutare serve una motivazione. Accettare una data la assegna al documento del passo, e le reti si ricalcolano.
+rifiutare serve una motivazione. Prima di accettare si possono correggere il tratto, la data o l'intervallo (REQ-UI-41). Accettare una data la assegna al documento del passo, e le reti si ricalcolano.
 Si rifiuta se il documento ha già un'altra data accettata. I rilanci cancellano solo le proposte ancora da
 decidere. Su un tratto con una data rifiutata si propone di nuovo solo una data diversa (un'altra lettura, per
 esempio con un modulo aggiornato); la stessa data non torna. Il vincolo del database è uno per tratto e per data.

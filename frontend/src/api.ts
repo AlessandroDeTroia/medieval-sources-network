@@ -763,14 +763,20 @@ export interface EsitoCoda {
   decise: string[]; errori: { voce: string; errore: string }[]
   per_tipo: Partial<Record<TipoVoce, { decise: number; saltate: number }>>; prova: boolean
 }
+/** Il tratto e la data giusti, dati da chi decide (REQ-UI-41). */
+export interface DataCorretta { start: number; end: number; da: string; a: string }
 /** Una data scritta in un passo e non marcata, proposta dal modulo «non-marcati» (REQ-ARR-32). */
 export interface DataNelTesto {
   id: number; segmento: number
   documento: { id: number; xml_id: string; titolo: string; fonte: string; versione: number; dal: string | null; al: string | null }
   fonte_titolo: string; start: number; end: number; testo: string
   contesto: { prima: string; data: string; dopo: string }
+  /** il testo intorno senza puntini, per correggere il tratto; `inizio` è la sua posizione nel passo */
+  intorno: { inizio: number; prima: string; data: string; dopo: string }
   not_before: string; not_after: string; precisione: string; certezza: 'high' | 'medium' | 'low'; metodo: string
-  evidenza: { indizione?: { citata: number; stile: string; attesa: number; concorda: boolean }; calendario?: string; [k: string]: unknown }
+  evidenza: { indizione?: { citata: number; stile: string; attesa: number | number[]; concorda: boolean }; calendario?: string
+    /** la lettura del modulo, se chi ha deciso l'ha corretta (REQ-UI-41) */
+    proposta?: { testo: string; not_before: string; not_after: string }; [k: string]: unknown }
   resp: string; stato: 'proposta' | 'accettata' | 'rifiutata'; motivazione: string
   decisa_da: string | null; decisa_il: string | null; creata_il: string
 }

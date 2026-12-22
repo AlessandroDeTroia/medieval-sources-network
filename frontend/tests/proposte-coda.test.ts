@@ -55,6 +55,7 @@ const DATA: api.VoceCoda = {
     id: 7, segmento: 3, documento: { id: 1, xml_id: 'd1', titolo: 'Privilegio', fonte: 'prova', versione: 1, dal: null, al: null },
     fonte_titolo: 'Cronaca di prova', start: 10, end: 40, testo: 'anno Domini MCCLXVI, indictione nona',
     contesto: { prima: 'Datum … ', data: 'anno Domini MCCLXVI, indictione nona', dopo: ' apud Fogiam' },
+    intorno: { inizio: 0, prima: 'Datum 𝔐 apud ', data: 'anno Domini MCCLXVI, indictione nona', dopo: ' apud Fogiam, regnante' },
     not_before: '1266-01-01', not_after: '1266-12-31', precisione: 'anno', certezza: 'high', metodo: 'rfm.date_nel_testo 0.1',
     evidenza: { indizione: { citata: 9, stile: 'bizantina', attesa: 9, concorda: true } },
     resp: 'non-marcati 0.1', stato: 'proposta', motivazione: '', decisa_da: null, decisa_il: null, creata_il: '2026-12-18T10:00:00Z',
@@ -439,6 +440,56 @@ describe('Una casella sola per proposte e relazioni (REQ-UI-36)', () => {
     get.mockRejectedValue(new Error('rete assente'))
     const rotta = (await monta(ProposteCoda, {}, AMM)).wrapper
     expect(rotta.find('.error').text()).toBe('rete assente')
+  })
+})
+
+describe('Correggere una data proposta (REQ-UI-41)', () => {
+  it('REQ-UI-41 il tratto si allunga una parola alla volta e la data si riscrive; accettata, parte corretta', async () => {
+    const { wrapper } = await monta(ProposteCoda, {}, AMM)
+    await wrapper.findAll('.elenco .riga')[2].trigger('click'); await attendi()
+    await premi('c')
+    const riquadro = () => wrapper.find('.correggi-data')
+    expect(riquadro().find('mark').text()).toBe('anno Domini MCCLXVI, indictione nona')
+    expect(pulsante(wrapper, 'Accetta')!.text()).toBe('Accetta A')                     // nulla di cambiato: si accetta com'è
+    await wrapper.find('button[aria-label="Aggiungi una parola alla fine"]').trigger('click')
+    await wrapper.find('button[aria-label="Aggiungi una parola alla fine"]').trigger('click')
+    await wrapper.find('button[aria-label="Togli una parola all\'inizio"]').trigger('click')
+    expect(riquadro().find('mark').text()).toBe('Domini MCCLXVI, indictione nona apud Fogiam,')
+    const [dal, al] = riquadro().findAll('input')
+    await dal.setValue('10/8/1265'); await al.setValue('1264')
+    expect(riquadro().find('.error').text()).toContain('prima dell\'inizio')
+    await wrapper.find('.motivo textarea').setValue('riletto')
+    await pulsante(wrapper, 'Accetta')!.trigger('click')
+    expect(post).not.toHaveBeenCalled()                                                  // una data che non si legge non parte
+    await al.setValue('1266')
+    expect(riquadro().text()).toContain('1265-08-10 – 1266-12-31')
+    post.mockResolvedValueOnce(esito(['data:7']))
+    await pulsante(wrapper, 'Accetta corretta')!.trigger('click'); await attendi()
+    // le posizioni sono in caratteri, come nel server: 𝔐 conta uno
+    expect(post).toHaveBeenCalledWith('proposte/coda/decidi/', { voci: ['data:7'], esito: 'correggi', motivazione: 'riletto',
+      data_corretta: { start: 18, end: 62, da: '1265-08-10', a: '1266-12-31' } })
+    expect(wrapper.find('.avviso').text()).toContain('Corretta')
+    expect(wrapper.find('.correggi-data').exists()).toBe(false)
+  })
+
+  it('REQ-UI-41 annullata la correzione la data si accetta com\'è; una voce corretta mostra la lettura di prima', async () => {
+    const { wrapper } = await monta(ProposteCoda, {}, AMM)
+    await wrapper.findAll('.elenco .riga')[2].trigger('click'); await attendi()
+    await pulsante(wrapper, 'Correggi')!.trigger('click')
+    await wrapper.find('.correggi-data input').setValue('1270')
+    await pulsante(wrapper, 'Annulla la correzione')!.trigger('click')
+    await wrapper.find('.motivo textarea').setValue('va bene')
+    post.mockResolvedValueOnce(esito(['data:7']))
+    await pulsante(wrapper, 'Accetta')!.trigger('click'); await attendi()
+    expect(post).toHaveBeenCalledWith('proposte/coda/decidi/', { voci: ['data:7'], esito: 'accetta', motivazione: 'va bene' })
+
+    const decisa = structuredClone(DATA) as api.VoceCoda & { tipo: 'data' }
+    decisa.stato = 'accettata'
+    decisa.dettaglio.evidenza.proposta = { testo: 'anno Domini', not_before: '1256-01-01', not_after: '1256-12-31' }
+    tutte = [decisa]
+    const altra = await monta(ProposteCoda, {}, `${AMM}&stato=accettata`)
+    await attendi()
+    expect(altra.wrapper.find('.lato-dettaglio .fatti').text()).toContain('«anno Domini», 1256-01-01 – 1256-12-31')
   })
 })
 

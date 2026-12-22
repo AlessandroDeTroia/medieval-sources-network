@@ -3,19 +3,21 @@
      ciascuna con il suo effetto detto prima (REQ-VAL-G9). Le regole sono quelle di sempre: motivazione per rifiutare,
      per correggere una relazione e sempre per date, dati da Wikidata e concordanze. Di una concordanza (REQ-VAL-32) si
      vedono i due documenti affiancati, con l'inizio del testo, e chi accetta può cambiare la relazione proposta.
+     Di una data si possono correggere il tratto di testo e l'intervallo, e poi accettarla corretta (REQ-UI-41).
      Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516). AGPL-3.0-or-later -->
 <script setup lang="ts">
 import { BookOpen, Check, Filter, Pencil, Undo2, X } from 'lucide-vue-next'
 import { computed, ref, watch } from 'vue'
-import { ORIGINI_RELAZIONE, RELAZIONI_CONCORDANZA, type DocumentoBreve, type EsitoVoce, type SchedaBreve, type VoceCoda } from '../api'
+import { ORIGINI_RELAZIONE, RELAZIONI_CONCORDANZA, type DataCorretta, type DocumentoBreve, type EsitoVoce, type SchedaBreve, type VoceCoda } from '../api'
 import { TIPO_ENTITA } from '../etichette'
 import { EFFETTI, MOTIVO_SEMPRE, NOME_TIPO, motivazioneNecessaria, titoloVoce } from '../proposte'
+import CorreggiData from './CorreggiData.vue'
 
 const props = defineProps<{ voce: VoceCoda; amministratore: boolean; lavoro?: boolean
   /** l'azione di cui si aspetta la risposta: la rotellina sta su quel pulsante */
   inCorso?: string; errore?: string }>()
 const emit = defineEmits<{
-  decidi: [d: { esito: EsitoVoce; motivazione: string; tipo_relazione?: string; relazione_concordanza?: string }]
+  decidi: [d: { esito: EsitoVoce; motivazione: string; tipo_relazione?: string; relazione_concordanza?: string; data_corretta?: DataCorretta }]
   ritira: []
   scheda: [s: SchedaBreve]
 }>()
@@ -24,9 +26,14 @@ const motivazione = ref('')
 const nuovoTipo = ref('')
 const relazioneConcordanza = ref('')
 const avviso = ref('')
+const correggendoData = ref(false)
+const correzione = ref<{ corretta: DataCorretta | null; errore: string }>({ corretta: null, errore: '' })
+/** le indizioni attese: una, o due se l'intervallo sta a cavallo del cambio */
+const attese = (x: number | number[]) => [x].flat().join(' o ')
 const campoMotivo = ref<HTMLTextAreaElement | null>(null)
 const sceltaTipo = ref<HTMLSelectElement | null>(null)
 watch(() => props.voce.voce, () => {
+  correggendoData.value = false; correzione.value = { corretta: null, errore: '' }
   motivazione.value = ''; nuovoTipo.value = ''; avviso.value = ''
   relazioneConcordanza.value = props.voce.tipo === 'concordanza' ? props.voce.dettaglio.relazione : ''
 }, { immediate: true })
@@ -65,6 +72,8 @@ const documento = computed(() => props.voce.tipo === 'citazione' ? props.voce.de
 function decidi(esito: EsitoVoce) {
   avviso.value = ''
   if (!decidibile.value || props.lavoro) return
+  const dataAperta = correggendoData.value && esito === 'accetta'
+  if (dataAperta && correzione.value.errore) { avviso.value = 'La data corretta non è valida.'; return }
   if (esito === 'correggi' && !nuovoTipo.value) {
     avviso.value = 'Scegli il tipo giusto.'
     sceltaTipo.value?.focus()
@@ -78,10 +87,21 @@ function decidi(esito: EsitoVoce) {
   }
   const cambiata = props.voce.tipo === 'concordanza' && esito === 'accetta' && relazioneConcordanza.value
     && relazioneConcordanza.value !== props.voce.dettaglio.relazione
+  if (dataAperta && correzione.value.corretta) {
+    emit('decidi', { esito: 'correggi', motivazione: motivazione.value.trim(), data_corretta: correzione.value.corretta })
+    return
+  }
   emit('decidi', { esito, motivazione: motivazione.value.trim(), ...(esito === 'correggi' ? { tipo_relazione: nuovoTipo.value } : {}),
     ...(cambiata ? { relazione_concordanza: relazioneConcordanza.value } : {}) })
 }
 function correggi() {
+  if (props.voce.tipo === 'data') {
+    if (!decidibile.value || props.lavoro) return
+    avviso.value = ''
+    correggendoData.value = !correggendoData.value
+    correzione.value = { corretta: null, errore: '' }
+    return
+  }
   if (props.voce.tipo !== 'relazione') return
   if (nuovoTipo.value) decidi('correggi')
   else sceltaTipo.value?.focus()
@@ -103,7 +123,7 @@ defineExpose({ decidi, correggi, motiva: () => campoMotivo.value?.focus() })
       </p>
     </header>
 
-    <blockquote v-if="voce.contesto" class="passo"><template v-for="(p, i) in voce.contesto" :key="i"><mark v-if="p.ruolo"
+    <blockquote v-if="voce.contesto && !correggendoData" class="passo"><template v-for="(p, i) in voce.contesto" :key="i"><mark v-if="p.ruolo"
       :class="p.ruolo" :title="p.ruolo">{{ p.t }}</mark><template v-else>{{ p.t }}</template></template></blockquote>
     <p v-if="voce.tipo === 'relazione' && voce.contesto" class="legenda small muted">
       <mark class="soggetto">{{ voce.dettaglio.soggetto.label }}</mark> {{ voce.dettaglio.tipo_etichetta }}
@@ -138,8 +158,13 @@ defineExpose({ decidi, correggi, motiva: () => campoMotivo.value?.focus() })
           (precisione: {{ voce.dettaglio.precisione }})</dd>
         <dt>Certezza</dt><dd>{{ CERTEZZA[voce.dettaglio.certezza] ?? voce.dettaglio.certezza }}<template v-if="voce.dettaglio.metodo"> · {{ voce.dettaglio.metodo }}</template></dd>
         <template v-if="voce.dettaglio.evidenza.indizione">
-          <dt>Indizione</dt><dd>citata {{ voce.dettaglio.evidenza.indizione.citata }}, attesa {{ voce.dettaglio.evidenza.indizione.attesa }}
+          <dt>Indizione</dt><dd>citata {{ voce.dettaglio.evidenza.indizione.citata }}, attesa {{ attese(voce.dettaglio.evidenza.indizione.attesa) }}
             ({{ voce.dettaglio.evidenza.indizione.stile }}): {{ voce.dettaglio.evidenza.indizione.concorda ? 'concorda' : 'non concorda' }}</dd>
+        </template>
+        <template v-if="voce.dettaglio.evidenza.proposta">
+          <dt>Prima</dt><dd>«{{ voce.dettaglio.evidenza.proposta.testo }}», {{ voce.dettaglio.evidenza.proposta.not_before }}<template
+            v-if="voce.dettaglio.evidenza.proposta.not_after !== voce.dettaglio.evidenza.proposta.not_before"> – {{ voce.dettaglio.evidenza.proposta.not_after }}</template>
+            (lettura del modulo)</dd>
         </template>
       </template>
       <template v-else-if="voce.tipo === 'wikidata'">
@@ -176,14 +201,17 @@ defineExpose({ decidi, correggi, motiva: () => campoMotivo.value?.focus() })
     <p v-if="voce.nota" class="nota small"><strong>Nota di chi propone:</strong> {{ voce.nota }}</p>
 
     <section v-if="decidibile" class="decidi" aria-label="Decidere">
+      <CorreggiData v-if="voce.tipo === 'data' && correggendoData" :key="voce.voce" :data="voce.dettaglio" @cambia="correzione = $event" />
       <label class="motivo">Motivazione <span class="muted small">{{ sempreMotivo ? '(sempre obbligatoria per questo tipo)'
         : '(obbligatoria per rifiutare' + (voce.tipo === 'relazione' ? ' o correggere)' : ')') }}</span>
         <textarea ref="campoMotivo" v-model="motivazione" rows="2" @keydown.ctrl.enter.prevent="decidi('accetta')"
                   @keydown.meta.enter.prevent="decidi('accetta')" /></label>
       <div class="pulsanti">
-        <button type="button" :disabled="lavoro" :aria-busy="inCorso === 'accetta'" @click="decidi('accetta')"><Check :size="15" aria-hidden="true" />
-          {{ voce.tipo === 'relazione' ? 'Convalida' : 'Accetta' }} <kbd>A</kbd></button>
+        <button type="button" :disabled="lavoro" :aria-busy="inCorso === 'accetta' || (voce.tipo === 'data' && inCorso === 'correggi')" @click="decidi('accetta')"><Check :size="15" aria-hidden="true" />
+          {{ voce.tipo === 'relazione' ? 'Convalida' : correggendoData && correzione.corretta ? 'Accetta corretta' : 'Accetta' }} <kbd>A</kbd></button>
         <button type="button" class="secondary" :disabled="lavoro" :aria-busy="inCorso === 'rifiuta'" @click="decidi('rifiuta')"><X :size="15" aria-hidden="true" /> Rifiuta <kbd>R</kbd></button>
+        <button v-if="voce.tipo === 'data'" type="button" class="secondary" :disabled="lavoro" :aria-expanded="correggendoData" @click="correggi"><Pencil :size="15" aria-hidden="true" />
+          {{ correggendoData ? 'Annulla la correzione' : 'Correggi' }} <kbd>C</kbd></button>
         <label v-if="voce.tipo === 'concordanza'" class="correggi small">accettando, come
           <select v-model="relazioneConcordanza" aria-label="Relazione tra i due documenti">
             <option v-for="r in voce.dettaglio.relazioni_possibili" :key="r.codice" :value="r.codice">{{ r.etichetta }}</option>
@@ -200,7 +228,7 @@ defineExpose({ decidi, correggi, motiva: () => campoMotivo.value?.focus() })
       <ul class="effetti small muted">
         <li><strong>{{ voce.tipo === 'relazione' ? 'Convalidando' : 'Accettando' }}:</strong> {{ EFFETTI[voce.tipo].accetta }}.</li>
         <li><strong>Rifiutando:</strong> {{ EFFETTI[voce.tipo].rifiuta }}.</li>
-        <li v-if="voce.tipo === 'relazione'"><strong>Correggendo:</strong> {{ EFFETTI.relazione.correggi }}.</li>
+        <li v-if="EFFETTI[voce.tipo].correggi"><strong>Correggendo:</strong> {{ EFFETTI[voce.tipo].correggi }}.</li>
       </ul>
     </section>
 

@@ -1279,8 +1279,9 @@ class PropostaViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
     @action(detail=False, methods=["post"], url_path="coda/decidi")
     def coda_decidi(self, request):
         """Lo stesso esito per più voci della coda, anche di tipi diversi: ``voci`` (["relazione:12", "scheda:3"]) o
-        ``filtri`` (tutte quelle in attesa che rispondono ai filtri), ``esito`` (accetta, rifiuta, correggi: solo
-        relazioni, con ``tipo_relazione``), ``motivazione``; per le concordanze accettate ``relazione_concordanza`` cambia
+        ``filtri`` (tutte quelle in attesa che rispondono ai filtri), ``esito`` (accetta, rifiuta, correggi: le
+        relazioni con ``tipo_relazione``, una data alla volta con ``data_corretta`` = {start, end, da, a}, che la
+        accetta corretta), ``motivazione``; per le concordanze accettate ``relazione_concordanza`` cambia
         la relazione proposta. Con ``anteprima: true`` dice che cosa succederebbe, per
         tipo, senza decidere. Rifiutare e correggere chiedono una motivazione; date, dati da Wikidata e concordanze
         sempre."""
@@ -1289,7 +1290,7 @@ class PropostaViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
         d = request.data
         try:
             dec = coda.Decisione(request.user, str(d.get("esito") or ""), str(d.get("motivazione") or ""),
-                                 d.get("tipo_relazione"), d.get("relazione_concordanza"))
+                                 d.get("tipo_relazione"), d.get("relazione_concordanza"), d.get("data_corretta"))
             if d.get("filtri") is not None:
                 if not isinstance(d["filtri"], dict):
                     raise ValueError("«filtri» vuole un oggetto, come i parametri della coda")
@@ -1479,13 +1480,21 @@ class DataNelTestoSerializer(serializers.ModelSerializer):
     documento = DocumentoBreve(source="segmento.document", read_only=True)
     fonte_titolo = serializers.CharField(source="segmento.document.version.source.title", read_only=True)
     contesto = serializers.SerializerMethodField()
+    intorno = serializers.SerializerMethodField()
     decisa_da = serializers.SlugRelatedField(slug_field="username", read_only=True)
 
     class Meta:
         model = DataNelTesto
         fields = ["id", "segmento", "documento", "fonte_titolo", "start", "end", "testo", "contesto", "not_before",
                   "not_after", "precisione", "certezza", "metodo", "evidenza", "resp", "stato", "motivazione",
-                  "decisa_da", "decisa_il", "creata_il"]
+                  "decisa_da", "decisa_il", "creata_il", "intorno"]
+
+    def get_intorno(self, d):
+        """Il testo intorno alla data senza puntini, per allungare o spostare il tratto; ``inizio`` è la sua posizione
+        nel passo."""
+        t = d.segmento.text
+        a = max(0, d.start - 400)
+        return {"inizio": a, "prima": t[a:d.start], "data": t[d.start:d.end], "dopo": t[d.end:d.end + 400]}
 
     def get_contesto(self, d):
         """Il passo intorno alla data, per decidere senza aprire il Lettore."""

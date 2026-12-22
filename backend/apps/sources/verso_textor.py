@@ -396,7 +396,8 @@ def costruisci(ctx: Contesto, c: Candidato) -> tuple[dict, dict]:
                          f"{'concorda' if ind.get('concorda') else 'non concorda'}")
         voce["note"] = (f"Data scritta nel testo: «{d.testo}» = {periodo} (precisione: {d.precisione}, certezza {certezza}"
                         + (f", {d.metodo}" if d.metodo else "") + ")" + (f"; {'; '.join(prove)}" if prove else "")
-                        + f". Trovata da {d.resp} e accettata nel portale" + _motivo(d.motivazione)
+                        + f". Trovata da {d.resp}{', corretta' if (d.evidenza or {}).get('proposta') else ''} e accettata nel portale"
+                        + _motivo(d.motivazione)
                         + " Si suggerisce di marcarla con date/@when o @notBefore/@notAfter.")
         return voce, extra
     m = c.menzione
