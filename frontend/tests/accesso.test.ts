@@ -172,7 +172,7 @@ describe('Portale riservato', () => {
     // menu con icone: il nome della sezione resta come etichetta e come nome accessibile
     const voci = app.findAll('nav.principale a')
     expect(voci.map(v => v.attributes('aria-label'))).toEqual(
-      ['Fonti e corpus', 'Schede di persone e gruppi', 'Esplora le reti', 'Bibliografia per temi', 'Coda di revisione', 'Amministrazione'])
+      ['Fonti e corpus', 'Schede di persone e gruppi', 'Esplora le reti', 'Coda di revisione', 'Bibliografia per temi', 'Amministrazione'])
     expect(voci[1].classes()).toContain('attiva')
   })
 })

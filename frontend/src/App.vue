@@ -22,8 +22,8 @@ const VOCI = [
   { a: '/', nome: 'Fonti', titolo: 'Fonti e corpus', icona: Library, esatto: true },
   { a: '/schede', nome: 'Schede', titolo: 'Schede di persone e gruppi', icona: Users, esatto: false },
   { a: '/esplora', nome: 'Esplora', titolo: 'Esplora le reti', icona: Network, esatto: false },
-  { a: '/bibliografia', nome: 'Bibliografia', titolo: 'Bibliografia per temi', icona: BookMarked, esatto: false },
   { a: '/revisione', nome: 'Revisione', titolo: 'Coda di revisione', icona: ClipboardCheck, esatto: false },
+  { a: '/bibliografia', nome: 'Bibliografia', titolo: 'Bibliografia per temi', icona: BookMarked, esatto: false },
   { a: '/amministrazione', nome: 'Amministrazione', titolo: 'Amministrazione', icona: Settings, esatto: false },
 ]
 
