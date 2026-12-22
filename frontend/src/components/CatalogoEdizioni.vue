@@ -141,12 +141,13 @@ function aggiornaCatalogo() {
 
 function importa(e: Edizione) {
   return lavoro(e.id, async () => {
-    const r = await post<{ task?: string; esito?: { versione: number; nuova: boolean } }>(`catalogo/${e.id}/importa/`, {})
+    const r = await post<{ task?: string; esito?: { versione: number; nuova: boolean; riletta?: boolean } }>(`catalogo/${e.id}/importa/`, {})
     await carica()
     if (!r.esito) {
       if (r.task) aspetta(e.id, r.task, `«${e.titolo}»`)
       return `«${e.titolo}»: importazione in coda. Il pulsante resta in attesa finché non finisce; l'esito compare qui e tra le attività.`
     }
+    if (r.esito.riletta) return `«${e.titolo}»: versione ${r.esito.versione} riletta con gli indici aggiornati di persone e luoghi.`
     return r.esito.nuova ? `«${e.titolo}»: importata la versione ${r.esito.versione}.` : `«${e.titolo}»: nessuna novità rispetto alla versione ${r.esito.versione}.`
   })
 }

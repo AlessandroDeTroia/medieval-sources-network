@@ -161,6 +161,11 @@ describe('Catalogo delle edizioni', () => {
     await flushPromises()
     expect(w.find('[role=status]').text()).toContain('nessuna novità rispetto alla versione 4')
 
+    post.mockResolvedValueOnce({ task: 't', esito: { versione: 4, nuova: false, riletta: true } })
+    await riga('pseudo-iamsilla-historia').find('.primaria').trigger('click')
+    await flushPromises()
+    expect(w.find('[role=status]').text()).toContain('versione 4 riletta con gli indici aggiornati')
+
     post.mockResolvedValueOnce({ task: 't' })
     await riga('st28').find('.primaria').trigger('click')
     await flushPromises()

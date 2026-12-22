@@ -29,9 +29,10 @@ def importa_edizione_dal_portale(self, edizione_id: int) -> dict:
     from apps.sources.models import Edizione
     with fasi(*FASI, pesi=(3, 2, 1)) as fase:
         versione, nuova = importa_edizione(Edizione.objects.get(pk=edizione_id))
+        riletta = bool(getattr(versione, "riletta", None))
         fase(FASI[1])
-        controlli = controlli_dopo_importazione(self.request.id or "") if nuova else {}
-    return {"versione": versione.pk, "nuova": nuova, **controlli}
+        controlli = controlli_dopo_importazione(self.request.id or "") if nuova or riletta else {}
+    return {"versione": versione.pk, "nuova": nuova, "riletta": riletta, **controlli}
 
 
 @shared_task(bind=True)
@@ -43,7 +44,8 @@ def aggiornamento_notturno_fonti(self) -> dict:
         fase("edizioni seguite")
         esiti = aggiorna_seguite()
         fase("controlli sull'intera base")
-        controlli = controlli_dopo_importazione(self.request.id or "") if any(e.get("nuova") for e in esiti) else {}
+        controlli = controlli_dopo_importazione(self.request.id or "") if any(
+            e.get("nuova") or e.get("riletta") for e in esiti) else {}
     return {"catalogo": catalogo, "edizioni": esiti, **controlli}
 
 

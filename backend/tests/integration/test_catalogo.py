@@ -5,6 +5,7 @@ gli scaricamenti restituiscono le edizioni di prova.
 
 Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516).
 """
+import hashlib
 import io
 import zipfile
 
@@ -282,3 +283,111 @@ def test_importare_fonti_e_riservato_agli_amministratori(db, portale, monkeypatc
     assert not Edizione.objects.get(pk=ed.pk).segui and Edizione.objects.get(pk=ed.pk).fonte is None
     # nel pannello di amministrazione entra solo chi è amministratore
     assert c.get("/admin/sources/edizione/").status_code == 302
+
+
+# ------------------------------------------------------------------ indici cambiati, archivio uguale (REQ-CON-15)
+LUOGHI = f"{MEZZOGIORNO_BASE}luoghi.xml"
+
+
+@pytest.fixture
+def ed01(db, portale):
+    aggiorna_catalogo(["mezzogiorno-medievale"], fetch=portale)
+    ed = Edizione.objects.get(codice="ed01")
+    importa_edizione(ed, fetch=portale)
+    return ed
+
+
+def cambia_indice(portale, vecchio: str, nuovo: str) -> bytes:
+    prima = portale.risposte[LUOGHI]
+    assert vecchio.encode() in prima
+    portale.risposte[LUOGHI] = prima.replace(vecchio.encode(), nuovo.encode())
+    return prima
+
+
+@pytest.mark.req("REQ-CON-15")
+def test_indice_cambiato_rilegge_la_versione(ed01, portale):
+    from apps.prosopography.models import Entity
+    valle = Entity.objects.get(external_ids__value="mm-luoghi#pl_valle")
+    assert valle.latitude is None
+    prima = cambia_indice(portale, 'Valle di Crati</placeName>',
+                          'Valle di Crati</placeName><location><geo>39.5 16.2</geo></location>')
+    versione, nuova = importa_edizione(ed01, fetch=portale)
+    assert not nuova and versione.riletta and SourceVersion.objects.count() == 1
+    assert versione.documents.count() == 7
+    valle.refresh_from_db()
+    assert (valle.latitude, valle.longitude) == (39.5, 16.2)
+    ed01.refresh_from_db()
+    assert "riletta con gli indici aggiornati" in ed01.esito
+    # in uso l'indice nuovo; quello di prima resta, con la sua impronta nel nome
+    companion = versione.stored_path.parent / f"{versione.stored_path.name}-autorita"
+    assert (companion / "luoghi.xml").read_bytes() == portale.risposte[LUOGHI]
+    vecchia = hashlib.sha256(prima).hexdigest()
+    assert (companion / f"luoghi-{vecchia[:12]}.xml").read_bytes() == prima
+    versione.refresh_from_db()
+    assert versione.meta["rielaborazioni"][-1]["indici"]["luoghi.xml"]["da"] == vecchia
+    assert versione.meta["authority"]["luoghi"]["sha256"] == hashlib.sha256(portale.risposte[LUOGHI]).hexdigest()
+    # la volta dopo non c'è più nulla da fare
+    versione, nuova = importa_edizione(ed01, fetch=portale)
+    assert not nuova and versione.riletta is None
+
+
+@pytest.mark.req("REQ-CON-15")
+def test_indice_cambiato_altrove_non_tocca_l_edizione(ed01, portale):
+    prima = cambia_indice(portale, "</listPlace>", '<place xml:id="pl_nuovo"><placeName xml:lang="it">Borgo mai citato'
+                          '</placeName><idno type="URI">https://cancelleria-angioina.example/id/x</idno></place></listPlace>')
+    versione, nuova = importa_edizione(ed01, fetch=portale)
+    assert not nuova and versione.riletta is None and "rielaborazioni" not in versione.meta
+    companion = versione.stored_path.parent / f"{versione.stored_path.name}-autorita"
+    assert (companion / "luoghi.xml").read_bytes() == prima
+    assert sorted(f.name for f in companion.iterdir()) == ["luoghi.xml", "persone.xml"]
+
+
+@pytest.mark.req("REQ-CON-15")
+def test_identificativo_corretto_nell_indice_si_segnala(ed01, portale):
+    cambia_indice(portale, "entity/Q9000010<", "entity/Q9000099<")             # Napoli
+    versione, _ = importa_edizione(ed01, fetch=portale)
+    assert versione.riletta["identificativi_cambiati"] == ["mm-luoghi#pl_napoli"]
+    ed01.refresh_from_db()
+    assert "da controllare nelle schede: mm-luoghi#pl_napoli" in ed01.esito
+
+
+@pytest.mark.req("REQ-CON-15")
+def test_rilettura_fallita_lascia_tutto_com_era(ed01, portale, monkeypatch):
+    from apps.sources import services
+    prima = cambia_indice(portale, "entity/Q9000010<", "entity/Q9000099<")
+
+    def rotta(versione):
+        versione.documents.all().delete()
+        raise RuntimeError("interrotta")
+    monkeypatch.setattr(services, "rielabora_versione", rotta)
+    with pytest.raises(RuntimeError):
+        importa_edizione(ed01, fetch=portale)
+    versione = SourceVersion.objects.get()
+    assert versione.documents.count() == 7
+    companion = versione.stored_path.parent / f"{versione.stored_path.name}-autorita"
+    assert (companion / "luoghi.xml").read_bytes() == prima
+
+
+@pytest.mark.req("REQ-CON-15", "REQ-CON-08")
+def test_comando_per_tutte_le_edizioni_importate(ed01, portale, monkeypatch, capsys):
+    import apps.sources.catalogo as catalogo
+    monkeypatch.setattr(catalogo, "http_fetch", portale)
+    assert not ed01.segui
+    cambia_indice(portale, "entity/Q9000010<", "entity/Q9000099<")
+    call_command("aggiorna_fonte", "--importate", "--portale", "mezzogiorno-medievale")
+    out = capsys.readouterr().out
+    assert out.startswith("ed01: versione") and "riletta" in out and "ed02" not in out
+    call_command("aggiorna_fonte", "--importate", "--portale", "textor")
+    assert capsys.readouterr().out == ""
+
+
+@pytest.mark.req("REQ-CON-15")
+def test_dopo_una_rilettura_si_rifanno_i_controlli(ed01, portale, monkeypatch):
+    import apps.sources.catalogo as catalogo
+    from apps.sources import tasks
+    monkeypatch.setattr(catalogo, "http_fetch", portale)
+    controlli = []
+    monkeypatch.setattr(tasks, "controlli_dopo_importazione", lambda tid: controlli.append(1) or {})
+    assert tasks.importa_edizione_dal_portale(ed01.pk)["riletta"] is False and controlli == []
+    cambia_indice(portale, "entity/Q9000010<", "entity/Q9000099<")
+    assert tasks.importa_edizione_dal_portale(ed01.pk)["riletta"] is True and controlli == [1]

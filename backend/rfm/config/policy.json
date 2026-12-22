@@ -22,9 +22,9 @@
       "note": "Voce 'vd.': si riconduce alla voce indicata"
     },
     "figura_non_storica": {
-      "severity": "alta",
+      "severity": "bassa",
       "decision": "rinviare",
-      "note": "Figura biblica o simile: esclusa dalle reti finché non rivista"
+      "note": "Figura biblica, mitologica o dell'antichità, solo citata nel testo: esclusa dalle reti finché non rivista. Gravità bassa: è una scelta del portale già applicata, non un errore della fonte, e non deve trattenere la versione"
     },
     "menzione_senza_sameAs": {
       "severity": "bassa",
@@ -251,11 +251,51 @@
     "note": "Anni plausibili per le fonti del portale (alto medioevo – prima età moderna); modificabili per altre aree"
   },
   "non_historical": {
-    "description": "Figure non storiche da escludere dalle reti di attori",
+    "description": "Figure bibliche, mitologiche e dell'antichità, solo citate nel testo: si escludono dalle reti di attori, non dalle schede",
     "external_ids": [
       "https://www.wikidata.org/wiki/Q41370",
-      "https://www.wikidata.org/wiki/Q37085"
-    ]
+      "https://www.wikidata.org/wiki/Q37085",
+      "https://www.wikidata.org/wiki/Q1048",
+      "https://www.wikidata.org/wiki/Q1405",
+      "https://www.wikidata.org/wiki/Q868",
+      "https://www.wikidata.org/wiki/Q859",
+      "https://www.wikidata.org/wiki/Q913",
+      "https://www.wikidata.org/wiki/Q203445",
+      "https://www.wikidata.org/wiki/Q1541",
+      "https://www.wikidata.org/wiki/Q310076",
+      "https://www.wikidata.org/wiki/Q356433",
+      "https://www.wikidata.org/wiki/Q247137",
+      "https://www.wikidata.org/wiki/Q37340",
+      "https://www.wikidata.org/wiki/Q70899",
+      "https://www.wikidata.org/wiki/Q9181",
+      "https://www.wikidata.org/wiki/Q207389",
+      "https://www.wikidata.org/wiki/Q145746",
+      "https://www.wikidata.org/wiki/Q1148687",
+      "https://www.wikidata.org/wiki/Q9077",
+      "https://www.wikidata.org/wiki/Q158825",
+      "https://www.wikidata.org/wiki/Q33923"
+    ],
+    "nomi": {
+      "Q1048": "Cesare",
+      "Q1405": "Augusto",
+      "Q868": "Aristotele",
+      "Q859": "Platone",
+      "Q913": "Socrate",
+      "Q203445": "Porfirio",
+      "Q1541": "Cicerone",
+      "Q310076": "Ulpiano",
+      "Q356433": "Prisciano",
+      "Q247137": "Donato",
+      "Q37340": "Apollo",
+      "Q70899": "Adamo",
+      "Q9181": "Abramo",
+      "Q207389": "Rachele",
+      "Q145746": "Giuseppe, figlio di Giacobbe",
+      "Q1148687": "Putifarre",
+      "Q9077": "Mosè",
+      "Q158825": "Geremia",
+      "Q33923": "Pietro apostolo"
+    }
   },
   "parametri": {
     "duplicati": {
