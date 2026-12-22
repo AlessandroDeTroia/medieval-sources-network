@@ -2,6 +2,8 @@
 
 Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516), AGPL-3.0-or-later
 """
+from datetime import date
+
 import pytest
 
 from apps.notifications.models import Notifica
@@ -71,6 +73,43 @@ def test_una_fonte_spenta_non_conta_nelle_schede_ne_in_esplora(client_amministra
     client_amministratore.post(f"/api/fonti/{altra.pk}/attiva/", {"attiva": True}, format="json")
     assert schede.solo_in_fonti_spente(schede.id_versioni_in_uso()) == []             # riaccesa: nessuna nascosta
     assert nascoste <= {e["id"] for e in anonimo.get("/api/entita/", {"stato": "tutte"}).json()["results"]}
+
+
+@pytest.mark.req("REQ-AGG-09", "REQ-ANA-05", "REQ-ANA-10")
+def test_la_linea_del_tempo_non_mostra_gli_anni_di_una_fonte_spenta(client_amministratore, anonimo, due_fonti):
+    """Anni, documenti datati e a data ereditata, menzioni della persona scelta: tutto viene dalle sole fonti attive,
+    anche se la stessa combinazione era già in cache con la fonte accesa e anche se la si chiede per numero."""
+    fonte, altra = due_fonti
+    for f, anno, ereditata in ((fonte, 1250, 1255), (altra, 950, 1390)):
+        docs = f.versions.get().documents.order_by("pk")
+        docs.update(date_not_before=None, date_not_after=None)
+        primo = docs.first()                                           # uno con data propria, gli altri ereditano
+        primo.date_not_before = primo.date_not_after = date(anno, 6, 1)
+        primo.save()
+        f.copertura_da, f.copertura_a = date(ereditata, 1, 1), date(ereditata, 12, 31)
+        f.save()
+    persone = [e.pk for e in Entity.objects.filter(label="Manfredi di Svevia", mentions__isnull=False).distinct()]
+    chiesta = {"persona": ",".join(map(str, persone)), "inferenze": "1"}
+
+    def linea(**altro):
+        r = anonimo.get("/api/esplora/", {**chiesta, **altro}).json()
+        d = r["disponibili"]
+        return ({x["anno"] for x in d["linea_del_tempo"]}, d["anni"], d["anni_con_ereditate"],
+                {x["anno"] for x in r["persona_nel_tempo"]}, d["documenti"]["totale"])
+
+    tutte = linea()
+    assert tutte[0] == {950, 1250, 1255, 1390} and tutte[1] == {"min": 950, "max": 1250}
+    assert tutte[3] & {950, 1390} and tutte[3] & {1250, 1255}
+    assert linea() == tutte                                            # ora è in cache
+    disattiva(client_amministratore, altra)
+    sola = linea()
+    assert sola[:3] == ({1250, 1255}, {"min": 1250, "max": 1250}, {"min": 1250, "max": 1255})
+    assert sola[3] <= {1250, 1255} and sola[4] == fonte.versions.get().documents.count()
+    assert linea(fonti=f"{fonte.pk},{altra.pk}") == sola               # un indirizzo salvato prima di scollegarla
+    assert linea(date="ereditate", dal=900, al=1400)[:4] == sola[:4]
+    assert anonimo.get("/api/esplora/", {"fonti": altra.pk}).status_code == 400
+    client_amministratore.post(f"/api/fonti/{altra.pk}/attiva/", {"attiva": True}, format="json")
+    assert linea() == tutte
 
 
 @pytest.mark.req("REQ-AGG-09")

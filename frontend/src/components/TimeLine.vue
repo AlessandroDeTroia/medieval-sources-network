@@ -4,9 +4,15 @@
      clic con Maiusc: estende il periodo fino a quell'anno.
      I documenti senza data propria, con la data ereditata dalla fonte o dalla raccolta (REQ-ARR-26), stanno sopra
      i datati nello stesso colore ma più chiari e tratteggiati: un valore più chiaro e una trama si leggono come
-     «meno certo», un colore diverso no (MacEachren et al. 2012). -->
+     «meno certo», un colore diverso no (MacEachren et al. 2012).
+     Zoom (REQ-ANA-31): la finestra di anni in vista si stringe con la rotellina, i pulsanti o la striscia d'insieme in
+     basso, che mostra sempre tutto l'arco e dove ci si trova. Trascinando sulle colonne si sceglie il periodo. La
+     finestra non cambia la rete: solo il periodo la cambia. -->
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { ChevronLeft, ChevronRight, Maximize2, ScanSearch, ZoomIn, ZoomOut } from 'lucide-vue-next'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { ANNI_MINIMI, ampiezza, dentro, ingrandisci, intorno, passoTacche, sposta, uguali, type Finestra } from '../tempo'
+import IconaAzione from './IconaAzione.vue'
 
 const props = defineProps<{
   series: { anno: number; documenti: number; ereditati?: number }[]
@@ -18,10 +24,12 @@ const props = defineProps<{
   dal: number | null; al: number | null
   /** striscia bassa, larga quanto il riquadro, con la spiegazione a richiesta (Esplora a tutto schermo) */
   compatta?: boolean
+  /** quante fonti danno i dati della linea: quelle scollegate non ci sono (REQ-AGG-09) */
+  fonti?: number
 }>()
 const emit = defineEmits<{ period: [dal: number, al: number] }>()
 
-// compatta: il disegno ha la larghezza vera del riquadro, così resta basso senza schiacciare le scritte
+// il disegno ha la larghezza vera del riquadro: le date restano leggibili anche in una striscia bassa o sul telefono
 const figura = ref<HTMLElement | null>(null)
 const larghezza = ref(900)
 let osserva: ResizeObserver | null = null
@@ -31,71 +39,240 @@ onMounted(() => {
   osserva.observe(figura.value)
 })
 onBeforeUnmount(() => osserva?.disconnect())
-const W = computed(() => props.compatta ? Math.max(300, larghezza.value) : 900)
-const H = computed(() => props.compatta ? 72 : 150)
-const PAD = computed(() => props.compatta ? 16 : 28)
-const years = computed(() => {
+const W = computed(() => Math.max(240, larghezza.value))
+const H = computed(() => props.compatta ? 62 : 150)
+const PAD = computed(() => props.compatta || W.value < 600 ? 16 : 28)
+/** margine sopra le colonne: i comandi stanno già su una riga loro */
+const SU = computed(() => props.compatta ? 6 : PAD.value)
+/** Tutto l'arco dei dati: dal primo all'ultimo anno con documenti o menzioni. */
+const limiti = computed<Finestra | null>(() => {
   const all = [...props.series.map(s => s.anno), ...(props.persona ?? []).map(s => s.anno)]
-  if (!all.length) return [] as number[]
-  const a = Math.min(...all), b = Math.max(...all)
-  return Array.from({ length: b - a + 1 }, (_, i) => a + i)
+  return all.length ? { da: Math.min(...all), a: Math.max(...all) } : null
 })
+/** La finestra scelta con lo zoom; null: tutto l'arco. */
+const scelta = ref<Finestra | null>(null)
+const finestra = computed<Finestra | null>(() => limiti.value && (scelta.value ? dentro(scelta.value, limiti.value) : limiti.value))
+const ingrandita = computed(() => !!limiti.value && !uguali(finestra.value!, limiti.value))
+const zoomabile = computed(() => !!limiti.value && ampiezza(limiti.value) > ANNI_MINIMI)
+function guarda(f: Finestra) { scelta.value = limiti.value && !uguali(f, limiti.value) ? f : null }
+// cambiando fonti la finestra resta se cade ancora nell'arco dei dati, altrimenti si torna a vedere tutto
+watch(limiti, l => { if (l && scelta.value && (scelta.value.a < l.da || scelta.value.da > l.a)) scelta.value = null })
+const periodo = computed<Finestra | null>(() => {
+  if (!limiti.value || (props.dal === null && props.al === null)) return null
+  return { da: props.dal ?? Math.min(limiti.value.da, props.al!), a: props.al ?? Math.max(limiti.value.a, props.dal!) }
+})
+// un periodo scelto altrove (dai filtri, dall'indirizzo) e fuori dalla finestra: la finestra lo raggiunge
+watch(periodo, p => {
+  const f = finestra.value
+  if (p && f && ingrandita.value && (p.a < f.da || p.da > f.a)) guarda(intorno(p, limiti.value!))
+})
+const years = computed(() => finestra.value
+  ? Array.from({ length: ampiezza(finestra.value) }, (_, i) => finestra.value!.da + i) : [])
 const docs = computed(() => new Map(props.series.map(s => [s.anno, s.documenti])))
 const eredi = computed(() => new Map(props.series.map(s => [s.anno, s.ereditati ?? 0])))
 const conEredi = computed(() => props.series.some(s => (s.ereditati ?? 0) > 0))
 const pers = computed(() => new Map((props.persona ?? []).map(s => [s.anno, s.menzioni + (props.ereditate ? s.menzioni_ereditate ?? 0 : 0)])))
-const maxDocs = computed(() => Math.max(1e-9, ...props.series.map(s => s.documenti + (s.ereditati ?? 0))))
-const h = (v: number) => v / maxDocs.value * (H.value - 2 * PAD.value)
+/** L'altezza si misura sugli anni in vista: ingrandendo si leggono anche gli anni con pochi documenti. */
+const maxDocs = computed(() => Math.max(1e-9, ...years.value.map(y => (docs.value.get(y) ?? 0) + (eredi.value.get(y) ?? 0))))
+const h = (v: number) => v / maxDocs.value * (H.value - PAD.value - SU.value)
 const fmt = (v: number) => v.toLocaleString('it-IT', { maximumFractionDigits: 2 })
-const maxPers = computed(() => Math.max(1e-9, ...(props.persona ?? []).map(s => s.menzioni)))
+const maxPers = computed(() => Math.max(1e-9, ...years.value.map(y => pers.value.get(y) ?? 0)))
 const step = computed(() => (W.value - 2 * PAD.value) / Math.max(1, years.value.length))
 const x = (i: number) => PAD.value + i * step.value
 const inPeriod = (y: number) => (props.dal === null || y >= props.dal) && (props.al === null || y <= props.al)
 const filtered = computed(() => props.dal !== null || props.al !== null)
 const personaPath = computed(() => years.value
-  .map((y, i) => `${i ? 'L' : 'M'}${x(i) + step.value / 2},${H.value - PAD.value - (pers.value.get(y) ?? 0) / maxPers.value * (H.value - 2 * PAD.value)}`).join(' '))
-const ticks = computed(() => {
-  const n = years.value.length
-  const every = n <= 12 ? 1 : n <= 60 ? 5 : n <= 150 ? 10 : n <= 400 ? 25 : 50
-  return years.value.map((y, i) => ({ y, i })).filter(t => t.y % every === 0 || n === 1)
+  .map((y, i) => `${i ? 'L' : 'M'}${x(i) + step.value / 2},${H.value - PAD.value - (pers.value.get(y) ?? 0) / maxPers.value * (H.value - PAD.value - SU.value)}`).join(' '))
+const tacche = (anni: number[], passo: number) => anni.map((y, i) => ({ y, i })).filter(t => t.y % passo === 0 || anni.length === 1)
+const ticks = computed(() => tacche(years.value, passoTacche(step.value)))
+
+// ------------------------------------------------------------------ striscia d'insieme: tutto l'arco, sempre
+const HI = 26
+const passoInsieme = computed(() => (W.value - 2 * PAD.value) / Math.max(1, limiti.value ? ampiezza(limiti.value) : 1))
+const xi = (y: number) => PAD.value + (y - (limiti.value?.da ?? 0)) * passoInsieme.value
+const profilo = computed(() => {
+  // radice quadrata: un anno eccezionale non cancella gli altri; qui si cerca dove guardare, le altezze si leggono sopra
+  const max = Math.max(1e-9, ...props.series.map(s => s.documenti + (s.ereditati ?? 0)))
+  return props.series.map(s => `M${(xi(s.anno) + passoInsieme.value / 2).toFixed(1)},${HI - 10}v${(-Math.sqrt((s.documenti + (s.ereditati ?? 0)) / max) * (HI - 13)).toFixed(1)}`).join('')
+})
+const tickInsieme = computed(() => {
+  const l = limiti.value
+  if (!l) return []
+  const passo = passoTacche(passoInsieme.value, 60)
+  return Array.from({ length: ampiezza(l) }, (_, i) => l.da + i).filter(y => y % passo === 0)
 })
 
+// ------------------------------------------------------------------ rotellina, trascinamento, clic
+const disegno = ref<SVGSVGElement | null>(null)
+const insieme = ref<SVGSVGElement | null>(null)
+/** Dal puntatore alla coordinata del disegno, che si adatta alla larghezza del riquadro. */
+function ascissa(svg: SVGSVGElement | null, ev: MouseEvent): number {
+  const r = svg?.getBoundingClientRect()
+  return r?.width ? (ev.clientX - r.left) / r.width * W.value : 0
+}
+const stringi = (y: number, f: Finestra) => Math.max(f.da, Math.min(y, f.a))
+const annoA = (ev: MouseEvent) => stringi(finestra.value!.da + Math.floor((ascissa(disegno.value, ev) - PAD.value) / step.value), finestra.value!)
+const annoInsieme = (ev: MouseEvent) => stringi(limiti.value!.da + Math.floor((ascissa(insieme.value, ev) - PAD.value) / passoInsieme.value), limiti.value!)
+
+function zoom(fattore: number, perno?: number) {
+  if (finestra.value) guarda(ingrandisci(finestra.value, limiti.value!, fattore, perno))
+}
+function scorri(verso: number) {
+  if (finestra.value) guarda(sposta(finestra.value, limiti.value!, verso * Math.max(1, Math.round(ampiezza(finestra.value) / 3))))
+}
+let giro = 0
+/** La rotellina ingrandisce; con Maiusc, o di lato, scorre. Dove la pagina scorre (disegno non compatto) serve Ctrl o Cmd. */
+function rotella(ev: WheelEvent) {
+  if (!zoomabile.value) return
+  const dito = ev.deltaMode === 1 ? 30 : 1                 // alcuni browser contano righe, non pixel
+  const lato = ev.shiftKey ? ev.deltaY || ev.deltaX : Math.abs(ev.deltaX) > Math.abs(ev.deltaY) ? ev.deltaX : 0
+  if (!props.compatta && !ev.ctrlKey && !ev.metaKey && !lato) return
+  if (lato && !ingrandita.value) return
+  ev.preventDefault()
+  giro += (lato || ev.deltaY) * dito * (ev.ctrlKey ? 4 : 1)   // il pizzico sul trackpad arriva come Ctrl con passi piccoli
+  if (Math.abs(giro) < 40) return
+  const verso = Math.sign(giro)
+  giro = 0
+  if (lato) guarda(sposta(finestra.value!, limiti.value!, verso * Math.max(1, Math.round(ampiezza(finestra.value!) / 12))))
+  else zoom(verso > 0 ? 1.25 : 0.8, annoA(ev))
+}
+
+/** Periodo che si sta trascinando sulle colonne: si sceglie al rilascio, così la rete si calcola una volta sola. */
+const tratto = ref<Finestra | null>(null)
+const sotto = ref<number | null>(null)
+let partenza: { anno: number; x: number } | null = null
+let trascinato = false
+const cattura = (ev: PointerEvent) => (ev.currentTarget as Element).setPointerCapture?.(ev.pointerId)
+function premi(ev: PointerEvent) {
+  trascinato = false
+  if (ev.button || ev.shiftKey) return
+  partenza = { anno: annoA(ev), x: ev.clientX }
+}
+function muovi(ev: PointerEvent) {
+  sotto.value = annoA(ev)
+  if (!partenza) return
+  if (!trascinato && Math.abs(ev.clientX - partenza.x) < 5) return
+  if (!trascinato) { trascinato = true; cattura(ev) }
+  tratto.value = { da: Math.min(partenza.anno, sotto.value), a: Math.max(partenza.anno, sotto.value) }
+}
+function lascia() {
+  const t = tratto.value
+  partenza = null; tratto.value = null
+  if (t) emit('period', t.da, t.a)
+}
+function annulla() { partenza = null; tratto.value = null }
+function esci() { sotto.value = null; if (!trascinato) partenza = null }
+
 function pick(y: number, ev: MouseEvent) {
+  if (trascinato) { trascinato = false; return }           // il clic che chiude un trascinamento non sceglie un anno
   if (ev.shiftKey && (props.dal !== null || props.al !== null)) {
     const a = props.dal ?? props.al!, b = props.al ?? props.dal!
     emit('period', Math.min(a, b, y), Math.max(a, b, y))
   } else emit('period', y, y)
 }
+
+/** Sulla striscia: i bordi della finestra la allargano o la stringono, il centro la sposta, fuori se ne apre una nuova. */
+let presa: { modo: 'da' | 'a' | 'sposta' | 'nuova'; anno: number; f: Finestra } | null = null
+function premiInsieme(ev: PointerEvent) {
+  if (ev.button) return
+  cattura(ev)
+  const f = finestra.value!, l = limiti.value!, px = ascissa(insieme.value, ev), anno = annoInsieme(ev)
+  const sx = Math.abs(px - xi(f.da)), dx = Math.abs(px - xi(f.a + 1))
+  if (Math.min(sx, dx) <= 9) presa = { modo: sx < dx ? 'da' : 'a', anno, f }
+  else if (ingrandita.value && anno >= f.da && anno <= f.a) presa = { modo: 'sposta', anno, f }
+  else {
+    presa = { modo: 'nuova', anno, f }
+    if (ingrandita.value) guarda(sposta(f, l, anno - Math.round((f.da + f.a) / 2)))
+  }
+}
+function muoviInsieme(ev: PointerEvent) {
+  if (!presa) return
+  const l = limiti.value!, anno = annoInsieme(ev), { modo, f } = presa
+  const minimo = ANNI_MINIMI - 1
+  if (modo === 'sposta') guarda(sposta(f, l, anno - presa.anno))
+  else if (modo === 'da') guarda({ da: Math.max(l.da, Math.min(anno, f.a - minimo)), a: f.a })
+  else if (modo === 'a') guarda({ da: f.da, a: Math.min(l.a, Math.max(anno, f.da + minimo)) })
+  else if (Math.abs(anno - presa.anno) >= minimo) guarda({ da: Math.min(anno, presa.anno), a: Math.max(anno, presa.anno) })
+}
+function lasciaInsieme() { presa = null }
+
+// ------------------------------------------------------------------ che cosa si sta leggendo, in parole
+const intervallo = (f: Finestra) => f.da === f.a ? String(f.da) : `${f.da}–${f.a}`
+function descrivi(y: number): string {
+  const e = eredi.value.get(y)
+  return `${y}: ${fmt(docs.value.get(y) ?? 0)} documenti datati${e ? ` · ${fmt(e)} con data ereditata` : ''}`
+    + (props.persona?.length ? ` · ${fmt(pers.value.get(y) ?? 0)} menzioni ${(props.quante ?? 1) > 1 ? 'delle persone scelte' : 'della persona'}` : '')
+}
+const banda = computed(() => {
+  const p = tratto.value ?? periodo.value, f = finestra.value
+  if (!p || !f || p.a < f.da || p.da > f.a) return null
+  const da = Math.max(p.da, f.da), a = Math.min(p.a, f.a)
+  return { x: x(da - f.da), w: (a - da + 1) * step.value }
+})
 </script>
 
 <template>
   <figure ref="figura" class="timeline" :class="{ compatta }">
-    <svg v-if="years.length" :viewBox="`0 0 ${W} ${H}`" role="img"
-         :aria-label="`Documenti per anno dal ${years[0]} al ${years[years.length - 1]}`">
-      <g v-for="(y, i) in years" :key="y" class="year" @click="pick(y, $event)">
-        <title>{{ y }}: {{ fmt(docs.get(y) ?? 0) }} documenti datati{{ eredi.get(y) ? ` · ${fmt(eredi.get(y)!)} con data ereditata` : '' }}{{ persona?.length ? ` · ${(pers.get(y) ?? 0).toLocaleString('it-IT', { maximumFractionDigits: 2 })} menzioni ${(quante ?? 1) > 1 ? 'delle persone scelte' : 'della persona'}` : '' }}</title>
-        <rect :x="x(i)" :y="PAD" :width="step" :height="H - 2 * PAD" fill="transparent" />
-        <rect v-if="docs.get(y)" :x="x(i) + step * 0.1" :width="Math.max(step * 0.8, 1)"
-              :y="H - PAD - h(docs.get(y)!)" :height="h(docs.get(y)!)"
-              :class="['bar', { fuori: filtered && !inPeriod(y) }]" />
-        <rect v-if="eredi.get(y)" :x="x(i) + step * 0.1" :width="Math.max(step * 0.8, 1)"
-              :y="H - PAD - h((docs.get(y) ?? 0) + eredi.get(y)!)" :height="h(eredi.get(y)!)"
-              :class="['bar', 'ereditata', { fuori: filtered && (!inPeriod(y) || !ereditate) }]" />
-      </g>
-      <defs><pattern id="tratteggio-ereditate" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-        <rect width="5" height="5" class="trama-fondo" /><line x1="0" y1="0" x2="0" y2="5" class="trama" /></pattern></defs>
-      <path v-if="persona?.length" :d="personaPath" :class="['persona', { 'con-ereditate': ereditate }]" />
-      <line :x1="PAD" :x2="W - PAD" :y1="H - PAD" :y2="H - PAD" class="axis" />
-      <text v-for="t in ticks" :key="t.y" :x="x(t.i) + step / 2" :y="H - PAD + 14" class="tick">{{ t.y }}</text>
-    </svg>
+    <template v-if="years.length">
+      <div class="barra">
+        <p class="letto">
+          <template v-if="tratto"><strong>{{ intervallo(tratto) }}</strong> · lascia per scegliere il periodo</template>
+          <template v-else-if="sotto !== null">{{ descrivi(sotto) }}</template>
+          <template v-else>In vista <strong>{{ intervallo(finestra!) }}</strong><template v-if="periodo"> · periodo scelto <strong>{{ intervallo(periodo) }}</strong></template></template>
+        </p>
+        <div v-if="zoomabile" class="zoom" role="group" aria-label="Zoom della linea del tempo">
+          <IconaAzione :icona="ChevronLeft" etichetta="Anni precedenti" variante="tenue" lato="destra" :disabilitato="finestra!.da === limiti!.da" @click="scorri(-1)" />
+          <IconaAzione :icona="ZoomOut" etichetta="Riduci: più anni in vista" variante="tenue" lato="destra" :disabilitato="!ingrandita" @click="zoom(2)" />
+          <IconaAzione :icona="ZoomIn" etichetta="Ingrandisci: meno anni in vista" variante="tenue" lato="destra" :disabilitato="ampiezza(finestra!) <= ANNI_MINIMI" @click="zoom(0.5, periodo && banda ? (Math.max(periodo.da, finestra!.da) + Math.min(periodo.a, finestra!.a)) / 2 : undefined)" />
+          <IconaAzione :icona="ChevronRight" etichetta="Anni seguenti" variante="tenue" lato="destra" :disabilitato="finestra!.a === limiti!.a" @click="scorri(1)" />
+          <IconaAzione v-if="periodo" :icona="ScanSearch" etichetta="Ingrandisci sul periodo scelto" variante="tenue" lato="destra" @click="guarda(intorno(periodo, limiti!))" />
+          <IconaAzione :icona="Maximize2" :etichetta="`Tutto l'arco: ${intervallo(limiti!)}`" variante="tenue" lato="destra" :disabilitato="!ingrandita" @click="scelta = null" />
+        </div>
+      </div>
+      <svg ref="disegno" class="colonne" :viewBox="`0 0 ${W} ${H}`" role="img"
+           :aria-label="`Documenti per anno dal ${years[0]} al ${years[years.length - 1]}`"
+           @wheel="rotella" @pointerdown="premi" @pointermove="muovi" @pointerup="lascia" @pointercancel="annulla" @pointerleave="esci">
+        <rect v-if="banda" :x="banda.x" :width="banda.w" :y="SU - 6" :height="H - PAD - SU + 6" class="banda" />
+        <g v-for="(y, i) in years" :key="y" class="year" @click="pick(y, $event)">
+          <title>{{ descrivi(y) }}</title>
+          <rect :x="x(i)" :y="SU" :width="step" :height="H - PAD - SU" fill="transparent" />
+          <rect v-if="docs.get(y)" :x="x(i) + step * 0.1" :width="Math.max(step * 0.8, 1)"
+                :y="H - PAD - h(docs.get(y)!)" :height="h(docs.get(y)!)"
+                :class="['bar', { fuori: filtered && !inPeriod(y) }]" />
+          <rect v-if="eredi.get(y)" :x="x(i) + step * 0.1" :width="Math.max(step * 0.8, 1)"
+                :y="H - PAD - h((docs.get(y) ?? 0) + eredi.get(y)!)" :height="h(eredi.get(y)!)"
+                :class="['bar', 'ereditata', { fuori: filtered && (!inPeriod(y) || !ereditate) }]" />
+        </g>
+        <defs><pattern id="tratteggio-ereditate" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+          <rect width="5" height="5" class="trama-fondo" /><line x1="0" y1="0" x2="0" y2="5" class="trama" /></pattern></defs>
+        <path v-if="persona?.length" :d="personaPath" :class="['persona', { 'con-ereditate': ereditate }]" />
+        <line :x1="PAD" :x2="W - PAD" :y1="H - PAD" :y2="H - PAD" class="axis" />
+        <text v-for="t in ticks" :key="t.y" :x="x(t.i) + step / 2" :y="H - PAD + 14" class="tick">{{ t.y }}</text>
+      </svg>
+      <!-- l'insieme: da qui si vede sempre dove cade la finestra; i pulsanti sopra fanno le stesse cose da tastiera -->
+      <svg v-if="zoomabile" ref="insieme" class="insieme" :class="{ ingrandita }" :viewBox="`0 0 ${W} ${HI}`" aria-hidden="true"
+           @pointerdown="premiInsieme" @pointermove="muoviInsieme" @pointerup="lasciaInsieme" @pointercancel="lasciaInsieme" @dblclick="scelta = null">
+        <rect x="0" y="0" :width="W" :height="HI" fill="transparent" />
+        <rect v-if="periodo" class="banda" :x="xi(stringi(periodo.da, limiti!))" y="0" :height="HI - 10"
+              :width="Math.max(2, xi(stringi(periodo.a, limiti!) + 1) - xi(stringi(periodo.da, limiti!)))" />
+        <path :d="profilo" class="profilo" :style="{ strokeWidth: Math.max(1, passoInsieme * 0.8) }" />
+        <text v-for="y in tickInsieme" :key="y" :x="xi(y) + passoInsieme / 2" :y="HI - 1" class="tacca">{{ y }}</text>
+        <rect class="finestra" :x="xi(finestra!.da)" y="0.75" :width="xi(finestra!.a + 1) - xi(finestra!.da)" :height="HI - 10.5" />
+        <rect v-for="y in [finestra!.da, finestra!.a + 1]" :key="y" class="maniglia" :x="xi(y) - 2.5" y="1" width="5" :height="HI - 11" rx="1.5" />
+      </svg>
+    </template>
     <p v-else class="muted">Nessun documento datato nell'ambito scelto.</p>
     <figcaption class="muted">
       <!-- compatta: la spiegazione si apre a richiesta; altrimenti è sempre aperta e il titoletto non si vede -->
-      <details :open="!compatta || undefined"><summary>Documenti per anno: come si legge</summary>Documenti per anno, con il peso aoristico: un atto datato a un intervallo di più anni si ripartisce su di essi
+      <details :open="!compatta || undefined"><summary>Come si legge</summary>Documenti per anno, con il peso aoristico: un atto datato a un intervallo di più anni si ripartisce su di essi
       (Ratcliffe 2000).<template v-if="conEredi"> In chiaro e tratteggiati, sopra i datati, i documenti senza data propria
       con la data ereditata dalla fonte o dalla raccolta: si spalmano su tutti gli anni dell'opera, quindi riempiono la
       linea ma non dicono quando accadde ciò che raccontano.{{ ereditate ? ' Sono nel periodo scelto.' : ' Non entrano nel periodo se non lo chiedi.' }}</template><template v-if="persona?.length"> La linea segna le menzioni {{ (quante ?? 1) > 1 ? 'delle persone scelte, sommate' : 'della persona scelta' }}.</template>
-      Clic su un anno per sceglierlo come periodo; Maiusc+clic per estenderlo.</details>
+      <template v-if="fonti">{{ ' ' }}{{ fonti === 1 ? 'I dati vengono da 1 fonte collegata' : `I dati vengono da ${fonti} fonti collegate` }}: quelle scollegate non contano.</template>
+      Clic su un anno per sceglierlo come periodo; Maiusc+clic per estenderlo; trascina sulle colonne per scegliere più anni.
+      <template v-if="zoomabile">Per ingrandire: {{ compatta ? 'la rotellina' : 'Ctrl (o Cmd) e la rotellina' }}, i pulsanti, o la striscia in basso, che mostra tutto l'arco (altezze attenuate):
+      trascinane i bordi per stringere gli anni in vista, il centro per spostarti. L'altezza delle colonne si misura sugli anni in vista;
+      lo zoom non cambia la rete, il periodo sì.</template></details>
     </figcaption>
   </figure>
 </template>
@@ -107,8 +284,29 @@ svg { width: 100%; height: auto; display: block; }
 .compatta { padding: .3rem .6rem; }
 .compatta figcaption { font-size: .78rem; }
 .compatta summary { cursor: pointer; }
+/* striscia bassa: la spiegazione chiusa sta sulla riga dei comandi, aperta va a tutta larghezza sotto il disegno */
+.compatta { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; column-gap: .8rem; }
+.compatta .barra { display: contents; }
+.compatta .zoom { grid-column: 3; grid-row: 1; }
+.compatta .letto { grid-column: 1; grid-row: 1; }
+.compatta svg, .compatta > .muted:not(figcaption) { grid-column: 1 / -1; }
+.compatta figcaption { grid-column: 2; grid-row: 1; margin: 0; }
+.compatta figcaption:has(details[open]) { grid-column: 1 / -1; grid-row: auto; }
 .compatta details[open] { max-height: 7rem; overflow-y: auto; }
 .year { cursor: pointer; }
+.barra { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .1rem .8rem; }
+.letto { margin: 0; font-size: .85rem; font-variant-numeric: tabular-nums; min-height: 1.4em; }
+.zoom { display: flex; gap: .1rem; margin-left: auto; }
+.zoom :deep(.pulsante) { min-width: 1.75rem; min-height: 1.75rem; padding: .1rem .3rem; }
+.colonne, .insieme { touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.insieme { margin-top: .15rem; cursor: crosshair; }
+.insieme.ingrandita { cursor: pointer; }
+.banda { fill: var(--highlight); }
+.profilo { stroke: var(--graph-muted); fill: none; }
+.finestra { fill: var(--accent); fill-opacity: .06; stroke: var(--accent); stroke-width: 1; }
+.ingrandita .finestra { fill-opacity: .14; cursor: grab; }
+.maniglia { fill: var(--accent); cursor: ew-resize; }
+.tacca { font-size: 8.5px; fill: var(--muted); text-anchor: middle; font-family: var(--font-body); }
 .year:hover rect:first-child { fill: var(--highlight); }
 .bar { fill: var(--place); }
 .bar.fuori { fill: var(--graph-muted); }

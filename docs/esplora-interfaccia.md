@@ -258,6 +258,16 @@ in `frontend/tests/esplora.test.ts`.
   unità, senza la rete ego, e si chiedono solo quando servono (mappa, «Dove», un nodo o un luogo scelto). Nella
   versione dimostrativa sono precalcolati anche per decenni e anni; dove manca il periodo si usano quelli di tutto
   l'ambito, e la nota sotto la mappa lo dice.
+- **Zoom della linea del tempo** (REQ-ANA-31). Su un arco come 900–1400 un anno è largo poco più di un pixel. La finestra
+  di anni in vista si stringe con la rotellina (dove la pagina scorre, con Ctrl o Cmd), con i pulsanti, anche «ingrandisci
+  sul periodo scelto», o con la striscia d'insieme sotto le colonne: i bordi la stringono, il centro la sposta, un doppio
+  clic torna a tutto l'arco. Le date in vista e il periodo sono sempre scritti; le altezze si misurano sugli anni in
+  vista. Trascinando sulle colonne si sceglie il periodo, e la rete si calcola una volta sola, al rilascio. La finestra
+  non cambia la rete e non sta nell'indirizzo: solo il periodo sì. La logica è in `frontend/src/tempo.ts`.
+- **Fonti scollegate e linea del tempo.** Anni, documenti e menzioni della persona vengono dalle sole versioni in uso
+  delle fonti attive (REQ-AGG-09), anche quando la stessa combinazione era in cache o l'indirizzo nomina la fonte
+  scollegata: lo verifica `test_la_linea_del_tempo_non_mostra_gli_anni_di_una_fonte_spenta`. La spiegazione sotto la
+  linea dice da quante fonti collegate vengono i dati.
 - **«Che cosa succede senza…».** Toglie una persona dalla rete disegnata e dice quante parti separate restano e chi
   perde tutti i legami: è un esperimento sulla vista, i dati e le misure non cambiano.
 - **Esporta.** Scheda con domanda, indirizzo, fonti e versioni, rete e impronta, scelte, lettura, avvertenze, licenze,
