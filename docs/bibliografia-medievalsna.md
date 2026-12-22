@@ -8,12 +8,13 @@ se ne è letto, che cosa insegna e quali requisiti ne sono nati o cambiati. Sono
 
 ## Come sono stati letti
 
-- **Testo**: 19 voci. Rosé 2011 (nella traduzione spagnola) e Rosé 2017 sono stati letti per intero sui PDF, e numeri e
-  affermazioni ricontrollati lì. Per le altre lette ora la lettura è passata da un riassunto automatico del testo in rete, con le frasi
+- **Testo**: 21 voci. Lemercier 2005, Rosé 2011 (nella traduzione spagnola), Rosé 2016 e Rosé 2017 sono stati letti per
+  intero sui PDF, e numeri e affermazioni ricontrollati lì. Rosé 2016 è il testo di un intervento a un convegno (Nizza,
+  settembre 2016). Per le altre voci lette ora la lettura è passata da un riassunto automatico del testo in rete, con le frasi
   decisive ricontrollate nello stesso modo. Alcuni testi lunghi sono stati letti solo in parte. **Numeri e citazioni
   vanno verificati sull'originale prima di riusarli in una pubblicazione.**
 - **Solo riassunto, materiali o presentazione**: 7 voci. Non fondano da sole nessun requisito.
-- **Non letti**: 55 voci, perché a pagamento, solo a stampa, non trovate in rete, protette da un blocco per i lettori
+- **Non letti**: 53 voci, perché a pagamento, solo a stampa, non trovate in rete, protette da un blocco per i lettori
   automatici, oppure non cercate.
 
 I tre articoli di Wikipedia e i blog in fondo alla pagina o tra le voci (Jarrett 2008, Stone 2012) non sono stati usati
@@ -88,8 +89,8 @@ nota breve della Economic History Society, non sottoposta a revisione tra pari e
 Tra i 681 testimoni dei documenti regi della «Scotland proper» le donne sono 2
 ([Hammond, Jackson 2017, p. 437](https://poms.kdl.kcl.ac.uk/documents/112/WHOLE_BOOK_Pt3.pdf)); nella rete di parentela
 della stessa banca dati sono invece 7 tra le prime 30 per betweenness. Il risultato dipende dal tipo di legame. Rosé
-mostra lo stesso per la regina Emma: dai soli diplomi risulta attiva accanto al re, mentre con le cronache, secondo
-l'autrice, sarebbe molto più periferica ([Rosé 2017](https://core.ac.uk/download/213649074.pdf)). Per la nobiltà
+mostra che anche la fonte cambia il risultato: la regina Emma negli atti fa da tramite tra il re e il proprio fratello, negli
+Annali di Flodoardo è ai margini (più avanti, «Atti e cronache»). Per la nobiltà
 dell'Île-de-France si conosce il 48,68% dei nonni paterni e il 15,43% delle nonne materne
 ([Nabias 2018](https://arcs.episciences.org/9234)).
 
@@ -99,6 +100,32 @@ in copie moderne che tagliano le sottoscrizioni: chi è documentato da atti comp
 una rete più densa ([Rosé 2011](https://www.redalyc.org/pdf/931/93122518005.pdf)).
 
 → REQ-QUA-11 (nuovo), REQ-ANA-18, REQ-RET-11.
+
+### Atti e cronache: due reti della stessa persona
+
+Rosé ha rifatto lo studio su Emma aggiungendo agli atti gli Annali di Flodoardo, canonico di Reims: 287 legami e una
+trentina di persone in più per gli anni 919-934 (Rosé 2016). Le due immagini si contraddicono. Negli atti il re Raoul e
+Ugo il Grande, marito e fratello di Emma, non hanno quasi legami diretti e passano da lei; in Flodoardo sono la coppia più
+legata di tutte (19 interazioni), ed Emma non ha legami con il fratello. Erberto di Vermandois, centrale nella cronaca, è
+quasi invisibile negli atti. Contano il genere della fonte e chi scrive: Flodoardo guarda dal Nord-Est del regno ed era
+stato messo al bando e confinato nelle lotte che racconta. La conclusione è che le fonti si possono unire per prova, ma va sempre
+conservata la possibilità di tenerle separate.
+
+La cronaca pone anche problemi di registrazione: gruppi senza nomi, fedeltà note solo quando si rompono, giuramenti
+chiesti e rifiutati, alleanza e guerra nello stesso anno. Rosé non scioglie i gruppi, non restituisce legami non attestati
+e tiene le opposizioni fuori dal calcolo delle interazioni, perché sono legami negativi.
+
+→ REQ-RET-15 (nuovo), REQ-ANA-18, REQ-ARR-22, REQ-RET-10.
+
+### Il disegno non è un'analisi
+
+Lemercier ricorda che di un grafo sono definiti solo i legami: lunghezza dei tratti e posizione dei punti sono arbitrarie.
+Il disegno mostra inoltre i legami più dei non-legami e può dare un'immagine troppo pacifica della società. Le misure
+aiutano, ma la forma da sola non dice nulla: un intermediario può avere potere o essere vulnerabile, e chi ha più legami
+non è per questo influente. Negli atti, infine, chi manca può essere soltanto lontano
+([Lemercier 2005](https://doi.org/10.3917/rhmc.522.0088)).
+
+→ REQ-CMP-14 (nuovo), REQ-CMP-02, REQ-QUA-11.
 
 ### Quanto dura un legame
 
@@ -157,18 +184,21 @@ il motivo dichiarato ([Bodard 2021, ISAW Papers 20.4](https://sas-space.sas.ac.u
 | REQ-ARR-33 | titoli e uffici come attestazioni datate | Fernández-Aceves 2019; Rosé 2011 |
 | REQ-VAL-22 | omonimi uniti e persone divise, trovati con la rete | Rossi et al. 2014 |
 | REQ-QUA-10 | dipendenza da un solo archivio | Ruffini-Ronzani 2016; Hammond, Jackson 2017 |
-| REQ-QUA-11 | chi la fonte non mostra | Hammond, Jackson 2017; Rosé 2011; Rosé 2017; Nabias 2018 |
+| REQ-QUA-11 | chi la fonte non mostra | Lemercier 2005; Hammond, Jackson 2017; Rosé 2011; Rosé 2017; Nabias 2018 |
 | REQ-RET-11 | confronto per tipo di atto | Hammond, Jackson 2017; Rosé 2011 |
 | REQ-RET-12 | prova della soglia di attestazioni comuni | Jackson, Hammond 2016 |
 | REQ-RET-13 | presenze d'ufficio, con e senza | Boulet et al. 2008 |
 | REQ-RET-14 | atti con la stessa lista di testimoni | Hammond, Jackson 2017 |
+| REQ-RET-15 | opposizioni e rotture come legami a parte | Rosé 2016 |
 | REQ-ANA-27 | posizioni per fasce e per gruppi | Chick 2021; Rosé 2011 |
 | REQ-ANA-28 | densità della rete ego | Hammond, Jackson 2017 |
 | REQ-ANA-29 | itinerario relazionale di una persona | Rosé 2011; Rosé 2017 |
 | REQ-ANA-30 | circuiti matrimoniali | Nabias 2018; Padgett 2011 |
 | REQ-CMP-13 | cambia la rete o la documentazione | Hammond, Jackson 2017; Ruffini-Ronzani 2016 |
+| REQ-CMP-14 | il disegno non è una carta della società | Lemercier 2005 |
 
-Precisati, senza cambiare stato: REQ-ARR-12, REQ-RET-05, REQ-RET-10, REQ-ANA-18, REQ-SIM-04, REQ-ESP-03.
+Precisati, senza cambiare stato: REQ-ARR-12, REQ-ARR-22, REQ-RET-05, REQ-RET-10, REQ-ANA-18, REQ-CMP-02, REQ-SIM-04,
+REQ-ESP-03.
 
 Per cominciare converrebbero REQ-RET-13, REQ-QUA-10 e REQ-CMP-13: toccano gli errori di lettura più facili da fare
 con i registri e chiedono dati che in buona parte il portale ha già. È una valutazione di progetto, non un risultato della
@@ -189,9 +219,9 @@ bibliografia.
 
 ## Elenco completo delle voci
 
-**Testo, letto per questa nota (16):** Boulet et al. 2008; Broux 2015 (*Graeco-Egyptian Naming Practices*); Collar et al.
-2014; Hammond, Jackson 2017 (ampie parti: non tutti i capitoli); Jackson, Hammond 2016; Nabias 2018; Ormerod, Roach 2004;
-Padgett 2011 (introduzione); Padgett 2011 (*Marriage and Elite Structure*); Rosé 2011 (traduzione spagnola); Rosé 2017;
+**Testo, letto per questa nota (18):** Boulet et al. 2008; Broux 2015 (*Graeco-Egyptian Naming Practices*); Collar et al.
+2014; Hammond, Jackson 2017 (ampie parti: non tutti i capitoli); Jackson, Hammond 2016; Lemercier 2005; Nabias 2018; Ormerod, Roach 2004;
+Padgett 2011 (introduzione); Padgett 2011 (*Marriage and Elite Structure*); Rosé 2011 (traduzione spagnola); Rosé 2016; Rosé 2017;
 Rossi et al. 2013 (uscito nel 2014); Ruffini-Ronzani 2016; van Vugt 2017; Wetherell 1998; SNAP (da Bodard 2021 e dalla
 presentazione del 2014, non dalla pagina indicata).
 
@@ -202,17 +232,16 @@ presentazione del 2014, non dalla pagina indicata).
 progetto); Gramsch 2013; Haseldine 2013; McShane 2018; Padgett, Ansell 1993; Padgett, McLean 2006; Rosé 2019 (solo i
 grafici supplementari).
 
-**Non letti (55):** Barnes 1954; Barry 2017; Barry 2019; Bennett 1984; Bergs 2005; Boulet et al. 2007; Broux 2015
+**Non letti (53):** Barnes 1954; Barry 2017; Barry 2019; Bennett 1984; Bergs 2005; Boulet et al. 2007; Broux 2015
 (*Double Names in Roman Egypt*); Broux 2015 (*Double Names and Elite Strategy*); Brughmans, Collar, Coward 2016; Buning
 2016; Burkhardt 2009; Burkhardt 2014; Carpenter 1994; Chick 2019; Collar 2011; Collar 2013; Fernández-Aceves 2016; Garnier
 2000; Graham 2006; Graham, Ruffini 2007; Gramsch (*Conflicts as a structure-forming force*); Herzberg 2015; Jackson 2017;
-Jarrett 2008; Jullien 2013; Lemercier 2005; Lemercier, Zalc 2008; McLean 2007; Mitschele 2013; Mitschele 2014; Mullett
+Jarrett 2008; Jullien 2013; Lemercier, Zalc 2008; McLean 2007; Mitschele 2013; Mitschele 2014; Mullett
 1997; Mullett 2005; Ormerod, Roach 2008; Polden 2006; Preiser-Kapeller, Daim 2015; Preiser-Kapeller 2015a; Preiser-Kapeller
 2015b; Preiser-Kapeller (*The Connected Empire*); Preiser-Kapeller (*Peaches to Samarkand*); Preiser-Kapeller
-(*Aristocrats, mercenaries*); Preiser-Kapeller (*Central Peripheries*); Raynaud 2014; Reyerson 2016; Rosé 2015; Rosé 2016;
+(*Aristocrats, mercenaries*); Preiser-Kapeller (*Central Peripheries*); Raynaud 2014; Reyerson 2016; Rosé 2015;
 Smith 1979; Steinová; Stone 2012a; Stone 2012b; Stone 2013; Vanheule; Verbruggen 2007; Waerzeggers 2014; Wellman,
 Wetherell 1996; Wrightson, Levine 1979.
 
 Da procurarsi per primi, perché più vicini alle fonti del portale: Jullien 2013 (reti e fonti medievali), Gramsch 2013 (i
-principi sotto Federico II, in accesso aperto), Rosé 2016 (i problemi documentari), Jackson 2017 (relazioni non viste) e
-Lemercier 2005.
+principi sotto Federico II, in accesso aperto) e Jackson 2017 (relazioni non viste).
