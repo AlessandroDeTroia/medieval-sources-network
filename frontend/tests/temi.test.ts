@@ -91,6 +91,6 @@ describe('Temi tipografici', () => {
     const Sigma = (await import('sigma')).default as unknown as { istanze: { graph: { getEdgeAttributes: (a: string, b: string) => Record<string, number> } }[] }
     const GraphCanvas = (await import('../src/components/GraphCanvas.vue')).default
     mount(GraphCanvas, { props: { run: { ...d.rete, edges: [[11, 12, 0.25]] as typeof d.rete.edges }, sizeBy: 'forza', colorBy: 'tipo' } })
-    expect(Sigma.istanze.at(-1)!.graph.getEdgeAttributes('11', '12').size).toBe(0.5)
+    expect(Sigma.istanze.at(-1)!.graph.getEdgeAttributes('11', '12').size).toBeGreaterThanOrEqual(0.5)
   })
 })

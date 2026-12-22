@@ -52,7 +52,7 @@ function draw(inquadra = true) {
       .bindTooltip(`${p.label}${p.weight ? ` (${p.weight})` : ''}${props.note?.[p.id] ? ` · ${props.note[p.id]}` : ''}`)
       .on('click', () => emit('select', p.id))
   })).addTo(map)
-  if (inquadra && props.places.length) map.fitBounds(L.latLngBounds(props.places.map(p => [p.lat, p.lon] as [number, number])).pad(.2))
+  if (inquadra && props.places.length) map.fitBounds(L.latLngBounds(props.places.map(p => [p.lat, p.lon] as [number, number])).pad(.2), { maxZoom: 9 })
   coloraTerre()
 }
 
@@ -90,11 +90,24 @@ onMounted(() => {
   }
   draw()
 })
-watch(() => [props.places, tema.value], () => draw())
+/** Si inquadra di nuovo solo se i luoghi sono altri: un cambio di soli valori non sposta la vista di chi sta guardando. */
+const quali = () => props.places.map(p => p.id).sort((a, b) => a - b).join()
+let inquadrati = quali()
+watch(() => [props.places, tema.value], () => {
+  const ora = quali()
+  draw(ora !== inquadrati)
+  inquadrati = ora
+})
 watch(() => [props.accesi, props.scelto, props.note, props.colori], () => draw(false), { deep: true })
 /** Dopo un cambio di disposizione (grafo e mappa affiancati) la mappa ricalcola le sue misure. */
 function ridimensiona() { map?.invalidateSize() }
-onBeforeUnmount(() => { map?.remove(); map = null })
+let osserva: ResizeObserver | null = null
+onMounted(() => {
+  if (typeof ResizeObserver === 'undefined' || !el.value) return
+  osserva = new ResizeObserver(ridimensiona)          // Leaflet si accorge da sé solo della finestra
+  osserva.observe(el.value)
+})
+onBeforeUnmount(() => { osserva?.disconnect(); map?.remove(); map = null })
 defineExpose({ sfondo, ridimensiona })
 </script>
 

@@ -1,7 +1,7 @@
 // Calcoli sul grafo fatti nel browser: filtri della vista e riquadro «In evidenza» (REQ-ANA-13, REQ-ANA-14).
 import { describe, expect, it } from 'vitest'
 import type { GraphData } from '../src/api'
-import { LAVORO_MASSIMO_TRIANGOLI, componenti, evidenze, filtra, gradiETransitivita, spiegazioni, comeTesto, DEFINIZIONI, type Evidenze, type Termine } from '../src/rete'
+import { LAVORO_MASSIMO_TRIANGOLI, componenti, contrasto, evidenze, filtra, gradiETransitivita, raggioNodi, spessoreLegami, spiegazioni, comeTesto, DEFINIZIONI, type Evidenze, type Termine } from '../src/rete'
 
 // triangolo 1-2-3 più la coda 3-4, e la coppia staccata 5-6
 const rete: GraphData = {
@@ -149,5 +149,32 @@ describe('In evidenza', () => {
     expect(testo({ primi: { ...e.primi, grado: [], forza: [], eigenvector: [] } })).toContain('La rete è raccolta')
     expect(testo({ comunita: { numero: 1, grandi: e.comunita.grandi } }, { modularita: 0.5 })).toContain('Tutti i nodi stanno in una sola comunità.')
     expect(spiegazioni({ ...e, nodi: 1 }).map(comeTesto)).toEqual(["Con un solo nodo non c'è una rete da descrivere."])
+  })
+})
+
+describe('Grandezza di nodi e legami', () => {
+  it('REQ-ANA-32 valori uguali: nodi piccoli; valori distinti: chi spicca è grande', () => {
+    const uguali = Array(24).fill(6) as number[]
+    expect(contrasto(uguali)).toBe(0)
+    expect(contrasto([])).toBe(0)
+    expect(raggioNodi(uguali, 800, 400)(6)).toBeLessThan(8)                       // prima erano 17 per tutti
+    const stella = [40, ...Array(23).fill(1)] as number[]
+    const r = raggioNodi(stella, 800, 400)
+    expect(r(40)).toBeGreaterThan(14)
+    expect(r(1)).toBeLessThan(r(40) / 2)
+    expect(r(20)).toBeLessThan(r(40))
+  })
+  it('REQ-ANA-32 più nodi nello stesso riquadro, nodi più piccoli; valori a zero o nessun nodo senza errori', () => {
+    const v = (n: number) => [40, ...Array(n - 1).fill(1)] as number[]
+    expect(raggioNodi(v(800), 800, 400)(40)).toBeLessThan(raggioNodi(v(20), 800, 400)(40))
+    expect(raggioNodi([0, 0], 800, 400)(0)).toBeGreaterThan(0)
+    expect(raggioNodi([], 800, 400)(0)).toBeGreaterThan(0)
+  })
+  it('REQ-ANA-32 legami: sottili se i pesi sono uguali, più spessi i più forti', () => {
+    expect(spessoreLegami([5, 5, 5])(5)).toBeCloseTo(0.9)
+    const s = spessoreLegami([1, 1, 1, 30])
+    expect(s(30)).toBeGreaterThan(3)
+    expect(s(1)).toBeLessThan(2)
+    expect(spessoreLegami([])(0)).toBeCloseTo(0.9)
   })
 })

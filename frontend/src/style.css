@@ -105,7 +105,7 @@ nav.principale a.attiva { color: var(--ink); border-color: var(--rubric); }
 .contatore-voce { position: absolute; top: -5px; right: -11px; }
 .azioni { display: flex; align-items: center; gap: .4rem; margin-left: auto; }
 main { max-width: 1240px; margin: 0 auto; padding: 1.5rem; min-height: 60vh; }
-main.largo { max-width: 1720px; }   /* Esplora: banco di lavoro a tre zone */
+main.largo { max-width: none; padding: .7rem 1rem; }   /* Esplora: banco di lavoro a tre zone, largo quanto la finestra */
 footer.site { border-top: 1px solid var(--line); padding: 1rem 1.5rem; font-size: .85rem; color: var(--muted); text-align: center; background: var(--surface); }
 footer.site p { margin: .2rem 0; max-width: 75ch; margin-inline: auto; }
 

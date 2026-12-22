@@ -18,6 +18,7 @@ import circlepack from 'graphology-layout/circlepack'
 import noverlap from 'graphology-layout-noverlap'
 import { CircleHelp } from 'lucide-vue-next'
 import type { GraphData } from '../api'
+import { raggioNodi, spessoreLegami } from '../rete'
 import { cssVar, tema } from '../tema'
 
 const props = defineProps<{
@@ -38,6 +39,8 @@ const props = defineProps<{
   legame?: [number, number] | null
   /** riempie l'altezza che gli dà la vista (Esplora a tutto schermo): l'aiuto passa in un pulsante «?» */
   riempi?: boolean
+  /** la vista ha già il suo comando «Tutta pagina»: niente schermo intero del solo grafo */
+  senzaSchermo?: boolean
 }>()
 const COME_SI_USA = 'Trascina un nodo per spostarlo, lo sfondo per muovere la rete; rotella o pizzico per lo zoom. '
   + 'Passando sopra un nodo restano in vista i suoi legami; un clic su un legame ne mostra tipi e prove; un clic sullo sfondo, o Esc, toglie la scelta.'
@@ -80,23 +83,44 @@ function salvaPosizioni() {
 function stile() {
   if (!g) return
   c = colours()
-  // reduce e non Math.max(...): con decine di migliaia di nodi lo spread supera i limiti della pila
   const primi = new Set((props.primi ?? []).map(String))
-  const max = props.run.nodes.reduce((m, [id]) => Math.max(m, props.run.measures[String(id)]?.[props.sizeBy] ?? 0), 1e-9)
+  const valore = (id: string | number) => Number(props.run.measures[String(id)]?.[props.sizeBy]) || 0
+  const raggio = raggioNodi(props.run.nodes.map(([id]) => valore(id)), el.value?.clientWidth || LARGHEZZA, el.value?.clientHeight || ALTEZZA)
+  let massimo = 0
   g.updateEachNodeAttributes((n, a) => {
     const m = props.run.measures[n] ?? {}
+    const size = raggio(valore(n))
+    massimo = Math.max(massimo, size)
     return {
       ...a,
-      size: 3 + 14 * Math.sqrt((m[props.sizeBy] ?? 0) / max),
+      size,
       color: props.colorBy === 'tipo' ? c.kind[a.tipo] ?? c.other
         : props.colorBy === 'inferenze' ? (a.inferite ? c.inferred : c.muted)
         : props.colorBy === 'evidenza' ? (primi.has(n) ? c.rubric : c.other)
         : c.palette[(m.comunita ?? 0) % c.palette.length],
     }
   })
-  g.updateEachEdgeAttributes((_e, a) => ({ ...a, color: c.edge }))
+  const spessore = spessoreLegami(props.run.edges.map(e => e[2]))
+  // con pochi legami il grigio si fa più scuro, perché si vedano; con molti resta chiaro, perché non coprano i nodi
+  const colore = mescola(c.edge, c.label, g.size <= 300 ? .4 : g.size <= POCHI_ARCHI ? .25 : 0)
+  g.updateEachEdgeAttributes((_e, a) => ({ ...a, color: colore, size: a.soloRelazione ? a.size : spessore(Number(a.weight) || 0) }))
+  // i nomi compaiono per i nodi più grandi di questa rete, qualunque sia la scala; la griglia di Sigma evita che si coprano
+  renderer?.setSetting('labelRenderedSizeThreshold', sogliaNomi(massimo))
+  massimoRaggio = massimo
   evidenzia()
   renderer?.setSetting('labelColor', { color: c.label })
+}
+/** Misure del riquadro quando il browser non le dà ancora. */
+const LARGHEZZA = 800, ALTEZZA = 500
+/** Fino a questi legami il disegno regge linee più scure. */
+const POCHI_ARCHI = 1500
+let massimoRaggio = 0
+const sogliaNomi = (massimo: number) => Math.min(8, massimo * .55)
+/** Due colori esadecimali mescolati; se uno non è esadecimale resta il primo. */
+function mescola(a: string, b: string, quanto: number) {
+  const leggi = (x: string) => /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(x.trim())?.slice(1).map(h => parseInt(h, 16))
+  const x = leggi(a), y = leggi(b)
+  return x && y ? `#${x.map((v, i) => Math.round(v + (y[i] - v) * quanto).toString(16).padStart(2, '0')).join('')}` : a
 }
 /** Le persone della rete ego e il nodo scelto hanno sempre l'etichetta. */
 function evidenzia() {
@@ -202,7 +226,7 @@ function costruisci() {
   for (const [a, b, w] of props.run.edges) {
     const ka = String(a), kb = String(b)
     if (g.hasNode(ka) && g.hasNode(kb) && !g.hasEdge(ka, kb))
-      g.addEdge(ka, kb, { weight: w, size: Math.max(0.5, Math.min(1 + Math.log2(w), 6)), color: c.edge })  // pesi aoristici anche < 1
+      g.addEdge(ka, kb, { weight: w, size: 1, color: c.edge })                 // lo spessore lo dà stile()
   }
   applicaRelazioni()
   stile()
@@ -233,7 +257,7 @@ function costruisci() {
   }
   try {
     renderer = new Sigma(g, el.value, {
-      labelRenderedSizeThreshold: 8, labelFont: c.font, labelColor: { color: c.label }, zIndex: true,
+      labelRenderedSizeThreshold: sogliaNomi(massimoRaggio), labelFont: c.font, labelColor: { color: c.label }, zIndex: true,
       hideEdgesOnMove: g.size > MOLTI_ARCHI, nodeReducer, edgeReducer, enableEdgeEvents: g.size <= ARCHI_CLICCABILI,
     })
     senzaWebgl.value = false
@@ -242,6 +266,7 @@ function costruisci() {
     return
   }
   collegaEventi(renderer)
+  if (mancanti && !ferma && g.order > 1 && g.order <= SUBITO) staccaNodi()
   salvaPosizioni()
   if (mancanti && !ferma && g.order > SUBITO) forze({ maxIter: 300, maxMs: 8000 })
 }
@@ -437,16 +462,24 @@ function comunita() {
   for (const p of Object.values(target)) { p.x *= r / e; p.y *= r / e }
   anima(target)
 }
-/** Allarga i nodi che si sovrappongono sullo schermo, spostandoli il meno possibile. */
+/** Le posizioni senza sovrapposizioni sullo schermo, spostando i nodi il meno possibile. */
+function staccate(r: Sigma, margin: number) {
+  return noverlap(g!, {
+    maxIterations: 150, settings: { ratio: 1.15, margin },
+    inputReducer: (n, a) => { const p = r.graphToViewport(a); return { x: p.x, y: p.y, size: r.getNodeDisplayData(n)?.size ?? a.size ?? 1 } },
+    outputReducer: (_n, a) => { const p = r.viewportToGraph(a); return { x: p.x, y: p.y } },
+  })
+}
 function distanzia() {
   if (!g || !renderer) return
   fermaTutto()
-  const r = renderer
-  anima(noverlap(g, {
-    maxIterations: 150, settings: { ratio: 1.15, margin: 2 },
-    inputReducer: (n, a) => { const p = r.graphToViewport(a); return { x: p.x, y: p.y, size: r.getNodeDisplayData(n)?.size ?? a.size ?? 1 } },
-    outputReducer: (_n, a) => { const p = r.viewportToGraph(a); return { x: p.x, y: p.y } },
-  }))
+  anima(staccate(renderer, 2))
+}
+/** Rete piccola appena disposta: i nodi troppo vicini si staccano subito, così tra loro si vedono i legami. */
+function staccaNodi() {
+  if (!g || !renderer) return
+  const p = staccate(renderer, 6)
+  g.updateEachNodeAttributes((n, a) => ({ ...a, ...p[n] }))
 }
 
 // ------------------------------------------------------------------ vista: zoom, inquadratura, schermo intero, ricerca
@@ -487,6 +520,11 @@ function tasti(e: KeyboardEvent) {
   if (f) { e.preventDefault(); f() }
 }
 
+/** Il menu delle disposizioni si chiude dopo la scelta, o quando se ne esce. */
+const menu = ref<HTMLElement | null>(null)
+function chiudiMenu() { menu.value?.removeAttribute('open') }
+function lasciaMenu(e: FocusEvent) { if (e.relatedTarget && !menu.value?.contains(e.relatedTarget as Node)) chiudiMenu() }
+
 const cerca = ref('')
 const trovato = ref<string | null>(null)
 watch(cerca, () => { trovato.value = null })
@@ -505,8 +543,16 @@ function trova() {
 }
 
 // ------------------------------------------------------------------ ciclo di vita
+// Sigma si accorge da sé solo della finestra: qui cambia anche il riquadro (pannelli chiusi, tutta pagina, mappa accanto)
+let osserva: ResizeObserver | null = null
+let ridisegno: ReturnType<typeof setTimeout> | undefined
+function riquadroCambiato() {
+  clearTimeout(ridisegno)
+  ridisegno = setTimeout(() => { if (!renderer || !el.value?.clientWidth) return; renderer.resize(); stile() }, 60)
+}
 onMounted(() => {
   costruisci()
+  if (typeof ResizeObserver !== 'undefined' && el.value) { osserva = new ResizeObserver(riquadroCambiato); osserva.observe(el.value) }
   document.addEventListener('fullscreenchange', suSchermo)
 })
 // rete e relazioni cambiano spesso insieme (livelli accesi o spenti): con una rete nuova si ricostruisce tutto, relazioni
@@ -524,6 +570,8 @@ watch(() => props.selected, s => {
   daQui = null
 })
 onBeforeUnmount(() => {
+  osserva?.disconnect()
+  clearTimeout(ridisegno)
   fermaTutto()
   renderer?.kill()
   document.removeEventListener('fullscreenchange', suSchermo)
@@ -534,20 +582,25 @@ defineExpose({ forze, fermaForze, daCapo, cerchio, comunita, distanzia, adatta, 
 <template>
   <div ref="wrap" class="grafo-wrap" :class="{ pieno: schermoIntero, riempi }">
     <div class="barra" role="toolbar" aria-label="Comandi del grafo">
-      <span class="gruppo" aria-label="Vista">
+      <span class="gruppo zoom" role="group" aria-label="Vista">
         <button type="button" class="secondary icona" title="Avvicina (+)" aria-label="Avvicina" @click="zoomAvanti">+</button>
         <button type="button" class="secondary icona" title="Allontana (−)" aria-label="Allontana" @click="zoomIndietro">−</button>
         <button type="button" class="secondary" title="Tutta la rete nella cornice (0)" @click="adatta">Adatta</button>
-        <button type="button" class="secondary" :aria-pressed="schermoIntero" @click="alternaSchermo">{{ schermoIntero ? 'Esci dallo schermo intero' : 'Schermo intero' }}</button>
+        <button v-if="!senzaSchermo" type="button" class="secondary" :aria-pressed="schermoIntero" @click="alternaSchermo">{{ schermoIntero ? 'Esci dallo schermo intero' : 'Schermo intero' }}</button>
       </span>
-      <span v-if="!semplice" class="gruppo" aria-label="Disposizione">
-        <button v-if="!inCorso" type="button" class="secondary" title="Continua la disposizione a forze (ForceAtlas2) dalle posizioni attuali" @click="forze()">Forze</button>
-        <button v-else type="button" class="ferma" @click="fermaForze">Ferma ({{ iterazioni }})</button>
-        <button type="button" class="secondary" title="Ricomincia la disposizione a forze da zero" @click="daCapo">Da capo</button>
-        <button type="button" class="secondary" title="Nodi in cerchio, raggruppati per comunità" @click="cerchio">Cerchio</button>
-        <button type="button" class="secondary" title="Ogni comunità raccolta in un disco" @click="comunita">Comunità</button>
-        <button type="button" class="secondary" title="Allarga i nodi sovrapposti" @click="distanzia">Distanzia</button>
-      </span>
+      <!-- nella vista piena le disposizioni stanno in un menu: la barra resta su una riga e l'altezza va al grafo -->
+      <button v-if="riempi && !semplice && inCorso" type="button" class="ferma" @click="fermaForze">Ferma ({{ iterazioni }})</button>
+      <component :is="riempi ? 'details' : 'span'" v-if="!semplice" ref="menu" class="disposizioni" @focusout="lasciaMenu">
+        <summary v-if="riempi">Disposizione</summary>
+        <span class="gruppo" role="group" aria-label="Disposizione" @click="chiudiMenu">
+          <button v-if="!inCorso" type="button" class="secondary" title="Continua la disposizione a forze (ForceAtlas2) dalle posizioni attuali" @click="forze()">Forze</button>
+          <button v-else-if="!riempi" type="button" class="ferma" @click="fermaForze">Ferma ({{ iterazioni }})</button>
+          <button type="button" class="secondary" title="Ricomincia la disposizione a forze da zero" @click="daCapo">Da capo</button>
+          <button type="button" class="secondary" title="Nodi in cerchio, raggruppati per comunità" @click="cerchio">Cerchio</button>
+          <button type="button" class="secondary" title="Ogni comunità raccolta in un disco" @click="comunita">Comunità</button>
+          <button type="button" class="secondary" title="Allarga i nodi sovrapposti" @click="distanzia">Distanzia</button>
+        </span>
+      </component>
       <form class="gruppo cerca" role="search" @submit.prevent="trova">
         <input v-model="cerca" type="search" list="grafo-etichette" placeholder="trova un nodo" aria-label="Trova un nodo nel grafo" />
         <datalist id="grafo-etichette"><option v-for="l in etichette" :key="l" :value="l" /></datalist>
@@ -590,6 +643,19 @@ defineExpose({ forze, fermaForze, daCapo, cerchio, comunita, distanzia, adatta, 
 .riempi .cerca { flex: 1 1 9rem; min-width: min(9rem, 100%); flex-wrap: nowrap; }
 .riempi .cerca input { width: auto; flex: 1 1 8rem; min-width: 5rem; }
 .riempi.pieno { height: 100vh; }
+.riempi { position: relative; gap: .25rem; }
+.riempi .barra { flex-wrap: nowrap; gap: .4rem; }
+/* i comandi dello zoom stanno sul grafo, come sulla mappa accanto */
+.riempi .zoom { position: absolute; z-index: 3; left: .5rem; bottom: .5rem; flex-direction: column; align-items: flex-start; }
+.riempi .zoom button { background: var(--surface); color: var(--ink); border: 1px solid var(--line); min-height: 0; }
+.riempi .cerca input, .riempi .cerca button { min-height: 0; padding: .2rem .5rem; font-size: .8rem; }
+.riempi .cerca .muted { white-space: nowrap; }
+.disposizioni { position: relative; }
+.riempi .disposizioni summary { list-style: none; cursor: pointer; font-size: .8rem; padding: .2rem .55rem; border: 1px solid var(--line); border-radius: var(--radius); white-space: nowrap; }
+.riempi .disposizioni summary::-webkit-details-marker { display: none; }
+.riempi .disposizioni summary::after { content: ' ▾'; color: var(--muted); }
+.riempi .disposizioni .gruppo { position: absolute; z-index: 6; top: calc(100% + .2rem); left: 0; flex-direction: column; align-items: stretch; padding: .3rem;
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 4px 16px rgb(0 0 0 / .15); }
 .come { position: relative; margin-left: auto; }
 .come summary { list-style: none; cursor: pointer; display: inline-flex; padding: .2rem; color: var(--muted); border-radius: 4px; }
 .come summary::-webkit-details-marker { display: none; }

@@ -94,7 +94,7 @@ sostengono l'analisi visiva. Alcuni corrispondono a scelte già prese, altri man
 - **condividere:** esportare immagini e dati, condividere lo stato della vista con un indirizzo, e decidere se una
   vista condivisa mostra i dati di allora o quelli di oggi. Il portale sceglie i dati di allora: versione e impronta
   restano nell'indirizzo e nella scheda esportata (REQ-ESP-06…09);
-- **rendere visibili i comandi nascosti:** le scelte attive come etichette nella barra in alto.
+- **rendere visibili i comandi nascosti:** le scelte attive come etichette sotto il grafo.
 
 ## Le letture in parole
 
@@ -139,9 +139,14 @@ la testata, e ogni colonna scorre da sé (REQ-UI-33):
   sguardo; quando lo spazio è poco i segmenti tengono l'icona e la domanda resta nel suggerimento e nel nome
   accessibile;
 - il grafo e la mappa **riempiono lo spazio** che resta nella colonna centrale; la linea del tempo diventa una
-  striscia bassa e la sua spiegazione si apre a richiesta; l'aiuto del grafo è un «?» nella barra dei comandi;
-- l'avviso della rete ridotta sta in una riga, con il perché a richiesta; la legenda dei livelli delle relazioni è
-  passata nei filtri;
+  striscia bassa, che si può chiudere, e la sua spiegazione si apre a richiesta; l'aiuto del grafo è un «?» nella barra
+  dei comandi;
+- **ciò che cresce con i filtri sta sotto il grafo** (REQ-UI-42), in righe di altezza fissa: i filtri attivi su una riga che
+  scorre di lato, nell'avanzata i comandi del disegno su un'altra. L'avviso della rete ridotta, i documenti esclusi e le
+  altre note sono una voce sola («2 note sulla rete») che si apre sopra il grafo senza spostarlo. Prima queste righe stavano
+  sopra il grafo: con quattro filtri, grafo e mappa affiancati e una finestra di 1440×800 il grafo scendeva a 377×161
+  punti; ora ne ha 445×322, e 645×451 a tutta pagina;
+- la legenda dei livelli delle relazioni è passata nei filtri;
 - **la legenda della mappa sta dentro la mappa**: i tipi di legame persona–luogo, con la guida e il significato di
   ciascuno, sono un pannello in alto a destra sopra la mappa, non una fascia sopra di essa che la schiacciava. Con la
   sola mappa il pannello è aperto; accanto al grafo, dove la mappa è stretta, è chiuso e mostra solo i colori dei tipi
@@ -158,10 +163,16 @@ la testata, e ogni colonna scorre da sé (REQ-UI-33):
   una riga sotto i filtri dice quanti documenti sono stati contati come un atto solo, con «Conta ogni edizione da
   sé» per tornare al conteggio separato; la scelta resta nell'indirizzo ed è un'etichetta tra i filtri attivi
   (docs/abbinamento.md);
-- nella modalità avanzata le etichette di dimensione, colore, peso e nodi stanno accanto al menu, e la barra del grafo
-  va a capo quando è stretto accanto alla mappa: righe in meno sopra grafo e mappa;
+- la barra del grafo sta su una riga: zoom e «Adatta» sono sul disegno, come sulla mappa, e le disposizioni in un menu;
+- i **pannelli laterali** hanno testo più piccolo, colonne più strette e si chiudono tutti e due; se la lettura è chiusa e
+  si sceglie un nodo, il suo pulsante si colora;
 - nell'avanzata, «In evidenza», misure per nodo e verifiche delle reti salvate sono una vista, **«Analisi»**, che
   prende il posto del grafo: un nome scelto lì porta al grafo con quel nodo al centro.
+
+**Tutta pagina** (REQ-UI-42) mostra il solo banco di lavoro sull'intera finestra: spariscono testata e piede del portale, i
+pannelli partono chiusi e si riaprono a richiesta. Dove il browser lo permette va a schermo intero e un telefono si gira in
+orizzontale; all'uscita (stesso pulsante, o Esc) i pannelli tornano com'erano. Va a schermo intero la pagina e non il solo
+riquadro, perché altrimenti suggerimenti e finestre resterebbero nascosti.
 
 Il banco si adatta all'altezza della finestra e della testata, che cambia con le scelte attive. Su schermi più
 stretti di 1024 punti o più bassi di 560, come quelli dei telefoni, le colonne tornano una sotto l'altra e la pagina
@@ -180,6 +191,19 @@ filtri ripeteva quello del grafo. Ora la rete ego si sceglie dal grafo:
 - le persone scelte restano come etichette rimovibili in alto («intorno a…»);
 - un clic sullo sfondo del grafo, o Esc, toglie la scelta e riporta il riquadro alla lettura. Un trascinamento non
   conta come clic.
+
+## Grandezza dei nodi e dei legami (REQ-ANA-32)
+
+La grandezza di un nodo serve a distinguere: se la misura è quasi la stessa per tutti non dice nulla, e nodi tutti grandi
+coprono i legami. Prima il nodo con il valore massimo aveva sempre 17 punti di raggio, quindi in una rete dove tutti hanno
+lo stesso grado tutti ne avevano 17. Ora (`raggioNodi` e `spessoreLegami` in `frontend/src/rete.ts`):
+
+- l'area segue ancora il valore, oltre un raggio minimo che tiene visibili anche i nodi più deboli;
+- il raggio massimo dipende dallo spazio per nodo nel riquadro (tra 8 e 16 punti) e dal **contrasto** dei valori, cioè
+  quanto la mediana è lontana dal massimo: con valori tutti uguali si ferma al 30% dell'intervallo;
+- lo spessore dei legami segue lo stesso criterio, e fino a 1500 legami il loro grigio è più scuro;
+- fino a 300 nodi, i nodi appena disposti si staccano quanto basta perché non si coprano;
+- grandezze e nomi si ricalcolano quando cambia il riquadro. Le soglie sono scelte di disegno, non misure.
 
 ## I livelli sullo stesso grafo (REQ-ANA-15)
 
@@ -243,8 +267,9 @@ in `frontend/tests/esplora.test.ts`.
 
 | | Base (predefinita) | Avanzata |
 |---|---|---|
-| In alto | Base/Avanzata, Esporta; Indietro e Avanti; scelte attive come etichette rimovibili | uguale |
-| Sopra il grafo | selettore delle domande; scelta della vista | anche dimensione, colore, peso minimo, nodi, componente principale |
+| In alto | Base/Avanzata, Tutta pagina, Esporta; Indietro e Avanti | uguale |
+| Sopra il grafo | selettore delle domande; scelta della vista | uguale |
+| Sotto il grafo | filtri attivi come etichette rimovibili; note sulla rete; linea del tempo | anche dimensione, colore, peso minimo, nodi, componente principale |
 | Filtri | una fonte o tutte; legenda dei livelli delle relazioni; periodo | ambito per portale, tipo, raccolta ed edizioni; «Che cosa collegare» (unità e tipi di nodi); inferenze; periodo; reti salvate |
 | Grafo | misura e colore decisi dalla domanda; senza comandi di disposizione; «trova un nodo» anche fuori dalla rete disegnata; livelli delle relazioni dalla legenda o con «Relazioni»; clic su un legame | misura, colore, peso minimo, nodi disegnati, componente principale, passi della rete ego; comandi di disposizione; peso di ogni livello |
 | Viste | grafo, grafo e mappa, mappa; matrice solo con «Quali gruppi» | anche la matrice, con l'ordine a scelta, e «Analisi» |

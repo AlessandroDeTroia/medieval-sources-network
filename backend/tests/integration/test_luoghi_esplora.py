@@ -3,8 +3,10 @@
 Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516).
 """
 import pytest
+from django.core.cache import cache
 from django.utils import timezone
 
+from apps.factoids.models import Mention, Provenance
 from apps.factoids.relazioni import applica
 from apps.prosopography.models import DatoEsterno, Entity
 from apps.sources.services import import_version
@@ -22,6 +24,12 @@ def legami(client, **q):
     r = client.get("/api/esplora/", q)
     assert r.status_code == 200, r.content
     return r.json()["legami_luoghi"]
+
+
+def data_documenti(v, anno):
+    from datetime import date
+    v.documents.update(date_not_before=date(anno, 1, 1), date_not_after=date(anno, 12, 31))
+    cache.clear()                                  # update() non passa dai segnali che svuotano la cache
 
 
 def presenza(sovrano, luogo, da, stato=DatoEsterno.Stato.INFORMATIVO, elemento="RI V,1,1 n. 1"):
@@ -81,6 +89,30 @@ def test_presenze_dei_regesta_come_nella_scheda(base, anonimo):
     assert [x[:5] for x in pres] == [[manfredi.pk, lucera.pk, "presenza", 2, 1]]       # due presenze, una accettata
     assert sorted(pres[0][5]) == sorted(f"e{d.pk}" for d in DatoEsterno.objects.filter(elemento__in=["a", "b"]))
     assert {t["codice"]: t["coppie"] for t in r["tipi"]}["presenza"] == 1
-    # il periodo filtra le presenze per data
+    # il periodo filtra le presenze per data, tra le persone che la rete conta in quel periodo
+    data_documenti(base, 1258)
     r = legami(anonimo, dal=1257, al=1260)
     assert [x[3] for x in r["legami"] if x[2] == "presenza"] == [1] and r["fuori"]["presenze_fuori_periodo"] == 1
+
+
+@pytest.mark.req("REQ-ANA-33")
+def test_la_mappa_ha_gli_stessi_filtri_della_rete(base, anonimo):
+    """Le presenze di chi la rete lascia fuori, per il periodo o perché inferito, non restano sulla mappa."""
+    manfredi, lucera = Entity.objects.get(label="Manfredi di Svevia"), Entity.objects.get(label="Lucera")
+    presenza(manfredi, lucera, "1258-08-10")
+
+    def presenze(**q):
+        return [x[0] for x in legami(anonimo, **q)["legami"] if x[2] == "presenza"]
+    assert presenze() == [manfredi.pk]
+    assert presenze(dal=1257, al=1260) == []               # documenti senza data: fuori dal periodo, come nella rete
+    data_documenti(base, 1220)
+    assert presenze(dal=1257, al=1260) == []               # citato, ma in un altro periodo
+    data_documenti(base, 1258)
+    assert presenze(dal=1257, al=1260) == [manfredi.pk]
+    # i legami da rivedere si contano solo nel periodo
+    assert legami(anonimo, dal=1257, al=1260)["fuori"]["inferenze_non_riviste"] == 3
+    assert "inferenze_non_riviste" not in legami(anonimo, dal=1300, al=1310)["fuori"]
+    # solo menzioni inferite: fuori dalla rete finché non si chiedono, e così dalla mappa
+    Mention.objects.filter(entity=manfredi).update(provenance=Provenance.INFERENCE)
+    cache.clear()
+    assert presenze() == [] and presenze(inferenze=1) == [manfredi.pk]

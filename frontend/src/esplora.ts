@@ -198,6 +198,30 @@ export function personePerTipo(pl: LegamePL[], tipizzati: LegameLuogo[], luogo: 
   for (const [p, l, tipo, n] of tipizzati) if (l === luogo && accesi.has(tipo)) aggiungi(out, p, tipo, n)
   return ordina(out)
 }
+export interface LuogoMappa { id: number; label: string; lat: number; lon: number; weight?: number }
+/** I luoghi da disegnare sulla mappa con i filtri attivi (REQ-ANA-33).
+ *  - `citati`: i luoghi citati nell'ambito e nel periodo, con le menzioni; con una rete ego, quelli citati con le persone scelte;
+ *  - `coordinate`: tutti i luoghi con coordinate che si conoscono, per quelli legati solo da un ufficio, un'origine…;
+ *  - `pl` e `tipizzati`: i legami persona–luogo già ristretti alle persone della rete in vista;
+ *  - `persone`: chi porta i luoghi sulla mappa; null senza rete ego né filtri del disegno (vale tutto l'ambito).
+ *  Con «citati insieme» acceso e nessuna restrizione restano tutti i luoghi citati. Altrimenti un luogo c'è solo se un
+ *  legame acceso lo porta, e il cerchio conta quei legami. */
+export function luoghiInVista(citati: LuogoMappa[], coordinate: LuogoMappa[], pl: LegamePL[], tipizzati: LegameLuogo[],
+                              accesi: Set<string>, persone: Set<number> | null, citatiValgono: boolean): LuogoMappa[] {
+  const copresenza = accesi.has(COPRESENZA_LUOGO)
+  const out = new Map<number, LuogoMappa>()
+  if (copresenza && citatiValgono) for (const l of citati) out.set(l.id, l)
+  const noti = new Map([...coordinate, ...citati].map(l => [l.id, l]))
+  const somma = new Map<number, number>()
+  const conta = (p: number, l: number, n: number) => { if ((!persone || persone.has(p)) && !out.has(l)) somma.set(l, (somma.get(l) ?? 0) + n) }
+  if (copresenza) for (const [p, l, w] of pl) conta(p, l, w)
+  for (const [p, l, tipo, n] of tipizzati) if (accesi.has(tipo)) conta(p, l, n)
+  for (const [id, n] of somma) {
+    const l = noti.get(id)
+    if (l) out.set(id, { id, label: l.label, lat: l.lat, lon: l.lon, weight: Math.round(n * 1000) / 1000 })
+  }
+  return [...out.values()]
+}
 /** Il tipo che dà il colore: il primo nell'ordine di forza, poi gli altri tipi dichiarati, infine la co-presenza. */
 export function tipoPrincipale(t: PerTipo): string {
   return ORDINE_TIPI_LUOGO.find(k => t.has(k)) ?? [...t.keys()].find(k => k !== COPRESENZA_LUOGO) ?? COPRESENZA_LUOGO
