@@ -91,7 +91,7 @@ L'interfaccia ha quattro temi tipografici, scelti dalla testata e ricordati nel 
 
 Ogni utente può unire, separare ed escludere le schede nella propria vista, senza cambiare la base comune, e proporre le sue decisioni a un amministratore: [docs/decisioni-personali.md](docs/decisioni-personali.md).
 
-Il progetto delle modalità base e avanzata per capire dinamiche di potere, luoghi centrali e date di rottura è in [docs/comprensione-delle-reti.md](docs/comprensione-delle-reti.md).
+Il progetto delle modalità base e avanzata per capire dinamiche di potere, luoghi centrali e date di rottura è in [docs/comprensione-delle-reti.md](docs/comprensione-delle-reti.md). Che cosa la letteratura sulle reti medievali chiede al portale è in [docs/bibliografia-medievalsna.md](docs/bibliografia-medievalsna.md).
 
 ## Collaudo
 
