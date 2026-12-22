@@ -27,8 +27,6 @@ afterEach(() => { vi.useRealTimers() })
 
 /** Componenti che chiedono dati al server ma non lo mostrano da sé, ciascuno con il suo perché. */
 const ECCEZIONI: Record<string, string> = {
-  'components/CatalogoEdizioni.vue': 'in rifacimento a parte (REQ-UI-39)',
-  'components/VersioniInUso.vue': 'in rifacimento a parte (REQ-UI-39)',
   'views/SchedeView.vue': 'in rifacimento con la sezione Schede',
   'views/SchedaView.vue': 'in rifacimento con la sezione Schede',
 }

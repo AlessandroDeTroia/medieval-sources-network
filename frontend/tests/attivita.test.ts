@@ -162,7 +162,7 @@ describe('i pulsanti aspettano la fine del lavoro', () => {
     versioni: 0, segui: false, controllata_il: null, esito: '' }
 
   it('REQ-UI-29 importazione in coda: il pulsante resta in attesa e alla fine dice com\'è andata', async () => {
-    api_({ 'catalogo/': [edizione] })
+    api_({ 'catalogo/': [edizione], 'fonti/versioni-in-uso/': [] })
     const w = mount(CatalogoEdizioni)
     await flushPromises()
     post.mockResolvedValueOnce({ task: 't1' })

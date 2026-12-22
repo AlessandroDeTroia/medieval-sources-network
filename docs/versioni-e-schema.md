@@ -8,7 +8,7 @@ REQ-VAL-11 (validità rispetto allo schema dichiarato dalla fonte), REQ-AGG-02 (
 Vale sempre **l'ultima versione importata** di ogni fonte. Reti, Esplora, controlli del portale e
 avviso delle reti calcolate su versioni superate seguono questa regola.
 
-Un amministratore può fissare una versione precedente nel pannello **Amministrazione → Versioni in uso**,
+Un amministratore può fissare una versione precedente in **Amministrazione → Edizioni**, aprendo le versioni sotto l'edizione,
 per esempio mentre si verifica che cosa ha cambiato la nuova. Servono sempre il motivo e un account di
 amministratore; il pannello registra chi ha scelto e quando, e finché la scelta resta mostra che esiste
 una versione più recente. Scegliere di nuovo l'ultima equivale a tornare alla regola. Nel pannello Django
@@ -25,7 +25,7 @@ non le cambia.
 ## Fonti disattivate (REQ-AGG-09)
 
 Un amministratore può disattivare una fonte sincronizzata dai portali, sempre con un motivo, e riattivarla quando vuole
-(richiesta di Alessandro De Troia, 14 dicembre 2026). Il comando sta in **Amministrazione → Versioni**, sopra le
+(richiesta di Alessandro De Troia, 14 dicembre 2026). Il comando sta in **Amministrazione → Edizioni**, sopra le
 versioni di ciascuna fonte.
 
 **Quando la fonte è disattivata:**
@@ -158,7 +158,7 @@ Le prove sono del 13 dicembre 2026. Conformità: 1,0 per tutte le versioni.
 - **Fonti → Qualità**: per la versione scelta, schema dichiarato (file controllati e validi, schemi verificati,
   sostituiti o non verificabili, primi errori) e confronto con la precedente (cifre, passaggi di tipo, gruppi,
   identificativi persi, indicatori peggiorati). L'etichetta «in uso» indica la versione usata da reti ed Esplora.
-- **Amministrazione → Versioni in uso**: tutte le versioni di ogni fonte con l'esito, la conformità allo schema
+- **Amministrazione → Edizioni**, «versioni» sotto ogni edizione importata: tutte le versioni di ogni fonte con l'esito, la conformità allo schema
   e i cambiamenti rispetto alla precedente; per gli amministratori, la scelta della versione.
 - **Revisione**: le anomalie del confronto e dello schema, da decidere come le altre.
 
