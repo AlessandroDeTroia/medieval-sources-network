@@ -4,7 +4,7 @@
 // su quelli stretti, dove la barra scende in basso come nelle applicazioni per telefono. Le etichette restano
 // sugli schermi larghi perché icone con etichetta si imparano e si ricordano meglio delle sole icone
 // (Wiedenbeck 1999, doi:10.1080/014492999119129); la pagina attiva è sempre evidente (Nielsen e Molich 1990).
-import { ClipboardCheck, Library, Network, Settings, Users } from 'lucide-vue-next'
+import { BookMarked, ClipboardCheck, Library, Network, Settings, Users } from 'lucide-vue-next'
 import { computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AttributionBand from './components/AttributionBand.vue'
@@ -22,12 +22,13 @@ const VOCI = [
   { a: '/', nome: 'Fonti', titolo: 'Fonti e corpus', icona: Library, esatto: true },
   { a: '/schede', nome: 'Schede', titolo: 'Schede di persone e gruppi', icona: Users, esatto: false },
   { a: '/esplora', nome: 'Esplora', titolo: 'Esplora le reti', icona: Network, esatto: false },
+  { a: '/bibliografia', nome: 'Bibliografia', titolo: 'Bibliografia per temi', icona: BookMarked, esatto: false },
   { a: '/revisione', nome: 'Revisione', titolo: 'Coda di revisione', icona: ClipboardCheck, esatto: false },
   { a: '/amministrazione', nome: 'Amministrazione', titolo: 'Amministrazione', icona: Settings, esatto: false },
 ]
 
 // con il portale riservato, chi non ha fatto l'accesso vede solo le sezioni aperte a tutti (REQ-NF-14)
-const NOMI: Record<string, string> = { '/': 'fonti', '/schede': 'schede', '/esplora': 'esplora', '/revisione': 'revisione', '/amministrazione': 'amministrazione' }
+const NOMI: Record<string, string> = { '/': 'fonti', '/schede': 'schede', '/esplora': 'esplora', '/bibliografia': 'bibliografia', '/revisione': 'revisione', '/amministrazione': 'amministrazione' }
 const voci = computed(() => VOCI.filter(v => sezionePubblica(sessione.value, NOMI[v.a])))
 const router = useRouter()
 const route = useRoute()

@@ -1,0 +1,88 @@
+// Bibliografia per temi (REQ-UI-37): dati coerenti con le note di docs/, ricerca, scelta del tema.
+// Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516), AGPL-3.0-or-later
+import { existsSync, readFileSync, readdirSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { flushPromises } from '@vue/test-utils'
+import { describe, expect, it } from 'vitest'
+import { TEMI, VOCI, cerca, indirizzo, nomeNota } from '../src/bibliografia'
+import BibliografiaView from '../src/views/BibliografiaView.vue'
+import { monta } from './aiuti'
+
+const RADICE = resolve(__dirname, '../..')
+const pulisci = (doi: string) => decodeURIComponent(doi).toLowerCase()
+/** I DOI nei collegamenti di una nota; le parentesi fanno parte di alcuni DOI (10.1016/0378-8733(78)90021-7). */
+function doiDi(testo: string): string[] {
+  return [...testo.matchAll(/https:\/\/doi\.org\/(10\.\d{4,9}\/(?:[^\s()<>\]]|\([^\s()]*\))+)/g)]
+    .map(m => pulisci(m[1].replace(/[.,;:]+$/, '')))
+}
+/** Non sono voci a sé: la ristampa di Bright et al. 2021 e i dati di replica di Müller-Crepon et al. 2025. */
+const ALTRI = new Set(['10.1016/j.socnet.2022.01.008', '10.7910/dvn/pz2vkq'])
+
+describe('Bibliografia', () => {
+  it('REQ-UI-37 ogni DOI citato nelle note è nella bibliografia, con la nota che lo cita', () => {
+    const perDoi = new Map(VOCI.filter(v => v.doi).map(v => [pulisci(v.doi!), v]))
+    const mancanti: string[] = []
+    let citati = 0
+    for (const f of readdirSync(resolve(RADICE, 'docs')).filter(n => n.endsWith('.md'))) {
+      for (const doi of doiDi(readFileSync(resolve(RADICE, 'docs', f), 'utf-8'))) {
+        if (ALTRI.has(doi)) continue
+        citati++
+        if (!perDoi.get(doi)?.note.includes(`docs/${f}`)) mancanti.push(`${doi} (docs/${f})`)
+      }
+    }
+    expect(citati).toBeGreaterThan(100)
+    expect([...new Set(mancanti)]).toEqual([])
+  })
+
+  it('REQ-UI-37 voci complete, senza doppioni, con temi e note che esistono', () => {
+    const temi = new Set(TEMI.map(t => t.id))
+    expect(new Set(VOCI.map(v => v.id)).size).toBe(VOCI.length)
+    const doi = VOCI.flatMap(v => (v.doi ? [pulisci(v.doi)] : []))
+    expect(new Set(doi).size).toBe(doi.length)
+    for (const v of VOCI) {
+      expect(v.autori && v.titolo && v.sede, v.id).toBeTruthy()
+      expect(v.anno, v.id).toMatch(/^(\d{4}(-\d{4})?|s\.d\.)$/)
+      expect(temi.has(v.tema), v.id).toBe(true)
+      expect(v.note.length, v.id).toBeGreaterThan(0)
+      for (const n of v.note) expect(existsSync(resolve(RADICE, n)), `${v.id}: ${n}`).toBe(true)
+    }
+    for (const t of TEMI) expect(VOCI.some(v => v.tema === t.id), t.id).toBe(true)
+  })
+
+  it('REQ-UI-37 la ricerca ignora accenti e maiuscole e vuole tutte le parole', () => {
+    expect(cerca(VOCI, 'rose emma 2017').map(v => v.id)).toEqual(['rose-2017'])
+    expect(cerca(VOCI, '  ')).toHaveLength(VOCI.length)
+    expect(cerca(VOCI, 'parola-inesistente')).toEqual([])
+    expect(indirizzo({ ...VOCI[0], doi: '10.1/x' })).toBe('https://doi.org/10.1/x')
+    expect(indirizzo({ ...VOCI[0], doi: undefined, url: undefined })).toBeNull()
+    expect(nomeNota('docs/date-ereditate.md')).toBe('date ereditate')
+    expect(nomeNota('backend/rfm/quality.py')).toBe('quality.py')
+  })
+
+  it('REQ-UI-37 voci per temi; il tema scelto sta nell\'indirizzo e la ricerca restringe', async () => {
+    const { wrapper, router } = await monta(BibliografiaView, {}, '/bibliografia')
+    expect(wrapper.findAll('section')).toHaveLength(TEMI.length)
+    expect(wrapper.findAll('.voci li')).toHaveLength(VOCI.length)
+
+    await wrapper.findAll('.temi button').find(b => b.text().startsWith('Diplomatica'))!.trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.query.tema).toBe('diplomatica')
+    expect(wrapper.findAll('section')).toHaveLength(1)
+    expect(wrapper.find('section').text()).toContain('Cappelli A.')
+
+    await wrapper.find('input[type="search"]').setValue('Tilahun')
+    expect(wrapper.find('.esito').text()).toBe('1 voce')
+    const voce = wrapper.find('#tilahun-2012')
+    expect(voce.find('a').attributes('href')).toBe('https://doi.org/10.1214/12-AOAS566')
+    expect(voce.text()).toContain('non letto per intero')
+    expect(voce.find('.usata a').attributes('href')).toMatch(/\/docs\/date-ereditate\.md$/)
+
+    await wrapper.find('input[type="search"]').setValue('parola-inesistente')
+    expect(wrapper.text()).toContain('Nessuna voce con questa ricerca in questo tema.')
+  })
+
+  it('REQ-UI-37 un tema sconosciuto nell\'indirizzo mostra tutto', async () => {
+    const { wrapper } = await monta(BibliografiaView, {}, '/bibliografia?tema=altro')
+    expect(wrapper.findAll('.voci li')).toHaveLength(VOCI.length)
+  })
+})

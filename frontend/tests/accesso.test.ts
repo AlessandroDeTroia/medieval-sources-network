@@ -145,7 +145,7 @@ describe('Portale riservato', () => {
     // con l'accesso tornano tutte le sezioni
     sessione.value = { ...TESTER, sezioni_pubbliche: ['esplora'] }
     await flushPromises()
-    expect(app.findAll('nav.principale a')).toHaveLength(5)
+    expect(app.findAll('nav.principale a')).toHaveLength(6)
   })
 
   it('REQ-NF-14 pagina di accesso: con Esplora pubblica la propone', async () => {
@@ -172,7 +172,7 @@ describe('Portale riservato', () => {
     // menu con icone: il nome della sezione resta come etichetta e come nome accessibile
     const voci = app.findAll('nav.principale a')
     expect(voci.map(v => v.attributes('aria-label'))).toEqual(
-      ['Fonti e corpus', 'Schede di persone e gruppi', 'Esplora le reti', 'Coda di revisione', 'Amministrazione'])
+      ['Fonti e corpus', 'Schede di persone e gruppi', 'Esplora le reti', 'Bibliografia per temi', 'Coda di revisione', 'Amministrazione'])
     expect(voci[1].classes()).toContain('attiva')
   })
 })
