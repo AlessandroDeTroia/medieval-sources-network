@@ -29,8 +29,8 @@ class TavolaNonValida(ValueError):
 
 def _ultime_versioni() -> list[int]:
     """Le versioni in uso delle fonti attive (REQ-AGG-08, REQ-AGG-09)."""
-    from apps.sources.versioni import versioni_in_uso
-    return [v.pk for v in versioni_in_uso()]
+    from apps.sources.versioni import id_in_uso
+    return id_in_uso()
 
 
 def _documento(fonte: str, xml_id: str) -> Document:

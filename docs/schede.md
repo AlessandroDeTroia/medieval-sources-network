@@ -1,6 +1,7 @@
 # Schede di persone, luoghi e gruppi
 
-Requisiti: REQ-UI-24 (elenco a carte con faccette), REQ-UI-25 (scheda come profilo).
+Requisiti: REQ-UI-24 (elenco a carte con faccette), REQ-UI-25 (scheda come profilo), REQ-UI-38 (schede senza menzioni a
+parte, accesso e caricamento).
 Richiesta di Alessandro De Troia del 14 dicembre 2026: ripensare la pagina delle schede e la scheda singola, con
 icone, in stile social, per una consultazione rapida ed efficace.
 
@@ -15,6 +16,17 @@ ricondotte», e la sua pagina rimanda alla scheda principale.
 
 **Gli anni vengono dalle date proprie dei documenti.** Le date ereditate dalla fonte o dalla raccolta non entrano,
 come nei controlli. Un atto datato a più anni pesa per la sua parte in ciascun anno.
+
+**L'elenco parte dalle schede citate.** Una scheda che nessuna fonte in uso cita non compare: né lei né le sue varianti
+hanno menzioni nelle versioni in uso. Restano così schede nella base in questi casi:
+- la fonte è stata cancellata dal pannello di amministrazione di Django, che non tocca le schede («Elimina» in Fonti e
+  corpus toglie invece quelle rimaste senza menzioni, salvo quelle su cui qualcuno ha lavorato);
+- una versione più recente della fonte non le cita più;
+- l'edizione le elenca nell'indice dei nomi senza marcarle nel testo.
+
+Non si cancella niente. Il filtro «senza menzioni» le conta e le mostra; la loro pagina dice perché mancano dall'elenco.
+Tornano da sé se una versione in uso le cita. Le schede citate solo in fonti scollegate restano del tutto nascoste finché
+la fonte non si ricollega (REQ-AGG-09). Una variante senza menzioni proprie resta tra le «varianti ricondotte».
 
 ## L'elenco
 
@@ -31,6 +43,7 @@ Il disegno segue due criteri:
 **Faccette.** Ogni faccetta si conta con gli altri filtri attivi:
 - da rivedere, riviste, escluse dalle reti, varianti ricondotte;
 - identificate o non identificate (un archivio di autorità; le chiavi della fonte non contano);
+- senza menzioni (compare solo se ce ne sono);
 - fonte.
 
 **Ordine.** Più citate prima (predefinito) o alfabetico, con due icone.
@@ -123,11 +136,28 @@ generazione della cache, che così si rifà. Lo fanno anche le scritture in bloc
 coreferenza, che i segnali di Django non vedono. Le relazioni del profilo, che si decidono una per una nella
 revisione, si leggono ogni volta.
 
+**Un indice solo (REQ-UI-38).** Per ogni scheda si tengono in cache tipo, stato, identificazione, numero di menzioni e
+fonti. Ogni combinazione di filtri, le faccette e l'ordine si ricavano da lì, senza ricontare le menzioni; solo la ricerca
+nel nome e nelle forme interroga il database. Se elenco e faccette arrivano insieme a cache vuota, il conto lo fa uno solo
+e l'altro lo aspetta. Le schede hanno una generazione della cache loro: decidere una relazione o leggere un dato da
+Wikidata non la fa salire.
+
+**Le versioni in uso si scelgono leggendo solo gli id.** Prima ogni richiesta, anche con tutto in cache, rileggeva
+diagnosi, indicatori, metadati e confronto di tutte le versioni di tutte le fonti per sapere quali contano.
+
 L'interfaccia chiede elenco e faccette insieme, e mostra ciascuno appena arriva: i conteggi non aspettano l'elenco.
 Anche il numero delle schede in alto viene da chi risponde per primo, perché la somma delle faccette per tipo conta le
 stesse schede dell'elenco. Finché i conteggi di una nuova ricerca non arrivano, quelli di prima restano attenuati.
 Scorrendo le pagine non richiede le faccette. Se una ricerca è superata da un'altra, la sua risposta, se arriva tardi,
 non sovrascrive quella nuova.
+
+**Accesso e caricamento (REQ-UI-38).**
+- Tornando da una scheda all'elenco si ritrovano ricerca, filtri, schede già aperte con «Mostra altre» e punto della
+  pagina. L'elenco si mostra subito e intanto si rilegge («aggiorno»). Vale finché la pagina resta aperta.
+- Aprendo una scheda dall'elenco, nome, tipo e segni ci sono subito. Scheda e riassunto si chiedono insieme. Le menzioni
+  si chiedono solo quando si apre la loro sezione.
+- Ogni attesa si vede dove si aspetta (REQ-UI-37): nel campo di ricerca, nel menu delle fonti, sull'elenco, su «Mostra
+  altre», al posto dei numeri della scheda, sulle menzioni.
 
 **Fonti disattivate (REQ-AGG-09).** Le schede citate solo in fonti disattivate non si mostrano. Prima ogni conteggio
 delle faccette lo verificava con due sottoquery su tutte le schede: con una sola fonte spenta le faccette passavano da
@@ -146,6 +176,22 @@ Django):
 | elenco, solo persone | 539 ms | 55–245 ms | 10 ms |
 | profilo della scheda più citata | 447 ms | 320–410 ms | 9 ms |
 
+Misure del 22 dicembre 2026, prima e dopo REQ-UI-38, su una base sintetica di 54.000 schede, 1.575.000 menzioni e 60
+fonti con 3 versioni ciascuna, con diagnosi di circa 100 KB per versione (stesso metodo; millisecondi):
+
+| Richiesta | Prima, a freddo | Dopo, a freddo | Prima, in cache | Dopo, in cache |
+|---|---|---|---|---|
+| elenco, prima pagina (a freddo prepara l'indice) | 1.524 | 2.382 | 476 | 41 |
+| faccette | 1.644 | 176 | 454 | 5 |
+| elenco, seconda pagina | 682 | 240 | 459 | 42 |
+| faccette di una ricerca | 848 | 64 | 440 | 5 |
+| elenco, solo persone | 954 | 411 | 447 | 40 |
+| scheda più citata: dati | 500 | 153 | 511 | 149 |
+| scheda più citata: riassunto | 1.519 | 987 | 444 | 15 |
+| scheda più citata: menzioni | 666 | 190 | 649 | 196 |
+
+La prima richiesta dopo una modifica dei dati costa di più, perché prepara l'indice che serve a tutte le altre.
+
 A freddo vuol dire subito dopo una modifica dei dati. Il primo che apre l'elenco paga il conto, gli altri no.
 
 ## API
@@ -155,12 +201,13 @@ A freddo vuol dire subito dopo una modifica dei dati. Il primo che apre l'elenco
   - `kind`;
   - `stato`: `rivista`, `non-rivista`, `esclusa`, `ricondotta` oppure `tutte`;
   - `identificata`: `si` o `no`;
+  - `menzioni`: `con` o `senza` (se manca, tutte);
   - `fonte`;
   - `ordine`: `menzioni` o `nome`;
   - `page`.
 
   Ogni riga ha in più `mention_count` (versioni in uso), `fonti` e `anni`.
-- `GET /api/entita/faccette/`: con gli stessi filtri, dà i conteggi per tipo, stato, identificazione e fonte.
+- `GET /api/entita/faccette/`: con gli stessi filtri, dà i conteggi per tipo, stato, identificazione, menzioni e fonte.
 - `GET /api/entita/<id>/profilo/` dà:
   - menzioni (totale e inferite);
   - forme;

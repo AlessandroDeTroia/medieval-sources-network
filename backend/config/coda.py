@@ -42,7 +42,7 @@ from apps.prosopography.wikidata import decidi as decidi_dato
 from apps.sources.concordanze import decidi as decidi_concordanza
 from apps.sources.models import Concordanza, DataNelTesto
 from apps.sources.non_marcate import decidi_data
-from apps.sources.versioni import versioni_in_uso
+from apps.sources.versioni import id_in_uso
 
 TIPI = ("scheda", "citazione", "data", "wikidata", "concordanza", "relazione")
 STATI = ("attesa", "accettata", "rifiutata")
@@ -183,7 +183,7 @@ def queryset(tipo: str, f: Filtri, utente):
         if t:
             qs = qs.filter(Q(testo__icontains=t) | Q(segmento__document__title__icontains=t))
     elif tipo == "concordanza":
-        in_uso = [v.pk for v in versioni_in_uso()]
+        in_uso = id_in_uso()
         qs = Concordanza.objects.filter(documento_a__version_id__in=in_uso, documento_b__version_id__in=in_uso
                                         ).select_related("documento_a__version__source", "documento_b__version__source",
                                                          "decisa_da")
@@ -426,7 +426,7 @@ def da_decidere() -> dict:
     out.pop("totale", None)
     out["wikidata"] = DatoEsterno.objects.filter(archivio="wikidata", stato=DatoEsterno.Stato.PROPOSTA).exclude(
         tipo=DatoEsterno.Tipo.PRESENZA).count()
-    in_uso = [v.pk for v in versioni_in_uso()]
+    in_uso = id_in_uso()
     out["concordanze"] = Concordanza.objects.filter(stato=Concordanza.Stato.PROPOSTA, documento_a__version_id__in=in_uso,
                                                     documento_b__version_id__in=in_uso).count()
     out["relazioni"] = multilivello.relazioni({"stato": ReviewStatus.UNREVIEWED}).count()

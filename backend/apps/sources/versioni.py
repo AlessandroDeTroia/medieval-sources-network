@@ -65,7 +65,19 @@ def trattenute(source: Source, uso: SourceVersion | None = None) -> list[SourceV
 def versioni_in_uso(sources=None, anche_disattivate: bool = False) -> list[SourceVersion]:
     """La versione da usare per ogni fonte (tutte, o quelle indicate): la fissata, altrimenti quella che sceglie
     il cancello dell'esito. Le fonti disattivate non hanno versione in uso (REQ-AGG-09), salvo ``anche_disattivate``."""
-    qs = SourceVersion.objects.select_related("source").order_by("source_id", "retrieved_at", "pk")
+    return _in_uso(SourceVersion.objects.select_related("source"), sources, anche_disattivate)
+
+
+def id_in_uso() -> list[int]:
+    """Gli id delle versioni in uso di tutte le fonti attive, senza leggere altro.
+
+    Una versione porta con sé diagnosi, indicatori, metadati e confronto, anche centinaia di KB: chi vuole sapere solo
+    quali contano (le schede lo chiedono a ogni richiesta) non deve rileggerli per tutte le versioni di tutte le fonti."""
+    return [v.pk for v in _in_uso(SourceVersion.objects.only("pk", "source_id", "outcome", "retrieved_at"))]
+
+
+def _in_uso(base, sources=None, anche_disattivate: bool = False) -> list[SourceVersion]:
+    qs = base.order_by("source_id", "retrieved_at", "pk")
     if not anche_disattivate:
         qs = qs.filter(source__attiva=True)
     if sources is not None:
@@ -81,7 +93,7 @@ def versioni_in_uso(sources=None, anche_disattivate: bool = False) -> list[Sourc
     fissate = dict(Source.objects.filter(pk__in=tutte, versione_in_uso__isnull=False)
                    .values_list("pk", "versione_in_uso"))
     if fissate:
-        scelte = {v.pk: v for v in SourceVersion.objects.select_related("source").filter(pk__in=fissate.values())}
+        scelte = {v.pk: v for v in base.filter(pk__in=fissate.values())}
         for sid, vid in fissate.items():
             if vid in scelte and scelte[vid].source_id == sid:
                 per_fonte[sid] = scelte[vid]

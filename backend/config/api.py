@@ -76,10 +76,11 @@ class EntitySerializer(serializers.ModelSerializer):
                   "external_ids", "mention_count", "fonti", "anni"]
 
     def get_mention_count(self, obj):
-        """Menzioni nelle versioni in uso (l'elenco le conta già nella query)."""
+        """Menzioni nelle versioni in uso, con quelle delle varianti ricondotte (l'elenco le ha già dall'indice)."""
         if hasattr(obj, "n_menzioni"):
             return obj.n_menzioni
-        return obj.mentions.filter(segment__document__version_id__in=schede.id_versioni_in_uso()).count()
+        return Mention.objects.filter(models_q(entity=obj) | models_q(entity__merged_into=obj),
+                                      segment__document__version_id__in=schede.id_versioni_in_uso()).count()
 
     def _riassunto(self, obj):
         return (self.context.get("riassunti") or {}).get(obj.pk)
@@ -648,8 +649,9 @@ class EntityViewSet(viewsets.ReadOnlyModelViewSet):
     """Schede di persone, luoghi e gruppi (REQ-UI-03, REQ-UI-24, REQ-UI-25).
 
     Elenco: `q` (nome o forma), `kind`, `stato` (rivista, non-rivista, ricondotta, esclusa; senza, le ricondotte
-    restano nella scheda principale), `identificata` (si/no), `fonte`, `ordine` (menzioni o nome). Ogni riga dice
-    in quali fonti compare la scheda e in che anni. `faccette/` dà i conteggi, `<id>/profilo/` il riassunto.
+    restano nella scheda principale), `identificata` (si/no), `menzioni` (con/senza menzioni nelle versioni in uso;
+    se manca, tutte), `fonte`, `ordine` (menzioni o nome). Ogni riga dice in quali fonti compare la scheda e in che
+    anni. `faccette/` dà i conteggi, `<id>/profilo/` il riassunto.
     """
     serializer_class = EntitySerializer
 
@@ -785,8 +787,8 @@ class AnomalyViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.
         if (attiva := q.get("attiva")) in ("true", "false"):
             qs = qs.filter(active=attiva == "true")
         if q.get("in_uso") == "true":       # solo le edizioni in uso e la base comune: il resto è storia (REQ-UI-34)
-            from apps.sources.versioni import versioni_in_uso
-            qs = qs.filter(models_q(version__isnull=True) | models_q(version__in=[v.pk for v in versioni_in_uso()]))
+            from apps.sources.versioni import id_in_uso
+            qs = qs.filter(models_q(version__isnull=True) | models_q(version__in=id_in_uso()))
         if testo := (q.get("q") or "").strip():
             qs = qs.filter(models_q(message__icontains=testo) | models_q(target__icontains=testo)
                            | models_q(rule__icontains=testo))
@@ -1913,9 +1915,9 @@ def voce_coda(tipo: str, o, request, tratti=None, tipi=None) -> dict:
 
 def concordanze_dei_documenti(ids: list[int], anche_proposte: bool) -> dict[int, list[dict]]:
     """Per ogni documento, gli altri documenti a cui lo lega una concordanza (REQ-VAL-32), solo nelle versioni in uso."""
-    from apps.sources.versioni import versioni_in_uso
+    from apps.sources.versioni import id_in_uso
     stati = [Concordanza.Stato.ACCETTATA] + ([Concordanza.Stato.PROPOSTA] if anche_proposte else [])
-    in_uso = [v.pk for v in versioni_in_uso()]
+    in_uso = id_in_uso()
     qs = Concordanza.objects.filter(models_q(documento_a_id__in=ids) | models_q(documento_b_id__in=ids), stato__in=stati,
                                     documento_a__version_id__in=in_uso, documento_b__version_id__in=in_uso
                                     ).select_related("documento_a__version__source", "documento_b__version__source")
