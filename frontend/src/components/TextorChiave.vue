@@ -7,6 +7,7 @@
 import { KeyRound } from 'lucide-vue-next'
 import { onMounted, ref } from 'vue'
 import { elimina, get, post } from '../api'
+import Rotella from './Rotella.vue'
 
 interface StatoChiave {
   servizio: string; cifratura: 'dedicata' | 'derivata'; configurata: boolean; leggibile?: boolean; indizio?: string
@@ -63,7 +64,7 @@ async function togli() {
       rileggerla per intero</strong>, nemmeno chi amministra. Per cambiarla se ne inserisce una nuova. Le proposte si
       scelgono e si inviano in <RouterLink :to="{ query: { scheda: 'textor' } }">Verso Textor</RouterLink>.</p>
 
-    <p v-if="!stato && !errore" class="muted" aria-live="polite">Carico…</p>
+    <p v-if="!stato && !errore" ><Rotella testo="Carico…" /></p>
     <template v-if="stato">
       <dl class="stato">
         <dt>Chiave</dt>
@@ -82,11 +83,11 @@ async function togli() {
       <p v-if="stato.messaggio_verifica" class="messaggio" :class="{ error: stato.esito_verifica !== 'valida' }">{{ stato.messaggio_verifica }}</p>
 
       <div v-if="stato.configurata" class="azioni">
-        <button type="button" :disabled="!!lavoro" @click="verifica">{{ lavoro === 'verifico' ? 'Verifico…' : 'Verifica su Textor' }}</button>
+        <button type="button" :disabled="!!lavoro" :aria-busy="lavoro === 'verifico'" @click="verifica">{{ lavoro === 'verifico' ? 'Verifico…' : 'Verifica su Textor' }}</button>
         <button v-if="!sostituisci" type="button" class="secondary" @click="sostituisci = true">Sostituisci</button>
         <button v-if="!confermaTogli" type="button" class="secondary" @click="confermaTogli = true">Togli</button>
         <template v-else>
-          <button type="button" class="pericolo" :disabled="!!lavoro" @click="togli">Conferma: togli la chiave</button>
+          <button type="button" class="pericolo" :disabled="!!lavoro" :aria-busy="lavoro === 'tolgo'" @click="togli">Conferma: togli la chiave</button>
           <button type="button" class="secondary" @click="confermaTogli = false">Annulla</button>
         </template>
       </div>
@@ -96,7 +97,7 @@ async function togli() {
           <input v-model="nuova" type="password" name="chiave-textor" autocomplete="new-password" spellcheck="false"
                  autocapitalize="off" placeholder="txp_…" /></label>
         <div class="azioni">
-          <button type="submit" :disabled="!nuova.trim() || !!lavoro">{{ lavoro === 'salvo' ? 'Salvo…' : 'Salva la chiave' }}</button>
+          <button type="submit" :disabled="!nuova.trim() || !!lavoro" :aria-busy="lavoro === 'salvo'">{{ lavoro === 'salvo' ? 'Salvo…' : 'Salva la chiave' }}</button>
           <button v-if="sostituisci" type="button" class="secondary" @click="sostituisci = false; nuova = ''">Annulla</button>
         </div>
       </form>

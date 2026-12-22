@@ -101,7 +101,7 @@ async function calcola() {
     </template>
     <template v-else>
       <p class="muted">Nessuna verifica calcolata per questa rete.</p>
-      <button v-if="!STATIC" :disabled="busy" @click="calcola">{{ busy ? 'Calcolo in corso…' : 'Calcola le verifiche' }}</button>
+      <button v-if="!STATIC" :disabled="busy" :aria-busy="busy" @click="calcola">{{ busy ? 'Calcolo in corso…' : 'Calcola le verifiche' }}</button>
     </template>
     <p v-if="error" class="error">{{ error }}</p>
   </section>

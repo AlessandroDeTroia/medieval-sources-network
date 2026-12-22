@@ -6,6 +6,7 @@
 import { computed, reactive, ref, watch } from 'vue'
 import { ORIGINI_RELAZIONE, STATIC, get, type Multilivello } from '../api'
 import { divisiNotevoli, letturaConfronto, letturaDiviso } from '../comunita'
+import Rotella from './Rotella.vue'
 
 const props = defineProps<{ parametri: Record<string, string> }>()
 const emit = defineEmits<{ scegli: [id: number] }>()
@@ -20,12 +21,14 @@ const ambito = computed(() => {
   const { persona: _p, raggio: _r, limite: _l, ...resto } = props.parametri
   return { ...resto, copresenza: opzioni.copresenza ? '1' : '0', esterni: opzioni.esterni, ...(opzioni.deduzioni ? { deduzioni: '1' } : {}) }
 })
+let richiesta = 0
 async function carica() {
   if (STATIC) return
+  const mia = ++richiesta
   errore.value = ''; carico.value = true
-  try { dati.value = await get<Multilivello>('multilivello/', ambito.value) }
-  catch (e) { errore.value = (e as Error).message; dati.value = null }
-  finally { carico.value = false }
+  try { const r = await get<Multilivello>('multilivello/', ambito.value); if (mia === richiesta) dati.value = r }
+  catch (e) { if (mia === richiesta) { errore.value = (e as Error).message; dati.value = null } }
+  finally { if (mia === richiesta) carico.value = false }
 }
 watch(ambito, carica, { immediate: true, deep: true })
 
@@ -52,7 +55,7 @@ const divisi = computed(() => comunita.value ? divisiNotevoli(comunita.value) : 
           <option value="accettati">solo accettate</option><option value="tutti">anche da decidere</option><option value="no">nessuna</option>
         </select></label>
       </fieldset>
-      <p v-if="carico" class="muted small">Raccolgo le relazioni…</p>
+      <p v-if="carico" class="small"><Rotella testo="Raccolgo le relazioni…" /></p>
       <p v-if="errore" class="error">{{ errore }}</p>
       <template v-if="dati">
         <ul v-if="dati.avvertenze.length" class="avvertenze small">

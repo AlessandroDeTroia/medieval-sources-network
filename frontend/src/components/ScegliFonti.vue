@@ -11,7 +11,9 @@ export interface GruppoScelto { id: number; nome: string; edizioni: number[] }
 const props = defineProps<{ edizioni: EdizioneScelta[]; scelte: number[]; nomeTipo?: (t: string) => string; quante?: number
   gruppi?: GruppoScelto[]; segnaposto?: string
   /** le scelte si mostrano altrove (es. nell'elenco ordinato di un gruppo) */
-  nascondiScelte?: boolean }>()
+  nascondiScelte?: boolean
+  /** l'elenco delle edizioni sta ancora arrivando (REQ-UI-37) */
+  inArrivo?: boolean }>()
 const emit = defineEmits<{ aggiungi: [number]; togli: [number] }>()
 const testo = ref('')
 const tipo = (t: string) => (props.nomeTipo ? props.nomeTipo(t) : t).toLowerCase()
@@ -48,16 +50,16 @@ function prima() {
         <button type="button" class="togli" :aria-label="`Togli ${nome(id)}`" :title="`Togli ${nome(id)}`" @click="emit('togli', id)">×</button>
       </li>
     </ul>
-    <p v-else-if="!nascondiScelte" class="tutte small">Tutte le fonti <span class="muted">({{ edizioni.length }})</span></p>
+    <p v-else-if="!nascondiScelte" class="tutte small">Tutte le fonti <span class="muted">({{ inArrivo ? '…' : edizioni.length }})</span></p>
     <input v-model="testo" type="search" :placeholder="segnaposto ?? (scelte.length ? 'aggiungi un\'altra fonte o un gruppo' : 'cerca una fonte o un gruppo')"
-           aria-label="Cerca una fonte" autocomplete="off" @keydown.enter.prevent="prima" />
+           aria-label="Cerca una fonte" :aria-busy="inArrivo" autocomplete="off" @keydown.enter.prevent="prima" />
     <ul v-if="trovate.length || gruppiTrovati.length" class="trovate" aria-label="Fonti trovate">
       <li v-for="g in gruppiTrovati" :key="`g${g.id}`" class="gruppo"><button type="button" class="link" @click="aggiungiGruppo(g)">
         <strong>{{ g.nome }}</strong> <small class="muted">· gruppo · {{ g.mancano.length === 1 ? '1 fonte' : `${g.mancano.length} fonti` }}</small></button></li>
       <li v-for="e in trovate" :key="e.id"><button type="button" class="link" @click="aggiungi(e.id)">{{ e.titolo }}
         <small class="muted">· {{ tipo(e.tipo) }} · {{ e.portale }}</small></button></li>
     </ul>
-    <p v-else-if="testo.trim()" class="muted small">Nessuna fonte con queste parole<template v-if="edizioni.length"> tra le {{ edizioni.length }} disponibili</template>.</p>
+    <p v-else-if="testo.trim() && !inArrivo" class="muted small">Nessuna fonte con queste parole<template v-if="edizioni.length"> tra le {{ edizioni.length }} disponibili</template>.</p>
   </div>
 </template>
 

@@ -18,6 +18,7 @@ import PreferenzeNotifiche from '../components/PreferenzeNotifiche.vue'
 import MieDecisioni from '../components/MieDecisioni.vue'
 import ProposteCoda from '../components/ProposteCoda.vue'
 import RegistroAttivita from '../components/RegistroAttivita.vue'
+import Rotella from '../components/Rotella.vue'
 import VersioniInUso from '../components/VersioniInUso.vue'
 import VersoTextor from '../components/VersoTextor.vue'
 import { inCorso } from '../attivita'
@@ -142,6 +143,7 @@ onMounted(async () => { try { project.value = await get<Project>('progetto/') } 
     <PreferenzeNotifiche v-else-if="attiva === 'notifiche'" />
 
     <template v-else>
+      <p v-if="!project && !error"><Rotella testo="Carico…" /></p>
       <section v-if="project" class="card">
         <h2>{{ project.name }}</h2>
         <p>Opera di <strong>{{ project.author }}</strong> · <a :href="`mailto:${project.email}`">{{ project.email }}</a> ·

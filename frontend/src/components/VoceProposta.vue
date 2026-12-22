@@ -11,7 +11,9 @@ import { ORIGINI_RELAZIONE, RELAZIONI_CONCORDANZA, type DocumentoBreve, type Esi
 import { TIPO_ENTITA } from '../etichette'
 import { EFFETTI, MOTIVO_SEMPRE, NOME_TIPO, motivazioneNecessaria, titoloVoce } from '../proposte'
 
-const props = defineProps<{ voce: VoceCoda; amministratore: boolean; lavoro?: boolean; errore?: string }>()
+const props = defineProps<{ voce: VoceCoda; amministratore: boolean; lavoro?: boolean
+  /** l'azione di cui si aspetta la risposta: la rotellina sta su quel pulsante */
+  inCorso?: string; errore?: string }>()
 const emit = defineEmits<{
   decidi: [d: { esito: EsitoVoce; motivazione: string; tipo_relazione?: string; relazione_concordanza?: string }]
   ritira: []
@@ -179,9 +181,9 @@ defineExpose({ decidi, correggi, motiva: () => campoMotivo.value?.focus() })
         <textarea ref="campoMotivo" v-model="motivazione" rows="2" @keydown.ctrl.enter.prevent="decidi('accetta')"
                   @keydown.meta.enter.prevent="decidi('accetta')" /></label>
       <div class="pulsanti">
-        <button type="button" :disabled="lavoro" @click="decidi('accetta')"><Check :size="15" aria-hidden="true" />
+        <button type="button" :disabled="lavoro" :aria-busy="inCorso === 'accetta'" @click="decidi('accetta')"><Check :size="15" aria-hidden="true" />
           {{ voce.tipo === 'relazione' ? 'Convalida' : 'Accetta' }} <kbd>A</kbd></button>
-        <button type="button" class="secondary" :disabled="lavoro" @click="decidi('rifiuta')"><X :size="15" aria-hidden="true" /> Rifiuta <kbd>R</kbd></button>
+        <button type="button" class="secondary" :disabled="lavoro" :aria-busy="inCorso === 'rifiuta'" @click="decidi('rifiuta')"><X :size="15" aria-hidden="true" /> Rifiuta <kbd>R</kbd></button>
         <label v-if="voce.tipo === 'concordanza'" class="correggi small">accettando, come
           <select v-model="relazioneConcordanza" aria-label="Relazione tra i due documenti">
             <option v-for="r in voce.dettaglio.relazioni_possibili" :key="r.codice" :value="r.codice">{{ r.etichetta }}</option>
@@ -191,7 +193,7 @@ defineExpose({ decidi, correggi, motiva: () => campoMotivo.value?.focus() })
             <option value="">correggi il tipo…</option>
             <option v-for="t in voce.dettaglio.tipi_possibili" :key="t.codice" :value="t.codice">{{ t.etichetta }}</option>
           </select>
-          <button type="button" class="secondary" :disabled="lavoro || !nuovoTipo" @click="decidi('correggi')"><Pencil :size="15" aria-hidden="true" /> Correggi <kbd>C</kbd></button>
+          <button type="button" class="secondary" :disabled="lavoro || !nuovoTipo" :aria-busy="inCorso === 'correggi'" @click="decidi('correggi')"><Pencil :size="15" aria-hidden="true" /> Correggi <kbd>C</kbd></button>
         </span>
       </div>
       <p v-if="avviso || errore" class="error small" role="alert">{{ avviso || errore }}</p>
@@ -208,7 +210,7 @@ defineExpose({ decidi, correggi, motiva: () => campoMotivo.value?.focus() })
         v-if="voce.decisa_il">, {{ giorno(voce.decisa_il) }}</template></p>
       <p v-if="voce.motivazione" class="small">{{ voce.motivazione }}</p>
       <button v-if="voce.tipo === 'citazione' && voce.dettaglio.mia && voce.stato === 'attesa'" type="button" class="secondary"
-              :disabled="lavoro" @click="emit('ritira')"><Undo2 :size="15" aria-hidden="true" /> Ritira la proposta</button>
+              :disabled="lavoro" :aria-busy="inCorso === 'ritira'" @click="emit('ritira')"><Undo2 :size="15" aria-hidden="true" /> Ritira la proposta</button>
       <p v-if="errore" class="error small" role="alert">{{ errore }}</p>
     </section>
   </article>

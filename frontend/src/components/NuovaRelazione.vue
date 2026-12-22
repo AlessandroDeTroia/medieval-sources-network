@@ -14,9 +14,11 @@ const tipo = ref('')
 const certezza = ref('medium')
 const nota = ref('')
 const errore = ref('')
+const occupato = ref(false)
+const caricandoTipi = ref(true)
 const fatta = ref<Relazione | null>(null)
 
-onMounted(async () => { try { tipi.value = (await get<Vocabolario>('livelli/')).tipi } catch { tipi.value = [] } })
+onMounted(async () => { try { tipi.value = (await get<Vocabolario>('livelli/')).tipi } catch { tipi.value = [] } finally { caricandoTipi.value = false } })
 watch(() => [props.segmento, props.soggetto.entity], () => { oggetto.value = ''; tipo.value = ''; fatta.value = null; errore.value = '' })
 
 const altre = computed(() => {
@@ -27,13 +29,13 @@ const scelta = computed(() => altre.value.find(m => m.entity === oggetto.value))
 const tipiAdatti = computed(() => tipi.value.filter(t => !scelta.value || (t.oggetto === 'luogo') === (scelta.value.kind === 'place')))
 
 async function aggiungi() {
-  errore.value = ''
+  errore.value = ''; occupato.value = true
   try {
     fatta.value = await post<Relazione>('relazioni/', { segmento: props.segmento, soggetto: props.soggetto.entity,
       oggetto: oggetto.value, tipo: tipo.value, certezza: certezza.value, nota: nota.value })
     emit('aggiunta', fatta.value)
     nota.value = ''
-  } catch (e) { errore.value = (e as Error).message }
+  } catch (e) { errore.value = (e as Error).message } finally { occupato.value = false }
 }
 </script>
 
@@ -43,7 +45,7 @@ async function aggiungi() {
     <p v-if="!altre.length" class="muted small">Nel passo non ci sono altre schede citate.</p>
     <template v-else>
       <label>{{ soggetto.label }} è…
-        <select v-model="tipo" required aria-label="Tipo di relazione">
+        <select v-model="tipo" required aria-label="Tipo di relazione" :aria-busy="caricandoTipi">
           <option value="" disabled>tipo di relazione</option>
           <option v-for="t in tipiAdatti" :key="t.codice" :value="t.codice">{{ t.etichetta }}</option>
         </select></label>
@@ -54,7 +56,7 @@ async function aggiungi() {
         </select></label>
       <label>Certezza <select v-model="certezza"><option value="high">alta</option><option value="medium">media</option><option value="low">bassa</option></select></label>
       <label>Nota <input v-model="nota" type="text" placeholder="come lo dice il passo" /></label>
-      <button type="submit" :disabled="!tipo || !oggetto">Aggiungi</button>
+      <button type="submit" :disabled="occupato || !tipo || !oggetto" :aria-busy="occupato">Aggiungi</button>
       <p v-if="fatta" class="small">Aggiunta: {{ fatta.soggetto.label }} {{ fatta.tipo_etichetta }} {{ fatta.oggetto.label }}.</p>
       <p v-if="errore" class="error small">{{ errore }}</p>
     </template>

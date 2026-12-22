@@ -9,6 +9,7 @@ import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import { STATIC } from '../api'
 import { cssVar, tema } from '../tema'
+import Rotella from './Rotella.vue'
 
 const props = defineProps<{
   places: { id: number; label: string; lat: number; lon: number; weight?: number }[]; semplice?: boolean
@@ -24,6 +25,7 @@ const props = defineProps<{
 const emit = defineEmits<{ select: [id: number] }>()
 const el = ref<HTMLDivElement | null>(null)
 const sfondo = ref<'tessere' | 'semplice'>('tessere')
+const tessereInArrivo = ref(false)
 let map: L.Map | null = null
 let layer: L.LayerGroup | null = null
 let tessere: L.TileLayer | null = null
@@ -62,6 +64,7 @@ function coloraTerre() {
 async function sfondoSemplice() {
   if (!map || terre) return
   tessere?.remove()
+  tessereInArrivo.value = false
   tessere = null
   sfondo.value = 'semplice'
   const geo = (await import('../assets/terre-mediterraneo.json')).default as GeoJSON.FeatureCollection
@@ -83,7 +86,7 @@ onMounted(() => {
     tessere = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
       attribution: '&copy; contributori di <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
       referrerPolicy: 'strict-origin-when-cross-origin',
-    }).on('tileerror', () => { if (++errori >= ERRORI_TESSERE) void sfondoSemplice() }).addTo(map)
+    }).on('loading', () => { tessereInArrivo.value = true }).on('load', () => { tessereInArrivo.value = false }).on('tileerror', () => { if (++errori >= ERRORI_TESSERE) void sfondoSemplice() }).addTo(map)
   }
   draw()
 })
@@ -96,9 +99,11 @@ defineExpose({ sfondo, ridimensiona })
 </script>
 
 <template>
-  <div ref="el" class="mappa" :data-sfondo="sfondo"></div>
+  <div ref="el" class="mappa" :data-sfondo="sfondo"><span v-if="tessereInArrivo" class="tessere-in-arrivo"><Rotella testo="Carico la mappa…" /></span></div>
 </template>
 
 <style scoped>
+.tessere-in-arrivo { position: absolute; top: .5rem; left: 50%; transform: translateX(-50%); z-index: 1000; pointer-events: none;
+  padding: .15rem .6rem; border-radius: 999px; background: var(--surface); font: .82rem/1.5 var(--font-body); }
 .mappa { height: var(--altezza-mappa, clamp(280px, 50vh, 420px)); border: 1px solid var(--line); border-radius: var(--radius); }
 </style>

@@ -9,6 +9,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, type Component } f
 import { useRouter } from 'vue-router'
 import type { Attivita } from '../api'
 import { aggiornaAttivita, attivita, durata, inCorso, interrompiAttivita } from '../attivita'
+import Rotella from './Rotella.vue'
 import AvanzamentoLavoro from './AvanzamentoLavoro.vue'
 import { quando } from '../notifiche'
 
@@ -29,10 +30,12 @@ const stato = (a: Attivita) => a.senza_notizie ? { icona: CircleHelp, classe: 'm
 const vive = computed(() => attivita.value.filter(a => !a.senza_notizie && (a.stato === 'in coda' || a.stato === 'in corso')))
 const altre = computed(() => attivita.value.filter(a => !vive.value.includes(a)))
 
+const caricando = ref(false)
 async function apri() {
   aperto.value = !aperto.value
   if (!aperto.value) return
-  await aggiornaAttivita()
+  caricando.value = true
+  try { await aggiornaAttivita() } finally { caricando.value = false }
   await nextTick()
   pannello.value?.focus()
 }
@@ -67,7 +70,8 @@ onBeforeUnmount(() => { document.removeEventListener('click', fuori); document.r
         <RouterLink class="piccolo registro" to="/amministrazione?scheda=attivita" @click="aperto = false">Registro e «Ferma tutto»</RouterLink>
       </div>
       <p v-if="errore" class="error piccolo" role="alert">{{ errore }}</p>
-      <p v-if="!attivita.length" class="vuoto"><Activity :size="20" aria-hidden="true" /> Nessuna attività registrata.</p>
+      <p v-if="caricando && !attivita.length" class="vuoto"><Rotella testo="Carico le attività…" /></p>
+      <p v-else-if="!attivita.length" class="vuoto"><Activity :size="20" aria-hidden="true" /> Nessuna attività registrata.</p>
       <ul v-else>
         <li v-for="a in [...vive, ...altre]" :key="a.id" :class="stato(a).classe">
           <button type="button" class="voce" :disabled="!a.collegamento" @click="vai(a)">

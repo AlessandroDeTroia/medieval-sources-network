@@ -1,4 +1,5 @@
 // Presenze del sovrano dai Regesta Imperii nella scheda (REQ-CON-06, REQ-ARR-23, REQ-ANA-24).
+import { flushPromises } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../src/api', async (importOriginal) => ({
@@ -87,6 +88,7 @@ describe('Presenze dai Regesta Imperii nella scheda', () => {
     await wrapper.find('.decidi input').setValue('data di azione, non di emissione')
     await wrapper.findAll('button')[0].trigger('click')
     expect(post).toHaveBeenCalledWith('dati-esterni/1/decidi/', { esito: 'rifiutato', motivazione: 'data di azione, non di emissione' })
+    await flushPromises()  // finché la risposta non arriva non se ne può mandare un'altra (REQ-UI-37)
     await wrapper.findAll('button')[1].trigger('click')
     await new Promise(r => setTimeout(r))
     expect(wrapper.text()).toContain('serve una motivazione')

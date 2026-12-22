@@ -7,16 +7,19 @@ import { segui } from '../attivita'
 import { motivoBlocco, ruoloDi } from '../permessi'
 import { sessione } from '../sessione'
 import IconaAzione from './IconaAzione.vue'
+import Rotella from './Rotella.vue'
 
 const emit = defineEmits<{ updated: [] }>()
 const runs = ref<ValidationRun[]>([])
 const busy = ref(false)
+const caricato = ref(false)
 const error = ref('')
 const TRIGGER: Record<string, string> = { importazione: 'dopo l\'importazione', richiesta: 'su richiesta', pianificata: 'notturno', rielaborazione: 'dopo la rielaborazione' }
 
 async function load() {
   try { runs.value = (await get<Page<ValidationRun>>('controlli/')).results.slice(0, 6) }
   catch (e) { error.value = (e as Error).message }
+  caricato.value = true
 }
 /** In coda, il pulsante resta «In corso…» finché i controlli non finiscono (REQ-UI-29); poi si ricarica. */
 async function riesegui() {
@@ -43,7 +46,7 @@ onMounted(load)
   <section class="card controls">
     <div class="row" style="justify-content: space-between">
       <h2 style="margin: 0">Controlli</h2>
-      <IconaAzione :icona="RefreshCw" :testo="busy ? 'In corso…' : 'Riesegui'" lato="destra" :disabilitato="busy" :bloccato="blocco"
+      <IconaAzione :icona="RefreshCw" :testo="busy ? 'In corso…' : 'Riesegui'" lato="destra" :occupato="busy" :bloccato="blocco"
                    etichetta="Riesegue i controlli su tutta la base; le decisioni prese restano" @click="riesegui" />
     </div>
     <p class="muted">I controlli girano dopo ogni importazione, ogni notte e su richiesta. Una nuova esecuzione non tocca le decisioni prese: aggiunge le anomalie nuove e chiude quelle non più rilevate.</p>
@@ -62,6 +65,7 @@ onMounted(load)
         </tr>
       </tbody>
     </table>
+    <p v-else-if="!caricato"><Rotella testo="Carico i controlli…" /></p>
     <p v-else class="muted">Nessun controllo registrato.</p>
     <p v-if="error" class="error">{{ error }}</p>
   </section>
