@@ -2,8 +2,10 @@
 
 - `aggiorna_catalogo` legge le pagine dei portali e aggiorna le `Edizione`: nuove, cambiate, non più elencate.
 - `importa_edizione` scarica un'edizione e la importa come versione della sua fonte. Se il contenuto non è
-  cambiato (stessa impronta) non nasce una versione nuova: l'esito lo dice.
+  cambiato (stessa impronta) non nasce una versione nuova: l'esito lo dice. Se però è cambiato l'indice dei luoghi
+  o delle persone, in un modo che tocca l'edizione, la versione si rilegge con quello nuovo (REQ-CON-15).
 - `aggiorna_seguite` ripete l'importazione per le edizioni con «segui» attivo (ogni notte, con Celery beat).
+- `aggiorna_importate` la ripete per tutte le edizioni già importate, a richiesta.
 
 Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516). AGPL-3.0-or-later.
 """
@@ -20,7 +22,7 @@ from rfm.connectors.mezzogiorno import usa_autorita
 from rfm.portali import PORTALI, Fetch, VoceCatalogo, http_fetch
 
 from .models import Edizione, Source, SourceVersion
-from .services import import_version
+from .services import aggiorna_indici, import_version
 
 log = logging.getLogger(__name__)
 
@@ -71,7 +73,9 @@ def _voce(ed: Edizione) -> VoceCatalogo:
 
 
 def importa_edizione(ed: Edizione, fetch: Fetch | None = None, adesso=None) -> tuple[SourceVersion, bool]:
-    """Scarica e importa; restituisce la versione e se è nuova. L'esito resta registrato sull'edizione."""
+    """Scarica e importa; restituisce la versione e se è nuova. L'esito resta registrato sull'edizione.
+
+    ``versione.riletta`` è il riepilogo della rilettura con gli indici nuovi, o None (REQ-CON-15)."""
     adesso, fetch = adesso or timezone.now(), fetch or http_fetch
     try:
         with tempfile.TemporaryDirectory(prefix="msn-portale-") as tmp:
@@ -88,6 +92,8 @@ def importa_edizione(ed: Edizione, fetch: Fetch | None = None, adesso=None) -> t
             # gli authority file scaricati con l'edizione hanno la precedenza su quelli configurati
             with usa_autorita(Path(tmp) if ed.portale == "mezzogiorno-medievale" else None):
                 versione = import_version(fonte, percorso)
+            versione.riletta = (aggiorna_indici(versione, Path(tmp))
+                                if versione.pk in prima and ed.portale == "mezzogiorno-medievale" else None)
     except Exception as exc:
         ed.controllata_il, ed.esito = adesso, f"errore: {exc}"[:500]
         ed.save(update_fields=["controllata_il", "esito"])
@@ -100,7 +106,11 @@ def importa_edizione(ed: Edizione, fetch: Fetch | None = None, adesso=None) -> t
     nuova = versione.pk not in prima
     ed.fonte, ed.controllata_il = fonte, adesso
     ed.esito = (f"nuova versione {versione.pk} ({versione.outcome})" if nuova
+                else f"versione {versione.pk} riletta con gli indici aggiornati ({versione.outcome})" if versione.riletta
                 else f"nessuna novità: il contenuto coincide con la versione {versione.pk}")
+    if versione.riletta and versione.riletta["identificativi_cambiati"]:
+        ed.esito = (f"{ed.esito}; identificativi corretti nell'indice, da controllare nelle schede: "
+                    + ", ".join(versione.riletta["identificativi_cambiati"]))[:500]
     ed.save(update_fields=["fonte", "controllata_il", "esito"])
     from apps.sources.datazione import coperture_dal_catalogo
     coperture_dal_catalogo()                    # periodo coperto dal catalogo, solo dove la fonte non ne ha uno
@@ -109,14 +119,24 @@ def importa_edizione(ed: Edizione, fetch: Fetch | None = None, adesso=None) -> t
 
 def aggiorna_seguite(fetch: Fetch | None = None, adesso=None) -> list[dict]:
     """Ogni edizione seguita e ancora elencata: scaricamento e importazione; un errore non ferma le altre."""
+    return _aggiorna(Edizione.objects.filter(segui=True), "edizioni seguite", fetch, adesso)
+
+
+def aggiorna_importate(portale: str | None = None, fetch: Fetch | None = None, adesso=None) -> list[dict]:
+    """Ogni edizione già importata e ancora elencata, seguita o no: per esempio dopo un nuovo indice dei luoghi."""
+    qs = Edizione.objects.filter(fonte__versions__isnull=False).distinct()
+    return _aggiorna(qs.filter(portale=portale) if portale else qs, "edizioni importate", fetch, adesso)
+
+
+def _aggiorna(edizioni, fase: str, fetch: Fetch | None, adesso) -> list[dict]:
     esiti = []
     # una fonte disattivata non si aggiorna (REQ-AGG-09): «segui» resta, e riprende quando la fonte si riattiva
     from rfm.avanzamento import ciclo
-    for ed in ciclo(list(Edizione.objects.filter(segui=True, presente=True).exclude(fonte__attiva=False)),
-                    fase="edizioni seguite"):
+    for ed in ciclo(list(edizioni.filter(presente=True).exclude(fonte__attiva=False)), fase=fase):
         try:
             versione, nuova = importa_edizione(ed, fetch, adesso)
-            esiti.append({"edizione": ed.pk, "versione": versione.pk, "nuova": nuova})
+            esiti.append({"edizione": ed.pk, "versione": versione.pk, "nuova": nuova,
+                          "riletta": bool(versione.riletta)})
         except Exception as exc:   # registrato sull'edizione da importa_edizione
             log.warning("aggiornamento di %s non riuscito: %s", ed, exc)
             esiti.append({"edizione": ed.pk, "errore": str(exc)})

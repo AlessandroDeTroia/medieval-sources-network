@@ -351,6 +351,69 @@ def rielabora_versione(version: SourceVersion) -> dict:
     return voce
 
 
+def _lettura(connector, stored: Path, slug: str) -> tuple:
+    """Ciò che una lettura cambia nel portale: identificativi e coordinate delle voci, menzioni, luoghi di redazione
+    e segnalazioni (non quelle che riguardano l'indice intero, che cambiano a ogni nuova voce)."""
+    c = connector.load(stored, slug)
+    indici = {f.name for f in connector.authority_used(stored)}
+    voci = {e.id: (e.kind, tuple(e.external_ids), e.attrs.get("lat"), e.attrs.get("lon")) for e in c.entities.values()}
+    return (voci, [(m.id, m.entity_id) for m in c.mentions],
+            {k: d.get("attrs", {}).get("luogo") for k, d in c.documents.items()},
+            sorted((i["rule"], i["target"]) for i in c.issues if i["target"] not in indici))
+
+
+def aggiorna_indici(version: SourceVersion, cartella: str | Path) -> dict | None:
+    """Rilegge una versione già importata con gli indici (authority file) appena scaricati in ``cartella`` (REQ-CON-15).
+
+    Serve quando l'archivio dell'edizione è lo stesso ma l'indice dei luoghi o delle persone è cambiato. Se per questa
+    edizione la lettura non cambia non si tocca nulla e si restituisce None. Altrimenti la copia di prima resta
+    accanto, con la sua impronta nel nome, e la versione si rielabora: valgono le garanzie di ``rielabora_versione``.
+    Il portale non toglie da sé un identificativo che l'indice ha corretto: le voci sono in ``identificativi_cambiati``.
+    """
+    connector = opzioni.connettore(version.source.connector)
+    if not hasattr(connector, "authority_used"):
+        return None
+    stored = version.stored_path
+    companion = connector.companion_dir(stored)
+    nomi = connector.authority_names()
+    nuovi = {n: (Path(cartella) / n).read_bytes() for n in nomi if (Path(cartella) / n).is_file()}
+    vecchi = {n: (companion / n).read_bytes() if (companion / n).is_file() else None for n in nuovi}
+    cambiati = [n for n in sorted(nuovi) if nuovi[n] != vecchi[n]]
+    if not cambiati:
+        return None
+
+    def scrivi(contenuti):
+        companion.mkdir(exist_ok=True)
+        for n in cambiati:
+            if contenuti[n] is None:
+                (companion / n).unlink(missing_ok=True)
+            else:
+                (companion / n).write_bytes(contenuti[n])
+
+    prima = _lettura(connector, stored, version.source.slug) if all(vecchi[n] is not None for n in cambiati) else None
+    try:
+        scrivi(nuovi)
+        dopo = _lettura(connector, stored, version.source.slug)
+        if prima == dopo:
+            scrivi(vecchi)
+            return None
+        with transaction.atomic():
+            voce = rielabora_versione(version)
+            voce["indici"] = {n: {"da": hashlib.sha256(vecchi[n]).hexdigest() if vecchi[n] is not None else None,
+                                  "a": hashlib.sha256(nuovi[n]).hexdigest()} for n in cambiati}
+            voce["identificativi_cambiati"] = sorted(
+                k for k, v in (prima[0] if prima else {}).items() if k in dopo[0] and set(v[1]) - set(dopo[0][k][1]))
+            version.save(update_fields=["meta"])            # «voce» è l'ultima di meta.rielaborazioni
+    except Exception:
+        scrivi(vecchi)
+        raise
+    for n in cambiati:
+        if vecchi[n] is not None:
+            f = Path(n)
+            (companion / f"{f.stem}-{hashlib.sha256(vecchi[n]).hexdigest()[:12]}{f.suffix}").write_bytes(vecchi[n])
+    return voce
+
+
 def _avvisa_se_trattenuta(version: SourceVersion) -> None:
     """Una versione nuova ferma al cancello dell'esito (REQ-VAL-G8): gli amministratori lo sanno subito."""
     from apps.notifications.servizi import ad_amministratori

@@ -165,12 +165,12 @@ class MezzogiornoConnector:
             self.cfg["places"]["type_check_forms"] = opzioni["luoghi_controllo_forme"]
 
     # ------------------------------------------------------------------ input
-    def _authority_names(self) -> set[str]:
+    def authority_names(self) -> set[str]:
         return {self.cfg["places"]["authority"], self.cfg["persons"]["authority"]}
 
     def members(self, path: Path) -> list[tuple[str, bytes]]:
         """File TEI dell'edizione: archivio zip, cartella o file singolo, in ordine di nome."""
-        skip = self._authority_names()
+        skip = self.authority_names()
         if path.is_dir():
             files = sorted(p for p in path.rglob("*.xml") if p.name not in skip)
             return [(p.relative_to(path).as_posix(), p.read_bytes()) for p in files]
