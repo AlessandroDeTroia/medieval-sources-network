@@ -6,7 +6,8 @@ ciascuno con il suo significato scritto (docs/persone-e-luoghi.md):
 - le **relazioni dei passi** verso un luogo (vocabolario comune, tipi con ``oggetto: luogo``: ufficio o
   giurisdizione, signoria, origine), nello stesso ambito, periodo, vista e scelta sulle inferenze di Esplora;
 - le **presenze dei sovrani** dai Regesta Imperii (dati esterni, non da un passo): solo quelle che la scheda già
-  mostra, cioè non rifiutate e collegate a un luogo del portale, e solo per le schede citate nelle fonti scelte.
+  mostra, cioè non rifiutate e collegate a un luogo del portale, e solo per le schede citate nelle fonti scelte con gli
+  stessi filtri della rete (periodo e menzioni inferite, REQ-ANA-33).
 
 Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516). AGPL-3.0-or-later.
 """
@@ -43,6 +44,17 @@ def _nel_periodo(da: date | None, a: date | None, periodo) -> bool:
     return not (a < periodo[0] or da > periodo[1])
 
 
+def _documenti_nel_periodo(versions, periodo, ereditate: bool) -> set[int]:
+    """I documenti che la rete conta nel periodo: con data propria, o ereditata se lo si è chiesto (REQ-ARR-26)."""
+    from apps.sources.models import Document
+    docs = Document.objects.filter(version__in=versions)
+    dentro = {pk for pk, da, a in docs.values_list("pk", "date_not_before", "date_not_after") if _nel_periodo(da, a, periodo)}
+    if ereditate:
+        from apps.sources.datazione import per_documento
+        dentro |= {pk for pk, d in per_documento(docs).items() if d is not None and d.ereditata and _nel_periodo(d.da, d.a, periodo)}
+    return dentro
+
+
 def raccogli(versions, p: dict) -> dict:
     """Tipi (con significato e numero di coppie), legami aggregati per persona, luogo e tipo, luoghi con coordinate.
 
@@ -72,10 +84,14 @@ def raccogli(versions, p: dict) -> dict:
     legami, tipo_scheda = dichiarate(versions, [*soggetti, "place"], p["inferenze"], periodo, vista, esterni="no")
     fuori: Counter = Counter()
     if not p["inferenze"]:
-        # i legami trovati dal modulo delle relazioni e non ancora rivisti: si dice quanti sono, per includerli
-        fuori["inferenze_non_riviste"] = Factoid.objects.filter(
+        # i legami trovati dal modulo delle relazioni e non ancora rivisti: si dice quanti sono, per includerli;
+        # solo quelli che entrerebbero davvero, cioè del periodo scelto e tra i tipi di scheda della rete
+        da_rivedere = Factoid.objects.filter(
             kind=Factoid.Kind.RELATION, relation_type__code__in=list(tipi_luogo), segment__document__version__in=versions,
-            provenance=Provenance.INFERENCE, status=ReviewStatus.UNREVIEWED).count()
+            subject__kind__in=[*soggetti, "place"], obj__kind__in=[*soggetti, "place"],
+            provenance=Provenance.INFERENCE, status=ReviewStatus.UNREVIEWED).values_list(
+            "not_before", "not_after", "segment__document__date_not_before", "segment__document__date_not_after")
+        fuori["inferenze_non_riviste"] = sum(_nel_periodo(nb or db, na or da, periodo) for nb, na, db, da in da_rivedere)
     for x in legami:
         if x.tipo not in tipi_luogo:
             continue
@@ -94,9 +110,12 @@ def raccogli(versions, p: dict) -> dict:
                     .values_list("pk", "entita_id", "oggetto_id", "stato", "tempo", "anno_da", "anno_a"))
     if presenze:
         canon = {e: vista.canonico(e) for e in {r[1] for r in presenze} | {r[2] for r in presenze}}
-        citati = {vista.canonico(e) for e in Mention.objects.filter(
-            segment__document__version__in=versions, entity_id__in=vista.alias(set(canon.values())))
-            .values_list("entity_id", flat=True).distinct()}
+        menzioni = Mention.objects.filter(segment__document__version__in=versions, entity_id__in=vista.alias(set(canon.values())))
+        if not p["inferenze"]:
+            menzioni = menzioni.exclude(provenance=Provenance.INFERENCE)
+        coppie_menzioni = menzioni.values_list("entity_id", "segment__document_id").distinct()
+        nel_periodo = _documenti_nel_periodo(versions, periodo, p["date"] == "ereditate") if periodo else None
+        citati = {vista.canonico(e) for e, doc in coppie_menzioni if nel_periodo is None or doc in nel_periodo}
         for pk, e, o, stato, tempo, anno_da, anno_a in presenze:
             a, b = canon[e], canon[o]
             if a not in citati or vista.esclusa_id(e, a, esclusi) or vista.esclusa_id(o, b, esclusi):
@@ -132,6 +151,6 @@ def legami_luoghi(versions, p: dict) -> dict:
     """:func:`raccogli` dalla cache: non dipende da persone scelte, raggio e limite."""
     from apps.networks.cache import memorizza
     chiave = {"versioni": sorted((v.pk, v.sha256) for v in versions), "tipi": p["tipi"], "inferenze": p["inferenze"],
-              "dal": p["dal"], "al": p["al"],
+              "dal": p["dal"], "al": p["al"], "date": p["date"], "regola": 2,       # 2: presenze con i filtri della rete
               "vista": None if p["vista"].vuota else p["vista"].impronta()}
     return memorizza("legami-luoghi", chiave, lambda: raccogli(versions, p))[0]

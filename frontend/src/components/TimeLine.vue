@@ -40,7 +40,7 @@ onMounted(() => {
 })
 onBeforeUnmount(() => osserva?.disconnect())
 const W = computed(() => Math.max(240, larghezza.value))
-const H = computed(() => props.compatta ? 62 : 150)
+const H = computed(() => props.compatta ? 50 : 150)
 const PAD = computed(() => props.compatta || W.value < 600 ? 16 : 28)
 /** margine sopra le colonne: i comandi stanno già su una riga loro */
 const SU = computed(() => props.compatta ? 6 : PAD.value)
@@ -281,7 +281,7 @@ const banda = computed(() => {
 .timeline { margin: 0; border-radius: var(--radius); background: var(--surface); border: 1px solid var(--line); padding: .5rem .8rem; }
 svg { width: 100%; height: auto; display: block; }
 .timeline:not(.compatta) summary { display: none; }
-.compatta { padding: .3rem .6rem; }
+.compatta { padding: .1rem .6rem; }
 .compatta figcaption { font-size: .78rem; }
 .compatta summary { cursor: pointer; }
 /* striscia bassa: la spiegazione chiusa sta sulla riga dei comandi, aperta va a tutta larghezza sotto il disegno */

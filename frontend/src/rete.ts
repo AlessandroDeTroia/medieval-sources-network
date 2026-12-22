@@ -61,6 +61,32 @@ export function filtra(rete: GraphData, f: FiltriVista): GraphData & { nascosti:
   return { ...rete, nodes: nodi, edges: archi, nascosti: rete.nodes.length - nodi.length }
 }
 
+// ------------------------------------------------------------------ grandezza di nodi e legami nel disegno (REQ-ANA-32)
+/** Quanto i valori si distinguono: 0 se quasi tutti sono vicini al massimo, verso 1 se pochi spiccano sugli altri. */
+export function contrasto(valori: number[]): number {
+  if (!valori.length) return 0
+  const v = [...valori].sort((a, b) => a - b)
+  const max = v[v.length - 1]
+  return max > 0 ? 1 - Math.max(0, v[Math.floor((v.length - 1) / 2)]) / max : 0
+}
+/** Raggio dei nodi in pixel. L'area segue il valore, ma il massimo dipende da due cose: lo spazio che ogni nodo ha nel
+ *  riquadro, e quanto i valori si distinguono. Se il grado è lo stesso per tutti la grandezza non dice nulla: i nodi
+ *  restano piccoli e si vedono i legami. */
+export function raggioNodi(valori: number[], larghezza: number, altezza: number): (valore: number) => number {
+  const max = valori.reduce((m, v) => Math.max(m, v), 0)
+  const spazio = Math.sqrt((larghezza * altezza) / Math.max(1, valori.length))
+  const ampio = Math.max(8, Math.min(16, 0.3 * spazio))
+  const minimo = Math.max(2, Math.min(3.5, 0.08 * spazio))
+  const tetto = minimo + (ampio - minimo) * (0.3 + 0.7 * contrasto(valori))
+  return v => minimo + (tetto - minimo) * (max > 0 ? Math.sqrt(Math.max(0, v) / max) : 0)
+}
+/** Spessore dei legami in pixel, con lo stesso criterio: pesi tutti uguali, linee sottili tutte uguali. */
+export function spessoreLegami(pesi: number[]): (peso: number) => number {
+  const max = pesi.reduce((m, w) => Math.max(m, w), 0)
+  const c = contrasto(pesi)
+  return w => 0.9 + 3.6 * c * (max > 0 ? Math.sqrt(Math.max(0, w) / max) : 0)
+}
+
 export interface VoceEvidenza { id: number; label: string; valore: number }
 export interface Evidenze {
   nodi: number; archi: number; densita: number; gradoMedio: number

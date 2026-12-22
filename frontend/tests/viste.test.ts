@@ -451,7 +451,7 @@ describe('Esplora', () => {
     const { wrapper } = await monta(EsploraView, {}, '/esplora')
     expect(chiamate()).toEqual([{}])
     expect(wrapper.find('.etichette').text()).toBe('tutto il portale')
-    expect(wrapper.find('.conteggio').text()).toBe('· 3 persone con legami, 2 legami')
+    expect(wrapper.find('.conteggio').text()).toBe('3 persone con legami, 2 legami')
     expect(wrapper.find('.modo button[aria-pressed=true]').text()).toBe('Base')
     expect(wrapper.findComponent({ name: 'GraphCanvas' }).props('run').sha256).toBe('e'.repeat(64))
     expect(wrapper.findComponent({ name: 'GraphCanvas' }).props('semplice')).toBe(true)
@@ -868,6 +868,40 @@ describe('Esplora, banco di lavoro', () => {
     const { wrapper } = await monta(EsploraView, {}, '/esplora')
     expect(wrapper.find('.banco').classes()).not.toContain('a-schermo')
     expect(wrapper.findComponent({ name: 'GraphCanvas' }).props('riempi')).toBe(false)
+  })
+
+  it('REQ-UI-42 filtri attivi e comandi del disegno sotto il grafo; note a richiesta; pannelli che si chiudono; tutta pagina', async () => {
+    vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() })))
+    try {
+      simulaApi(api as never, risposte(() => d.esplorazione({ esclusi: { documenti_non_datati: 3, documenti_fuori_periodo: 1, periodo: true } })))
+      const { wrapper } = await monta(EsploraView, {}, '/esplora?modo=avanzata&dal=1250')
+      expect(wrapper.find('.testata .etichette').exists()).toBe(false)
+      expect(wrapper.find('.piede .etichette').text()).toContain('1250–…')
+      expect(wrapper.find('.piede .riga-disegno select').exists()).toBe(true)
+      const nota = wrapper.find('.apri-note')
+      const visibile = () => (wrapper.find('.sintesi').element as HTMLElement).style.display !== 'none'
+      expect(nota.text()).toMatch(/note? sulla rete/)
+      expect(visibile()).toBe(false)
+      await nota.trigger('click')
+      expect(visibile()).toBe(true)
+      expect(wrapper.find('.sintesi').text()).toContain('Esclusi 3 documenti senza data')
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); await flushPromises()
+      expect(visibile()).toBe(false)
+      // la lettura si chiude e si riapre
+      await wrapper.find('button[aria-label="Chiudi la lettura"]').trigger('click')
+      expect(wrapper.find('.riquadro-lettura .corpo').exists()).toBe(false)
+      await wrapper.find('button[aria-label="Apri la lettura"]').trigger('click')
+      // tutta pagina: i pannelli partono chiusi e all'uscita tornano com'erano
+      await wrapper.find('button[aria-label^="Tutta pagina"]').trigger('click'); await flushPromises()
+      expect(wrapper.find('.esplora').classes()).toContain('pagina')
+      expect(wrapper.find('.banco').classes()).toEqual(expect.arrayContaining(['chiuso', 'senza-lettura', 'a-schermo']))
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); await flushPromises()
+      expect(wrapper.find('.esplora').classes()).not.toContain('pagina')
+      expect(wrapper.find('.riquadro-lettura .corpo').exists()).toBe(true)
+      expect(document.documentElement.style.overflow).toBe('')
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 
   it('REQ-CMP-01 REQ-UI-13 REQ-UI-16 interruttore delle modalità: dice che cosa aggiunge o toglie e conserva ciò che si guarda', async () => {
@@ -1303,6 +1337,66 @@ describe('Esplora, banco di lavoro', () => {
     expect(voci['Legami persona–luogo']).toContain('presenza (Regesta Imperii) (dato esterno): il sovrano era nel luogo')
   })
 
+  describe('REQ-ANA-33 la mappa segue i filtri del grafo', () => {
+    const luogoDi = (id: number, label: string) => ({ id, label, lat: 41, lon: 15 })
+    const legami_luoghi: api.LegamiLuoghi = {
+      tipi: [{ codice: 'ufficio-in', etichetta: 'ha un ufficio in', significato: 'vi agiva', origine: 'fonte', coppie: 3 }],
+      legami: [[11, 22, 'ufficio-in', 2, 1, []], [99, 23, 'ufficio-in', 5, 0, []], [99, 24, 'ufficio-in', 1, 0, []]],
+      totale: 3, luoghi: [luogoDi(22, 'Foggia'), luogoDi(23, 'Bari')], senza_coordinate: 1, fuori: {}, persone: { 99: 'Federico II' },
+    }
+    const mappa = (w: { findComponent: (x: { name: string }) => { props: (k: string) => unknown } }) =>
+      (w.findComponent({ name: 'PlacesMap' }).props('places') as { id: number; weight: number }[]).map(l => [l.id, l.weight])
+
+    it('REQ-ANA-33 rete intorno a una persona: niente luoghi, conteggi e note di chi non è nella rete', async () => {
+      simulaApi(api as never, risposte(() => d.esplorazione({ legami_luoghi })))
+      const { wrapper } = await monta(EsploraView, {}, '/esplora?mostra=insieme&persona=11')
+      await flushPromises()
+      expect(mappa(wrapper).map(l => l[0])).toEqual([21, 22])
+      expect(wrapper.findAll('.tipo-luogo')[1].text()).toBe('ha un ufficio in 1')
+      expect(wrapper.find('.nota-mappa').text()).not.toContain('coordinate')
+    })
+
+    it('REQ-ANA-33 filtri del disegno: solo i luoghi delle persone disegnate; tolti, la mappa torna intera', async () => {
+      simulaApi(api as never, risposte(() => d.esplorazione({ legami_luoghi })))
+      const { wrapper } = await monta(EsploraView, {}, '/esplora?modo=avanzata&mostra=insieme')
+      await flushPromises()
+      expect(mappa(wrapper).map(l => l[0])).toEqual([21, 22, 23])
+      await wrapper.find('input[aria-label="Peso minimo dei legami disegnati"]').setValue(2)
+      expect(mappa(wrapper)).toEqual([[22, 2]])                       // Lucera è citata con Manfredi una volta sola: sotto il minimo
+      expect(wrapper.find('.nota-mappa').text()).toContain('solo i luoghi della rete disegnata')
+      expect(wrapper.find('.etichette').text()).toContain('peso almeno 2')
+      await wrapper.find('button[aria-label="Togli il peso minimo"]').trigger('click')
+      expect(mappa(wrapper).map(l => l[0])).toEqual([21, 22, 23])
+    })
+
+    it('REQ-ANA-33 un tipo spento toglie i suoi luoghi; con tutti spenti la legenda resta', async () => {
+      simulaApi(api as never, risposte(() => d.esplorazione({ legami_luoghi })))
+      const { wrapper } = await monta(EsploraView, {}, '/esplora?mostra=mappa')
+      await flushPromises()
+      await wrapper.findAll('.tipo-luogo')[0].trigger('click')
+      expect(mappa(wrapper)).toEqual([[22, 2], [23, 5]])
+      await wrapper.findAll('.tipo-luogo')[1].trigger('click')
+      expect(mappa(wrapper)).toEqual([])
+      expect(wrapper.find('.guida-mappa').text()).toContain('Nessun tipo di legame acceso')
+      expect(wrapper.findAll('.tipo-luogo')).toHaveLength(2)
+    })
+
+    it('REQ-ANA-33 i legami con i luoghi si chiedono senza i livelli; una risposta superata non torna sulla mappa', async () => {
+      const lente: Record<string, (e: unknown) => void> = {}
+      simulaApi(api as never, risposte(p => p.tipi === 'person,place'
+        ? new Promise(r => { lente[p.dal ?? 'tutto'] = r }) as never : d.esplorazione({ legami_luoghi })))
+      const { wrapper } = await monta(EsploraView, {}, '/esplora?mostra=mappa&livelli=parentela')
+      await flushPromises()
+      expect(chiamate().at(-1)).toEqual({ tipi: 'person,place' })
+      wrapper.findComponent({ name: 'TimeLine' }).vm.$emit('period', 1260, 1270)
+      await attendi()
+      const conta = () => wrapper.findAll('.tipo-luogo')[0].text()
+      lente['1260'](d.esplorazione({ edges: [] })); await flushPromises()
+      lente.tutto(d.esplorazione()); await flushPromises()                          // arriva dopo, ma è del periodo di prima
+      expect(conta()).toBe('citati insieme nella stessa frase 0')
+    })
+  })
+
   it('REQ-ANA-22 versione dimostrativa: senza il periodo precalcolato i legami sono di tutto il periodo, e lo si dice', async () => {
     simulaApi(api as never, risposte(p => { if (p.tipi && p.dal) throw new api.NotPrecomputed('x'); return d.esplorazione() }))
     const { wrapper } = await monta(EsploraView, {}, '/esplora?mostra=mappa&dal=1260')
@@ -1397,7 +1491,7 @@ describe('Esplora, banco di lavoro', () => {
     const { wrapper } = await monta(EsploraView, {}, '/esplora?portale=Textor&unita=document&tipi=person,place&persona=11&raggio=2&dal=1250')
     expect(wrapper.findAll('.etichette li').map(l => l.find('span').text())).toEqual(
       ['portale Textor', '1250–…', 'legame nello stesso documento', 'persone e luoghi', 'intorno a Manfredi', '2 passi'])
-    expect(wrapper.find('.conteggio').text()).toBe('· 3 nodi con legami, 2 legami')
+    expect(wrapper.find('.conteggio').text()).toBe('3 nodi con legami, 2 legami')
     expect(wrapper.find('.pannello').text()).toContain('Ambito scelto nella modalità avanzata: portale Textor')
     for (const aria of ['Un passo solo', 'Solo persone', 'Torna alla frase', 'Togli il periodo', 'Torna a tutte le fonti'])
       await wrapper.find(`button[aria-label="${aria}"]`).trigger('click')

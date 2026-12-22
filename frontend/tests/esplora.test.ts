@@ -6,7 +6,7 @@ import type { GraphData } from '../src/api'
 import {
   Cronologia, breve, connessioneComune, effettoSenza, legamiPersonaLuogo, lettura, luoghiDi, matrice, matriceAmmessa,
   misuraDellaDomanda, personeDi, senzaNodo, vistaDaIndirizzo, vistaEffettiva, vistaInIndirizzo,
-  descriviTipi, luoghiPerTipo, personePerTipo, tipoPrincipale,
+  COPRESENZA_LUOGO, descriviTipi, luoghiInVista, luoghiPerTipo, personePerTipo, tipoPrincipale,
 } from '../src/esplora'
 import * as d from './dati'
 
@@ -239,6 +239,20 @@ describe('Tipi di legame persona–luogo (REQ-ARR-23, REQ-UI-15)', () => {
     expect([...p.keys()]).toEqual([2, 1])
     expect(Object.fromEntries(p.get(2)!)).toEqual({ copresenza: 2, presenza: 4 })
   })
+  it('REQ-ANA-33 luoghi sulla mappa: tutto l\'ambito, le persone in vista, i soli tipi accesi', () => {
+    const l = (id: number, weight?: number) => ({ id, label: `L${id}`, lat: 41, lon: 15, ...(weight ? { weight } : {}) })
+    const citati = [l(1, 9), l(2, 4)], coordinate = [l(1), l(2), l(3)]
+    const pl: [number, number, number][] = [[10, 1, 2], [11, 2, 1]]
+    const tip: api.LegameLuogo[] = [[10, 3, 'ufficio-in', 2, 0, []], [12, 3, 'origine-da', 1, 0, []], [10, 4, 'ufficio-in', 1, 0, []]]
+    const tutti = new Set([COPRESENZA_LUOGO, 'ufficio-in', 'origine-da'])
+    const pesi = (...a: Parameters<typeof luoghiInVista>) => luoghiInVista(...a).map(x => [x.id, x.weight])
+    expect(pesi(citati, coordinate, pl, tip, tutti, null, true)).toEqual([[1, 9], [2, 4], [3, 3]])     // il 4 non ha coordinate
+    expect(pesi(citati, coordinate, pl, tip, tutti, new Set([11]), true)).toEqual([[1, 9], [2, 4]])    // ego: niente uffici d'altri
+    expect(pesi(citati, coordinate, pl, tip, tutti, new Set([10]), false)).toEqual([[1, 2], [3, 2]])   // filtri del disegno
+    expect(pesi(citati, coordinate, pl, tip, new Set(['origine-da']), null, false)).toEqual([[3, 1]])
+    expect(pesi(citati, coordinate, pl, tip, new Set(), null, false)).toEqual([])
+  })
+
   it('REQ-UI-15 il tipo che dà il colore e la descrizione, dal più forte', () => {
     expect(tipoPrincipale(new Map([['copresenza', 5], ['origine-da', 1], ['ufficio-in', 1]]))).toBe('ufficio-in')
     expect(tipoPrincipale(new Map([['copresenza', 5], ['nuovo-tipo', 1]]))).toBe('nuovo-tipo')

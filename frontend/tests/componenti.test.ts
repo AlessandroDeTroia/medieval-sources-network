@@ -54,7 +54,7 @@ describe('Mappa dei luoghi', () => {
     const mappa = (L as unknown as { mappa: Record<string, ReturnType<typeof vi.fn>> }).mappa
     const w = mount(PlacesMap, { props: { places: luoghi } })
     expect(L.circleMarker).toHaveBeenCalledTimes(2)
-    expect(mappa.fitBounds).toHaveBeenCalledWith('limiti')
+    expect(mappa.fitBounds).toHaveBeenCalledWith('limiti', { maxZoom: 9 })
     await w.setProps({ places: [] })
     expect(L.layerGroup).toHaveBeenCalledTimes(2)
     w.unmount()

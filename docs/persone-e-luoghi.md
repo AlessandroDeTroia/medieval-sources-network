@@ -100,6 +100,19 @@ Pseudo-Iamsilla, con i soli legami «citati insieme».
 
 *Stato al 19 dicembre 2026.*
 
+**Gli stessi filtri del grafo** (REQ-ANA-33). Luoghi, legami e conteggi della mappa seguono ciò che il grafo mostra:
+
+- con una **rete ego** la mappa ha i luoghi delle persone scelte; un luogo toccato elenca solo persone di quella rete. Prima
+  vi restavano anche i luoghi legati per ufficio, signoria, origine o presenza a chiunque altro dell'ambito;
+- con i **filtri del disegno** (peso minimo, numero di nodi, componente principale, «senza…») restano i luoghi legati alle
+  persone disegnate, e il cerchio conta quei legami; la nota sotto la mappa lo dice. La riduzione automatica di una rete
+  grande non toglie luoghi, perché non è una scelta di chi guarda;
+- un **tipo di legame spento** toglie i luoghi che solo quel tipo portava sulla mappa;
+- **«citati insieme»** conta solo la citazione nel testo, anche con i livelli delle relazioni accesi nel grafo;
+- le **presenze dei Regesta Imperii** valgono solo per chi la rete conta con il periodo e le inferenze scelti: con un periodo,
+  un sovrano citato solo in documenti senza data o di altri anni non è nella rete, e non è nemmeno sulla mappa. Anche i
+  legami da rivedere si contano nel solo periodo.
+
 **Sulla mappa di Esplora** (domanda «Dove», o la vista mappa) i legami persona–luogo si mostrano per tipo:
 
 - sopra la mappa una **legenda** elenca i tipi: «citati insieme» (con l'unità scelta: frase, paragrafo, atto) e i
