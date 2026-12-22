@@ -1,107 +1,79 @@
-<!-- Versioni in uso (REQ-AGG-08): vale l'ultima versione importata di ogni fonte; un amministratore può fissarne una
-     precedente, sempre con il motivo. Lo stato si vede sempre (quale versione, chi l'ha scelta e perché) e una versione
-     fissata mostra che ne esiste una più recente: visibilità dello stato e prevenzione degli errori (Nielsen e Molich
-     1990, doi:10.1145/97243.97281). Ogni versione dice che cosa cambia rispetto alla precedente (REQ-VAL-16).
-     Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516). -->
+<!-- Le fonti importate con la versione in uso (REQ-AGG-08), una riga ciascuna; un clic apre le versioni sotto la riga
+     (FonteVersioni.vue). Si usa nella scheda Edizioni (REQ-UI-39): per chi non amministra, che il catalogo non lo vede,
+     con tutte le fonti; per gli amministratori con le sole fonti che non vengono dal catalogo, passate da CatalogoEdizioni.
+     Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516), AGPL-3.0-or-later -->
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
-import { STATIC, get, post, type StatoVersioni } from '../api'
+import { ChevronDown, ChevronRight } from 'lucide-vue-next'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { STATIC, get, type StatoVersioni } from '../api'
 import { sessione } from '../sessione'
-import AttivaFonte from './AttivaFonte.vue'
-import { cambiamenti, piuRecente } from '../versioni'
+import FonteVersioni from './FonteVersioni.vue'
 
-const fonti = ref<StatoVersioni[]>([])
+const props = defineProps<{ /** le fonti da mostrare; senza, si leggono tutte */ fonti?: StatoVersioni[]; titolo?: string
+  /** la fonte da aprire subito (dall'indirizzo) */ apri?: number | null }>()
+const emit = defineEmits<{ cambiata: [StatoVersioni] }>()
+const lette = ref<StatoVersioni[]>([])
+const fonti = computed(() => props.fonti ?? lette.value)
 const errore = ref('')
-const scelta = reactive<Record<number, number | null>>({})
-const motivo = reactive<Record<number, string>>({})
-const esito = reactive<Record<number, string>>({})
-const inviando = ref(0)
-
-const data = (d: string | null) => (d ? new Date(d).toLocaleDateString('it-IT') : '')
-const pct = (x: number | null) => (x === null || x === undefined ? '–' : `${Math.round(x * 100)}%`)
-
-onMounted(async () => {
-  try {
-    fonti.value = await get<StatoVersioni[]>('fonti/versioni-in-uso/')
-    for (const f of fonti.value) scelta[f.fonte] = f.in_uso
-  } catch (e) { errore.value = (e as Error).message }
+const cerca = ref('')
+const aperte = reactive(new Set<number>())
+/** Con poche fonti l'elenco si legge a colpo d'occhio: la ricerca serve oltre. */
+const CON_RICERCA = 10
+const visibili = computed(() => {
+  const t = cerca.value.trim().toLowerCase()
+  return t ? fonti.value.filter(f => `${f.titolo} ${f.portale} ${f.slug}`.toLowerCase().includes(t)) : fonti.value
 })
-
-const amministra = () => !STATIC && sessione.value.amministratore
-function aggiorna(nuovo: StatoVersioni) { fonti.value = fonti.value.map(x => (x.fonte === nuovo.fonte ? nuovo : x)) }
-const modifica = (f: StatoVersioni) => !STATIC && sessione.value.amministratore && f.versioni.length > 1
-const cambiata = (f: StatoVersioni) => scelta[f.fonte] !== f.in_uso
-const serveMotivo = (f: StatoVersioni) => scelta[f.fonte] !== f.ultima
-
-async function salva(f: StatoVersioni, versione: number | null) {
-  esito[f.fonte] = ''
-  inviando.value = f.fonte
-  try {
-    const nuovo = await post<StatoVersioni>(`fonti/${f.fonte}/versione-in-uso/`,
-      { versione, motivo: versione === null ? '' : (motivo[f.fonte] ?? '') })
-    fonti.value = fonti.value.map(x => (x.fonte === f.fonte ? nuovo : x))
-    scelta[f.fonte] = nuovo.in_uso
-    motivo[f.fonte] = ''
-    esito[f.fonte] = nuovo.fissata ? 'Versione fissata.' : 'Si usa di nuovo l\'ultima versione.'
-  } catch (e) { esito[f.fonte] = (e as Error).message } finally { inviando.value = 0 }
+const inUso = (f: StatoVersioni) => f.versioni.find(v => v.id === f.in_uso)?.etichetta
+function alterna(id: number) { if (!aperte.delete(id)) aperte.add(id) }
+function aggiorna(nuovo: StatoVersioni) {
+  lette.value = lette.value.map(x => (x.fonte === nuovo.fonte ? nuovo : x))
+  emit('cambiata', nuovo)
 }
+
+watch(() => props.apri, id => { if (id) aperte.add(id) }, { immediate: true })
+onMounted(async () => {
+  if (!props.fonti) {
+    try { lette.value = await get<StatoVersioni[]>('fonti/versioni-in-uso/') } catch (e) { errore.value = (e as Error).message }
+  }
+  if (!props.fonti && fonti.value.length === 1) aperte.add(fonti.value[0].fonte)          // una sola: niente da scegliere
+})
 </script>
 
 <template>
   <section class="card versioni-in-uso">
-    <h2>Fonti e versioni in uso</h2>
-    <p class="muted">Reti, Esplora e controlli del portale usano l'ultima versione importata di ogni fonte. Un amministratore
+    <h2>{{ titolo ?? 'Fonti e versioni in uso' }}</h2>
+    <p class="muted"><slot>Reti, Esplora e controlli del portale usano l'ultima versione importata di ogni fonte. Un amministratore
       può fissarne una precedente, per esempio mentre si verifica che cosa ha cambiato la nuova, oppure disattivare
       la fonte del tutto; serve sempre il motivo.
       <template v-if="STATIC">Nella versione dimostrativa si può solo consultare.</template>
-      <template v-else-if="!sessione.amministratore">Solo gli amministratori possono cambiarla.</template></p>
+      <template v-else-if="!sessione.amministratore">Solo gli amministratori possono cambiarla.</template></slot></p>
     <p v-if="errore" class="error">{{ errore }}</p>
-    <article v-for="f in fonti" :key="f.fonte" class="fonte">
-      <h3>{{ f.titolo }} <span class="muted">· {{ f.portale }}</span></h3>
-      <AttivaFonte :fonte="f" :modifica="amministra()" @cambiata="aggiorna" />
-      <p v-if="!f.versioni.length" class="muted">Nessuna versione importata.</p>
-      <p v-else-if="f.fissata" class="avviso forte" role="status">
-        In uso una versione precedente, scelta da {{ f.scelta_da ?? 'un amministratore' }} il {{ data(f.scelta_il) }}:
-        «{{ f.motivo }}». Esiste una versione più recente: <strong>{{ piuRecente(f)?.etichetta }}</strong>
-        ({{ data(piuRecente(f)?.importata ?? null) }}).
-      </p>
-      <p v-else class="muted">In uso l'ultima versione importata.</p>
-      <table v-if="f.versioni.length">
-        <thead><tr><th v-if="modifica(f)"><span class="sr-only">Scelta</span></th><th>Versione</th><th>Importata</th>
-          <th>Esito</th><th class="num">Conformità allo schema</th><th>Rispetto alla precedente</th></tr></thead>
-        <tbody>
-          <tr v-for="v in f.versioni" :key="v.id" :class="{ 'in-uso': v.id === f.in_uso }">
-            <td v-if="modifica(f)"><input :id="`v-${f.fonte}-${v.id}`" v-model="scelta[f.fonte]" type="radio"
-                                          :name="`versione-${f.fonte}`" :value="v.id"></td>
-            <td><label :for="`v-${f.fonte}-${v.id}`"><code>{{ v.etichetta }}</code></label>
-              <span v-if="v.id === f.in_uso" class="tag accettato">in uso</span>
-              <span v-if="v.id === f.ultima" class="tag">ultima</span></td>
-            <td>{{ data(v.importata) }}</td>
-            <td>{{ v.esito }}</td>
-            <td class="num">{{ pct(v.conformita_schema) }}</td>
-            <td><span v-if="!v.confronto" class="muted">prima versione</span>
-              <ul v-else class="cambiamenti"><li v-for="c in cambiamenti(v.confronto)" :key="c">{{ c }}</li></ul></td>
-          </tr>
-        </tbody>
-      </table>
-      <form v-if="modifica(f)" class="scelta" @submit.prevent="salva(f, scelta[f.fonte] === f.ultima ? null : scelta[f.fonte])">
-        <label v-if="cambiata(f) && serveMotivo(f)">Motivo (obbligatorio)
-          <textarea v-model="motivo[f.fonte]" rows="2" required placeholder="Perché si usa questa versione e non l'ultima"></textarea>
-        </label>
-        <button type="submit" :disabled="!cambiata(f) || (serveMotivo(f) && !(motivo[f.fonte] ?? '').trim()) || inviando === f.fonte">
-          {{ serveMotivo(f) ? 'Usa la versione scelta' : 'Torna all\'ultima versione' }}</button>
-        <span v-if="esito[f.fonte]" role="status" class="muted"> {{ esito[f.fonte] }}</span>
-      </form>
-    </article>
+    <input v-if="fonti.length > CON_RICERCA" v-model="cerca" type="search" class="cerca" placeholder="Cerca una fonte o un portale"
+           aria-label="Cerca tra le fonti importate">
+    <p v-if="cerca.trim() && !visibili.length" class="muted">Nessuna fonte con queste parole.</p>
+    <ul v-else class="fonti">
+      <li v-for="f in visibili" :key="f.fonte" :data-fonte="f.fonte">
+        <button type="button" class="testa" :aria-expanded="aperte.has(f.fonte)" @click="alterna(f.fonte)">
+          <component :is="aperte.has(f.fonte) ? ChevronDown : ChevronRight" :size="16" aria-hidden="true" />
+          <span><strong>{{ f.titolo }}</strong> <span class="muted">· {{ f.portale }} · {{ f.versioni.length }} {{ f.versioni.length === 1 ? 'versione' : 'versioni' }}<template
+            v-if="inUso(f)"> · in uso {{ inUso(f) }}</template></span></span>
+          <span v-if="f.fissata" class="tag quarantena">versione fissata</span>
+          <span v-if="f.attiva === false" class="tag rifiutato">disattivata</span>
+        </button>
+        <FonteVersioni v-if="aperte.has(f.fonte)" class="dettaglio" :fonte="f" @cambiata="aggiorna" />
+      </li>
+    </ul>
   </section>
 </template>
 
 <style scoped>
-.fonte + .fonte { margin-top: 1.4rem; border-top: 1px solid var(--bordo, #ddd); padding-top: 1rem; }
-h3 { margin: 0 0 .4rem; }
-tr.in-uso td { font-weight: 600; }
-.cambiamenti { margin: 0; padding-left: 1rem; }
-.scelta { margin-top: .6rem; display: flex; flex-wrap: wrap; gap: .6rem; align-items: end; }
-.scelta label { display: flex; flex-direction: column; flex: 1 1 22rem; }
-.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.cerca { width: 100%; max-width: 26rem; margin-bottom: .5rem; }
+.fonti { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+.fonti li { border-bottom: 1px solid var(--line); scroll-margin-top: 5rem; }
+.testa { display: flex; align-items: center; gap: .5rem; width: 100%; padding: .55rem .2rem; background: none; border: 0; border-radius: 0;
+  color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.testa:hover { background: var(--highlight); }
+.testa svg { flex: none; }
+.dettaglio { padding: .2rem .2rem .9rem 1.7rem; }
+@media (max-width: 860px) { .dettaglio { padding-left: .2rem; } }
 </style>

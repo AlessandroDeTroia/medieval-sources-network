@@ -79,9 +79,8 @@ scheda Proposte mostrano il numero delle proposte ancora da decidere (REQ-UI-32,
 
 | Scheda | Chi | Contenuto |
 |---|---|---|
-| Panoramica | amministratori | riquadri con che cosa chiede attenzione (edizioni importate e seguite, versioni fissate, arricchimenti in corso o in errore, proposte in attesa); ultime attività |
-| Edizioni | tutti (il catalogo, solo amministratori) | catalogo delle edizioni |
-| Versioni | tutti | versioni in uso (REQ-AGG-08) |
+| Panoramica | amministratori | riquadri con che cosa chiede attenzione (edizioni importate, seguite e con una versione fissata, arricchimenti in corso o in errore, proposte in attesa); ultime attività |
+| Edizioni | tutti (il catalogo, solo amministratori) | catalogo delle edizioni e, sotto ogni edizione importata, le versioni della sua fonte (REQ-UI-39, REQ-AGG-08); per chi non amministra, l'elenco delle fonti con le versioni |
 | Arricchimenti | tutti (l'avvio, solo amministratori) | moduli e registro (REQ-ARR-25) |
 | Proposte | con accesso | la casella delle proposte (REQ-UI-36, `proposte-coda.md`): proposte sulle schede (REQ-MOD-10) e sulla marcatura dei passi (REQ-MOD-13), date nel testo (REQ-ARR-32), parentele da Wikidata (REQ-ARR-21), relazioni da rivedere (REQ-ARR-17) e, per gli amministratori, concordanze tra documenti (REQ-VAL-32), con elenco e dettaglio, tasti rapidi e decisioni in blocco; per chi non amministra, le proprie proposte; a parte, le decisioni personali sulle schede (REQ-MOD-08) |
 | Verso Textor | amministratori | proposte verso Textor (REQ-CON-11, `connettore-textor.md`): candidate filtrate per tipo, fonte e testo, scelta di una, alcune o tutte, anteprima della richiesta con il controllo su DTS, conferma a ogni invio; invii con l'esito di ogni voce letto da Textor (REQ-CON-13), nuovo tentativo o annullamento con conferma |
@@ -96,7 +95,7 @@ Il catalogo segue la sequenza panoramica, poi filtro, poi dettaglio su richiesta
 
 - **Panoramica:** un riquadro per portale, con quante edizioni, quante importate e quante seguite. Un clic sceglie il
   portale.
-- **Faccette:** stato (importate, seguite, da importare, non più elencate), portale, gruppo, tipo di fonte, secolo.
+- **Faccette:** stato (importate, seguite, da importare, non più elencate, con versione fissata, disattivate), portale, gruppo, tipo di fonte, secolo.
   Il secolo si ricava dal periodo dichiarato: «sec. XIII», «1266-1270». Ogni valore mostra quante edizioni restano
   scegliendolo, così non si finisce in un elenco vuoto ([Yee et al. 2003](https://doi.org/10.1145/642611.642681)).
   Un secondo clic toglie il filtro.
@@ -105,10 +104,15 @@ Il catalogo segue la sequenza panoramica, poi filtro, poi dettaglio su richiesta
   di un'importazione non riuscita.
 - **Ordine:** importate e seguite prima (predefinito), per titolo, per periodo.
 - **Pagine da 25.**
+- **Versioni sotto la riga** (REQ-UI-39, richiesta di Alessandro De Troia del 22 dicembre 2026: le schede «Edizioni» e
+  «Versioni» erano ridondanti). «N versioni», sulle edizioni importate, apre quale versione si usa, che cosa cambia
+  ciascuna, la scelta di una precedente e la disattivazione della fonte. Le fonti che non vengono dal catalogo, per
+  esempio importate da un file, stanno in un riquadro in fondo. `&fonte=<id>` apre le versioni di quella fonte (lo
+  usano le notifiche); il vecchio `?scheda=versioni` porta alle edizioni importate.
 - **Azioni come icone** rotonde con nome accessibile e suggerimento: segui ogni notte (campanella, premuta o no) e
   importa o aggiorna (freccia o giro). Si ripetono su ogni riga: per questo sono solo icone.
 
-Codice: `frontend/src/catalogo.ts` per faccette, conteggi, secoli, ordine e pagine; `CatalogoEdizioni.vue`.
+Codice: `frontend/src/catalogo.ts` per faccette, conteggi, secoli, ordine e pagine; `CatalogoEdizioni.vue`, `FonteVersioni.vue`, `VersioniInUso.vue`.
 
 ## Attività in corso (REQ-UI-29)
 

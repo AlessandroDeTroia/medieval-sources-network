@@ -1,7 +1,8 @@
 <!-- Revisione in una pagina sola (REQ-UI-34), pensata per moltissime edizioni.
      - Panoramica prima, poi filtri e dettaglio a richiesta (Shneiderman 1996, doi:10.1109/VL.1996.545307): in testa
        quante edizioni sono attive, trattenute, da rivedere, segnalate, e ognuno di questi numeri è un filtro;
-       l'elenco è a pagine, con ricerca e gruppi, e mostra per prime le versioni trattenute, poi quelle in uso.
+       l'elenco mostra le dieci edizioni con più anomalie da rivedere, così il dettaglio resta vicino; le altre si
+       raggiungono con le pagine, la ricerca e i gruppi.
      - L'esito fa da cancello (REQ-VAL-G8): una versione nuova si ammette o si rifiuta qui, e la pagina dice che cosa
        usa intanto il portale.
      - Ogni anomalia offre solo le scelte che hanno senso, ciascuna con il suo effetto detto prima (REQ-VAL-G9,
@@ -157,8 +158,8 @@ onMounted(() => Promise.all([caricaElenco(), caricaEdizione()]))
 
 <template>
   <h1>Revisione</h1>
-  <p class="muted">Che cosa hanno trovato i controlli nelle edizioni, e che cosa farne. In testa le versioni nuove da ammettere,
-    poi le edizioni in uso nel portale.</p>
+  <p class="muted">Che cosa hanno trovato i controlli nelle edizioni, e che cosa farne. In testa le edizioni con più
+    anomalie da rivedere.</p>
   <CosaPuoiFare sezione="revisione" :voci="PERMESSI_REVISIONE" />
   <p v-if="error" class="error" role="alert">{{ error }}</p>
 
@@ -172,6 +173,7 @@ onMounted(() => Promise.all([caricaElenco(), caricaEdizione()]))
   <p v-if="elenco?.riepilogo.trattenute && ricerca.stato !== 'trattenute'" class="avviso" role="status">
     {{ elenco.riepilogo.trattenute === 1 ? 'Una versione nuova aspetta' : `${elenco.riepilogo.trattenute} versioni nuove aspettano` }}
     di essere ammessa o rifiutata: finché non si decide, il portale usa la versione di prima.
+    <button type="button" class="link" @click="filtra('trattenute')">Mostra quali</button>
   </p>
 
   <section class="card">
@@ -186,7 +188,9 @@ onMounted(() => Promise.all([caricaElenco(), caricaEdizione()]))
 
     <template v-if="elenco">
       <p v-if="!elenco.results.length" class="muted">Nessuna edizione con questi filtri.</p>
-      <div v-else class="tabella">
+      <p v-else-if="elenco.pagine > 1 && elenco.pagina === 1" class="muted piccolo prime">Le prime {{ elenco.results.length }} edizioni
+        su {{ elenco.count }}, da quella con più anomalie da rivedere. Le altre sono nelle pagine seguenti o con la ricerca.</p>
+      <div v-if="elenco.results.length" class="tabella">
         <table class="edizioni">
           <thead><tr><th v-if="decide"><input type="checkbox" :checked="tutteLePagina" aria-label="Scegli tutte le edizioni di questa pagina"
             @change="scegliEdizioniPagina(($event.target as HTMLInputElement).checked)" /></th><th>Edizione</th><th>Nel portale</th><th class="num">Da rivedere</th><th class="num">Segnalate</th><th><span class="sr-only">Azioni</span></th></tr></thead>
@@ -281,6 +285,8 @@ onMounted(() => Promise.all([caricaElenco(), caricaEdizione()]))
 .filtro.urgente:not(.premuto) { border-color: var(--warn); }
 .filtro.urgente:not(.premuto) strong { color: var(--warn); }
 .tabella { overflow-x: auto; }
+.prime { margin: .5rem 0 .2rem; }
+.link { background: none; border: 0; color: var(--link); cursor: pointer; font: inherit; padding: 0; text-decoration: underline; min-height: 0; }
 tr.scelta td { background: var(--highlight); }
 .piccolo { font-size: .8rem; }
 .largo { flex: 1; min-width: 12rem; }

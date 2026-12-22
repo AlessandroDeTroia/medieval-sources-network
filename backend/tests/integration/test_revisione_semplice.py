@@ -180,16 +180,17 @@ def molte(fonte, fixture_path, tmp_path, corpus_mezzogiorno):
 
 
 @pytest.mark.req("REQ-UI-34")
-def test_elenco_attive_per_prime_con_trattenute_in_testa(molte, anonimo, studioso):
+def test_elenco_per_anomalie_da_rivedere_le_attive_per_prime(molte, anonimo, studioso):
     v1, v2, vs, vr, g = molte
     Anomaly.objects.filter(version=v1).update(decision_status=Anomaly.DecisionStatus.REVIEWED)
     a = _anomalia(vr, "schema:x")
     a.segnalazioni.create(autore=studioso, decision="accettare", reason="va bene")
     r = anonimo.get("/api/versioni/revisione/").json()
     ids = [e["id"] for e in r["results"]]
-    assert ids[0] == v2.pk                                              # la trattenuta aspetta una decisione
+    quante = [e["anomalie"]["da_rivedere"] for e in r["results"]]
+    assert quante == sorted(quante, reverse=True) and quante[0] > quante[-1] == 0    # prima chi ne ha di più
     assert set(ids) == {v1.pk, v2.pk, vr.pk}                            # niente scollegate né precedenti
-    assert ids.index(vr.pk) < ids.index(v1.pk)                           # segnalate prima
+    assert ids[-1] == v1.pk                                             # tutte riviste: in fondo
     per_id = {e["id"]: e for e in r["results"]}
     assert per_id[v2.pk]["stato"] == "trattenuta" and per_id[v2.pk]["in_uso"]["id"] == v1.pk
     assert per_id[v1.pk]["stato"] == "in uso" and per_id[v1.pk]["in_uso"] is None
@@ -218,6 +219,8 @@ def test_elenco_filtri_ricerca_gruppo_e_pagine(molte, anonimo, monkeypatch):
     p2 = anonimo.get("/api/versioni/revisione/", {"pagina": 2}).json()
     assert p2["pagina"] == 2 and p2["pagine"] == p2["count"] == 2 and len(p2["results"]) == 1
     assert anonimo.get("/api/versioni/revisione/", {"pagina": "x"}).json()["pagina"] == 1
+    oltre = anonimo.get("/api/versioni/revisione/", {"pagina": 9}).json()
+    assert oltre["pagina"] == 2 and oltre["results"] == p2["results"]           # oltre l'ultima: l'ultima
 
 
 @pytest.mark.req("REQ-UI-34")

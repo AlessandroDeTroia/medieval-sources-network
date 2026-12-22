@@ -12,11 +12,13 @@ l'esito e le decisioni.
 
 In alto, cinque numeri che sono anche filtri: **Attive** (le edizioni in uso e le versioni nuove trattenute, la
 scelta predefinita), **Da ammettere**, **Segnalate**, **Da rivedere**, **Tutte** (anche versioni precedenti,
-rifiutate e delle fonti scollegate). Se ci sono versioni da ammettere, un avviso lo dice.
+rifiutate e delle fonti scollegate). Se ci sono versioni da ammettere, un avviso lo dice
+e le mostra con un clic.
 
-Sotto, l'elenco delle edizioni, 25 per pagina, con ricerca per nome della fonte o del portale e scelta del gruppo.
-L'ordine mette prima le versioni trattenute, che aspettano una decisione, poi le altre per segnalazioni e anomalie
-da rivedere, poi per nome. Ogni riga dice che cosa è quella versione per il portale: «in uso», «trattenuta» (con la
+Sotto, le dieci edizioni con più anomalie da rivedere (a parità, prima le segnalate, poi per nome), così il dettaglio
+resta vicino anche con moltissime edizioni (richiesta di Alessandro De Troia del 22 dicembre 2026). Le altre si
+raggiungono con le pagine, la ricerca per nome della fonte o del portale e la scelta del gruppo. Con «Tutte», le
+versioni non attive vengono dopo le attive. Ogni riga dice che cosa è quella versione per il portale: «in uso», «trattenuta» (con la
 versione che si usa intanto), «precedente», «rifiutata», «scollegata».
 
 Aprendo un'edizione (anche dall'indirizzo, `/revisione?versione=<id>`, come nelle notifiche):
