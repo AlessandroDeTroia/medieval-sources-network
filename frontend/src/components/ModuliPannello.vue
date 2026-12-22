@@ -8,8 +8,10 @@
 import { ArrowDown, ArrowUp, BookMarked, Check, ChevronRight, FileText, KeyRound, RotateCcw, Search, SlidersHorizontal } from 'lucide-vue-next'
 import { computed, onMounted, ref } from 'vue'
 import { STATIC, elimina, get, post, type OpzioneModulo, type SchedaModulo } from '../api'
+import { usaAttesa } from '../attesa'
 import { sessione } from '../sessione'
 import IconaAzione from './IconaAzione.vue'
+import Rotella from './Rotella.vue'
 import TextorChiave from './TextorChiave.vue'
 
 /** ``apri``: il modulo da aprire subito, come «connector/textor» (dall'indirizzo). */
@@ -26,7 +28,8 @@ const messaggio = ref('')
 const testo = ref('')
 const aperto = ref<string>('')
 const bozza = ref<Record<string, unknown>>({})
-const occupato = ref(false)
+const attesa = usaAttesa()
+const occupato = computed(() => attesa.di('salva') || attesa.di('ripristina'))
 const modifica = computed(() => !STATIC && sessione.value.amministratore)
 const chiave = (m: SchedaModulo) => `${m.tipo}/${m.nome}`
 /** I moduli con una chiave d'accesso facoltativa, che si gestisce dentro il modulo. */
@@ -42,7 +45,7 @@ const corrente = computed(() => moduli.value.find(m => chiave(m) === aperto.valu
 const cambiate = computed(() => corrente.value ? corrente.value.opzioni.filter(o => JSON.stringify(bozza.value[o.chiave]) !== JSON.stringify(o.valore)) : [])
 
 async function carica() {
-  try { moduli.value = await get<SchedaModulo[]>('moduli/') } catch (e) { errore.value = (e as Error).message }
+  try { moduli.value = await attesa.durante('elenco', () => get<SchedaModulo[]>('moduli/')) } catch (e) { errore.value = (e as Error).message }
   const m = props.apri ? moduli.value.find(x => chiave(x) === props.apri) : undefined
   if (m && aperto.value !== chiave(m)) apri(m)
 }
@@ -58,21 +61,25 @@ function aggiorna(m: SchedaModulo) {
 async function salva() {
   const m = corrente.value
   if (!m || !cambiate.value.length) return
-  occupato.value = true; errore.value = ''; messaggio.value = ''
+  errore.value = ''; messaggio.value = ''
   try {
-    aggiorna(await post<SchedaModulo>(`moduli/${m.tipo}/${m.nome}/`, Object.fromEntries(cambiate.value.map(o => [o.chiave, bozza.value[o.chiave]]))))
+    aggiorna(await attesa.durante('salva', () =>
+      post<SchedaModulo>(`moduli/${m.tipo}/${m.nome}/`, Object.fromEntries(cambiate.value.map(o => [o.chiave, bozza.value[o.chiave]])))))
     messaggio.value = 'Opzioni salvate: valgono dalla prossima esecuzione del modulo.'
-  } catch (e) { errore.value = (e as Error).message } finally { occupato.value = false }
+  } catch (e) { errore.value = (e as Error).message }
 }
 async function ripristina(o?: OpzioneModulo) {
   const m = corrente.value
   if (!m) return
-  occupato.value = true; errore.value = ''; messaggio.value = ''
+  errore.value = ''; messaggio.value = ''
   try {
-    await elimina(`moduli/${m.tipo}/${m.nome}/${o ? `?chiave=${encodeURIComponent(o.chiave)}` : ''}`)
-    aggiorna(await get<SchedaModulo>(`moduli/${m.tipo}/${m.nome}/`))
+    // la rotellina sta sul pulsante premuto: quello dell'opzione o quello di tutte
+    await attesa.durante('ripristina', () => attesa.durante(`ripristina-${o?.chiave ?? ''}`, async () => {
+      await elimina(`moduli/${m.tipo}/${m.nome}/${o ? `?chiave=${encodeURIComponent(o.chiave)}` : ''}`)
+      aggiorna(await get<SchedaModulo>(`moduli/${m.tipo}/${m.nome}/`))
+    }))
     messaggio.value = o ? `«${o.etichetta}» è tornata al valore predefinito.` : 'Tutte le opzioni sono tornate ai valori predefiniti.'
-  } catch (e) { errore.value = (e as Error).message } finally { occupato.value = false }
+  } catch (e) { errore.value = (e as Error).message }
 }
 function sposta(o: OpzioneModulo, i: number, d: -1 | 1) {
   const v = [...(bozza.value[o.chiave] as string[])]; [v[i], v[i + d]] = [v[i + d], v[i]]; bozza.value[o.chiave] = v
@@ -106,6 +113,7 @@ defineExpose({ carica })
       <Search :size="16" aria-hidden="true" />
       <input v-model="testo" type="search" placeholder="Cerca un modulo, un metodo o un autore" aria-label="Cerca tra i moduli" />
     </div>
+    <p v-if="attesa.di('elenco') && !moduli.length"><Rotella testo="Carico i moduli…" /></p>
     <div v-for="t in perTipo" :key="t.tipo" class="tipo">
       <h3>{{ t.nome }} <span class="muted n">{{ t.moduli.length }}</span></h3>
       <ul>
@@ -146,13 +154,13 @@ defineExpose({ carica })
                   </ol>
                   <p v-if="o.aiuto" class="aiuto">{{ o.aiuto }}</p>
                   <p class="aiuto predefinito">Predefinito: {{ mostra(o, o.predefinito) }}
-                    <button v-if="modifica && o.cambiata" type="button" class="link" @click="ripristina(o)"><RotateCcw :size="12" aria-hidden="true" /> torna al predefinito</button></p>
+                    <button v-if="modifica && o.cambiata" type="button" class="link" :aria-busy="attesa.di(`ripristina-${o.chiave}`)" @click="ripristina(o)"><RotateCcw :size="12" aria-hidden="true" /> torna al predefinito</button></p>
                 </fieldset>
                 <div v-if="modifica" class="azioni">
                   <span v-if="m.aggiornate_da" class="muted piccolo">Ultimo cambiamento: {{ m.aggiornate_da }}</span>
-                  <IconaAzione v-if="m.opzioni.some(o => o.cambiata)" :icona="RotateCcw" testo="Tutte ai predefiniti" etichetta="Riporta tutte le opzioni ai valori predefiniti" @click="ripristina()" />
+                  <IconaAzione v-if="m.opzioni.some(o => o.cambiata)" :icona="RotateCcw" testo="Tutte ai predefiniti" etichetta="Riporta tutte le opzioni ai valori predefiniti" :disabilitato="occupato" :occupato="attesa.di('ripristina-')" @click="ripristina()" />
                   <IconaAzione :icona="Check" tipo="submit" variante="primaria" :testo="cambiate.length ? `Salva (${cambiate.length})` : 'Salva'"
-                               etichetta="Salva le opzioni cambiate" :disabilitato="!cambiate.length || occupato" />
+                               etichetta="Salva le opzioni cambiate" :disabilitato="!cambiate.length || occupato" :occupato="attesa.di('salva')" />
                 </div>
                 <p v-if="messaggio" class="ok" role="status">{{ messaggio }}</p>
               </form>

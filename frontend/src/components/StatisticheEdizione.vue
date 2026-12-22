@@ -5,6 +5,7 @@
 import { computed, ref, watch } from 'vue'
 import { get, type EdizioneRevisione, type ProfiloSchede, type StatisticheEdizione } from '../api'
 import { segnali } from '../qualita'
+import Rotella from './Rotella.vue'
 import TermineSpiegato from './TermineSpiegato.vue'
 
 const props = defineProps<{ edizione: EdizioneRevisione }>()
@@ -120,7 +121,7 @@ const connettore = computed(() => Object.entries(s.value?.dal_connettore ?? {})
         <dl><template v-for="[k, v] in connettore" :key="k"><dt>{{ k }}</dt><dd>{{ v }}</dd></template></dl>
       </details>
     </template>
-    <p v-else-if="!errore" class="muted">Calcolo delle statistiche…</p>
+    <p v-else-if="!errore" ><Rotella testo="Calcolo delle statistiche…" /></p>
   </section>
 </template>
 

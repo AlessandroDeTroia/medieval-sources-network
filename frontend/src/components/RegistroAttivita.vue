@@ -11,6 +11,7 @@ import { get, type Attivita, type RegistroAttivita } from '../api'
 import { durata, fermaTutto, interrompiAttivita } from '../attivita'
 import { numero } from '../fonti'
 import { quando } from '../notifiche'
+import Rotella from './Rotella.vue'
 import AvanzamentoLavoro from './AvanzamentoLavoro.vue'
 
 const STATI = [
@@ -39,17 +40,26 @@ const parola = (a: Attivita) => a.senza_notizie ? 'senza notizie' : a.stato
 const classe = (a: Attivita) => a.senza_notizie ? 'muto'
   : ({ 'in corso': 'attenzione', 'in coda': 'attenzione', finita: 'ok', errore: 'critico', interrotta: 'muto' } as Record<string, string>)[a.stato]
 
-async function carica() {
+/** quello che gira in sottofondo ogni pochi secondi non si mostra: velerebbe l'elenco di continuo (REQ-UI-37) */
+const caricando = ref(false)
+const fermando = ref<number | null>(null)
+let richiesta = 0
+async function carica(inSottofondo = false) {
+  const mia = ++richiesta
+  if (!inSottofondo) caricando.value = true
   try {
-    dati.value = await get<RegistroAttivita>('attivita/registro/', {
+    const r = await get<RegistroAttivita>('attivita/registro/', {
       stato: stato.value, ...(tipo.value ? { tipo: tipo.value } : {}), ...(pagina.value > 1 ? { pagina: String(pagina.value) } : {}),
     })
+    if (mia !== richiesta) return
+    dati.value = r
     errore.value = ''
-  } catch (e) { errore.value = (e as Error).message }
+  } catch (e) { if (mia === richiesta) errore.value = (e as Error).message }
+  finally { if (mia === richiesta) caricando.value = false }
 }
 watch([stato, tipo], () => { pagina.value = 1; void carica() })
 watch(pagina, () => void carica())
-onMounted(() => { void carica(); timer = setInterval(() => { if (!document.hidden) void carica() }, OGNI_MS) })
+onMounted(() => { void carica(); timer = setInterval(() => { if (!document.hidden && !caricando.value) void carica(true) }, OGNI_MS) })
 onBeforeUnmount(() => clearInterval(timer))
 
 async function interrompi(a: Attivita) {
@@ -57,8 +67,8 @@ async function interrompi(a: Attivita) {
   try { await interrompiAttivita(a); await carica() } catch (e) { errore.value = (e as Error).message }
 }
 async function fermaSubito(a: Attivita) {
-  errore.value = ''
-  try { await interrompiAttivita(a, true); await carica() } catch (e) { errore.value = (e as Error).message }
+  errore.value = ''; fermando.value = a.id
+  try { await interrompiAttivita(a, true); await carica() } catch (e) { errore.value = (e as Error).message } finally { fermando.value = null }
 }
 async function fermaOgni() {
   conferma.value = false; occupato.value = true; errore.value = ''; esito.value = ''
@@ -76,7 +86,7 @@ async function fermaOgni() {
   <section class="card registro-attivita" aria-labelledby="titolo-registro">
     <div class="testa">
       <h2 id="titolo-registro">Registro delle attività</h2>
-      <button type="button" class="secondary piccolo" @click="carica"><RotateCw :size="15" aria-hidden="true" /> Aggiorna</button>
+      <button type="button" class="secondary piccolo" :disabled="caricando" :aria-busy="caricando" @click="carica()"><RotateCw :size="15" aria-hidden="true" /> Aggiorna</button>
     </div>
     <p class="muted">Ogni lavoro del portale: importazioni (con i controlli sull'intera base, che ne sono l'ultima fase),
       arricchimenti, controlli, reti, eliminazioni. Uno in coda o in corso si ferma dalla sua riga: in coda non parte, in
@@ -101,12 +111,14 @@ async function fermaOgni() {
         <button type="button" class="critico" @click="fermaOgni">Sì, ferma tutto</button>
         <button type="button" class="secondary" @click="conferma = false">No</button>
       </p>
-      <button v-else type="button" class="critico" :disabled="occupato" @click="conferma = true">
+      <button v-else type="button" class="critico" :disabled="occupato" :aria-busy="occupato" @click="conferma = true">
         <CircleStop :size="16" aria-hidden="true" /> Ferma tutto ({{ daFermare }})</button>
     </div>
     <p v-if="esito" class="ok" role="status">{{ esito }}</p>
     <p v-if="errore" class="error" role="alert">{{ errore }}</p>
 
+    <p v-if="!dati && caricando"><Rotella testo="Carico il registro…" /></p>
+    <div class="attende" :aria-busy="caricando && !!dati">
     <p v-if="dati && !dati.attivita.length" class="muted vuoto">Nessuna attività{{ stato === 'tutte' ? '' : ` con stato «${STATI.find(s => s.id === stato)?.nome.toLowerCase()}»` }}.</p>
     <ul v-else-if="dati" class="voci">
       <li v-for="a in dati.attivita" :key="a.id">
@@ -120,9 +132,10 @@ async function fermaOgni() {
         <AvanzamentoLavoro v-if="a.interrompibile" :avanzamento="a.avanzamento" interrompibile :in-coda="a.stato === 'in coda'"
                            @interrompi="interrompi(a)" />
         <button v-if="a.interrompibile && a.avanzamento?.interruzione_chiesta" type="button" class="secondary piccolo subito"
-                @click="fermaSubito(a)">Ferma subito, senza aspettare</button>
+                :disabled="fermando === a.id" :aria-busy="fermando === a.id" @click="fermaSubito(a)">Ferma subito, senza aspettare</button>
       </li>
     </ul>
+    </div>
     <nav v-if="pagine > 1" class="pagine" aria-label="Pagine del registro">
       <button type="button" class="secondary piccolo" :disabled="pagina <= 1" @click="pagina--">Più recenti</button>
       <span class="muted">pagina {{ pagina }} di {{ pagine }}</span>

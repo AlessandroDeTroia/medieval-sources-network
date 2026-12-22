@@ -5,13 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { usaAttesa } from '../src/attesa'
 import IconaAzione from '../src/components/IconaAzione.vue'
 import Rotella from '../src/components/Rotella.vue'
-
-/** Una risposta del server che arriva quando lo decide il test. */
-export function sospesa<T>() {
-  let risolvi!: (v: T) => void, rifiuta!: (e: Error) => void
-  const promessa = new Promise<T>((a, b) => { risolvi = a; rifiuta = b })
-  return { promessa, risolvi, rifiuta }
-}
+import { sospesa } from './differita'
 
 describe('attese', () => {
   it('REQ-UI-37 una richiesta è in corso finché non finisce, anche se ripartita o fallita', async () => {

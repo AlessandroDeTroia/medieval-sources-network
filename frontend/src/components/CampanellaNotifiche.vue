@@ -6,7 +6,9 @@ import { Bell, CheckCheck, ClipboardCheck, Download, Flag, GitMerge, History, Sp
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, type Component } from 'vue'
 import { useRouter } from 'vue-router'
 import type { Notifica, TipoNotifica } from '../api'
+import { usaAttesa } from '../attesa'
 import { caricaElenco, elenco, nonLette, quando, segnaLette } from '../notifiche'
+import Rotella from './Rotella.vue'
 
 const ICONE: Record<TipoNotifica, Component> = {
   arricchimento: Sparkles, importazione: Download, segnalazione: Flag, anomalie: TriangleAlert,
@@ -20,15 +22,20 @@ const pannello = ref<HTMLElement | null>(null)
 const etichetta = computed(() => nonLette.value
   ? `Notifiche: ${nonLette.value} non ${nonLette.value === 1 ? 'letta' : 'lette'}` : 'Notifiche: nessuna da leggere')
 
+const attesa = usaAttesa()
 async function apri() {
   aperto.value = !aperto.value
   if (!aperto.value) return
   errore.value = ''
-  try { await caricaElenco() } catch (e) { errore.value = (e as Error).message }
+  try { await attesa.durante('elenco', caricaElenco) } catch (e) { errore.value = (e as Error).message }
   await nextTick()
   pannello.value?.focus()
 }
 
+async function tutteLette() {
+  errore.value = ''
+  try { await attesa.durante('lette', () => segnaLette()) } catch (e) { errore.value = (e as Error).message }
+}
 async function vai(n: Notifica) {
   aperto.value = false
   if (!n.letta) await segnaLette([n.id]).catch(() => {})
@@ -53,9 +60,10 @@ onBeforeUnmount(() => { document.removeEventListener('click', fuori); document.r
     <div v-if="aperto" id="pannello-notifiche" ref="pannello" class="pannello" role="dialog" aria-label="Notifiche" tabindex="-1">
       <div class="testa">
         <strong>Notifiche</strong>
-        <button v-if="nonLette" type="button" class="leggero" @click="segnaLette()"><CheckCheck :size="16" aria-hidden="true" /> Segna tutte come lette</button>
+        <button v-if="nonLette" type="button" class="leggero" :disabled="attesa.di('lette')" :aria-busy="attesa.di('lette')" @click="tutteLette"><CheckCheck :size="16" aria-hidden="true" /> Segna tutte come lette</button>
       </div>
       <p v-if="errore" class="error">{{ errore }}</p>
+      <p v-else-if="!elenco.length && attesa.di('elenco')" class="vuoto"><Rotella testo="Carico le notifiche…" /></p>
       <p v-else-if="!elenco.length" class="vuoto"><ClipboardCheck :size="20" aria-hidden="true" /> Nessuna notifica.</p>
       <ul v-else>
         <li v-for="n in elenco" :key="n.id" :class="[n.esito, { nuova: !n.letta }]">

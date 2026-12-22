@@ -14,8 +14,10 @@ import { Ban, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronRight as Apr
 import { computed, reactive, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import { get, post, type Anomaly, type Page } from '../api'
+import { usaAttesa } from '../attesa'
 import AnomaliaRevisione from './AnomaliaRevisione.vue'
 import IconaAzione from './IconaAzione.vue'
+import Rotella from './Rotella.vue'
 
 const props = defineProps<{
   /** versione aperta; senza, le edizioni in uso e l'intera base */
@@ -69,25 +71,33 @@ const anomalie = ref<Page<Anomaly> | null>(null)
 const gruppi = ref<{ count: number; results: Gruppo[] } | null>(null)
 const aperti = reactive<Record<string, Page<Anomaly> | null>>({})
 const errore = ref('')
+const attesa = usaAttesa()
+const caricando = ref(false)
+let richiesta = 0
 async function carica(url?: string) {
-  errore.value = ''
+  const mia = ++richiesta                               // vale solo l'ultima: i filtri cambiano mentre si aspetta
+  errore.value = ''; caricando.value = true
   try {
     if (vista.value === 'regole' && !url) {
-      gruppi.value = await get<{ count: number; results: Gruppo[] }>('anomalie/gruppi/', parametri.value)
+      const r = await get<{ count: number; results: Gruppo[] }>('anomalie/gruppi/', parametri.value)
+      if (mia !== richiesta) return
+      gruppi.value = r
       for (const k of Object.keys(aperti)) delete aperti[k]
     } else {
-      anomalie.value = url ? await (await fetch(url, { credentials: 'same-origin' })).json()
+      const r: Page<Anomaly> = url ? await (await fetch(url, { credentials: 'same-origin' })).json()
         : await get<Page<Anomaly>>('anomalie/', parametri.value)
+      if (mia !== richiesta) return
+      anomalie.value = r
     }
-  } catch (e) { errore.value = (e as Error).message }
+  } catch (e) { if (mia === richiesta) errore.value = (e as Error).message } finally { if (mia === richiesta) caricando.value = false }
 }
 const chiave = (g: Gruppo) => `${g.rule}|${g.severity}`
 async function apriGruppo(g: Gruppo, url?: string) {
   const k = chiave(g)
   if (aperti[k] && !url) { delete aperti[k]; return }
   try {
-    aperti[k] = url ? await (await fetch(url, { credentials: 'same-origin' })).json()
-      : await get<Page<Anomaly>>('anomalie/', { ...parametri.value, rule: g.rule, severity: g.severity })
+    aperti[k] = await attesa.durante(k, async () => url ? await (await fetch(url, { credentials: 'same-origin' })).json()
+      : await get<Page<Anomaly>>('anomalie/', { ...parametri.value, rule: g.rule, severity: g.severity }))
   } catch (e) { errore.value = (e as Error).message }
 }
 
@@ -149,18 +159,17 @@ function corpo(): Record<string, unknown> {
 const anteprima = ref<Anteprima | null>(null)
 const decisione = ref<string | null>(null)
 const motivo = ref('')
-const occupato = ref(false)
 const esito = ref('')
 async function prova(d: string) {
-  decisione.value = d; errore.value = ''; occupato.value = true
-  try { anteprima.value = await post<Anteprima>('anomalie/selezione/', { ...corpo(), decision: d, prova: true }) }
-  catch (e) { errore.value = (e as Error).message } finally { occupato.value = false }
+  decisione.value = d; errore.value = ''
+  try { anteprima.value = await attesa.durante(`prova-${d}`, () => post<Anteprima>('anomalie/selezione/', { ...corpo(), decision: d, prova: true })) }
+  catch (e) { errore.value = (e as Error).message }
 }
 async function conferma() {
   if (!decisione.value) return
-  occupato.value = true; errore.value = ''
+  errore.value = ''
   try {
-    const r = await post<Anteprima>('anomalie/selezione/', { ...corpo(), decision: decisione.value, reason: motivo.value })
+    const r = await attesa.durante('conferma', () => post<Anteprima>('anomalie/selezione/', { ...corpo(), decision: decisione.value, reason: motivo.value }))
     const fatte = r.in_coda && r.fatte === undefined ? null : r.fatte
     esito.value = r.in_coda && fatte === null
       ? `${r.totale} anomalie in coda: si segue tra le attività in corso.`
@@ -170,7 +179,7 @@ async function conferma() {
     svuota()
     await carica()
     emit('cambiate')
-  } catch (e) { errore.value = (e as Error).message } finally { occupato.value = false }
+  } catch (e) { errore.value = (e as Error).message }
 }
 function annulla() { anteprima.value = null; decisione.value = null }
 
@@ -194,7 +203,7 @@ defineExpose({ carica })
       <label>Gravità<select v-model="filtri.severity"><option value="">tutte</option><option>alta</option><option>media</option><option>bassa</option><option>info</option></select></label>
       <label>Stato<select v-model="filtri.stato"><option>da rivedere</option><option>riviste</option><option>non più rilevate</option><option>tutte</option></select></label>
       <label class="spunta"><input v-model="filtri.segnalate" type="checkbox" /> solo le segnalate</label>
-      <label class="largo">Cerca<input v-model.lazy="filtri.q" type="search" placeholder="nel messaggio, nella regola, nel bersaglio" /></label>
+      <label class="largo">Cerca<input v-model.lazy="filtri.q" type="search" :aria-busy="caricando && !!filtri.q" placeholder="nel messaggio, nella regola, nel bersaglio" /></label>
       <div class="vista" role="group" aria-label="Come mostrare le anomalie">
         <button type="button" :aria-pressed="vista === 'righe'" @click="vista = 'righe'"><Rows3 :size="14" aria-hidden="true" /> Righe</button>
         <button type="button" :aria-pressed="vista === 'regole'" @click="vista = 'regole'"><ListChecks :size="14" aria-hidden="true" /> Per regola</button>
@@ -203,6 +212,8 @@ defineExpose({ carica })
     <p v-if="esito" class="ok" role="status">{{ esito }}</p>
     <p v-if="errore" class="error" role="alert">{{ errore }}</p>
 
+    <p v-if="caricando && !(vista === 'righe' ? anomalie : gruppi)"><Rotella testo="Carico le anomalie…" /></p>
+    <div class="attende" :aria-busy="caricando && !!(vista === 'righe' ? anomalie : gruppi)">
     <!-- righe -->
     <template v-if="vista === 'righe' && anomalie">
       <div class="intestazione">
@@ -247,7 +258,7 @@ defineExpose({ carica })
               <td><code>{{ g.rule }}</code><div class="muted esempio">es. {{ g.esempio }}</div></td>
               <td class="num"><strong>{{ n(g.n) }}</strong><span v-if="g.da_rivedere !== g.n" class="muted"> ({{ n(g.da_rivedere) }} da rivedere)</span></td>
               <td class="num">{{ g.edizioni || 'intera base' }}</td>
-              <td><IconaAzione :icona="aperti[chiave(g)] ? ChevronDown : Apri" :premuto="!!aperti[chiave(g)]" lato="destra"
+              <td><IconaAzione :icona="aperti[chiave(g)] ? ChevronDown : Apri" :premuto="!!aperti[chiave(g)]" :occupato="attesa.di(chiave(g))" lato="destra"
                 :etichetta="aperti[chiave(g)] ? `Chiudi il gruppo ${g.rule}` : `Rivedi le anomalie del gruppo ${g.rule}`" @click="apriGruppo(g)" /></td>
             </tr>
             <tr v-if="aperti[chiave(g)]" class="dentro">
@@ -268,6 +279,7 @@ defineExpose({ carica })
         </tbody>
       </table></div>
     </template>
+    </div>
 
     <!-- barra della scelta: le decisioni su tutte le scelte, con l'anteprima -->
     <div v-if="quante > 0 && (puoDecidere || puoSegnalare)" class="barra" role="region" aria-label="Anomalie scelte">
@@ -275,7 +287,7 @@ defineExpose({ carica })
         <strong>{{ n(quante) }} scelte</strong>
         <span class="muted">{{ puoDecidere ? 'Decidi per tutte:' : 'Segnala per tutte:' }}</span>
         <IconaAzione v-for="d in DECISIONI" :key="d.decisione" :icona="d.icona" :testo="d.testo" :premuto="decisione === d.decisione"
-                     :etichetta="`${d.testo}: prima vedi che cosa cambierà`" :disabilitato="occupato" @click="prova(d.decisione)" />
+                     :etichetta="`${d.testo}: prima vedi che cosa cambierà`" :disabilitato="attesa.qualcuna.value" :occupato="attesa.di(`prova-${d.decisione}`)" @click="prova(d.decisione)" />
         <IconaAzione :icona="X" etichetta="Togli la scelta" variante="tenue" lato="sinistra" @click="svuota()" />
       </div>
       <form v-if="anteprima && decisione" class="anteprima" @submit.prevent="conferma">
@@ -289,7 +301,7 @@ defineExpose({ carica })
           <p v-if="!puoDecidere" class="muted">Decide un amministratore, partendo dalle segnalazioni.</p>
           <label class="largo">Motivazione (obbligatoria)<input v-model="motivo" required /></label>
           <IconaAzione :icona="Check" tipo="submit" variante="primaria" :testo="puoDecidere ? 'Conferma' : 'Invia le segnalazioni'"
-                       :disabilitato="occupato || !motivo.trim()" :etichetta="puoDecidere ? 'Conferma la decisione su tutte' : 'Invia le segnalazioni agli amministratori'" />
+                       :disabilitato="attesa.qualcuna.value || !motivo.trim()" :occupato="attesa.di('conferma')" :etichetta="puoDecidere ? 'Conferma la decisione su tutte' : 'Invia le segnalazioni agli amministratori'" />
         </template>
         <p v-else class="muted">Nessuna delle anomalie scelte ammette questa scelta.</p>
         <IconaAzione :icona="X" etichetta="Annulla" @click="annulla" />

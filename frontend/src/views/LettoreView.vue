@@ -12,6 +12,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { STATIC, get, type DocIndexEntry, type Mention, type TextPage } from '../api'
 import NuovaRelazione from '../components/NuovaRelazione.vue'
 import ProponiCitazione from '../components/ProponiCitazione.vue'
+import Rotella from '../components/Rotella.vue'
 import { caricaSessione, sessione } from '../sessione'
 
 const props = defineProps<{ version: string }>()
@@ -48,21 +49,35 @@ const results = computed(() => {
     || (d.date_not_before ?? '').startsWith(q) || (d.date_not_after ?? '').startsWith(q)).slice(0, 30)
 })
 
+/** la pagina di testo e l'indice dei documenti arrivano da due richieste (REQ-UI-37) */
+const caricando = ref(false)
+const indiceInArrivo = ref(false)
+/** il pulsante premuto per cambiare pagina */
+const verso = ref<'' | 'prima' | 'dopo'>('')
+let richiesta = 0, richiestaIndice = 0
 async function load() {
-  error.value = ''
+  const mia = ++richiesta
+  error.value = ''; caricando.value = true
   const doc = route.query.documento ? String(route.query.documento) : ''
   const page = route.query.pagina ? String(route.query.pagina) : ''
   try {
-    data.value = await get<TextPage>(`versioni/${props.version}/testo/`, doc ? { documento: doc } : page ? { pagina: page } : {})
+    const r = await get<TextPage>(`versioni/${props.version}/testo/`, doc ? { documento: doc } : page ? { pagina: page } : {})
+    if (mia !== richiesta) return
+    data.value = r
     focus.value = doc ? Number(doc) : null
     if (focus.value) { await nextTick(); document.getElementById(`doc-${focus.value}`)?.scrollIntoView?.({ block: 'start' }) }
-  } catch (e) { error.value = (e as Error).message }
+  } catch (e) { if (mia === richiesta) error.value = (e as Error).message }
+  finally { if (mia === richiesta) { caricando.value = false; verso.value = '' } }
 }
 async function loadIndex() {
-  try { index.value = (await get<{ documents: DocIndexEntry[] }>(`versioni/${props.version}/indice/`)).documents }
-  catch { index.value = [] }                              // senza indice resta la navigazione per pagine
+  const mia = ++richiestaIndice
+  indiceInArrivo.value = true
+  let documenti: DocIndexEntry[] = []
+  try { documenti = (await get<{ documents: DocIndexEntry[] }>(`versioni/${props.version}/indice/`)).documents }
+  catch { /* vuoto */ }                              // senza indice resta la navigazione per pagine
+  if (mia === richiestaIndice) { index.value = documenti; indiceInArrivo.value = false }
 }
-function goPage(p: number) { router.push({ name: 'lettore', params: { version: props.version }, query: { pagina: String(p) } }) }
+function goPage(p: number) { verso.value = p < (data.value?.pagina ?? 0) ? 'prima' : 'dopo'; router.push({ name: 'lettore', params: { version: props.version }, query: { pagina: String(p) } }) }
 function openDoc(d: DocIndexEntry) { search.value = ''; router.push({ name: 'lettore', params: { version: props.version }, query: { documento: String(d.id) } }) }
 
 // ------------------------------------------------------------------ proporre una marcatura (REQ-MOD-13)
@@ -130,10 +145,11 @@ watch(() => [route.query.pagina, route.query.documento], load)
     <p class="muted">Documenti {{ (data.pagina - 1) * 50 + 1 }}–{{ (data.pagina - 1) * 50 + data.documents.length }} di {{ data.totale_documenti }}
       <template v-if="data.pagine > 1"> · pagina {{ data.pagina }} di {{ data.pagine }}</template></p>
     <div v-if="data.pagine > 1" class="row">
-      <button class="secondary" :disabled="data.pagina <= 1" @click="goPage(data.pagina - 1)">Precedenti</button>
-      <button class="secondary" :disabled="data.pagina >= data.pagine" @click="goPage(data.pagina + 1)">Successivi</button>
+      <button class="secondary" :disabled="data.pagina <= 1 || caricando" :aria-busy="verso === 'prima'" @click="goPage(data.pagina - 1)">Precedenti</button>
+      <button class="secondary" :disabled="data.pagina >= data.pagine || caricando" :aria-busy="verso === 'dopo'" @click="goPage(data.pagina + 1)">Successivi</button>
     </div>
-    <label v-if="index.length > 1" class="cerca">Cerca un documento
+    <p v-if="indiceInArrivo && data.totale_documenti > 1" class="small"><Rotella testo="Carico l'indice dei documenti…" /></p>
+    <label v-else-if="index.length > 1" class="cerca">Cerca un documento
       <input v-model="search" type="search" placeholder="segnatura, titolo o anno (es. 1270)" />
     </label>
     <ul v-if="results.length" class="risultati card">
@@ -142,8 +158,9 @@ watch(() => [route.query.pagina, route.query.documento], load)
     </ul>
     <p v-else-if="search.trim()" class="muted">Nessun documento trovato.</p>
   </div>
+  <p v-if="caricando && !data"><Rotella testo="Carico il testo…" /></p>
   <div class="lettura">
-    <div>
+    <div class="attende" :aria-busy="caricando && !!data">
       <article v-for="d in data?.documents ?? []" :id="`doc-${d.id}`" :key="d.id" class="card" :class="{ cercato: d.id === focus }">
         <h2>{{ d.title || d.xml_id }}</h2>
         <p v-if="d.date_not_before || d.date_not_after" class="muted">{{ d.xml_id }} · {{ fmtDate(d.date_not_before, d.date_not_after) }}</p>

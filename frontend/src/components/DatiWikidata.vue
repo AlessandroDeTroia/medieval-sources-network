@@ -5,16 +5,19 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { get, post, type DatoEsterno, type TempoEsterno } from '../api'
+import { usaAttesa } from '../attesa'
 import { caricaSessione, sessione } from '../sessione'
+import Rotella from './Rotella.vue'
 
 const props = defineProps<{ entita: number }>()
 const dati = ref<DatoEsterno[]>([])
 const motivazioni = reactive<Record<number, string>>({})
 const errore = ref('')
+const attesa = usaAttesa()
 
 async function carica() {
   errore.value = ''
-  try { dati.value = await get<DatoEsterno[]>(`entita/${props.entita}/esterni/`) }
+  try { dati.value = await attesa.durante('dati', () => get<DatoEsterno[]>(`entita/${props.entita}/esterni/`)) }
   catch (e) { errore.value = (e as Error).message }
 }
 onMounted(() => { caricaSessione(); carica() })
@@ -43,7 +46,11 @@ function periodo(d: DatoEsterno): string {
 
 async function decidi(d: DatoEsterno, esito: 'accettato' | 'rifiutato') {
   errore.value = ''
-  try { await post(`dati-esterni/${d.id}/decidi/`, { esito, motivazione: motivazioni[d.id] ?? '' }); await carica() }
+  try {
+    await attesa.durante(`${esito}-${d.id}`, async () => {
+      await post(`dati-esterni/${d.id}/decidi/`, { esito, motivazione: motivazioni[d.id] ?? '' }); await carica()
+    })
+  }
   catch (e) { errore.value = (e as Error).message }
 }
 </script>
@@ -75,13 +82,14 @@ async function decidi(d: DatoEsterno, esito: 'accettato' | 'rifiutato') {
           <span v-else-if="d.stato === 'rifiutato'" class="tag critico" :title="d.motivazione">rifiutata da {{ d.decisa_da }}</span>
           <div v-if="d.stato === 'proposta' && sessione.amministratore" class="decidi">
             <label>Motivazione <input v-model="motivazioni[d.id]" type="text" /></label>
-            <button type="button" @click="decidi(d, 'accettato')">Accetta</button>
-            <button type="button" @click="decidi(d, 'rifiutato')">Rifiuta</button>
+            <button type="button" :disabled="attesa.qualcuna.value" :aria-busy="attesa.di(`accettato-${d.id}`)" @click="decidi(d, 'accettato')">Accetta</button>
+            <button type="button" :disabled="attesa.qualcuna.value" :aria-busy="attesa.di(`rifiutato-${d.id}`)" @click="decidi(d, 'rifiutato')">Rifiuta</button>
           </div>
         </li>
       </ul>
     </template>
   </section>
+  <p v-else-if="attesa.di('dati')"><Rotella testo="Cerco i dati da Wikidata…" /></p>
 </template>
 
 <style scoped>
