@@ -164,7 +164,7 @@ onMounted(async () => { try { project.value = await get<Project>('progetto/') } 
 </template>
 
 <style scoped>
-.schede { display: flex; gap: .2rem; border-bottom: 1px solid var(--line); margin-bottom: 1rem; overflow-x: auto; scrollbar-width: thin; }
+.schede { position: relative; display: flex; gap: .2rem; border-bottom: 1px solid var(--line); margin-bottom: 1rem; overflow-x: auto; scrollbar-width: thin; }
 .schede button { display: inline-flex; align-items: center; gap: .4rem; padding: .55rem .9rem; background: none; border: 0;
   border-bottom: 3px solid transparent; color: var(--muted); font: inherit; cursor: pointer; white-space: nowrap; border-radius: 6px 6px 0 0; }
 .schede svg { flex: none; }
