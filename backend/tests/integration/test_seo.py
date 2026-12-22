@@ -127,7 +127,7 @@ def test_robots_e_mappe_del_sito(versione, anonimo, settings):
     mappe = [s.text for s in indice.findall("s:sitemap/s:loc", NS)]
     assert mappe == ["https://network.cesura.info/sitemap-pagine.xml", "https://network.cesura.info/sitemap-schede-1.xml"]
     pagine = [u.text for u in ET.fromstring(anonimo.get("/sitemap-pagine.xml").content).findall("s:url/s:loc", NS)]
-    assert pagine[:3] == [f"https://network.cesura.info{p}" for p in ("/", "/schede", "/esplora")]
+    assert pagine[:4] == [f"https://network.cesura.info{p}" for p in ("/", "/schede", "/esplora", "/bibliografia")]
     assert f"https://network.cesura.info/lettore/{versione.pk}" in pagine
     assert anonimo.get("/sitemap-schede-2.xml").status_code == 404
     assert anonimo.get("/sitemap-schede-0.xml").status_code == 404

@@ -473,3 +473,19 @@ Nella scheda Arricchimenti i moduli sono chiusi e si aprono uno alla volta, cias
 
 Il codice è in `rfm.plugins.Opzione` e `apps/sources/opzioni.py`.
 
+
+## Bibliografia
+
+Richiesta di Alessandro De Troia del 22 dicembre 2026 (REQ-UI-40). La sezione **Bibliografia** raccoglie per temi gli
+studi, le edizioni e le norme che il portale usa davvero, cioè quelli citati nelle note di questa cartella o nel codice.
+Le voci di Medieval SNA non ancora lette restano solo nell'elenco di
+[bibliografia-medievalsna.md](bibliografia-medievalsna.md).
+
+- Ogni voce sta in un tema solo, quello per cui il portale la usa.
+- Sotto la voce ci sono le note che la citano; il codice compare solo se nessuna nota la cita.
+- «Non letto per intero» ripete ciò che dichiara la nota.
+- Il tema scelto sta nell'indirizzo, per esempio `/bibliografia?tema=diplomatica`.
+- Con il portale riservato la sezione si apre solo dopo l'accesso, come le altre tranne Esplora.
+
+**Aggiungere uno studio.** Le voci stanno in `frontend/src/bibliografia.json`. Quando una nota cita un DOI nuovo, si
+aggiunge la voce con il tema e la nota: altrimenti il collaudo dell'interfaccia si ferma e dice quale DOI manca.

@@ -112,7 +112,7 @@ describe('Guscio dell\'applicazione', () => {
     expect(link).toEqual(expect.arrayContaining(['mailto:alessandrodetroia@gmail.com', 'https://orcid.org/0009-0004-0661-6516',
       'https://www.fulviodelledonne.it', 'https://cesura.info']))
     expect(w.find('footer').text()).toContain('AGPL-3.0-or-later')
-    expect(w.findAll('nav a')).toHaveLength(5)
+    expect(w.findAll('nav a')).toHaveLength(6)
     expect(w.find('.demo').exists()).toBe(false)
     // REQ-NF-13: pagina di servizio, titolo breve e fuori dagli indici
     expect(document.title).toBe('Amministrazione – Medieval Sources Network')
@@ -125,7 +125,7 @@ describe('Router', () => {
     const { router } = await import('../src/router')
     const rotte = router.getRoutes()
     expect(rotte.map(r => r.name).filter(Boolean).sort()).toEqual(
-      ['accedi', 'amministrazione', 'esplora', 'fonti', 'lettore', 'revisione', 'scheda', 'schede'])
+      ['accedi', 'amministrazione', 'bibliografia', 'esplora', 'fonti', 'lettore', 'revisione', 'scheda', 'schede'])
     for (const r of rotte.filter(r => r.name)) {
       expect(r.meta.title).toBeTruthy()
       const c = r.components!.default as unknown

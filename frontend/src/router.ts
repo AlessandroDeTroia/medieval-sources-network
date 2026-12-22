@@ -14,6 +14,7 @@ export const router = createRouter({
     { path: '/schede', name: 'schede', component: () => import('./views/SchedeView.vue'), meta: { title: 'Schede di persone, luoghi e gruppi', indicizza: true, descrizione: 'Le schede che riuniscono le menzioni di persone, luoghi, gruppi e istituzioni nelle fonti medievali: nomi, varianti, documenti e legami.' } },
     { path: '/schede/:id', name: 'scheda', component: () => import('./views/SchedaView.vue'), props: true, meta: { title: 'Scheda', indicizza: true } },
     { path: '/esplora', name: 'esplora', component: () => import('./views/EsploraView.vue'), meta: { title: 'Esplora le reti sociali delle fonti', indicizza: true, descrizione: 'Chi compare con chi nelle fonti medievali: reti di co-presenza nei documenti, per periodo, luogo e fonte, con misure e mappa.' } },
+    { path: '/bibliografia', name: 'bibliografia', component: () => import('./views/BibliografiaView.vue'), meta: { title: 'Bibliografia per temi', indicizza: true, descrizione: 'Gli studi su cui si fonda il portale, ordinati per temi: reti e storia, fonti medievali, prosopografia, diplomatica, misure e visualizzazione.' } },
     // indirizzi delle versioni precedenti, che riunivano costruzione e analisi in due viste
     { path: '/costruttore', redirect: { name: 'esplora' } },
     { path: '/analisi/:id?', redirect: to => ({ name: 'esplora', query: to.params.id ? { rete: String(to.params.id) } : {} }) },

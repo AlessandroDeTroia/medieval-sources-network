@@ -208,6 +208,11 @@ def testata_per(percorso: str, radice: str) -> Testata:
                        intestazione="Esplora le reti",
                        # con il portale riservato la pagina iniziale non è aperta: niente collegamento
                        collegamenti=[] if _riservato() else [("/", PORTALE)])
+    if percorso == "/bibliografia":
+        return Testata(f"Bibliografia per temi – {PORTALE}",
+                       _accorcia("Gli studi su cui si fonda il portale, ordinati per temi: reti e storia, fonti "
+                                 "medievali, prosopografia, diplomatica, misure e visualizzazione."), "/bibliografia",
+                       intestazione="Bibliografia per temi", collegamenti=[("/", PORTALE)])
     if m := re.fullmatch(r"/schede/(\d{1,12})", percorso):
         return _scheda(radice, int(m.group(1)))
     if m := re.fullmatch(r"/lettore/(\d{1,12})", percorso):
@@ -327,7 +332,7 @@ def sitemap_pagine(request):
     radice = base(request)
     if _riservato():
         return _xml(_url(f"{radice}/esplora"), "urlset")
-    corpo = "".join(_url(f"{radice}{p}") for p in ("/", "/schede", "/esplora"))
+    corpo = "".join(_url(f"{radice}{p}") for p in ("/", "/schede", "/esplora", "/bibliografia"))
     for v in sorted(versioni.versioni_in_uso(), key=lambda v: v.pk):
         corpo += _url(f"{radice}/lettore/{v.pk}", v.retrieved_at.date().isoformat() if v.retrieved_at else None)
     return _xml(corpo, "urlset")
