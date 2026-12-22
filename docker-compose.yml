@@ -96,6 +96,9 @@ services:
 
   frontend:
     build: { context: ./frontend, provenance: false }
+    environment:
+      # richieste contemporanee dell'API pubblica verso web: sempre meno di MSN_WEB_PROCESSI (docs/api-pubblica.md)
+      MSN_API_CONTEMPORANEE: ${MSN_API_CONTEMPORANEE:-2}
     ports:
       - "${MSN_PORT:-8080}:80"
     depends_on:

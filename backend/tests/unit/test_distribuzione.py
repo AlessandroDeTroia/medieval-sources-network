@@ -1,4 +1,5 @@
 """Distribuzione: la stessa configurazione Docker per tutte le fasi."""
+import re
 from pathlib import Path
 
 import pytest
@@ -61,3 +62,19 @@ def test_il_portale_non_si_include_in_pagine_di_altri_siti():
     pagine = pagine[:pagine.index("}")]
     assert 'add_header X-Frame-Options "DENY" always;' in pagine
     assert "add_header Content-Security-Policy \"frame-ancestors 'none'\" always;" in pagine
+
+
+@pytest.mark.req("REQ-NF-15")
+def test_l_api_pubblica_non_puo_occupare_tutti_i_processi_del_portale():
+    """Il tetto alle richieste contemporanee sta in nginx ed è sotto il numero predefinito di processi di gunicorn."""
+    servizi = yaml.safe_load((ROOT / "docker-compose.yml").read_text(encoding="utf-8"))["services"]
+    contemporanee = re.fullmatch(r"\$\{MSN_API_CONTEMPORANEE:-(\d+)\}",
+                                 servizi["frontend"]["environment"]["MSN_API_CONTEMPORANEE"])
+    processi = re.search(r"MSN_WEB_PROCESSI:-(\d+)", servizi["web"]["command"])
+    assert 1 <= int(contemporanee[1]) < int(processi[1])
+    nginx = (ROOT / "frontend" / "nginx.conf").read_text(encoding="utf-8")
+    api = nginx[nginx.index("location ^~ /api/pubblica/ {"):nginx.index("location @msn_api_piena")]
+    assert "limit_conn api_contemporanee ${MSN_API_CONTEMPORANEE};" in api and api.count("limit_req zone=") == 2
+    # nginx scrive nel modello solo le variabili MSN_…: le sue ($host, $scheme…) restano com'erano
+    dockerfile = (ROOT / "frontend" / "Dockerfile").read_text(encoding="utf-8")
+    assert "NGINX_ENVSUBST_FILTER=^MSN_" in dockerfile and "/etc/nginx/templates/default.conf.template" in dockerfile
