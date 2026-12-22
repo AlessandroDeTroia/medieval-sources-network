@@ -104,6 +104,11 @@
     "note": "Se l'elemento non dichiara @cert, la marcatura automatica (prov-inference) vale «medium»: la procedura di conversione dichiara le proprie scelte «non verificate»"
   },
 
+  "curated_refs": {
+    "wikidata": "^https?://(?:www\\.)?wikidata\\.org/(?:wiki|entity)/(Q\\d+)$",
+    "note": "@ref diretto a Wikidata su persName e placeName: identificazione fatta a mano dal curatore (edizioni st90 e st91, «Studium» di Napoli). Vale più della @key; se l'identificativo è già in persone.xml o luoghi.xml si usa quella voce"
+  },
+
   "persons": {
     "identity": "qualified_name",
     "bare_names": "document_key",

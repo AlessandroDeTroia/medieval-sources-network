@@ -13,6 +13,9 @@ tutto nel modello comune seguendo la mappatura dichiarativa in
   corpus, «senza identificazione» secondo la stessa fonte), quindi l'identità di una persona vale
   per impostazione solo dentro il documento (record linkage nominale prudente: Winchester 1970;
   Bradley e Short 2005 sul modello a factoid);
+- persone e luoghi con ``@ref`` diretto a Wikidata, identificati a mano dai curatori (edizioni sullo «Studium»):
+  una voce per identificativo, comune a tutte le edizioni, con il nome dato dal curatore in ``@key``; se
+  l'identificativo è già in ``persone.xml`` o in ``luoghi.xml`` vale quella voce;
 - luoghi dalle ``placeName`` con ``@ref`` verso ``luoghi.xml``: etichetta, forme attestate,
   Wikidata, GeoNames, Pleiades e coordinate; un luogo dell'authority file è lo stesso in tutte le
   edizioni del portale (Grossner, Janowicz e Keßler 2016; Simon et al. 2016, Pelagios);
@@ -138,6 +141,7 @@ class MezzogiornoConnector:
         pl = self.cfg["places"]
         self.place_ref = re.compile(pl["ref"])
         self.person_ref = re.compile(self.cfg["persons"]["authority_ref"])
+        self.wikidata_ref = re.compile(self.cfg["curated_refs"]["wikidata"])
         self.placeholder = re.compile(pl["placeholder_uri"])
         self.year_range = re.compile(self.cfg["edition"]["year_range"])
         self.opzioni: dict = {}
@@ -273,6 +277,28 @@ class MezzogiornoConnector:
                                      "ids": ids, "nomi": [n for n in nomi if n], "anni": anni}
         info = {"file": file.name, "sha256": hashlib.sha256(file.read_bytes()).hexdigest(), "voci": len(out)}
         return out, info
+
+    # ------------------------------------------------- collegamenti dei curatori
+    def curated_wikidata(self, el) -> str | None:
+        """URI canonico di Wikidata se l'elemento ha un @ref diretto a Wikidata, messo a mano dal curatore."""
+        m = self.wikidata_ref.match((el.get("ref") or "").strip())
+        return self.cfg["places"]["wikidata_canonical"].format(qid=m.group(1)) if m else None
+
+    @staticmethod
+    def _voce_con_id(authority: dict[str, dict], uri: str) -> str | None:
+        """La voce dell'authority file con quell'identificativo, se è una sola (alcuni QID sono condivisi)."""
+        voci = [k for k, v in authority.items() if uri in v["ids"]]
+        return voci[0] if len(voci) == 1 else None
+
+    def _curated_entity(self, corpus, el, kind: str, uri: str, surface: str, source_id: str) -> str:
+        """Voce identificata dal curatore: una per identificativo, la stessa in tutte le edizioni del portale."""
+        eid = f"mm-wikidata#{kind}/{uri.rsplit('/', 1)[-1]}"
+        if eid not in corpus.entities:
+            nome = WS.sub(" ", el.get("key") or "").strip()
+            corpus.entities[eid] = Entity(eid, kind, nome or surface, source_id, [uri],
+                                          {"authority": "wikidata", "identita": "collegamento del curatore", "forme": []})
+        self._add_form(corpus.entities[eid], surface)
+        return eid
 
     # ----------------------------------------------------- provenienza e certezza
     def _inherited(self, el, attr: str, inherit: bool) -> str | None:
@@ -456,7 +482,7 @@ class MezzogiornoConnector:
                 if len(n) >= min_len:
                     place_forms.setdefault(n, pid)
 
-        stats = collections.Counter()
+        stats = collections.Counter(menzioni_collegate_dal_curatore=0)
         prov_counter = collections.Counter()
         typologies = collections.Counter()
         precision = collections.Counter()
@@ -571,6 +597,7 @@ class MezzogiornoConnector:
                     prov, tokens = self.provenance(el_m)
                     prov_counter[prov] += 1
                     stats["menzioni"] += 1
+                    stats["menzioni_collegate_dal_curatore"] += bool(self.curated_wikidata(el_m))
                     stats["menzioni_con_ana"] += bool(el_m.get("ana"))
                     if not el_m.get(self.cfg["provenance"]["attribute"]):
                         undeclared.append(doc_id)
@@ -585,7 +612,8 @@ class MezzogiornoConnector:
                                                   persons_auth, mentions_in_doc, m_index, unknown_people_refs,
                                                   (contesto, dinfo, persons_idx, persons_auth, esiti_ident))
                         pid = place_forms.get(form_key(s["surface"]))
-                        if pid and eid not in flagged and not self.person_ref.match(el_m.get("ref") or ""):
+                        if pid and eid not in flagged and not (
+                                self.person_ref.match(el_m.get("ref") or "") or self.curated_wikidata(el_m)):
                             flagged.add(eid)
                             corpus.issues.append({
                                 "level": "edizione", "rule": "marcatura_tipo_sospetto", "target": eid,
@@ -704,6 +732,11 @@ class MezzogiornoConnector:
         if pid and pid not in persons_auth:
             unknown.append(pid)
             pid = None
+        uri = self.curated_wikidata(el)
+        if uri:                                     # identificata a mano dal curatore: nessuna regola del portale
+            pid = self._voce_con_id(persons_auth, uri)
+            if pid is None:
+                return self._curated_entity(corpus, el, "person", uri, surface, source_id)
         inferita = False
         if pid is None and identificazione:
             pid = self._identifica(surface, *identificazione)
@@ -809,13 +842,19 @@ class MezzogiornoConnector:
         ref = (el.get("ref") or "").strip()
         surface = surface if surface is not None else self._text(el)
         if ref:
-            m = self.place_ref.match(ref)
-            if not m or m.group(1) not in places:
-                unresolved.append(ref)
-                return None
-            if ref.startswith("#"):
-                local_refs.append(doc_id)
-            pid = m.group(1)
+            uri = self.curated_wikidata(el)
+            if uri:
+                pid = self._voce_con_id(places, uri)
+                if pid is None:
+                    return self._curated_entity(corpus, el, "place", uri, surface, source_id)
+            else:
+                m = self.place_ref.match(ref)
+                if not m or m.group(1) not in places:
+                    unresolved.append(ref)
+                    return None
+                if ref.startswith("#"):
+                    local_refs.append(doc_id)
+                pid = m.group(1)
             eid = f"mm-luoghi#{pid}"
             if eid not in corpus.entities:
                 p = places[pid]
@@ -877,9 +916,10 @@ class MezzogiornoConnector:
             row("Persone", AUTOMATICO if persons else ASSENTE,
                 f"{st.get('menzioni_persone', 0)} menzioni, {len(persons)} persone ({meta.get('identita_persone')}), "
                 f"{st.get('chiavi_persone', 0)} chiavi @key distinte; {p_ext} con identificativo esterno; "
+                f"{st.get('menzioni_collegate_dal_curatore', 0)} menzioni di persone e luoghi collegate a Wikidata dal curatore; "
                 f"{auth.get('persone', {}).get('voci', 0)} voci in persone.xml"),
             row("Luoghi", PRESENTE if linked and len(linked) == len(places) else PARZIALE if places else ASSENTE,
-                f"{st.get('menzioni_luoghi', 0)} menzioni, {len(linked)} luoghi del gazetteer "
+                f"{st.get('menzioni_luoghi', 0)} menzioni, {len(linked)} luoghi identificati "
                 f"({with_wd} con Wikidata, {with_coords} con coordinate), {len(places) - len(linked)} senza @ref; "
                 f"{st.get('riferimenti_irrisolti', 0)} @ref irrisolti"),
             row("Tipologia", PRESENTE, ", ".join(f"{k} {v}" for k, v in sorted(st.get("tipologie", {}).items()))),

@@ -235,6 +235,25 @@ def test_rielaborazione_con_gli_authority_conservati(versione_mm, settings):
     settings.MEZZOGIORNO_AUTHORITY_DIR = None
     prima = versione_mm.documents.count()
     r = rielabora_versione(versione_mm)
-    assert r["dopo"]["documenti"] == prima and r["connettore"] == "mezzogiorno-medievale 0.3.0"
+    assert r["dopo"]["documenti"] == prima and r["connettore"] == "mezzogiorno-medievale 0.4.0"
     versione_mm.refresh_from_db()
     assert versione_mm.meta["authority"]["luoghi"]["file"] == "luoghi.xml"
+
+
+@pytest.mark.req("REQ-CON-14", "REQ-VAL-41")
+def test_collegamento_del_curatore_ritrova_la_scheda_del_portale(versione, corpus_mezzogiorno, tmp_path):
+    """Manfredi è già nel portale da Textor con lo stesso Wikidata: la nuova edizione usa quella scheda."""
+    from ..unit.test_connettore_mezzogiorno import _doc, _wd
+    manfredi = Entity.objects.get(external_ids__value="https://www.wikidata.org/wiki/Q9000001")
+    ed = tmp_path / "cur"
+    ed.mkdir()
+    (ed / "pr-1.xml").write_text(_doc("1", "1258", f"{_wd('persName', 'Manfredus', 'Q9000001', 'Manfredi di Svevia')} apud "
+                                                   f"{_wd('placeName', 'Pragam', 'Q9000102', 'Praga')}"), encoding="utf-8")
+    v = import_version(fonte("mm-cur", corpus_mezzogiorno), ed)
+    persona = Entity.objects.get(kind="person", mentions__segment__document__version=v)
+    assert persona.pk == manfredi.pk and persona.label == manfredi.label
+    assert set(persona.external_ids.filter(scheme="source").values_list("value", flat=True)) >= {
+        "mm-wikidata#person/Q9000001"}
+    x = persona.external_ids.get(scheme="wikidata")
+    assert x.cert == "high"
+    assert Entity.objects.get(kind="place", mentions__segment__document__version=v).label == "Praga"

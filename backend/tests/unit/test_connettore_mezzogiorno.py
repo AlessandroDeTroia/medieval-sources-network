@@ -62,7 +62,7 @@ def _custom(tmp_path, change) -> MezzogiornoConnector:
 def test_plugin_registrato_con_versione_e_riferimenti(monkeypatch):
     monkeypatch.setenv(ENV_AUTHORITY, str(FIXTURES / "mezzogiorno"))
     info = plugins.get("connector", "mezzogiorno-medievale")
-    assert info.version == "0.3.0" and "Bradley e Short 2005" in info.references
+    assert info.version == "0.4.0" and "Bradley e Short 2005" in info.references
     connector = info.factory()
     assert connector.authority_dir == FIXTURES / "mezzogiorno"
     assert len(connector.load(ED, "x").documents) == 7
@@ -521,3 +521,72 @@ def _custom_senza_identificazione():
     c = MezzogiornoConnector(CONFIG)
     c.cfg = cfg
     return c
+
+
+# ------------------------------------------------------------------ collegamenti a Wikidata dei curatori
+WD = "https://www.wikidata.org/wiki/"
+
+
+def _wd(tag, nome, qid, key, base=WD):
+    return f'<{tag} key="{key}" ref="{base}{qid}" ana="#prov-editorial" resp="#conv">{nome}</{tag}>'
+
+
+@pytest.fixture
+def edizione_curata(edizione_persone, tmp_path):
+    """Come le edizioni «Studium» di Napoli: persName e placeName con @ref diretto a Wikidata."""
+    ed = tmp_path / "cur"
+    ed.mkdir()
+    docs = [
+        ("1", "1267", f"{_wd('persName', 'Fridericus', 'Q9000101', 'Federico di Prova')} apud "
+                      f"{_wd('placeName', 'Pragam', 'Q9000102', 'Praga')} et {_wd('placeName', 'Luceriam', 'Q9000003', 'Lucera')}"),
+        ("2", "1268", f"{_wd('persName', 'Frederico', 'Q9000101', 'Federico di Prova', 'http://www.wikidata.org/entity/')} et "
+                      f"{_wd('persName', 'Karolus', 'Q203829', 'Carlo I')} et {_p('Fridericus', 'frideric')}"),
+        ("3", "1269", f"{_wd('persName', 'Neapoli', 'Q9000103', 'Napoli detto il Giovane')} apud "
+                      f"{_wd('placeName', 'Vallem', 'Q9000012', 'Valle')} et "
+                      '<placeName ref="https://example.org/Q1">Ignotum</placeName>'),
+    ]
+    for d in docs:
+        (ed / f"pr-{d[0]}.xml").write_text(_doc(*d), encoding="utf-8")
+    return ed
+
+
+@pytest.mark.req("REQ-CON-14")
+def test_persona_collegata_dal_curatore_e_la_stessa_in_tutta_l_edizione(connettore, edizione_curata):
+    corpus = connettore.load(edizione_curata, "cur")
+    federico = corpus.entities["mm-wikidata#person/Q9000101"]
+    assert federico.label == "Federico di Prova" and federico.external_ids == [WD + "Q9000101"]
+    assert federico.attrs["forme"] == ["Fridericus", "Frederico"]
+    assert "identificazione" not in federico.attrs                     # non è un'inferenza del portale
+    sue = [m for m in corpus.mentions if m.entity_id == federico.id]
+    assert len(sue) == 2 and all(m.same_as and m.provenance == "prov-editorial" for m in sue)
+    # lo stesso nome senza collegamento non diventa la stessa persona
+    altro = [m for m in corpus.mentions if m.surface == "Fridericus" and m.key == "frideric"]
+    assert len(altro) == 1 and altro[0].entity_id != federico.id
+    assert not corpus.entities[altro[0].entity_id].external_ids
+
+
+@pytest.mark.req("REQ-CON-14")
+def test_collegamento_del_curatore_a_una_voce_degli_authority_file(connettore, edizione_curata):
+    corpus = connettore.load(edizione_curata, "cur")
+    carlo = corpus.entities["mm-persone#p_carlo1"]
+    assert carlo.label == "Carlo I d'Angiò" and "identificazione" not in carlo.attrs
+    assert corpus.entities["mm-luoghi#pl_lucera"].attrs["lat"]
+    assert "mm-wikidata#place/Q9000003" not in corpus.entities
+
+
+@pytest.mark.req("REQ-CON-14")
+def test_luogo_collegato_dal_curatore_fuori_dal_gazetteer(connettore, edizione_curata):
+    corpus = connettore.load(edizione_curata, "cur")
+    praga = corpus.entities["mm-wikidata#place/Q9000102"]
+    assert praga.kind == "place" and praga.label == "Praga" and praga.external_ids == [WD + "Q9000102"]
+    # un QID condiviso da due voci del gazetteer non sceglie una delle due a caso
+    assert "mm-wikidata#place/Q9000012" in corpus.entities
+    # un @ref che non è né del gazetteer né di Wikidata resta irrisolto
+    assert corpus.meta["statistiche"]["riferimenti_irrisolti"] == 1
+    assert corpus.meta["statistiche"]["menzioni_collegate_dal_curatore"] == 7
+
+
+@pytest.mark.req("REQ-CON-14")
+def test_persona_del_curatore_con_nome_di_luogo_non_e_sospetta(connettore, edizione_curata):
+    corpus = connettore.load(edizione_curata, "cur")
+    assert not any(i["rule"] == "marcatura_tipo_sospetto" for i in corpus.issues)
