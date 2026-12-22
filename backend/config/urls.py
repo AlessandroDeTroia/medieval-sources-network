@@ -46,6 +46,8 @@ urlpatterns = [
     path("api/textor/invii/<int:pk>/", textor_invio, name="textor-invio"),
     path("api/textor/stato/", textor_stato, name="textor-stato"),
     path("api/textor/riferimenti/", textor_riferimenti, name="textor-riferimenti"),
+    # API pubblica delle schede con chiave, e gestione delle chiavi (REQ-NF-15)
+    path("api/", include("apps.publicapi.urls")),
     path("api/", include(router.urls)),
     path("api-auth/", include("rest_framework.urls")),
 ]

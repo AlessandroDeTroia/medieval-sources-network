@@ -459,6 +459,7 @@ Si cambia in `.env`, poi `docker compose up -d`:
 | `MSN_WORKER_MEMORIA_KB` | 600000 | memoria (KB) oltre la quale un processo si rinnova a lavoro finito |
 | `MSN_WORKER_LAVORI` | 50 | lavori dopo i quali un processo si rinnova comunque |
 | `MSN_WEB_PROCESSI` | 3 | processi del server web (gunicorn); con 2 GB di memoria, 2 |
+| `MSN_API_CONTEMPORANEE` | 2 | richieste contemporanee dell'API pubblica: sempre meno dei processi del server web; con 2 processi, 1 ([api-pubblica.md](api-pubblica.md)) |
 
 Il server web carica Django una volta e lo condivide tra i processi (`--preload`), e ogni processo si rinnova dopo
 circa mille richieste (`--max-requests`): la memoria presa da una richiesta grande torna libera.

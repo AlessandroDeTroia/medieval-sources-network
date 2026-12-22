@@ -1,17 +1,19 @@
 <!-- Amministrazione a schede (REQ-UI-20): panoramica, edizioni con le loro versioni (REQ-UI-39, REQ-AGG-08),
      arricchimenti (REQ-ARR-25), proposte e relazioni in una casella sola (REQ-UI-36), notifiche (REQ-UI-18), progetto e moduli
      installati, con le opzioni dei connettori (la chiave di Textor, REQ-CON-12, sta nel connettore «textor»), e le
-     proposte verso Textor con il loro esito (REQ-CON-11, REQ-CON-13), solo per gli amministratori.
+     proposte verso Textor con il loro esito (REQ-CON-11, REQ-CON-13) e le chiavi dell'API pubblica (REQ-NF-15), solo
+     per gli amministratori.
      Una scheda alla volta, aperta dall'indirizzo (?scheda=…) così si può tornare e condividere; si vedono solo le
      schede che il proprio ruolo può usare. Schede con il modello ARIA (frecce, Home, Fine).
      Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516). AGPL-3.0-or-later -->
 <script setup lang="ts">
-import { Activity, BellRing, BookOpen, GitMerge, Info, LayoutDashboard, Puzzle, Send, Sparkles } from 'lucide-vue-next'
+import { Activity, BellRing, BookOpen, GitMerge, Info, KeyRound, LayoutDashboard, Puzzle, Send, Sparkles } from 'lucide-vue-next'
 import { computed, nextTick, onMounted, ref, watch, type Component } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { STATIC, get, type Project } from '../api'
 import ArricchimentiPannello from '../components/ArricchimentiPannello.vue'
 import CatalogoEdizioni from '../components/CatalogoEdizioni.vue'
+import ChiaviApi from '../components/ChiaviApi.vue'
 import ModuliPannello from '../components/ModuliPannello.vue'
 import PanoramicaAmministrazione from '../components/PanoramicaAmministrazione.vue'
 import PreferenzeNotifiche from '../components/PreferenzeNotifiche.vue'
@@ -34,6 +36,7 @@ const SCHEDE: Scheda[] = [
   { id: 'attivita', nome: 'Attività', icona: Activity, per: 'amministratori' },
   { id: 'proposte', nome: 'Proposte', icona: GitMerge, per: 'accesso' },
   { id: 'textor', nome: 'Verso Textor', icona: Send, per: 'amministratori' },
+  { id: 'api', nome: 'Chiavi API', icona: KeyRound, per: 'amministratori' },
   { id: 'notifiche', nome: 'Notifiche', icona: BellRing, per: 'accesso' },
   { id: 'progetto', nome: 'Progetto', icona: Info, per: 'tutti' },
 ]
@@ -138,6 +141,7 @@ onMounted(async () => { try { project.value = await get<Project>('progetto/') } 
       </ProposteCoda>
     </template>
     <VersoTextor v-else-if="attiva === 'textor'" />
+    <ChiaviApi v-else-if="attiva === 'api'" />
     <PreferenzeNotifiche v-else-if="attiva === 'notifiche'" />
 
     <template v-else>
@@ -165,7 +169,7 @@ onMounted(async () => { try { project.value = await get<Project>('progetto/') } 
 
 <style scoped>
 .schede { position: relative; display: flex; gap: .2rem; border-bottom: 1px solid var(--line); margin-bottom: 1rem; overflow-x: auto; scrollbar-width: thin; }
-.schede button { display: inline-flex; align-items: center; gap: .4rem; padding: .55rem .9rem; background: none; border: 0;
+.schede button { display: inline-flex; align-items: center; gap: .35rem; padding: .55rem .6rem; background: none; border: 0;
   border-bottom: 3px solid transparent; color: var(--muted); font: inherit; cursor: pointer; white-space: nowrap; border-radius: 6px 6px 0 0; }
 .schede svg { flex: none; }
 .schede button:hover { background: var(--highlight); color: var(--ink); }

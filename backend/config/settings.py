@@ -51,6 +51,7 @@ INSTALLED_APPS = [
     "apps.quality",
     "apps.networks",
     "apps.notifications",
+    "apps.publicapi",
 ]
 
 MIDDLEWARE = [
@@ -143,6 +144,10 @@ SEZIONI_PUBBLICHE = env.list("MSN_SEZIONI_PUBBLICHE", default=[])
 # indirizzo pubblico del portale per gli indirizzi canonici e le mappe del sito (REQ-NF-13), es.
 # https://network.cesura.info: con più nomi di dominio tutti rimandano a questo; vuoto = il nome della richiesta
 MSN_URL_PUBBLICO = env("MSN_URL_PUBBLICO", default="")
+
+# API pubblica delle schede (REQ-NF-15): richieste ammesse a ogni chiave, se non ne ha di sue (docs/api-pubblica.md)
+API_LIMITE_MINUTO = env.int("MSN_API_LIMITE_MINUTO", default=60)
+API_LIMITE_GIORNO = env.int("MSN_API_LIMITE_GIORNO", default=5000)
 
 CELERY_BROKER_URL = env("CELERY_BROKER_URL", default="redis://localhost:6379/0")
 CELERY_RESULT_BACKEND = env("CELERY_RESULT_BACKEND", default=CELERY_BROKER_URL)

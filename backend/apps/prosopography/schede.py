@@ -264,6 +264,11 @@ def _dalle_menzioni(ids: list[int], versioni: list[int]) -> dict:
     }
 
 
+def dalle_menzioni(ids: list[int], versioni: list[int]) -> dict:
+    """La parte del profilo che si ricava dalle menzioni, dalla cache (per le schede più citate è quella che costa)."""
+    return memorizza("schede-profilo", {"ids": ids, "versioni": versioni}, lambda: _dalle_menzioni(ids, versioni))[0]
+
+
 def profilo(entity: Entity) -> dict:
     """Riassunto della scheda per la pagina di profilo (REQ-UI-25).
 
@@ -271,8 +276,6 @@ def profilo(entity: Entity) -> dict:
     finché i dati non cambiano; le relazioni, che si decidono una per una nella revisione, si leggono ogni volta."""
     versioni = id_versioni_in_uso()
     ids = [entity.pk, *Entity.objects.filter(merged_into=entity).values_list("pk", flat=True)]
-    dalle_menzioni, _ = memorizza("schede-profilo", {"ids": ids, "versioni": versioni},
-                                  lambda: _dalle_menzioni(ids, versioni))
     relazioni = []
     fatti = (Factoid.objects.filter(Q(subject_id__in=ids) | Q(obj_id__in=ids), kind=Factoid.Kind.RELATION,
                                     segment__document__version_id__in=versioni)
@@ -294,6 +297,6 @@ def profilo(entity: Entity) -> dict:
     return {
         "scheda": entity.pk,
         "ricondotte": [{"id": pk, "label": lab} for pk, lab in Entity.objects.filter(pk__in=ids[1:]).order_by("label").values_list("pk", "label")],
-        **dalle_menzioni,
+        **dalle_menzioni(ids, versioni),
         "relazioni": relazioni, "relazioni_totale": n_rel,
     }

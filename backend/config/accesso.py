@@ -31,7 +31,8 @@ from rest_framework.throttling import SimpleRateThrottle
 
 # percorsi dell'API raggiungibili senza accesso anche quando l'accesso è riservato
 # (la testata per i motori di ricerca, REQ-NF-13, con accesso riservato non mostra dati e chiede di non indicizzare)
-LIBERI = ("/api/salute/", "/api/progetto/", "/api/sessione/", "/api/seo/testa/")
+# (l'API pubblica, REQ-NF-15, non passa dall'accesso: ogni suo indirizzo chiede una chiave, apps/publicapi)
+LIBERI = ("/api/salute/", "/api/progetto/", "/api/sessione/", "/api/seo/testa/", "/api/pubblica/")
 
 # sezioni che si possono aprire a chi non ha fatto l'accesso: indirizzi esatti dell'API, solo in lettura
 PUBBLICABILI = {
