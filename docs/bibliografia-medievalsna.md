@@ -8,7 +8,8 @@ se ne è letto, che cosa insegna e quali requisiti ne sono nati o cambiati. Sono
 
 ## Come sono stati letti
 
-- **Testo**: 19 voci. Per quelle lette ora la lettura è passata da un riassunto automatico del testo in rete, con le frasi
+- **Testo**: 19 voci. Rosé 2011 (nella traduzione spagnola) e Rosé 2017 sono stati letti per intero sui PDF, e numeri e
+  affermazioni ricontrollati lì. Per le altre lette ora la lettura è passata da un riassunto automatico del testo in rete, con le frasi
   decisive ricontrollate nello stesso modo. Alcuni testi lunghi sono stati letti solo in parte. **Numeri e citazioni
   vanno verificati sull'originale prima di riusarli in una pubblicazione.**
 - **Solo riassunto, materiali o presentazione**: 7 voci. Non fondano da sole nessun requisito.
@@ -92,16 +93,30 @@ l'autrice, sarebbe molto più periferica ([Rosé 2017](https://core.ac.uk/downlo
 dell'Île-de-France si conosce il 48,68% dei nonni paterni e il 15,43% delle nonne materne
 ([Nabias 2018](https://arcs.episciences.org/9234)).
 
-→ REQ-QUA-11 (nuovo), REQ-ANA-18.
+Anche il genere della fonte seleziona. Delle riforme di Oddone di Cluny non resta traccia di fallimenti né di tensioni con
+i coabati, perché la maggior parte è nota da testi agiografici o memoriali, che non ne parlano. E molti atti sono giunti
+in copie moderne che tagliano le sottoscrizioni: chi è documentato da atti completi può sembrare, a torto, al centro di
+una rete più densa ([Rosé 2011](https://www.redalyc.org/pdf/931/93122518005.pdf)).
+
+→ REQ-QUA-11 (nuovo), REQ-ANA-18, REQ-RET-11.
 
 ### Quanto dura un legame
 
 Rosé data ogni legame: un anno per un'interazione puntuale come una sottoscrizione, dall'omaggio alla morte o alla
-rottura per la fedeltà, tutta la vita per la parentela, che è una riserva di relazioni non per forza attivate. Con questi
-dati disegna 63 reti annuali intorno a Oddone di Cluny, con i nodi fermi, e vi legge i punti di taglio e i momenti di
-svolta ([Rosé 2011](https://www.redalyc.org/pdf/931/93122518005.pdf)).
+rottura per la fedeltà, tutta la vita per la parentela, che è una riserva di relazioni non per forza attivate. L'autrice
+stessa avverte che queste durate possono sembrare arbitrarie. Con 860 legami disegna 63 reti annuali intorno a Oddone di
+Cluny (879-942), con i nodi fermi. La sequenza degli anni fa emergere quattro fasi, e su ciascuna fase si calcolano i
+punti di taglio e le centralità, che danno solo «un ordine di grandezza». Le svolte hanno tre cause: un cambio di stato,
+uno spostamento, la morte di persone di peso. Il grafo di una fase può però ingannare: per i vescovi di Mâcon solo la
+sequenza annuale mostra che i legami con Cluny cominciano nel 926
+([Rosé 2011](https://www.redalyc.org/pdf/931/93122518005.pdf)).
 
-→ REQ-RET-10, REQ-ANA-29 (nuovo).
+Per la regina Emma, con 2.559 legami e 272 persone, Rosé separa la rete attiva da quella «dormiente» o potenziale, fondata
+sulla parentela. Le parentele vengono, salvo poche eccezioni, dalla bibliografia e non dagli atti
+([Rosé 2017](https://core.ac.uk/download/213649074.pdf)): il portale deve dire da dove viene ogni legame. Rosé 2011 fissa
+invece per ogni persona lo stato finale, e nota che basterebbe datarlo.
+
+→ REQ-RET-10, REQ-ANA-29 (nuovo), REQ-ARR-33.
 
 ### Densità intorno a una persona, circuiti di matrimoni
 
@@ -139,11 +154,11 @@ il motivo dichiarato ([Bodard 2021, ISAW Papers 20.4](https://sas-space.sas.ac.u
 
 | Requisito | Che cosa chiede | Da dove viene |
 |---|---|---|
-| REQ-ARR-33 | titoli e uffici come attestazioni datate | Fernández-Aceves 2019 |
+| REQ-ARR-33 | titoli e uffici come attestazioni datate | Fernández-Aceves 2019; Rosé 2011 |
 | REQ-VAL-22 | omonimi uniti e persone divise, trovati con la rete | Rossi et al. 2014 |
 | REQ-QUA-10 | dipendenza da un solo archivio | Ruffini-Ronzani 2016; Hammond, Jackson 2017 |
-| REQ-QUA-11 | chi la fonte non mostra | Hammond, Jackson 2017; Rosé 2017; Nabias 2018 |
-| REQ-RET-11 | confronto per tipo di atto | Hammond, Jackson 2017 |
+| REQ-QUA-11 | chi la fonte non mostra | Hammond, Jackson 2017; Rosé 2011; Rosé 2017; Nabias 2018 |
+| REQ-RET-11 | confronto per tipo di atto | Hammond, Jackson 2017; Rosé 2011 |
 | REQ-RET-12 | prova della soglia di attestazioni comuni | Jackson, Hammond 2016 |
 | REQ-RET-13 | presenze d'ufficio, con e senza | Boulet et al. 2008 |
 | REQ-RET-14 | atti con la stessa lista di testimoni | Hammond, Jackson 2017 |
