@@ -61,6 +61,25 @@ describe('Mappa dei luoghi', () => {
     expect(mappa.remove).toHaveBeenCalled()
   })
 
+  it('REQ-ANA-34 i cerchi si ricalcolano a ogni zoom; i meno citati sopra, il luogo scelto sempre visibile', () => {
+    const mappa = (L as unknown as { mappa: Record<string, ReturnType<typeof vi.fn>> }).mappa
+    vi.mocked(L.circleMarker).mockClear()
+    mappa.getZoom.mockReturnValue(4)
+    const fitti = Array.from({ length: 30 }, (_, i) => ({ id: i + 1, label: `L${i}`, lat: 41 + (i % 6) * .1, lon: 15 + Math.floor(i / 6) * .1, weight: i ? 1 : 50 }))
+    const w = mount(PlacesMap, { props: { places: fitti, scelto: 5 } })
+    const segni = vi.mocked(L.circleMarker).mock.results.map(r => r.value as { setRadius: ReturnType<typeof vi.fn> })
+    const raggio = (i: number) => segni[i].setRadius.mock.calls.at(-1)![0] as number
+    expect(vi.mocked(L.circleMarker).mock.calls[0][0]).toEqual([41, 15])            // il più citato sotto a tutti
+    const [largo, scelto] = [raggio(0), raggio(segni.length - 1)]
+    expect(largo).toBeLessThan(7.5)
+    expect(scelto).toBe(6)
+    mappa.getZoom.mockReturnValue(10)
+    mappa.on.mock.calls.filter(c => c[0] === 'zoomend').at(-1)![1]()
+    expect(raggio(0)).toBeGreaterThan(largo * 2)
+    mappa.getZoom.mockReturnValue(6)
+    w.unmount()
+  })
+
   it('REQ-ANA-04 tessere di OpenStreetMap: server unico e Referer con la sola origine del sito', () => {
     const w = mount(PlacesMap, { props: { places: luoghi } })
     const [url, opzioni] = vi.mocked(L.tileLayer).mock.calls.at(-1)! as unknown as [string, { referrerPolicy: string; attribution: string }]

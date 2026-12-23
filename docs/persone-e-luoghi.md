@@ -113,6 +113,12 @@ Pseudo-Iamsilla, con i soli legami «citati insieme».
   un sovrano citato solo in documenti senza data o di altri anni non è nella rete, e non è nemmeno sulla mappa. Anche i
   legami da rivedere si contano nel solo periodo.
 
+**Cerchi secondo lo zoom** (REQ-ANA-34, `frontend/src/mappa.ts`). Prima un cerchio aveva lo stesso raggio, da 3 a 18 pixel, a
+ogni zoom: con l'Italia intera i luoghi stanno a pochi pixel l'uno dall'altro e i più citati coprivano tutto. Ora il raggio
+massimo va da circa 7 a 18 pixel secondo la distanza mediana tra un luogo e il più vicino a quello zoom, e si riduce se i pesi
+sono quasi uguali. L'area segue sempre il peso, quindi a uno stesso zoom i luoghi si confrontano; tra zoom diversi no. I
+meno citati sono disegnati sopra, con un bordo chiaro, e il clic ha qualche pixel di tolleranza.
+
 **Sulla mappa di Esplora** (domanda «Dove», o la vista mappa) i legami persona–luogo si mostrano per tipo:
 
 - sopra la mappa una **legenda** elenca i tipi: «citati insieme» (con l'unità scelta: frase, paragrafo, atto) e i
