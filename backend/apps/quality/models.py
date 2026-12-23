@@ -44,6 +44,7 @@ class Anomaly(models.Model):
         REJECT = "rifiutare"
         DEFER = "rinviare"
         MERGE = "unire"              # solo per i duplicati candidati: le due schede si uniscono (REQ-ARR-28)
+        SPLIT = "dividere"           # solo per una scheda che riunisce più persone (REQ-VAL-22)
 
     class DecisionStatus(models.TextChoices):
         AUTO = "automatica, non rivista"
