@@ -510,6 +510,19 @@ Nella scheda Arricchimenti i moduli sono chiusi e si aprono uno alla volta, cias
 Il codice è in `rfm.plugins.Opzione` e `apps/sources/opzioni.py`.
 
 
+## Il progetto
+
+Richiesta di Alessandro De Troia del 23 dicembre 2026 (REQ-UI-49). La pagina **Il progetto** (`/progetto`) presenta il
+portale a chi non lo conosce: che cos'è, i motivi, le fonti, come leggere le reti, i progetti collegati, gli autori, le
+licenze.
+
+- I motivi riprendono le note di metodo: [domande-reti-storiche.md](domande-reti-storiche.md),
+  [comprensione-delle-reti.md](comprensione-delle-reti.md) e [rete-o-documentazione.md](rete-o-documentazione.md).
+- Le descrizioni di CESURA, Textor e Mezzogiorno medievale sono ricavate dai loro siti, letti il 23 dicembre 2026. Stanno
+  in `frontend/src/crediti.ts` (`PROGETTI_COLLEGATI`), il resto in `frontend/src/views/ProgettoView.vue`.
+- Con il portale riservato si apre senza accesso quando è aperta Esplora, perché non legge dati. I collegamenti alle
+  sezioni chiuse non compaiono. Senza sezioni pubbliche chiede l'accesso come il resto.
+
 ## Bibliografia
 
 Richiesta di Alessandro De Troia del 22 dicembre 2026 (REQ-UI-40). La sezione **Bibliografia** raccoglie per temi gli
@@ -523,7 +536,7 @@ Le voci di Medieval SNA non ancora lette restano solo nell'elenco di
 - «Citato, non letto» (`soloCitata`) segna le opere riprese dalla bibliografia di uno studio su richiesta: per ora quelle
   dello studio sulla battaglia di Benevento ([bibliografia-benevento.md](bibliografia-benevento.md)).
 - Il tema scelto sta nell'indirizzo, per esempio `/bibliografia?tema=diplomatica`.
-- Con il portale riservato la sezione si apre solo dopo l'accesso, come le altre tranne Esplora.
+- Con il portale riservato la sezione si apre solo dopo l'accesso, come le altre tranne Esplora e «Il progetto».
 
 **Aggiungere uno studio.** Le voci stanno in `frontend/src/bibliografia.json`. Quando una nota cita un DOI nuovo, si
 aggiunge la voce con il tema e la nota: altrimenti il collaudo dell'interfaccia si ferma e dice quale DOI manca.

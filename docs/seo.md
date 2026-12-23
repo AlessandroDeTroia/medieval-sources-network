@@ -22,6 +22,7 @@ gzip.
 | `/` (fonti) | Medieval Sources Network – reti sociali nelle fonti medievali | `WebSite` (autore Alessandro De Troia con ORCID, collaborazione del prof. Fulvio Delle Donne, progetto CESURA), `Dataset` con licenza CC BY-NC-SA 4.0 | sì |
 | `/schede/<id>` | *Nome* (persona/luogo/gruppo) – Medieval Sources Network; nella descrizione le fonti che lo citano | `WebPage` con `about`: `Person`, `Place` (con coordinate), `Organization`; varianti del nome; `sameAs` verso Wikidata se la scheda è identificata | sì; una scheda ricondotta a un'altra ha come canonico la principale |
 | `/lettore/<versione>` | *Titolo della fonte* – lettore del testo | `CreativeWork` con curatore, edizione digitale d'origine, licenza, DOI | sì; le versioni precedenti hanno come canonico la versione in uso |
+| `/progetto` | Il progetto – Medieval Sources Network | `AboutPage` e `WebSite` | sì |
 | `/schede`, `/esplora` | titolo e descrizione propri | – | sì |
 | `/accedi`, `/amministrazione`, `/revisione`, indirizzi inesistenti | – | – | no (`noindex, follow`) |
 
@@ -32,11 +33,11 @@ indicizzata.
 
 **robots.txt** (RFC 9309). Esclude le pagine di servizio e l'API e indica la mappa del sito. Nelle installazioni ad
 accesso riservato (`MSN_ACCESSO_RISERVATO=True`) esclude tutto, e le mappe del sito non esistono. Con Esplora aperta a
-tutti (`MSN_SEZIONI_PUBBLICHE=esplora`, REQ-NF-14) `robots.txt` lascia passare la sola `/esplora`, che ha la sua
+tutti (`MSN_SEZIONI_PUBBLICHE=esplora`, REQ-NF-14) `robots.txt` lascia passare solo `/esplora` e `/progetto`, che hanno la loro
 testata indicizzabile; le altre pagine restano fuori dagli indici e senza dati. Lascia passare anche gli script
 (`/assets/`) e le sole letture dell'API già aperte a tutti (sessione, progetto e gli indirizzi di Esplora, confrontati
 per intero): Google esegue il JavaScript e indicizza la pagina come la vede, e con script e dati bloccati vedrebbe una
-pagina vuota. `robots.txt` indica la mappa del sito, che in questo caso contiene la sola `/esplora`.
+pagina vuota. `robots.txt` indica la mappa del sito, che in questo caso contiene solo `/esplora` e `/progetto`.
 
 **Mappe del sito** (protocollo sitemaps.org). `/sitemap.xml` è un indice che rimanda a `sitemap-pagine.xml` (pagine
 principali e lettore di ogni fonte attiva, con la data della versione in uso) e a `sitemap-schede-1.xml`,

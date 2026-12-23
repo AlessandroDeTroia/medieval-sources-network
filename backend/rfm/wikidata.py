@@ -2,7 +2,7 @@
 
 Legge da un elemento Wikidata (risposta di ``wbgetentities``) date di nascita e morte (P569, P570),
 floruit (P1317), cariche con inizio e fine (P39 con P580, P582), partecipazione a eventi (P1344,
-P793) e parentele (P22, P25, P26, P40, P3373). Per ogni dichiarazione conserva rango, numero di
+P793, P607), parentele (P22, P25, P26, P40, P3373) e identificativi VIAF e GND (P214, P227). Per ogni dichiarazione conserva rango, numero di
 riferimenti, precisione e calendario.
 
 Scelte, dalla letteratura sulla qualità di Wikidata (docs/wikidata.md):
@@ -40,8 +40,11 @@ PRECISIONE = {6: "millennio", 7: "secolo", 8: "decennio", 9: "anno", 10: "mese",
 
 DATE = {"P569": "nascita", "P570": "morte", "P1317": "floruit"}
 CARICHE = {"P39": "carica"}
-EVENTI = {"P1344": "partecipa a", "P793": "evento significativo"}
+EVENTI = {"P1344": "partecipa a", "P793": "evento significativo", "P607": "conflitto"}
 PARENTI = {"P22": "padre", "P25": "madre", "P26": "coniuge", "P40": "figlio o figlia", "P3373": "fratello o sorella"}
+#: proprietà → (archivio come in ``ExternalId.scheme``, forma del codice, indirizzo)
+IDENTIFICATIVI = {"P214": ("viaf", re.compile(r"[1-9]\d{1,21}"), "https://viaf.org/viaf/"),
+                  "P227": ("gnd", re.compile(r"\d[\d-]{1,14}[\dX]"), "https://d-nb.info/gnd/")}
 INIZIO, FINE, PUNTO = "P580", "P582", "P585"
 
 
@@ -104,7 +107,7 @@ def _base(claim: dict, prop: str) -> dict:
 
 
 def estrai(entity: dict) -> list[dict]:
-    """Dati biografici di un elemento: date, cariche, eventi, parentele."""
+    """Dati biografici di un elemento: date, cariche, eventi, parentele, identificativi."""
     out: list[dict] = []
     for prop, tipo in DATE.items():
         for c in dichiarazioni(entity, prop):
@@ -118,14 +121,36 @@ def estrai(entity: dict) -> list[dict]:
                 if not isinstance(v, dict) or "id" not in v:
                     continue
                 d = {**_base(c, prop), "tipo": tipo, "rapporto": nome, "oggetto": v["id"]}
-                inizio = intervallo(_qualificatore(c, INIZIO) or _qualificatore(c, PUNTO) or {})
+                inizio = intervallo(_qualificatore(c, INIZIO) or {})
                 fine = intervallo(_qualificatore(c, FINE) or {})
+                punto = intervallo(_qualificatore(c, PUNTO) or {})
+                if punto and not inizio:
+                    if tipo == "parentela" or fine:
+                        inizio = punto
+                    else:                                # «nel 1266»: un momento, non l'inizio di un periodo aperto
+                        d["tempo"] = punto
                 if inizio:
                     d["inizio"] = inizio
                 if fine:
                     d["fine"] = fine
                 out.append(d)
+    for prop, (archivio, forma, _) in IDENTIFICATIVI.items():
+        for c in dichiarazioni(entity, prop):
+            v = _valore(c.get("mainsnak") or {})
+            if isinstance(v, str) and forma.fullmatch(v):
+                out.append({**_base(c, prop), "tipo": "identificativo", "rapporto": archivio, "codice": v})
     return out
+
+
+def fuori_dalla_vita(dato: dict, dati: Iterable[dict]) -> bool:
+    """La carica o l'evento comincia più di un anno dopo la morte, o finisce prima della nascita, secondo lo stesso
+    elemento: Wikidata si contraddice, oppure è un fatto postumo (una canonizzazione, una traslazione)."""
+    inizio = dato.get("inizio") or dato.get("tempo")
+    fine = dato.get("fine") or dato.get("tempo") or inizio
+    dati = list(dati)
+    nascite = [d["tempo"]["da"] for d in dati if d["tipo"] == "nascita"]
+    morti = [d["tempo"]["a"] for d in dati if d["tipo"] == "morte"]
+    return bool((morti and inizio and inizio["da"] > max(morti) + 1) or (nascite and fine and fine["a"] < min(nascite)))
 
 
 def etichetta(entity: dict, lingue: Iterable[str] = ("it", "la", "en")) -> str:

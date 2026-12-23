@@ -18,13 +18,14 @@ Primo rilascio ufficiale del portale.
 ### Schede e arricchimenti
 
 - Schede di persone, luoghi e gruppi con menzioni nel contesto, relazioni, attività negli anni e identificatori esterni.
-- Moduli per Wikidata, GeoNames, Regesta Imperii e Norman Sicily Project; ordine degli archivi quando le date discordano.
+- Moduli per Wikidata (con cariche, eventi, VIAF e GND proposti), GeoNames, Regesta Imperii e Norman Sicily Project; ordine degli archivi quando le date discordano.
 - Decisioni personali sopra la base comune, con proposte agli amministratori.
 
 ### Qualità e revisione
 
 - Anomalie della validazione con decisioni motivate; doppioni, schede omonime e metadati mancanti segnalati.
 - Le decisioni prese a mano restano dopo una rilettura e nelle versioni nuove di una fonte.
+- In revisione si può anche adattare un dato o tenere entrambi.
 - I dati rinviati o rifiutati restano fuori dalle reti.
 
 ### Esplora
@@ -36,5 +37,5 @@ Primo rilascio ufficiale del portale.
 
 ### Accesso e gestione
 
-- Accesso riservato con Esplora aperta in sola lettura; API pubblica delle schede con chiave.
+- Accesso riservato con Esplora e la pagina «Il progetto» aperte a tutti in sola lettura; API pubblica delle schede con chiave.
 - Installazione con Docker su x86_64 e ARM, copia notturna su Google Drive, controlli entro un server da 4 GB.

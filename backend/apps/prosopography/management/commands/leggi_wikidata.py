@@ -8,8 +8,8 @@ from rfm import plugins
 
 
 class Command(BaseCommand):
-    help = ("Date, cariche, eventi e parentele da Wikidata per le persone con un identificativo Wikidata. "
-            "Le parentele nuove diventano proposte; i dati già decisi restano. Poi esegui_controlli confronta.")
+    help = ("Date, cariche, eventi, parentele e identificativi da Wikidata per le persone con un identificativo Wikidata. "
+            "Ciò che manca alla base, tranne le date, diventa una proposta; i dati già decisi restano. Poi esegui_controlli confronta.")
 
     def add_arguments(self, parser):
         parser.add_argument("--pausa", type=float, default=1.0, help="Secondi tra una richiesta e l'altra")

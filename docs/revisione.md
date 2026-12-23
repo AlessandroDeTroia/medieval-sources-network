@@ -48,7 +48,7 @@ il dettaglio (che cosa indica, segnalazioni, scelte). Chi può decidere o segnal
 - «Per regola» raggruppa le anomalie per regola e gravità, le più numerose prima, con un esempio, quante sono e in
   quante edizioni: si apre un gruppo per rivederlo e lo si sceglie intero con la sua casella.
 
-Con qualcosa di scelto, in basso compare una barra: quante sono e le tre decisioni. Una decisione non parte subito:
+Con qualcosa di scelto, in basso compare una barra: quante sono e le decisioni. Una decisione non parte subito:
 prima un'anteprima dice che cosa cambierà, per tipo (per esempio «280 schede: non contano più in reti…»), e quante
 anomalie si salteranno perché quella scelta non vale per loro. Poi si conferma con la motivazione. Oltre mille
 anomalie la decisione va in coda e si segue tra le attività in corso, interrompibile; oltre duemila l'anteprima è
@@ -83,15 +83,40 @@ confermare:
 | L'anomalia indica | Va bene | Rinvia | Escludi | Unire |
 |---|---|---|---|---|
 | una scheda | la scheda resta e conta | fuori da reti, Esplora e analisi finché non si decide | fuori da reti, Esplora e analisi; resta visibile come «esclusa» | |
-| due schede | restano separate | | | le due schede si uniscono subito (si annulla dalla scheda) |
+| due schede | restano come sono ora, unite o separate | | | le due schede si uniscono subito (si annulla dalla scheda) |
 | la data di un documento | la data resta e conta | la data resta da parte finché non si decide | la data si mette da parte: il documento eredita quella della fonte | |
 | un'affermazione (fattoide) | resta | «rinviata»: in sospeso, fuori dalle relazioni, ancora tra quelle da decidere | rifiutata, fuori dalle relazioni | |
 | nulla di preciso (un'osservazione sull'edizione o sulla base) | presa visione | | | |
 
 Ogni effetto si annulla cambiando la decisione. Le decisioni passano alle versioni successive della stessa fonte,
 con il loro effetto, e si rimettono dopo una rielaborazione. In blocco, «Rinvia» ed «Escludi» saltano le anomalie che non
-indicano nulla da escludere, che restano da rivedere. Le decisioni di prima («adattare», «rinviare», «tenere
-entrambi») restano come erano, senza effetto nuovo.
+indicano nulla da escludere, che restano da rivedere. Le decisioni prese prima di queste regole restano come erano,
+senza effetto nuovo.
+
+### Adattare e tenere entrambi (REQ-VAL-D1)
+
+Sono le decisioni predefinite che l'importazione applica alle schede. Dal 23 dicembre 2026 si possono anche scegliere e
+cambiare nella revisione, e i dati seguono.
+
+| Decisione | Dove si offre | Effetto |
+|---|---|---|
+| **Adattare** | dove il controllo propone una correzione tra schede: voce di rinvio («X vd. Y»), variante di un luogo («oggi …»), riconduzione a catena | la variante si riconduce alla scheda principale indicata dal controllo |
+| **Tenere entrambi** | negli stessi casi e su ogni coppia di schede | le schede sono distinte: se l'importazione, «adattare» o «unire» le aveva unite si separano |
+
+- «Unire» sceglie la scheda principale con i criteri del modulo «abbinamento-persone»; «adattare» usa il verso indicato
+  dalla fonte, e rovescia un'unione fatta nel verso opposto.
+- Separando, le varianti che l'unione aveva spostato tornano alla loro scheda. Le forme del nome arrivate con la variante
+  si tolgono dalla principale, tranne per le unioni fatte prima del 23 dicembre 2026, che non le avevano registrate.
+- Ciò che si decide vale anche dopo: rielaborazioni, versioni nuove e unione automatica non riuniscono schede tenute
+  distinte. Una rielaborazione non annulla nemmeno un'unione o una separazione fatta più tardi dalla scheda.
+- Se le due schede sono entrambe ricondotte a una terza, «tenere entrambi» non indovina quale staccare: lo dice, e si
+  separa dalla scheda. In blocco quella coppia si salta.
+- Due luoghi tenuti distinti con lo stesso identificativo esterno possono comparire anche come «identificativo condiviso»
+  nei controlli dell'intera base: è un'altra domanda, a quale dei due appartiene.
+- Altre correzioni predefinite («adattare» per coordinate non valide, URI segnaposto, menzioni senza `@sameAs`, luoghi con
+  riferimento locale) si fanno leggendo la fonte e non hanno un'alternativa da scegliere. Per una voce senza menzioni
+  «tenere entrambi» equivale a «va bene».
+- Le reti già calcolate e salvate restano come erano: vanno ricalcolate.
 
 ### Fuori dalle reti finché qualcuno lo trattiene (REQ-VAL-D7)
 

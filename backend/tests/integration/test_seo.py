@@ -127,7 +127,7 @@ def test_robots_e_mappe_del_sito(versione, anonimo, settings):
     mappe = [s.text for s in indice.findall("s:sitemap/s:loc", NS)]
     assert mappe == ["https://network.cesura.info/sitemap-pagine.xml", "https://network.cesura.info/sitemap-schede-1.xml"]
     pagine = [u.text for u in ET.fromstring(anonimo.get("/sitemap-pagine.xml").content).findall("s:url/s:loc", NS)]
-    assert pagine[:4] == [f"https://network.cesura.info{p}" for p in ("/", "/schede", "/esplora", "/bibliografia")]
+    assert pagine[:5] == [f"https://network.cesura.info{p}" for p in ("/", "/schede", "/esplora", "/bibliografia", "/progetto")]
     assert f"https://network.cesura.info/lettore/{versione.pk}" in pagine
     assert anonimo.get("/sitemap-schede-2.xml").status_code == 404
     assert anonimo.get("/sitemap-schede-0.xml").status_code == 404
@@ -209,11 +209,25 @@ def test_installazione_riservata_con_esplora_pubblica_solo_esplora_negli_indici(
     mappe = [s.text for s in ET.fromstring(anonimo.get("/sitemap.xml").content).findall("s:sitemap/s:loc", NS)]
     assert mappe == ["https://network.cesura.info/sitemap-pagine.xml"]
     pagine = [u.text for u in ET.fromstring(anonimo.get("/sitemap-pagine.xml").content).findall("s:url/s:loc", NS)]
-    assert pagine == ["https://network.cesura.info/esplora"]
+    assert pagine == ["https://network.cesura.info/esplora", "https://network.cesura.info/progetto"]
     assert anonimo.get("/sitemap-schede-1.xml").status_code == 404
     html = chiedi_testa(anonimo, "/esplora")
     assert "Esplora le reti sociali delle fonti" in html and "noindex" not in html and "canonical" in html
     assert 'href="/"' not in chiedi_testa(anonimo, "/esplora", parte="corpo")     # la pagina iniziale resta chiusa
+    assert "Allow: /progetto$" in robots and "canonical" in chiedi_testa(anonimo, "/progetto")
     html = chiedi_testa(anonimo, f"/schede/{citata(versione).pk}")
     assert "noindex" in html and citata(versione).label not in html
     assert "noindex" in chiedi_testa(anonimo, "/")
+
+
+@pytest.mark.req("REQ-UI-49", "REQ-NF-13")
+def test_pagina_del_progetto_negli_indici_solo_se_c_e_una_parte_pubblica(db, anonimo, settings):
+    html = chiedi_testa(anonimo, "/progetto")
+    assert "<title>Il progetto – Medieval Sources Network</title>" in html and "noindex" not in html
+    pagina, sito = json_ld(html)["@graph"]
+    assert pagina["@type"] == "AboutPage" and pagina["about"]["@id"] == sito["@id"]
+    descrizione = re.search(r'name="description" content="([^"]*)"', html).group(1)
+    assert "Mezzogiorno medievale" in descrizione and not descrizione.endswith("…")      # intera, non tagliata
+    assert 'href="/progetto"' in chiedi_testa(anonimo, "/", parte="corpo")
+    settings.ACCESSO_RISERVATO = True                    # del tutto riservato: fuori dagli indici come il resto
+    assert "noindex" in chiedi_testa(anonimo, "/progetto")

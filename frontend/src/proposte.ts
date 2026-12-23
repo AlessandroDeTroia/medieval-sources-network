@@ -4,6 +4,7 @@
 // Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516). AGPL-3.0-or-later.
 import { ref } from 'vue'
 import { RELAZIONI_CONCORDANZA, STATIC, TIPI_DECISIONE, get, type DaDecidere, type EsitoVoce, type TipoVoce, type VoceCoda } from './api'
+import { SCHEMA_ID } from './etichette'
 
 export const INTERVALLO_MS = 60_000
 const ZERO: DaDecidere = { schede: 0, citazioni: 0, date: 0, wikidata: 0, concordanze: 0, relazioni: 0, totale: 0 }
@@ -72,7 +73,8 @@ export function titoloVoce(v: VoceCoda): string {
     }
     case 'wikidata': {
       const d = v.dettaglio
-      return `${d.entita_scheda.label}: ${d.rapporto || d.tipo} ${d.oggetto_scheda?.label ?? d.etichetta}`
+      const rapporto = d.tipo === 'identificativo' ? SCHEMA_ID[d.rapporto] ?? d.rapporto : d.rapporto || d.tipo
+      return `${d.entita_scheda.label}: ${rapporto} ${d.oggetto_scheda?.label ?? (d.etichetta || d.oggetto_qid)}`
     }
     case 'concordanza': {
       const d = v.dettaglio
@@ -86,6 +88,9 @@ export function titoloVoce(v: VoceCoda): string {
   }
 }
 
+/** Che cosa propone un archivio esterno: il filtro della casella (REQ-ARR-21). */
+export const DATI_ESTERNI: [string, string][] = [['parentela', 'parentele'], ['carica', 'cariche'], ['evento', 'eventi'],
+  ['identificativo', 'identificativi'], ['luogo', 'luoghi']]
 /** I tipi per cui la motivazione serve sempre, anche accettando: date, dati da archivi esterni, concordanze. */
 export const MOTIVO_SEMPRE: ReadonlySet<TipoVoce> = new Set(['data', 'wikidata', 'concordanza'])
 /** Serve la motivazione? Per quei tipi sempre; per gli altri per rifiutare e correggere. */
@@ -99,7 +104,7 @@ export const EFFETTI: Record<TipoVoce, Partial<Record<EsitoVoce, string>>> = {
     rifiuta: 'la marcatura resta com\'è; chi ha proposto legge la motivazione' },
   data: { accetta: 'la data diventa la data propria del passo, in Esplora e nei profili', rifiuta: 'il passo resta senza questa data',
     correggi: 'la data corretta diventa la data propria del passo; la lettura del modulo resta registrata' },
-  wikidata: { accetta: 'il dato entra nella base, con la provenienza dall\'archivio esterno dichiarata; un luogo di GeoNames dà alla scheda identificativo e coordinate', rifiuta: 'il dato resta fuori dalla base e non si ripropone' },
+  wikidata: { accetta: 'il dato entra nella base, con la provenienza dall\'archivio esterno dichiarata: una parentela nelle relazioni a più livelli, una carica o un evento nella panoramica della scheda, un identificativo VIAF o GND tra gli identificatori; un luogo di GeoNames dà alla scheda identificativo e coordinate', rifiuta: 'il dato resta fuori dalla base e non si ripropone' },
   concordanza: { accetta: 'i due documenti si legano nel Lettore e, se sono lo stesso atto, una copia o un regesto, nelle reti la loro co-presenza conta una volta sola',
     rifiuta: 'i due documenti restano separati e la coppia non si ripropone' },
   relazione: { accetta: 'la relazione è convalidata ed entra nelle reti a più livelli',

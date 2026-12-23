@@ -116,7 +116,7 @@ describe('Portale riservato', () => {
     expect(router.currentRoute.value.name).toBe('accedi')
   })
 
-  it('REQ-NF-14 Esplora pubblica: il visitatore vede solo Esplora; il resto porta alla pagina di accesso', async () => {
+  it('REQ-NF-14 Esplora pubblica: il visitatore vede solo Esplora e «Il progetto»; il resto porta alla pagina di accesso', async () => {
     const VISITATORE = { ...ANONIMO, sezioni_pubbliche: ['esplora'] }
     fetchMock.mockReturnValue(risposta(200, VISITATORE))
     await router.push('/')
@@ -134,7 +134,7 @@ describe('Portale riservato', () => {
 
     const app = mount(App, { global: { plugins: [router], stubs: { RouterView: true } } })
     await flushPromises()
-    expect(app.findAll('nav.principale a').map(v => v.attributes('aria-label'))).toEqual(['Esplora le reti'])
+    expect(app.findAll('nav.principale a').map(v => v.attributes('aria-label'))).toEqual(['Esplora le reti', 'Il progetto'])
     expect(app.find('.accedi').text()).toBe('Accedi')
     expect(app.find('.campanella').exists()).toBe(false)
     // un 401 mentre si è in Esplora non porta via il visitatore
@@ -145,7 +145,7 @@ describe('Portale riservato', () => {
     // con l'accesso tornano tutte le sezioni
     sessione.value = { ...TESTER, sezioni_pubbliche: ['esplora'] }
     await flushPromises()
-    expect(app.findAll('nav.principale a')).toHaveLength(6)
+    expect(app.findAll('nav.principale a')).toHaveLength(7)
   })
 
   it('REQ-NF-14 pagina di accesso: con Esplora pubblica la propone', async () => {
@@ -172,7 +172,7 @@ describe('Portale riservato', () => {
     // menu con icone: il nome della sezione resta come etichetta e come nome accessibile
     const voci = app.findAll('nav.principale a')
     expect(voci.map(v => v.attributes('aria-label'))).toEqual(
-      ['Fonti e corpus', 'Schede di persone e gruppi', 'Esplora le reti', 'Coda di revisione', 'Bibliografia per temi', 'Amministrazione'])
+      ['Fonti e corpus', 'Schede di persone e gruppi', 'Esplora le reti', 'Coda di revisione', 'Bibliografia per temi', 'Il progetto', 'Amministrazione'])
     expect(voci[1].classes()).toContain('attiva')
   })
 })

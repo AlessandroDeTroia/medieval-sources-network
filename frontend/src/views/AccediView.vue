@@ -43,7 +43,8 @@ async function invia() {
       dall'amministratore.
     </p>
     <p v-if="sessione.accesso_riservato && sessione.sezioni_pubbliche?.includes('esplora')" class="pubblica">
-      Senza credenziali si possono esplorare le reti: <RouterLink :to="{ name: 'esplora' }">apri Esplora</RouterLink>.
+      Senza credenziali si possono esplorare le reti: <RouterLink :to="{ name: 'esplora' }">apri Esplora</RouterLink>. Che cos'è il portale:
+      <RouterLink :to="{ name: 'progetto' }">Il progetto</RouterLink>.
     </p>
     <p v-else>Accedere serve per le decisioni di revisione, i controlli e il salvataggio delle reti.</p>
     <form @submit.prevent="invia">

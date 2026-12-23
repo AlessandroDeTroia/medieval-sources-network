@@ -7,7 +7,8 @@ vi.mock('../src/api', async (importOriginal) => ({
 import * as api from '../src/api'
 import DatiWikidata from '../src/components/DatiWikidata.vue'
 import { azzeraSessione } from '../src/sessione'
-import { monta } from './aiuti'
+import { monta, simulaApi } from './aiuti'
+import * as d from './dati'
 
 const get = api.get as unknown as ReturnType<typeof vi.fn>
 const post = api.post as unknown as ReturnType<typeof vi.fn>
@@ -59,7 +60,7 @@ describe('Da Wikidata nella scheda', () => {
 
   it('REQ-ARR-21 la proposta si vede da tutti ma la decide solo un amministratore', async () => {
     const { wrapper } = await monta(DatiWikidata, { entita: 1 })
-    expect(wrapper.text()).toContain('1 parentela proposta per la base comune: le decide un amministratore')
+    expect(wrapper.text()).toContain('Proposte per la base comune: 1 parentela (decide un amministratore)')
     expect(wrapper.find('a[href="/schede/5"]').text()).toBe('Federico II imperatore')
     expect(wrapper.findAll('button')).toHaveLength(0)
   })
@@ -72,6 +73,21 @@ describe('Da Wikidata nella scheda', () => {
     await wrapper.find('.decidi input').setValue('confermato da Iamsilla')
     await wrapper.findAll('button').find(b => b.text() === 'Accetta')!.trigger('click')
     expect(post).toHaveBeenCalledWith('dati-esterni/3/decidi/', { esito: 'accettato', motivazione: 'confermato da Iamsilla' })
+  })
+
+  it('REQ-ARR-21 cariche, eventi e identificativi proposti: quanti, il collegamento al codice e gli avvisi per chi decide', async () => {
+    amministratore = true
+    const sessioneEDati = get.getMockImplementation()!
+    get.mockImplementation(async (path: string) => path !== 'entita/1/esterni/' ? sessioneEDati(path) : [
+      dato({ id: 5, proprieta: 'P39', tipo: 'carica', rapporto: 'carica', etichetta: 're di Sicilia', tempo: {}, stato: 'proposta' }),
+      dato({ id: 6, proprieta: 'P39', tipo: 'carica', rapporto: 'carica', etichetta: 'principe di Taranto', tempo: {}, stato: 'proposta' }),
+      dato({ id: 7, proprieta: 'P227', tipo: 'identificativo', rapporto: 'gnd', etichetta: '118577085', tempo: {}, stato: 'proposta',
+        avvisi: ['La scheda ha già un altro GND: 999. Accettandolo i due sono in contrasto.'] }),
+    ])
+    const { wrapper } = await monta(DatiWikidata, { entita: 1 })
+    expect(wrapper.text()).toContain('Proposte per la base comune: 2 cariche, 1 identificativo (decidi qui sotto)')
+    expect(wrapper.find('a[href="https://d-nb.info/gnd/118577085"]').text()).toBe('118577085')
+    expect(wrapper.text()).toContain('ha già un altro GND: 999')
   })
 
   it('REQ-ARR-21 l\'errore del server si mostra', async () => {
@@ -104,5 +120,23 @@ describe('Da Wikidata nella scheda', () => {
   it('REQ-ARR-20 senza dati la sezione non compare', async () => {
     const { wrapper } = await monta(DatiWikidata, { entita: 2 })
     expect(wrapper.text()).toBe('')
+  })
+})
+
+describe('Cariche ed eventi accettati nella panoramica', () => {
+  it('REQ-ARR-21 si vedono con gli anni e l\'archivio da cui vengono; senza, il riquadro non c\'è', async () => {
+    const SchedaView = (await import('../src/views/SchedaView.vue')).default
+    const accettati = [{ id: 4, tipo: 'carica' as const, etichetta: 're di Sicilia', archivio: 'wikidata', elemento: 'Q160349',
+      tempo: { inizio: { da: 1258, a: 1258, precisione: 'anno', data: null, calendario: 'giuliano', testo: '' } } }]
+    for (const profilo of [{ ...d.profilo, accettati }, d.profilo]) {
+      simulaApi(api as never, { 'entita/11/': d.manfredi, 'entita/11/profilo/': profilo })
+      const { wrapper } = await monta(SchedaView, { id: '11' }, '/schede/11')
+      const riquadro = wrapper.findAll('section.card').find(x => x.find('h2').exists() && x.find('h2').text() === 'Cariche ed eventi')
+      expect(!!riquadro).toBe('accettati' in profilo)
+      if (riquadro) {
+        expect(riquadro.text()).toContain('re di Sicilia · 1258 (anno, calendario giuliano) → ?')
+        expect(riquadro.find('a').attributes('href')).toBe('https://www.wikidata.org/wiki/Q160349')
+      }
+    }
   })
 })
