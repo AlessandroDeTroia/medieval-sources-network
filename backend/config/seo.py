@@ -193,7 +193,7 @@ def _lettore(radice: str, pk: int) -> Testata:
 def testata_per(percorso: str, radice: str) -> Testata:
     percorso = "/" + percorso.strip("/") if percorso.strip("/") else "/"
     if _riservato() and not (percorso == "/esplora" and _esplora_pubblica()):
-        return Testata(PORTALE, "Installazione di prova ad accesso riservato.", indicizza=False)
+        return Testata(PORTALE, "Portale ad accesso riservato: la consultazione completa richiede un account.", indicizza=False)
     if percorso == "/":
         return _home(radice)
     if percorso == "/schede":

@@ -59,7 +59,7 @@ describe('Pagina di accesso', () => {
     sessione.value = { ...ANONIMO }
     fetchMock.mockReturnValueOnce(risposta(200, TESTER))
     const { wrapper, r } = await montaAccedi('/accedi?dopo=/esplora%3Fportale%3DTextor')
-    expect(wrapper.text()).toContain('installazione di prova')
+    expect(wrapper.text()).toContain('accesso al portale è riservato')
     await wrapper.find('input[name=utente]').setValue(' tester ')
     await wrapper.find('input[name=password]').setValue('segreta')
     await wrapper.find('form').trigger('submit')
