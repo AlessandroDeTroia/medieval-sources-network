@@ -141,6 +141,16 @@
       "decision": "tenere entrambi",
       "note": "Abbinamento incerto: le entità restano distinte, il possibile duplicato è segnalato (Fellegi e Sunter 1969; Winkler 1990)"
     },
+    "doppione_stessa_fonte": {
+      "severity": "bassa",
+      "decision": "tenere entrambi",
+      "note": "Due schede della stessa fonte sono forse una sola: restano distinte finché un amministratore non le unisce (Fellegi e Sunter 1969)"
+    },
+    "identificativi_in_contrasto": {
+      "severity": "media",
+      "decision": "accettare",
+      "note": "Una scheda con due identificativi diversi dello stesso archivio: unione o identificazione da controllare; il dato resta"
+    },
     "identificativo_condiviso_portale": {
       "severity": "alta",
       "decision": "rinviare",
@@ -162,9 +172,9 @@
       "note": "La voce resta nell'indice anche se nessun testo la cita"
     },
     "rete_su_versione_superata": {
-      "severity": "media",
+      "severity": "info",
       "decision": "accettare",
-      "note": "La rete resta riproducibile sulle versioni usate; va ricalcolata per i dati correnti"
+      "note": "La rete resta riproducibile sulle versioni usate; riguarda solo le reti salvate, che Esplora non elenca più: aprendone una dal suo indirizzo si può passare ai dati attuali"
     },
     "relazione_con_se_stessa": {
       "severity": "media",

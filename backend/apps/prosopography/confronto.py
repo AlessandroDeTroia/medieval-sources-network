@@ -183,7 +183,8 @@ def _gia_decise() -> set[tuple[int, int]]:
     """Coppie già proposte (in attesa, accettate o rifiutate) o tenute distinte da un amministratore nella revisione."""
     from apps.quality.models import Anomaly
     gia = {(p.entita_id, p.bersaglio_id) for p in Proposta.objects.filter(tipo="unisci")}
-    distinte = (Anomaly.objects.filter(rule="duplicato_candidato", decision_status=Anomaly.DecisionStatus.REVIEWED)
+    distinte = (Anomaly.objects.filter(rule__in=["duplicato_candidato", "doppione_stessa_fonte"],
+                                        decision_status=Anomaly.DecisionStatus.REVIEWED)
                 .exclude(decision=Anomaly.Decision.MERGE).values_list("evidence", flat=True))
     for ev in distinte:
         ids = (ev or {}).get("entita") or []

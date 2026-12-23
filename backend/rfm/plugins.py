@@ -238,10 +238,11 @@ def _abbinamento():
 
 
 register(PluginInfo(
-    kind="rule", name="abbinamento-persone", version="0.2.0", factory=_abbinamento,
+    kind="rule", name="abbinamento-persone", version="0.3.0", factory=_abbinamento,
     description="Duplicati candidati tra fonti: persone confrontate su nome di battesimo (secondo la rarità), "
                 "cognome o origine, titolo e persone citate accanto, con la probabilità stimata e il peso di "
-                "ogni campo nell'evidenza; luoghi omonimi solo se vicini",
+                "ogni campo nell'evidenza; luoghi omonimi solo se vicini. Cerca anche le schede doppie dentro la stessa "
+                "fonte (rfm.doppioni)",
     references=["Fellegi e Sunter 1969, doi:10.1080/01621459.1969.10501049", "Jaro 1989, doi:10.1080/01621459.1989.10478785",
                 "Winkler 1990", "Bhattacharya e Getoor 2007", "Keats-Rohan 1999", "Bloothooft 1998",
                 "Mandemakers 2026"],
@@ -256,6 +257,10 @@ register(PluginInfo(
                 "«Carlo» e «Carlo I d'Angiò», o due «Roberto»: un nome di battesimo da solo non dice chi è. Con "
                 "«mai proposti» la coppia non diventa un duplicato candidato; con «al più possibili» si segnala ma "
                 "non oltre «possibile».", {"esclusi": "mai proposti", "possibili": "al più possibili"}),
+        Opzione("stessa_fonte", "scelta", "Schede doppie dentro la stessa fonte", "probabili",
+                "La stessa persona, luogo o gruppo in due schede della stessa edizione: diventano anomalie della "
+                "revisione, da unire o tenere distinte. Le «possibili» sono di più e più spesso sbagliate.",
+                {"probabili": "solo le probabili", "tutte": "anche le possibili", "no": "non cercarle"}),
         Opzione("verso_unione", "ordine", "Quale scheda resta principale quando si uniscono", 
                 ["lingua", "identificativi", "menzioni", "fonti", "anzianita"],
                 "I criteri, nell'ordine: il primo che distingue le due schede decide. Vale quando un amministratore "
