@@ -1,6 +1,7 @@
 # API pubblica delle schede
 
-Requisito: REQ-NF-15. Richiesta del 22 dicembre 2026: leggere le schede da programma, in sola lettura e solo con una
+Requisiti: REQ-NF-15 (schede, chiavi, limiti) e REQ-NF-16 (rete, passi comuni, ricerca nei testi: richiesta del 23
+dicembre 2026, per il confronto con i passi di Textor). Richiesta del 22 dicembre 2026: leggere le schede da programma, in sola lettura e solo con una
 chiave rilasciata dagli amministratori a un responsabile, senza che il traffico in entrata intasi il portale.
 
 ## Per chi usa l'API
@@ -21,6 +22,9 @@ chiave nell'indirizzo (`?chiave=…`) non è accettata, perché resterebbe nei r
 | `/schede/` | elenco delle schede citate nelle fonti in uso |
 | `/schede/<id>/` | una scheda: forme, anni, coordinate, identificativi, varianti, fonti, schede citate negli stessi passi, relazioni |
 | `/schede/<id>/menzioni/` | dove è citata: forma, fonte, documento, data |
+| `/schede/<id>/rete/` | le persone citate nelle stesse frasi con questa, e i legami tra loro |
+| `/schede/<id>/insieme/<id>/` | le frasi in cui due schede sono citate insieme, con un estratto |
+| `/passi/?q=…` | ricerca per parola nei testi delle fonti, con un estratto |
 
 Parametri di `/schede/`:
 - `q`: nome o forma, da 2 a 100 caratteri;
@@ -32,6 +36,34 @@ Parametri di `/schede/`:
 
 Gli elenchi rispondono con `totale`, `pagina`, `per_pagina`, `pagine` e `risultati`.
 
+**Rete.** `nodi` (`id`, `nome`, `tipo`, `menzioni`; per prima la persona cercata) e `legami` (`a`, `b`, `peso`: in quante
+frasi sono citate insieme). I numeri sono quelli di Esplora con le scelte di partenza e raggio 1. Si mostrano al più 500
+persone, le più legate: `nodi_totali` e `legami_totali` dicono quante sono in tutto. È vuota se la persona è esclusa dalle
+reti. Parametri: `fonte`, `dal` e `al` (anni; un documento datato a un intervallo pesa per la sua parte).
+
+**Passi comuni.** `totale` e i primi venti `passi`, con gli stessi parametri della rete.
+
+**Ricerca nei testi.** `q` ha da 3 a 100 caratteri e al più otto parole, almeno una di tre lettere:
+- `princeps Manfredus`: tutte e due le parole nello stesso passo;
+- `manfr*`: ogni parola che comincia così (almeno tre lettere prima dell'asterisco);
+- `"rex Sicilie"`: le parole di seguito.
+
+Maiuscole e minuscole sono uguali. Le grafie e le desinenze no: `Manfredus` non trova *Manfredi* né *Maynfredus*; per
+le desinenze serve l'asterisco. Parametri: `fonte`, `dal`, `al` (i documenti datati che toccano il periodo), `pagina`,
+`per_pagina`. Si ottengono al più 1.000 passi: se `altri` è `true` ce ne sono di più, e la ricerca va ristretta.
+
+Ogni passo ha `estratto` (300 caratteri al più), `fonte`, `documento` e `riferimento`. Per le edizioni di Textor
+`riferimento` porta la chiave del testo (`testo`) e il riferimento DTS dell'unità (`unita`, per esempio `I.1`), per
+ritrovare il passo senza confrontare i testi. Per le altre fonti è `null`.
+
+**Dalle chiamate di Esplora.** Chi usa gli indirizzi di Esplora senza chiave può passare a questi (gli `id` sono gli stessi):
+
+| Prima | Ora |
+|---|---|
+| `/api/esplora/persone/?q=…` | `/schede/?q=…&tipo=persona` |
+| `/api/esplora/?persona=ID&raggio=1` | `/schede/ID/rete/` |
+| `/api/esplora/legame/?a=ID&b=ID` | `/schede/ID/insieme/ID/` |
+
 **Come leggere i dati.** `menzioni` conta passi, non importanza. `citata_con` dice che due schede sono nominate negli
 stessi passi, non che si conoscessero. `provenienza` distingue il testo dell'edizione dalle inferenze automatiche
 (`prov-inference`), `stato` dice se una relazione è stata verificata da uno studioso. Una scheda con `ricondotta_a` è una
@@ -41,7 +73,7 @@ sono in tutto.
 **Licenza e citazione.** I dati derivati da una fonte seguono la licenza della fonte: va rispettata e citata, con il
 curatore.
 
-**Che cosa non c'è.** Il testo dei passi, che appartiene alle edizioni; i nomi di chi ha corretto, note e decisioni della
+**Che cosa non c'è.** Il testo intero dei passi, che appartiene alle edizioni (solo estratti); i nomi di chi ha corretto, note e decisioni della
 redazione; le relazioni rifiutate; le fonti disattivate.
 
 | Risposta | Significato |
@@ -49,6 +81,7 @@ redazione; le relazioni rifiutate; le fonti disattivate.
 | 400 | parametro sbagliato; la risposta dice quale |
 | 401 | chiave mancante, non valida, scaduta o revocata |
 | 404 | la scheda non c'è, o è citata solo in fonti disattivate |
+| 503 | la ricerca nei testi ha superato cinque secondi: va ristretta |
 | 429 | troppe richieste: riprovare dopo i secondi scritti in `Retry-After` |
 
 Le intestazioni `X-RateLimit-Remaining` e `X-RateLimit-Remaining-Day` dicono quante richieste restano. Conviene fare una
@@ -100,12 +133,26 @@ processori. È il tempo dell'elenco delle Schede per un utente del portale, ment
 | 40 client senza chiave | 78 ms | 118 ms |
 | 40 client con chiave, senza i tetti di nginx | 2.369 ms | 2.451 ms |
 
-Ogni prova dura dieci secondi: i numeri dicono l'ordine di grandezza. Un attacco distribuito che satura la rete o la
+Rete, passi comuni e ricerca costano di più la prima volta, poi stanno in cache finché i dati non cambiano. Misure del 23
+dicembre 2026 con 200.000 passi e 400.000 menzioni sintetiche:
+
+| Richiesta | A freddo | In cache |
+|---|---|---|
+| rete di una persona citata poco | 44 ms | 9 ms |
+| rete della persona più citata (4.111 persone) | 1.553 ms | 14 ms |
+| la stessa persona da `/api/esplora/` | 6.906 ms | |
+| passi comuni alle due più citate | 223 ms | 15 ms |
+| ricerca di una parola frequente | 158 ms | 12 ms |
+
+La ricerca usa un indice di PostgreSQL (`segmento_parole`, 33 MB su 200.000 passi). La configurazione è `simple`, che non
+riduce le parole alla radice: PostgreSQL non ha un dizionario per il latino medievale.
+
+Nella prova sotto carico ogni situazione dura dieci secondi: i numeri dicono l'ordine di grandezza. Un attacco distribuito che satura la rete o la
 macchina non si ferma qui: servirebbe una protezione davanti al server.
 
 ## Codice
 
-- `backend/apps/publicapi/`: `pubblica.py` (le viste), `chiavi.py` (rilascio, riconoscimento, limiti), `gestione.py`
+- `backend/apps/publicapi/`: `pubblica.py` (le viste), `passi.py` (rete, passi comuni, ricerca), `chiavi.py` (rilascio, riconoscimento, limiti), `gestione.py`
   (rilascio e revoca per gli amministratori, `/api/chiavi-api/`);
 - `frontend/src/components/ChiaviApi.vue`.
 

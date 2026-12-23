@@ -2,6 +2,8 @@
 from pathlib import Path
 
 from django.conf import settings
+from django.contrib.postgres.indexes import GinIndex
+from django.contrib.postgres.search import SearchVector
 from django.db import models
 
 
@@ -197,7 +199,10 @@ class Segment(models.Model):
 
     class Meta:
         ordering = ["document", "index"]
-        indexes = [models.Index(fields=["document", "index"])]
+        indexes = [models.Index(fields=["document", "index"]),
+                   # ricerca per parola nei testi (REQ-NF-16): «simple» non riduce le parole alla radice, perché
+                   # PostgreSQL non ha un dizionario per il latino medievale
+                   GinIndex(SearchVector("text", config="simple"), name="segmento_parole")]
 
 
 class Edizione(models.Model):
