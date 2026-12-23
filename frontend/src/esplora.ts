@@ -184,12 +184,12 @@ function aggiungi<K>(m: Map<K, PerTipo>, k: K, tipo: string, n: number) {
   t.set(tipo, (t.get(tipo) ?? 0) + n)
   m.set(k, t)
 }
-/** I luoghi delle persone date, per tipo di legame, con i soli tipi accesi. */
-export function luoghiPerTipo(pl: LegamePL[], tipizzati: LegameLuogo[], persone: number[], accesi: Set<string>): Map<number, PerTipo> {
-  const chi = new Set(persone)
+/** I luoghi delle persone date (null: di tutte), per tipo di legame, con i soli tipi accesi. */
+export function luoghiPerTipo(pl: LegamePL[], tipizzati: LegameLuogo[], persone: number[] | null, accesi: Set<string>): Map<number, PerTipo> {
+  const chi = persone && new Set(persone)
   const out = new Map<number, PerTipo>()
-  if (accesi.has(COPRESENZA_LUOGO)) for (const [p, l, w] of pl) if (chi.has(p)) aggiungi(out, l, COPRESENZA_LUOGO, w)
-  for (const [p, l, tipo, n] of tipizzati) if (chi.has(p) && accesi.has(tipo)) aggiungi(out, l, tipo, n)
+  if (accesi.has(COPRESENZA_LUOGO)) for (const [p, l, w] of pl) if (!chi || chi.has(p)) aggiungi(out, l, COPRESENZA_LUOGO, w)
+  for (const [p, l, tipo, n] of tipizzati) if ((!chi || chi.has(p)) && accesi.has(tipo)) aggiungi(out, l, tipo, n)
   return ordina(out)
 }
 /** Le persone di un luogo, per tipo di legame, con i soli tipi accesi. */

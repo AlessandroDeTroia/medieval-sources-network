@@ -128,9 +128,13 @@ meno citati sono disegnati sopra, con un bordo chiaro, e il clic ha qualche pixe
 - sotto la legenda è **scritto il significato** di ogni tipo acceso (REQ-UI-15). Il significato è dichiarato nel
   vocabolario (`rfm/config/relazioni.json`, campo `significato`), non nel codice dell'interfaccia; la presenza dei
   Regesta è segnata come dato esterno;
-- scelta una persona, i suoi luoghi si accendono con il colore del legame **che dice di più**, nell'ordine presenza,
-  ufficio, signoria, origine, poi gli altri tipi dichiarati, infine la co-presenza. Il suggerimento sul luogo e il
+- ogni luogo ha **sempre** il colore del legame acceso **che dice di più** (REQ-ANA-37), nell'ordine presenza, ufficio,
+  signoria, origine, poi gli altri tipi dichiarati, infine la co-presenza. Prima i colori comparivano solo dopo aver scelto
+  una persona, e senza scelta tutti i luoghi erano blu. «Citati insieme» ha ora il blu dei luoghi, perché sono quasi tutti;
+  gli altri tipi, pochi, hanno tinte lontane dal blu e stanno sopra. In grigio i luoghi citati senza persone nella stessa
+  unità, contati sotto la legenda. Scelta una persona, si accendono solo i suoi luoghi. Il suggerimento sul luogo e il
   pannello elencano tutti i tipi, con il numero di attestazioni;
+- un clic sullo sfondo della mappa toglie la scelta, come nel grafo;
 - scelto un luogo, nel grafo restano accese le persone legate con i tipi accesi, e il pannello le elenca con i loro
   tipi, anche quando non sono disegnate nel grafo (il nome arriva con la risposta);
 - un luogo legato solo da un ufficio, una signoria, un'origine o una presenza entra sulla mappa anche se nessuno lo

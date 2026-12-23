@@ -1308,7 +1308,7 @@ describe('Esplora, banco di lavoro', () => {
     expect(grafo().props('accesi')).toBeNull()
   })
 
-  it('REQ-ARR-23 REQ-UI-15 REQ-ANA-04 tipi di legame persona–luogo: colore e significato scritto, si accendono dalla legenda', async () => {
+  it('REQ-ARR-23 REQ-UI-15 REQ-ANA-04 REQ-ANA-37 tipi di legame persona–luogo: colore e significato scritto, si accendono dalla legenda', async () => {
     const legami_luoghi: api.LegamiLuoghi = {
       tipi: [
         { codice: 'ufficio-in', etichetta: 'ha un ufficio in', significato: 'vi esercita un ufficio: dice dove agiva', origine: 'fonte', coppie: 1 },
@@ -1335,6 +1335,27 @@ describe('Esplora, banco di lavoro', () => {
     expect(significati).toContain('ha un ufficio in: vi esercita un ufficio: dice dove agiva')
     expect(significati).toContain('presenza (Regesta Imperii): il sovrano era nel luogo dato esterno')
     expect(significati).not.toContain('è signore di')
+
+    // REQ-ANA-37: i colori della legenda valgono anche senza una persona scelta; vince il legame che dice di più
+    const campione = (i: number) => (wrapper.findAll('.tipo-luogo .campione')[i].element as HTMLElement).style.background
+    const diSfondo = (c: string) => { const e = document.createElement('i'); e.style.background = c; return e.style.background }
+    const senza = mappa().props('colori') as Record<number, string>
+    expect(mappa().props('accesi')).toBeNull()
+    expect([diSfondo(senza[21]), diSfondo(senza[22])]).toEqual([campione(3), campione(1)])
+    expect(mappa().props('rilievo')).toEqual(expect.arrayContaining([21, 22]))
+    await wrapper.findAll('.tipo-luogo')[3].trigger('click')                         // via le presenze: Lucera prende il colore della citazione
+    await flushPromises()
+    expect(diSfondo((mappa().props('colori') as Record<number, string>)[21])).toBe(campione(0))
+    expect(mappa().props('rilievo')).toEqual([22])
+    await wrapper.findAll('.tipo-luogo')[3].trigger('click')
+    await flushPromises()
+    // un clic sullo sfondo della mappa toglie il luogo scelto, come nel grafo
+    mappa().vm.$emit('select', 21)
+    await flushPromises()
+    expect(mappa().props('scelto')).toBe(21)
+    mappa().vm.$emit('deselect')
+    await flushPromises()
+    expect(mappa().props('scelto')).toBeNull()
 
     wrapper.findComponent({ name: 'GraphCanvas' }).vm.$emit('select', '11')
     await flushPromises()

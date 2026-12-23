@@ -438,8 +438,11 @@ const etichetteTipiLuogo = computed(() => Object.fromEntries(tipiLuogo.value.map
 const coloriTipiLuogo = computed<Record<string, string>>(() => {
   void tema.value
   const tavolozza = cssVar('--graph-palette', DEFAULT_PALETTE).split(',').map(x => x.trim())
-  return Object.fromEntries(tipiLuogo.value.map((t, i) => [t.codice, i === 0 ? cssVar('--rubric', '#b0391d') : tavolozza[(i + 2) % tavolozza.length]]))
+  // «citati insieme» ha il blu dei luoghi: sono quasi tutti, e gli altri tipi, pochi, risaltano con tinte lontane dal blu
+  return Object.fromEntries(tipiLuogo.value.map((t, i) => [t.codice, i === 0 ? cssVar('--place', '#1d5b7a') : tavolozza[TINTE_TIPI[(i - 1) % TINTE_TIPI.length] % tavolozza.length]]))
 })
+/** Posti nella tavolozza del tema: rosso, ocra, verde, viola, poi le altre; il secondo è il blu dei luoghi. */
+const TINTE_TIPI = [3, 0, 2, 4, 5, 6, 7]
 function alternaTipoLuogo(codice: string) {
   const accesi = new Set(tipiLuogoAccesi.value)
   if (accesi.has(codice)) accesi.delete(codice)
@@ -486,7 +489,7 @@ function scegliNodo(id: string) {
   pannello.value = 'nodo'
 }
 function togliSelezione() { selected.value = null; luogo.value = null; legameScelto.value = null }
-/** Clic sullo sfondo del grafo, o Esc: via la scelta, e il riquadro torna alla lettura della domanda. */
+/** Clic sullo sfondo del grafo o della mappa, o Esc: via la scelta, e il riquadro torna alla lettura della domanda. */
 function sfondo() {
   if (selected.value === null && luogo.value === null && legameScelto.value === null) return
   togliSelezione()
@@ -804,11 +807,21 @@ const accesiGrafo = computed<number[] | null>(() => {
 const chiSullaMappa = computed<number[]>(() => selected.value && selectedRow.value?.tipo === 'person' ? [Number(selected.value)]
   : luogo.value === null ? q.persone : [])
 const luoghiLegati = computed(() => luoghiPerTipo(legamiPL.value, legamiTipizzati.value, chiSullaMappa.value, tipiLuogoAccesi.value))
-const coloriMappa = computed(() => Object.fromEntries([...luoghiLegati.value.entries()].map(([id, t]) => [id, coloriTipiLuogo.value[tipoPrincipale(t)]])))
+/** Senza una persona scelta, i legami di ogni luogo con tutte le persone in vista: i colori della legenda valgono sempre (REQ-ANA-37). */
+const legamiDeiLuoghi = computed(() => chiSullaMappa.value.length ? luoghiLegati.value : luoghiPerTipo(legamiPL.value, legamiTipizzati.value, null, tipiLuogoAccesi.value))
+const luoghiSenzaPersone = computed(() => chiSullaMappa.value.length || !collegamenti.value || !legamiDeiLuoghi.value.size ? []
+  : luoghiMappa.value.filter(l => !legamiDeiLuoghi.value.has(l.id)).map(l => l.id))
+const coloreSenzaPersone = computed(() => { void tema.value; return cssVar('--map-coast', '#a7b0ba') })
+const coloriMappa = computed<Record<number, string>>(() => ({
+  ...Object.fromEntries(luoghiSenzaPersone.value.map(id => [id, coloreSenzaPersone.value])),
+  ...Object.fromEntries([...legamiDeiLuoghi.value.entries()].map(([id, t]) => [id, coloriTipiLuogo.value[tipoPrincipale(t)]])),
+}))
+const rilievoMappa = computed(() => [...legamiDeiLuoghi.value.entries()].filter(([, t]) => tipoPrincipale(t) !== COPRESENZA_LUOGO).map(([id]) => id))
 const accesiMappa = computed<number[] | null>(() => chiSullaMappa.value.length ? [...luoghiLegati.value.keys()] : null)
 const unitaPlurale = computed(() => ({ sentence: 'frasi', paragraph: 'paragrafi', document: 'documenti' } as Record<string, string>)[q.unita])
 const pesoUnita = (w: number) => volte(w, UNIT_SHORT[q.unita], unitaPlurale.value)
 const noteMappa = computed(() => {
+  if (!chiSullaMappa.value.length) return Object.fromEntries([...legamiDeiLuoghi.value.entries()].map(([id, t]) => [id, `con le persone in vista: ${descrivi(t)}`]))
   const chi = chiSullaMappa.value.length === 1 ? breve(nomeDi(chiSullaMappa.value[0])) : 'le persone scelte'
   return Object.fromEntries([...luoghiLegati.value.entries()].map(([id, t]) => [id, `${chi}: ${descrivi(t)}`]))
 })
@@ -823,7 +836,7 @@ const guidaMappa = computed(() => {
       + (soloCopresenza.value ? ' Non dice che la persona vi sia stata.' : '')
   if (luogoScelto.value) return `${luogoScelto.value.label}: nel grafo restano accese le ${[...personeDelLuogo.value.keys()].filter(disegnato).length} persone ${soloCopresenza.value ? `citate con esso ${UNIT_LABEL[q.unita]}` : 'legate al luogo'}.`
   if (chiSullaMappa.value.length) return `Colorati per tipo di legame i luoghi ${soloCopresenza.value ? `citati ${UNIT_LABEL[q.unita]} con` : 'legati a'} le persone scelte.`
-  return 'Tocca un luogo per vedere nel grafo chi gli è legato; tocca una persona per vedere qui i suoi luoghi, colorati per tipo di legame.'
+  return 'Tocca un luogo per vedere nel grafo chi gli è legato; tocca una persona per vedere qui solo i suoi luoghi. Il colore dice il tipo di legame.'
 })
 const avvisoGrafo = computed(() => {
   if (luogoScelto.value) return `${volte(personeDelLuogo.value.size, 'persona legata', 'persone legate')} a ${luogoScelto.value.label}; le altre sono attenuate.`
@@ -1350,7 +1363,8 @@ onBeforeUnmount(() => {
           <div v-if="conMappa" class="riquadro-mappa">
             <!-- legenda e tipi di legame stanno in un pannello dentro la mappa: fuori la schiacciavano -->
             <div v-if="ambitoConLuoghi || luoghiMappa.length" class="mappa-con-pannello">
-              <PlacesMap class="mappa-luoghi" :places="luoghiMappa" :accesi="accesiMappa" :scelto="luogo" :note="noteMappa" :colori="coloriMappa" @select="scegliLuogo" />
+              <PlacesMap class="mappa-luoghi" :places="luoghiMappa" :accesi="accesiMappa" :scelto="luogo" :note="noteMappa" :colori="coloriMappa"
+                         :rilievo="rilievoMappa" @select="scegliLuogo" @deselect="sfondo" />
               <!-- un pulsante e non <details>: lo stato aperto/chiuso è solo quello della vista, senza dipendere
                    da come ogni browser fa scattare l'evento «toggle» quando la vista cambia -->
               <div class="pannello-mappa" :class="{ aperto: pannelloMappaAperto }">
@@ -1370,7 +1384,10 @@ onBeforeUnmount(() => {
                     <small class="muted">{{ num(t.coppie) }}</small>
                   </button>
                 </div>
+                <p v-if="luoghiSenzaPersone.length" class="senza-persone"><span class="campione" :style="{ background: coloreSenzaPersone }" aria-hidden="true"></span>{{
+                  volte(luoghiSenzaPersone.length, 'luogo citato', 'luoghi citati') }} senza persone {{ UNIT_LABEL[q.unita] }}</p>
                 <PerSaperneDiPiu v-if="significatiAccesi.length" class="significati-mappa">
+                  <p>Un luogo legato in più modi ha il colore del legame che dice di più: presenza, ufficio, signoria, origine, poi la citazione.</p>
                   <ul class="significati">
                     <li v-for="t in significatiAccesi" :key="t.codice"><strong>{{ t.etichetta }}</strong>: {{ t.significato }}<template
                       v-if="t.origine === 'esterno'">{{ ' ' }}<span class="esterno">dato esterno</span></template></li>
@@ -1883,6 +1900,7 @@ legend { font-size: .85rem; color: var(--muted); margin-bottom: .2rem; padding: 
 .significati-mappa { margin: .2rem 0; }
 .caricando-mappa { position: absolute; left: 3rem; top: .5rem; z-index: 1001; margin: 0; background: var(--surface); padding: .1rem .4rem; border-radius: 4px; }
 .guida-mappa { color: var(--muted); margin: 0 0 .35rem; max-width: none; line-height: 1.35; }
+.senza-persone { margin: 0 0 .3rem; padding-left: .5rem; color: var(--muted); }
 .tipi-luogo { display: flex; flex-wrap: wrap; gap: .3rem; margin: 0 0 .3rem; }
 .tipo-luogo { display: inline-flex; align-items: center; gap: .3rem; min-height: 0; padding: .15rem .5rem; font-size: .8rem;
   background: var(--surface); color: var(--muted); border: 1px solid var(--line); border-radius: 999px; }
@@ -1897,6 +1915,7 @@ legend { font-size: .85rem; color: var(--muted); margin-bottom: .2rem; padding: 
 .esterno { font-size: .7rem; border: 1px dashed currentColor; border-radius: 3px; padding: 0 .25rem; }
 .nota-mappa { margin: .3rem 0 0; }
 .campione { display: inline-block; width: 1.2rem; border-top: 2px solid var(--graph-edge, #d6cfc2); vertical-align: middle; margin-right: .2rem; }
+.pannello-mappa .corpo-pannello .campione { width: .7rem; height: .7rem; border: 0; }
 .campione.forte { border-top: 0; height: 4px; border-radius: 2px; }
 .legame-titolo .link { font-size: inherit; font-weight: inherit; }
 .strati-legame { list-style: none; padding: 0; margin: .3rem 0; }
