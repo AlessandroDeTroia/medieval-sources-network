@@ -7,11 +7,9 @@ import { CITAZIONE as Z, CREDITI as C, RILASCIO } from '../crediti'
 
 <template>
   <section class="come-citare" aria-label="Come citare">
-    <p><strong>Come citare.</strong> {{ C.portale }} è stato ideato e sviluppato da {{ Z.autori }} per
-      <a :href="C.progettoUrl">{{ Z.ente }}</a>. Chi lo usa, o pubblica ricerche realizzate con esso, è tenuto a citarne
-      la fonte:</p>
-    <p class="voce"><cite>{{ C.portale }}</cite>. {{ Z.descrizione }}, ideato e realizzato per {{ Z.ente }} da
-      {{ Z.autori }}, versione {{ RILASCIO.versione }}, <a :href="Z.url">{{ Z.url }}</a></p>
+    <p><strong>Come citare.</strong> <cite>{{ C.portale }}</cite>. {{ Z.descrizione }}, ideato e realizzato per
+      <a :href="C.progettoUrl">{{ Z.ente }}</a> da {{ Z.autori }}, versione {{ RILASCIO.versione }},
+      <a :href="Z.url">{{ Z.url }}</a></p>
     <p>Le edizioni restano dei rispettivi curatori, che ne hanno la responsabilità scientifica.</p>
   </section>
 </template>

@@ -152,11 +152,12 @@ describe('Guscio dell\'applicazione', () => {
     // REQ-UI-48: come citare il portale, nella forma di Textor, con i due autori e l'indirizzo di CESURA
     const testo = w.find('footer .come-citare').text().replace(/\s+/g, ' ')
     const ente = 'CESURA – Centro Europeo di Studi su Umanesimo e Rinascimento Aragonese'
-    expect(testo).toContain(`Medieval Sources Network è stato ideato e sviluppato da Alessandro De Troia e Fulvio Delle Donne per ${ente}. `)
+    expect(testo).toMatch(/^Come citare\. Medieval Sources Network\. Portale per l'analisi/)
+    expect(testo).not.toContain('è tenuto a citarne')
     expect(testo).toContain(`narrative e documentarie, ideato e realizzato per ${ente} da Alessandro De Troia e Fulvio Delle Donne, `
       + `versione ${RILASCIO.versione}, https://network.cesura.info`)
     expect(testo).toContain('Le edizioni restano dei rispettivi curatori')
-    expect(w.find('.come-citare .voce a').attributes('href')).toBe('https://network.cesura.info')
+    expect(w.findAll('.come-citare a').map(a => a.attributes('href'))).toEqual(['https://www.cesura.info', 'https://network.cesura.info'])
     expect(w.findAll('nav a')).toHaveLength(6)
     expect(w.find('.demo').exists()).toBe(false)
     // REQ-NF-13: pagina di servizio, titolo breve e fuori dagli indici
