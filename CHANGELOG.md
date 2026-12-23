@@ -1,0 +1,49 @@
+# Novità
+
+I numeri seguono il [versionamento semantico](https://semver.org/lang/it/): fino alla 1.0 l'interfaccia, l'API e il
+modello dei dati possono ancora cambiare da una versione all'altra. La versione citata nella pagina «Come citare» e
+nelle citazioni di Esplora è quella di [CITATION.cff](CITATION.cff). Lo stato di ogni funzione è nel
+[catalogo dei requisiti](docs/requisiti.yml).
+
+## 0.5.0 – 23 dicembre 2026
+
+Primo rilascio ufficiale del portale.
+
+### Fonti
+
+- Connettori per Textor (CESURA), Mezzogiorno medievale e openMGH, con catalogo delle edizioni e aggiornamento notturno.
+- Versioni delle edizioni a confronto, schema dichiarato, provenienza e certezza di ogni dato.
+- Lettore del testo con le menzioni evidenziate; concordanze tra documenti e proposte di marcatura verso Textor.
+
+### Schede e arricchimenti
+
+- Schede di persone, luoghi e gruppi con menzioni nel contesto, relazioni, attività negli anni e identificatori esterni.
+- Moduli per Wikidata (con cariche, eventi, VIAF e GND proposti), GeoNames, Regesta Imperii e Norman Sicily Project; ordine degli archivi quando le date discordano.
+- Decisioni personali sopra la base comune, con proposte agli amministratori.
+
+### Qualità e revisione
+
+- Anomalie della validazione con decisioni motivate; doppioni, schede omonime e metadati mancanti segnalati.
+- Schede che uniscono più persone segnalate, con la decisione «Dividi» ([docs/schede-da-dividere.md](docs/schede-da-dividere.md)).
+- Le decisioni prese a mano restano dopo una rilettura e nelle versioni nuove di una fonte.
+- In revisione si può anche adattare un dato o tenere entrambi.
+- I dati rinviati o rifiutati restano fuori dalle reti.
+
+### Esplora
+
+- Rete, misure, linea del tempo e mappa aggiornate insieme, per edizione, tipo di fonte, portale, raccolta e periodo.
+- Livelli semantici, relazioni a più livelli, ponti tra gruppi, solo persone in vita, rete tra luoghi.
+- Confronto tra i cambiamenti della rete e quelli della documentazione; robustezza delle classifiche e modello nullo.
+- Citazione della vista in testo, BibTeX, RIS e CSL-JSON.
+
+### Accesso e gestione
+
+- Pagine «Informativa sulla privacy», «Note legali» e «Come citare», raggiungibili dal piè di pagina, dove la citazione si copia con un clic.
+- «Il progetto» come pagina iniziale, con motivi, fonti, autori, progetti collegati e note di rilascio.
+- Accesso riservato con Esplora e la pagina «Il progetto» aperte a tutti in sola lettura; API pubblica delle schede con chiave.
+- Installazione con Docker su x86_64 e ARM, copia notturna su Google Drive, controlli entro un server da 4 GB.
+
+### Dopo l'aggiornamento
+
+- Le migrazioni della base di dati partono da sé con `docker compose up -d --build`; poi vanno rieseguiti i controlli, perché compaiano le
+  anomalie nuove: `docker compose exec web python manage.py esegui_controlli`.

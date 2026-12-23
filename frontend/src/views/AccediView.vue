@@ -43,7 +43,7 @@ async function invia() {
   <section class="accesso">
     <h1>Accesso</h1>
     <p v-if="sessione.accesso_riservato">
-      Questa è un'installazione di prova del portale: per consultarla servono le credenziali ricevute
+      L'accesso al portale è riservato: per consultarlo per intero servono le credenziali ricevute
       dall'amministratore.
     </p>
     <p v-if="sessione.accesso_riservato && sessione.sezioni_pubbliche?.includes('esplora')" class="pubblica">

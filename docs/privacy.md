@@ -1,6 +1,8 @@
 # Informativa sulla privacy e note legali
 
-Il piè di pagina ha una riga sola (REQ-UI-52): CESURA, Come citare (`/come-citare`), Note legali (`/note-legali`, con
+Il piè di pagina ha una riga sola (REQ-UI-52). A sinistra c'è la citazione del portale per esteso (REQ-UI-55): se non ci
+sta si accorcia alla vista, e l'icona accanto la copia intera negli appunti (`CITAZIONE_TESTO` in
+`frontend/src/crediti.ts`). Sotto i 760 px ha una riga sua, sopra i collegamenti. A destra ci sono CESURA, Come citare (`/come-citare`), Note legali (`/note-legali`, con
 crediti e licenze) e Privacy (`/privacy`). Le tre pagine si leggono sempre senza accesso, anche con il portale del tutto
 riservato, e non entrano negli indici dei motori di ricerca. I crediti restano anche nella banda in cima a ogni pagina.
 

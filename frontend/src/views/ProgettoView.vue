@@ -6,9 +6,11 @@
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { CREDITI as C, PROGETTI_COLLEGATI } from '../crediti'
+import { RILASCI } from '../rilasci'
 import { sessione, sezionePubblica } from '../sessione'
 
 const aperta = (nome: string) => sezionePubblica(sessione.value, nome)
+const inGiorno = (data: string) => new Date(`${data}T12:00:00`).toLocaleDateString('it-IT', { dateStyle: 'long' })
 
 // L'indice a sinistra: porta alle sezioni e dice quale si sta leggendo
 const SEZIONI = [
@@ -17,6 +19,7 @@ const SEZIONI = [
   { id: 'leggere', nome: 'Come leggere le reti' },
   { id: 'collegati', nome: 'I progetti collegati' },
   { id: 'autori', nome: 'Gli autori' },
+  { id: 'rilasci', nome: 'Note di rilascio' },
   { id: 'riuso', nome: 'Codice, dati e citazione' },
 ] as const
 const route = useRoute()
@@ -137,6 +140,25 @@ onBeforeUnmount(() => window.removeEventListener('scroll', segui))
       </div>
     </section>
 
+    <section aria-labelledby="rilasci">
+      <h2 id="rilasci" tabindex="-1">Note di rilascio</h2>
+      <div v-for="r in RILASCI" :key="r.versione" class="rilascio">
+        <h3>Versione {{ r.versione }} <span class="muted"><time :datetime="r.data">{{ inGiorno(r.data) }}</time></span></h3>
+        <p>{{ r.presentazione }}</p>
+        <template v-for="g in r.gruppi" :key="g.titolo">
+          <h4>{{ g.titolo }}</h4>
+          <ul><li v-for="v in g.voci" :key="v">{{ v }}</li></ul>
+        </template>
+        <h4>Da sapere</h4>
+        <ul>
+          <li v-if="sessione.accesso_riservato">Esplora e questa pagina sono aperte a tutti. Fonti, lettore, schede e revisione richiedono un account.</li>
+          <li v-for="l in r.limiti" :key="l">{{ l }}</li>
+        </ul>
+      </div>
+      <p>L'elenco completo, con le note per chi installa il portale, è su
+        <a href="https://github.com/AlessandroDeTroia/medieval-sources-network/blob/main/CHANGELOG.md">GitHub</a>.</p>
+    </section>
+
     <section aria-labelledby="riuso">
       <h2 id="riuso" tabindex="-1">Codice, dati e citazione</h2>
       <div>
@@ -166,6 +188,12 @@ h2 { margin: 0 0 .7rem; font-size: 1.3rem; }
 h2:focus { outline: none; }
 section p { max-width: 68ch; margin: 0 0 .8rem; }
 section p:last-child { margin-bottom: 0; }
+.rilascio { margin-bottom: 1rem; }
+h3 { margin: 0 0 .5rem; font-size: 1.1rem; }
+h3 .muted { font-weight: 400; margin-left: .4rem; }
+h4 { margin: 1rem 0 .3rem; font-size: 1rem; }
+.rilascio ul { margin: 0; padding-left: 1.2rem; max-width: 68ch; }
+.rilascio li { margin: 0 0 .35rem; }
 .collegati { margin: 0; display: grid; gap: 1.3rem; }
 .collegati dt a { font-weight: 600; font-size: 1.1rem; margin-right: .4rem; }
 .collegati dd { margin: .3rem 0 0; max-width: 68ch; }

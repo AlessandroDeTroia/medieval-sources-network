@@ -1,7 +1,7 @@
 // Citazione della vista di Esplora in testo, BibTeX, RIS e CSL-JSON (REQ-ESP-09, docs/esporta.md). Si calcola nel
 // browser: funziona senza account e nella versione dimostrativa.
 // Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516), AGPL-3.0-or-later
-import { CREDITI, RILASCIO } from './crediti'
+import { AUTORI, CITAZIONE, CREDITI, RILASCIO } from './crediti'
 
 export interface VistaCitata {
   /** titolo della domanda, per esempio «Chi sta al centro» */
@@ -36,7 +36,7 @@ const nota = (v: VistaCitata) => riga(`${v.fonti.length ? `Fonti: ${v.fonti.join
 function inTesto(v: VistaCitata): string {
   const altre = v.fonti.length - FONTI_NEL_TESTO
   const fonti = v.fonti.slice(0, FONTI_NEL_TESTO).join('; ') + (altre > 0 ? ` e ${altre === 1 ? 'un\'altra fonte' : `altre ${altre} fonti`}` : '')
-  return riga(`${CREDITI.autore}, ${CREDITI.portale} (versione ${RILASCIO.versione}), rete «${v.titolo}», ${v.scelte}, `
+  return riga(`${CITAZIONE.autori}, ${CREDITI.portale} (versione ${RILASCIO.versione}), rete «${v.titolo}», ${v.scelte}, `
     + `${fonti ? `fonti: ${fonti}, ` : ''}impronta ${v.impronta.slice(0, 16) || '–'}, ${v.indirizzo}, `
     + `consultata il ${v.consultata.toLocaleDateString('it-IT', { dateStyle: 'long' })}.`)
 }
@@ -52,7 +52,7 @@ const urlBibtex = (u: string) => u.replace(/[{}\\]/g, encodeURIComponent)
 function inBibtex(v: VistaCitata): string {
   const [a, m, g] = giorno(v.consultata)
   const campi = [
-    ['author', `${CREDITI.cognome}, ${CREDITI.nome}`],
+    ['author', AUTORI.map(a => `${a.cognome}, ${a.nome}`).join(' and ')],
     ['title', `{${latex(titolo(v))}}`],             // graffe doppie: gli stili non cambiano le maiuscole
     ['howpublished', latex(PORTALE)],
     ['year', RILASCIO.data.slice(0, 4)],
@@ -66,7 +66,7 @@ function inBibtex(v: VistaCitata): string {
 function inRis(v: VistaCitata): string {
   const [a, m, g] = giorno(v.consultata)
   return [
-    ['TY', 'ELEC'], ['ID', chiave(v)], ['AU', `${CREDITI.cognome}, ${CREDITI.nome}`], ['TI', titolo(v)], ['T2', PORTALE],
+    ['TY', 'ELEC'], ['ID', chiave(v)], ...AUTORI.map(a => ['AU', `${a.cognome}, ${a.nome}`]), ['TI', titolo(v)], ['T2', PORTALE],
     ['PY', RILASCIO.data.slice(0, 4)], ['DA', RILASCIO.data.replace(/-/g, '/')],
     ['UR', v.indirizzo], ['Y2', `${a}/${due(m)}/${due(g)}`], ['LA', 'it'], ['N1', nota(v)], ['ER', ''],
   ].map(([k, x]) => `${k}  - ${x}\r\n`).join('')
@@ -75,7 +75,7 @@ function inRis(v: VistaCitata): string {
 function inCsl(v: VistaCitata): string {
   return JSON.stringify([{
     id: chiave(v), type: 'webpage', title: titolo(v), 'container-title': CREDITI.portale, version: RILASCIO.versione,
-    author: [{ family: CREDITI.cognome, given: CREDITI.nome }],
+    author: AUTORI.map(a => ({ family: a.cognome, given: a.nome })),
     issued: { 'date-parts': [RILASCIO.data.split('-').map(Number)] },
     accessed: { 'date-parts': [giorno(v.consultata)] },
     URL: v.indirizzo, language: 'it', note: nota(v),

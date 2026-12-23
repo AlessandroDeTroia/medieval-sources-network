@@ -14,9 +14,15 @@ export const CREDITI = {
   progettoUrl: 'https://www.cesura.info',
 } as const
 
+/** Gli autori con cui si cita il portale, nell'ordine: gli stessi di CITATION.cff (un test lo verifica). */
+export const AUTORI = [
+  { nome: CREDITI.nome, cognome: CREDITI.cognome },
+  { nome: 'Fulvio', cognome: 'Delle Donne' },
+] as const
+
 /** Come si cita il portale nella pagina «Come citare», sul modello di Textor (REQ-UI-48). */
 export const CITAZIONE = {
-  autori: 'Alessandro De Troia e Fulvio Delle Donne',
+  autori: AUTORI.map(a => `${a.nome} ${a.cognome}`).join(' e '),
   ente: 'CESURA – Centro Europeo di Studi su Umanesimo e Rinascimento Aragonese',
   descrizione: "Portale per l'analisi delle reti sociali nelle fonti medievali, narrative e documentarie",
   url: 'https://network.cesura.info',
@@ -31,7 +37,11 @@ export const PRIVACY = {
 } as const
 
 /** Il rilascio che si cita: versione e data sono quelle di CITATION.cff e di package.json (un test lo verifica). */
-export const RILASCIO = { versione: '0.0.1', data: '2026-12-01' } as const
+export const RILASCIO = { versione: '0.5.0', data: '2026-12-23' } as const
+
+/** La citazione del portale in una riga, da copiare (REQ-UI-55): le stesse parole della pagina «Come citare». */
+export const CITAZIONE_TESTO = `${CREDITI.portale}. ${CITAZIONE.descrizione}, ideato e realizzato per ${CITAZIONE.ente} `
+  + `da ${CITAZIONE.autori}, versione ${RILASCIO.versione}, ${CITAZIONE.url}`
 
 /** I crediti in una frase, per esportazioni, citazioni e testi senza collegamenti. */
 export const CREDITI_TESTO = `${CREDITI.portale}, implementato da ${CREDITI.autore} (${CREDITI.email}, ORCID ${CREDITI.orcid}) `

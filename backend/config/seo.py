@@ -220,7 +220,7 @@ def testata_per(percorso: str, radice: str) -> Testata:
     if percorso == "/progetto":        # primo indirizzo della presentazione, ora pagina iniziale
         percorso = "/"
     if _riservato() and not (percorso in APERTE and _esplora_pubblica()):
-        return Testata(PORTALE, "Installazione di prova ad accesso riservato.", indicizza=False)
+        return Testata(PORTALE, "Portale ad accesso riservato: la consultazione completa richiede un account.", indicizza=False)
     if percorso == "/":
         return _home(radice)
     if percorso == "/fonti":

@@ -9,6 +9,7 @@ import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AttributionBand from './components/AttributionBand.vue'
 import AttivitaInCorso from './components/AttivitaInCorso.vue'
+import CitazioneRiga from './components/CitazioneRiga.vue'
 import CampanellaNotifiche from './components/CampanellaNotifiche.vue'
 import MenuUtente from './components/MenuUtente.vue'
 import { STATIC } from './api'
@@ -79,6 +80,7 @@ async function chiudiSessione() {
     <RouterView />
   </main>
   <footer class="site">
+    <CitazioneRiga />
     <nav aria-label="Informazioni sul portale">
       <a :href="CREDITI.progettoUrl">{{ CREDITI.progetto }}</a>
       <RouterLink :to="{ name: 'come-citare' }">Come citare</RouterLink>

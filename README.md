@@ -12,9 +12,11 @@ Portale e suite di strumenti per l'analisi delle reti sociali nelle fonti mediev
 
 ## Stato
 
-Progetto in fase iniziale. La prima area di lavoro è il Mezzogiorno medievale; l'architettura è pensata per accogliere fonti di ogni area (Comuni, Impero, Penisola iberica, Francia, Inghilterra, Europa orientale).
+Il portale è su **https://network.cesura.info**.
 
-Fonti previste nella prima fase:
+Versione 0.5.0, il primo rilascio ufficiale: che cosa contiene è in [CHANGELOG.md](CHANGELOG.md). La prima area di lavoro è il Mezzogiorno medievale; l'architettura è pensata per accogliere fonti di ogni area (Comuni, Impero, Penisola iberica, Francia, Inghilterra, Europa orientale).
+
+Fonti della prima fase:
 
 - [Textor (CESURA)](https://www.cesura.info/textor/) – cronache e testi in TEI
 - [Mezzogiorno medievale](https://mezzogiornomedievale.unina.it/) – documentazione VIII–XVI secolo in TEI e RDF
@@ -113,6 +115,6 @@ Ogni requisito del [catalogo](docs/requisiti.yml) che è presente nel codice è 
 
 Usa il pulsante *Cite this repository* di GitHub o il file [CITATION.cff](CITATION.cff).
 
-De Troia, A. (2026). *Medieval Sources Network*. https://github.com/AlessandroDeTroia/medieval-sources-network
+De Troia, A., & Delle Donne, F. (2026). *Medieval Sources Network* (versione 0.5.0). CESURA. https://network.cesura.info
 
 Copyright © 2026 Alessandro De Troia.

@@ -41,13 +41,14 @@ In «Esporta ciò che vedi» si sceglie il formato, si legge la citazione, la si
 codice è in `frontend/src/citazione.ts`; tutto avviene nel browser, anche senza account e nella versione statica.
 Esempio in testo:
 
-> Alessandro De Troia, Medieval Sources Network (versione X.Y.Z), rete «Chi sta al centro», Pseudo-Iamsilla, Historia ·
+> Alessandro De Troia e Fulvio Delle Donne, Medieval Sources Network (versione X.Y.Z), rete «Chi sta al centro», Pseudo-Iamsilla, Historia ·
 > 1250–1266 · modalità base, fonti: Pseudo-Iamsilla, Historia (Textor), versione 7, impronta 0123456789abcdef,
 > <indirizzo della vista>, consultata il 7 dicembre 2026.
 
 | Dato | BibTeX | RIS | CSL-JSON |
 | --- | --- | --- | --- |
 | Tipo | `@misc` | `ELEC` | `webpage` |
+| Autori | `author` | `AU`, una riga ciascuno | `author` |
 | Domanda e scelte | `title` | `TI` | `title` |
 | Portale | `howpublished` | `T2` | `container-title` |
 | Versione del portale | `howpublished` | `T2` | `version` |
@@ -59,6 +60,8 @@ Esempio in testo:
 - **Fonti.** Il testo nomina le prime tre e conta le altre; gli altri formati le elencano tutte nella nota.
 - **BibTeX.** `url` e `urldate` sono stampati da biblatex; gli stili BibTeX classici come `plain` li ignorano. Il file è
   in UTF-8.
+- **Autori.** Alessandro De Troia e Fulvio Delle Donne, come nella pagina «Come citare» e in `CITATION.cff`
+  (`AUTORI` in `frontend/src/crediti.ts`).
 - **Versione.** Versione e data del rilascio stanno in `frontend/src/crediti.ts` e devono coincidere con `CITATION.cff` e
   `package.json`: un test lo verifica. Il commit non c'è ancora.
 
@@ -71,5 +74,5 @@ Esempio in testo:
 - **Calcolato nel browser** quando possibile, così funziona anche nella versione statica senza server.
 - **Onesto.** Le avvertenze della vista finiscono nella scheda; una rete ridotta per il disegno lo dichiara.
 
-Prima dell'esportazione serve un numero di versione del portale che cambi a ogni rilascio. Oggi il pacchetto
-dell'interfaccia dichiara 0.0.1: va legato ai rilasci e al commit.
+Il numero di versione cambia a ogni rilascio (dal 0.5.0, con le novità in [CHANGELOG.md](../CHANGELOG.md)); resta da
+legare al commit.
