@@ -11,6 +11,7 @@ authors:
   - family-names: "Delle Donne"
     given-names: "Fulvio"
     website: "https://www.fulviodelledonne.it"
+url: "https://network.cesura.info"
 repository-code: "https://github.com/AlessandroDeTroia/medieval-sources-network"
 license: AGPL-3.0-or-later
 keywords:
