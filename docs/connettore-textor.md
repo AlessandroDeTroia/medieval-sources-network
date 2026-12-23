@@ -26,6 +26,8 @@ Sono state esaminate cinque esportazioni: Pseudo Iamsilla, Saba Malaspina, Pier 
 
   Le statistiche della versione contano i nomi con `@cert` e con `@resp`: il giorno in cui Textor li esporterà, si vedrà da lì.
 
+  Controllo del 23 dicembre 2026 sulle esportazioni di Textor 3.0.0: 16 edizioni, 11.690 nomi nei testi e nelle pagine dell'editore, nessuno con `@cert`, `@resp` o `@ana`. Textor scrive ora `@cert` su altri elementi: brani (`seg`), numeri di pagina (`pb`) e date nel testo (`date`, per esempio 22 negli Annales breves Terrae Sanctae), che non riguardano la certezza dei nomi e il connettore non importa.
+
 ## Che cosa legge il connettore
 
 | | Prima (fino a dicembre 2026) | Ora |
