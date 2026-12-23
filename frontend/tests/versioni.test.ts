@@ -56,9 +56,9 @@ describe('Pannello «Versioni in uso»', () => {
     expect(wrapper.text()).toContain('In uso l\'ultima versione importata')
     expect(wrapper.text()).toContain('Solo gli amministratori possono cambiarla')
     expect(wrapper.text()).toContain('556 menzioni cambiano tipo')
-    expect(wrapper.text()).toContain('prima versione')
+    expect(wrapper.text()).toContain('È la prima versione')
     expect(wrapper.find('input[type=radio]').exists()).toBe(false)
-    expect(wrapper.find('tr.in-uso').text()).toContain('in uso')
+    expect(wrapper.find('.versione.in-uso').text()).toContain('in uso')
   })
 
   it('REQ-AGG-08 l\'amministratore fissa una versione precedente solo con il motivo, poi torna all\'ultima', async () => {
@@ -206,13 +206,13 @@ describe('Reti toccate dagli aggiornamenti', () => {
     const { wrapper } = await monta(VersioniInUso)
     expect(get.mock.calls.map(c => c[0])).toEqual(['fonti/versioni-in-uso/', 'versioni/6/rete-cambiata/'])
     const [ultima, altra] = wrapper.findAll('.rete-toccata')
-    expect(ultima.text()).toContain('1 persona nuova, 2 persone in meno, 3 legami in meno, 1 legame con un altro peso')
+    expect(ultima.findAll('ul')[0].findAll('li').map(x => x.text())).toEqual(['1 persona nuova', '2 persone in meno', '3 legami in meno', '1 legame con un altro peso'])
     expect(ultima.text()).toContain('le 2 più cambiate su 6')
-    expect(ultima.findAll('li')[0].text()).toContain('2 legami in meno, 1 legame con un altro peso')
+    expect(ultima.findAll('details li')[0].text()).toContain('2 legami in meno, 1 legame con un altro peso')
     expect(ultima.findAll('a').map(a => a.attributes('href'))).toEqual(['/esplora?fonti=3&persona=11'])   // chi è uscito non si apre
     expect(altra.text()).toBe('Che cosa cambia nella rete')
     await altra.find('button').trigger('click')
-    await vi.waitFor(() => expect(altra.findAll('li')).toHaveLength(2))
+    await vi.waitFor(() => expect(altra.findAll('details li')).toHaveLength(2))
     expect(get).toHaveBeenLastCalledWith('versioni/5/rete-cambiata/')
     expect(altra.find('a').exists()).toBe(false)                                // Esplora usa la versione in uso, non questa
   })
@@ -224,6 +224,6 @@ describe('Reti toccate dagli aggiornamenti', () => {
     const { wrapper } = await monta(VersioniInUso)
     expect(wrapper.find('.rete-toccata .error').text()).toContain('500')
     await wrapper.find('.rete-toccata button').trigger('click')
-    await vi.waitFor(() => expect(wrapper.find('.rete-toccata').text()).toContain('La rete della fonte resta la stessa'))
+    await vi.waitFor(() => expect(wrapper.find('.rete-toccata').text()).toContain('Resta la stessa'))
   })
 })

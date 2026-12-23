@@ -25,9 +25,9 @@ onMounted(() => { if (props.subito) void carica() })
   <div class="rete-toccata">
     <Rotella v-if="inArrivo" testo="Confronto le reti…" />
     <template v-else-if="cambi">
-      <p v-if="!cambiRete(cambi).length">La rete della fonte resta la stessa.</p>
+      <p v-if="!cambiRete(cambi).length">Resta la stessa.</p>
       <template v-else>
-        <p><strong>Nella rete della fonte:</strong> {{ cambiRete(cambi).join(', ') }}.</p>
+        <ul><li v-for="c in cambiRete(cambi)" :key="c">{{ c }}</li></ul>
         <details v-if="cambi.piu_toccate.length" :open="inEsplora">
           <summary>Reti personali toccate<template v-if="cambi.reti_personali > cambi.piu_toccate.length">: le {{ cambi.piu_toccate.length }} più cambiate su {{ cambi.reti_personali.toLocaleString('it-IT') }}</template></summary>
           <ul><li v-for="p in cambi.piu_toccate" :key="p.id">
@@ -44,9 +44,11 @@ onMounted(() => { if (props.subito) void carica() })
 </template>
 
 <style scoped>
-.rete-toccata { margin-top: .35rem; font-weight: 400; }
+.rete-toccata { min-width: 0; }
 .rete-toccata p { margin: 0 0 .15rem; }
 summary { cursor: pointer; }
-ul { margin: 0; padding-left: 1rem; }
+ul { margin: 0; padding-left: 1.1rem; }
+li { max-width: none; }
+details { margin-top: .4rem; }
 .leggero { background: none; border: 0; color: var(--link); cursor: pointer; font: inherit; font-size: .85rem; padding: 0; min-height: 0; }
 </style>
