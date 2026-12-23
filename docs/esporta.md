@@ -71,5 +71,5 @@ Esempio in testo:
 - **Calcolato nel browser** quando possibile, così funziona anche nella versione statica senza server.
 - **Onesto.** Le avvertenze della vista finiscono nella scheda; una rete ridotta per il disegno lo dichiara.
 
-Prima dell'esportazione serve un numero di versione del portale che cambi a ogni rilascio. Oggi il pacchetto
-dell'interfaccia dichiara 0.0.1: va legato ai rilasci e al commit.
+Il numero di versione cambia a ogni rilascio (dal 0.5.0, con le novità in [CHANGELOG.md](../CHANGELOG.md)); resta da
+legare al commit.

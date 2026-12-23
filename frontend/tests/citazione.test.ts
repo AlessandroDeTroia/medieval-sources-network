@@ -23,7 +23,7 @@ describe('Citazione della vista', () => {
   })
 
   it('REQ-ESP-09 testo: portale, versione, fonti, impronta, indirizzo e data', () => {
-    expect(cita(vista(), 'testo')).toBe('Alessandro De Troia, Medieval Sources Network (versione 0.0.1), rete «Chi sta al centro», '
+    expect(cita(vista(), 'testo')).toBe(`Alessandro De Troia, Medieval Sources Network (versione ${RILASCIO.versione}), rete «Chi sta al centro», `
       + 'Pseudo-Iamsilla, Historia · 1250–1266 · modalità base, fonti: Pseudo-Iamsilla, Historia (Textor), versione 7, '
       + 'impronta eeeeeeeeeeeeeeee, https://esempio.it/esplora?fonti=1&dal=1250&al=1266, consultata il 7 dicembre 2026.')
   })
@@ -59,9 +59,9 @@ describe('Citazione della vista', () => {
     const [v, ...resto] = JSON.parse(cita(vista(), 'csl'))
     expect(resto).toEqual([])
     expect(v).toMatchObject({
-      type: 'webpage', 'container-title': 'Medieval Sources Network', version: '0.0.1', author: [{ family: 'De Troia', given: 'Alessandro' }],
+      type: 'webpage', 'container-title': 'Medieval Sources Network', version: RILASCIO.versione, author: [{ family: 'De Troia', given: 'Alessandro' }],
       title: 'Chi sta al centro: Pseudo-Iamsilla, Historia · 1250–1266 · modalità base',
-      issued: { 'date-parts': [[2026, 12, 1]] }, accessed: { 'date-parts': [[2026, 12, 7]] },
+      issued: { 'date-parts': [RILASCIO.data.split('-').map(Number)] }, accessed: { 'date-parts': [[2026, 12, 7]] },
       URL: 'https://esempio.it/esplora?fonti=1&dal=1250&al=1266',
     })
   })

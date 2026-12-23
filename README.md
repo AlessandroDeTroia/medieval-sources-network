@@ -12,9 +12,9 @@ Portale e suite di strumenti per l'analisi delle reti sociali nelle fonti mediev
 
 ## Stato
 
-Progetto in fase iniziale. La prima area di lavoro è il Mezzogiorno medievale; l'architettura è pensata per accogliere fonti di ogni area (Comuni, Impero, Penisola iberica, Francia, Inghilterra, Europa orientale).
+Versione 0.5.0, il primo rilascio ufficiale: che cosa contiene è in [CHANGELOG.md](CHANGELOG.md). La prima area di lavoro è il Mezzogiorno medievale; l'architettura è pensata per accogliere fonti di ogni area (Comuni, Impero, Penisola iberica, Francia, Inghilterra, Europa orientale).
 
-Fonti previste nella prima fase:
+Fonti della prima fase:
 
 - [Textor (CESURA)](https://www.cesura.info/textor/) – cronache e testi in TEI
 - [Mezzogiorno medievale](https://mezzogiornomedievale.unina.it/) – documentazione VIII–XVI secolo in TEI e RDF

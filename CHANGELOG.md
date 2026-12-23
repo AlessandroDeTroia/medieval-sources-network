@@ -1,0 +1,40 @@
+# Novità
+
+I numeri seguono il [versionamento semantico](https://semver.org/lang/it/): fino alla 1.0 l'interfaccia, l'API e il
+modello dei dati possono ancora cambiare da una versione all'altra. La versione citata nel piè di pagina e nelle
+citazioni di Esplora è quella di [CITATION.cff](CITATION.cff). Lo stato di ogni funzione è nel
+[catalogo dei requisiti](docs/requisiti.yml).
+
+## 0.5.0 – 23 dicembre 2026
+
+Primo rilascio ufficiale del portale.
+
+### Fonti
+
+- Connettori per Textor (CESURA), Mezzogiorno medievale e openMGH, con catalogo delle edizioni e aggiornamento notturno.
+- Versioni delle edizioni a confronto, schema dichiarato, provenienza e certezza di ogni dato.
+- Lettore del testo con le menzioni evidenziate; concordanze tra documenti e proposte di marcatura verso Textor.
+
+### Schede e arricchimenti
+
+- Schede di persone, luoghi e gruppi con menzioni nel contesto, relazioni, attività negli anni e identificatori esterni.
+- Moduli per Wikidata, GeoNames, Regesta Imperii e Norman Sicily Project; ordine degli archivi quando le date discordano.
+- Decisioni personali sopra la base comune, con proposte agli amministratori.
+
+### Qualità e revisione
+
+- Anomalie della validazione con decisioni motivate; doppioni, schede omonime e metadati mancanti segnalati.
+- Le decisioni prese a mano restano dopo una rilettura e nelle versioni nuove di una fonte.
+- I dati rinviati o rifiutati restano fuori dalle reti.
+
+### Esplora
+
+- Rete, misure, linea del tempo e mappa aggiornate insieme, per edizione, tipo di fonte, portale, raccolta e periodo.
+- Livelli semantici, relazioni a più livelli, ponti tra gruppi, solo persone in vita, rete tra luoghi.
+- Confronto tra i cambiamenti della rete e quelli della documentazione; robustezza delle classifiche e modello nullo.
+- Citazione della vista in testo, BibTeX, RIS e CSL-JSON.
+
+### Accesso e gestione
+
+- Accesso riservato con Esplora aperta in sola lettura; API pubblica delle schede con chiave.
+- Installazione con Docker su x86_64 e ARM, copia notturna su Google Drive, controlli entro un server da 4 GB.
