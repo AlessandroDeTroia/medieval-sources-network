@@ -18,6 +18,9 @@ export const router = createRouter({
     { path: '/esplora', name: 'esplora', component: () => import('./views/EsploraView.vue'), meta: { title: 'Esplora le reti sociali delle fonti', indicizza: true, descrizione: 'Chi compare con chi nelle fonti medievali: reti di co-presenza nei documenti, per periodo, luogo e fonte, con misure e mappa.' } },
     { path: '/bibliografia', name: 'bibliografia', component: () => import('./views/BibliografiaView.vue'), meta: { title: 'Bibliografia per temi', indicizza: true, descrizione: 'Gli studi su cui si fonda il portale, ordinati per temi: reti e storia, fonti medievali, prosopografia, diplomatica, misure e visualizzazione.' } },
     { path: '/progetto', name: 'progetto', component: () => import('./views/ProgettoView.vue'), meta: { title: 'Il progetto', indicizza: true, descrizione: "Che cos'è Medieval Sources Network, perché esiste, chi lo fa e come si lega a CESURA, Textor e Mezzogiorno medievale." } },
+    { path: '/come-citare', name: 'come-citare', component: () => import('./views/ComeCitareView.vue'), meta: { title: 'Come citare', descrizione: 'La forma da usare per citare Medieval Sources Network.' } },
+    { path: '/note-legali', name: 'note-legali', component: () => import('./views/NoteLegaliView.vue'), meta: { title: 'Note legali', descrizione: 'Crediti e licenze di codice, dati, mappe e caratteri di Medieval Sources Network.' } },
+    { path: '/privacy', name: 'privacy', component: () => import('./views/PrivacyView.vue'), meta: { title: 'Informativa sulla privacy', descrizione: 'Quali dati personali tratta Medieval Sources Network, perché, per quanto tempo e come esercitare i propri diritti.' } },
     // indirizzi delle versioni precedenti, che riunivano costruzione e analisi in due viste
     { path: '/costruttore', redirect: { name: 'esplora' } },
     { path: '/analisi/:id?', redirect: to => ({ name: 'esplora', query: to.params.id ? { rete: String(to.params.id) } : {} }) },

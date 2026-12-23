@@ -8,12 +8,11 @@ import { BookMarked, ClipboardCheck, Info, Library, Network, Settings, Users } f
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AttributionBand from './components/AttributionBand.vue'
-import ComeCitare from './components/ComeCitare.vue'
-import CreditiPortale from './components/CreditiPortale.vue'
 import AttivitaInCorso from './components/AttivitaInCorso.vue'
 import CampanellaNotifiche from './components/CampanellaNotifiche.vue'
 import MenuUtente from './components/MenuUtente.vue'
 import { STATIC } from './api'
+import { CREDITI } from './crediti'
 import { navigando } from './attesa'
 import { avviaAttivita, fermaAttivita } from './attivita'
 import { avviaControllo, fermaControllo } from './notifiche'
@@ -77,13 +76,11 @@ async function chiudiSessione() {
     <RouterView />
   </main>
   <footer class="site">
-    <p>
-      <strong>Medieval Sources Network</strong>. <CreditiPortale />.
-    </p>
-    <p>
-      Codice: <a href="https://github.com/AlessandroDeTroia/medieval-sources-network">AGPL-3.0-or-later</a>.
-      I dati derivati dalle fonti mantengono la licenza delle edizioni di origine (CC BY-NC-SA).
-    </p>
-    <ComeCitare />
+    <nav aria-label="Informazioni sul portale">
+      <a :href="CREDITI.progettoUrl">{{ CREDITI.progetto }}</a>
+      <RouterLink :to="{ name: 'come-citare' }">Come citare</RouterLink>
+      <RouterLink :to="{ name: 'note-legali' }">Note legali</RouterLink>
+      <RouterLink :to="{ name: 'privacy' }">Privacy</RouterLink>
+    </nav>
   </footer>
 </template>

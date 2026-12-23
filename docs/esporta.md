@@ -60,7 +60,7 @@ Esempio in testo:
 - **Fonti.** Il testo nomina le prime tre e conta le altre; gli altri formati le elencano tutte nella nota.
 - **BibTeX.** `url` e `urldate` sono stampati da biblatex; gli stili BibTeX classici come `plain` li ignorano. Il file è
   in UTF-8.
-- **Autori.** Alessandro De Troia e Fulvio Delle Donne, come nel «Come citare» del piè di pagina e in `CITATION.cff`
+- **Autori.** Alessandro De Troia e Fulvio Delle Donne, come nella pagina «Come citare» e in `CITATION.cff`
   (`AUTORI` in `frontend/src/crediti.ts`).
 - **Versione.** Versione e data del rilascio stanno in `frontend/src/crediti.ts` e devono coincidere con `CITATION.cff` e
   `package.json`: un test lo verifica. Il commit non c'è ancora.

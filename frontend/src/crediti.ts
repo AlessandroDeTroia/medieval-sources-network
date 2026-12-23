@@ -20,12 +20,20 @@ export const AUTORI = [
   { nome: 'Fulvio', cognome: 'Delle Donne' },
 ] as const
 
-/** Come si cita il portale nel piè di pagina, sul modello di Textor (REQ-UI-48). */
+/** Come si cita il portale nella pagina «Come citare», sul modello di Textor (REQ-UI-48). */
 export const CITAZIONE = {
   autori: AUTORI.map(a => `${a.nome} ${a.cognome}`).join(' e '),
   ente: 'CESURA – Centro Europeo di Studi su Umanesimo e Rinascimento Aragonese',
   descrizione: "Portale per l'analisi delle reti sociali nelle fonti medievali, narrative e documentarie",
   url: 'https://network.cesura.info',
+} as const
+
+/** Chi risponde dei dati personali di chi usa il portale (REQ-UI-51; scelta del 23 dicembre 2026). «aggiornata» è la data
+ *  del testo in PrivacyView.vue: va cambiata con lui. */
+export const PRIVACY = {
+  titolare: CREDITI.autore,
+  contatto: CREDITI.email,
+  aggiornata: '23 dicembre 2026',
 } as const
 
 /** Il rilascio che si cita: versione e data sono quelle di CITATION.cff e di package.json (un test lo verifica). */

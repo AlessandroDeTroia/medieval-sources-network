@@ -1,9 +1,9 @@
 <!-- Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516), AGPL-3.0-or-later -->
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ErroreApi } from '../api'
-import { accedi, sessione } from '../sessione'
+import { accedi, caricaSessione, sessione } from '../sessione'
 
 const route = useRoute()
 const router = useRouter()
@@ -17,6 +17,10 @@ const dopo = computed(() => {
   const d = String(route.query.dopo ?? '/')
   return d.startsWith('/') && !d.startsWith('//') && !d.startsWith('/accedi') ? d : '/'
 })
+
+// chi apre direttamente questa pagina non è passato dalla lettura della sessione: serve agli avvisi qui sotto e
+// al cookie CSRF dell'accesso
+onMounted(() => { void caricaSessione() })
 
 async function invia() {
   errore.value = ''

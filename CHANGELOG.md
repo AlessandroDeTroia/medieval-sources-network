@@ -1,8 +1,8 @@
 # Novità
 
 I numeri seguono il [versionamento semantico](https://semver.org/lang/it/): fino alla 1.0 l'interfaccia, l'API e il
-modello dei dati possono ancora cambiare da una versione all'altra. La versione citata nel piè di pagina e nelle
-citazioni di Esplora è quella di [CITATION.cff](CITATION.cff). Lo stato di ogni funzione è nel
+modello dei dati possono ancora cambiare da una versione all'altra. La versione citata nella pagina «Come citare» e
+nelle citazioni di Esplora è quella di [CITATION.cff](CITATION.cff). Lo stato di ogni funzione è nel
 [catalogo dei requisiti](docs/requisiti.yml).
 
 ## 0.5.0 – 23 dicembre 2026
@@ -38,6 +38,7 @@ Primo rilascio ufficiale del portale.
 
 ### Accesso e gestione
 
+- Pagine «Informativa sulla privacy», «Note legali» e «Come citare», raggiungibili dal piè di pagina.
 - Accesso riservato con Esplora e la pagina «Il progetto» aperte a tutti in sola lettura; API pubblica delle schede con chiave.
 - Installazione con Docker su x86_64 e ARM, copia notturna su Google Drive, controlli entro un server da 4 GB.
 
