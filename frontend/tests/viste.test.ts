@@ -1006,13 +1006,13 @@ describe('Esplora, banco di lavoro', () => {
   it('REQ-ANA-15 REQ-ANA-16 REQ-UI-12 «Relazioni»: i livelli si accendono sul grafo, con colore, legenda e lettura che li confronta con la co-presenza', async () => {
     const esplora = vi.fn(conLivelli)
     simulaApi(api as never, { ...risposte(esplora), 'livelli/': { livelli: [], tipi: [{ codice: 'fratello-di', etichetta: 'fratello di' }, { codice: 'signore-di', etichetta: 'signore di' }] } })
-    const { wrapper, router } = await monta(EsploraView, {}, '/esplora?portale=Textor')
+    const { wrapper, router } = await monta(EsploraView, {}, '/esplora?portale=Textor', { GraphCanvas: false })
     const grafo = () => wrapper.findComponent({ name: 'GraphCanvas' })
     const legenda = () => wrapper.find('.livelli-legenda')
     // senza livelli: la sola co-presenza; la legenda offre i livelli con relazioni e dice perché gli altri sono spenti
     expect(grafo().props('relazioni')).toBeNull()
-    expect(legenda().findAll('li').map(l => l.text().replace(/\s+/g, ' ').trim())).toEqual(['citati nella stessa frase', 'parentela e matrimonio (2)', 'feudale (1)'])
-    expect(legenda().find('input[type=checkbox]').attributes('disabled')).toBeDefined()   // la co-presenza si spegne solo con un livello acceso
+    expect(legenda().findAll('li').map(l => l.text().replace(/\s+/g, ' ').trim())).toEqual(['citati nella stessa frase', 'parentela e matrimonio 2', 'feudale 1'])
+    expect(legenda().find('.livello').attributes('disabled')).toBeDefined()   // la co-presenza si spegne solo con un livello acceso
     expect(legenda().find('.spento').text()).toBe('economico, politico: Nessuna relazione di questo livello nelle fonti scelte: le relazioni lette dalle formule entrano dopo la revisione.')
     // la domanda accende i livelli con relazioni: nuova rete, misure ricalcolate dal server
     await domanda(wrapper, 'Che relazioni dichiarano le fonti').trigger('click')
@@ -1028,23 +1028,23 @@ describe('Esplora, banco di lavoro', () => {
     expect(testo).toContain('Le fonti dichiarano 2 relazioni tra 3 persone della rete: 1 parentela e matrimonio, 1 feudale. Un\'altra lega persone o luoghi non disegnati.')
     expect(testo).toContain('1 su 2 (50%) compaiono anche nella stessa frase; l\'altra è legata senza essere citata insieme')
     expect(wrapper.findAll('.riquadro-lettura .primi li').map(l => l.text())[0]).toMatch(/^Galvano Lancia\s*2 relazioni: parentela e matrimonio, feudale$/)
-    expect(legenda().find('.avviso').text()).toContain('può nascondere la loro struttura')
-    expect(legenda().text()).toContain('tinta chiara: inferita, da rivedere')
+    expect(wrapper.find('.avvertenza-livelli').text()).toContain('può nascondere la loro struttura')
+    expect(legenda().text()).toContain('Colore più tenue: relazione inferita, da rivedere')
     expect(wrapper.findAll('.etichette li').map(l => l.find('span').text())).toContain('con parentela e matrimonio, feudale')
     // spento un livello dalla legenda
-    await legenda().findAll('li')[2].find('input').setValue(false)
+    await legenda().findAll('.livello')[2].trigger('click')
     await attendi()
     expect(router.currentRoute.value.query.livelli).toBe('parentela')
     expect(grafo().props('relazioni')).toEqual([{ a: 11, b: 12, colore: p.colore, inferita: false }])   // il colore del livello resta il suo
     // spenta la co-presenza: la rete delle sole relazioni
-    await legenda().find('input[type=checkbox]').setValue(false)
+    await legenda().find('.livello').trigger('click')
     await attendi()
     expect(chiamate().at(-1)).toEqual({ portale: 'Textor', livelli: 'parentela', copresenza: '0' })
     expect(wrapper.find('.riquadro-lettura').text()).toContain('La co-presenza è spenta: la rete e le sue misure seguono solo le relazioni dichiarate.')
     expect(wrapper.findAll('.etichette li').map(l => l.find('span').text())).toContain('con parentela e matrimonio, senza co-presenza')
-    expect(legenda().find('.avviso').exists()).toBe(false)
+    expect(wrapper.find('.avvertenza-livelli').exists()).toBe(false)
     // nella modalità avanzata il peso di ogni livello acceso
-    await legenda().find('input[type=checkbox]').setValue(true)
+    await legenda().find('.livello').trigger('click')
     await bottone(wrapper, 'Avanzata').trigger('click')
     await attendi()
     expect(legenda().findAll('input.peso').map(i => i.attributes('aria-label'))).toEqual(['Peso della co-presenza', 'Peso del livello parentela e matrimonio'])
@@ -1063,12 +1063,31 @@ describe('Esplora, banco di lavoro', () => {
     expect(wrapper.find('.riquadro-lettura').text()).toContain('Nessun livello delle relazioni è acceso')
   })
 
+  it('REQ-UI-43 la legenda dei legami sta sul disegno della rete, come sulla mappa: aperta con la sola rete, chiusa accanto alla mappa', async () => {
+    simulaApi(api as never, risposte(conLivelli))
+    const { wrapper, router } = await monta(EsploraView, {}, '/esplora', { GraphCanvas: false })
+    const legenda = () => wrapper.find('.riquadro-grafo .livelli-legenda')
+    const testa = () => legenda().find('.testa')
+    expect(wrapper.findAll('.livelli-legenda')).toHaveLength(1)                          // non più tra i filtri
+    expect(testa().attributes('aria-expanded')).toBe('true')
+    expect(testa().text().replace(/\s+/g, ' ')).toBe('▾Legami 1 di 3')
+    await legenda().findAll('.livello')[1].trigger('click')
+    await attendi()
+    expect(router.currentRoute.value.query.livelli).toBe('parentela')
+    expect(legenda().findAll('.livello').map(b => b.attributes('aria-pressed'))).toEqual(['true', 'true', 'false'])
+    expect(testa().text()).toContain('2 di 3')
+    await router.push('/esplora?livelli=parentela&mostra=insieme'); await attendi()
+    expect(testa().attributes('aria-expanded')).toBe('false')
+    await testa().trigger('click')
+    expect(testa().attributes('aria-expanded')).toBe('true')
+  })
+
   it('REQ-ANA-15 REQ-ANA-16 «Relazioni» senza relazioni nelle fonti scelte e con relazioni fuori dalla rete disegnata', async () => {
     const vuoti = LIVELLI.map(l => ({ ...l, coppie: 0, motivo: 'Nessuna relazione di questo livello nelle fonti scelte.' }))
     simulaApi(api as never, risposte(p => p.unita === 'paragraph'
       ? { ...conLivelli(p, [{ ...LIVELLI[0], coppie: 1 }]), strati: { archi: [{ ...FRATELLI, a: 98, b: 99 }], totale: 1 } }
       : { ...conLivelli(p, vuoti), strati: { archi: [], totale: 0 }, edges: d.rete.edges }))
-    const { wrapper, router } = await monta(EsploraView, {}, '/esplora?domanda=legami')
+    const { wrapper, router } = await monta(EsploraView, {}, '/esplora?domanda=legami', { GraphCanvas: false })
     const lettura = () => wrapper.find('.riquadro-lettura').text()
     await domanda(wrapper, 'Che relazioni dichiarano le fonti').trigger('click')       // nessun livello con relazioni: nulla da accendere
     await attendi()

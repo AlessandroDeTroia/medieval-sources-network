@@ -648,6 +648,15 @@ function cambiaLivelli(v: { livelli: string[]; copresenza: boolean; pesi: Record
   q.copresenza = v.livelli.length ? v.copresenza : true
   q.pesi = v.pesi
 }
+/** La legenda dei legami dentro il riquadro della rete (REQ-UI-43): come sulla mappa, aperta con la sola rete e chiusa accanto
+ *  alla mappa o su uno schermo stretto; chi la apre o la chiude decide per quella vista. */
+const pannelloRete = reactive<Record<string, boolean>>({})
+const legendaReteAperta = computed(() => pannelloRete[vistaEff.value] ?? (vistaEff.value === 'grafo' && window.innerWidth >= 700))
+function apriLegendaRete() { pannelloRete[vistaEff.value] = !legendaReteAperta.value }
+const legendaRete = computed(() => !statoLivelli.value || !disponibili.value.length ? null : {
+  disponibili: disponibili.value, accesi: q.livelli ?? [], copresenza: q.copresenza !== false, pesi: q.pesi ?? {}, colori: coloriLivello.value,
+  avanzata: avanzata.value, unita: UNIT_LABEL[q.unita], inferite: conInferite.value, aperta: legendaReteAperta.value,
+})
 /** Peso nel testo di un legame (unità in comune), anche con i livelli accesi: «compare con» parla solo del testo. */
 const archiPerCoppia = computed(() => new Map((result.value?.strati?.archi ?? []).map(l => [`${l.a}-${l.b}`, l])))
 function pesoTesto(a: number, b: number, w: number) {
@@ -1046,13 +1055,14 @@ const letturaAperta = ref(true)
 const tempoAperto = ref(true)
 /** Le note sulla rete (rete ridotta, documenti esclusi, avvertenze): una voce sotto il grafo, che le apre sopra di esso. */
 const noteAperte = ref(false)
+const avvertenzeLivelli = computed(() => livelliAggiornati.value ? statoLivelli.value?.avvertenze ?? [] : [])
 const note = computed(() => {
   const r = result.value, fuoriRete = (r?.persone ?? []).filter(x => !x.nella_rete).length
   const eredi = !!(r?.esclusi.periodo && q.ereditate && r.date?.documenti_con_data_ereditata)
   const nascosti = !!(visibile.value as { nascosti?: number } | null)?.nascosti
   return {
     quante: [ridotta.value, r?.esclusi.periodo, eredi, vitaAttiva.value, stats.value.atti_concordanti, saved.value, nascosti, avvisoGrafo.value, narrativa.value]
-      .filter(Boolean).length + fuoriRete,
+      .filter(Boolean).length + fuoriRete + avvertenzeLivelli.value.length,
     forti: !!ridotta.value || eredi || nascosti || fuoriRete > 0 || !sameAsSaved.value,
   }
 })
@@ -1219,19 +1229,6 @@ onBeforeUnmount(() => {
         </div>
       </div>
 
-      <!-- quali legami disegnare è una scelta come le altre: sta con i filtri, e lascia al grafo tutta l'altezza -->
-      <section v-if="graph && conGrafo" class="card legami-grafo">
-        <LivelliLegenda v-if="conGrafo && statoLivelli && disponibili.length" :disponibili="disponibili" :accesi="q.livelli ?? []"
-                        :copresenza="q.copresenza !== false" :pesi="q.pesi ?? {}" :colori="coloriLivello" :avanzata="avanzata"
-                        :unita="UNIT_LABEL[q.unita]" :avvertenze="livelliAggiornati ? statoLivelli.avvertenze : []" :inferite="conInferite"
-                        @cambia="cambiaLivelli"><p>Legame grigio: co-presenza {{ UNIT_LABEL[q.unita] }}, cioè chi è citato con chi,
-          non che rapporto c'era.<template v-if="q.livelli?.length"> Gli archi colorati sono le relazioni dichiarate dalle fonti, anche tra chi non è
-          citato insieme: un clic su un legame ne mostra tipi, livelli e prove</template><template v-else-if="!STATIC"> Le relazioni dichiarate (parentele,
-          uffici, signorie, origine) si accendono qui sopra o con la domanda <a href="#" @click.prevent="scegliDomanda('legami')">«Relazioni»</a></template><template
-            v-if="avanzata && !STATIC">; le misure per livello sono nel riquadro «Livelli»</template><template v-if="!STATIC">.</template>
-          </p></LivelliLegenda>
-      </section>
-
       <section class="card">
         <h2>Periodo</h2>
         <template v-if="anniPeriodo && (avail?.anni || q.ereditate)">
@@ -1328,6 +1325,8 @@ onBeforeUnmount(() => {
             <GraphCanvas v-if="visibile?.nodes.length" :riempi="aSchermo" senza-schermo :run="visibile" :size-by="dimensione" :color-by="colore" :focus="q.persone" :selected="selected"
                          :accesi="accesiGrafo" :anelli="comuni" :primi="primiDomanda" :ponti="pontiNelGrafo" :semplice="!avanzata" :relazioni="archiRelazione"
                          :fissa="fissa" :legame="legameScelto" @select="scegliNodo" @deselect="sfondo" @non-trovato="cercaFuori" @select-edge="scegliLegame">
+              <!-- i tipi di legame si accendono e si spengono sul disegno, come sulla mappa -->
+              <template #sopra><LivelliLegenda v-if="legendaRete" v-bind="legendaRete" @cambia="cambiaLivelli" @apri="apriLegendaRete" /></template>
               <template #trovati>
                 <div class="fuori-rete small" role="status">
                   <template v-if="cercando"><LoaderCircle class="gira" :size="14" aria-hidden="true" /> Non è tra i nodi disegnati: cerco nell'ambito…</template>
@@ -1345,6 +1344,8 @@ onBeforeUnmount(() => {
             </GraphCanvas>
             <p v-else-if="graph.nodes.length" class="card muted">Nessun legame con il peso minimo scelto. <a href="#" @click.prevent="mostraTutto">Disegna tutto</a>.</p>
             <p v-else class="card muted">Nessun legame con questi filtri.</p>
+            <!-- senza disegno la legenda resta: da qui si riaccende ciò che si è spento -->
+            <LivelliLegenda v-if="!visibile?.nodes.length && legendaRete" v-bind="legendaRete" @cambia="cambiaLivelli" @apri="apriLegendaRete" />
           </div>
           <div v-if="conMappa" class="riquadro-mappa">
             <!-- legenda e tipi di legame stanno in un pannello dentro la mappa: fuori la schiacciavano -->
@@ -1507,6 +1508,7 @@ onBeforeUnmount(() => {
                 {{ numero(ridotta.archi) }} archi su {{ numero(ridotta.archi_totali) }}; le misure sono calcolate su quelli mostrati.
                 Per il resto restringi le fonti o il periodo, oppure cerca una persona con «trova un nodo» e stringi la rete intorno a lei.</details></p>
           </div>
+          <p v-for="a in avvertenzeLivelli" :key="a" class="small avvertenza-livelli">{{ a }}</p>
           <p v-if="avanzata" class="small">{{ stats.nodi ?? 0 }} nodi, {{ stats.archi ?? 0 }} archi nella rete calcolata · co-presenza {{ UNIT_LABEL[q.unita] }}
             <template v-if="result?.vista?.tipo === 'personale'"> · <span class="tag personale" title="Le tue decisioni sulle schede, sopra la base comune">con le mie {{ result.vista.decisioni }} decisioni</span></template>
           </p>
@@ -1863,6 +1865,7 @@ legend { font-size: .85rem; color: var(--muted); margin-bottom: .2rem; padding: 
 .viste-corpo.insieme { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); --altezza-mappa: clamp(320px, 62vh, 560px); }
 @media (max-width: 1100px) { .viste-corpo.insieme { grid-template-columns: minmax(0, 1fr); } }
 .viste-corpo.mappa { --altezza-mappa: clamp(320px, 62vh, 600px); }
+.riquadro-grafo { position: relative; }
 .mappa-con-pannello { position: relative; }
 .pannello-mappa { position: absolute; top: .5rem; right: .5rem; z-index: 1001; max-width: min(17rem, calc(100% - 4.5rem));
   max-height: calc(100% - 2.6rem); overflow-y: auto; background: color-mix(in srgb, var(--surface) 94%, transparent);

@@ -1,22 +1,23 @@
-<!-- Legenda dei legami che è anche il comando dei livelli (REQ-ANA-15). Ogni livello si accende e si spegne con il suo
-     campione di colore e tratto: la co-presenza nel testo sottile e grigia, le relazioni dichiarate spesse e del colore
-     del loro livello. Un livello senza relazioni nelle fonti scelte resta spento, con il motivo. Nella modalità avanzata
+<!-- Legenda dei legami che è anche il comando dei livelli (REQ-ANA-15). È un pannello sul disegno della rete, come quello
+     della mappa (REQ-UI-43), e si apre e si chiude. Ogni livello si accende e si spegne con il suo campione di colore:
+     grigio per la co-presenza nel testo, il colore del livello per le relazioni dichiarate. Un livello senza relazioni nelle fonti scelte resta spento, con il motivo. Nella modalità avanzata
      ogni livello acceso ha un peso: il legame disegnato è la somma pesata dei livelli. Se la co-presenza è accesa con
-     altri livelli il server avverte che può nascondere la struttura delle relazioni: la rete aggregata perde
+     altri livelli il server avverte, nelle note sulla rete, che può nascondere la struttura delle relazioni: la rete aggregata perde
      l'informazione su quale livello regge un legame (Kivelä et al. 2014).
      Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516). -->
 <script setup lang="ts">
 import { computed } from 'vue'
-import { COPRESENZA, PESO_MASSIMO, type LivelloDisponibile } from '../api'
+import { COPRESENZA, PESO_MASSIMO, STATIC, type LivelloDisponibile } from '../api'
 import PerSaperneDiPiu from './PerSaperneDiPiu.vue'
 
 const props = defineProps<{
   disponibili: LivelloDisponibile[]; accesi: string[]; copresenza: boolean; pesi: Record<string, number>
-  colori: Record<string, string>; avanzata: boolean; unita: string; avvertenze: string[]
+  colori: Record<string, string>; avanzata: boolean; unita: string
   /** ci sono relazioni inferite (tinta chiara) tra quelle disegnate */
   inferite?: boolean
+  aperta: boolean
 }>()
-const emit = defineEmits<{ cambia: [v: { livelli: string[]; copresenza: boolean; pesi: Record<string, number> }] }>()
+const emit = defineEmits<{ cambia: [v: { livelli: string[]; copresenza: boolean; pesi: Record<string, number> }]; apri: [] }>()
 
 const attivabili = computed(() => props.disponibili.filter(l => l.coppie > 0 || props.accesi.includes(l.codice)))
 /** I livelli spenti, raggruppati per motivo: una riga per motivo, non una per livello. */
@@ -28,6 +29,8 @@ const spenti = computed(() => {
   }
   return [...per.entries()].map(([motivo, nomi]) => ({ motivo, nomi }))
 })
+/** Quanti tipi di legame si vedono, su quanti ce ne sono nell'ambito: si legge anche a pannello chiuso. */
+const inVista = computed(() => props.accesi.length + (props.copresenza ? 1 : 0))
 const num = (v: number) => v.toLocaleString('it-IT')
 
 function invia(livelli: string[], copresenza: boolean, pesi: Record<string, number> = props.pesi) {
@@ -47,52 +50,69 @@ const peso = (codice: string) => props.pesi[codice] ?? 1
 </script>
 
 <template>
-  <fieldset class="livelli-legenda small" aria-describedby="livelli-legenda-nota">
-    <legend>Legami nel grafo</legend>
-    <ul>
-      <li>
-        <label :title="accesi.length ? '' : 'La co-presenza si spegne quando è acceso almeno un livello di relazioni'">
-          <input type="checkbox" :checked="copresenza" :disabled="!accesi.length" @change="invia(accesi, !copresenza)" />
-          <span class="tratto testo" aria-hidden="true"></span> citati {{ unita }}</label>
-        <input v-if="avanzata && copresenza && accesi.length" type="number" class="peso" min="0.1" :max="PESO_MASSIMO" step="0.1"
-               :value="peso(COPRESENZA)" aria-label="Peso della co-presenza" @change="pesa(COPRESENZA, ($event.target as HTMLInputElement).value)" />
-      </li>
-      <li v-for="l in attivabili" :key="l.codice">
-        <label :title="`${num(l.coppie)} ${l.coppie === 1 ? 'coppia legata' : 'coppie legate'} nell'ambito`">
-          <input type="checkbox" :checked="accesi.includes(l.codice)" @change="alterna(l.codice)" />
-          <span class="tratto relazione" :style="{ background: colori[l.codice] }" aria-hidden="true"></span>
-          {{ l.etichetta }} <small class="muted">({{ num(l.coppie) }})</small></label>
-        <input v-if="avanzata && accesi.includes(l.codice)" type="number" class="peso" min="0.1" :max="PESO_MASSIMO" step="0.1"
-               :value="peso(l.codice)" :aria-label="`Peso del livello ${l.etichetta}`" @change="pesa(l.codice, ($event.target as HTMLInputElement).value)" />
-      </li>
-    </ul>
-    <PerSaperneDiPiu class="nota">
-    <p id="livelli-legenda-nota">
-      <template v-if="accesi.length">Misure, «In evidenza», colori e dimensioni dei nodi seguono i livelli accesi<template v-if="avanzata">; il
-        legame pesa la somma dei livelli per il loro peso</template>.</template>
-      <template v-else>Accendi un livello per aggiungere alla rete le relazioni dichiarate dalle fonti: misure e disegno si ricalcolano.</template>
-      <template v-if="inferite"> Tinta piena: relazione dichiarata o convalidata; tinta chiara: inferita, da rivedere.</template>
-    </p>
-    <p v-for="s in spenti" :key="s.motivo" class="spento"><span class="nomi">{{ s.nomi.join(', ') }}</span>: {{ s.motivo }}</p>
-    <slot />
-    </PerSaperneDiPiu>
-    <p v-for="(a, i) in avvertenze" :key="i" class="avviso" role="status">{{ a }}</p>
-  </fieldset>
+  <section class="livelli-legenda" :class="{ aperta }" aria-label="Legami nel grafo">
+    <button type="button" class="testa" :aria-expanded="aperta" aria-controls="livelli-legenda-corpo" @click="emit('apri')">
+      <span class="freccia" aria-hidden="true">{{ aperta ? '▾' : '▸' }}</span>
+      <span class="pallini" aria-hidden="true"><span v-if="copresenza" class="campione testo"></span><span
+        v-for="k in accesi" :key="k" class="campione" :style="{ background: colori[k] }"></span></span>Legami
+      <small class="muted">{{ inVista }} di {{ attivabili.length + 1 }}</small></button>
+    <div v-show="aperta" id="livelli-legenda-corpo">
+      <ul>
+        <li>
+          <button type="button" class="livello" :aria-pressed="copresenza" :disabled="!accesi.length"
+                  :title="accesi.length ? '' : 'La co-presenza si spegne quando è acceso almeno un livello di relazioni'"
+                  @click="invia(accesi, !copresenza)">
+            <span class="campione testo" aria-hidden="true"></span>citati {{ unita }}</button>
+          <input v-if="avanzata && copresenza && accesi.length" type="number" class="peso" min="0.1" :max="PESO_MASSIMO" step="0.1"
+                 :value="peso(COPRESENZA)" aria-label="Peso della co-presenza" @change="pesa(COPRESENZA, ($event.target as HTMLInputElement).value)" />
+        </li>
+        <li v-for="l in attivabili" :key="l.codice">
+          <button type="button" class="livello" :aria-pressed="accesi.includes(l.codice)"
+                  :title="`${num(l.coppie)} ${l.coppie === 1 ? 'coppia legata' : 'coppie legate'} nell'ambito`" @click="alterna(l.codice)">
+            <span class="campione" :style="{ background: colori[l.codice] }" aria-hidden="true"></span>{{ l.etichetta }}
+            <small class="muted">{{ num(l.coppie) }}</small></button>
+          <input v-if="avanzata && accesi.includes(l.codice)" type="number" class="peso" min="0.1" :max="PESO_MASSIMO" step="0.1"
+                 :value="peso(l.codice)" :aria-label="`Peso del livello ${l.etichetta}`" @change="pesa(l.codice, ($event.target as HTMLInputElement).value)" />
+        </li>
+      </ul>
+      <PerSaperneDiPiu class="nota">
+        <p>
+          <template v-if="accesi.length">Misure, «In evidenza», colori e dimensioni dei nodi seguono i livelli accesi<template v-if="avanzata">; il
+            legame pesa la somma dei livelli per il loro peso</template>.</template>
+          <template v-else-if="!STATIC">Accendi un livello per aggiungere alla rete le relazioni dichiarate dalle fonti: misure e disegno si ricalcolano.</template>
+          <template v-if="inferite"> Colore più tenue: relazione inferita, da rivedere.</template>
+        </p>
+        <p v-for="s in spenti" :key="s.motivo" class="spento"><span class="nomi">{{ s.nomi.join(', ') }}</span>: {{ s.motivo }}</p>
+        <p>Legame grigio: co-presenza {{ unita }}, cioè chi è citato con chi, non che rapporto c'era.<template v-if="accesi.length"> Gli
+          archi colorati sono le relazioni dichiarate dalle fonti, anche tra chi non è citato insieme: un clic su un legame ne mostra
+          tipi, livelli e prove.</template><template v-if="avanzata && !STATIC"> Le misure per livello sono nel riquadro «Livelli».</template></p>
+      </PerSaperneDiPiu>
+    </div>
+  </section>
 </template>
 
 <style scoped>
-.livelli-legenda { border: 1px solid var(--line); border-radius: var(--radius); padding: .35rem .6rem .45rem; margin: .5rem 0 0; }
-.livelli-legenda legend { font-size: .82rem; color: var(--muted); padding: 0 .25rem; }
-ul { display: flex; flex-wrap: wrap; gap: .25rem 1.1rem; list-style: none; margin: 0; padding: 0; }
-li { display: inline-flex; align-items: center; gap: .3rem; }
-label { display: inline-flex; flex-direction: row; align-items: center; gap: .35rem; cursor: pointer; color: var(--ink); font-size: .85rem; }
-input[type=checkbox] { margin: 0; padding: 0; min-height: 0; }
-input[type=checkbox]:disabled + .tratto { opacity: .6; }
-.tratto { display: inline-block; width: 1.5rem; border-radius: 2px; }
-.tratto.testo { height: 2px; background: var(--graph-edge, #d6cfc2); outline: 1px solid var(--line); outline-offset: 0; }
-.tratto.relazione { height: 4px; }
-.peso { width: 4.2rem; font-size: .8rem; padding: .05rem .3rem; }
-.nota { margin: .3rem 0 0; }
+.livelli-legenda { position: absolute; top: .5rem; right: .5rem; z-index: 3; box-sizing: border-box; width: max-content; max-width: min(17rem, calc(100% - 1rem));
+  max-height: calc(100% - 1rem); overflow-y: auto; background: color-mix(in srgb, var(--surface) 94%, transparent);
+  border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 1px 6px rgb(0 0 0 / .15); padding: .25rem .5rem; font-size: .8rem; }
+.testa { all: unset; box-sizing: border-box; cursor: pointer; font-weight: 600; display: flex; align-items: center; gap: .35rem; padding: .1rem 0;
+  width: 100%; color: var(--ink); }
+.testa:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; border-radius: 3px; }
+.aperta .testa { margin-bottom: .25rem; }
+.freccia { color: var(--muted); width: .7rem; }
+.pallini { display: inline-flex; }
+.campione { display: inline-block; flex: none; width: .7rem; height: .7rem; border-radius: 50%; }
+.campione.testo { background: color-mix(in srgb, var(--graph-edge, #d6cfc2) 80%, var(--ink)); }
+.pallini .campione { width: .55rem; height: .55rem; margin-right: -.15rem; border: 1px solid var(--surface); }
+ul { display: flex; flex-direction: column; gap: .3rem; list-style: none; margin: 0; padding: 0; }
+li { display: flex; align-items: center; gap: .3rem; }
+.livello { flex: 1; display: inline-flex; align-items: center; gap: .4rem; min-height: 0; padding: .15rem .5rem; font-size: .8rem; text-align: left;
+  background: var(--surface); color: var(--muted); border: 1px solid var(--line); border-radius: 999px; }
+.livello small { margin-left: auto; }
+.livello[aria-pressed=true] { color: var(--ink); border-color: var(--ink); }
+.livello[aria-pressed=false] .campione { opacity: .3; }
+.livello:disabled { opacity: 1; cursor: default; }
+.peso { width: 3.6rem; min-height: 0; font-size: .8rem; padding: .05rem .3rem; }
+.nota { margin: .3rem 0 .1rem; }
 .nomi { font-style: italic; }
-.avviso { margin: .35rem 0 0; }
 </style>
