@@ -237,3 +237,13 @@ def test_pagina_del_progetto_negli_indici_solo_se_c_e_una_parte_pubblica(db, ano
     assert re.search(r'rel="canonical" href="https?://[^/"]+/"', chiedi_testa(anonimo, "/progetto"))
     settings.ACCESSO_RISERVATO = True                    # del tutto riservato: fuori dagli indici come il resto
     assert "noindex" in chiedi_testa(anonimo, "/")
+
+
+@pytest.mark.req("REQ-UI-51", "REQ-UI-52", "REQ-NF-13")
+@pytest.mark.parametrize("percorso,titolo", [("/privacy", "Informativa sulla privacy"), ("/note-legali", "Note legali"),
+                                             ("/come-citare", "Come citare")])
+def test_pagine_del_pie_di_pagina_con_la_loro_testata_anche_riservate_ma_non_indicizzate(db, anonimo, settings, percorso, titolo):
+    for riservato in (False, True):
+        settings.ACCESSO_RISERVATO = riservato
+        html = chiedi_testa(anonimo, percorso)
+        assert f"<title>{titolo} – Medieval Sources Network</title>" in html and "noindex" in html

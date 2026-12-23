@@ -13,7 +13,8 @@ esatti che quella sezione usa: nessuna scrittura (salvare una rete, decisioni, p
 intero, non per prefisso: /api/esplora/ non apre /api/esplora/salva/. Le letture senza accesso sono limitate per
 indirizzo (MSN_LETTURE_PUBBLICHE, 300 al minuto se non indicato): i calcoli di Esplora costano.
 
-La pagina «Il progetto» (REQ-UI-49) si apre insieme alle sezioni pubbliche, ma non legge nulla dall'API: qui non compare.
+La pagina «Il progetto» (REQ-UI-49) si apre insieme alle sezioni pubbliche e le pagine del piè di pagina (privacy, note
+legali, come citare: REQ-UI-51, REQ-UI-52) si leggono sempre, ma non leggono nulla dall'API: qui non compaiono.
 
 Gli account dei tester si creano con `manage.py crea_tester` o dall'amministrazione. I tentativi di
 accesso sono limitati per indirizzo (MSN_TENTATIVI_ACCESSO, 10 al minuto se non indicato).
