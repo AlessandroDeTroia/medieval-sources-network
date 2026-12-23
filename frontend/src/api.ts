@@ -496,7 +496,8 @@ export interface Project {
   plugins: { tipo: string; nome: string; versione: string; descrizione: string; riferimenti: string[] }[]
 }
 
-function csrf(): string {
+/** Il cookie CSRF, che il server imposta con la lettura della sessione; vuoto se manca. */
+export function csrf(): string {
   return document.cookie.split('; ').find(c => c.startsWith('csrftoken='))?.split('=')[1] ?? ''
 }
 
