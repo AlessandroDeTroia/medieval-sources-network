@@ -688,6 +688,7 @@ class MezzogiornoConnector:
             **edition_meta,
             "portal": "Mezzogiorno medievale",
             "version": f"conversione {last_change}" if last_change else None,
+            "data_edizione": last_change,           # anche solo anno o mese
             "generated_on": last_change[:10] if last_change and len(last_change) >= 10 else None,
             "file": path.name, "sha256": sha, "imported_on": date.today().isoformat(),
             "connector": self.name, "documenti": len(members),

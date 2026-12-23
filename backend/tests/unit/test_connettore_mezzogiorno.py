@@ -7,6 +7,7 @@ Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-
 """
 import hashlib
 import json
+import re
 import zipfile
 
 import pytest
@@ -14,7 +15,7 @@ import pytest
 from rfm import plugins
 from rfm.connectors.mezzogiorno import ENV_AUTHORITY, MezzogiornoConnector, _ortho
 from rfm.plugins import CONFIG_DIR
-from rfm.validation import Validator
+from rfm.validation import Validator, metadati_mancanti
 
 from ..conftest import FIXTURES
 
@@ -76,12 +77,27 @@ def test_metadati_di_edizione_versione_doi_licenza_e_impronte(corpus):
     assert meta["doi"] == "10.0000/prova"
     assert meta["licence"] == "https://creativecommons.org/licenses/by-nc-sa/4.0/"
     assert meta["version"] == "conversione 2026-11-27" and meta["generated_on"] == "2026-11-27"
+    assert meta["data_edizione"] == "2026-11-27" and metadati_mancanti(meta) == []
     assert meta["arco_cronologico"] == [1291, 1292]
     assert meta["schemas"] == ["../../schema/tei_all.rng"]
     assert "bizantina" in meta["dating_style"][0]
     luoghi = (FIXTURES / "mezzogiorno" / "luoghi.xml").read_bytes()
     assert meta["authority"]["luoghi"]["sha256"] == hashlib.sha256(luoghi).hexdigest()
     assert meta["authority"]["luoghi"]["voci"] == 6 and meta["authority"]["persone"]["voci"] == 1
+
+
+@pytest.mark.req("REQ-VAL-15")
+@pytest.mark.parametrize("data, mancanti", [(None, ["version", "date"]), ("2026-11", [])])
+def test_edizione_senza_data_di_revisione_o_con_il_solo_mese(connettore, tmp_path, data, mancanti):
+    copia = tmp_path / "ed01"
+    copia.mkdir()
+    for f in ED.glob("*.xml"):
+        testo = re.sub(r'(<change\b[^>]*?) when="[^"]*"', rf'\1 when="{data}"' if data else r"\1",
+                       f.read_text(encoding="utf-8"))
+        (copia / f.name).write_text(testo, encoding="utf-8")
+    meta = connettore.load(copia, "prova").meta
+    assert metadati_mancanti(meta) == mancanti
+    assert meta["generated_on"] is None                         # senza il giorno il ritardo non si misura
 
 
 @pytest.mark.req("REQ-CON-01")

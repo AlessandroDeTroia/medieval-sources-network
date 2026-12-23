@@ -53,6 +53,24 @@ API: `POST /api/fonti/<id>/attiva/`, solo amministratori.
 
 Per le ricerche ci sono `versioni_in_uso(anche_disattivate=True)` e il campo `attiva` della fonte.
 
+## Metadati mancanti (REQ-VAL-15)
+
+A ogni importazione, rielaborazione e ricontrollo si guarda se l'edizione dichiara DOI, licenza, versione e data. Se
+ne manca qualcuno, un'anomalia sola (`metadati_mancanti`, gravità media) dice quali. È un'osservazione: il dato
+resta. Le edizioni già importate la ricevono al primo controllo, senza reimportarle.
+
+| Connettore | Da dove vengono versione e data |
+|---|---|
+| Textor | la nota «Generato da Textor … il …» |
+| Mezzogiorno medievale | l'ultima revisione dichiarata (`revisionDesc/change/@when`), anche con il solo anno o mese |
+| openMGH | la data di generazione del file (`publicationStmt/date/@when`) |
+
+- Nessuno dei tre portali numera le edizioni: la versione si ricava dalla data, quindi oggi le due mancano insieme.
+- La data dell'edizione (`data_edizione`) è distinta da quella che misura il ritardo del portale (`generated_on`), che
+  richiede il giorno e non vale per openMGH, i cui file non cambiano.
+- L'anomalia è una per edizione: se è già stata rivista e poi manca un metadato in più, la decisione resta e cambia
+  l'elenco.
+
 ## Confronto con la versione precedente (REQ-VAL-16)
 
 A ogni importazione, rielaborazione e ricontrollo la versione si confronta con quella importata subito prima
