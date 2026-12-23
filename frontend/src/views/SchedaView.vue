@@ -292,7 +292,8 @@ const gruppiVicini = computed<{ titolo: string; voci: VicinoScheda[]; classe: st
     <p v-if="esito" class="esito small" role="status">{{ esito }}</p>
 
     <p v-if="senzaMenzioni" class="avviso-blu senza"><Unlink :size="15" aria-hidden="true" /> Nessuna fonte in uso cita questa scheda: la fonte da cui viene
-      è stata cancellata, scollegata o aggiornata, oppure la elenca solo nell'indice. Resta nella base, ma non compare nell'elenco.</p>
+      è stata cancellata, scollegata o aggiornata, oppure la elenca solo nell'indice. Non compare nell'elenco. Se nessuna versione di nessuna
+      fonte la cita e nessuno ci ha lavorato, la pulizia notturna la elimina.</p>
 
     <!-- i quattro numeri -->
     <p v-if="!profilo && caricoProfilo" class="attesa-scheda"><Rotella testo="Conto menzioni, fonti e anni…" /></p>
