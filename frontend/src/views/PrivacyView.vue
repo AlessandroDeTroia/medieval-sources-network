@@ -26,9 +26,9 @@ import { CREDITI as C, PRIVACY as P } from '../crediti'
 
     <h2>Quali dati, e perché</h2>
     <h3>Chi consulta il portale</h3>
-    <p>Il server registra le richieste che riceve: indirizzo IP, data e ora, pagina o dato richiesto, esito, tipo di browser
-      e pagina di provenienza. L'indirizzo IP serve anche a contare per un minuto le richieste e i tentativi di accesso, per
-      fermare gli abusi. La base giuridica è il legittimo interesse a tenere il portale sicuro e funzionante (art. 6, par.
+    <p>Il portale tiene un registro delle richieste con data e ora, pagina o dato richiesto, esito, tipo di browser e pagina di
+      provenienza, senza l'indirizzo IP. L'indirizzo IP serve a rispondere e a contare per un minuto le richieste e i
+      tentativi di accesso, per fermare gli abusi; può comparire nei messaggi d'errore del server. La base giuridica è il legittimo interesse a tenere il portale sicuro e funzionante (art. 6, par.
       1, lett. f).</p>
     <h3>Chi ha un account</h3>
     <p>Gli account li crea un amministratore. Il portale conserva nome utente, password in forma cifrata non reversibile, date
@@ -80,8 +80,8 @@ import { CREDITI as C, PRIVACY as P } from '../crediti'
 
     <h2>Per quanto tempo</h2>
     <ul>
-      <li><strong>Registri delle richieste:</strong> non hanno una scadenza fissa; si cancellano quando il servizio che li
-        scrive viene ricreato, di solito a un aggiornamento del portale.</li>
+      <li><strong>Registro delle richieste:</strong> senza indirizzi IP; si cancella quando il servizio che lo scrive viene
+        ricreato, di solito a un aggiornamento del portale.</li>
       <li><strong>Account:</strong> finché l'account esiste. Se viene eliminato, si eliminano anche le decisioni personali, le
         proposte, le segnalazioni e le notifiche; il nome utente può restare nella storia dei dati a cui ha contribuito.</li>
       <li><strong>Notifiche:</strong> di quelle già lette si tengono le 200 più recenti.</li>

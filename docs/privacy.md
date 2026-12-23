@@ -13,7 +13,7 @@ Chi cambia una di queste cose aggiorna anche il testo e la data:
 
 | Che cosa dice | Da dove viene |
 |---|---|
-| Registri delle richieste, senza scadenza fissa | nginx dell'interfaccia nei registri di Docker; `docker-compose.yml` non imposta una durata |
+| Registro delle richieste senza indirizzi IP (REQ-NF-21) | `log_format senza_indirizzi` in `frontend/nginx.conf`; sta nei registri di Docker. Gunicorn non registra le richieste. Caddy lo fa solo se nel Caddyfile c'è `log`: non aggiungerlo, o cambiare il testo |
 | Indirizzo IP contato per un minuto | `config/accesso.py`, `DEFAULT_THROTTLE_RATES` in `config/settings.py` |
 | `csrftoken` (un anno), `sessionid` (due settimane), `messages` | valori predefiniti di Django |
 | `msn-tema` | `frontend/src/tema.ts` |
