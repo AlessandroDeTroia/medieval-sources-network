@@ -5,13 +5,13 @@ import type { Component } from 'vue'
 import { vi } from 'vitest'
 
 export const routes = [
-  { path: '/', name: 'fonti', component: { template: '<div/>' } },
+  { path: '/', name: 'progetto', component: { template: '<div/>' } },
+  { path: '/fonti', name: 'fonti', component: { template: '<div/>' } },
   { path: '/lettore/:version', name: 'lettore', component: { template: '<div/>' } },
   { path: '/schede', name: 'schede', component: { template: '<div/>' } },
   { path: '/schede/:id', name: 'scheda', component: { template: '<div/>' } },
   { path: '/esplora', name: 'esplora', component: { template: '<div/>' } },
   { path: '/bibliografia', name: 'bibliografia', component: { template: '<div/>' } },
-  { path: '/progetto', name: 'progetto', component: { template: '<div/>' } },
   { path: '/come-citare', name: 'come-citare', component: { template: '<div/>' } },
   { path: '/note-legali', name: 'note-legali', component: { template: '<div/>' } },
   { path: '/privacy', name: 'privacy', component: { template: '<div/>' } },

@@ -94,7 +94,7 @@ describe('Pagina di accesso', () => {
     expect(wrapper.find('[role=alert]').text()).toContain('Troppi tentativi')
     await wrapper.find('form').trigger('submit')
     await flushPromises()
-    expect(r.currentRoute.value.fullPath).toBe('/')
+    expect(r.currentRoute.value.fullPath).toBe('/fonti')
   })
 })
 
@@ -196,8 +196,10 @@ describe('Portale riservato', () => {
     const VISITATORE = { ...ANONIMO, sezioni_pubbliche: ['esplora'] }
     fetchMock.mockReturnValue(risposta(200, VISITATORE))
     await router.push('/')
-    expect(router.currentRoute.value.name).toBe('esplora')                       // la pagina iniziale porta a Esplora
-    for (const path of ['/schede', '/schede/11', '/lettore/7?documento=4', '/revisione', '/amministrazione?scheda=proposte']) {
+    expect(router.currentRoute.value.name).toBe('progetto')                      // la pagina iniziale presenta il progetto (REQ-UI-49)
+    await router.push('/progetto')
+    expect(router.currentRoute.value.fullPath).toBe('/')
+    for (const path of ['/fonti', '/schede', '/schede/11', '/lettore/7?documento=4', '/revisione', '/amministrazione?scheda=proposte']) {
       await router.push(path)
       expect(router.currentRoute.value.name, path).toBe('accedi')
       expect(router.currentRoute.value.query.dopo).toBe(path)
@@ -210,7 +212,7 @@ describe('Portale riservato', () => {
 
     const app = mount(App, { global: { plugins: [router], stubs: { RouterView: true } } })
     await flushPromises()
-    expect(app.findAll('nav.principale a').map(v => v.attributes('aria-label'))).toEqual(['Esplora le reti', 'Il progetto'])
+    expect(app.findAll('nav.principale a').map(v => v.attributes('aria-label'))).toEqual(['Il progetto', 'Esplora le reti'])
     expect(app.find('.accedi').text()).toBe('Accedi')
     expect(app.find('.campanella').exists()).toBe(false)
     // un 401 mentre si è in Esplora non porta via il visitatore
@@ -248,7 +250,7 @@ describe('Portale riservato', () => {
     // menu con icone: il nome della sezione resta come etichetta e come nome accessibile
     const voci = app.findAll('nav.principale a')
     expect(voci.map(v => v.attributes('aria-label'))).toEqual(
-      ['Fonti e corpus', 'Schede di persone e gruppi', 'Esplora le reti', 'Coda di revisione', 'Bibliografia per temi', 'Il progetto', 'Amministrazione'])
-    expect(voci[1].classes()).toContain('attiva')
+      ['Il progetto', 'Fonti e corpus', 'Schede di persone e gruppi', 'Esplora le reti', 'Coda di revisione', 'Bibliografia per temi', 'Amministrazione'])
+    expect(voci[2].classes()).toContain('attiva')
   })
 })

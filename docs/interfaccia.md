@@ -512,10 +512,14 @@ Il codice è in `rfm.plugins.Opzione` e `apps/sources/opzioni.py`.
 
 ## Il progetto
 
-Richiesta di Alessandro De Troia del 23 dicembre 2026 (REQ-UI-49). La pagina **Il progetto** (`/progetto`) presenta il
+Richiesta di Alessandro De Troia del 23 dicembre 2026 (REQ-UI-49). **Il progetto** è la pagina iniziale (`/`) e la prima voce del menu; presenta il
 portale a chi non lo conosce: che cos'è, i motivi, le fonti, come leggere le reti, i progetti collegati, gli autori, le
 licenze.
 
+- Fonti e corpus, prima pagina iniziale, sta in `/fonti`. `/progetto` porta a `/`. Dopo l'accesso, se non c'è una pagina da
+  riaprire, si va alle fonti. Le notifiche e le attività registrate prima con `/` portano a `/fonti`.
+- L'indice a sinistra porta alle sezioni e segna quella che si sta leggendo. Ogni sezione ha il suo indirizzo, per esempio
+  `/#autori`. Sul telefono l'indice sta sopra il testo.
 - I motivi riprendono le note di metodo: [domande-reti-storiche.md](domande-reti-storiche.md),
   [comprensione-delle-reti.md](comprensione-delle-reti.md) e [rete-o-documentazione.md](rete-o-documentazione.md).
 - Le descrizioni di CESURA, Textor e Mezzogiorno medievale sono ricavate dai loro siti, letti il 23 dicembre 2026. Stanno

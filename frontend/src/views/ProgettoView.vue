@@ -1,12 +1,57 @@
-<!-- Il progetto (REQ-UI-49): che cos'è il portale, perché esiste, come si legge, chi lo fa e a quali progetti è legato.
+<!-- Il progetto (REQ-UI-49), pagina iniziale del portale: che cos'è il portale, perché esiste, come si legge, chi lo fa e a quali progetti è legato.
      Pagina di soli testi, aperta anche ai visitatori quando il portale riservato ha una parte pubblica: per questo i
      collegamenti alle altre sezioni compaiono solo a chi le può aprire.
      Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516), AGPL-3.0-or-later -->
 <script setup lang="ts">
+import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { CREDITI as C, PROGETTI_COLLEGATI } from '../crediti'
 import { sessione, sezionePubblica } from '../sessione'
 
 const aperta = (nome: string) => sezionePubblica(sessione.value, nome)
+
+// L'indice a sinistra: porta alle sezioni e dice quale si sta leggendo
+const SEZIONI = [
+  { id: 'motivi', nome: 'Perché questo portale' },
+  { id: 'fonti', nome: 'Le fonti' },
+  { id: 'leggere', nome: 'Come leggere le reti' },
+  { id: 'collegati', nome: 'I progetti collegati' },
+  { id: 'autori', nome: 'Gli autori' },
+  { id: 'riuso', nome: 'Codice, dati e citazione' },
+] as const
+const route = useRoute()
+const corrente = ref('')
+/** Dove si è fermata la pagina dopo un clic: finché non si scorre resta segnata la sezione scelta, anche se è
+ *  troppo vicina al fondo per arrivare in cima alla finestra. */
+let ferma: number | null = null
+
+function segui() {
+  if (ferma !== null && Math.abs(window.scrollY - ferma) < 2) return
+  ferma = null
+  const fondo = window.scrollY > 0 && window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2
+  const lette = SEZIONI.filter(s => (document.getElementById(s.id)?.getBoundingClientRect().top ?? Infinity) <= window.innerHeight * 0.3)
+  corrente.value = fondo ? SEZIONI[SEZIONI.length - 1].id : lette[lette.length - 1]?.id ?? ''
+}
+function scelta(hash: string) {
+  const s = SEZIONI.find(x => `#${x.id}` === hash)
+  if (!s) return
+  corrente.value = s.id
+  // due fotogrammi: il router ha già portato la pagina alla sezione
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    // tornando indietro la pagina ritrova il punto di prima, che può essere lontano dalla sezione dell'indirizzo
+    const y = document.getElementById(s.id)?.getBoundingClientRect().top ?? 0
+    if (y < 0 || y > window.innerHeight) { ferma = null; segui() } else { ferma = window.scrollY; corrente.value = s.id }
+  }))
+}
+/** Il fuoco segue il salto, così chi usa la tastiera o un lettore di schermo continua da lì. */
+function fuoco(id: string) { document.getElementById(id)?.focus({ preventScroll: true }) }
+
+watch(() => route.hash, scelta)
+onMounted(() => {
+  window.addEventListener('scroll', segui, { passive: true })
+  if (route.hash) scelta(route.hash)
+})
+onBeforeUnmount(() => window.removeEventListener('scroll', segui))
 </script>
 
 <template>
@@ -19,8 +64,18 @@ const aperta = (nome: string) => sezionePubblica(sessione.value, nome)
       <p v-if="aperta('esplora')"><RouterLink :to="{ name: 'esplora' }">Esplora le reti</RouterLink></p>
     </header>
 
+    <nav class="indice" aria-label="In questa pagina">
+      <ul>
+        <li v-for="s in SEZIONI" :key="s.id">
+          <RouterLink :to="{ hash: `#${s.id}` }" :aria-current="corrente === s.id ? 'location' : undefined"
+                      @click="fuoco(s.id)">{{ s.nome }}</RouterLink>
+        </li>
+      </ul>
+    </nav>
+
+    <div class="testo">
     <section aria-labelledby="motivi">
-      <h2 id="motivi">Perché questo portale</h2>
+      <h2 id="motivi" tabindex="-1">Perché questo portale</h2>
       <div>
         <p><strong>Leggere insieme cronache e documenti.</strong> Un atto, un registro o una lettera sono tracce di azioni,
           e spesso è la scrittura stessa a creare il legame (<a href="https://doi.org/10.1484/M.RURHE-EB.4.00198">Lemercier
@@ -36,7 +91,7 @@ const aperta = (nome: string) => sezionePubblica(sessione.value, nome)
     </section>
 
     <section aria-labelledby="fonti">
-      <h2 id="fonti">Le fonti</h2>
+      <h2 id="fonti" tabindex="-1">Le fonti</h2>
       <div>
         <p>La prima area di lavoro è il Mezzogiorno medievale, ma il portale è pensato per accogliere fonti di ogni area.
           Le edizioni vengono soprattutto da Textor e da Mezzogiorno medievale. Il portale sa leggere anche i
@@ -51,7 +106,7 @@ const aperta = (nome: string) => sezionePubblica(sessione.value, nome)
     </section>
 
     <section aria-labelledby="leggere">
-      <h2 id="leggere">Come leggere le reti</h2>
+      <h2 id="leggere" tabindex="-1">Come leggere le reti</h2>
       <div>
         <p>Due persone sono unite quando compaiono nello stesso documento o nello stesso passo. È un indizio, non la prova
           che si conoscessero. Le relazioni dichiarate dalle fonti, come parentele e uffici, si vedono a parte.</p>
@@ -61,7 +116,7 @@ const aperta = (nome: string) => sezionePubblica(sessione.value, nome)
     </section>
 
     <section aria-labelledby="collegati">
-      <h2 id="collegati">I progetti collegati</h2>
+      <h2 id="collegati" tabindex="-1">I progetti collegati</h2>
       <dl class="collegati">
         <div v-for="p in PROGETTI_COLLEGATI" :key="p.url">
           <dt><a :href="p.url">{{ p.nome }}</a> <span class="muted">{{ p.sottotitolo }}</span></dt>
@@ -72,7 +127,7 @@ const aperta = (nome: string) => sezionePubblica(sessione.value, nome)
     </section>
 
     <section aria-labelledby="autori">
-      <h2 id="autori">Gli autori</h2>
+      <h2 id="autori" tabindex="-1">Gli autori</h2>
       <div>
         <p><strong>{{ C.autore }}</strong>: ideazione, progettazione e sviluppo del portale.
           <a :href="`mailto:${C.email}`">{{ C.email }}</a>, ORCID <a :href="C.orcidUrl">{{ C.orcid }}</a></p>
@@ -83,7 +138,7 @@ const aperta = (nome: string) => sezionePubblica(sessione.value, nome)
     </section>
 
     <section aria-labelledby="riuso">
-      <h2 id="riuso">Codice, dati e citazione</h2>
+      <h2 id="riuso" tabindex="-1">Codice, dati e citazione</h2>
       <div>
         <p>Il codice è libero, con licenza AGPL-3.0-or-later, e si legge su
           <a href="https://github.com/AlessandroDeTroia/medieval-sources-network">GitHub</a>. I dati ricavati dalle
@@ -91,22 +146,34 @@ const aperta = (nome: string) => sezionePubblica(sessione.value, nome)
         <p>La forma da usare per citare il portale è in <RouterLink :to="{ name: 'come-citare' }">Come citare</RouterLink>.</p>
       </div>
     </section>
+    </div>
   </article>
 </template>
 
 <style scoped>
-.progetto { max-width: 62rem; margin: 0 auto; }
+.progetto { display: grid; grid-template-columns: 14rem minmax(0, 1fr); gap: 0 3rem; max-width: 62rem; margin: 0 auto; }
+header { grid-column: 2; padding-bottom: 1rem; }
 .apertura-testo { font-size: 1.2rem; line-height: 1.5; max-width: 60ch; }
-section { display: grid; grid-template-columns: 14rem minmax(0, 1fr); gap: 0 2rem; border-top: 1px solid var(--line); padding: 1.4rem 0; }
-header { padding-bottom: 1rem; }
-h2 { margin: 0; font-size: 1.2rem; }
+.testo { grid-column: 2; }
+/* l'indice resta in vista mentre si legge, sotto la testata */
+.indice { grid-column: 1; grid-row: 1 / span 2; align-self: start; position: sticky; top: 6.5rem; max-height: calc(100vh - 8rem); overflow-y: auto; }
+.indice ul { list-style: none; margin: 0; padding: 0; border-left: 1px solid var(--line); }
+.indice a { display: block; padding: .4rem .9rem; margin-left: -1px; border-left: 3px solid transparent; color: var(--muted); text-decoration: none; }
+.indice a:hover { color: var(--ink); background: var(--highlight); }
+.indice a[aria-current] { color: var(--ink); border-left-color: var(--rubric); }
+section { border-top: 1px solid var(--line); padding: 1.4rem 0; }
+h2 { margin: 0 0 .7rem; font-size: 1.3rem; }
+h2:focus { outline: none; }
 section p { max-width: 68ch; margin: 0 0 .8rem; }
 section p:last-child { margin-bottom: 0; }
 .collegati { margin: 0; display: grid; gap: 1.3rem; }
 .collegati dt a { font-weight: 600; font-size: 1.1rem; margin-right: .4rem; }
 .collegati dd { margin: .3rem 0 0; max-width: 68ch; }
+/* sul telefono l'indice sta sopra il testo */
 @media (max-width: 760px) {
-  section { grid-template-columns: minmax(0, 1fr); gap: .6rem; }
+  .progetto { grid-template-columns: minmax(0, 1fr); }
+  header, .testo, .indice { grid-column: 1; }
+  .indice { grid-row: auto; position: static; max-height: none; margin-bottom: 1.4rem; }
   .collegati dt .muted { display: block; }
 }
 </style>

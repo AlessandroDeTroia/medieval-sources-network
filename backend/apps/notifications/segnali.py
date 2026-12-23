@@ -55,7 +55,7 @@ def versione(sender, instance: SourceVersion, created, **kw):
         return
     fonte = instance.source
     ad_amministratori(T.IMPORTAZIONE, f"Nuova versione di «{fonte.title}»",
-                      testo=f"Versione {instance.label or instance.pk}", collegamento="/",
+                      testo=f"Versione {instance.label or instance.pk}", collegamento="/fonti",
                       chiave=f"versione:{instance.pk}", esito=E.OK)
     if fonte.versione_in_uso_id and fonte.versione_in_uso_id != instance.pk:
         ad_amministratori(T.VERSIONE, f"«{fonte.title}»: c'è una versione più recente di quella in uso",

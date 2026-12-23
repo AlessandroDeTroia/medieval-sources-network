@@ -20,17 +20,17 @@ import { avviaDaDecidere, cifra, daDecidere, descrivi, fermaDaDecidere } from '.
 import { esci, sessione, sezionePubblica } from './sessione'
 
 const VOCI = [
-  { a: '/', nome: 'Fonti', titolo: 'Fonti e corpus', icona: Library, esatto: true },
+  { a: '/', nome: 'Il progetto', titolo: 'Il progetto', icona: Info, esatto: true },
+  { a: '/fonti', nome: 'Fonti', titolo: 'Fonti e corpus', icona: Library, esatto: false },
   { a: '/schede', nome: 'Schede', titolo: 'Schede di persone e gruppi', icona: Users, esatto: false },
   { a: '/esplora', nome: 'Esplora', titolo: 'Esplora le reti', icona: Network, esatto: false },
   { a: '/revisione', nome: 'Revisione', titolo: 'Coda di revisione', icona: ClipboardCheck, esatto: false },
   { a: '/bibliografia', nome: 'Bibliografia', titolo: 'Bibliografia per temi', icona: BookMarked, esatto: false },
-  { a: '/progetto', nome: 'Il progetto', titolo: 'Il progetto', icona: Info, esatto: false },
   { a: '/amministrazione', nome: 'Amministrazione', titolo: 'Amministrazione', icona: Settings, esatto: false },
 ]
 
 // con il portale riservato, chi non ha fatto l'accesso vede solo le sezioni aperte a tutti (REQ-NF-14) e «Il progetto»
-const NOMI: Record<string, string> = { '/': 'fonti', '/schede': 'schede', '/esplora': 'esplora', '/bibliografia': 'bibliografia', '/progetto': 'progetto', '/revisione': 'revisione', '/amministrazione': 'amministrazione' }
+const NOMI: Record<string, string> = { '/': 'progetto', '/fonti': 'fonti', '/schede': 'schede', '/esplora': 'esplora', '/bibliografia': 'bibliografia', '/revisione': 'revisione', '/amministrazione': 'amministrazione' }
 const voci = computed(() => VOCI.filter(v => sezionePubblica(sessione.value, NOMI[v.a])))
 const router = useRouter()
 const route = useRoute()
@@ -46,7 +46,7 @@ const uscendo = ref(false)
 async function chiudiSessione() {
   uscendo.value = true
   try { await esci() } finally { uscendo.value = false }
-  await router.push(!sessione.value.accesso_riservato ? '/' : sezionePubblica(sessione.value, 'esplora') ? { name: 'esplora' } : { name: 'accedi' })
+  await router.push({ name: sezionePubblica(sessione.value, 'progetto') ? 'progetto' : 'accedi' })
 }
 </script>
 
@@ -56,7 +56,7 @@ async function chiudiSessione() {
     <RouterLink to="/" class="brand"><span class="brand-lungo">Medieval Sources Network</span><span class="brand-corto" aria-hidden="true">MSN</span></RouterLink>
     <nav v-if="voci.length" class="principale" aria-label="Sezioni del portale">
       <RouterLink v-for="v in voci" :key="v.a" :to="v.a" :title="titoloVoce(v)" :aria-label="titoloVoce(v)"
-                  :class="{ attiva: v.esatto ? route.path === v.a || route.path.startsWith('/lettore') : route.path.startsWith(v.a) }">
+                  :class="{ attiva: v.esatto ? route.path === v.a : route.path.startsWith(v.a) || (v.a === '/fonti' && route.path.startsWith('/lettore')) }">
         <span class="icona-voce"><component :is="v.icona" :size="22" aria-hidden="true" /><span v-if="conProposte(v.a)"
           class="contatore-voce" aria-hidden="true">{{ cifra(daDecidere.totale) }}</span></span><span class="etichetta">{{ v.nome }}</span>
       </RouterLink>

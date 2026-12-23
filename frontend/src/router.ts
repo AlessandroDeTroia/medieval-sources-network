@@ -5,19 +5,26 @@ import { caricaSessione, sessione, sezionePubblica } from './sessione'
 import { navigando } from './attesa'
 import { impostaTesta } from './seo'
 
+/** La testata resta in alto mentre si scorre: il titolo della sezione si ferma appena sotto. */
+const sottoTestata = () => (document.querySelector<HTMLElement>('header.site')?.offsetHeight ?? 0) + 16
+
 export const router = createRouter({
   // la versione dimostrativa gira dentro pagine ospitate: la navigazione resta interna
   history: STATIC ? createMemoryHistory() : createWebHistory(),
+  // un indirizzo con #sezione porta lì, come nell'indice della pagina iniziale (REQ-UI-49)
   // una pagina nuova si apre dall'alto; tornando indietro si ritrova il punto in cui si era (REQ-UI-38)
-  scrollBehavior: (to, from, salvata) => salvata ?? (to.path !== from.path && !to.hash ? { top: 0 } : undefined),
+  scrollBehavior: (to, from, salvata) => salvata
+    ?? (to.hash ? { el: to.hash, top: sottoTestata() } : to.path !== from.path ? { top: 0 } : undefined),
   routes: [
-    { path: '/', name: 'fonti', component: () => import('./views/FontiView.vue'), meta: { title: 'Medieval Sources Network – reti sociali nelle fonti medievali', indicizza: true } },
+    // la pagina iniziale presenta il progetto (REQ-UI-49); /progetto, il suo primo indirizzo, ci porta ancora
+    { path: '/', name: 'progetto', component: () => import('./views/ProgettoView.vue'), meta: { title: 'Medieval Sources Network – reti sociali nelle fonti medievali', indicizza: true, descrizione: "Che cos'è Medieval Sources Network, perché esiste, chi lo fa e come si lega a CESURA, Textor e Mezzogiorno medievale." } },
+    { path: '/progetto', redirect: { name: 'progetto' } },
+    { path: '/fonti', name: 'fonti', component: () => import('./views/FontiView.vue'), meta: { title: 'Fonti e corpus', indicizza: true, descrizione: 'Le edizioni digitali di cronache e documenti medievali raccolte nel portale, per gruppi, con curatori, periodo e testo da leggere.' } },
     { path: '/lettore/:version', name: 'lettore', component: () => import('./views/LettoreView.vue'), props: true, meta: { title: 'Lettore del testo', indicizza: true } },
     { path: '/schede', name: 'schede', component: () => import('./views/SchedeView.vue'), meta: { title: 'Schede di persone, luoghi e gruppi', indicizza: true, descrizione: 'Le schede che riuniscono le menzioni di persone, luoghi, gruppi e istituzioni nelle fonti medievali: nomi, varianti, documenti e legami.' } },
     { path: '/schede/:id', name: 'scheda', component: () => import('./views/SchedaView.vue'), props: true, meta: { title: 'Scheda', indicizza: true } },
     { path: '/esplora', name: 'esplora', component: () => import('./views/EsploraView.vue'), meta: { title: 'Esplora le reti sociali delle fonti', indicizza: true, descrizione: 'Chi compare con chi nelle fonti medievali: reti di co-presenza nei documenti, per periodo, luogo e fonte, con misure e mappa.' } },
     { path: '/bibliografia', name: 'bibliografia', component: () => import('./views/BibliografiaView.vue'), meta: { title: 'Bibliografia per temi', indicizza: true, descrizione: 'Gli studi su cui si fonda il portale, ordinati per temi: reti e storia, fonti medievali, prosopografia, diplomatica, misure e visualizzazione.' } },
-    { path: '/progetto', name: 'progetto', component: () => import('./views/ProgettoView.vue'), meta: { title: 'Il progetto', indicizza: true, descrizione: "Che cos'è Medieval Sources Network, perché esiste, chi lo fa e come si lega a CESURA, Textor e Mezzogiorno medievale." } },
     { path: '/come-citare', name: 'come-citare', component: () => import('./views/ComeCitareView.vue'), meta: { title: 'Come citare', descrizione: 'La forma da usare per citare Medieval Sources Network.' } },
     { path: '/note-legali', name: 'note-legali', component: () => import('./views/NoteLegaliView.vue'), meta: { title: 'Note legali', descrizione: 'Crediti e licenze di codice, dati, mappe e caratteri di Medieval Sources Network.' } },
     { path: '/privacy', name: 'privacy', component: () => import('./views/PrivacyView.vue'), meta: { title: 'Informativa sulla privacy', descrizione: 'Quali dati personali tratta Medieval Sources Network, perché, per quanto tempo e come esercitare i propri diritti.' } },
@@ -36,7 +43,7 @@ router.afterEach(() => { navigando.value = false })
 router.onError(() => { navigando.value = false })
 
 // Portale riservato (installazioni di prova): senza accesso si apre la pagina di accesso, tranne nelle sezioni
-// aperte a tutti (REQ-NF-14); chi arriva alla pagina iniziale va a Esplora, se è aperta
+// aperte a tutti (REQ-NF-14) e nella pagina iniziale che le accompagna (REQ-UI-49)
 router.beforeEach(async to => {
   if (STATIC || to.name === 'accedi') return true
   const s = await caricaSessione()
@@ -46,7 +53,6 @@ router.beforeEach(async to => {
     if (to.name === 'esplora' && to.query.rete) return { name: 'esplora', query: { ...to.query, rete: undefined } }
     return true
   }
-  if (to.path === '/' && sezionePubblica(s, 'esplora')) return { name: 'esplora' }
   return { name: 'accedi', query: { dopo: to.fullPath } }
 })
 
