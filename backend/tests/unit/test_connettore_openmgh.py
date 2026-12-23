@@ -1,10 +1,12 @@
 """Connettore openMGH: opere per sezioni e diplomi, su file sintetici con la struttura di quelli veri (REQ-CON-06)."""
+import re
 import zipfile
 
 import pytest
 
 from rfm import plugins
 from rfm.connectors.openmgh import ErroreOpenMGH
+from rfm.validation import metadati_mancanti
 
 from ..conftest import FIXTURES
 
@@ -47,6 +49,15 @@ def test_metadati_licenza_e_stampa(opera, diplomi):
     assert m["licence"] == diplomi.meta["licence"] == "http://creativecommons.org/licenses/by/4.0/"   # anche solo a parole
     assert "Bayerische Staatsbibliothek" in m["attribuzione"]
     assert diplomi.meta["title"] == diplomi.meta["bsb"] == "bsb99999992"                       # intestazione vuota
+
+
+@pytest.mark.req("REQ-VAL-15")
+def test_senza_data_del_file_mancano_versione_e_data(connettore, opera, tmp_path):
+    assert metadati_mancanti(opera.meta) == ["doi"] and "generated_on" not in opera.meta
+    testo = (CARTELLA / "bsb99999991.xml").read_text(encoding="utf-8")
+    senza = tmp_path / "bsb99999991.xml"
+    senza.write_text(re.sub(r'<date when="[^"]*">[^<]*</date>', "", testo), encoding="utf-8")
+    assert metadati_mancanti(connettore.load(senza, "prova").meta) == ["doi", "version", "date"]
 
 
 @pytest.mark.req("REQ-CON-06")

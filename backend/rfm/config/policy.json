@@ -49,7 +49,7 @@
     "metadati_mancanti": {
       "severity": "media",
       "decision": "accettare",
-      "note": "Si usa l'impronta del file come versione"
+      "note": "L'edizione non dichiara DOI, licenza, versione o data: il dato resta. Senza versione vale l'impronta del file"
     },
     "marcatura_tipo_sospetto": {
       "severity": "media",

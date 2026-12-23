@@ -65,6 +65,7 @@ class TextorConnector:
             "generator": gen.strip(),
             "textor_version": m.group(1) if m else None,
             "generated_on": m.group(2) if m else None,
+            "data_edizione": m.group(2) if m else None,
             "licence": x("string(//tei:teiHeader//tei:licence/@target)") or None,
             "doi": x("string(//tei:teiHeader//tei:idno[@type='DOI'])") or None,
             "schemas": [s.get("url") for s in x("//tei:schemaRef")],

@@ -1,12 +1,14 @@
 """Connettore Textor: lettura dichiarativa dell'edizione TEI nel modello comune."""
 import hashlib
 import json
+import re
 
 import pytest
 
 from rfm import plugins
 from rfm.connectors.textor import TextorConnector
 from rfm.plugins import CONFIG_DIR
+from rfm.validation import metadati_mancanti
 
 
 @pytest.fixture
@@ -102,6 +104,16 @@ def test_versione_datata_con_il_giorno_di_generazione(corpus):
     assert corpus.meta["version"] == "stato del 2026-12-01"
     assert corpus.meta["textor_version"] == "1.0.94"          # versione del software, conservata a parte
     assert corpus.meta["sha256_contenuto"] != corpus.meta["sha256"]
+
+
+@pytest.mark.req("REQ-VAL-15")
+def test_senza_nota_di_generazione_mancano_versione_e_data(corpus, fixture_path, tmp_path):
+    assert metadati_mancanti(corpus.meta) == ["doi", "licence"]
+    senza = tmp_path / "senza.xml"
+    senza.write_text(fixture_path.read_text(encoding="utf-8").replace("Generato da Textor 1.0.94 il 2026-12-01", ""),
+                     encoding="utf-8")
+    meta = plugins.get("connector", "textor").factory().load(senza, "prova").meta
+    assert metadati_mancanti(meta) == ["doi", "licence", "version", "date"]
 
 
 @pytest.mark.req("REQ-CON-08", "REQ-CON-01")
