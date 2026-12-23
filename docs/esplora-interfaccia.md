@@ -201,7 +201,8 @@ lo stesso grado tutti ne avevano 17. Ora (`raggioNodi` e `spessoreLegami` in `fr
 - l'area segue ancora il valore, oltre un raggio minimo che tiene visibili anche i nodi più deboli;
 - il raggio massimo dipende dallo spazio per nodo nel riquadro (tra 8 e 16 punti) e dal **contrasto** dei valori, cioè
   quanto la mediana è lontana dal massimo: con valori tutti uguali si ferma al 30% dell'intervallo;
-- lo spessore dei legami segue lo stesso criterio, e fino a 1500 legami il loro grigio è più scuro;
+- lo spessore dei legami segue lo stesso criterio, e il loro grigio resta chiaro, sullo sfondo
+  rispetto ai nodi: fino a 1500 legami è appena più scuro (10%) di quello del tema;
 - fino a 300 nodi, i nodi appena disposti si staccano quanto basta perché non si coprano;
 - grandezze e nomi si ricalcolano quando cambia il riquadro. Le soglie sono scelte di disegno, non misure.
 
