@@ -9,7 +9,7 @@
 import { Info } from 'lucide-vue-next'
 import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue'
 
-withDefaults(defineProps<{ testo?: string }>(), { testo: 'Per saperne di più' })
+withDefaults(defineProps<{ testo?: string; /** solo il segno «i», con il testo per i lettori di schermo: dove lo spazio è poco */ soloIcona?: boolean }>(), { testo: 'Per saperne di più' })
 const id = useId()
 const aperto = ref(false)   // aperto con un tocco o un clic: resta finché non si tocca di nuovo o si esce
 const sopraIl = ref(false)  // il puntatore è sul pulsante o sul riquadro
@@ -58,8 +58,8 @@ function chiudi() { aperto.value = false; sopraIl.value = false; aFuoco.value = 
 <template>
   <div ref="radice" class="sapere" :class="{ aperto: visibile }" @keydown.esc="chiudi"
        @mouseenter="sopraIl = true" @mouseleave="sopraIl = false; aperto = false" @focusin="aFuoco = true" @focusout="esce">
-    <button ref="pulsante" type="button" class="link" :aria-expanded="visibile" :aria-describedby="id" @click="aperto = !aperto">
-      <Info :size="13" aria-hidden="true" />{{ testo }}</button>
+    <button ref="pulsante" type="button" class="link" :aria-expanded="visibile" :aria-describedby="id" :aria-label="soloIcona ? testo : undefined" @click="aperto = !aperto">
+      <Info :size="soloIcona ? 15 : 13" aria-hidden="true" /><template v-if="!soloIcona">{{ testo }}</template></button>
     <div :id="id" ref="riquadro" role="tooltip" popover="manual" class="spiegazione" :class="{ sopra: pos.sopra }"
          :style="{ top: `${pos.top}px`, left: `${pos.left}px` }"><slot /></div>
   </div>

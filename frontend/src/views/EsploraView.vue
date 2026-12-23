@@ -202,6 +202,8 @@ const inferredShare = computed(() => {
   return m && m.totali ? m.inferite / m.totali : 0
 })
 function setPeriod(dal: number | null, al: number | null) { q.dal = dal; q.al = al }
+/** L'anno scritto in un campo del periodo; vuoto: nessun limite. */
+const annoScritto = (ev: Event) => { const v = (ev.target as HTMLInputElement).value; return v === '' ? null : Number(v) }
 
 // ------------------------------------------------------------------ date ereditate (REQ-ARR-26, REQ-ANA-26)
 // Un documento senza data propria può prendere quella della fonte (periodo coperto dall'opera) o della raccolta.
@@ -228,6 +230,8 @@ const conDateVita = computed(() => avail.value?.persone_con_date_di_vita ?? 0)
 const vitaRete = computed(() => result.value?.vita ?? null)
 /** Il riepilogo di chi è uscito, solo quando la risposta è quella della scelta attuale. */
 const vitaAttiva = computed(() => q.vita && vitaRete.value?.modo === q.vita ? vitaRete.value : null)
+/** Chi il filtro ha tolto: chi non era in vita e, se chiesto, chi non ha date. */
+const tolteVita = computed(() => (vitaAttiva.value?.tolte_totale ?? 0) + (vitaAttiva.value?.tolte_senza_date ?? 0))
 const conPeriodo = computed(() => q.dal !== null || q.al !== null)
 /** Senza periodo i testi senza data non si confrontano con le vite: chi vi è citato resta, anche se morto da tempo. */
 const vitaSenzaTempo = computed(() => !!q.vita && !conPeriodo.value && (avail.value?.documenti.non_datati ?? 0) > 0)
@@ -1312,61 +1316,6 @@ onBeforeUnmount(() => {
         </div>
       </div>
 
-      <section class="card">
-        <h2>Periodo</h2>
-        <template v-if="anniPeriodo && (avail?.anni || q.ereditate)">
-          <div class="row">
-            <label>dal<input :value="q.dal ?? ''" type="number" :min="anniPeriodo.min" :max="anniPeriodo.max" :placeholder="String(anniPeriodo.min)"
-                   @change="q.dal = ($event.target as HTMLInputElement).value === '' ? null : Number(($event.target as HTMLInputElement).value)" /></label>
-            <label>al<input :value="q.al ?? ''" type="number" :min="anniPeriodo.min" :max="anniPeriodo.max" :placeholder="String(anniPeriodo.max)"
-                   @change="q.al = ($event.target as HTMLInputElement).value === '' ? null : Number(($event.target as HTMLInputElement).value)" /></label>
-            <button v-if="q.dal !== null || q.al !== null" class="secondary" @click="setPeriod(null, null)">tutto</button>
-          </div>
-          <p v-if="avail?.anni" class="muted small">{{ avail.documenti.datati }} documenti datati tra {{ avail.anni.min }} e {{ avail.anni.max }};
-            {{ avail.documenti.non_datati }} senza data<template v-if="(q.dal !== null || q.al !== null) && !q.ereditate">, esclusi dal periodo</template>.</p>
-        </template>
-        <p v-if="avail && !avail.anni" class="muted small">Nessun documento con data propria nell'ambito<template v-if="!conEreditate">: il periodo non
-          si può applicare. Le cronache di Textor non hanno date per capitolo</template>.</p>
-        <template v-if="avail && conEreditate">
-          <SceltaInFiltro class="periodo-ereditate" :attiva="!!q.ereditate" testo="con date ereditate" aggiungi="date ereditate" togli="Togli le date ereditate: solo date proprie"
-                          @cambia="q.ereditate = $event">con <TermineSpiegato t="date ereditate" :valore="`${conEreditate} documenti`" :spiega="DEFINIZIONE_EREDITATE" /></SceltaInFiltro>
-          <div class="small">
-            <PerSaperneDiPiu class="spiega-ereditate" :testo="q.ereditate ? 'Che cosa cambia con le date ereditate' : 'Per saperne di più'">
-              <p>{{ conEreditate }} documenti senza data propria hanno la data della fonte o della raccolta<template
-                v-if="riepilogoDate?.ampiezza_media_ereditate_anni">, larga in media {{ riepilogoDate.ampiezza_media_ereditate_anni.toLocaleString('it-IT') }} anni</template>.
-                <template v-if="!q.ereditate">Nella linea del tempo sono in chiaro; nel periodo non entrano.</template></p>
-              <ul v-if="q.ereditate" class="problemi-date"><li v-for="(t, i) in PROBLEMI_EREDITATE" :key="i">{{ t }}</li></ul>
-              <p><a href="https://github.com/AlessandroDeTroia/medieval-sources-network/blob/main/docs/date-ereditate.md" rel="noopener" target="_blank">Perché, con gli esempi</a></p>
-            </PerSaperneDiPiu></div>
-        </template>
-        <!-- solo persone in vita (REQ-ANA-35): le date sono degli archivi esterni, chi non le ha resta finché non si chiede altro -->
-        <template v-if="!STATIC && avail && (conDateVita || q.vita)">
-          <SceltaInFiltro class="solo-in-vita" :attiva="!!q.vita" testo="solo persone in vita" aggiungi="solo persone in vita"
-                          togli="Tieni anche chi non era in vita" @cambia="q.vita = $event ? 'possibili' : ''" />
-          <label v-if="q.vita" class="check"><input type="checkbox" :checked="q.vita === 'possibili'"
-                 @change="q.vita = ($event.target as HTMLInputElement).checked ? 'possibili' : 'note'" />
-            <span>anche chi non ha date note</span></label>
-          <p v-if="vitaSenzaTempo" class="avviso small">Scegli un periodo: senza, chi è citato nei {{ num(avail.documenti.non_datati) }} documenti senza data
-            resta sempre, anche se è morto da tempo. Stringere gli anni in vista sulla linea del tempo non basta.</p>
-          <p v-if="vitaSenzaCronache" class="avviso small vita-cronache">{{ num(result!.esclusi.documenti_non_datati) }} documenti senza data sono fuori dal periodo, con le persone che
-            citano. <button type="button" class="link" @click="q.ereditate = true">Aggiungi le date ereditate</button> per far entrare quelli che ne hanno una.</p>
-          <p v-if="vitaAttiva && (conPeriodo || avail.anni)" class="muted small esito-vita">{{ vitaAttiva.tolte_totale === 1 ? '1 persona tolta' : `${num(vitaAttiva.tolte_totale ?? 0)} persone tolte` }}
-            perché non in vita<template v-if="q.vita === 'note'">, {{ num(vitaAttiva.tolte_senza_date ?? 0) }} perché senza date</template><template
-              v-else-if="vitaAttiva.senza_date">; {{ vitaAttiva.senza_date === 1 ? '1 senza date resta' : `${num(vitaAttiva.senza_date)} senza date restano` }}</template>.</p>
-          <div class="small">
-            <PerSaperneDiPiu class="spiega-vita" testo="Come si decide">
-              <p>{{ num(conDateVita) }} persone su {{ num(avail.persone_totali) }} dell'ambito hanno nascita, morte o periodo di attività letti da Wikidata o dal Norman Sicily
-                Project, che sono archivi di confronto e non fonti. Se non concordano vale il primo nell'ordine scelto dagli amministratori.</p>
-              <p>Una persona conta in un documento solo se poteva essere in vita negli anni del documento che cadono nel periodo. Gli anni di
-                nascita e di morte sono compresi e le date incerte valgono per tutta la loro ampiezza. Se si conosce una sola data, la vita
-                si considera lunga al massimo {{ vitaRete?.durata_massima ?? 100 }} anni.</p>
-              <p>Chi muore dentro il periodo resta, con un cerchio tratteggiato nel grafo e l'anno della morte: contano gli atti datati fino a
-                quell'anno. Una cronaca con data ereditata conta per intero, perché non si sa a quale anno si riferisca ogni passo.</p>
-              <p>Senza questa scelta restano tutti: di una persona si parla, e la sua influenza dura, anche dopo la morte.</p>
-            </PerSaperneDiPiu></div>
-        </template>
-      </section>
-
       <p v-if="!avanzata" class="small altro">Misure per nodo e analisi:
         <a href="#" @click.prevent="scegliModo('avanzata')">modalità avanzata</a>.</p>
       </template>
@@ -1670,6 +1619,56 @@ onBeforeUnmount(() => {
           <label class="check vista-check"><input v-model="vista.soloComponentePrincipale" type="checkbox" /> <span>solo la componente principale</span></label>
         </div>
         <div v-show="!aSchermo || tempoAperto" class="striscia-tempo" :class="{ superata }">
+          <!-- periodo, date ereditate e persone in vita stanno con la linea del tempo su cui agiscono (REQ-UI-50): i campi servono
+               a scrivere anni precisi, che su un arco lungo o da tastiera non si scelgono dalle colonne -->
+          <div v-if="avail" class="comandi-tempo" role="group" aria-label="Periodo e date">
+            <template v-if="anniPeriodo">
+              <span class="campi-periodo"><strong>Periodo</strong>
+                <input :value="q.dal ?? ''" type="number" aria-label="Periodo: dal" :min="anniPeriodo.min" :max="anniPeriodo.max" :placeholder="String(anniPeriodo.min)"
+                       @change="q.dal = annoScritto($event)" /><span aria-hidden="true">–</span><input :value="q.al ?? ''" type="number" aria-label="Periodo: al"
+                       :min="anniPeriodo.min" :max="anniPeriodo.max" :placeholder="String(anniPeriodo.max)" @change="q.al = annoScritto($event)" />
+                <button v-if="conPeriodo" type="button" class="link" title="Togli il periodo: tutti gli anni" @click="setPeriod(null, null)">tutto</button></span>
+            </template>
+            <PerSaperneDiPiu class="spiega-documenti" solo-icona :testo="avail.anni ? `${num(avail.documenti.datati)} documenti datati su ${num(avail.documenti.totale)}` : 'Nessun documento datato'">
+              <template v-if="avail.anni">{{ num(avail.documenti.datati) }} documenti datati tra {{ avail.anni.min }} e {{ avail.anni.max }};
+                {{ num(avail.documenti.non_datati) }} senza data<template v-if="conPeriodo && !q.ereditate">, esclusi dal periodo</template>.</template>
+              <template v-else>Nessun documento con data propria nell'ambito<template v-if="!conEreditate">: il periodo non
+                si può applicare. Le cronache di Textor non hanno date per capitolo</template>.</template></PerSaperneDiPiu>
+            <span v-if="conEreditate" class="gruppo-tempo">
+              <SceltaInFiltro class="periodo-ereditate" :attiva="!!q.ereditate" testo="con date ereditate" aggiungi="date ereditate" togli="Togli le date ereditate: solo date proprie"
+                              @cambia="q.ereditate = $event">con <TermineSpiegato t="date ereditate" :valore="`${conEreditate} documenti`" :spiega="DEFINIZIONE_EREDITATE" /></SceltaInFiltro>
+              <PerSaperneDiPiu class="spiega-ereditate" solo-icona :testo="q.ereditate ? 'Che cosa cambia con le date ereditate' : 'Che cosa sono le date ereditate'">
+                <p>{{ conEreditate }} documenti senza data propria hanno la data della fonte o della raccolta<template
+                  v-if="riepilogoDate?.ampiezza_media_ereditate_anni">, larga in media {{ riepilogoDate.ampiezza_media_ereditate_anni.toLocaleString('it-IT') }} anni</template>.
+                  <template v-if="!q.ereditate">Nella linea del tempo sono in chiaro; nel periodo non entrano.</template></p>
+                <ul v-if="q.ereditate" class="problemi-date"><li v-for="(t, i) in PROBLEMI_EREDITATE" :key="i">{{ t }}</li></ul>
+                <p><a href="https://github.com/AlessandroDeTroia/medieval-sources-network/blob/main/docs/date-ereditate.md" rel="noopener" target="_blank">Perché, con gli esempi</a></p>
+              </PerSaperneDiPiu>
+            </span>
+            <!-- solo persone in vita (REQ-ANA-35): le date sono degli archivi esterni, chi non le ha resta finché non si chiede altro -->
+            <span v-if="!STATIC && (conDateVita || q.vita)" class="gruppo-tempo">
+              <SceltaInFiltro class="solo-in-vita" :attiva="!!q.vita" testo="solo persone in vita" aggiungi="solo persone in vita"
+                              togli="Tieni anche chi non era in vita" @cambia="q.vita = $event ? 'possibili' : ''" />
+              <label v-if="q.vita" class="check"><input type="checkbox" :checked="q.vita === 'possibili'"
+                     @change="q.vita = ($event.target as HTMLInputElement).checked ? 'possibili' : 'note'" />
+                <span>anche senza date<template v-if="vitaAttiva?.senza_date"> ({{ num(vitaAttiva.senza_date) }})</template></span></label>
+              <span v-if="vitaAttiva && (conPeriodo || avail.anni)" class="muted esito-vita" title="Persone tolte dalla rete">{{ tolteVita === 1 ? '1 tolta' : `${num(tolteVita)} tolte` }}</span>
+              <PerSaperneDiPiu class="spiega-vita" solo-icona testo="Come si decide chi è in vita">
+                <p>{{ num(conDateVita) }} persone su {{ num(avail.persone_totali) }} dell'ambito hanno nascita, morte o periodo di attività letti da Wikidata o dal Norman Sicily
+                  Project, che sono archivi di confronto e non fonti. Se non concordano vale il primo nell'ordine scelto dagli amministratori.</p>
+                <p>Una persona conta in un documento solo se poteva essere in vita negli anni del documento che cadono nel periodo. Gli anni di
+                  nascita e di morte sono compresi e le date incerte valgono per tutta la loro ampiezza. Se si conosce una sola data, la vita
+                  si considera lunga al massimo {{ vitaRete?.durata_massima ?? 100 }} anni.</p>
+                <p>Chi muore dentro il periodo resta, con un cerchio tratteggiato nel grafo e l'anno della morte: contano gli atti datati fino a
+                  quell'anno. Una cronaca con data ereditata conta per intero, perché non si sa a quale anno si riferisca ogni passo.</p>
+                <p>Senza questa scelta restano tutti: di una persona si parla, e la sua influenza dura, anche dopo la morte.</p>
+              </PerSaperneDiPiu>
+              <span v-if="vitaSenzaTempo" class="avviso"><PerSaperneDiPiu testo="Scegli un periodo">Senza un periodo, chi è citato nei {{ num(avail.documenti.non_datati) }}
+                documenti senza data resta sempre, anche se è morto da tempo. Stringere gli anni in vista sulla linea del tempo non basta.</PerSaperneDiPiu></span>
+              <span v-if="vitaSenzaCronache" class="avviso vita-cronache"><PerSaperneDiPiu :testo="`${num(result!.esclusi.documenti_non_datati)} testi fuori`">Documenti senza data, fuori dal
+                periodo con le persone che citano. <button type="button" class="link" @click="q.ereditate = true">Aggiungi le date ereditate</button> per far entrare quelli che ne hanno una.</PerSaperneDiPiu></span>
+            </span>
+          </div>
         <TimeLine v-if="avail?.anni || avail?.anni_con_ereditate" :series="avail.linea_del_tempo" :persona="result?.persona_nel_tempo" :quante="q.persone.length" :dal="q.dal" :al="q.al" :ereditate="q.ereditate" :compatta="aSchermo" :fonti="avail.edizioni?.length" @period="setPeriod" />
         <p v-else-if="avail" class="muted small">Linea del tempo: le fonti scelte non hanno documenti datati. Nelle cronache il tempo è l'ordine del racconto.</p>
         </div>
@@ -1955,7 +1954,6 @@ button.scelto, .testata button.scelto:hover { background: var(--accent); color: 
 .pannello legend h2 { margin: 0; }
 .pannello label { margin-bottom: .5rem; }
 .pannello select, .pannello input[type=search], .pannello input[type=number] { width: 100%; }
-.pannello .row input[type=number] { width: 6rem; }
 fieldset { border: 0; padding: 0; margin: .3rem 0 .5rem; }
 legend { font-size: .85rem; color: var(--muted); margin-bottom: .2rem; padding: 0; }
 .check { flex-direction: row; align-items: flex-start; gap: .45rem; color: var(--ink); font-size: .88rem; margin-bottom: .25rem; }
@@ -2197,7 +2195,6 @@ tr.scelta { background: var(--highlight); }
 .a-schermo .pannello h2 { font-size: .92rem; margin-bottom: .3rem; }
 .a-schermo .pannello :deep(:is(label, legend, p, li, button, summary, .check, .etichetta-campo, .breve, .avviso)) { font-size: .78rem; line-height: 1.35; }
 .a-schermo .pannello :deep(:is(select, input:not([type=checkbox]))) { font-size: .8rem; padding: .2rem .35rem; min-height: 0; }
-.a-schermo .pannello .row input[type=number] { width: 4.3rem; }
 .a-schermo .corpo { padding: .55rem .65rem; gap: .4rem; font-size: .82rem; line-height: 1.4; }
 .a-schermo .corpo h2 { font-size: .98rem; }
 .a-schermo .corpo :deep(:is(p, li, dd, dt, .primi, .small, .azioni button, .azioni a)) { font-size: .8rem; }
@@ -2211,4 +2208,16 @@ tr.scelta { background: var(--highlight); }
 .legenda-morti { position: absolute; z-index: 3; right: .5rem; bottom: .5rem; margin: 0; padding: .15rem .5rem; display: flex; align-items: center; gap: .35rem;
   background: color-mix(in srgb, var(--surface) 94%, transparent); border: 1px solid var(--line); border-radius: var(--radius); pointer-events: none; }
 .legenda-morti .cerchio { width: .8rem; height: .8rem; border: 1.5px dashed var(--ink); border-radius: 50%; }
+/* periodo e date sopra la linea del tempo: brevi, perché stiano su una riga e grafo e mappa non si stringano */
+.comandi-tempo { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .8rem; margin-bottom: .3rem; font-size: .82rem; }
+.campi-periodo, .gruppo-tempo { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .2rem .4rem; }
+.campi-periodo input { width: 4rem; min-height: 0; padding: .12rem .3rem; font-size: .82rem; }
+.comandi-tempo :deep(.scelta-filtro) { margin: 0; font-size: .8rem; }
+.comandi-tempo :deep(.sapere) { display: inline-flex; }
+.comandi-tempo .check { margin: 0; font-size: .8rem; }
+.comandi-tempo .avviso { margin: 0; padding: .1rem .5rem; display: inline-flex; align-items: center; gap: .4rem; }
+.comandi-tempo .link { font-size: inherit; min-height: 0; }
+.comandi-tempo .avviso :deep(.sapere > button) { color: inherit; font-size: inherit; }
+.comandi-tempo .spiegazione .link, .comandi-tempo :deep(.spiegazione .link) { color: inherit; text-decoration: underline; }
+.a-schermo .campi-periodo, .a-schermo .gruppo-tempo { flex-wrap: nowrap; }
 </style>
