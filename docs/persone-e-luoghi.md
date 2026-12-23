@@ -83,7 +83,7 @@ schermi piccoli.
   persona–luogo compresi. Sul telefono le viste si alternano e la selezione resta.
 - **Il significato del legame è sempre scritto** (REQ-UI-15): sulla mappa, nel pannello e nella scheda esportata
   («citati nella stessa frase: non dice che la persona vi sia stata»).
-- **Modalità avanzata: rete a due modi e rete dei luoghi** (REQ-ANA-23). «Che cosa collegare: persone e luoghi»
+- **Modalità avanzata: rete a due modi e rete dei luoghi** (REQ-ANA-23; la rete dei luoghi sulla mappa è in entrambe le modalità, REQ-ANA-04). «Che cosa collegare: persone e luoghi»
   mostra la rete bipartita con misure a due modi. La rete dei luoghi (luoghi legati da persone in comune) si può
   disegnare anche sulla mappa, perché ogni luogo ha una posizione sola. Le proiezioni portano l'avvertenza della
   perdita.
@@ -98,7 +98,7 @@ Pseudo-Iamsilla, con i soli legami «citati insieme».
 
 ## Com'è oggi
 
-*Stato al 19 dicembre 2026.*
+*Stato al 23 dicembre 2026.*
 
 **Gli stessi filtri del grafo** (REQ-ANA-33). Luoghi, legami e conteggi della mappa seguono ciò che il grafo mostra:
 
@@ -146,6 +146,27 @@ meno citati sono disegnati sopra, con un bordo chiaro, e il clic ha qualche pixe
 - la **lettura** della domanda «Dove» dice quali tipi ci sono oltre alla citazione, e la **scheda esportata** elenca
   i tipi accesi con il loro significato.
 
+**Rete tra luoghi** (REQ-ANA-04, `frontend/src/rete-luoghi.ts`). Il pulsante «Rete tra luoghi», nel riquadro della mappa,
+unisce con una linea i luoghi che hanno persone in comune. All'inizio è spenta; accesa, resta nell'indirizzo
+(`reteluoghi=auto`, o il numero scelto).
+
+- Il legame è la proiezione della rete a due modi: due luoghi sono uniti se le **stesse persone** sono legate a entrambi, con i
+  tipi di legame accesi e gli stessi filtri della mappa. Non dice che tra i luoghi ci fosse una strada, un viaggio o un
+  rapporto, e questo è scritto nel riquadro, nella selezione e nella scheda esportata.
+- Il peso conta le **persone diverse**, non i passi: chi è citato spesso non pesa più degli altri.
+- La proiezione unisce tra loro tutti i luoghi di una persona. Sul portale intero, il 23 dicembre 2026, 445 luoghi e 407
+  persone danno 17.907 coppie, e 13.248 poggiano su una persona sola; Manfredi, legato a 152 luoghi, da solo ne tocca 11.476. Per
+  questo si parte da almeno due persone in comune e la **soglia automatica** sale finché restano al massimo 100 legami (sul
+  portale intero: 10 persone, 90 legami). Il numero si cambia nel riquadro; sotto è scritto quanti legami si vedono su
+  quanti. Oltre 1.500 si disegnano solo i più forti, e lo si dice. I due limiti sono scelte nostre di leggibilità, non
+  valori dalla letteratura.
+- Una soglia alta favorisce i luoghi molto citati e le regioni. Per un luogo minore si **sceglie il luogo**: restano i suoi
+  legami, tutti se sono al massimo 100, e il pannello elenca i più forti. Scelta una persona, restano i legami tra i suoi luoghi.
+- Un clic su una **linea** dice chi unisce i due luoghi, da chi è legato a meno luoghi (il cui legame dice di più), e
+  accende quelle persone nel grafo.
+- Le linee sono grigie e leggere, sotto i cerchi, più tenui quando sono molte. Una regione è un punto come una città, e due
+  luoghi con le stesse coordinate non hanno una linea visibile: il loro legame si legge nel pannello.
+
 **Che cosa entra.** I legami hanno lo stesso ambito di Esplora: fonti, periodo, vista personale, schede escluse,
 schede ricondotte. Le relazioni dei passi seguono la regola delle reti: le inferenze del modulo non ancora riviste
 restano fuori, se non si chiedono (REQ-RET-03). Le presenze dei Regesta Imperii entrano come nella scheda del
@@ -154,15 +175,15 @@ le filtra per data. Valgono gli avvisi del modulo sulla licenza dei dati di Mül
 (`docs/regesta-imperii.md`).
 
 **Che cosa manca.** Il possesso e la presenza letta dalle fonti (luogo di emissione con l'autore dell'atto,
-battaglie, soggiorni) non sono ancora assegnati; i percorsi sulla mappa (REQ-ANA-24) e la rete luogo–luogo
-(REQ-ANA-23) sono previsti.
+battaglie, soggiorni) non sono ancora assegnati; i percorsi sulla mappa (REQ-ANA-24) e la rete a due modi con
+le sue misure (REQ-ANA-23) sono previsti.
 
 **API.** `GET /api/esplora/` restituisce `legami_luoghi`: `tipi` (codice, etichetta, significato, origine,
 coppie), `legami` (`[persona, luogo, tipo, attestazioni, convalidate, prove]`, al massimo 20.000, con le prove
 `f…` fattoidi ed `e…` dati esterni), `luoghi` con coordinate, `persone` (nomi), `senza_coordinate` e `fuori`.
 Codice: `backend/apps/networks/luoghi.py`; nell'interfaccia `frontend/src/esplora.ts` (`luoghiPerTipo`,
 `personePerTipo`, `tipoPrincipale`) ed `EsploraView.vue`. Test: `backend/tests/integration/test_luoghi_esplora.py`,
-`frontend/tests/esplora.test.ts` e `frontend/tests/viste.test.ts`.
+`frontend/tests/esplora.test.ts`, `frontend/tests/rete-luoghi.test.ts` e `frontend/tests/viste.test.ts`.
 
 ## Riferimenti
 

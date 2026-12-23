@@ -81,6 +81,28 @@ describe('Mappa dei luoghi', () => {
     w.unmount()
   })
 
+  it('REQ-ANA-04 rete tra luoghi: linee sotto i cerchi, con le persone in comune, e quella scelta in risalto', async () => {
+    vi.mocked(L.polyline).mockClear(); vi.mocked(L.layerGroup).mockClear()
+    const posti = [1, 2, 3].map(id => ({ id, label: `L${id}`, lat: 40 + id, lon: 15 }))
+    const w = mount(PlacesMap, { props: { places: posti, legami: [[1, 2, 5], [2, 3, 1], [1, 99, 4]] } })     // 99 non è sulla mappa
+    const linee = () => vi.mocked(L.polyline).mock.results.map(r => r.value as { bindTooltip: ReturnType<typeof vi.fn>; handlers: Record<string, () => void> })
+    expect(linee()).toHaveLength(2)
+    expect(linee().map(l => l.bindTooltip.mock.calls[0][0])).toEqual(['L2 – L3: 1 persona in comune', 'L1 – L2: 5 persone in comune'])    // i forti sopra
+    const gruppo = vi.mocked(L.layerGroup).mock.calls.at(-1)![0] as unknown[]
+    expect(gruppo.slice(0, 2)).toEqual(linee())                                                           // prima le linee, poi i cerchi
+    expect(gruppo).toHaveLength(5)
+    linee()[1].handlers.click()
+    expect(w.emitted('selectLegame')).toEqual([[1, 2]])
+    const tratto = (i: number) => vi.mocked(L.polyline).mock.calls.at(i)![1] as { opacity: number }
+    const prima = tratto(0).opacity
+    await w.setProps({ legameScelto: [1, 2] })
+    expect(tratto(-1).opacity).toBeGreaterThan(.8)
+    expect(tratto(-2).opacity).toBeLessThan(prima)
+    await w.setProps({ legami: [], legameScelto: null })
+    expect(vi.mocked(L.layerGroup).mock.calls.at(-1)![0]).toHaveLength(3)
+    w.unmount()
+  })
+
   it('REQ-ANA-37 ogni luogo ha il colore del suo legame, quelli in rilievo stanno sopra, e un clic sullo sfondo toglie la scelta', async () => {
     const mappa = (L as unknown as { mappa: Record<string, ReturnType<typeof vi.fn>> }).mappa
     vi.mocked(L.circleMarker).mockClear()

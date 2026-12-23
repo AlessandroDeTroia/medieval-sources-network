@@ -80,6 +80,7 @@ vi.mock('leaflet', () => {
     tileLayer: vi.fn(() => layer()),
     geoJSON: vi.fn(() => layer()),
     circleMarker: vi.fn(() => layer()),
+    polyline: vi.fn(() => layer()),
     layerGroup: vi.fn(() => layer()),
     latLngBounds: vi.fn(() => ({ pad: () => 'limiti' })),
   }
