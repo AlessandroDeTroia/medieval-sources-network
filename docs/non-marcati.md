@@ -27,7 +27,7 @@ nome. Il modulo scarta quindi:
 | meno di 4 lettere in tutto | «Ugo» | troppe coincidenze casuali |
 | forma che comincia con la minuscola | «dominus Robertus» | non è registrata come nome proprio |
 | forma di più di 6 parole | | di solito una frase, non un nome |
-| forma di più schede | lo stesso nome pieno in due schede | ambigua: non si sceglie a caso |
+| forma di più schede | lo stesso nome pieno in due schede | ambigua: non si sceglie a caso; la guarda il modulo delle menzioni tra schede omonime (`disambiguazione.md`) |
 
 **Nel testo.** La forma deve essere uguale, a meno delle grafie equivalenti (doppie, *th* e *t*, *h*): «Lucerie» non
 trova «Luceria», e le forme declinate entrano man mano che le fonti le marcano. Vince la forma più lunga che comincia con una maiuscola, e non si sovrappone a menzioni già marcate

@@ -170,7 +170,7 @@ Il sorteggio non ha incluso codici diplomatici: la tipologia *charta* è coperta
 ### Che cosa fare dopo
 
 1. Identificazione delle persone (REQ-ARR-11): almeno i sovrani e i grandi ufficiali, a partire da
-   `persone.xml`, con certezza dichiarata.
+   `persone.xml`, con certezza dichiarata. *Fatto; per le schede omonime di ogni fonte: `disambiguazione.md`.*
 2. Strato «formulario» per i luoghi dell'intitolazione e della datazione.
 3. Conversione degli stili dell'anno e controllo dell'anno di regno accanto all'indizione (REQ-ARR-15).
 4. Esportazione delle anomalie per i curatori del portale (REQ-ARR-06): le persone-luogo e l'indizione di
