@@ -30,6 +30,7 @@ from apps.prosopography.schede import id_versioni_in_uso
 from apps.sources.models import Segment
 from rfm import multilivello as mm
 from rfm import relazioni as regole
+from rfm.errori import DatiNonValidi
 
 #: rapporto di un archivio esterno (Wikidata, Norman Sicily Project) -> (tipo, la scheda del dato è il soggetto?)
 WIKIDATA = {"padre": ("figlio-di", True), "madre": ("figlio-di", True), "figlio o figlia": ("figlio-di", False),
@@ -268,7 +269,7 @@ def elenco(legami: list[mm.Legame], livelli: list[str], tipi: dict | None = None
 # ------------------------------------------------------------------ revisione e raccolta a mano
 def _deve(cond: bool, messaggio: str) -> None:
     if not cond:
-        raise ValueError(messaggio)
+        raise DatiNonValidi(messaggio)
 
 
 @transaction.atomic

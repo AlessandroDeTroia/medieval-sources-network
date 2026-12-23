@@ -22,6 +22,7 @@ from django.views.decorators.debug import sensitive_variables
 
 from . import chiavi
 from .models import ChiaveServizio
+from rfm.errori import ErrorePubblico
 
 SERVIZIO = ChiaveServizio.Servizio.TEXTOR
 AGENTE = "MedievalSourcesNetwork/1 (proposte verso Textor)"
@@ -41,7 +42,7 @@ SPIEGAZIONI = {
 }
 
 
-class SenzaChiave(RuntimeError):
+class SenzaChiave(ErrorePubblico, RuntimeError):
     """Nessuna chiave di Textor salvata."""
 
 

@@ -22,6 +22,7 @@ from dataclasses import dataclass
 from xml.sax.saxutils import escape
 
 from lxml import etree
+from rfm.errori import DatiNonValidi, ErrorePubblico
 
 #: elemento TEI per tipo di scheda; le istituzioni sono enti come i gruppi
 ELEMENTO = {"person": "persName", "place": "placeName", "group": "orgName", "institution": "orgName"}
@@ -30,11 +31,11 @@ NOMI = frozenset({"persName", "placeName", "orgName", "name", "rs"})
 _SEGNO = "\u2063MSN\u2063"                     # segnaposto invisibile per contare le occorrenze prima del nome
 
 
-class PassoNonTrovato(LookupError):
+class PassoNonTrovato(ErrorePubblico, LookupError):
     """Il riferimento salvato non porta a un paragrafo dell'originale (originale cambiato o passo senza riferimento)."""
 
 
-class NonMarcabile(ValueError):
+class NonMarcabile(DatiNonValidi):
     """Il nome non si può proporre come marcatura: resta un suggerimento con la nota. ``gia_marcato`` se l'editore lo
     ha già marcato."""
 

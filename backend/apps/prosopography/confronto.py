@@ -32,6 +32,7 @@ from apps.prosopography.unioni import ESTERNI, principale
 from apps.sources.models import Source
 from rfm import abbinamento, abbinamento_luoghi
 from rfm.avanzamento import ciclo, fasi
+from rfm.errori import DatiNonValidi
 
 
 def _canoniche(ids) -> dict[int, int]:
@@ -73,11 +74,11 @@ def confronta(lavoro: Arricchimento) -> dict:
     op, regola = valori("enricher", "confronto-fonte-schede"), valori("rule", "abbinamento-persone")
     autore = lavoro.avviato_da
     if autore is None:
-        raise ValueError("serve l'amministratore che avvia il confronto: le proposte portano il suo nome")
+        raise DatiNonValidi("serve l'amministratore che avvia il confronto: le proposte portano il suo nome")
     fonte = Source.objects.get(pk=lavoro.parametri["fonte"])
     versione = in_uso(fonte)
     if versione is None:
-        raise ValueError(f"«{fonte.title}» non ha versioni importate")
+        raise DatiNonValidi(f"«{fonte.title}» non ha versioni importate")
     cfg = abbinamento.carica()
 
     with fasi("lettura delle menzioni", "confronto delle schede", "proposte di unione", "errori di individuazione",

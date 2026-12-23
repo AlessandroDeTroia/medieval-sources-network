@@ -26,6 +26,7 @@ from django.db.models import Max, Min
 from django.utils import timezone
 
 from apps.prosopography.models import DecisionePersonale, Entity, ExternalId, Proposta
+from rfm.errori import DatiNonValidi
 
 #: anni di distanza tra le menzioni oltre i quali due schede difficilmente sono la stessa persona (una vita adulta)
 DISTANZA_ANNI = 60
@@ -218,7 +219,7 @@ def applica_proposta(proposta: Proposta, amministratore, accetta: bool, motivazi
             b, visti = proposta.bersaglio_id, set()
             while b is not None and b not in visti:
                 if b == e.pk:
-                    raise ValueError(f"unione circolare: «{proposta.bersaglio.label}» è già ricondotta a «{e.label}»")
+                    raise DatiNonValidi(f"unione circolare: «{proposta.bersaglio.label}» è già ricondotta a «{e.label}»")
                 visti.add(b)
                 b = Entity.objects.filter(pk=b).values_list("merged_into_id", flat=True).first()
             e.merged_into = proposta.bersaglio
@@ -254,9 +255,9 @@ def separa_comune(entita: Entity, amministratore, motivo: str) -> Entity:
     """Annulla l'unione di ``entita`` nella base comune: torna una scheda a sé. Solo un amministratore, con il motivo;
     la storia della scheda ricorda da dove era ricondotta, così l'operazione si può rifare."""
     if entita.merged_into_id is None:
-        raise ValueError("la scheda non è ricondotta a nessuna")
+        raise DatiNonValidi("la scheda non è ricondotta a nessuna")
     if not motivo.strip():
-        raise ValueError("serve il motivo")
+        raise DatiNonValidi("serve il motivo")
     _storia(entita, tipo="separa", bersaglio=entita.merged_into_id, da=amministratore.get_username(), motivo=motivo.strip())
     entita.merged_into = None
     entita.save()
@@ -268,9 +269,9 @@ def inverti_unione(entita: Entity, amministratore, motivo: str) -> Entity:
     passano ad A, così nessuna resta appesa a una variante. Restituisce A."""
     principale = entita.merged_into
     if principale is None:
-        raise ValueError("la scheda non è ricondotta a nessuna")
+        raise DatiNonValidi("la scheda non è ricondotta a nessuna")
     if not motivo.strip():
-        raise ValueError("serve il motivo")
+        raise DatiNonValidi("serve il motivo")
     chi = amministratore.get_username()
     for v in Entity.objects.filter(merged_into=principale).exclude(pk=entita.pk):
         _storia(v, tipo="sposta", da_scheda=principale.pk, bersaglio=entita.pk, da=chi, motivo=motivo.strip())

@@ -25,6 +25,7 @@ from django.db.models import Exists, OuterRef, Q
 from django.utils import timezone
 
 from apps.prosopography.models import Entity, ExternalId, NameVariant, SchedaEliminata
+from rfm.errori import DatiNonValidi
 
 BLOCCO = 2000
 #: i lavori che possono dare menzioni a una scheda, o farne nascere: mentre girano non si pulisce
@@ -181,13 +182,13 @@ def ripristina(numero: int) -> Entity:
     """Rimette una scheda eliminata con il numero di prima; resta nella sua storia, e la pulizia non la toglie più."""
     r = SchedaEliminata.objects.filter(scheda=numero).first()
     if r is None:
-        raise ValueError(f"la scheda {numero} non è tra quelle eliminate")
+        raise DatiNonValidi(f"la scheda {numero} non è tra quelle eliminate")
     if Entity.objects.filter(pk=numero).exists():
-        raise ValueError(f"la scheda {numero} esiste già")
+        raise DatiNonValidi(f"la scheda {numero} esiste già")
     d = r.dati
     chiavi = [x["value"] for x in d.get("identificativi", []) if x["scheme"] == "source"]
     if altra := ExternalId.objects.filter(scheme="source", value__in=chiavi).first():
-        raise ValueError(f"la stessa voce della fonte ha già una scheda nuova: {altra.entity_id}")
+        raise DatiNonValidi(f"la stessa voce della fonte ha già una scheda nuova: {altra.entity_id}")
     attrs = dict(d.get("attrs") or {})
     attrs["storia"] = [*attrs.get("storia", []), {"ripristinata": True, "il": timezone.now().isoformat(timespec="seconds")}]
     madre = d.get("merged_into")

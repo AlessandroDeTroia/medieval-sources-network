@@ -18,12 +18,13 @@ from django.utils import timezone
 
 from apps.prosopography.models import Arricchimento
 from rfm import plugins
+from rfm.errori import DatiNonValidi
 
 CARTELLA = "_archivi-esterni"            # dentro l'archivio delle fonti: stesso volume, stessa copia di sicurezza
 ESTENSIONI = {".rds", ".csv"}
 
 
-class ParametriNonValidi(ValueError):
+class ParametriNonValidi(DatiNonValidi):
     pass
 
 

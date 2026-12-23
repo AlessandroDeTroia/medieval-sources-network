@@ -14,6 +14,7 @@ Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-
 """
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 
 from django.conf import settings
@@ -22,6 +23,9 @@ from django.utils import timezone
 from apps.sources.models import Source, SourceVersion
 from rfm import confronto as rfm_confronto
 from rfm import schema as rfm_schema
+from rfm.errori import DatiNonValidi
+
+log = logging.getLogger(__name__)
 
 
 # ---------------------------------------------------------------- versione in uso
@@ -103,11 +107,11 @@ def _in_uso(base, sources=None, anche_disattivate: bool = False) -> list[SourceV
 def fissa(source: Source, version: SourceVersion | None, motivo: str, user=None) -> Source:
     """Fissa una versione (con motivo obbligatorio se non è l'ultima) o torna all'ultima con ``None``."""
     if version is not None and version.source_id != source.pk:
-        raise ValueError("la versione non appartiene a questa fonte")
+        raise DatiNonValidi("la versione non appartiene a questa fonte")
     if version is not None and version == automatica(source):
         version = None                               # scegliere quella della regola equivale a seguirla
     if version is not None and not (motivo or "").strip():
-        raise ValueError("serve il motivo per usare una versione diversa dall'ultima")
+        raise DatiNonValidi("serve il motivo per usare una versione diversa dall'ultima")
     source.versione_in_uso = version
     source.versione_motivo = (motivo or "").strip() if version else ""
     source.versione_scelta_da = user if getattr(user, "is_authenticated", False) else None
@@ -120,7 +124,7 @@ def attiva(source: Source, accesa: bool, motivo: str, user=None, avvisa: bool = 
     """Disattiva (con il motivo) o riattiva una fonte (REQ-AGG-09). Disattivata, la fonte resta con le sue versioni ma
     non conta da nessuna parte e non si aggiorna di notte; riattivata, torna com'era."""
     if not accesa and not (motivo or "").strip():
-        raise ValueError("serve il motivo per disattivare una fonte")
+        raise DatiNonValidi("serve il motivo per disattivare una fonte")
     source.attiva = accesa
     source.disattivata_motivo = "" if accesa else motivo.strip()
     source.disattivata_da = None if accesa or not getattr(user, "is_authenticated", False) else user
@@ -173,7 +177,8 @@ def verifica_schema(stored: Path) -> dict:
     try:
         return rfm_schema.verifica(stored, rfm_schema.Schemi(cartella=cartella_schemi()))
     except Exception as exc:                          # file non leggibile: si registra, non si blocca
-        return {"errore": f"{type(exc).__name__}: {exc}"[:300], "conformita": None}
+        log.warning("schema di %s non verificato", stored, exc_info=exc)
+        return {"errore": f"file non verificabile ({type(exc).__name__})", "conformita": None}
 
 
 def confronta(version: SourceVersion, corpus, connector) -> dict:
@@ -184,7 +189,8 @@ def confronta(version: SourceVersion, corpus, connector) -> dict:
     try:
         vecchio = connector.load(prima.stored_path, prima.source.slug)
     except Exception as exc:
-        return {**base, "errore": f"la versione precedente non si legge più: {type(exc).__name__}: {exc}"[:300]}
+        log.warning("versione precedente %s non leggibile", prima.pk, exc_info=exc)
+        return {**base, "errore": f"la versione precedente non si legge più ({type(exc).__name__})"}
     return {**base, **rfm_confronto.confronta(vecchio, corpus)}
 
 

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from apps.prosopography.models import OpzioniModulo
 from rfm import plugins
+from rfm.errori import DatiNonValidi
 
 
 def valori(tipo: str, nome: str) -> dict:
@@ -32,7 +33,7 @@ def salva(tipo: str, nome: str, dati: dict, user=None) -> dict:
     per_chiave = {o.chiave: o for o in info.opzioni}
     sconosciute = sorted(set(dati) - set(per_chiave))
     if sconosciute:
-        raise ValueError(f"opzioni non previste: {', '.join(sconosciute)}")
+        raise DatiNonValidi(f"opzioni non previste: {', '.join(sconosciute)}")
     puliti = {k: per_chiave[k].pulisci(v) for k, v in dati.items()}
     riga, _ = OpzioniModulo.objects.get_or_create(tipo=tipo, nome=nome)
     riga.valori = {**riga.valori, **puliti}

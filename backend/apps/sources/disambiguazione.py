@@ -36,6 +36,7 @@ from apps.sources.non_marcate import TIPI, _canoniche
 from rfm import abbinamento
 from rfm import disambiguazione as dis
 from rfm.avanzamento import ciclo, fasi
+from rfm.errori import DatiNonValidi
 
 NOME = "disambiguazione"
 #: archivi in cui due identificativi diversi vogliono dire due cose diverse
@@ -198,11 +199,11 @@ def disambigua(lavoro: Arricchimento) -> dict:
     op = valori("enricher", NOME)
     autore = lavoro.avviato_da
     if autore is None:
-        raise ValueError("serve l'amministratore che avvia il modulo: le proposte portano il suo nome")
+        raise DatiNonValidi("serve l'amministratore che avvia il modulo: le proposte portano il suo nome")
     fonte = Source.objects.get(pk=lavoro.parametri["fonte"])
     versione = in_uso(fonte)
     if versione is None:
-        raise ValueError(f"«{fonte.title}» non ha versioni importate")
+        raise DatiNonValidi(f"«{fonte.title}» non ha versioni importate")
     soglia = float(op["soglia_proposta"])
     in_attesa = PropostaMenzione.objects.filter(versione=versione, stato=PropostaMenzione.Stato.IN_ATTESA)
     rifatte = in_attesa.filter(avvisi__contains=[{"codice": NOME}]).delete()[0]

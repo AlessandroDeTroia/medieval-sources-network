@@ -17,12 +17,13 @@ from django.utils import timezone
 from apps.factoids.models import Cert, Mention, PropostaMenzione, Provenance, ReviewStatus
 from apps.prosopography.models import Entity
 from apps.sources.models import Segment
+from rfm.errori import DatiNonValidi
 
 TIPI = {"person": "persona", "place": "luogo", "group": "gruppo", "institution": "istituzione"}
 MASSIMO = 500                                    # come Mention.surface
 
 
-class PropostaError(ValueError):
+class PropostaError(DatiNonValidi):
     """Una proposta che non si può fare o decidere, con il motivo da mostrare."""
 
 

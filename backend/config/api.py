@@ -35,6 +35,7 @@ from apps.sources.concordanze import decidi as decidi_concordanza
 from apps.sources.non_marcate import decidi_data
 from apps.sources.models import Concordanza, Corpus, DataNelTesto, Edizione, GruppoFonti, Segment, Source, SourceVersion
 from rfm import plugins
+from rfm.errori import DatiNonValidi, messaggio
 
 
 # ----------------------------------------------------------------- serializers
@@ -201,7 +202,7 @@ def _elimina_in_coda(request, fonti: list, nome: str, gruppo: int | None = None)
     try:
         conferma(nome, request.data.get("conferma") or "")
     except ConfermaMancante as exc:
-        return Response({"errore": str(exc)}, status=400)
+        return Response({"errore": messaggio(exc)}, status=400)
     r = elimina_fonti.delay([s.pk for s in fonti], request.user.pk, gruppo)
     avviata_da(r.id, request.user)
     payload = {"task": r.id}
@@ -248,7 +249,7 @@ class SourceViewSet(viewsets.ReadOnlyModelViewSet):
         try:
             versioni.fissa(source, v, request.data.get("motivo", ""), request.user)
         except ValueError as exc:
-            return Response({"errore": str(exc)}, status=400)
+            return Response({"errore": messaggio(exc)}, status=400)
         return Response(versioni.stato(source))
 
 
@@ -263,7 +264,7 @@ class SourceViewSet(viewsets.ReadOnlyModelViewSet):
         try:
             versioni.attiva(source, accesa, request.data.get("motivo") or "", request.user)
         except ValueError as exc:
-            return Response({"errore": str(exc)}, status=400)
+            return Response({"errore": messaggio(exc)}, status=400)
         return Response(versioni.stato(source))
 
 
@@ -280,7 +281,7 @@ class SourceViewSet(viewsets.ReadOnlyModelViewSet):
         try:
             s = rinomina(self.get_object(), request.data.get("nome") or "", request.user)
         except ValueError as exc:
-            return Response({"errore": str(exc)}, status=400)
+            return Response({"errore": messaggio(exc)}, status=400)
         return Response({"id": s.pk, "nome": s.title, "titolo_portale": s.titolo_portale, "nome_scelto": s.nome_scelto})
 
 
@@ -329,7 +330,7 @@ class GruppoViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Des
         try:
             g = salva_gruppo(nome or "", descrizione or "", fonti, gruppo, request.user)
         except (ValueError, TypeError) as exc:
-            return Response({"errore": str(exc)}, status=400)
+            return Response({"errore": messaggio(exc)}, status=400)
         return Response(GruppoSerializer(g).data, status=200 if gruppo else 201)
 
     def create(self, request):
@@ -367,7 +368,7 @@ class GruppoViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Des
         try:
             cambiate = attiva_gruppo(g, accesa, request.data.get("motivo") or "", request.user)
         except ValueError as exc:
-            return Response({"errore": str(exc)}, status=400)
+            return Response({"errore": messaggio(exc)}, status=400)
         return Response({"cambiate": len(cambiate), "fonti": g.fonti.count()})
 
     @action(detail=True, methods=["post"])
@@ -676,7 +677,7 @@ class EntityViewSet(viewsets.ReadOnlyModelViewSet):
         try:
             e = separa_comune(self.get_object(), request.user, request.data.get("motivo") or "")
         except ValueError as err:
-            return Response({"errore": str(err)}, status=400)
+            return Response({"errore": messaggio(err)}, status=400)
         return Response(EntitySerializer(e).data)
 
     @action(detail=True, methods=["post"], permission_classes=[permissions.IsAdminUser])
@@ -685,7 +686,7 @@ class EntityViewSet(viewsets.ReadOnlyModelViewSet):
         try:
             e = inverti_unione(self.get_object(), request.user, request.data.get("motivo") or "")
         except ValueError as err:
-            return Response({"errore": str(err)}, status=400)
+            return Response({"errore": messaggio(err)}, status=400)
         return Response(EntitySerializer(e).data)
 
     @action(detail=True, methods=["post"], permission_classes=[permissions.IsAdminUser])
@@ -696,7 +697,7 @@ class EntityViewSet(viewsets.ReadOnlyModelViewSet):
             e, avvisi = cambia_tipo(self.get_object(), request.data.get("tipo") or "", request.user,
                                     request.data.get("motivo") or "")
         except ValueError as err:
-            return Response({"errore": str(err)}, status=400)
+            return Response({"errore": messaggio(err)}, status=400)
         return Response({**EntitySerializer(e).data, "avvisi": avvisi})
 
     @action(detail=False)
@@ -936,7 +937,7 @@ class AnomalyViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.
         try:
             esito = decidi(anomaly, decision, reason, request.user)
         except ValueError as exc:
-            return Response({"errore": str(exc)}, status=400)
+            return Response({"errore": messaggio(exc)}, status=400)
         return Response({**AnomalySerializer(anomaly).data, "effetto": esito})
 
 
@@ -1004,7 +1005,7 @@ class NetworkRunViewSet(viewsets.ReadOnlyModelViewSet):
         try:
             data, content_type, filename = export_run(self.get_object(), request.query_params.get("formato", "graphml"))
         except ValueError as exc:
-            return Response({"errore": str(exc)}, status=400)
+            return Response({"errore": messaggio(exc)}, status=400)
         response = HttpResponse(data, content_type=content_type)
         response["Content-Disposition"] = f'attachment; filename="{filename}"'
         return response
@@ -1055,7 +1056,7 @@ def explore(request):
     try:
         return Response(exploration.explore(request.query_params, request.user))
     except exploration.ScopeError as exc:
-        return Response({"errore": str(exc)}, status=400)
+        return Response({"errore": messaggio(exc)}, status=400)
 
 
 @api_view(["GET"])
@@ -1068,7 +1069,7 @@ def explore_documentation(request):
     try:
         return Response(documentazione(request.query_params, request.user))
     except exploration.ScopeError as exc:
-        return Response({"errore": str(exc)}, status=400)
+        return Response({"errore": messaggio(exc)}, status=400)
 
 
 @api_view(["GET"])
@@ -1080,7 +1081,7 @@ def explore_pair(request):
     try:
         return Response(livelli.passi_insieme(request.query_params, request.user))
     except exploration.ScopeError as exc:
-        return Response({"errore": str(exc)}, status=400)
+        return Response({"errore": messaggio(exc)}, status=400)
 
 
 @api_view(["GET"])
@@ -1090,7 +1091,7 @@ def explore_persons(request):
     try:
         return Response(exploration.search_persons(request.query_params, request.user))
     except exploration.ScopeError as exc:
-        return Response({"errore": str(exc)}, status=400)
+        return Response({"errore": messaggio(exc)}, status=400)
 
 
 @api_view(["POST"])
@@ -1100,7 +1101,7 @@ def explore_save(request):
     try:
         spec, ids = exploration.save(request.data, str(request.data.get("nome", "")), request.user)
     except exploration.ScopeError as exc:
-        return Response({"errore": str(exc)}, status=400)
+        return Response({"errore": messaggio(exc)}, status=400)
     result = compute_network.delay(spec.pk, ids)
     avviata_da(result.id, request.user)
     payload = {"task": result.id, "specifica": spec.pk}
@@ -1248,7 +1249,7 @@ class PropostaViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
                 with transaction.atomic():
                     decise.append(PropostaSerializer(applica_proposta(p, request.user, esito == "accettata", motivazione)).data)
             except ValueError as exc:
-                errori.append({"id": i, "errore": str(exc)})
+                errori.append({"id": i, "errore": messaggio(exc)})
         return Response({"decise": decise, "errori": errori})
 
     @action(detail=True, methods=["post"])
@@ -1268,7 +1269,7 @@ class PropostaViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
             with transaction.atomic():
                 return Response(PropostaSerializer(applica_proposta(p, request.user, esito == "accettata", motivazione)).data)
         except ValueError as exc:
-            return Response({"errore": str(exc)}, status=400)
+            return Response({"errore": messaggio(exc)}, status=400)
 
     @action(detail=False, url_path="coda")
     def coda_elenco(self, request):
@@ -1307,17 +1308,17 @@ class PropostaViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
                                  d.get("tipo_relazione"), d.get("relazione_concordanza"), d.get("data_corretta"))
             if d.get("filtri") is not None:
                 if not isinstance(d["filtri"], dict):
-                    raise ValueError("«filtri» vuole un oggetto, come i parametri della coda")
+                    raise DatiNonValidi("«filtri» vuole un oggetto, come i parametri della coda")
                 f = coda.Filtri.da(d["filtri"])
                 if f.errori:
-                    raise ValueError("; ".join(f.errori))
+                    raise DatiNonValidi("; ".join(f.errori))
                 per = coda.scelte_dai_filtri(f, request.user)
             else:
                 per = coda.leggi_chiavi(d.get("voci"))
                 if sum(len(v) for v in per.values()) > coda.MASSIMO_IN_BLOCCO:
-                    raise ValueError(f"al più {coda.MASSIMO_IN_BLOCCO} voci per volta")
+                    raise DatiNonValidi(f"al più {coda.MASSIMO_IN_BLOCCO} voci per volta")
         except ValueError as exc:
-            return Response({"errore": str(exc)}, status=400)
+            return Response({"errore": messaggio(exc)}, status=400)
         esito = dec.applica(per, prova=bool(d.get("anteprima")))
         if not esito["prova"]:
             esito["errori"] = esito["errori"][:200]
@@ -1405,7 +1406,7 @@ class PropostaMenzioneViewSet(mixins.ListModelMixin, mixins.CreateModelMixin, mi
                                  "nuova": v["nuova"]})
             p = citazioni.proponi(request.user, segmento, start, end, entita, nuova, menzione, d.get("nota") or "")
         except citazioni.PropostaError as err:
-            return Response({"errore": str(err)}, status=400)
+            return Response({"errore": messaggio(err)}, status=400)
         return Response(self.get_serializer(p).data, status=201)
 
     def destroy(self, request, *args, **kwargs):
@@ -1425,7 +1426,7 @@ class PropostaMenzioneViewSet(mixins.ListModelMixin, mixins.CreateModelMixin, mi
         try:
             p = citazioni.decidi(self.get_object(), request.user, esito == "accettata", request.data.get("motivazione") or "")
         except citazioni.PropostaError as err:
-            return Response({"errore": str(err)}, status=400)
+            return Response({"errore": messaggio(err)}, status=400)
         return Response(self.get_serializer(p).data)
 
 
@@ -1548,7 +1549,7 @@ class DataNelTestoViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
         try:
             d = decidi_data(self.get_object(), request.user, esito == "accettata", str(request.data.get("motivazione") or ""))
         except ValueError as err:
-            return Response({"errore": str(err)}, status=400)
+            return Response({"errore": messaggio(err)}, status=400)
         return Response(DataNelTestoSerializer(d).data)
 
 
@@ -1700,7 +1701,7 @@ class ArricchimentoViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, vie
         try:
             modulo, parametri = ar.valida(str(request.data.get("modulo", "")), request.data, request.FILES.get("file"))
         except ar.ParametriNonValidi as e:
-            return Response({"errore": str(e)}, status=400)
+            return Response({"errore": messaggio(e)}, status=400)
         file, nome = ar.conserva(modulo, request.FILES["file"]) if modulo.file else ("", "")
         lavoro = Arricchimento.objects.create(modulo=modulo.nome, parametri=parametri, file=file, nome_file=nome,
                                               avviato_da=request.user)
@@ -1733,7 +1734,7 @@ def multilivello_view(request):
     try:
         return Response(multilivello.valuta(request.query_params, request.user))
     except exploration.ScopeError as exc:
-        return Response({"errore": str(exc)}, status=400)
+        return Response({"errore": messaggio(exc)}, status=400)
 
 
 @api_view(["GET"])
@@ -1803,7 +1804,7 @@ class RelazioneViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
                                       int(d.get("oggetto") or 0), str(d.get("tipo") or ""),
                                       str(d.get("certezza") or "medium"), str(d.get("nota") or ""))
         except (TypeError, ValueError) as exc:
-            return Response({"errore": str(exc)}, status=400)
+            return Response({"errore": messaggio(exc)}, status=400)
         return Response(RelazioneSerializer(f).data, status=201)
 
     @action(detail=True, methods=["post"], permission_classes=[permissions.IsAdminUser])
@@ -1813,7 +1814,7 @@ class RelazioneViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
             multilivello.decidi(f, request.user, str(request.data.get("esito") or ""),
                                 str(request.data.get("nota") or ""), request.data.get("tipo"))
         except ValueError as exc:
-            return Response({"errore": str(exc)}, status=400)
+            return Response({"errore": messaggio(exc)}, status=400)
         return Response(RelazioneSerializer(f).data)
 
 
@@ -2031,8 +2032,8 @@ def modulo(request, tipo, nome):
         return Response({"errore": f"tipo di modulo sconosciuto: {tipo}"}, status=404)
     try:
         info = plugins.get(tipo, nome)
-    except KeyError as exc:
-        return Response({"errore": str(exc).strip('"')}, status=404)
+    except KeyError:
+        return Response({"errore": f"modulo sconosciuto: {tipo} «{nome}»"}, status=404)
     if request.method != "GET":
         if not (request.user.is_authenticated and request.user.is_staff):
             return Response({"errore": "solo un amministratore cambia le opzioni dei moduli"}, status=403)
@@ -2042,7 +2043,7 @@ def modulo(request, tipo, nome):
             try:
                 opzioni.salva(tipo, nome, dict(request.data), request.user)
             except ValueError as exc:
-                return Response({"errore": str(exc)}, status=400)
+                return Response({"errore": messaggio(exc)}, status=400)
         else:
             chiave = request.query_params.get("chiave")
             opzioni.ripristina(tipo, nome, [chiave] if chiave else None)

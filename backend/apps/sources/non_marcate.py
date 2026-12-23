@@ -27,6 +27,7 @@ from apps.sources.models import DataNelTesto, Segment, Source
 from rfm import date_nel_testo, non_marcate
 from rfm.avanzamento import ciclo, fasi
 from rfm.dates import indiction_in_text, indictions_in, parse_w3c
+from rfm.errori import DatiNonValidi
 
 NOME = "non-marcati"
 TIPI = ("person", "place", "group")
@@ -136,7 +137,7 @@ def cerca(lavoro: Arricchimento) -> dict:
     fonte = Source.objects.get(pk=lavoro.parametri["fonte"])
     versione = in_uso(fonte)
     if versione is None:
-        raise ValueError(f"«{fonte.title}» non ha versioni importate")
+        raise DatiNonValidi(f"«{fonte.title}» non ha versioni importate")
     esito = {"fonte": fonte.title, "versione": versione.pk}
     with fasi("lettura dei passi", "nomi nei passi", "date nei passi", pesi=(1, 6, 2)) as fase:
         segmenti = list(Segment.objects.filter(document__version=versione).order_by("pk").values_list("pk", "text"))
@@ -168,32 +169,32 @@ def leggi_correzione(d: DataNelTesto, corretta) -> dict:
     AAAA-MM-GG; senza ``a`` vale il solo ``da``). Ciò che manca resta come nella proposta. L'indizione si rilegge
     nel tratto nuovo e si confronta con la data nuova; la lettura del modulo resta in ``evidenza["proposta"]``."""
     if not isinstance(corretta, dict):
-        raise ValueError("«data_corretta» vuole un oggetto con start, end, da, a")
+        raise DatiNonValidi("«data_corretta» vuole un oggetto con start, end, da, a")
     testo = d.segmento.text
     start, end = corretta.get("start", d.start), corretta.get("end", d.end)
     if type(start) is not int or type(end) is not int or not 0 <= start < end <= len(testo):
-        raise ValueError("il tratto non sta nel passo")
+        raise DatiNonValidi("il tratto non sta nel passo")
     tratto = testo[start:end]
     start, end = start + len(tratto) - len(tratto.lstrip()), end - (len(tratto) - len(tratto.rstrip()))
     if start >= end:
-        raise ValueError("il tratto è vuoto")
+        raise DatiNonValidi("il tratto è vuoto")
     if end - start > TESTO_MASSIMO:
-        raise ValueError(f"il tratto è troppo lungo: al più {TESTO_MASSIMO} caratteri")
+        raise DatiNonValidi(f"il tratto è troppo lungo: al più {TESTO_MASSIMO} caratteri")
     da, a = d.not_before, d.not_after
     if corretta.get("da") or corretta.get("a"):
         prima = parse_w3c(str(corretta.get("da") or ""))
         ultima = parse_w3c(str(corretta.get("a") or corretta.get("da") or ""))
         if prima is None or ultima is None:
-            raise ValueError("data non valida: si scrive AAAA, AAAA-MM o AAAA-MM-GG")
+            raise DatiNonValidi("data non valida: si scrive AAAA, AAAA-MM o AAAA-MM-GG")
         da, a = prima[0], ultima[1]
     if da > a:
-        raise ValueError("la fine dell'intervallo viene prima dell'inizio")
+        raise DatiNonValidi("la fine dell'intervallo viene prima dell'inizio")
     data_cambiata = (da, a) != (d.not_before, d.not_after)
     if not data_cambiata and (start, end) == (d.start, d.end):
-        raise ValueError("la correzione è uguale alla proposta: basta accettarla")
+        raise DatiNonValidi("la correzione è uguale alla proposta: basta accettarla")
     if DataNelTesto.objects.filter(segmento=d.segmento_id, start=start, end=end, not_before=da, not_after=a
                                    ).exclude(pk=d.pk).exists():
-        raise ValueError("per questo tratto c'è già una proposta con la stessa data")
+        raise DatiNonValidi("per questo tratto c'è già una proposta con la stessa data")
 
     vecchia = d.evidenza or {}
     evidenza = {k: v for k, v in vecchia.items() if k != "indizione"} if not data_cambiata else {}
@@ -220,9 +221,9 @@ def decidi_data(d: DataNelTesto, utente, accetta: bool, motivazione: str, corret
 
     Con ``corretta`` si accetta la lettura di chi decide al posto di quella del modulo (``leggi_correzione``)."""
     if d.stato != DataNelTesto.Stato.PROPOSTA:
-        raise ValueError(f"non è una proposta in attesa (stato: {d.stato})")
+        raise DatiNonValidi(f"non è una proposta in attesa (stato: {d.stato})")
     if not motivazione.strip():
-        raise ValueError("serve una motivazione")
+        raise DatiNonValidi("serve una motivazione")
     if accetta and corretta is not None:
         for campo, valore in leggi_correzione(d, corretta).items():
             setattr(d, campo, valore)
@@ -230,7 +231,7 @@ def decidi_data(d: DataNelTesto, utente, accetta: bool, motivazione: str, corret
         seg = Segment.objects.select_for_update().get(pk=d.segmento_id)
         altra = DataNelTesto.objects.filter(segmento=seg, stato=DataNelTesto.Stato.ACCETTATA).exclude(pk=d.pk).first()
         if altra:
-            raise ValueError(f"il passo ha già la data «{altra.testo}» ({altra.not_before}–{altra.not_after}): "
+            raise DatiNonValidi(f"il passo ha già la data «{altra.testo}» ({altra.not_before}–{altra.not_after}): "
                              "un passo ha una data propria sola")
         seg.date_not_before, seg.date_not_after = d.not_before, d.not_after
         seg.save(update_fields=["date_not_before", "date_not_after"])

@@ -49,6 +49,7 @@ from rfm import textor_passi as tp
 from . import chiavi, textor_proposte
 from .models import DataNelTesto, Edizione, InvioTextor, SourceVersion, VoceTextor
 from .versioni import versioni_in_uso
+from rfm.errori import DatiNonValidi, ErrorePubblico
 
 log = logging.getLogger(__name__)
 
@@ -70,11 +71,15 @@ ESITI_FINALI = frozenset({"applied", "rejected", "duplicate", "already_applied",
 _WD = re.compile(r"(Q\d+)$")
 
 
-class Escluso(ValueError):
+class Escluso(DatiNonValidi):
     """Una candidata che non si può inviare, con il perché."""
 
 
-class Cambiata(RuntimeError):
+class ErroreTextor(ErrorePubblico, RuntimeError):
+    """Textor ha risposto con un errore: il messaggio dice quale."""
+
+
+class Cambiata(ErrorePubblico, RuntimeError):
     """La richiesta non è più quella dell'anteprima confermata."""
 
 
@@ -332,9 +337,10 @@ def _frammento(ctx: Contesto, c: Candidato, rif: dict, start: int, end: int, sup
     try:
         return tp.frammento(ctx.connettore, ctx.radice(c.versione), rif, start, end, superficie)
     except tp.PassoNonTrovato as exc:
-        raise Escluso(str(exc)) from exc
+        raise Escluso(exc.messaggio) from exc
     except OSError as exc:
-        raise Escluso(f"originale non leggibile: {exc}") from exc
+        log.warning("originale di %s non leggibile: %s", c.versione, exc)
+        raise Escluso("l'originale della versione non si legge") from exc
 
 
 def _motivo(testo: str | None) -> str:
@@ -365,7 +371,7 @@ def costruisci(ctx: Contesto, c: Candidato) -> tuple[dict, dict]:
             wd = ctx.wikidata(m.entity_id)
             nota = (f"«{m.surface}» nomina {entita.label}" + (f" (Wikidata {', '.join(wd)})" if wd else "")
                     + (f", #{ids[0]} dello standOff" if len(ids) == 1 else "") + f". {origine} Non si propone come "
-                    f"marcatura perché {exc}.")
+                    f"marcatura perché {exc.messaggio}.")
             return {"type": "suggestion", **base, "note": nota}, extra
         extra = {"frammento": fr}
         if len(ids) == 1 and entita.kind in tp.ELEMENTO:
@@ -441,7 +447,7 @@ def prepara(ctx: Contesto, scelti: list[Candidato]) -> tuple[list[Richiesta], li
         try:
             voce, extra = costruisci(ctx, c)
         except Escluso as exc:
-            escluse.append((c, str(exc)))
+            escluse.append((c, exc.messaggio))
             continue
         per_ed.setdefault(c.edizione, []).append((c, voce, extra))
     richieste = []
@@ -517,7 +523,7 @@ def anteprima(ctx: Contesto, scelti: list[Candidato], dts: bool = True, controll
     DTS si conservano per mezz'ora con l'impronta: l'invio li riusa, così una risposta lenta o diversa di DTS tra
     l'anteprima e la conferma non cambia ciò che parte."""
     if len(scelti) > MASSIMO_INVIO:
-        raise ValueError(f"al più {MASSIMO_INVIO} voci per invio: restringi la scelta")
+        raise DatiNonValidi(f"al più {MASSIMO_INVIO} voci per invio: restringi la scelta")
     richieste, escluse = prepara(ctx, scelti)
     nuovi = controlli is None
     if nuovi:
@@ -590,14 +596,14 @@ def invia(ctx: Contesto, scelti: list[Candidato], conferma: str, utente) -> list
 
 def riprova(invio: InvioTextor) -> InvioTextor:
     if invio.stato == InvioTextor.Stato.INVIATO:
-        raise ValueError("questa proposta è già arrivata a Textor")
+        raise DatiNonValidi("questa proposta è già arrivata a Textor")
     return _manda(invio)
 
 
 def annulla(invio: InvioTextor) -> int:
     """Toglie un invio che Textor non ha ricevuto: le sue voci tornano tra le candidate."""
     if invio.stato == InvioTextor.Stato.INVIATO:
-        raise ValueError("questa proposta è già arrivata a Textor: non si annulla dal portale")
+        raise DatiNonValidi("questa proposta è già arrivata a Textor: non si annulla dal portale")
     n = invio.voci.count()
     invio.delete()
     return n
@@ -688,7 +694,7 @@ def leggi_stato(invii=None) -> dict:
     dal = min(i.inviato_il or i.creato_il for i in aperti).date() - timedelta(days=1)
     codice, dati = textor_proposte.richiesta("GET", "proposals", {"since": dal.isoformat()})
     if codice != 200:
-        raise RuntimeError(_esito_invio(codice, dati)[1] or f"Textor ha risposto {codice}")
+        raise ErroreTextor(_esito_invio(codice, dati)[1] or f"Textor ha risposto {codice}")
     cambiate: list[VoceTextor] = []
     for invio in aperti:
         trovato = any(_di(invio, p) for p in _proposte_nella_risposta(dati))

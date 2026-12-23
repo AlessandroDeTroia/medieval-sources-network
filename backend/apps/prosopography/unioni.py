@@ -28,6 +28,7 @@ from django.utils import timezone
 
 from apps.prosopography.models import Entity, ExternalId
 from rfm import abbinamento
+from rfm.errori import DatiNonValidi
 
 ESTERNI = ("wikidata", "viaf", "gnd", "geonames", "pleiades", "uri")
 PARTICELLE_IT = {"di", "da", "d", "del", "della", "dello", "dei", "degli"}
@@ -102,9 +103,9 @@ def unisci(a: Entity, b: Entity, chi: str, motivo: str, opzioni: dict | None = N
         opzioni = valori("rule", "abbinamento-persone")
     a, b = _canonica(a), _canonica(b)
     if a.pk == b.pk:
-        raise ValueError("le due schede sono già la stessa")
+        raise DatiNonValidi("le due schede sono già la stessa")
     if a.kind != b.kind:
-        raise ValueError("non si uniscono schede di tipo diverso")
+        raise DatiNonValidi("non si uniscono schede di tipo diverso")
     p, v, criterio = principale(a, b, list(opzioni.get("verso_unione") or []), opzioni.get("lingua_preferita", "italiano"))
     for altra in Entity.objects.filter(merged_into=v):
         _storia(altra, tipo="sposta", da_scheda=v.pk, bersaglio=p.pk, da=chi, motivo=motivo)
