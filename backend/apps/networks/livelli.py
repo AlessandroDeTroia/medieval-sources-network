@@ -100,11 +100,13 @@ def raccogli(versions, kinds: list[str], include_inferred: bool, filters: dict |
     from apps.factoids import multilivello
     from apps.networks.services import period_bounds
     from apps.prosopography.vista import Vista
+    from apps.networks.vita import filtro
     filters = filters or {}
+    vista, periodo = Vista.da_filtri(filters), period_bounds(filters)
     r = Raccolta()
     r.legami, r.tipo_scheda = multilivello.dichiarate(
-        versions, kinds or ["person"], include_inferred, period_bounds(filters), Vista.da_filtri(filters),
-        "accettati", bool(filters.get("ambito")), fuori_livelli=r.fuori_livelli)
+        versions, kinds or ["person"], include_inferred, periodo, vista, "accettati", bool(filters.get("ambito")),
+        fuori_livelli=r.fuori_livelli, vivi=filtro(filters, vista, periodo))
     return r
 
 
@@ -244,6 +246,7 @@ def passi_insieme(query, utente=None) -> dict:
     from apps.factoids.models import Mention, Provenance
     from apps.networks import explore
     from apps.networks.services import aoristic_weight, period_bounds
+    from apps.prosopography.models import Entity
     from apps.sources.models import Segment
     try:
         a, b = int(query.get("a")), int(query.get("b"))
@@ -264,6 +267,9 @@ def passi_insieme(query, utente=None) -> dict:
         from apps.sources.models import Document
         eredi = per_documento(Document.objects.filter(version__in=versions))
     pesi: dict[int, float | None] = {}
+    from apps.networks.vita import filtro
+    vivi = filtro({"vita": p["vita"]}, vista, periodo)            # le stesse menzioni che conta la rete (REQ-ANA-35)
+    persone = set(Entity.objects.filter(pk__in={a, b}, kind="person").values_list("pk", flat=True)) if vivi else set()
     unita: dict[str, list[set]] = {}
     primo: dict[str, int] = {}
     for ent, seg, par, doc, dnb, dna in qs.values_list("entity_id", "segment_id", "segment__paragraph",
@@ -276,6 +282,11 @@ def passi_insieme(query, utente=None) -> dict:
                 if d is not None:
                     pesi[doc] = aoristic_weight(d.da, d.a, periodo)
             if not pesi[doc]:
+                continue
+        chi = (a, b)[lato[ent]]
+        if vivi and chi in persone:
+            d = eredi.get(doc) if eredi is not None and dnb is None and dna is None else None
+            if not vivi.ammette(chi, *((d.da, d.a) if d is not None else (dnb, dna))):
                 continue
         k = f"d{doc}" if p["unita"] == "document" else str(seg) if p["unita"] == "sentence" else f"{doc}|{par}"
         unita.setdefault(k, [set(), set()])[lato[ent]].add(seg)

@@ -248,6 +248,7 @@ export interface NetworkRun extends NetworkRunSummary {
   nodes: [number, string, number, string, number][]
   edges: [number, number, number][]
 }
+export type ModoVita = '' | 'possibili' | 'note'
 /** Parametri dell'esplorazione, come nell'indirizzo e nell'API /api/esplora/. */
 export interface ExploreQuery {
   fonti: number[]; portale: string; tipo_fonte: string; raccolta: string
@@ -259,6 +260,9 @@ export interface ExploreQuery {
   /** nel periodo, anche i documenti con la sola data ereditata dalla fonte o dalla raccolta (REQ-ARR-26);
    *  nell'indirizzo «date=ereditate» */
   ereditate?: boolean
+  /** solo chi poteva essere in vita, dalle date di Wikidata (REQ-ANA-35): «possibili» tiene chi non ha date, «note» no;
+   *  nell'indirizzo «vita=possibili» */
+  vita?: ModoVita
   /** i documenti che una concordanza accettata dice essere lo stesso atto contano ciascuno da sé (REQ-VAL-32);
    *  nell'indirizzo «concordanze=separate». Senza, la co-presenza attestata in più edizioni conta una volta */
   edizioniSeparate?: boolean
@@ -276,7 +280,7 @@ export const LIMITE_NODI = 1500
 export const LIMITI_NODI = [500, 1500, 3000, 5000] as const
 export const EMPTY_QUERY: ExploreQuery = {
   fonti: [], portale: '', tipo_fonte: '', raccolta: '', tipi: ['person'], unita: 'sentence', inferenze: false,
-  dal: null, al: null, persone: [], raggio: 1, personale: false, ereditate: false, livelli: [], copresenza: true, pesi: {},
+  dal: null, al: null, persone: [], raggio: 1, personale: false, ereditate: false, vita: '', livelli: [], copresenza: true, pesi: {},
 }
 /** Il livello della co-presenza nel testo, accanto a quelli delle relazioni (REQ-ANA-15). */
 export const COPRESENZA = 'copresenza'
@@ -306,6 +310,8 @@ export interface Exploration {
     menzioni: { totali: number; inferite: number }
     persone: { id: number; label: string; menzioni: number }[]
     persone_totali: number
+    /** quante persone dell'ambito hanno nascita, morte o floruit letti da Wikidata */
+    persone_con_date_di_vita?: number
     edizioni: { id: number; titolo: string; portale: string; tipo: string; versione: number; etichetta: string }[]
   }
   esclusi: { documenti_non_datati: number; documenti_fuori_periodo: number; periodo: boolean }
@@ -315,6 +321,8 @@ export interface Exploration {
   dalla_cache?: boolean
   /** quanto della rete poggia su date ereditate (REQ-ARR-26) */
   date?: { modo: 'proprie' | 'ereditate'; documenti_con_data_ereditata: number; origini: Record<string, number>; quota_peso_ereditato: number }
+  /** date di vita delle persone mostrate e, con «solo persone in vita», chi è uscito (REQ-ANA-35) */
+  vita?: RiepilogoVita
   persona: { id: number; label: string; nella_rete: boolean } | null
   persone?: { id: number; label: string; nella_rete: boolean }[]
   persona_nel_tempo: { anno: number; menzioni: number; menzioni_ereditate?: number }[]
@@ -339,6 +347,17 @@ export interface ArcoStrati {
 export interface PassiInsieme {
   a: number; b: number; unita: string; totale: number
   passi: { segmento: number; testo: string; documento: string; documento_id: number; versione: number; fonte: string }[]
+}
+
+/** Estremi della vita (anni compresi): da/a sono i più larghi che le date permettono; gli intervalli sono quelli letti. */
+export interface DateVita { da: number; a: number; nascita: [number, number] | null; morte: [number, number] | null; floruit: [number, number] | null }
+export interface RiepilogoVita {
+  modo: ModoVita | null; durata_massima: number
+  date: Record<string, DateVita>
+  /** persone mostrate senza date di vita */
+  senza_date: number
+  tolte?: ({ id: number; label: string; menzioni: number } & DateVita)[]
+  tolte_totale?: number; tolte_in_parte?: number; tolte_senza_date?: number
 }
 
 /** Documenti per origine della data (segmento, documento, fonte, raccolta, nessuna) e ampiezza media delle ereditate. */
@@ -366,6 +385,7 @@ export function exploreParams(q: ExploreQuery): Record<string, string> {
   if (q.personale) out.vista = 'personale'
   // conta solo con un periodo: senza, la rete è la stessa e la combinazione non deve cambiare chiave
   if (q.ereditate && (q.dal !== null || q.al !== null)) out.date = 'ereditate'
+  if (q.vita) out.vita = q.vita
   if (q.edizioniSeparate) out.concordanze = 'separate'
   if (q.limite && q.limite !== LIMITE_NODI) out.limite = String(q.limite)
   const livelli = [...new Set(q.livelli ?? [])].filter(l => l && l !== COPRESENZA).sort()
@@ -393,6 +413,7 @@ export function parseExplore(raw: Record<string, unknown>): ExploreQuery {
     dal: num('dal'), al: num('al'), raggio: num('raggio') ?? 1,
     persone: [...new Set((str('persona') ?? '').split(',').filter(Boolean).map(Number).filter(n => !isNaN(n)))],
     personale: str('vista') === 'personale', ereditate: str('date') === 'ereditate',
+    vita: (['possibili', 'note'] as const).find(v => v === str('vita')) ?? '',
     ...(str('concordanze') === 'separate' ? { edizioniSeparate: true } : {}),
     ...(num('limite') ? { limite: num('limite')! } : {}),
     livelli: [...new Set((str('livelli') ?? '').split(',').map(x => x.trim()).filter(x => x && x !== COPRESENZA))],

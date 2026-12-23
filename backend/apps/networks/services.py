@@ -45,6 +45,7 @@ class Units:
     # documenti che una concordanza accettata dice essere lo stesso atto (REQ-VAL-32) → il documento che li rappresenta
     atto: dict[int, int] = field(default_factory=dict)
     concordanze: list[tuple[int, int]] = field(default_factory=list)  # le coppie usate, nell'impronta della rete
+    vita: object | None = None                                   # il filtro «solo persone in vita», se chiesto (REQ-ANA-35)
 
     def without(self, group: dict[str, object], value: object) -> "Units":
         """Le stesse unità senza quelle di una sezione o di una fonte."""
@@ -53,7 +54,8 @@ class Units:
                      source={k: v for k, v in self.source.items() if k in keep},
                      weight={k: v for k, v in self.weight.items() if k in keep},
                      document={k: v for k, v in self.document.items() if k in keep},
-                     labels=self.labels, kinds=self.kinds, atto=self.atto, concordanze=self.concordanze)
+                     labels=self.labels, kinds=self.kinds, atto=self.atto, concordanze=self.concordanze,
+                     vita=self.vita)
         kept.units = defaultdict(set, {k: v for k, v in self.units.items() if k in keep})
         nodes = {e for members in kept.units.values() for e in members}
         kept.counts = defaultdict(int, {e: c for e, c in self.counts.items() if e in nodes})
@@ -103,6 +105,9 @@ def collect_units(versions, kinds: list[str], unit: str = "sentence", include_in
     si legano in ``Units.atto``: la rete conta una volta sola la co-presenza che l'atto attesta in più edizioni.
     Con ``filters["concordanze"] == "separate"`` ogni documento conta da sé, come prima.
 
+    Con ``filters["vita"]`` una persona conta in un documento solo se poteva essere in vita negli anni del documento che
+    cadono nel periodo (REQ-ANA-35, ``apps.networks.vita``); chi è uscito resta contato in ``Units.vita``.
+
     Con ``entita`` si leggono solo le menzioni di quelle schede, per una rete ego: i legami tra loro sono gli stessi
     della rete intera. Si leggono per intero anche i documenti con una concordanza accettata, perché un atto può legarne
     due che le citano attraverso un terzo che cita solo altri.
@@ -124,6 +129,8 @@ def collect_units(versions, kinds: list[str], unit: str = "sentence", include_in
     if period and (filters or {}).get("date") == "ereditate":
         from apps.sources.datazione import per_documento
         eredi = per_documento(Document.objects.filter(version__in=versions))
+    from apps.networks import vita
+    u.vita = vita.filtro(filters, vista, period)
     esclusi = vista.esclusi_comuni()
     canonico: dict[int, int] = {}
     righe = qs.values_list("entity_id", "entity__kind", "segment_id", "segment__paragraph", "segment__document_id",
@@ -150,6 +157,10 @@ def collect_units(versions, kinds: list[str], unit: str = "sentence", include_in
                 continue
             if w == 0:
                 u.excluded["fuori_periodo"].add(doc)
+                continue
+        if u.vita and kind == "person":
+            d = eredi.get(doc) if eredi is not None and dnb is None and dna is None else None
+            if not u.vita.conta(eid, *((d.da, d.a) if d is not None else (dnb, dna))):
                 continue
         if unit == "document":                          # fonti documentarie: co-presenza nello stesso atto
             key = f"d{doc}"
@@ -228,6 +239,8 @@ def graph_from_units(u: Units) -> nx.Graph:
         g.graph["documenti_concordanti"] = len(u.atto)
         g.graph["atti_concordanti"] = len(set(u.atto.values()))
         g.graph["concordanze"] = [list(c) for c in u.concordanze]
+    if u.vita:
+        g.graph["date_di_vita"] = u.vita.impronta({*u.counts, *u.vita.non_in_vita})
     for _, _, d in g.edges(data=True):
         if isinstance(d["weight"], float):
             d["weight"] = round(d["weight"], 4)
@@ -317,6 +330,8 @@ def analyse(spec: NetworkSpec, versions: list[SourceVersion], units: Units | Non
               "profilo": str(spec.profile) if spec.profile else None}
     if g.graph.get("concordanze"):                  # le concordanze usate fanno parte della rete: nell'impronta
         params["concordanze"] = g.graph["concordanze"]
+    if g.graph.get("date_di_vita"):                 # le date lette da Wikidata cambiano: l'impronta dice quali
+        params["date_di_vita"] = g.graph["date_di_vita"]
     edges = sorted([a, b, d["weight"]] for a, b, d in g.edges(data=True))
     nodes = [[n, d["label"], d["menzioni"], d["tipo"], d["menzioni_inferite"]] for n, d in g.nodes(data=True)]
     out = {"params": params, "stats": stats, "nodes": nodes, "edges": edges, "ridotta": ridotta,

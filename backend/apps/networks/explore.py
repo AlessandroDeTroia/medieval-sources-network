@@ -22,6 +22,7 @@ from django.db.models import Count, Max, Min, Q
 
 from apps.factoids.models import Mention, Provenance
 from apps.networks.models import NetworkSpec
+from apps.networks.vita import MODI as MODI_VITA, riassunto as riassunto_vita, vite
 from apps.prosopography.vista import Vista
 from apps.networks.services import aoristic_weight, analyse, collect_units, period_bounds
 from apps.prosopography.models import Entity
@@ -89,6 +90,9 @@ def parse(query, utente=None) -> dict:
     tipo_fonte = (query.get("tipo_fonte") or "").strip()
     if tipo_fonte and tipo_fonte not in SOURCE_KINDS:
         raise ScopeError(f"tipo di fonte non previsto: {tipo_fonte}")
+    vita = str(query.get("vita") or "").strip()
+    if vita and vita not in MODI_VITA:
+        raise ScopeError(f"«vita» vuole {' o '.join(MODI_VITA)}")
     from apps.networks import livelli
     try:
         strati = livelli.leggi(query)               # livelli semantici accesi sopra la co-presenza (REQ-ANA-15)
@@ -102,6 +106,8 @@ def parse(query, utente=None) -> dict:
         "date": "ereditate" if str(query.get("date", "")) == "ereditate" else "proprie",
         # documenti concordanti contati come un atto solo (REQ-VAL-32), salvo chi li vuole separati
         "concordanze": "separate" if str(query.get("concordanze", "")) == "separate" else "unite",
+        # solo chi poteva essere in vita, dalle date di Wikidata (REQ-ANA-35): «possibili» tiene chi non ha date
+        "vita": vita,
         "dal": year("dal"), "al": year("al"),
         # una persona resta un numero, come nelle reti salvate prima: stessa combinazione, stessa impronta
         "persona": (persone[0] if len(persone) == 1 else persone) or None, "raggio": radius,
@@ -137,6 +143,8 @@ def spec_for(p: dict, name: str = "Esplorazione") -> NetworkSpec:
         filters["raggio"] = p["raggio"]
     if p["concordanze"] == "separate":
         filters["concordanze"] = "separate"         # solo se chiesto: le impronte di prima restano
+    if p["vita"]:
+        filters["vita"] = p["vita"]                 # solo se chiesto: le impronte di prima restano
     filters["ambito"] = {k: p[k] for k in SCOPE_KEYS if p[k]}       # nell'impronta: stessa rete, stesso ambito
     filters.update(p["vista"].filtri())                              # decisioni personali: nell'impronta anche loro
     from apps.networks import livelli
@@ -228,6 +236,7 @@ def facets(versions: list[SourceVersion], p: dict) -> dict:
         "menzioni": {"totali": total, "inferite": inferred},
         "persone": sorted(({k: v for k, v in x.items() if k != "nomi"} for x in top), key=lambda x: x["label"]),
         "persone_totali": len(persons),
+        "persone_con_date_di_vita": len(vite(p["vista"]).keys() & persons.keys()),
         "edizioni": [{"id": v.source_id, "titolo": v.source.title, "portale": v.source.portal,
                       "tipo": v.source.kind, "versione": v.pk, "etichetta": v.label} for v in versions],
     }
@@ -334,7 +343,7 @@ def _livelli_disponibili(versions, p: dict, raccolta=None) -> list[dict]:
     from apps.networks.cache import memorizza
     spec = spec_for(p)
     chiave = {"versioni": sorted((v.pk, v.sha256) for v in versions), "tipi": p["tipi"], "inferenze": p["inferenze"],
-              "dal": p["dal"], "al": p["al"], "ambito": bool(spec.filters.get("ambito")),
+              "dal": p["dal"], "al": p["al"], "ambito": bool(spec.filters.get("ambito")), "vita": p["vita"],
               "vista": None if p["vista"].vuota else p["vista"].impronta()}
 
     def conta():
@@ -367,12 +376,13 @@ def _explore(p: dict, versions) -> dict:
         **result,
         "ambito": {k: p[k] for k in SCOPE_KEYS},
         "filtri": {k: p[k] for k in ("tipi", "unita", "inferenze", "dal", "al", "persona", "persone", "raggio", "date",
-                                     "concordanze", "limite", "livelli", "copresenza", "pesi")},
+                                     "concordanze", "limite", "livelli", "copresenza", "pesi", "vita")},
         "disponibili": _faccette(versions, p),
         "esclusi": {"documenti_non_datati": len(u.excluded["non_datati"]),
                     "documenti_fuori_periodo": len(u.excluded["fuori_periodo"]),
                     "periodo": period_bounds(spec.filters) is not None},
         "date": date_usate(u, p),
+        "vita": riassunto_vita(u.vita, p["vista"], result["nodes"], set(u.counts) | in_rete),
         "persona": persone[0] if persone else None,      # la prima, per chi legge ancora un solo campo
         "persone": persone,
         "persona_nel_tempo": person_timeline(versions, p),

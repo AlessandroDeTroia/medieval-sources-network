@@ -87,7 +87,7 @@ def _nel_periodo(dnb, dna, periodo) -> bool | None:
 
 def dichiarate(versioni, tipi_schede, inferenze: bool, periodo, vista, esterni: str = "accettati",
                ristretto: bool = False, fuori: Counter | None = None,
-               fuori_livelli: Counter | None = None) -> tuple[list[mm.Legame], dict[int, str]]:
+               fuori_livelli: Counter | None = None, vivi=None) -> tuple[list[mm.Legame], dict[int, str]]:
     """Le relazioni dichiarate (passi e parentele esterne) delle ``versioni``, tra schede canoniche della ``vista``.
 
     ``ristretto``: le parentele esterne solo tra schede citate nelle versioni (l'ambito non è tutto il portale).
@@ -95,6 +95,7 @@ def dichiarate(versioni, tipi_schede, inferenze: bool, periodo, vista, esterni: 
     dai tipi di scheda scelti (un livello che lega persone e luoghi resta vuoto se i luoghi non sono nella rete).
     """
     _, tipi = vocabolario()
+    # con ``vivi`` (un ``FiltroVita``, REQ-ANA-35) contano solo le relazioni tra persone che potevano essere in vita
     fuori = fuori if fuori is not None else Counter()
     esclusi = vista.esclusi_comuni()
     canonico: dict[int, int] = {}
@@ -132,6 +133,9 @@ def dichiarate(versioni, tipi_schede, inferenze: bool, periodo, vista, esterni: 
         if a is None or b is None:
             fuori["schede_escluse"] += 1
             continue
+        if vivi and not all(vivi.ammette(e, nb or dnb, na or dna) for e, k in ((a, sk), (b, ok)) if k == "person"):
+            fuori["non_in_vita"] += 1
+            continue
         tipo_scheda[a], tipo_scheda[b] = sk, ok
         legami.append(mm.Legame(a=a, b=b, tipo=codice, livelli=tuple(t.get("livelli") or ["altro"]),
                                 origine=ORIGINE.get(prov, "fonte"), certezza=cert or Cert.MEDIUM,
@@ -159,6 +163,9 @@ def dichiarate(versioni, tipi_schede, inferenze: bool, periodo, vista, esterni: 
                     or (nell_ambito is not None and (a not in nell_ambito or b not in nell_ambito)):
                 fuori["esterni_fuori_ambito"] += 1
                 continue
+            if vivi and not (vivi.ammette(a, None, None) and vivi.ammette(b, None, None)):
+                fuori["non_in_vita"] += 1            # una parentela non ha data: conta il periodo scelto
+                continue
             codice, soggetto = WIKIDATA[rapporto]
             if not soggetto:
                 a, b = b, a
@@ -180,8 +187,10 @@ def raccogli(p: dict) -> tuple[list[mm.Legame], dict[int, str], dict, dict]:
     versioni = esplora.latest_versions(sources)
     periodo = period_bounds({k: p[k] for k in ("dal", "al") if p[k] is not None})
     fuori = Counter()
+    from apps.networks.vita import filtro
     legami, tipo_scheda = dichiarate(versioni, p["tipi"], p["inferenze"], periodo, p["vista"], p["esterni"],
-                                     any(p[k] for k in esplora.SCOPE_KEYS), fuori)
+                                     any(p[k] for k in esplora.SCOPE_KEYS), fuori,
+                                     vivi=filtro({"vita": p["vita"]}, p["vista"], periodo))
 
     unita = None
     pronti: dict = {}
@@ -211,7 +220,7 @@ def valuta(query, utente=None) -> dict:
     from apps.networks.cache import memorizza
     p = parametri(query, utente)
     chiave = {**{k: p[k] for k in ("fonti", "portale", "tipo_fonte", "raccolta", "tipi", "unita", "dal", "al",
-                                   "date", "inferenze", "livelli", "esterni", "deduzioni", "copresenza")},
+                                   "date", "vita", "inferenze", "livelli", "esterni", "deduzioni", "copresenza")},
               "vista": None if p["vista"].vuota else p["vista"].impronta(),
               "versioni": sorted(v.pk for v in esplora.latest_versions(esplora.scope_sources(p))),
               "formato": 3}                                  # 3: con le comunità per livello

@@ -164,6 +164,11 @@ La regola è questa. Se senza inferenze la rete è vuota, o le inferenze sono al
 Esplora le include da sé e lo dice; si tolgono con la × dell'etichetta «con menzioni inferite». Chi le esclude mantiene la sua scelta finché non
 cambia ambito. L'indirizzo registra `inferenze=1`, quindi la combinazione citata si riapre uguale.
 
+## Solo persone in vita
+
+Accanto al periodo, «+ solo persone in vita» toglie chi, secondo le date di Wikidata, non era in vita negli anni scelti.
+È spenta all'inizio e chi non ha date resta (`docs/persone-in-vita.md`, REQ-ANA-35).
+
 ## Mappa dei luoghi
 
 I luoghi georeferenziati stanno su una mappa Leaflet. L'area di ogni cerchio è proporzionale al peso del luogo rispetto
