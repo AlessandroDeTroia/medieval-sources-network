@@ -22,7 +22,8 @@ const props = defineProps<{
   note?: Record<number, string>
   /** colore dei luoghi secondo il tipo di legame, lo stesso della legenda (REQ-UI-15, REQ-ANA-37); senza, il blu dei luoghi */
   colori?: Record<number, string>
-  /** luoghi da tenere sopra gli altri e sempre visibili: quelli legati da più di una citazione, che sono pochi */
+  /** luoghi da tenere sopra gli altri: quelli legati da più di una citazione, che sono pochi. Li distingue il colore, e restano
+   *  piccoli anche se molto citati: sopra gli altri, un cerchio grande li coprirebbe (REQ-ANA-37) */
   rilievo?: number[]
 }>()
 const emit = defineEmits<{ select: [id: number]; deselect: [] }>()
@@ -43,14 +44,19 @@ const TOLLERANZA = 4
 let tela: L.Renderer | undefined
 /** Il luogo scelto e quelli accesi si trovano anche se poco citati. */
 const RAGGIO_SCELTO = 6, RAGGIO_ACCESO = 4
-let cerchi: { segno: L.CircleMarker; peso: number; almeno: number }[] = []
+/** Il raggio dei luoghi in rilievo tra gli altri: poco più del più piccolo sulla mappa. Se sono tutti in rilievo il colore
+ *  non li distingue dagli altri, e la grandezza torna a seguire il peso. */
+const RILIEVO_MIN = 3, RILIEVO_RAPPORTO = 1.6
+let cerchi: { segno: L.CircleMarker; peso: number; almeno: number; inRilievo: boolean }[] = []
 let distanza = Infinity
 
 /** A ogni zoom i cerchi si adattano allo spazio tra i luoghi (REQ-ANA-34). */
 function ridimensionaCerchi() {
   if (!map) return
   const raggio = raggioLuoghi(cerchi.map(c => c.peso), distanza, map.getZoom())
-  for (const c of cerchi) c.segno.setRadius(Math.max(c.almeno, raggio(c.peso)))
+  const misti = cerchi.some(c => !c.inRilievo)
+  const rilievo = Math.max(RILIEVO_MIN, RILIEVO_RAPPORTO * raggio(0))
+  for (const c of cerchi) c.segno.setRadius(Math.max(c.almeno, misti && c.inRilievo ? rilievo : raggio(c.peso)))
 }
 
 function draw(inquadra = true) {
@@ -72,7 +78,7 @@ function draw(inquadra = true) {
       color: io ? cssVar('--ink', '#1c2127') : bordo, weight: io ? 3 : .8,
       fillColor: colore, fillOpacity: accesi && !acceso && !io ? .45 : .8,
     })
-    cerchi.push({ segno, peso: p.weight ?? 1, almeno: io ? RAGGIO_SCELTO : acceso || (!accesi && rilievo.has(p.id)) ? RAGGIO_ACCESO : 0 })
+    cerchi.push({ segno, peso: p.weight ?? 1, almeno: io ? RAGGIO_SCELTO : acceso ? RAGGIO_ACCESO : 0, inRilievo: rilievo.has(p.id) })
     return segno
       .bindTooltip(`${p.label}${p.weight ? ` (${p.weight})` : ''}${props.note?.[p.id] ? ` · ${props.note[p.id]}` : ''}`)
       .on('click', () => emit('select', p.id))
