@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Callable
 from rfm.errori import DatiNonValidi
 from rfm.gerarchia import ARCHIVI
+from rfm.stili_anno import STILI
 
 CONFIG_DIR = Path(__file__).parent / "config"
 
@@ -345,12 +346,12 @@ def _non_marcati():
 
 
 register(PluginInfo(
-    kind="enricher", name="non-marcati", version="0.1.0", factory=_non_marcati,
+    kind="enricher", name="non-marcati", version="0.2.0", factory=_non_marcati,
     description="Cerca in una fonte i nomi di persone, luoghi e gruppi già noti al portale ma non marcati, e ne fa "
                 "menzioni inferite da convalidare; cerca le date scritte nel testo e non marcate (anno, mese, giorno, "
                 "indizione) e le propone come date dei passi",
     references=["Nadeau e Sekine 2007, doi:10.1075/li.30.1.03nad", "Cappelli 1930", "Pratesi 1979",
-                "TEI P5 §13.4 (att.datable)"],
+                "TEI P5 §13.4 (att.datable)", "stili dell'anno: docs/stili-anno.md"],
     documentazione="docs/non-marcati.md",
     opzioni=[
         Opzione("nomi", "si/no", "Cercare i nomi non marcati", True,
@@ -365,6 +366,12 @@ register(PluginInfo(
                 "L'indizione citata si confronta con quella della data trovata: se concorda la certezza sale, se "
                 "discorda scende.", scelte={"bizantina": "bizantina (1° settembre)", "bedana": "bedana (24 settembre)",
                                             "romana": "romana (1° gennaio)"}),
+        Opzione("stile_anno", "scelta", "Stile dell'anno", "auto",
+                "«Dal luogo e dalla cancelleria» converte solo dove uno studio attesta lo stile; se resta incerto la "
+                "data è un intervallo. Scegliere uno stile solo per una fonte che lo usa ovunque: vale per ogni "
+                "lancio finché non si cambia. Date in italiano e anni in cifre arabe non si convertono mai.",
+                scelte={"auto": "dal luogo e dalla cancelleria", "come-scritto": "nessuna conversione",
+                        **{k: v for k, v in STILI.items() if k != "moderno"}}),
     ],
 ))
 

@@ -20,6 +20,7 @@ nelle citazioni di Esplora è quella di [CITATION.cff](CITATION.cff). Lo stato d
 - Le schede identificate dichiarano ai motori di ricerca il loro elemento di Wikidata.
 - La scelta della lingua ha l'aspetto degli altri comandi della testata: un globo con la sigla e una tendina, con la spunta sulla lingua in uso.
 - Nuovi controlli sui dati che si contraddicono: genealogie in cerchio, relazioni che si escludono, più padri per la stessa persona, date di vita incompatibili tra parenti, luoghi con coordinate lontane da dove il nome o i passi li mettono. In Revisione ogni caso apre le schede collegate e i passi da leggere ([docs/coerenza-dati.md](docs/coerenza-dati.md)).
+- Le date lette nel testo tengono conto dello stile dell'anno (Natività, Incarnazione, bizantino e altri), secondo il luogo o la cancelleria; dove lo stile è incerto la proposta è un intervallo. Le date normalizzate dagli editori non cambiano ([docs/stili-anno.md](docs/stili-anno.md)).
 
 ## 0.5.0 – 23 dicembre 2026
 

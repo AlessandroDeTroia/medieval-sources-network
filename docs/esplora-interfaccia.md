@@ -314,7 +314,9 @@ in `frontend/tests/esplora.test.ts`.
 - **Grafo e mappa.** I legami persona–luogo vengono dalla rete a due tipi di nodi dello stesso ambito, periodo e
   unità, senza la rete ego, e si chiedono solo quando servono (mappa, «Dove», un nodo o un luogo scelto). Nella
   versione dimostrativa sono precalcolati anche per decenni e anni; dove manca il periodo si usano quelli di tutto
-  l'ambito, e la nota sotto la mappa lo dice.
+  l'ambito, e lo dicono le note della mappa: un pulsante «i» sotto lo zoom, al passaggio o al tocco,
+  con un punto quando qualcosa resta fuori. Prima erano un paragrafo sotto la mappa, che le toglieva spazio (richiesta del 24
+  dicembre 2026).
 - **Zoom della linea del tempo** (REQ-ANA-31). Su un arco come 900–1400 un anno è largo poco più di un pixel. La finestra
   di anni in vista si stringe con la rotellina (dove la pagina scorre, con Ctrl o Cmd), con i pulsanti, anche «ingrandisci
   sul periodo scelto», o con la striscia d'insieme sotto le colonne: i bordi la stringono, il centro la sposta, un doppio

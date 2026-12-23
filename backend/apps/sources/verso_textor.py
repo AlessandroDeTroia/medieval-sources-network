@@ -400,6 +400,10 @@ def costruisci(ctx: Contesto, c: Candidato) -> tuple[dict, dict]:
         if ind:
             prove.append(f"indizione citata {ind.get('citata')}, attesa {ind.get('attesa')} ({ind.get('stile')}): "
                          f"{'concorda' if ind.get('concorda') else 'non concorda'}")
+        anno = (d.evidenza or {}).get("stile_anno") or {}
+        if anno.get("esito") in ("convertita", "intervallo"):
+            prove.append(f"anno scritto {anno['anno_scritto']}, ricondotto allo stile moderno (stili possibili: "
+                         + ", ".join(sorted({s for p in anno["possibili"] for s in p["stili"]})) + ")")
         voce["note"] = (f"Data scritta nel testo: «{d.testo}» = {periodo} (precisione: {d.precisione}, certezza {certezza}"
                         + (f", {d.metodo}" if d.metodo else "") + ")" + (f"; {'; '.join(prove)}" if prove else "")
                         + f". Trovata da {d.resp}{', corretta' if (d.evidenza or {}).get('proposta') else ''} e accettata nel portale"
