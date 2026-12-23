@@ -74,7 +74,8 @@ def test_scheda_con_nome_fonte_e_dati_strutturati(versione, anonimo):
     e.save()
     e.external_ids.filter(scheme="wikidata").delete()
     ExternalId.objects.create(entity=e, scheme="wikidata", value="https://www.wikidata.org/wiki/Q12345")   # come nelle fonti
-    ExternalId.objects.create(entity=e, scheme="wikidata", value="Q12345")
+    ExternalId.objects.create(entity=e, scheme="wikidata", value="Q12345")          # lo stesso, scritto come codice
+    ExternalId.objects.create(entity=e, scheme="wikidata", value="http://www.wikidata.org/entity/Q678")
     ExternalId.objects.create(entity=e, scheme="wikidata", value="https://www.wikidata.org/wiki/Property:P31")
     ExternalId.objects.create(entity=e, scheme="wikidata", value="Q9", ignored=True)
     html = chiedi_testa(anonimo, f"/schede/{e.pk}")
@@ -82,7 +83,7 @@ def test_scheda_con_nome_fonte_e_dati_strutturati(versione, anonimo):
     assert f'<link rel="canonical" href="http://network.cesura.info/schede/{e.pk}" />' in html
     pagina = json_ld(html)
     assert pagina["@type"] == "WebPage" and pagina["about"]["name"] == e.label
-    assert pagina["about"]["sameAs"] == ["https://www.wikidata.org/entity/Q12345"]
+    assert pagina["about"]["sameAs"] == [f"https://www.wikidata.org/entity/{q}" for q in ("Q12345", "Q678")]
     descr = re.search(r'<meta name="description" content="([^"]*)"', html).group(1)
     assert len(descr) <= seo.DESCRIZIONE_MAX
     corpo = chiedi_testa(anonimo, f"/schede/{e.pk}", "corpo")
