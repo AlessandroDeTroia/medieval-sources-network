@@ -41,6 +41,12 @@ function canonico(href: string | null) {
   el.href = href
 }
 
+/** L'indirizzo pubblico del portale, che il server scrive nella testata quando i domini sono più d'uno (MSN_URL_PUBBLICO):
+ *  il canonico è quello da qualunque dominio si entri. Altrimenti è il dominio della pagina. */
+function indirizzoPubblico(): string {
+  return document.head.querySelector<HTMLMetaElement>('meta[name="msn-indirizzo-pubblico"]')?.content || window.location.origin
+}
+
 export function impostaTesta(t: Testata) {
   const titolo = titoloCompleto(t.titolo)
   const descrizione = accorcia(t.descrizione ?? DESCRIZIONE_PORTALE)
@@ -50,7 +56,7 @@ export function impostaTesta(t: Testata) {
   meta('property', 'og:description', descrizione)
   // la versione dimostrativa non ha indirizzi propri: niente canonico, e non si indicizza
   const indicizza = !STATIC && t.canonico != null
-  const url = indicizza ? new URL(t.canonico!, window.location.origin).href : null
+  const url = indicizza ? new URL(t.canonico!, indirizzoPubblico()).href : null
   canonico(url)
   meta('property', 'og:url', url)
   meta('name', 'robots', indicizza ? null : 'noindex, follow')

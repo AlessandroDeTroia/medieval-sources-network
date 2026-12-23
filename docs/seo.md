@@ -88,7 +88,9 @@ da usare negli indirizzi canonici e nelle mappe:
 MSN_URL_PUBBLICO=https://network.cesura.info
 ```
 
-Vuoto, si usa il nome con cui arriva la richiesta.
+Vuoto, si usa il nome con cui arriva la richiesta. Il server lo scrive anche nella testata
+(`msn-indirizzo-pubblico`), perché l'interfaccia lo usi quando riscrive il canonico mentre si naviga: altrimenti, eseguito
+il JavaScript, ogni dominio indicherebbe sé stesso.
 
 ## Dopo l'installazione
 
