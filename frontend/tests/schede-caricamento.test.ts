@@ -1,5 +1,7 @@
 // Accesso e caricamento delle schede: elenco ritrovato, scheda subito, menzioni a richiesta, attese visibili (REQ-UI-38).
 // Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516), AGPL-3.0-or-later
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { flushPromises } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -81,6 +83,33 @@ describe('Elenco delle schede', () => {
     ({ wrapper } = await monta(SchedeView, {}, '/schede'))
     attese['entita/'](d.page([d.lucera])); await flushPromises()                         // intanto è cambiato
     expect(wrapper.findAll('li.carta')).toHaveLength(1)
+  })
+})
+
+describe('Aprire una scheda mentre l\'elenco si aggiorna', () => {
+  it('REQ-UI-38 dopo un filtro le schede in vista restano apribili', async () => {
+    simulaApi(api as never, { 'entita/': d.page([d.manfredi]), 'entita/faccette/': faccette })
+    const { wrapper, router } = await monta(SchedeView, {}, '/schede')
+    sospese()
+    await wrapper.findAll('.tipi button')[1].trigger('click'); await flushPromises()
+    expect(wrapper.find('.attende').attributes('aria-busy')).toBe('true')
+    await wrapper.find('a.nome').trigger('click'); await flushPromises()
+    expect(router.currentRoute.value.path).toBe('/schede/11')
+    // il velo comune blocca il mouse (style.css), e jsdom non lo applica: qui l'elenco deve toglierlo
+    const vista = readFileSync(join(process.cwd(), 'src/views/SchedeView.vue'), 'utf8')
+    expect(vista).toMatch(/\.attende\[aria-busy='true'\] > \.carte \{ pointer-events: auto; \}/)
+  })
+
+  it('REQ-UI-38 una ricerca scritta e non ancora partita non annulla l\'apertura', async () => {
+    simulaApi(api as never, { 'entita/': d.page([d.manfredi]), 'entita/faccette/': faccette })
+    const { wrapper, router } = await monta(SchedeView, {}, '/schede')
+    let apri = () => {}
+    router.beforeEach(to => to.path === '/schede' || new Promise<void>(ok => { apri = ok }))   // la pagina ci mette un po'
+    await wrapper.find('.cerca input').setValue('Manfr')
+    await wrapper.find('a.nome').trigger('click')
+    await new Promise(r => setTimeout(r, 300))
+    apri(); await flushPromises()
+    expect(router.currentRoute.value.path).toBe('/schede/11')
   })
 })
 
