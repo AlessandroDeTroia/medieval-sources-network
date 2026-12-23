@@ -379,8 +379,10 @@ export interface PassiInsieme {
   passi: { segmento: number; testo: string; documento: string; documento_id: number; versione: number; fonte: string }[]
 }
 
+/** Anni estremi di una data; null dove è aperta («dopo il 1267»). */
+export type IntervalloAnni = [number | null, number | null]
 /** Estremi della vita (anni compresi): da/a sono i più larghi che le date permettono; gli intervalli sono quelli letti. */
-export interface DateVita { da: number; a: number; nascita: [number, number] | null; morte: [number, number] | null; floruit: [number, number] | null
+export interface DateVita { da: number; a: number; nascita: IntervalloAnni | null; morte: IntervalloAnni | null; floruit: IntervalloAnni | null
   /** gli archivi da cui vengono le date usate (REQ-ARR-35) */
   archivi?: string[] }
 export interface RiepilogoVita {

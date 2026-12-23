@@ -15,15 +15,19 @@ from dataclasses import dataclass
 #: anni di vita oltre i quali, con un solo estremo noto, una persona non si considera più in vita
 DURATA_MASSIMA = 100
 
+#: anni estremi di una data; None dove la data è aperta
+Intervallo = tuple[int | None, int | None]
+
 
 @dataclass(frozen=True)
 class Vita:
-    """Anni estremi, compresi. ``nascita`` e ``morte`` sono gli intervalli letti; None se l'estremo è solo limitato."""
+    """Anni estremi, compresi. ``nascita`` e ``morte`` sono gli intervalli letti, None se mancano; un estremo
+    None è una data aperta («dopo il 1267»)."""
     da: int
     a: int
-    nascita: tuple[int, int] | None = None
-    morte: tuple[int, int] | None = None
-    floruit: tuple[int, int] | None = None
+    nascita: Intervallo | None = None
+    morte: Intervallo | None = None
+    floruit: Intervallo | None = None
     archivi: tuple[str, ...] = ()              # da dove vengono le date usate (REQ-ARR-35)
 
     def tocca(self, da: int, a: int) -> bool:
@@ -31,8 +35,12 @@ class Vita:
         return self.da <= a and self.a >= da
 
 
-def _insieme(intervalli: list[tuple[int, int]]) -> tuple[int, int] | None:
-    return (min(x[0] for x in intervalli), max(x[1] for x in intervalli)) if intervalli else None
+def _insieme(intervalli: list[Intervallo]) -> Intervallo | None:
+    """L'intervallo che li contiene; un estremo è None solo se nessuno lo dice."""
+    if not intervalli:
+        return None
+    return (min((x for x, _ in intervalli if x is not None), default=None),
+            max((y for _, y in intervalli if y is not None), default=None))
 
 
 def vita(date: Iterable[tuple[str, int | None, int | None]]) -> Vita | None:
@@ -41,19 +49,37 @@ def vita(date: Iterable[tuple[str, int | None, int | None]]) -> Vita | None:
     Più date dello stesso tipo valgono tutte: si prende l'intervallo che le contiene. Tra archivi diversi sceglie prima
     chi chiama (``rfm.gerarchia``).
     Il floruit conta solo se non c'è né nascita né morte."""
-    per_tipo: dict[str, list[tuple[int, int]]] = {"nascita": [], "morte": [], "floruit": []}
+    per_tipo: dict[str, list[Intervallo]] = {"nascita": [], "morte": [], "floruit": []}
     for tipo, da, a in date:
         if tipo not in per_tipo or (da is None and a is None):
             continue
-        x, y = da if da is not None else a, a if a is not None else da
-        per_tipo[tipo].append((min(x, y), max(x, y)))
+        per_tipo[tipo].append((da, a) if da is None or a is None else (min(da, a), max(da, a)))
     n, m, f = (_insieme(per_tipo[t]) for t in ("nascita", "morte", "floruit"))
-    if n and m:
-        return Vita(n[0], m[1], n, m, f) if n[0] <= m[1] else None
-    if n:
-        return Vita(n[0], n[1] + DURATA_MASSIMA, n, None, f)
-    if m:
-        return Vita(m[0] - DURATA_MASSIMA, m[1], None, m, f)
+    if n or m:
+        prima, ultima = _estremi(n, m)
+        return Vita(prima, ultima, n, m, f) if prima <= ultima else None
     if f:
-        return Vita(f[0] - DURATA_MASSIMA, f[1] + DURATA_MASSIMA, None, None, f)
+        return Vita(_primo(f) - DURATA_MASSIMA, _ultimo(f) + DURATA_MASSIMA, None, None, f)
     return None
+
+
+def _primo(x: Intervallo) -> int:
+    return x[0] if x[0] is not None else x[1]
+
+
+def _ultimo(x: Intervallo) -> int:
+    return x[1] if x[1] is not None else x[0]
+
+
+def _estremi(n: Intervallo | None, m: Intervallo | None) -> tuple[int, int]:
+    """Prima nascita e ultima morte possibili. Chi manca, o è aperto dalla parte che conta, si limita con la durata
+    massima: «morto dopo il 1267» non vuol dire morto nel 1267, «nato prima del 1200» non vuol dire nato nel 1200."""
+    if n and n[0] is not None:
+        prima = n[0]
+    else:
+        prima = min(([_primo(m) - DURATA_MASSIMA] if m else [n[1] - DURATA_MASSIMA]) + ([n[1]] if n else []))
+    if m and m[1] is not None:
+        ultima = m[1]
+    else:
+        ultima = max(([_ultimo(n) + DURATA_MASSIMA] if n else [m[0] + DURATA_MASSIMA]) + ([m[0]] if m else []))
+    return prima, ultima

@@ -28,6 +28,8 @@ periodo scelto**.
   si può dire.
 - **Le date imprecise valgono per tutta la loro ampiezza.** «Morto nel XIII secolo» vale fino al 1300. Se un archivio ha più
   date dello stesso tipo, vale l'intervallo che le contiene tutte; tra archivi diversi vale il primo nell'ordine scelto. La modalità toglie solo chi le date escludono.
+- **Una data aperta non chiude la vita.** «Morto dopo il 1267» dice che nel 1267 era vivo, non che morì quell'anno: vale il
+  limite di 100 anni dalla nascita o, senza nascita, dal 1267. Lo stesso, al contrario, per «nato prima del 1200».
 - **Con una sola data la vita si limita a 100 anni.** È una convenzione larga, non una stima: evita che chi ha solo la
   nascita resti in vita per sempre. Il floruit conta solo se mancano nascita e morte, con lo stesso limite prima e dopo.
 - **Date che si contraddicono** (morte prima della nascita) non si usano: la persona è trattata come senza date.
