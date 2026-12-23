@@ -8,6 +8,7 @@ import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import { STATIC } from '../api'
+import { distanzaTipica, raggioLuoghi } from '../mappa'
 import { cssVar, tema } from '../tema'
 import Rotella from './Rotella.vue'
 
@@ -33,26 +34,48 @@ let terre: L.GeoJSON | null = null
 /** Tessere non caricate prima di passare allo sfondo semplice: una o due possono mancare per caso. */
 const ERRORI_TESSERE = 4
 
+/** I cerchi stanno su un piano loro, sopra le terre. Su canvas il clic ha qualche pixel di tolleranza: i luoghi piccoli
+ *  della mappa larga si toccano lo stesso. */
+const PIANO = 'luoghi'
+const TOLLERANZA = 4
+let tela: L.Renderer | undefined
+/** Il luogo scelto e quelli accesi si trovano anche se poco citati. */
+const RAGGIO_SCELTO = 6, RAGGIO_ACCESO = 4
+let cerchi: { segno: L.CircleMarker; peso: number; almeno: number }[] = []
+let distanza = Infinity
+
+/** A ogni zoom i cerchi si adattano allo spazio tra i luoghi (REQ-ANA-34). */
+function ridimensionaCerchi() {
+  if (!map) return
+  const raggio = raggioLuoghi(cerchi.map(c => c.peso), distanza, map.getZoom())
+  for (const c of cerchi) c.segno.setRadius(Math.max(c.almeno, raggio(c.peso)))
+}
+
 function draw(inquadra = true) {
   if (!map) return
   layer?.remove()
-  // area del cerchio proporzionale al peso, rispetto al luogo più citato: i grandi non coprono i vicini
-  const max = props.places.reduce((m, p) => Math.max(m, p.weight ?? 1), 1)
   const accesi = props.accesi ? new Set(props.accesi) : null
   const luogo = cssVar('--place', '#1d5b7a'), rubrica = cssVar('--rubric', '#b0391d'), spento = cssVar('--graph-muted', '#c4cad0')
-  // i luoghi accesi sopra gli altri
-  const ordinati = [...props.places].sort((a, b) => Number(accesi?.has(a.id) ?? 0) - Number(accesi?.has(b.id) ?? 0))
+  const bordo = cssVar('--surface', '#ffffff')
+  // sopra il luogo scelto, poi gli accesi; a pari condizione i meno citati, che i grandi altrimenti coprirebbero
+  const piano = (id: number) => (props.scelto === id ? 2 : accesi?.has(id) ? 1 : 0)
+  const ordinati = [...props.places].sort((a, b) => piano(a.id) - piano(b.id) || (b.weight ?? 1) - (a.weight ?? 1))
+  cerchi = []
   layer = L.layerGroup(ordinati.map(p => {
     const acceso = accesi?.has(p.id), io = props.scelto === p.id
     const colore = io ? luogo : accesi ? (acceso ? props.colori?.[p.id] ?? rubrica : spento) : luogo
-    return L.circleMarker([p.lat, p.lon], {
-      radius: 3 + 15 * Math.sqrt((p.weight ?? 1) / max), color: io ? cssVar('--ink', '#1c2127') : colore, weight: io ? 3 : 1,
-      fillColor: colore, fillOpacity: accesi && !acceso && !io ? .35 : .65,
+    const segno = L.circleMarker([p.lat, p.lon], {
+      renderer: tela, pane: PIANO, color: io ? cssVar('--ink', '#1c2127') : bordo, weight: io ? 3 : .8,
+      fillColor: colore, fillOpacity: accesi && !acceso && !io ? .45 : .8,
     })
+    cerchi.push({ segno, peso: p.weight ?? 1, almeno: io ? RAGGIO_SCELTO : acceso ? RAGGIO_ACCESO : 0 })
+    return segno
       .bindTooltip(`${p.label}${p.weight ? ` (${p.weight})` : ''}${props.note?.[p.id] ? ` · ${props.note[p.id]}` : ''}`)
       .on('click', () => emit('select', p.id))
   })).addTo(map)
   if (inquadra && props.places.length) map.fitBounds(L.latLngBounds(props.places.map(p => [p.lat, p.lon] as [number, number])).pad(.2), { maxZoom: 9 })
+  distanza = distanzaTipica(props.places)
+  ridimensionaCerchi()
   coloraTerre()
 }
 
@@ -76,6 +99,9 @@ async function sfondoSemplice() {
 
 onMounted(() => {
   map = L.map(el.value!).setView([41.5, 15.3], 6)
+  map.createPane(PIANO).style.zIndex = '450'
+  tela = L.canvas({ pane: PIANO, tolerance: TOLLERANZA })
+  map.on('zoomend', ridimensionaCerchi)
   if (props.semplice || STATIC) {                 // la versione dimostrativa non può caricare tessere esterne
     void sfondoSemplice()
   } else {
@@ -118,5 +144,7 @@ defineExpose({ sfondo, ridimensiona })
 <style scoped>
 .tessere-in-arrivo { position: absolute; top: .5rem; left: 50%; transform: translateX(-50%); z-index: 1000; pointer-events: none;
   padding: .15rem .6rem; border-radius: 999px; background: var(--surface); font: .82rem/1.5 var(--font-body); }
+/* i piani di Leaflet sono larghi zero: il «max-width: 100%» generale delle tele nasconderebbe i cerchi */
+.mappa :deep(.leaflet-pane > canvas) { max-width: none; }
 .mappa { height: var(--altezza-mappa, clamp(280px, 50vh, 420px)); border: 1px solid var(--line); border-radius: var(--radius); }
 </style>
