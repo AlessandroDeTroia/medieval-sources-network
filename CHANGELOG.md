@@ -19,6 +19,7 @@ nelle citazioni di Esplora è quella di [CITATION.cff](CITATION.cff). Lo stato d
 - Con più domini l'indirizzo canonico resta quello di `MSN_URL_PUBBLICO` anche dopo l'esecuzione del JavaScript.
 - Le schede identificate dichiarano ai motori di ricerca il loro elemento di Wikidata.
 - La scelta della lingua ha l'aspetto degli altri comandi della testata: un globo con la sigla e una tendina, con la spunta sulla lingua in uso.
+- Nuovi controlli sui dati che si contraddicono: genealogie in cerchio, relazioni che si escludono, più padri per la stessa persona, date di vita incompatibili tra parenti, luoghi con coordinate lontane da dove il nome o i passi li mettono. In Revisione ogni caso apre le schede collegate e i passi da leggere ([docs/coerenza-dati.md](docs/coerenza-dati.md)).
 
 ## 0.5.0 – 23 dicembre 2026
 

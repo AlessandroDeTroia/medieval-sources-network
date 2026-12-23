@@ -11,6 +11,7 @@ problema diventa un'anomalia con la decisione predefinita della politica.
   hanno coordinate. Non si confrontano entità che hanno identificativi esterni diversi.
 - ``doppione_stessa_fonte`` e ``identificativi_in_contrasto``: in ``apps.quality.doppioni``.
 - ``arco_oltre_una_vita`` e ``attestazioni_separate``: in ``apps.quality.unite``.
+- relazioni, date di vita e luoghi che si contraddicono: in ``apps.quality.coerenza``.
 - ``identificativo_condiviso_portale``: lo stesso identificativo esterno su entità distinte.
 - ``riconduzione_ciclica`` e ``riconduzione_a_catena``: entità ricondotte in cerchio o a
   un'entità a sua volta ricondotta.
@@ -234,33 +235,6 @@ def _canonica(pk: int, parent: dict[int, int]) -> int:
     return pk
 
 
-def incoherent_relations() -> list[Finding]:
-    """Relazioni impossibili dopo le riconduzioni: con se stessi, o parentela in cerchio (A figlio di B e B di A)."""
-    from apps.factoids.models import Factoid, ReviewStatus
-    parent = dict(Entity.objects.filter(merged_into__isnull=False).values_list("pk", "merged_into"))
-    from apps.prosopography.schede import id_versioni_in_uso
-    in_uso = id_versioni_in_uso()                 # le fonti disattivate non contano nei controlli (REQ-AGG-09)
-    rel = (Factoid.objects.filter(kind=Factoid.Kind.RELATION, obj__isnull=False, relation_type__isnull=False,
-                                  segment__document__version_id__in=in_uso)
-           .exclude(status=ReviewStatus.REJECTED)
-           .values_list("pk", "subject_id", "obj_id", "relation_type__code", "relation_type__symmetric"))
-    out, filiazione = [], {}
-    for pk, s, o, code, symmetric in rel:
-        cs, co = _canonica(s, parent), _canonica(o, parent)
-        if cs == co:
-            out.append(Finding(rule="relazione_con_se_stessa", level=BASE, target=f"fattoide-{pk}",
-                               message=f"Relazione «{code}» di un'entità con se stessa (entità {cs})",
-                               evidence={"fattoide": pk, "entita": cs, "tipo": code}))
-        elif code == "figlio-di":
-            filiazione.setdefault((cs, co), []).append(pk)
-    for (a, b), pks in sorted(filiazione.items()):
-        if a < b and (b, a) in filiazione:
-            out.append(Finding(rule="parentela_circolare", level=BASE, target=f"entita-{a}-{b}",
-                               message=f"Le entità {a} e {b} risultano ciascuna figlia dell'altra",
-                               evidence={"fattoidi": sorted(pks + filiazione[(b, a)])}))
-    return out
-
-
 POSTUMO = re.compile(r"\b(quondam|condam|quond\.|qd\.|q\.|olim|bone memorie|bonae memoriae|felicis recordationis|"
                      r"dive memorie|divae memoriae|clare memorie|recolende memorie)\s*(\w+\s+){0,3}$", re.I)
 VICINI = 40
@@ -343,7 +317,8 @@ def portal_findings(policy: dict) -> Deposito:
     trovate.aggiungi(stessa_fonte(params))
     from apps.quality.unite import piu_persone
     trovate.aggiungi(piu_persone(params))
+    from apps.quality.coerenza import incoerenze
     for controllo in (shared_identifiers, identificativi_in_contrasto, merge_chains, without_mentions, stale_networks,
-                      incoherent_relations, wikidata_coherence):
+                      incoerenze, wikidata_coherence):
         trovate.aggiungi(controllo())
     return trovate

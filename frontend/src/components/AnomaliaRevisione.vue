@@ -47,6 +47,9 @@ const gruppi = computed(() => (a.value.rule === 'arco_oltre_una_vita' || a.value
 const corretta = computed(() => rivista.value && ((a.value.decision === 'unire' && !!a.value.evidence.unione)
   || (a.value.decision === 'dividere' && !!a.value.evidence.divisione)))
 const nuove = computed(() => (a.value.evidence.divisione as { nuove: { scheda: number; etichetta: string }[] } | undefined)?.nuove ?? [])
+/** le schede e i passi da guardare prima di decidere, dai controlli di coerenza (REQ-VAL-21) */
+const collegate = computed(() => (a.value.evidence.collegate as { scheda: number; etichetta: string }[] | undefined) ?? [])
+const passi = computed(() => (a.value.evidence.passi as { versione: number; documento: number; titolo: string }[] | undefined) ?? [])
 const effettoDi = (d: string) => scelte.value.find(s => s.decisione === d)?.effetto ?? ''
 const parola = (d: string) => { const e = etichettaDecisione(d); return e.charAt(0).toUpperCase() + e.slice(1) }
 
@@ -97,6 +100,14 @@ const quando = (s: string) => new Date(s).toLocaleString('it-IT', { dateStyle: '
       <template v-else-if="a.target"> · {{ a.target }}</template>
       <span v-if="a.ambito === 'portale'" class="tag">intera base</span>
       <span v-if="a.attiva === false" class="tag ok">non più rilevata</span>
+    </p>
+
+    <p v-if="collegate.length" class="dove collegate">Schede collegate:
+      <template v-for="(c, i) in collegate" :key="c.scheda"><template v-if="i">, </template><RouterLink :to="`/schede/${c.scheda}`">{{ c.etichetta }}</RouterLink></template>
+    </p>
+    <p v-if="passi.length" class="dove passi">Da leggere:
+      <template v-for="(p, i) in passi" :key="p.documento"><template v-if="i">, </template><RouterLink
+        :to="{ name: 'lettore', params: { version: p.versione }, query: { documento: String(p.documento) } }">{{ p.titolo || 'documento' }}</RouterLink></template>
     </p>
 
     <GruppiAttestazioni v-if="gruppi.length > 1" :gruppi="gruppi" :isolate="Number(a.evidence.isolate ?? 0)" :postume="Number(a.evidence.postume ?? 0)" />
@@ -160,6 +171,7 @@ const quando = (s: string) => new Date(s).toLocaleString('it-IT', { dateStyle: '
 .stato.ok { color: var(--ok); }
 .tag.gravita { display: inline-flex; align-items: center; gap: .25rem; flex: none; }
 .dove { margin: .2rem 0 0; font-size: .85rem; display: flex; gap: .35rem; flex-wrap: wrap; align-items: baseline; }
+.collegate, .passi { display: block; }
 .segnalazioni { margin: .35rem 0 0; padding-left: 1rem; font-size: .85rem; }
 .decisione { margin: .3rem 0 0; font-size: .9rem; color: var(--ok); }
 .decisione .muted { color: var(--muted); }
