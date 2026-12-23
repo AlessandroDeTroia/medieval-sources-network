@@ -88,7 +88,7 @@ const aperta = (nome: string) => sezionePubblica(sessione.value, nome)
         <p>Il codice è libero, con licenza AGPL-3.0-or-later, e si legge su
           <a href="https://github.com/AlessandroDeTroia/medieval-sources-network">GitHub</a>. I dati ricavati dalle
           fonti seguono la licenza delle edizioni di origine: CC BY-NC-SA 4.0 per Textor e Mezzogiorno medievale.</p>
-        <p>La forma da usare per citare il portale è in fondo a ogni pagina.</p>
+        <p>La forma da usare per citare il portale è in <RouterLink :to="{ name: 'come-citare' }">Come citare</RouterLink>.</p>
       </div>
     </section>
   </article>

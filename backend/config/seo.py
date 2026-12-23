@@ -47,6 +47,14 @@ PRIVATE = ("/accedi", "/amministrazione", "/revisione")
 # con il portale riservato ed Esplora aperta a tutti, le sole pagine per i motori: «Il progetto» (REQ-UI-49) non ha dati
 APERTE = ("/esplora", "/progetto")
 
+# pagine del piè di pagina (REQ-UI-51, REQ-UI-52): si leggono sempre, anche con il portale riservato, ma non sono da cercare
+SEMPRE_APERTE = {
+    "/privacy": ("Informativa sulla privacy", "Quali dati personali tratta Medieval Sources Network, perché, per quanto "
+                                              "tempo e come esercitare i propri diritti."),
+    "/note-legali": ("Note legali", "Crediti e licenze di codice, dati, mappe e caratteri di Medieval Sources Network."),
+    "/come-citare": ("Come citare", "La forma da usare per citare Medieval Sources Network."),
+}
+
 DESCRIZIONE_PORTALE = ("Reti sociali nelle fonti medievali del Mezzogiorno: persone, luoghi e gruppi citati nelle "
                        "edizioni digitali, con il testo, le schede e le reti esplorabili.")
 
@@ -196,11 +204,9 @@ def _lettore(radice: str, pk: int) -> Testata:
 
 def testata_per(percorso: str, radice: str) -> Testata:
     percorso = "/" + percorso.strip("/") if percorso.strip("/") else "/"
-    if percorso == "/privacy":      # si legge sempre, anche con il portale riservato (REQ-UI-51); non è una pagina da cercare
-        return Testata(f"Informativa sulla privacy – {PORTALE}",
-                       _accorcia("Quali dati personali tratta Medieval Sources Network, perché, per quanto tempo e come "
-                                 "esercitare i propri diritti."), indicizza=False,
-                       intestazione="Informativa sulla privacy")
+    if percorso in SEMPRE_APERTE:
+        nome, descrizione = SEMPRE_APERTE[percorso]
+        return Testata(f"{nome} – {PORTALE}", _accorcia(descrizione), indicizza=False, intestazione=nome)
     if _riservato() and not (percorso in APERTE and _esplora_pubblica()):
         return Testata(PORTALE, "Installazione di prova ad accesso riservato.", indicizza=False)
     if percorso == "/":

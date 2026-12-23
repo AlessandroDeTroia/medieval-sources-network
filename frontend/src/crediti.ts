@@ -14,7 +14,7 @@ export const CREDITI = {
   progettoUrl: 'https://www.cesura.info',
 } as const
 
-/** Come si cita il portale nel piè di pagina, sul modello di Textor (REQ-UI-48). */
+/** Come si cita il portale nella pagina «Come citare», sul modello di Textor (REQ-UI-48). */
 export const CITAZIONE = {
   autori: 'Alessandro De Troia e Fulvio Delle Donne',
   ente: 'CESURA – Centro Europeo di Studi su Umanesimo e Rinascimento Aragonese',

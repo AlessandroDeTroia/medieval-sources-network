@@ -1,8 +1,12 @@
-# Informativa sulla privacy
+# Informativa sulla privacy e note legali
 
-Richiesta del 23 dicembre 2026 (REQ-UI-51). La pagina `/privacy` si apre dal collegamento in piccolo a destra nel piè di
-pagina. Si legge sempre senza accesso, anche con il portale del tutto riservato, e non entra negli indici dei motori di
-ricerca. Il testo è in `frontend/src/views/PrivacyView.vue`; titolare, contatto e data in `frontend/src/crediti.ts`
+Il piè di pagina ha una riga sola (REQ-UI-52): CESURA, Come citare (`/come-citare`), Note legali (`/note-legali`, con
+crediti e licenze) e Privacy (`/privacy`). Le tre pagine si leggono sempre senza accesso, anche con il portale del tutto
+riservato, e non entrano negli indici dei motori di ricerca. I crediti restano anche nella banda in cima a ogni pagina.
+
+## L'informativa
+
+Richiesta del 23 dicembre 2026 (REQ-UI-51). Il testo è in `frontend/src/views/PrivacyView.vue`; titolare, contatto e data in `frontend/src/crediti.ts`
 (`PRIVACY`). È una bozza ricavata dal codice, da far verificare a chi segue la privacy.
 
 Chi cambia una di queste cose aggiorna anche il testo e la data:

@@ -19,11 +19,12 @@ export const sessione = ref<Sessione>({ ...ANONIMA })
 /** Visitatore di un portale riservato che consulta una sezione aperta a tutti (REQ-NF-14): vede solo quella,
  *  senza collegamenti alle sezioni riservate e senza ciò che chiede un account. */
 export const visitatore = computed(() => !STATIC && sessione.value.accesso_riservato && !sessione.value.autenticato)
+const SEMPRE_APERTE = ['privacy', 'note-legali', 'come-citare']
 /** La sezione si apre anche senza accesso. «Il progetto» (REQ-UI-49) non legge dati: si apre insieme a qualunque
- *  sezione pubblica, e resta chiusa nelle installazioni di prova del tutto riservate. L'informativa sulla privacy
- *  (REQ-UI-51) si legge sempre: riguarda anche chi arriva alla sola pagina di accesso. */
+ *  sezione pubblica, e resta chiusa nelle installazioni di prova del tutto riservate. Le pagine del piè di
+ *  pagina (REQ-UI-51, REQ-UI-52) si leggono sempre: riguardano anche chi arriva alla sola pagina di accesso. */
 export function sezionePubblica(s: Sessione, nome: string): boolean {
-  if (nome === 'privacy') return true
+  if (SEMPRE_APERTE.includes(nome)) return true
   const aperte = s.sezioni_pubbliche ?? []
   return !s.accesso_riservato || s.autenticato || aperte.includes(nome) || (nome === 'progetto' && aperte.length > 0)
 }
