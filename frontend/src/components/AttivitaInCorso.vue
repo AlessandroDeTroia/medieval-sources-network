@@ -9,6 +9,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, type Component } f
 import { useRouter } from 'vue-router'
 import type { Attivita } from '../api'
 import { aggiornaAttivita, attivita, durata, inCorso, interrompiAttivita } from '../attivita'
+import { vaiAllaRiga } from '../riga'
 import Rotella from './Rotella.vue'
 import AvanzamentoLavoro from './AvanzamentoLavoro.vue'
 import { quando } from '../notifiche'
@@ -41,7 +42,7 @@ async function apri() {
 }
 async function vai(a: Attivita) {
   aperto.value = false
-  if (a.collegamento) await router.push(a.collegamento)
+  if (a.collegamento) await vaiAllaRiga(router, a.collegamento)
 }
 const errore = ref('')
 async function interrompi(a: Attivita) {

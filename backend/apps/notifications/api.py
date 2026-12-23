@@ -12,7 +12,7 @@ from rest_framework import permissions, serializers, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
 
-from apps.notifications.attivita import senza_notizie
+from apps.notifications.attivita import alla_riga, senza_notizie
 from apps.notifications.avanzamento import leggi
 from apps.notifications.models import Attivita, Notifica, PreferenzeNotifiche
 
@@ -22,6 +22,7 @@ PER_PAGINA = 50
 
 class NotificaSerializer(serializers.ModelSerializer):
     letta = serializers.SerializerMethodField()
+    collegamento = serializers.SerializerMethodField()
 
     class Meta:
         model = Notifica
@@ -29,6 +30,9 @@ class NotificaSerializer(serializers.ModelSerializer):
 
     def get_letta(self, n):
         return n.letta_il is not None
+
+    def get_collegamento(self, n):
+        return alla_riga(n.collegamento, n.chiave)      # la chiave dell'evento nomina l'oggetto: «arricchimento:7»
 
 
 class NotificaViewSet(viewsets.GenericViewSet):
@@ -80,6 +84,7 @@ class NotificaViewSet(viewsets.GenericViewSet):
 class AttivitaSerializer(serializers.ModelSerializer):
     avviata_da = serializers.SlugRelatedField(slug_field="username", read_only=True)
     senza_notizie = serializers.SerializerMethodField()
+    collegamento = serializers.SerializerMethodField()
     avanzamento = serializers.SerializerMethodField()
     interrompibile = serializers.SerializerMethodField()
 
@@ -90,6 +95,9 @@ class AttivitaSerializer(serializers.ModelSerializer):
 
     def get_senza_notizie(self, a):
         return senza_notizie(a)
+
+    def get_collegamento(self, a):
+        return alla_riga(a.collegamento, a.oggetto)
 
     def get_avanzamento(self, a):
         return leggi(a.task_id) if a.stato == Attivita.Stato.IN_CORSO else None

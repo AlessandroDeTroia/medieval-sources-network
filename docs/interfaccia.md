@@ -46,7 +46,8 @@ Arrivano solo a chi ha un account, e solo per il proprio ruolo.
 
 **Come si comportano:**
 - Ogni notifica porta al punto del portale che la riguarda: la Revisione già filtrata per versione e gravità o
-  segnalazioni, la scheda giusta dell'amministrazione, la scheda della persona.
+  segnalazioni, la scheda giusta dell'amministrazione, la scheda della persona. Quella di un arricchimento porta alla
+  riga del lavoro nel registro (vedi «Dalla voce alla riga»).
 - La campanella mostra il numero delle non lette. Il numero si aggiorna ogni minuto, e solo con la pagina in primo
   piano.
 - L'elenco si apre solo a richiesta, e niente si apre da solo. Le interruzioni costano tempo e concentrazione anche
@@ -131,6 +132,17 @@ I lavori registrati sono: importazioni, catalogo, aggiornamento notturno, contro
 - il pannello si apre solo a richiesta ed elenca prima i lavori in corso, poi gli ultimi finiti, con il collegamento al punto del portale;
 - quando non gira nulla, lo dice: si può passare ad altre operazioni.
 
+**Dalla voce alla riga (REQ-UI-44).** Un clic su una notifica o su un'attività non si ferma alla sezione:
+- un arricchimento, in corso o finito, apre il registro degli arricchimenti sulla riga di quel lavoro
+  (`?scheda=arricchimenti&lavoro=<id>`), anche se il lavoro è più vecchio dei 50 che il registro elenca;
+- un'importazione dal catalogo apre la riga della sua edizione (`?scheda=edizioni&edizione=<id>`), alla pagina giusta
+  e senza filtri;
+- la riga si porta in vista, prende il fuoco e resta evidenziata finché l'indirizzo la nomina; un secondo clic sulla
+  stessa voce la riporta in vista.
+
+Il collegamento alla riga si calcola quando si legge l'elenco (`alla_riga` in `apps/notifications/attivita.py`): vale
+anche per le voci registrate prima. Richiesta del 23 dicembre 2026.
+
 **Numero sulla scheda «Attività».** In Amministrazione la scheda «Attività» porta lo stesso numero dei lavori in coda o
 in corso, come la scheda «Proposte» porta quello delle proposte da decidere; con più di 99 si legge «99+», e chi usa
 un lettore di schermo sente la frase intera. Si aggiorna da solo mentre la pagina è aperta. Richiesta di Alessandro De
@@ -203,6 +215,24 @@ La prova con un worker vero (Redis e una base temporanea) ha dato:
 - `GET attivita/registro/`, con `stato`, `tipo`, `pagina`;
 - `POST attivita/<id>/interrompi/`, con `subito` facoltativo;
 - `POST attivita/ferma-tutto/`.
+
+### La sezione Arricchimenti (REQ-UI-45)
+
+Richiesta del 23 dicembre 2026: la sezione era scarna e difficile da usare. Prima lo sguardo d'insieme, poi i dettagli a
+richiesta (Shneiderman 1996, doi:10.1109/VL.1996.545307):
+- **In corso adesso**, in alto, solo se qualcosa gira: avanzamento e «Interrompi»;
+- **moduli** raccolti per ciò su cui lavorano, nell'ordine in cui conviene avviarli. Ogni riga dice che cosa fa il
+  modulo, che cosa ne esce e com'è andata l'ultima volta; aperta, mostra descrizione, avviso, parametri e avvio, e dice
+  che cosa manca se non si può ancora avviare;
+- **registro** dei lavori conclusi, accanto ai moduli (sotto, sugli schermi stretti): il titolo della fonte, la durata,
+  tre conteggi in evidenza (prima ciò che è stato aggiunto o proposto, mai gli zeri), gli altri a richiesta, il
+  rimando alle proposte da decidere. Si filtra per stato e modulo, e «Mostra i precedenti» carica i più vecchi.
+
+Gruppo, riga breve e risultato di un modulo stanno nella sua dichiarazione (`gruppo`, `breve`, `produce` in
+`apps/prosopography/arricchimenti.py`).
+
+**API:** `GET arricchimenti/`, con `stato` («attivi», «conclusi» o uno stato), `modulo` e `page`;
+`GET arricchimenti/moduli/`, con l'ultima esecuzione di ciascuno.
 
 ### Arricchimenti lunghi: avanzamento e interruzione (REQ-ARR-29)
 

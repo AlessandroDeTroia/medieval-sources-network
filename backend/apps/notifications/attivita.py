@@ -101,6 +101,22 @@ def descrivi(compito: str, args) -> dict:
                 "collegamento": collegamento}
 
 
+#: oggetto → parametro che, nella sezione del collegamento, indica la riga da mostrare
+RIGHE = {
+    "arricchimento": ("/amministrazione?scheda=arricchimenti", "lavoro"),
+    "edizione": ("/amministrazione?scheda=edizioni", "edizione"),
+}
+
+
+def alla_riga(collegamento: str, oggetto: str) -> str:
+    """Il collegamento alla riga dell'oggetto («arricchimento:7»), non solo alla sua sezione.
+
+    Si calcola quando si legge, così vale anche per le attività e le notifiche registrate prima."""
+    nome, _, numero = (oggetto or "").partition(":")
+    sezione, parametro = RIGHE.get(nome, ("", ""))
+    return f"{collegamento}&{parametro}={numero}" if sezione and collegamento == sezione and numero.isdigit() else collegamento
+
+
 def riassumi(compito: str, risultato) -> str:
     """L'esito in una frase, dove lo si sa dire; altrimenti il risultato com'è, accorciato."""
     if isinstance(risultato, dict) and risultato.get("stato") == "interrotto":

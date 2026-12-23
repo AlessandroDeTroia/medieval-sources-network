@@ -1694,18 +1694,37 @@ class SoloAmministratoriSempre(permissions.BasePermission):
 class ArricchimentoViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.GenericViewSet):
     """Moduli di arricchimento avviati dal pannello e loro registro (REQ-ARR-25); solo amministratori.
 
-    GET arricchimenti/moduli/ elenca i moduli con parametri, file richiesto e avvisi; POST arricchimenti/ con
+    GET arricchimenti/ è il registro, con ``stato`` («attivi», «conclusi» o uno stato) e ``modulo`` (REQ-UI-45);
+    GET arricchimenti/moduli/ elenca i moduli con parametri, file richiesto, avvisi e ultima esecuzione; POST arricchimenti/ con
     ``modulo``, i parametri e, se serve, ``file`` (multipart) mette il lavoro in coda; POST
     arricchimenti/<id>/interrompi/ lo ferma e ne annulla le modifiche (REQ-ARR-29).
     """
     serializer_class = ArricchimentoSerializer
     permission_classes = [SoloAmministratoriSempre]
     queryset = Arricchimento.objects.select_related("avviato_da")
+    ATTIVI = (Arricchimento.Stato.IN_CODA, Arricchimento.Stato.IN_CORSO)
+
+    def list(self, request, *args, **kwargs):
+        stato, modulo = request.query_params.get("stato") or "", request.query_params.get("modulo") or ""
+        if stato and stato not in ("attivi", "conclusi", *Arricchimento.Stato.values):
+            return Response({"errore": "stato sconosciuto"}, status=400)
+        qs = self.get_queryset()
+        if stato == "attivi":
+            qs = qs.filter(stato__in=self.ATTIVI)
+        elif stato == "conclusi":
+            qs = qs.exclude(stato__in=self.ATTIVI)
+        elif stato:
+            qs = qs.filter(stato=stato)
+        if modulo:
+            qs = qs.filter(modulo=modulo)
+        return self.get_paginated_response(self.get_serializer(self.paginate_queryset(qs), many=True).data)
 
     @action(detail=False)
     def moduli(self, request):
         from apps.prosopography.arricchimenti import MODULI
-        return Response([m.come_dict() for m in MODULI.values()])
+        ultimi = {a.modulo: self.get_serializer(a).data
+                  for a in self.get_queryset().order_by("modulo", "-creato_il", "-pk").distinct("modulo")}
+        return Response([{**m.come_dict(), "ultimo": ultimi.get(m.nome)} for m in MODULI.values()])
 
     def create(self, request):
         from apps.prosopography import arricchimenti as ar
