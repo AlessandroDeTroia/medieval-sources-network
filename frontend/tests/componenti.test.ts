@@ -149,11 +149,14 @@ describe('Guscio dell\'applicazione', () => {
     expect(link).toEqual(expect.arrayContaining(['mailto:alessandrodetroia@gmail.com', 'https://orcid.org/0009-0004-0661-6516',
       'https://www.fulviodelledonne.it', 'https://www.cesura.info']))
     expect(w.find('footer').text()).toContain('AGPL-3.0-or-later')
-    // REQ-UI-48: come citare il portale, con i due autori, il rilascio e l'indirizzo
-    const citazione = w.find('footer .come-citare')
-    expect(citazione.text().replace(/\s+/g, ' ')).toMatch(new RegExp('^Come citare: Alessandro De Troia, Fulvio Delle Donne, '
-      + `Medieval Sources Network, versione ${RILASCIO.versione}, 2026, progetto CESURA, ${window.location.origin} \\(consultato il .+\\)\\.$`))
-    expect(citazione.find('a').attributes('href')).toBe(window.location.origin)
+    // REQ-UI-48: come citare il portale, nella forma di Textor, con i due autori e l'indirizzo di CESURA
+    const testo = w.find('footer .come-citare').text().replace(/\s+/g, ' ')
+    const ente = 'CESURA – Centro Europeo di Studi su Umanesimo e Rinascimento Aragonese'
+    expect(testo).toContain(`Medieval Sources Network è stato ideato e sviluppato da Alessandro De Troia e Fulvio Delle Donne per ${ente}. `)
+    expect(testo).toContain(`narrative e documentarie, ideato e realizzato per ${ente} da Alessandro De Troia e Fulvio Delle Donne, `
+      + `versione ${RILASCIO.versione}, https://network.cesura.info`)
+    expect(testo).toContain('Le edizioni restano dei rispettivi curatori')
+    expect(w.find('.come-citare .voce a').attributes('href')).toBe('https://network.cesura.info')
     expect(w.findAll('nav a')).toHaveLength(6)
     expect(w.find('.demo').exists()).toBe(false)
     // REQ-NF-13: pagina di servizio, titolo breve e fuori dagli indici

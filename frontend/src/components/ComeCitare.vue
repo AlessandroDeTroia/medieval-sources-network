@@ -1,16 +1,17 @@
-<!-- «Come citare» il portale, in piccolo nel piè di pagina (REQ-UI-48). Versione e anno sono quelli del rilascio
-     (CITATION.cff); l'indirizzo è quello da cui si consulta il portale.
+<!-- «Come citare» il portale, in piccolo nel piè di pagina, con la stessa forma di Textor (REQ-UI-48). La versione è
+     quella del rilascio (CITATION.cff); l'indirizzo è sempre quello di CESURA, da qualunque nome si consulti il portale.
      Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516), AGPL-3.0-or-later -->
 <script setup lang="ts">
-import { AUTORI_CITAZIONE, CREDITI as C, RILASCIO } from '../crediti'
-
-const indirizzo = window.location.origin
-const anno = RILASCIO.data.slice(0, 4)
-const oggi = new Date().toLocaleDateString('it-IT', { dateStyle: 'long' })
+import { CITAZIONE as Z, CREDITI as C, RILASCIO } from '../crediti'
 </script>
 
 <template>
-  <p class="come-citare"><strong>Come citare:</strong>
-    {{ AUTORI_CITAZIONE.join(', ') }}, <cite>{{ C.portale }}</cite>, versione {{ RILASCIO.versione }}, {{ anno }},
-    progetto {{ C.progetto }}, <a :href="indirizzo">{{ indirizzo }}</a> (consultato il {{ oggi }}).</p>
+  <section class="come-citare" aria-label="Come citare">
+    <p><strong>Come citare.</strong> {{ C.portale }} è stato ideato e sviluppato da {{ Z.autori }} per
+      <a :href="C.progettoUrl">{{ Z.ente }}</a>. Chi lo usa, o pubblica ricerche realizzate con esso, è tenuto a citarne
+      la fonte:</p>
+    <p class="voce"><cite>{{ C.portale }}</cite>. {{ Z.descrizione }}, ideato e realizzato per {{ Z.ente }} da
+      {{ Z.autori }}, versione {{ RILASCIO.versione }}, <a :href="Z.url">{{ Z.url }}</a></p>
+    <p>Le edizioni restano dei rispettivi curatori, che ne hanno la responsabilità scientifica.</p>
+  </section>
 </template>
