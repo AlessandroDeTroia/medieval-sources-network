@@ -15,6 +15,7 @@ nelle citazioni di Esplora è quella di [CITATION.cff](CITATION.cff). Lo stato d
 - La cache ha un tetto di memoria (`MSN_CACHE_MEMORIA`, 512 MB).
 - Motori di ricerca: la presentazione del progetto si legge anche senza JavaScript, i collegamenti condivisi hanno un'immagine, il DOI è nei dati strutturati, gli indirizzi inesistenti rispondono 404 e il `noindex` delle pagine di servizio si può leggere. Interfaccia e backend vanno ricostruiti insieme: `docker compose up -d --build`.
 - Le pagine non si spostano più mentre si aprono.
+- La parte pubblica si legge anche in inglese, tedesco e francese, ognuna con i suoi indirizzi (`/en/`, `/de/`, `/fr/`); la lingua si sceglie dalla testata. Le traduzioni aspettano la revisione di studiosi ([docs/lingue.md](docs/lingue.md)). Interfaccia e backend vanno ricostruiti insieme.
 - Con più domini l'indirizzo canonico resta quello di `MSN_URL_PUBBLICO` anche dopo l'esecuzione del JavaScript.
 
 ## 0.5.0 – 23 dicembre 2026

@@ -1,5 +1,6 @@
 <!-- Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516), AGPL-3.0-or-later -->
 <script setup lang="ts">
+import { tr } from '../lingua'
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ErroreApi } from '../api'
@@ -19,8 +20,8 @@ const dopo = computed(() => {
 })
 
 /** Ciò che si apre senza credenziali (REQ-NF-14, REQ-NF-23): dipende da come è installato il portale. */
-const PUBBLICHE = [{ nome: 'esplora', testo: 'Esplora' }, { nome: 'schede', testo: 'Schede' }, { nome: 'fonti', testo: 'Fonti e corpus' },
-  { nome: 'progetto', testo: 'Il progetto' }]
+const PUBBLICHE = [{ nome: 'esplora', testo: tr('Esplora') }, { nome: 'schede', testo: tr('Schede') }, { nome: 'fonti', testo: tr('Fonti e corpus') },
+  { nome: 'progetto', testo: tr('Il progetto') }]
 const pubbliche = computed(() => (sessione.value.accesso_riservato ? PUBBLICHE.filter(p => sezionePubblica(sessione.value, p.nome)) : []))
 
 // chi apre direttamente questa pagina non è passato dalla lettura della sessione: serve agli avvisi qui sotto e
@@ -36,7 +37,7 @@ async function invia() {
     await router.replace(dopo.value)
   } catch (e) {
     errore.value = e instanceof ErroreApi && e.status === 429
-      ? 'Troppi tentativi: riprovare tra un minuto.'
+      ? tr('Troppi tentativi: riprovare tra un minuto.')
       : e instanceof Error ? e.message : String(e)
   } finally {
     invio.value = false
@@ -46,25 +47,24 @@ async function invia() {
 
 <template>
   <section class="accesso">
-    <h1>Accesso</h1>
+    <h1>{{ tr('Accesso') }}</h1>
     <p v-if="sessione.accesso_riservato">
-      L'accesso al portale è riservato: per consultarlo per intero servono le credenziali ricevute
-      dall'amministratore.
+      {{ tr('L\'accesso al portale è riservato: per consultarlo per intero servono le credenziali ricevute dall\'amministratore.') }}
     </p>
     <p v-if="pubbliche.length" class="pubblica">
-      Senza credenziali si possono leggere:
+      {{ tr('Senza credenziali si possono leggere:') }}
       <template v-for="(p, i) in pubbliche" :key="p.nome"><template v-if="i">, </template><RouterLink :to="{ name: p.nome }">{{ p.testo }}</RouterLink></template>.
     </p>
-    <p v-else>Accedere serve per le decisioni di revisione, i controlli e il salvataggio delle reti.</p>
+    <p v-else>{{ tr('Accedere serve per le decisioni di revisione, i controlli e il salvataggio delle reti.') }}</p>
     <form @submit.prevent="invia">
-      <label>Nome utente
+      <label>{{ tr('Nome utente') }}
         <input v-model="utente" name="utente" autocomplete="username" required autofocus>
       </label>
-      <label>Password
+      <label>{{ tr('Password') }}
         <input v-model="password" name="password" type="password" autocomplete="current-password" required>
       </label>
       <p v-if="errore" class="errore" role="alert">{{ errore }}</p>
-      <button type="submit" :disabled="invio" :aria-busy="invio">{{ invio ? 'Accesso in corso…' : 'Accedi' }}</button>
+      <button type="submit" :disabled="invio" :aria-busy="invio">{{ invio ? tr('Accesso in corso…') : tr('Accedi') }}</button>
     </form>
   </section>
 </template>

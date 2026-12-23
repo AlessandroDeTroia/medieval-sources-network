@@ -1,5 +1,7 @@
 // Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516), AGPL-3.0-or-later
 // Accesso all'API REST del backend Django.
+import { LINGUA, tr } from './lingua'
+import { traduciRisposta, traduciTesto } from './lingue/server'
 import { faccetteSchede, filtraSchede, ordinaSchede, paginaSchede, type FiltriSchede } from './schede'
 
 export interface Page<T> { count: number; next: string | null; previous: string | null; results: T[] }
@@ -666,12 +668,12 @@ async function staticGet(path: string, params: Record<string, string | number | 
 
 /** Risposta d'errore dell'API, con il codice HTTP (per esempio 429: troppi tentativi). */
 export class ErroreApi extends Error {
-  constructor(public status: number, messaggio: string, public dati: Record<string, unknown> = {}) { super(messaggio) }
+  constructor(public status: number, messaggio: string, public dati: Record<string, unknown> = {}) { super(tr(messaggio)) }
 }
 
 /** L'API ha risposto 401: serve l'accesso (portale riservato o sessione scaduta). */
 export class NonAutenticato extends Error {
-  constructor() { super('Serve l\'accesso al portale.') }
+  constructor() { super(tr('Serve l\'accesso al portale.')) }
 }
 
 /** Chiamata quando l'API risponde 401; il router la imposta per aprire la pagina di accesso. */
@@ -694,9 +696,10 @@ export async function get<T>(path: string, params: Record<string, string | numbe
   controlla401(res)
   if (!res.ok) {                                             // se il server spiega il motivo, si mostra quello
     const dati = await Promise.resolve().then(() => res.json()).catch(() => null) as { errore?: unknown } | null
-    throw new Error(typeof dati?.errore === 'string' ? dati.errore : `${res.status} ${res.statusText} – ${url}`)
+    throw new Error(typeof dati?.errore === 'string' ? traduciTesto(dati.errore) : `${res.status} ${res.statusText} – ${url}`)
   }
-  return res.json() as Promise<T>
+  // il server risponde in italiano: nelle altre lingue si traducono qui le parole fisse (REQ-UI-57)
+  return LINGUA === 'it' ? res.json() as Promise<T> : traduciRisposta(await res.json()) as T
 }
 
 export async function post<T>(path: string, body: unknown): Promise<T> {

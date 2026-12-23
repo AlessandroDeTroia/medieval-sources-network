@@ -4,6 +4,7 @@
      (src/assets/terre-mediterraneo.json, generato da scripts/sfondo-mappa.mjs) e si carica solo quando serve.
      Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516). -->
 <script setup lang="ts">
+import { tr } from '../lingua'
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
@@ -84,7 +85,7 @@ function linee(): L.Polyline[] {
     return [L.polyline([[da.lat, da.lon], [al.lat, al.lon]], {
       renderer: tela, pane: PIANO, bubblingMouseEvents: false, color: scelto(l) ? forte : colore,
       ...(scelto(l) ? { weight: Math.max(2, tratto.weight), opacity: .85 } : props.legameScelto ? { ...tratto, opacity: tratto.opacity * .4 } : tratto),
-    }).bindTooltip(`${da.label} – ${al.label}: ${n === 1 ? '1 persona' : `${n} persone`} in comune`, { sticky: true })
+    }).bindTooltip(tr('{0} – {1}: {2} in comune', { 0: da.label, 1: al.label, 2: n === 1 ? tr('1 persona') : tr('{n} persone', { n }) }), { sticky: true })
       .on('click', () => emit('selectLegame', a, b))]
   })
 }
@@ -132,7 +133,7 @@ async function sfondoSemplice() {
   sfondo.value = 'semplice'
   const geo = (await import('../assets/terre-mediterraneo.json')).default as GeoJSON.FeatureCollection
   if (!map) return
-  terre = L.geoJSON(geo, { interactive: false, attribution: 'Terre emerse: <a href="https://www.naturalearthdata.com/">Natural Earth</a>' }).addTo(map)
+  terre = L.geoJSON(geo, { interactive: false, attribution: tr('Terre emerse: <a href="https://www.naturalearthdata.com/">Natural Earth</a>') }).addTo(map)
   terre.bringToBack()
   coloraTerre()
 }
@@ -151,7 +152,7 @@ onMounted(() => {
     // Referer, e il portale ha Referrer-Policy «same-origin». Le sole tessere mandano l'origine del sito, non
     // l'indirizzo della pagina. Nome unico del server: i sottodomini a/b/c sono superati.
     tessere = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      attribution: '&copy; contributori di <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+      attribution: tr('&copy; contributori di <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'),
       referrerPolicy: 'strict-origin-when-cross-origin',
     }).on('loading', () => { tessereInArrivo.value = true }).on('load', () => { tessereInArrivo.value = false }).on('tileerror', () => { if (++errori >= ERRORI_TESSERE) void sfondoSemplice() }).addTo(map)
   }
@@ -186,7 +187,7 @@ defineExpose({ sfondo, ridimensiona, scopri })
 </script>
 
 <template>
-  <div ref="el" class="mappa" :data-sfondo="sfondo"><span v-if="tessereInArrivo" class="tessere-in-arrivo"><Rotella testo="Carico la mappa…" /></span></div>
+  <div ref="el" class="mappa" :data-sfondo="sfondo"><span v-if="tessereInArrivo" class="tessere-in-arrivo"><Rotella :testo="tr('Carico la mappa…')" /></span></div>
 </template>
 
 <style scoped>

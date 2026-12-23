@@ -6,10 +6,11 @@
      né la mappa, e se sotto non c'è posto va sopra.
      Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516). AGPL-3.0-or-later -->
 <script setup lang="ts">
+import { tr } from '../lingua'
 import { Info } from 'lucide-vue-next'
 import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue'
 
-withDefaults(defineProps<{ testo?: string; /** solo il segno «i», con il testo per i lettori di schermo: dove lo spazio è poco */ soloIcona?: boolean }>(), { testo: 'Per saperne di più' })
+withDefaults(defineProps<{ testo?: string; /** solo il segno «i», con il testo per i lettori di schermo: dove lo spazio è poco */ soloIcona?: boolean }>(), { testo: tr('Per saperne di più') })
 const id = useId()
 const aperto = ref(false)   // aperto con un tocco o un clic: resta finché non si tocca di nuovo o si esce
 const sopraIl = ref(false)  // il puntatore è sul pulsante o sul riquadro

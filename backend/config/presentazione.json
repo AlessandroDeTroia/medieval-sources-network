@@ -1,0 +1,250 @@
+{
+ "it": {
+  "titolo": "Reti sociali nelle fonti medievali",
+  "apertura": "Medieval Sources Network è un portale per studiare le reti sociali nelle fonti medievali. Legge le edizioni digitali di cronache e documenti, raccoglie le persone, i luoghi e i gruppi che vi sono citati e mostra chi compare con chi, dove e quando.",
+  "sezioni": [
+   {
+    "titolo": "Perché questo portale",
+    "paragrafi": [
+     "Leggere insieme cronache e documenti. Un atto, un registro o una lettera sono tracce di azioni, e spesso è la scrittura stessa a creare il legame (Lemercier 2015). Una cronaca rappresenta invece la società come la costruisce il suo autore (Fernández-Aceves 2017). Nel portale le due specie di fonti si possono guardare insieme o separate.",
+     "Capire il potere, i luoghi e i momenti di rottura. Chi sta al centro, chi collega gruppi diversi, quali luoghi contano, quando la rete cambia: sono domande che si possono fare anche senza essere esperti di analisi delle reti. Chi lo è trova le misure e può esportare i dati.",
+     "Tornare sempre alla fonte. Ogni dato risale all'edizione, alla sua versione e al passo da cui viene. Il testo delle edizioni non è mai modificato."
+    ]
+   },
+   {
+    "titolo": "Le fonti",
+    "paragrafi": [
+     "La prima area di lavoro è il Mezzogiorno medievale, ma il portale è pensato per accogliere fonti di ogni area. Le edizioni vengono soprattutto da Textor e da Mezzogiorno medievale. Il portale sa leggere anche i Monumenta Germaniae Historica e usa i Regesta Imperii per seguire gli spostamenti dei sovrani."
+    ]
+   },
+   {
+    "titolo": "Come leggere le reti",
+    "paragrafi": [
+     "Due persone sono unite quando compaiono nello stesso documento o nello stesso passo. È un indizio, non la prova che si conoscessero. Le relazioni dichiarate dalle fonti, come parentele e uffici, si vedono a parte.",
+     "Contano anche le perdite e le sopravvivenze degli archivi: un fondo ricco dà rilievo a chi vi compare. Per questo Esplora aiuta a distinguere un cambiamento della rete da uno della documentazione conservata."
+    ]
+   },
+   {
+    "titolo": "Gli autori",
+    "paragrafi": [
+     "Alessandro De Troia: ideazione, progettazione e sviluppo del portale.",
+     "Fulvio Delle Donne: collaborazione al progetto nel contesto di CESURA.",
+     "Le edizioni restano dei rispettivi curatori, che ne hanno la responsabilità scientifica."
+    ]
+   }
+  ],
+  "collegati": "I progetti collegati",
+  "progetti": [
+   {
+    "nome": "CESURA",
+    "url": "https://www.cesura.info",
+    "descrizione": "Associazione senza scopo di lucro, costituita nel 2017, che promuove convegni, seminari, progetti di ricerca e pubblicazioni sull'Umanesimo, sul Rinascimento e sul Regno di Napoli in età aragonese.",
+    "legame": "Medieval Sources Network nasce nel suo contesto ed è realizzato per il Centro."
+   },
+   {
+    "nome": "Textor",
+    "url": "https://www.cesura.info/textor/",
+    "descrizione": "Ambiente per pubblicare edizioni critiche digitali di testi medievali e umanistici in TEI-XML, ideato da Fulvio Delle Donne: testo, traduzione, apparato, commento e manoscritti si leggono affiancati.",
+    "legame": "Da Textor il portale legge soprattutto le cronache. A sua volta la ricerca integrata di Textor interroga le persone e i passi di Medieval Sources Network."
+   },
+   {
+    "nome": "Mezzogiorno medievale",
+    "url": "https://mezzogiornomedievale.unina.it/",
+    "descrizione": "Raccoglie e rende interrogabile la documentazione sulla storia del Mezzogiorno d'Italia dal secolo VIII al XVI, a partire dalle edizioni che ricostruiscono i documenti angioini distrutti nel 1943.",
+    "legame": "Da qui vengono i documenti: registri, codici diplomatici, cartulari, con date e luoghi già normalizzati."
+   },
+   {
+    "nome": "Gens Capitanatae APS",
+    "url": "https://www.genscapitanatae.it",
+    "descrizione": "Associazione culturale senza scopo di lucro, costituita nel 2022, che studia e ricostruisce la storia medievale della Capitanata, in particolare il Duecento svevo, con rievocazioni, convegni, mostre e incontri. Si occupa anche di umanistica digitale.",
+    "legame": "Collabora a Medieval Sources Network."
+   }
+  ]
+ },
+ "en": {
+  "titolo": "Social networks in medieval sources",
+  "apertura": "Medieval Sources Network is a portal for studying social networks in medieval sources. It reads digital editions of chronicles and documents, gathers the people, places and groups mentioned in them and shows who appears with whom, where and when.",
+  "sezioni": [
+   {
+    "titolo": "Why this portal",
+    "paragrafi": [
+     "Reading chronicles and documents together. A deed, a register or a letter is the trace of an action, and often it is writing itself that creates the tie (Lemercier 2015). A chronicle instead represents society as its author constructs it (Fernández-Aceves 2017). In the portal the two kinds of source can be viewed together or separately.",
+     "Understanding power, places and moments of rupture. Who is at the centre, who connects different groups, which places matter, when the network changes: these are questions you can ask even without being an expert in network analysis. Experts will find the measures and can export the data.",
+     "Always going back to the source. Every piece of data can be traced back to the edition, its version and the passage it comes from. The text of the editions is never altered."
+    ]
+   },
+   {
+    "titolo": "The sources",
+    "paragrafi": [
+     "The first area of work is medieval southern Italy, but the portal is designed to welcome sources from any area. The editions come mainly from Textor and Mezzogiorno medievale. The portal can also read the Monumenta Germaniae Historica and uses the Regesta Imperii to follow the movements of rulers."
+    ]
+   },
+   {
+    "titolo": "How to read the networks",
+    "paragrafi": [
+     "Two people are joined when they appear in the same document or the same passage. It is a clue, not proof that they knew each other. Relationships stated in the sources, such as kinship and offices, are shown separately.",
+     "The losses and survivals of archives matter too: a rich fonds gives prominence to those who appear in it. This is why Explore helps to distinguish a change in the network from one in the surviving documentation."
+    ]
+   },
+   {
+    "titolo": "The authors",
+    "paragrafi": [
+     "Alessandro De Troia: concept, design and development of the portal.",
+     "Fulvio Delle Donne: collaboration on the project within CESURA.",
+     "The editions remain the work of their respective editors, who bear scholarly responsibility for them."
+    ]
+   }
+  ],
+  "collegati": "Related projects",
+  "progetti": [
+   {
+    "nome": "CESURA",
+    "url": "https://www.cesura.info",
+    "descrizione": "A non-profit association founded in 2017 that promotes conferences, seminars, research projects and publications on Humanism, the Renaissance and the Kingdom of Naples in the Aragonese period.",
+    "legame": "Medieval Sources Network grew out of its work and is developed for the Centre."
+   },
+   {
+    "nome": "Textor",
+    "url": "https://www.cesura.info/textor/",
+    "descrizione": "An environment for publishing digital critical editions of medieval and humanist texts in TEI-XML, conceived by Fulvio Delle Donne: text, translation, apparatus, commentary and manuscripts are read side by side.",
+    "legame": "From Textor the portal mainly reads the chronicles. In turn, Textor’s integrated search queries the people and passages of Medieval Sources Network."
+   },
+   {
+    "nome": "Mezzogiorno medievale",
+    "url": "https://mezzogiornomedievale.unina.it/",
+    "descrizione": "It gathers and makes searchable the records on the history of southern Italy from the 8th to the 16th century, starting from the editions that reconstruct the Angevin documents destroyed in 1943.",
+    "legame": "This is where the documents come from: registers, diplomatic codes, cartularies, with dates and places already normalised."
+   },
+   {
+    "nome": "Gens Capitanatae APS",
+    "url": "https://www.genscapitanatae.it",
+    "descrizione": "A non-profit cultural association founded in 2022 that studies and reconstructs the medieval history of the Capitanata, in particular the Swabian thirteenth century, through re-enactments, conferences, exhibitions and talks. It is also active in the digital humanities.",
+    "legame": "It collaborates on Medieval Sources Network."
+   }
+  ]
+ },
+ "de": {
+  "titolo": "Soziale Netzwerke in mittelalterlichen Quellen",
+  "apertura": "Medieval Sources Network ist ein Portal zur Erforschung sozialer Netzwerke in mittelalterlichen Quellen. Es liest digitale Editionen von Chroniken und Dokumenten, sammelt die darin genannten Personen, Orte und Gruppen und zeigt, wer mit wem, wo und wann erscheint.",
+  "sezioni": [
+   {
+    "titolo": "Warum dieses Portal",
+    "paragrafi": [
+     "Chroniken und Dokumente gemeinsam lesen. Eine Urkunde, ein Register oder ein Brief sind Spuren von Handlungen, und oft schafft erst das Schreiben selbst die Verbindung (Lemercier 2015). Eine Chronik dagegen stellt die Gesellschaft dar, wie sie ihr Verfasser konstruiert (Fernández-Aceves 2017). Im Portal lassen sich beide Quellenarten gemeinsam oder getrennt betrachten.",
+     "Macht, Orte und Umbrüche verstehen. Wer steht im Zentrum, wer verbindet verschiedene Gruppen, welche Orte zählen, wann ändert sich das Netzwerk: Diese Fragen lassen sich auch ohne Fachkenntnis der Netzwerkanalyse stellen. Wer sie hat, findet die Maße und kann die Daten exportieren.",
+     "Immer zur Quelle zurückkehren. Jede Angabe lässt sich auf die Edition, ihre Version und die Textstelle zurückführen. Der Text der Editionen wird nie verändert."
+    ]
+   },
+   {
+    "titolo": "Die Quellen",
+    "paragrafi": [
+     "Erstes Arbeitsgebiet ist das mittelalterliche Süditalien, doch das Portal ist für Quellen aus jedem Raum gedacht. Die Editionen stammen vor allem aus Textor und Mezzogiorno medievale. Das Portal kann auch lesen: die Monumenta Germaniae Historica und nutzt die Regesta Imperii , um den Reisewegen der Herrscher zu folgen."
+    ]
+   },
+   {
+    "titolo": "Wie man die Netzwerke liest",
+    "paragrafi": [
+     "Zwei Personen sind verbunden, wenn sie im selben Dokument oder an derselben Stelle vorkommen. Das ist ein Indiz, kein Beweis, dass sie sich kannten. In den Quellen bezeugte Beziehungen wie Verwandtschaften und Ämter werden gesondert gezeigt.",
+     "Auch Verluste und Erhaltung der Archive zählen: Ein reicher Bestand rückt die in ihm Genannten in den Vordergrund. Deshalb hilft „Erkunden“, eine Veränderung des Netzwerks von einer der erhaltenen Überlieferung zu unterscheiden."
+    ]
+   },
+   {
+    "titolo": "Die Beteiligten",
+    "paragrafi": [
+     "Alessandro De Troia: Idee, Konzeption und Entwicklung des Portals.",
+     "Fulvio Delle Donne: Mitarbeit am Projekt im Rahmen von CESURA.",
+     "Die Editionen bleiben Werk der jeweiligen Herausgebenden, die die wissenschaftliche Verantwortung tragen."
+    ]
+   }
+  ],
+  "collegati": "Verbundene Projekte",
+  "progetti": [
+   {
+    "nome": "CESURA",
+    "url": "https://www.cesura.info",
+    "descrizione": "Ein 2017 gegründeter gemeinnütziger Verein, der Tagungen, Seminare, Forschungsprojekte und Veröffentlichungen zum Humanismus, zur Renaissance und zum Königreich Neapel in aragonesischer Zeit fördert.",
+    "legame": "Medieval Sources Network ist in seinem Umfeld entstanden und wird für das Zentrum entwickelt."
+   },
+   {
+    "nome": "Textor",
+    "url": "https://www.cesura.info/textor/",
+    "descrizione": "Eine von Fulvio Delle Donne konzipierte Umgebung für digitale kritische Editionen mittelalterlicher und humanistischer Texte in TEI-XML: Text, Übersetzung, Apparat, Kommentar und Handschriften lassen sich nebeneinander lesen.",
+    "legame": "Aus Textor liest das Portal vor allem die Chroniken. Umgekehrt fragt die integrierte Suche von Textor die Personen und Textstellen von Medieval Sources Network ab."
+   },
+   {
+    "nome": "Mezzogiorno medievale",
+    "url": "https://mezzogiornomedievale.unina.it/",
+    "descrizione": "Es sammelt und erschließt die Überlieferung zur Geschichte Süditaliens vom 8. bis zum 16. Jahrhundert, ausgehend von den Editionen, die die 1943 zerstörten angevinischen Dokumente rekonstruieren.",
+    "legame": "Von hier stammen die Dokumente: Register, Urkundenbücher, Kartulare, mit bereits normalisierten Daten und Orten."
+   },
+   {
+    "nome": "Gens Capitanatae APS",
+    "url": "https://www.genscapitanatae.it",
+    "descrizione": "Gemeinnütziger Kulturverein, gegründet 2022, der die mittelalterliche Geschichte der Capitanata, besonders das staufische 13. Jahrhundert, erforscht und rekonstruiert, mit Reenactments, Tagungen, Ausstellungen und Vorträgen. Er ist auch in den Digital Humanities tätig.",
+    "legame": "Er arbeitet an Medieval Sources Network mit."
+   }
+  ]
+ },
+ "fr": {
+  "titolo": "Réseaux sociaux dans les sources médiévales",
+  "apertura": "Medieval Sources Network est un portail pour étudier les réseaux sociaux dans les sources médiévales. Il lit les éditions numériques de chroniques et de documents, recueille les personnes, les lieux et les groupes qui y sont cités et montre qui apparaît avec qui, où et quand.",
+  "sezioni": [
+   {
+    "titolo": "Pourquoi ce portail",
+    "paragrafi": [
+     "Lire ensemble chroniques et documents. Un acte, un registre ou une lettre sont des traces d’actions, et c’est souvent l’écriture elle-même qui crée le lien (Lemercier 2015). Une chronique représente au contraire la société telle que la construit son auteur (Fernández-Aceves 2017). Dans le portail, les deux espèces de sources peuvent se regarder ensemble ou séparément.",
+     "Comprendre le pouvoir, les lieux et les moments de rupture. Qui est au centre, qui relie des groupes différents, quels lieux comptent, quand le réseau change : ce sont des questions que l’on peut poser même sans être expert en analyse de réseaux. Les experts trouveront les mesures et pourront exporter les données.",
+     "Toujours revenir à la source. Chaque donnée remonte à l’édition, à sa version et au passage d’où elle vient. Le texte des éditions n’est jamais modifié."
+    ]
+   },
+   {
+    "titolo": "Les sources",
+    "paragrafi": [
+     "Le premier domaine de travail est l’Italie méridionale médiévale, mais le portail est conçu pour accueillir des sources de toute région. Les éditions viennent surtout de Textor et de Mezzogiorno medievale. Le portail sait lire aussi les Monumenta Germaniae Historica et utilise les Regesta Imperii pour suivre les déplacements des souverains."
+    ]
+   },
+   {
+    "titolo": "Comment lire les réseaux",
+    "paragrafi": [
+     "Deux personnes sont unies quand elles apparaissent dans le même document ou le même passage. C’est un indice, non la preuve qu’elles se connaissaient. Les relations déclarées par les sources, comme les parentés et les offices, se voient à part.",
+     "Les pertes et les survivances des archives comptent aussi : un fonds riche donne du relief à qui y apparaît. C’est pourquoi « Explorer » aide à distinguer un changement du réseau d’un changement de la documentation conservée."
+    ]
+   },
+   {
+    "titolo": "Les auteurs",
+    "paragrafi": [
+     "Alessandro De Troia : idée, conception et développement du portail.",
+     "Fulvio Delle Donne : collaboration au projet dans le cadre de CESURA.",
+     "Les éditions restent celles de leurs éditeurs respectifs, qui en ont la responsabilité scientifique."
+    ]
+   }
+  ],
+  "collegati": "Les projets liés",
+  "progetti": [
+   {
+    "nome": "CESURA",
+    "url": "https://www.cesura.info",
+    "descrizione": "Association à but non lucratif, fondée en 2017, qui promeut colloques, séminaires, projets de recherche et publications sur l’humanisme, la Renaissance et le royaume de Naples à l’époque aragonaise.",
+    "legame": "Medieval Sources Network est né dans son cadre et est réalisé pour le Centre."
+   },
+   {
+    "nome": "Textor",
+    "url": "https://www.cesura.info/textor/",
+    "descrizione": "Environnement de publication d’éditions critiques numériques de textes médiévaux et humanistes en TEI-XML, conçu par Fulvio Delle Donne : texte, traduction, apparat, commentaire et manuscrits se lisent côte à côte.",
+    "legame": "De Textor, le portail lit surtout les chroniques. À son tour, la recherche intégrée de Textor interroge les personnes et les passages de Medieval Sources Network."
+   },
+   {
+    "nome": "Mezzogiorno medievale",
+    "url": "https://mezzogiornomedievale.unina.it/",
+    "descrizione": "Il réunit et rend interrogeable la documentation sur l’histoire de l’Italie méridionale du VIIIe au XVIe siècle, à partir des éditions qui reconstituent les documents angevins détruits en 1943.",
+    "legame": "C’est de là que viennent les documents : registres, recueils diplomatiques, cartulaires, avec dates et lieux déjà normalisés."
+   },
+   {
+    "nome": "Gens Capitanatae APS",
+    "url": "https://www.genscapitanatae.it",
+    "descrizione": "Association culturelle à but non lucratif, fondée en 2022, qui étudie et reconstitue l’histoire médiévale de la Capitanate, en particulier le XIIIe siècle souabe, par des reconstitutions, des colloques, des expositions et des rencontres. Elle s’occupe aussi d’humanités numériques.",
+    "legame": "Elle collabore à Medieval Sources Network."
+   }
+  ]
+ }
+}

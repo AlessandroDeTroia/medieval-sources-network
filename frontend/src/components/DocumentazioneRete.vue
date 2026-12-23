@@ -3,6 +3,7 @@
      quel fondo (REQ-QUA-10). Gli avvisi stanno prima della lettura; i numeri si aprono a richiesta.
      Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516). AGPL-3.0-or-later. -->
 <script setup lang="ts">
+import { LOCALE, percento, tr } from '../lingua'
 import { computed, ref, watch } from 'vue'
 import { STATIC, get, type Documentazione, type PeriodoDocumentato } from '../api'
 import { daAvvisare, dopoLoSpostamento, letturaConfronto, letturaFondo, nomeFondo, nomePeriodo } from '../documentazione'
@@ -60,20 +61,20 @@ const confronti = computed(() => {
 })
 const spostato = computed(() => dati.value ? dopoLoSpostamento(prima.value, dati.value) : '')
 const fondo = computed(() => dati.value ? letturaFondo(dati.value) : null)
-const num = (n: number) => n.toLocaleString('it-IT', { maximumFractionDigits: 1 })
-const pct = (x: number) => `${Math.round(x * 100)}%`
-const primoTipo = (p: PeriodoDocumentato) => { const [t] = Object.entries(p.tipi); return t && p.atti ? `${t[0]} ${pct(t[1] / p.atti)}` : '–' }
+const num = (n: number) => n.toLocaleString(LOCALE, { maximumFractionDigits: 1 })
+const pct = percento
+const primoTipo = (p: PeriodoDocumentato) => { const [t] = Object.entries(p.tipi); return t && p.atti ? `${tr(t[0])} ${pct(t[1] / p.atti)}` : '–' }
 const primoFondo = (p: PeriodoDocumentato) => p.fondi[0] ? `${nomeFondo(p.fondi[0])} ${pct(p.fondi[0].quota)}` : '–'
 const RIGHE: [string, (p: PeriodoDocumentato) => string][] = [
-  ['Documenti', p => num(p.atti)], ['Anni', p => num(p.anni)], ['Persone per documento', p => num(p.persone_per_atto)],
-  ['Tipo principale', primoTipo], ['Fondo principale', primoFondo], ['Legami dal fondo principale', p => p.fondi[0] && p.legami ? pct(p.fondi[0].quota_legami) : '–'], ['Con legami', p => num(p.nodi)], ['Legami', p => num(p.legami)],
+  [tr('Documenti'), p => num(p.atti)], [tr('Anni'), p => num(p.anni)], [tr('Persone per documento'), p => num(p.persone_per_atto)],
+  [tr('Tipo principale'), primoTipo], [tr('Fondo principale'), primoFondo], [tr('Legami dal fondo principale'), p => p.fondi[0] && p.legami ? pct(p.fondi[0].quota_legami) : '–'], [tr('Con legami'), p => num(p.nodi)], [tr('Legami'), p => num(p.legami)],
 ]
 </script>
 
 <template>
-  <section v-if="!STATIC" class="documentazione" :aria-label="periodi ? 'Rete o documentazione' : 'Da dove vengono i documenti'" :aria-busy="carico">
-    <p v-if="carico && !dati" class="small"><Rotella testo="Guardo da dove vengono i documenti…" /></p>
-    <p v-if="errore" class="muted small">Documentazione non disponibile: {{ errore }}</p>
+  <section v-if="!STATIC" class="documentazione" :aria-label="periodi ? tr('Rete o documentazione') : tr('Da dove vengono i documenti')" :aria-busy="carico">
+    <p v-if="carico && !dati" class="small"><Rotella :testo="tr('Guardo da dove vengono i documenti…')" /></p>
+    <p v-if="errore" class="muted small">{{ tr('Documentazione non disponibile: {errore}', { errore }) }}</p>
     <template v-if="dati">
       <template v-if="periodi">
         <p v-for="(c, i) in confronti" :key="i" class="small" :class="{ avviso: c.avviso }">{{ c.testo }}</p>
@@ -82,34 +83,32 @@ const RIGHE: [string, (p: PeriodoDocumentato) => string][] = [
       <p v-if="fondo && (fondo.avviso || !periodi)" class="small fondo" :class="{ avviso: fondo.avviso }">{{ fondo.testo }}</p>
 
       <details v-if="periodi && dati.periodi.length">
-        <summary>Documenti e rete per periodo<Rotella v-if="carico" /></summary>
+        <summary>{{ tr('Documenti e rete per periodo') }}<Rotella v-if="carico" /></summary>
         <div class="scorri"><table class="periodi">
           <thead><tr><td></td><th v-for="p in dati.periodi" :key="p.dal" scope="col">{{ nomePeriodo(p) }}</th></tr></thead>
           <tbody><tr v-for="[nome, valore] in RIGHE" :key="nome"><th scope="row">{{ nome }}</th><td v-for="p in dati.periodi" :key="p.dal">{{ valore(p) }}</td></tr></tbody>
         </table></div>
-        <div class="confini" role="group" aria-label="Confini dei periodi">
-          <label v-for="(anno, i) in inizi" :key="`${i}-${anno}`">{{ i + 2 }}° periodo dal
+        <div class="confini" role="group" :aria-label="tr('Confini dei periodi')">
+          <label v-for="(anno, i) in inizi" :key="`${i}-${anno}`">{{ tr('{0}° periodo dal', { 0: i + 2 }) }}
             <input type="number" :value="anno" :min="estremi.da + 1" :max="estremi.a" :disabled="carico" @change="sposta(i, $event)" /></label>
-          <button v-if="dati.periodi.length < 6 && lungo.anni > 1" type="button" class="link" :disabled="carico" @click="aggiungi">Aggiungi un periodo</button>
-          <button v-if="inizi.length > 1" type="button" class="link" :disabled="carico" @click="cambia(inizi.slice(0, -1))">Togli l'ultimo</button>
-          <button v-if="confini.length" type="button" class="link" :disabled="carico" @click="cambia([])">Confini di partenza</button>
+          <button v-if="dati.periodi.length < 6 && lungo.anni > 1" type="button" class="link" :disabled="carico" @click="aggiungi">{{ tr('Aggiungi un periodo') }}</button>
+          <button v-if="inizi.length > 1" type="button" class="link" :disabled="carico" @click="cambia(inizi.slice(0, -1))">{{ tr('Togli l\'ultimo') }}</button>
+          <button v-if="confini.length" type="button" class="link" :disabled="carico" @click="cambia([])">{{ tr('Confini di partenza') }}</button>
         </div>
-        <p class="muted small">All'inizio i periodi hanno un numero simile di documenti. Sposta i confini per vedere se il risultato resta. Conta la sola co-presenza, sulla rete intera<template v-if="dati.non_datati">; {{ num(dati.non_datati) }}
-          documenti senza data restano fuori</template>.</p>
+        <p class="muted small">{{ tr('All\'inizio i periodi hanno un numero simile di documenti. Sposta i confini per vedere se il risultato resta. Conta la sola co-presenza, sulla rete intera') }}<template v-if="dati.non_datati">{{ tr('; {0} documenti senza data restano fuori', { 0: num(dati.non_datati) }) }}</template>.</p>
       </details>
 
       <details v-if="dati.concentrazione && dati.concentrazione.fondi > 1">
-        <summary>La rete senza il fondo principale</summary>
-        <p class="small">Senza {{ nomeFondo(dati.concentrazione.fondo) }} restano {{ num(dati.concentrazione.senza.nodi) }} nodi con legami su {{ num(dati.insieme.nodi) }}
-          e {{ num(dati.concentrazione.senza.legami) }} legami su {{ num(dati.insieme.legami) }}.</p>
+        <summary>{{ tr('La rete senza il fondo principale') }}</summary>
+        <p class="small">{{ tr('Senza {0} restano {1} nodi con legami su {2} e {3} legami su {4}.', { 0: nomeFondo(dati.concentrazione.fondo), 1: num(dati.concentrazione.senza.nodi), 2: num(dati.insieme.nodi), 3: num(dati.concentrazione.senza.legami), 4: num(dati.insieme.legami) }) }}</p>
         <div class="scorri"><table class="dipendenza">
-          <thead><tr><th scope="col">Con più legami</th><th scope="col">Da quale fondo</th><th scope="col">Posto</th><th scope="col">Senza</th></tr></thead>
+          <thead><tr><th scope="col">{{ tr('Con più legami') }}</th><th scope="col">{{ tr('Da quale fondo') }}</th><th scope="col">{{ tr('Posto') }}</th><th scope="col">{{ tr('Senza') }}</th></tr></thead>
           <tbody><tr v-for="x in dati.concentrazione.persone" :key="x.id">
             <td><button type="button" class="link" @click="emit('scegli', x.id)">{{ x.label }}</button></td>
-            <td>{{ nomeFondo(x.fondo) }} {{ pct(x.quota) }}</td><td>{{ x.posto }}°</td><td>{{ x.posto_senza ? `${x.posto_senza}°` : 'nessun legame' }}</td></tr></tbody>
+            <td>{{ nomeFondo(x.fondo) }} {{ pct(x.quota) }}</td><td>{{ x.posto }}°</td><td>{{ x.posto_senza ? `${x.posto_senza}°` : tr('nessun legame') }}</td></tr></tbody>
         </table></div>
-        <ul class="small fondi"><li v-for="f in dati.insieme.fondi.slice(0, 5)" :key="f.nome">{{ nomeFondo(f) }}: {{ num(f.atti) }} documenti, {{ pct(f.quota) }}</li></ul>
-        <p v-if="dati.senza_archivio" class="muted small">Per il {{ pct(dati.senza_archivio) }} dei documenti l'archivio non è indicato: al suo posto conta l'edizione.</p>
+        <ul class="small fondi"><li v-for="f in dati.insieme.fondi.slice(0, 5)" :key="f.nome">{{ tr('{0}: {1} documenti, {2}', { 0: nomeFondo(f), 1: num(f.atti), 2: pct(f.quota) }) }}</li></ul>
+        <p v-if="dati.senza_archivio" class="muted small">{{ tr('Per il {0} dei documenti l\'archivio non è indicato: al suo posto conta l\'edizione.', { 0: pct(dati.senza_archivio) }) }}</p>
       </details>
     </template>
   </section>

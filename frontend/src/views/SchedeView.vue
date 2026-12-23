@@ -14,7 +14,8 @@ import { get, type Entity, type Page } from '../api'
 import IconaAzione from '../components/IconaAzione.vue'
 import Rotella from '../components/Rotella.vue'
 import SigleArchivi from '../components/SigleArchivi.vue'
-import { identificativi } from '../etichette'
+import { TIPO_ENTITA, identificativi } from '../etichette'
+import { LOCALE, tr } from '../lingua'
 import {
   PER_PAGINA, anniDi, elencoVisto, identificata, iniziale, ricordaElenco, ricordaIndirizzo, type FaccetteSchede, type FiltriSchede, type StatoScheda,
 } from '../schede'
@@ -46,23 +47,22 @@ const rileggo = ref(false)
 
 type TipoVoce = { id: string; nome: string; icona: Component }
 const TIPI: TipoVoce[] = [
-  { id: '', nome: 'Tutte', icona: Users }, { id: 'person', nome: 'Persone', icona: User },
-  { id: 'place', nome: 'Luoghi', icona: MapPin }, { id: 'group', nome: 'Gruppi', icona: Users },
+  { id: '', nome: tr('Tutte'), icona: Users }, { id: 'person', nome: tr('Persone'), icona: User },
+  { id: 'place', nome: tr('Luoghi'), icona: MapPin }, { id: 'group', nome: tr('Gruppi'), icona: Users },
 ]
 const ICONA_TIPO: Record<string, Component> = { person: User, place: MapPin, group: Users }
-const NOME_TIPO: Record<string, string> = { person: 'persona', place: 'luogo', group: 'gruppo' }
 const STATI: { id: Exclude<StatoScheda, '' | 'tutte'>; nome: string; icona: Component; spiega: string }[] = [
-  { id: 'rivista', nome: 'riviste', icona: BadgeCheck, spiega: 'Schede riviste da uno studioso' },
-  { id: 'non-rivista', nome: 'da rivedere', icona: CircleDashed, spiega: 'Create da un\'importazione e non ancora riviste' },
-  { id: 'esclusa', nome: 'escluse dalle reti', icona: EyeOff, spiega: 'Non entrano nelle reti di Esplora' },
-  { id: 'ricondotta', nome: 'varianti ricondotte', icona: GitMerge, spiega: 'Varianti ricondotte a un\'altra scheda: le loro menzioni contano là' },
+  { id: 'rivista', nome: tr('riviste'), icona: BadgeCheck, spiega: tr('Schede riviste da uno studioso') },
+  { id: 'non-rivista', nome: tr('da rivedere'), icona: CircleDashed, spiega: tr('Create da un\'importazione e non ancora riviste') },
+  { id: 'esclusa', nome: tr('escluse dalle reti'), icona: EyeOff, spiega: tr('Non entrano nelle reti di Esplora') },
+  { id: 'ricondotta', nome: tr('varianti ricondotte'), icona: GitMerge, spiega: tr('Varianti ricondotte a un\'altra scheda: le loro menzioni contano là') },
 ]
 
 // si parte dalle schede con almeno una menzione nelle fonti in uso: le altre si chiedono (REQ-UI-38)
 const parametri = computed(() => ({ ...Object.fromEntries(Object.entries(f.value).filter(([, v]) => v !== '' && v !== undefined)), menzioni: f.value.menzioni || 'con' }))
 const chiave = computed(() => JSON.stringify(parametri.value))
 const filtriAttivi = computed(() => !!(f.value.q || f.value.stato || f.value.identificata || f.value.menzioni || f.value.fonte))
-const n = (x: number) => x.toLocaleString('it-IT')
+const n = (x: number) => x.toLocaleString(LOCALE)
 /** Il conteggio di una faccetta; finché non ne è arrivato nessuno non si scrive zero. */
 const conto = (x: number | undefined) => (faccette.value ? n(x ?? 0) : contiInArrivo.value ? '…' : '')
 
@@ -150,57 +150,55 @@ const archivi = (e: Entity) => identificativi(e.external_ids).filter(x => !x.ign
 
 <template>
   <div class="testa">
-    <h1>Schede</h1>
-    <p class="muted conto" role="status"><template v-if="quante === null">Conto le schede…</template><template v-else>{{ n(quante) }}
-      {{ quante === 1 ? 'scheda' : 'schede' }}<template v-if="filtriAttivi || f.kind"> con queste scelte</template></template></p>
-    <Rotella v-if="rileggo" class="small" testo="aggiorno" />
+    <h1>{{ tr('Schede') }}</h1>
+    <p class="muted conto" role="status"><template v-if="quante === null">{{ tr('Conto le schede…') }}</template><template v-else>{{ n(quante) }}
+      {{ quante === 1 ? tr('scheda') : tr('schede') }}<template v-if="filtriAttivi || f.kind">{{ ' ' }}{{ tr('con queste scelte') }}</template></template></p>
+    <Rotella v-if="rileggo" class="small" :testo="tr('aggiorno')" />
   </div>
 
   <div class="cerca">
     <Search :size="20" aria-hidden="true" />
-    <input v-model="testo" type="search" :aria-busy="cerco" aria-label="Cerca un nome o una forma" placeholder="Cerca un nome o una forma letta nelle fonti (es. Manfredus)" />
-    <IconaAzione v-if="testo" :icona="X" etichetta="Svuota la ricerca" variante="tenue" lato="destra" @click="testo = ''" />
+    <input v-model="testo" type="search" :aria-busy="cerco" :aria-label="tr('Cerca un nome o una forma')" :placeholder="tr('Cerca un nome o una forma letta nelle fonti (es. Manfredus)')" />
+    <IconaAzione v-if="testo" :icona="X" :etichetta="tr('Svuota la ricerca')" variante="tenue" lato="destra" @click="testo = ''" />
   </div>
 
   <div class="barra" :class="{ 'in-arrivo': contiInArrivo }">
-    <div class="tipi" role="group" aria-label="Tipo di scheda">
+    <div class="tipi" role="group" :aria-label="tr('Tipo di scheda')">
       <button v-for="t in TIPI" :key="t.id" type="button" :aria-pressed="f.kind === t.id" @click="f.kind = t.id">
         <component :is="t.icona" :size="16" aria-hidden="true" />{{ t.nome }} <span class="n">{{ conto(contaTipo(t.id)) }}</span></button>
     </div>
-    <div class="ordine" role="group" aria-label="Ordine">
-      <IconaAzione :icona="ArrowDownWideNarrow" etichetta="Le più citate prima" :premuto="f.ordine !== 'nome'" lato="destra" @click="f.ordine = ''" />
-      <IconaAzione :icona="ArrowDownAZ" etichetta="In ordine alfabetico" :premuto="f.ordine === 'nome'" lato="destra" @click="f.ordine = 'nome'" />
+    <div class="ordine" role="group" :aria-label="tr('Ordine')">
+      <IconaAzione :icona="ArrowDownWideNarrow" :etichetta="tr('Le più citate prima')" :premuto="f.ordine !== 'nome'" lato="destra" @click="f.ordine = ''" />
+      <IconaAzione :icona="ArrowDownAZ" :etichetta="tr('In ordine alfabetico')" :premuto="f.ordine === 'nome'" lato="destra" @click="f.ordine = 'nome'" />
     </div>
   </div>
 
-  <div class="filtri" :class="{ 'in-arrivo': contiInArrivo }" role="group" aria-label="Filtri" :aria-busy="contiInArrivo">
+  <div class="filtri" :class="{ 'in-arrivo': contiInArrivo }" role="group" :aria-label="tr('Filtri')" :aria-busy="contiInArrivo">
     <button v-for="st in STATI" :key="st.id" type="button" class="chip" :aria-pressed="f.stato === st.id" :title="st.spiega"
             :disabled="!faccette?.stati[st.id] && f.stato !== st.id" @click="alterna('stato', st.id)">
       <component :is="st.icona" :size="15" aria-hidden="true" />{{ st.nome }} <span class="n">{{ conto(faccette?.stati[st.id]) }}</span></button>
-    <button type="button" class="chip" :aria-pressed="f.identificata === 'si'" title="Collegate ad almeno un archivio di autorità (Wikidata, Norman Sicily Project, VIAF, GeoNames, Pleiades, GND)"
-            @click="alterna('identificata', 'si')"><Link2 :size="15" aria-hidden="true" />identificate <span class="n">{{ conto(faccette?.identificata.si) }}</span></button>
-    <button type="button" class="chip" :aria-pressed="f.identificata === 'no'" title="Senza archivio di autorità: gli omonimi vanno distinti a mano"
-            @click="alterna('identificata', 'no')">non identificate <span class="n">{{ conto(faccette?.identificata.no) }}</span></button>
+    <button type="button" class="chip" :aria-pressed="f.identificata === 'si'" :title="tr('Collegate ad almeno un archivio di autorità (Wikidata, Norman Sicily Project, VIAF, GeoNames, Pleiades, GND)')"
+            @click="alterna('identificata', 'si')"><Link2 :size="15" aria-hidden="true" />{{ tr('identificate') }} <span class="n">{{ conto(faccette?.identificata.si) }}</span></button>
+    <button type="button" class="chip" :aria-pressed="f.identificata === 'no'" :title="tr('Senza archivio di autorità: gli omonimi vanno distinti a mano')"
+            @click="alterna('identificata', 'no')">{{ tr('non identificate') }} <span class="n">{{ conto(faccette?.identificata.no) }}</span></button>
     <button v-if="!visitatore && (faccette?.menzioni?.senza || f.menzioni === 'senza')" type="button" class="chip" :aria-pressed="f.menzioni === 'senza'"
-            title="Restano nella base, ma nessuna fonte in uso le cita: la fonte è stata cancellata o aggiornata, oppure le elenca solo nell'indice"
-            @click="alterna('menzioni', 'senza')"><Unlink :size="15" aria-hidden="true" />senza menzioni <span class="n">{{ conto(faccette?.menzioni?.senza) }}</span></button>
+            :title="tr('Restano nella base, ma nessuna fonte in uso le cita: la fonte è stata cancellata o aggiornata, oppure le elenca solo nell\'indice')"
+            @click="alterna('menzioni', 'senza')"><Unlink :size="15" aria-hidden="true" />{{ tr('senza menzioni') }} <span class="n">{{ conto(faccette?.menzioni?.senza) }}</span></button>
     <label class="chip fonte" :class="{ scelta: !!f.fonte }">
-      <BookOpen :size="15" aria-hidden="true" /><span class="sr-only">Fonte</span>
-      <select v-model="f.fonte" aria-label="Fonte" :aria-busy="contiInArrivo">
-        <option value="">tutte le fonti</option>
+      <BookOpen :size="15" aria-hidden="true" /><span class="sr-only">{{ tr('Fonte') }}</span>
+      <select v-model="f.fonte" :aria-label="tr('Fonte')" :aria-busy="contiInArrivo">
+        <option value="">{{ tr('tutte le fonti') }}</option>
         <option v-for="x in faccette?.fonti ?? []" :key="x.id" :value="String(x.id)">{{ x.titolo }} ({{ n(x.n) }})</option>
-        <option v-if="f.fonte && !fonteScelta" :value="f.fonte">fonte {{ f.fonte }}</option>
+        <option v-if="f.fonte && !fonteScelta" :value="f.fonte">{{ tr('fonte {0}', { 0: f.fonte }) }}</option>
       </select>
     </label>
-    <button v-if="filtriAttivi" type="button" class="togli" @click="togliFiltri"><X :size="14" aria-hidden="true" /> Togli i filtri</button>
+    <button v-if="filtriAttivi" type="button" class="togli" @click="togliFiltri"><X :size="14" aria-hidden="true" /> {{ tr('Togli i filtri') }}</button>
   </div>
 
   <p v-if="error" class="error" role="alert">{{ error }}</p>
 
-  <p v-if="f.menzioni === 'senza' && !visitatore" class="muted small">Nessuna fonte in uso cita queste schede: la fonte è stata cancellata o aggiornata, oppure
-    le elenca nell'indice senza nominarle nel testo. Tornano nell'elenco se una fonte in uso le cita. Ogni notte si
-    eliminano quelle che nessuna versione cita e su cui nessuno ha lavorato.</p>
-  <p v-if="carico && !schede.length" class="primo"><Rotella testo="Carico le schede…" /></p>
+  <p v-if="f.menzioni === 'senza' && !visitatore" class="muted small">{{ tr('Nessuna fonte in uso cita queste schede: la fonte è stata cancellata o aggiornata, oppure le elenca nell\'indice senza nominarle nel testo. Tornano nell\'elenco se una fonte in uso le cita. Ogni notte si eliminano quelle che nessuna versione cita e su cui nessuno ha lavorato.') }}</p>
+  <p v-if="carico && !schede.length" class="primo"><Rotella :testo="tr('Carico le schede…')" /></p>
   <div class="attende" :aria-busy="carico && !allungo && !rileggo && !!schede.length">
   <ul class="carte">
     <li v-for="e in schede" :key="e.id" class="carta" :class="e.kind">
@@ -208,33 +206,33 @@ const archivi = (e: Entity) => identificativi(e.external_ids).filter(x => !x.ign
       <div class="corpo">
         <h2><RouterLink :to="{ name: 'scheda', params: { id: e.id } }" class="nome">{{ e.label }}</RouterLink></h2>
         <p class="riga">
-          <span class="sr-only">{{ NOME_TIPO[e.kind] ?? e.kind }} · </span>
-          <strong>{{ n(e.mention_count ?? 0) }}</strong> {{ e.mention_count === 1 ? 'menzione' : 'menzioni' }}<template v-if="anniDi(e.anni)">{{ ` · ${anniDi(e.anni)}` }}</template>
+          <span class="sr-only">{{ TIPO_ENTITA[e.kind] ?? e.kind }} · </span>
+          <strong>{{ n(e.mention_count ?? 0) }}</strong> {{ e.mention_count === 1 ? tr('menzione') : tr('menzioni') }}<template v-if="anniDi(e.anni)">{{ ` · ${anniDi(e.anni)}` }}</template>
         </p>
         <p v-if="e.fonti?.length" class="fonti">
-          <span v-for="x in e.fonti.slice(0, 2)" :key="x.id" class="fonte-chip" :title="`${x.n} menzioni in ${x.titolo}`">{{ x.titolo }}</span>
+          <span v-for="x in e.fonti.slice(0, 2)" :key="x.id" class="fonte-chip" :title="x.n === 1 ? tr('1 menzione in {0}', { 0: x.titolo }) : tr('{0} menzioni in {1}', { 0: n(x.n), 1: x.titolo })">{{ x.titolo }}</span>
           <span v-if="e.fonti.length > 2" class="muted">+{{ e.fonti.length - 2 }}</span>
         </p>
         <p class="segni">
-          <span v-if="identificata(e)" class="segno ok" :title="`Identificata: ${archivi(e)}`"><BadgeCheck :size="15" aria-hidden="true" /><span class="sr-only">identificata ({{ archivi(e) }})</span></span>
+          <span v-if="identificata(e)" class="segno ok" :title="tr('Identificata: {0}', { 0: archivi(e) })"><BadgeCheck :size="15" aria-hidden="true" /><span class="sr-only">{{ tr('identificata ({0})', { 0: archivi(e) }) }}</span></span>
           <SigleArchivi class="archivi" :ids="e.external_ids" />
-          <span v-if="e.provisional && !e.merged_into" class="segno" title="Creata da un'importazione e non ancora rivista"><CircleDashed :size="15" aria-hidden="true" /><span class="sr-only">da rivedere</span></span>
-          <span v-if="e.attrs?.escluso_dalle_reti" class="segno attenzione" title="Esclusa dalle reti"><EyeOff :size="15" aria-hidden="true" /><span class="sr-only">esclusa dalle reti</span></span>
-          <RouterLink v-if="e.merged_into" class="segno" :to="{ name: 'scheda', params: { id: e.merged_into } }" title="Variante ricondotta a un'altra scheda">
-            <GitMerge :size="15" aria-hidden="true" /> vai alla scheda principale</RouterLink>
+          <span v-if="e.provisional && !e.merged_into" class="segno" :title="tr('Creata da un\'importazione e non ancora rivista')"><CircleDashed :size="15" aria-hidden="true" /><span class="sr-only">{{ tr('da rivedere') }}</span></span>
+          <span v-if="e.attrs?.escluso_dalle_reti" class="segno attenzione" :title="tr('Esclusa dalle reti')"><EyeOff :size="15" aria-hidden="true" /><span class="sr-only">{{ tr('esclusa dalle reti') }}</span></span>
+          <RouterLink v-if="e.merged_into" class="segno" :to="{ name: 'scheda', params: { id: e.merged_into } }" :title="tr('Variante ricondotta a un\'altra scheda')">
+            <GitMerge :size="15" aria-hidden="true" /> {{ tr('vai alla scheda principale') }}</RouterLink>
         </p>
       </div>
       <div class="azioni">
         <IconaAzione v-if="aperta('esplora') && e.kind === 'person' && !e.merged_into && !e.attrs?.escluso_dalle_reti" :icona="Network" variante="tenue" lato="destra"
-                     :etichetta="`Rete intorno a ${e.label} in Esplora`" :to="{ name: 'esplora', query: { persona: String(e.id) } }" />
+                     :etichetta="tr('Rete intorno a {0} in Esplora', { 0: e.label })" :to="{ name: 'esplora', query: { persona: String(e.id) } }" />
       </div>
     </li>
   </ul>
   </div>
-  <p v-if="!schede.length && !carico && !error" class="vuoto">Nessuna scheda con queste scelte.
-    <button v-if="filtriAttivi" type="button" class="link" @click="togliFiltri">Togli i filtri</button></p>
+  <p v-if="!schede.length && !carico && !error" class="vuoto">{{ tr('Nessuna scheda con queste scelte.') }}
+    <button v-if="filtriAttivi" type="button" class="link" @click="togliFiltri">{{ tr('Togli i filtri') }}</button></p>
   <p v-if="altre" class="altre"><button type="button" class="secondary" :disabled="carico" :aria-busy="allungo" @click="carica(true)">
-    Mostra altre {{ n(Math.min(PER_PAGINA, totale - schede.length)) }} <span class="muted">· ne restano {{ n(totale - schede.length) }}</span></button></p>
+    {{ tr('Mostra altre {0}', { 0: n(Math.min(PER_PAGINA, totale - schede.length)) }) }} <span class="muted">{{ tr('· ne restano {0}', { 0: n(totale - schede.length) }) }}</span></button></p>
 </template>
 
 <style scoped>

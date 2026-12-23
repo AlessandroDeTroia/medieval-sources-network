@@ -8,6 +8,7 @@
 // - le letture stanno ai livelli 2 e 3 di Lundgard e Satyanarayan (2022): numeri della rete e schemi che ne
 //   seguono, niente interpretazione storica automatica;
 // - la cronologia registra passi di significato, non clic (Heer e Shneiderman 2012).
+import { LOCALE, percento, tr } from './lingua'
 import type { ArcoStrati, DateVita, Exploration, GraphData, IntervalloAnni, LegameLuogo } from './api'
 import { analisiPonti, centriVicini, descriviPonte, elenca, PONTI_IN_VISTA, type AnalisiPonti } from './ponti'
 import { componenti, type Arco, type Nodo } from './rete'
@@ -22,25 +23,25 @@ export type OrdineMatrice = 'gruppo' | 'grado' | 'nome'
  *  lettura e suggerimento), «guida» dice come leggere il disegno che la domanda sceglie (dimensione, colore, archi). */
 export interface VoceDomanda { id: Domanda; etichetta: string; breve: string; compito: string; guida: string }
 export const DOMANDE: VoceDomanda[] = [
-  { id: 'centro', etichetta: 'Chi sta al centro', breve: 'Centro', compito: 'trovare il massimo del grado',
-    guida: 'Nodi più grandi: più legami. In rosso i primi tre.' },
-  { id: 'ponte', etichetta: 'Chi fa da ponte', breve: 'Ponti', compito: 'connettività: intermediazione',
-    guida: 'In rosso i ponti: chi, senza essere al centro, unisce gruppi diversi. Più grandi: più coppie in contatto. Tinte chiare: i gruppi. Scuri: i nodi centrali.' },
-  { id: 'gruppi', etichetta: 'Quali gruppi', breve: 'Gruppi', compito: 'connettività: gruppi',
-    guida: 'Un colore per gruppo: chi è citato più spesso insieme.' },
-  { id: 'legami', etichetta: 'Che relazioni dichiarano le fonti', breve: 'Relazioni', compito: 'attributi dei legami: tipo di relazione',
-    guida: 'Archi colorati: relazioni dichiarate, un colore per livello. Archi grigi: citati insieme.' },
-  { id: 'tempo', etichetta: 'Che cosa cambia nel tempo', breve: 'Tempo', compito: 'seguire il cambiamento',
-    guida: 'Nodi più grandi: legami più frequenti. Scegli gli anni sulla linea del tempo.' },
-  { id: 'dove', etichetta: 'Dove', breve: 'Luoghi', compito: 'attributi: luogo',
-    guida: 'Tocca una persona: sulla mappa si accendono i suoi luoghi; tocca un luogo: si accendono le sue persone.' },
+  { id: 'centro', etichetta: tr('Chi sta al centro'), breve: tr('Centro'), compito: tr('trovare il massimo del grado'),
+    guida: tr('Nodi più grandi: più legami. In rosso i primi tre.') },
+  { id: 'ponte', etichetta: tr('Chi fa da ponte'), breve: tr('Ponti'), compito: tr('connettività: intermediazione'),
+    guida: tr('In rosso i ponti: chi, senza essere al centro, unisce gruppi diversi. Più grandi: più coppie in contatto. Tinte chiare: i gruppi. Scuri: i nodi centrali.') },
+  { id: 'gruppi', etichetta: tr('Quali gruppi'), breve: tr('Gruppi'), compito: tr('connettività: gruppi'),
+    guida: tr('Un colore per gruppo: chi è citato più spesso insieme.') },
+  { id: 'legami', etichetta: tr('Che relazioni dichiarano le fonti'), breve: tr('Relazioni'), compito: tr('attributi dei legami: tipo di relazione'),
+    guida: tr('Archi colorati: relazioni dichiarate, un colore per livello. Archi grigi: citati insieme.') },
+  { id: 'tempo', etichetta: tr('Che cosa cambia nel tempo'), breve: tr('Tempo'), compito: tr('seguire il cambiamento'),
+    guida: tr('Nodi più grandi: legami più frequenti. Scegli gli anni sulla linea del tempo.') },
+  { id: 'dove', etichetta: tr('Dove'), breve: tr('Luoghi'), compito: tr('attributi: luogo'),
+    guida: tr('Tocca una persona: sulla mappa si accendono i suoi luoghi; tocca un luogo: si accendono le sue persone.') },
 ]
 export const DOMANDA_PREDEFINITA: Domanda = 'centro'
 /** Esplora si apre con rete e mappa affiancate, per ogni domanda e in entrambe le modalità (REQ-UI-56). */
 export const MOSTRA_PREDEFINITA: Mostra = 'insieme'
 export const VISTE: { id: Mostra; etichetta: string }[] = [
-  { id: 'grafo', etichetta: 'Grafo' }, { id: 'insieme', etichetta: 'Grafo e mappa' },
-  { id: 'mappa', etichetta: 'Mappa' }, { id: 'matrice', etichetta: 'Matrice' }, { id: 'analisi', etichetta: 'Analisi' },
+  { id: 'grafo', etichetta: tr('Grafo') }, { id: 'insieme', etichetta: tr('Grafo e mappa') },
+  { id: 'mappa', etichetta: tr('Mappa') }, { id: 'matrice', etichetta: tr('Matrice') }, { id: 'analisi', etichetta: tr('Analisi') },
 ]
 
 /** Nella base la matrice compare solo con «Quali gruppi» (Okoe et al. 2019; Ren et al. 2019). */
@@ -57,12 +58,8 @@ export function misuraDellaDomanda(domanda: Domanda): string {
 
 /** Che cosa si aggiunge o si toglie passando da una modalità all'altra (REQ-UI-16). */
 export const NOTE_MODO: Record<Modo, string> = {
-  base: 'Modalità base: tolte la scelta della misura e del colore, il peso minimo dei legami, l\'ambito per portale, tipo e raccolta, '
-    + '«Che cosa collegare», l\'unità del legame, la scheda Misure, la matrice fuori da «Quali gruppi» e la vista «Analisi». '
-    + 'Ciò che stavi guardando resta.',
-  avanzata: 'Modalità avanzata: in più la scelta della misura e del colore, il peso minimo dei legami, l\'ambito per portale, '
-    + 'tipo e raccolta, «Che cosa collegare», l\'unità del legame, la scheda Misure, la matrice sempre disponibile, la vista '
-    + '«Analisi» (in evidenza, misure per nodo). Ciò che stavi guardando resta.',
+  base: tr('Modalità base: tolte la scelta della misura e del colore, il peso minimo dei legami, l\'ambito per portale, tipo e raccolta, «Che cosa collegare», l\'unità del legame, la scheda Misure, la matrice fuori da «Quali gruppi» e la vista «Analisi». Ciò che stavi guardando resta.'),
+  avanzata: tr('Modalità avanzata: in più la scelta della misura e del colore, il peso minimo dei legami, l\'ambito per portale, tipo e raccolta, «Che cosa collegare», l\'unità del legame, la scheda Misure, la matrice sempre disponibile, la vista «Analisi» (in evidenza, misure per nodo). Ciò che stavi guardando resta.'),
 }
 
 // ------------------------------------------------------------------ indirizzo: parametri dell'interfaccia
@@ -244,14 +241,14 @@ export function descriviTipi(t: PerTipo, etichette: Record<string, string>, copr
 }
 
 // ------------------------------------------------------------------ date di vita (REQ-ANA-35)
-const anni = ([da, a]: IntervalloAnni) => da === null ? `non oltre il ${a}` : a === null ? `non prima del ${da}` : da === a ? String(da) : `tra il ${da} e il ${a}`
+const anni = ([da, a]: IntervalloAnni) => da === null ? tr('non oltre il {a}', { a }) : a === null ? tr('non prima del {da}', { da }) : da === a ? String(da) : tr('tra il {da} e il {a}', { da, a })
 /** «1194–1250», «nascita 1230, morte non nota»: le date come sono state lette, senza gli estremi calcolati. */
 export function descriviVita(d: DateVita): string {
   const { nascita: n, morte: m, floruit: f } = d
-  if (n && m) return n[0] === n[1] && m[0] === m[1] ? `${n[0]}–${m[0]}` : `nascita ${anni(n)}, morte ${anni(m)}`
-  if (n) return `nascita ${anni(n)}, morte non nota`
-  if (m) return `nascita non nota, morte ${anni(m)}`
-  return f ? `attività ${anni(f)}` : ''
+  if (n && m) return n[0] === n[1] && m[0] === m[1] ? `${n[0]}–${m[0]}` : tr('nascita {0}, morte {1}', { 0: anni(n), 1: anni(m) })
+  if (n) return tr('nascita {0}, morte non nota', { 0: anni(n) })
+  if (m) return tr('nascita non nota, morte {0}', { 0: anni(m) })
+  return f ? tr('attività {0}', { 0: anni(f) }) : ''
 }
 
 /** L'anno della morte se cade di sicuro nel periodo: per intero, quando la data è un intervallo (REQ-ANA-35). */
@@ -269,11 +266,11 @@ export function matrice(rete: GraphData, ordine: OrdineMatrice, quante = 30): Ma
   const adj = adiacenze(rete)
   const conLegami = rete.nodes.filter(([id]) => grado(adj, id) > 0)
   const comunita = (id: number) => rete.measures[String(id)]?.comunita ?? 0
-  const scelte = [...conLegami].sort((a, b) => grado(adj, b[0]) - grado(adj, a[0]) || a[1].localeCompare(b[1], 'it')).slice(0, quante)
+  const scelte = [...conLegami].sort((a, b) => grado(adj, b[0]) - grado(adj, a[0]) || a[1].localeCompare(b[1], LOCALE)).slice(0, quante)
   const confronta: Record<OrdineMatrice, (a: Nodo, b: Nodo) => number> = {
     gruppo: (a, b) => comunita(a[0]) - comunita(b[0]) || grado(adj, b[0]) - grado(adj, a[0]),
-    grado: (a, b) => grado(adj, b[0]) - grado(adj, a[0]) || a[1].localeCompare(b[1], 'it'),
-    nome: (a, b) => a[1].localeCompare(b[1], 'it'),
+    grado: (a, b) => grado(adj, b[0]) - grado(adj, a[0]) || a[1].localeCompare(b[1], LOCALE),
+    nome: (a, b) => a[1].localeCompare(b[1], LOCALE),
   }
   scelte.sort(confronta[ordine])
   return {
@@ -317,37 +314,36 @@ export interface ContestoLettura {
   /** di che cosa sono fatti i legami disegnati: il testo (predefinito), testo e relazioni, solo relazioni */
   legami?: 'testo' | 'entrambi' | 'relazioni'
 }
-const STESSA: Record<string, string> = { sentence: 'nella stessa frase', paragraph: 'nello stesso paragrafo', document: 'nello stesso documento' }
-const pct = (x: number) => `${Math.round(x * 100)}%`
-const n0 = (v: number) => v.toLocaleString('it-IT', { maximumFractionDigits: 0 })
+const STESSA: Record<string, string> = { sentence: tr('nella stessa frase'), paragraph: tr('nello stesso paragrafo'), document: tr('nello stesso documento') }
+const pct = percento
+const n0 = (v: number) => v.toLocaleString(LOCALE, { maximumFractionDigits: 0 })
 const uno = (k: number, s: string, p: string) => `${n0(k)} ${k === 1 ? s : p}`
 
 /** La lettura della domanda scelta: frasi fisse con i numeri della rete disegnata; le soglie sono indicative. */
 export function lettura(domanda: Domanda, rete: GraphData, c: ContestoLettura): Lettura {
   const titolo = DOMANDE.find(d => d.id === domanda)!.etichetta
   const adj = adiacenze(rete)
-  const chi = c.persone ? ['persona', 'persone'] : ['nodo', 'nodi']
+  const chi = c.persone ? [tr('persona'), tr('persone')] : [tr('nodo'), tr('nodi')]
   // con i livelli delle relazioni accesi un legame non è più solo la citazione insieme (REQ-ANA-15)
   const testo = STESSA[c.unita] ?? STESSA.sentence
-  const stessa = c.legami === 'relazioni' ? 'in una relazione dichiarata' : c.legami === 'entrambi' ? `${testo} o in una relazione dichiarata` : testo
+  const stessa = c.legami === 'relazioni' ? tr('in una relazione dichiarata') : c.legami === 'entrambi' ? tr('{testo} o in una relazione dichiarata', { testo }) : testo
   const visibili = rete.nodes.filter(([id]) => grado(adj, id) > 0)
   const misura = (id: number, k: string) => rete.measures[String(id)]?.[k] ?? 0
-  const perGrado = [...visibili].sort((a, b) => grado(adj, b[0]) - grado(adj, a[0]) || b[2] - a[2] || a[1].localeCompare(b[1], 'it'))
+  const perGrado = [...visibili].sort((a, b) => grado(adj, b[0]) - grado(adj, a[0]) || b[2] - a[2] || a[1].localeCompare(b[1], LOCALE))
   const out: Lettura = { titolo, frasi: [], titoloPrimi: '', primi: [] }
   if (domanda === 'dove') return letturaDove(out, c)
   if (domanda === 'tempo') return letturaTempo(out, c, perGrado, adj, chi)
   if (domanda === 'legami') return letturaLegami(out, rete, c, chi)
-  if (!visibili.length) { out.frasi.push('Nessun legame visibile con le scelte attuali.'); return out }
+  if (!visibili.length) { out.frasi.push(tr('Nessun legame visibile con le scelte attuali.')); return out }
 
   if (domanda === 'centro') {
     const [a, b, d] = perGrado
     const ga = grado(adj, a[0]), gb = b ? grado(adj, b[0]) : 0
-    out.frasi.push(`Al centro c'è ${a[1]}: compare ${stessa} con ${uno(ga, chi[0], chi[1])}, il ${pct(ga / Math.max(1, visibili.length - 1))} `
-      + `di ${c.persone ? 'quelle' : 'quelli'} con almeno un legame.`)
+    out.frasi.push(tr('Al centro c\'è {0}: compare {stessa} con {2}, il {3} di {4} con almeno un legame.', { 0: a[1], stessa, 2: uno(ga, chi[0], chi[1]), 3: pct(ga / Math.max(1, visibili.length - 1)), 4: c.persone ? tr('quelle') : tr('quelli') }))
     if (b) out.frasi.push(gb && ga >= 2.5 * gb
-      ? `Nessun altro si avvicina: ha più del doppio dei legami del secondo, ${b[1]} (${n0(gb)}).`
-      : `Il centro è condiviso: ${b[1]}${d ? ` e ${d[1]}` : ''} hanno un numero di legami vicino.`)
-    out.titoloPrimi = `${c.persone ? 'Le persone' : 'I nodi'} con più legami`
+      ? tr('Nessun altro si avvicina: ha più del doppio dei legami del secondo, {0} ({1}).', { 0: b[1], 1: n0(gb) })
+      : tr('Il centro è condiviso: {0}{1} hanno un numero di legami vicino.', { 0: b[1], 1: d ? ` ${tr('e')} ${d[1]}` : '' }))
+    out.titoloPrimi = tr('{0} con più legami', { 0: c.persone ? tr('Le persone') : tr('I nodi') })
     out.primi = perGrado.slice(0, 5).map(([id, label]) => ({ id, label, valore: uno(grado(adj, id), chi[0], chi[1]) }))
   } else if (domanda === 'ponte') {
     letturaPonti(out, c.ponti ?? analisiPonti(rete), chi)
@@ -356,15 +352,13 @@ export function lettura(domanda: Domanda, rete: GraphData, c: ContestoLettura): 
     for (const n of visibili) { const k = misura(n[0], 'comunita'); per.set(k, [...(per.get(k) ?? []), n]) }
     const gruppi = [...per.values()].map(m => m.sort((a, b) => grado(adj, b[0]) - grado(adj, a[0]))).sort((a, b) => b.length - a.length)
     const [g1, g2] = gruppi
-    out.frasi.push(`Si distinguono ${uno(gruppi.length, 'gruppo', 'gruppi')} di ${chi[1]} citate più spesso insieme. `
-      + `Il maggiore (${n0(g1.length)}) ruota attorno a ${g1[0][1]}${g2 ? `; il secondo (${n0(g2.length)}) attorno a ${g2[0][1]}` : ''}.`)
+    out.frasi.push(tr('Si distinguono {0} di {1} citate più spesso insieme. Il maggiore ({2}) ruota attorno a {3}{4}.', { 0: uno(gruppi.length, tr('gruppo'), tr('gruppi')), 1: chi[1], 2: n0(g1.length), 3: g1[0][1], 4: g2 ? tr('; il secondo ({0}) attorno a {1}', { 0: n0(g2.length), 1: g2[0][1] }) : '' }))
     const parti = componenti(visibili, rete.edges)
     out.frasi.push(parti.length > 1
-      ? `La rete ha ${n0(parti.length)} parti non collegate tra loro: la maggiore ne raccoglie ${n0(parti[0].size)}, `
-        + `le altre ${n0(parti.length - 1)} compaiono in episodi a sé.`
-      : `Tutte le ${chi[1]} sono collegate tra loro, direttamente o per tramite.`)
-    out.titoloPrimi = 'I gruppi maggiori (colori nel grafo)'
-    out.primi = gruppi.slice(0, 5).map((g, i) => ({ id: g[0][0], label: g[0][1], valore: `gruppo ${i + 1}, ${uno(g.length, chi[0], chi[1])}` }))
+      ? tr('La rete ha {0} parti non collegate tra loro: la maggiore ne raccoglie {1}, le altre {2} compaiono in episodi a sé.', { 0: n0(parti.length), 1: n0(parti[0].size), 2: n0(parti.length - 1) })
+      : tr('Tutte le {0} sono collegate tra loro, direttamente o per tramite.', { 0: chi[1] }))
+    out.titoloPrimi = tr('I gruppi maggiori (colori nel grafo)')
+    out.primi = gruppi.slice(0, 5).map((g, i) => ({ id: g[0][0], label: g[0][1], valore: tr('gruppo {0}, {1}', { 0: i + 1, 1: uno(g.length, chi[0], chi[1]) }) }))
   }
   return out
 }
@@ -375,65 +369,61 @@ function letturaPonti(out: Lettura, a: AnalisiPonti, chi: string[]): void {
   const mostrati = a.ponti.slice(0, PONTI_IN_VISTA)
   if (p) {
     const vicino = centriVicini(a, p)
-    out.frasi.push(`Il primo ponte tra gruppi è ${p.label}: con ${uno(p.grado, 'legame', 'legami')} mette in contatto ${n0(p.gruppi)} gruppi`
-      + `${vicino.length ? ` e sta a un passo da ${elenca(vicino)}` : ''}.`
-      + (p.coppie ? ` ${p.coppie === 1 ? 'Una coppia' : `${n0(p.coppie)} coppie`} di ${chi[1]} di gruppi diversi ${p.coppie === 1 ? 'si raggiunge' : 'si raggiungono'} in due passi solo da lì.` : ''))
+    out.frasi.push(tr('Il primo ponte tra gruppi è {0}: con {1} mette in contatto {2} gruppi{3}.{4}', { 0: p.label, 1: uno(p.grado, tr('legame'), tr('legami')), 2: n0(p.gruppi), 3: vicino.length ? ` ${tr('e sta a un passo da {0}', { 0: elenca(vicino) })}` : '', 4: (p.coppie ? ` ${tr('{0} di {1} di gruppi diversi {2} in due passi solo da lì.', { 0: p.coppie === 1 ? tr('Una coppia') : tr('{0} coppie', { 0: n0(p.coppie) }), 1: chi[1], 2: p.coppie === 1 ? tr('si raggiunge') : tr('si raggiungono') })}` : '') }))
     const accanto = mostrati.filter(x => x.centri.length).length
-    if (mostrati.length > 1) out.frasi.push(`${accanto === mostrati.length ? `Tutti i ${n0(mostrati.length)} ponti elencati stanno` : `${n0(accanto)} dei ${n0(mostrati.length)} ponti elencati ${accanto === 1 ? 'sta' : 'stanno'}`} a un passo da un nodo centrale.`)
+    if (mostrati.length > 1) out.frasi.push(tr('{0} a un passo da un nodo centrale.', { 0: accanto === mostrati.length ? tr('Tutti i {0} ponti elencati stanno', { 0: n0(mostrati.length) }) : tr('{0} dei {1} ponti elencati {2}', { 0: n0(accanto), 1: n0(mostrati.length), 2: accanto === 1 ? tr('sta') : tr('stanno') }) }))
   } else {
-    out.frasi.push(`Nessun ponte tra gruppi: tolti i nodi centrali, nessun altro mette in contatto ${chi[1]} di gruppi diversi.`)
+    out.frasi.push(tr('Nessun ponte tra gruppi: tolti i nodi centrali, nessun altro mette in contatto {0} di gruppi diversi.', { 0: chi[1] }))
   }
-  if (porta) out.frasi.push(`${porta.label} ${porta.id === p?.id ? 'è anche' : 'è'} la prima porta verso il centro`
-    + (porta.soli ? `: ${uno(porta.soli, chi[0], chi[1])} ${porta.soli === 1 ? 'arriva' : 'arrivano'} a un nodo centrale, in due passi, solo da lì.` : '.'))
-  if (a.centri.length) out.frasi.push(`${a.centri.length === 1 ? 'Il nodo centrale' : `I ${n0(a.centri.length)} nodi centrali`} (${elenca(a.centri.map(x => x.label), 3)}) `
-    + `${a.centri.length === 1 ? 'resta' : 'restano'} fuori dall'elenco: ${a.centri.length === 1 ? 'collega' : 'collegano'} molti perché ${a.centri.length === 1 ? 'ha' : 'hanno'} molti legami.`)
-  if (p) out.frasi.push('I gruppi sono calcolati dai legami: con altri filtri possono cambiare, e con loro i ponti.')
-  out.titoloPrimi = p ? 'Ponti tra gruppi (in rosso nel grafo)' : porta ? 'Porte verso il centro (in rosso nel grafo)' : ''
+  if (porta) out.frasi.push(tr('{0} {1} la prima porta verso il centro{2}', { 0: porta.label, 1: porta.id === p?.id ? tr('è anche') : tr('è'), 2: (porta.soli ? tr(': {0} {1} a un nodo centrale, in due passi, solo da lì.', { 0: uno(porta.soli, chi[0], chi[1]), 1: porta.soli === 1 ? tr('arriva') : tr('arrivano') }) : '.') }))
+  if (a.centri.length) {
+    const nomi = elenca(a.centri.map(x => x.label), 3)
+    out.frasi.push(a.centri.length === 1 ? tr('Il nodo centrale ({0}) resta fuori dall\'elenco: collega molti perché ha molti legami.', { 0: nomi })
+      : tr('I {n} nodi centrali ({0}) restano fuori dall\'elenco: collegano molti perché hanno molti legami.', { n: n0(a.centri.length), 0: nomi }))
+  }
+  if (p) out.frasi.push(tr('I gruppi sono calcolati dai legami: con altri filtri possono cambiare, e con loro i ponti.'))
+  out.titoloPrimi = p ? tr('Ponti tra gruppi (in rosso nel grafo)') : porta ? tr('Porte verso il centro (in rosso nel grafo)') : ''
   out.primi = (p ? mostrati : a.porte.slice(0, PONTI_IN_VISTA)).map(x => ({ id: x.id, label: x.label, valore: descriviPonte(a, x) }))
 }
 
 function letturaTempo(out: Lettura, c: ContestoLettura, perGrado: Nodo[], adj: Adiacenze, chi: string[]): Lettura {
   const d = c.esplorazione?.disponibili
   if (!d?.anni || !d.linea_del_tempo.length) {
-    out.frasi.push('Le fonti scelte non hanno documenti datati: la linea del tempo non si può usare. Nelle cronache il tempo '
-      + 'è l\'ordine del racconto, che arriverà come asse a parte.')
+    out.frasi.push(tr('Le fonti scelte non hanno documenti datati: la linea del tempo non si può usare. Nelle cronache il tempo è l\'ordine del racconto, che arriverà come asse a parte.'))
   } else {
     const picco = [...d.linea_del_tempo].sort((a, b) => b.documenti - a.documenti)[0]
-    out.frasi.push(`${n0(d.documenti.datati)} documenti datati tra il ${d.anni.min} e il ${d.anni.max}; l'anno con più documenti è il `
-      + `${picco.anno} (${n0(picco.documenti)}). ${d.documenti.non_datati ? (d.documenti.non_datati === 1 ? '1 documento non ha data.' : `${n0(d.documenti.non_datati)} documenti non hanno data.`) : ''}`.trim())
+    out.frasi.push(tr('{0} documenti datati tra il {1} e il {2}; l\'anno con più documenti è il {3}', { 0: n0(d.documenti.datati), 1: d.anni.min, 2: d.anni.max, 3: `${picco.anno} (${n0(picco.documenti)}). ${d.documenti.non_datati ? (d.documenti.non_datati === 1 ? tr('1 documento non ha data.') : tr('{0} documenti non hanno data.', { 0: n0(d.documenti.non_datati) })) : ''}`.trim() }))
     if (c.dal != null || c.al != null) {
       const [a] = perGrado
-      out.frasi.push(a ? `Nel periodo ${c.dal ?? '…'}–${c.al ?? '…'} al centro c'è ${a[1]}, con ${uno(grado(adj, a[0]), chi[0], chi[1])}.`
-        : `Nel periodo ${c.dal ?? '…'}–${c.al ?? '…'} non ci sono legami.`)
+      out.frasi.push(a ? tr('Nel periodo {0}–{1} al centro c\'è {2}, con {3}.', { 0: c.dal ?? '…', 1: c.al ?? '…', 2: a[1], 3: uno(grado(adj, a[0]), chi[0], chi[1]) })
+        : tr('Nel periodo {0}–{1} non ci sono legami.', { 0: c.dal ?? '…', 1: c.al ?? '…' }))
     } else {
-      out.frasi.push('Tocca un anno sulla linea del tempo per vedere la rete di quell\'anno; con Maiusc allarghi il periodo.')
+      out.frasi.push(tr('Tocca un anno sulla linea del tempo per vedere la rete di quell\'anno; con Maiusc allarghi il periodo.'))
     }
     const pt = c.esplorazione?.persona_nel_tempo ?? []
     if (c.scelte?.length && pt.length) {
       const p = [...pt].sort((a, b) => b.menzioni - a.menzioni)[0]
-      out.frasi.push(`Le menzioni ${c.scelte.length === 1 ? 'della persona scelta' : 'delle persone scelte'} vanno dal ${pt[0].anno} al `
-        + `${pt[pt.length - 1].anno}, con il massimo nel ${p.anno}.`)
+      out.frasi.push(tr('Le menzioni {0} vanno dal {1} al {2}, con il massimo nel {3}.', { 0: c.scelte.length === 1 ? tr('della persona scelta') : tr('delle persone scelte'), 1: pt[0].anno, 2: pt[pt.length - 1].anno, 3: p.anno }))
     }
   }
-  out.titoloPrimi = 'Chi sta al centro nel periodo mostrato'
+  out.titoloPrimi = tr('Chi sta al centro nel periodo mostrato')
   out.primi = perGrado.slice(0, 5).map(([id, label]) => ({ id, label, valore: uno(grado(adj, id), chi[0], chi[1]) }))
   return out
 }
 
 function letturaLegami(out: Lettura, rete: GraphData, c: ContestoLettura, chi: string[]): Lettura {
   const r = c.relazioni
-  if (!r || r === 'carico') { out.frasi.push('Raccolgo le relazioni dichiarate nell\'ambito…'); return out }
-  if (r === 'assenti') { out.frasi.push('La versione dimostrativa non contiene le relazioni dichiarate: si leggono nel portale.'); return out }
+  if (!r || r === 'carico') { out.frasi.push(tr('Raccolgo le relazioni dichiarate nell\'ambito…')); return out }
+  if (r === 'assenti') { out.frasi.push(tr('La versione dimostrativa non contiene le relazioni dichiarate: si leggono nel portale.')); return out }
   if (r === 'spenti') {
-    out.frasi.push('Nessun livello delle relazioni è acceso: accendi parentela, uffici o signorie nella legenda sotto il grafo.')
+    out.frasi.push(tr('Nessun livello delle relazioni è acceso: accendi parentela, uffici o signorie nella legenda sotto il grafo.'))
     return out
   }
   const stessa = STESSA[c.unita] ?? STESSA.sentence
   const totale = r.accesi.reduce((s, k) => s + (r.coppie[k] ?? 0), 0)
   if (!totale) {
-    out.frasi.push('Le fonti dell\'ambito non dichiarano relazioni (parentele, uffici, signorie) già riviste nei livelli accesi: la rete '
-      + `mostra solo chi è citato ${stessa}.`)
-    out.frasi.push('Le relazioni lette dalle formule entrano dopo la revisione, oppure includendo le menzioni inferite.')
+    out.frasi.push(tr('Le fonti dell\'ambito non dichiarano relazioni (parentele, uffici, signorie) già riviste nei livelli accesi: la rete mostra solo chi è citato {stessa}.', { stessa }))
+    out.frasi.push(tr('Le relazioni lette dalle formule entrano dopo la revisione, oppure includendo le menzioni inferite.'))
     return out
   }
   const qui = relazioniNellaRete(rete, r.archi)
@@ -441,26 +431,22 @@ function letturaLegami(out: Lettura, rete: GraphData, c: ContestoLettura, chi: s
   for (const l of qui) for (const k of livelliDi(l)) perLivello.set(k, (perLivello.get(k) ?? 0) + 1)
   const fuori = Math.max(0, totale - [...perLivello.values()].reduce((a, b) => a + b, 0))
   if (!qui.length) {
-    out.frasi.push(`Nell'ambito ${totale === 1 ? 'c\'è 1 relazione dichiarata' : `ci sono ${n0(totale)} relazioni dichiarate`}, ma nessuna tra `
-      + `${c.persone ? 'le persone disegnate' : 'i nodi disegnati'}: ${totale === 1 ? 'lega' : 'legano'} persone o luoghi che questa rete non mostra.`)
+    out.frasi.push(tr('Nell\'ambito {0}, ma nessuna tra {1}: {2} persone o luoghi che questa rete non mostra.', { 0: totale === 1 ? tr('c\'è 1 relazione dichiarata') : tr('ci sono {0} relazioni dichiarate', { 0: n0(totale) }), 1: c.persone ? tr('le persone disegnate') : tr('i nodi disegnati'), 2: totale === 1 ? tr('lega') : tr('legano') }))
     return out
   }
   const ordine = Object.keys(r.livelli)
   const elenco = [...perLivello.entries()].sort((a, b) => b[1] - a[1] || ordine.indexOf(a[0]) - ordine.indexOf(b[0]))
     .map(([k, n]) => `${n0(n)} ${r.livelli[k] ?? k}`)
   const coinvolti = new Set(qui.flatMap(l => [l.a, l.b]))
-  out.frasi.push(`Le fonti dichiarano ${uno(qui.length, 'relazione', 'relazioni')} tra ${uno(coinvolti.size, chi[0], chi[1])} della rete: `
-    + `${elenco.join(', ')}.${fuori === 1 ? ' Un\'altra lega persone o luoghi non disegnati.'
-      : fuori > 1 ? ` Altre ${n0(fuori)} legano persone o luoghi non disegnati.` : ''}`)
-  if (!r.copresenza) out.frasi.push('La co-presenza è spenta: la rete e le sue misure seguono solo le relazioni dichiarate. Riaccendila per vedere '
-    + `quante coppie legate sono anche citate ${stessa}.`)
+  out.frasi.push(tr('Le fonti dichiarano {0} tra {1} della rete: {2}.{3}', { 0: uno(qui.length, tr('relazione'), tr('relazioni')), 1: uno(coinvolti.size, chi[0], chi[1]), 2: elenco.join(', '), 3: fuori === 1 ? ` ${tr('Un\'altra lega persone o luoghi non disegnati.')}`
+      : fuori > 1 ? ` ${tr('Altre {0} legano persone o luoghi non disegnati.', { 0: n0(fuori) })}` : '' }))
+  if (!r.copresenza) out.frasi.push(tr('La co-presenza è spenta: la rete e le sue misure seguono solo le relazioni dichiarate. Riaccendila per vedere quante coppie legate sono anche citate {stessa}.', { stessa }))
   else {
     const insieme = qui.filter(l => (l.strati.copresenza ?? 0) > 0).length
-    if (insieme === qui.length) out.frasi.push(`Tutte le coppie legate compaiono anche ${stessa}.`)
-    else if (!insieme) out.frasi.push(`Nessuna coppia legata compare ${stessa}: la sola co-presenza non vedrebbe queste relazioni.`)
-    else out.frasi.push(`${n0(insieme)} su ${n0(qui.length)} (${pct(insieme / qui.length)}) compaiono anche ${stessa}; `
-      + (qui.length - insieme === 1 ? 'l\'altra è legata senza essere citata insieme: la sola co-presenza non la vedrebbe.'
-        : `le altre ${n0(qui.length - insieme)} sono legate senza essere citate insieme: la sola co-presenza non le vedrebbe.`))
+    if (insieme === qui.length) out.frasi.push(tr('Tutte le coppie legate compaiono anche {stessa}.', { stessa }))
+    else if (!insieme) out.frasi.push(tr('Nessuna coppia legata compare {stessa}: la sola co-presenza non vedrebbe queste relazioni.', { stessa }))
+    else out.frasi.push(tr('{0} su {1} ({2}) compaiono anche {stessa}; {4}', { 0: n0(insieme), 1: n0(qui.length), 2: pct(insieme / qui.length), stessa, 4: (qui.length - insieme === 1 ? tr('l\'altra è legata senza essere citata insieme: la sola co-presenza non la vedrebbe.')
+        : tr('le altre {0} sono legate senza essere citate insieme: la sola co-presenza non le vedrebbe.', { 0: n0(qui.length - insieme) })) }))
   }
   const conteggio = new Map<number, Map<string, number>>()
   for (const l of qui) for (const id of [l.a, l.b]) {
@@ -470,9 +456,9 @@ function letturaLegami(out: Lettura, rete: GraphData, c: ContestoLettura, chi: s
   }
   const quante = (id: number) => qui.filter(l => l.a === id || l.b === id).length
   const nome = new Map(rete.nodes.map(n => [n[0], n[1]]))
-  out.titoloPrimi = `${c.persone ? 'Le persone' : 'I nodi'} con più relazioni dichiarate`
-  out.primi = [...conteggio.keys()].sort((a, b) => quante(b) - quante(a) || nome.get(a)!.localeCompare(nome.get(b)!, 'it')).slice(0, 5)
-    .map(id => ({ id, label: nome.get(id)!, valore: `${uno(quante(id), 'relazione', 'relazioni')}: `
+  out.titoloPrimi = tr('{0} con più relazioni dichiarate', { 0: c.persone ? tr('Le persone') : tr('I nodi') })
+  out.primi = [...conteggio.keys()].sort((a, b) => quante(b) - quante(a) || nome.get(a)!.localeCompare(nome.get(b)!, LOCALE)).slice(0, 5)
+    .map(id => ({ id, label: nome.get(id)!, valore: `${uno(quante(id), tr('relazione'), tr('relazioni'))}: `
       + [...conteggio.get(id)!.keys()].sort((x, y) => ordine.indexOf(x) - ordine.indexOf(y)).map(k => r.livelli[k] ?? k).join(', ') }))
   return out
 }
@@ -481,19 +467,15 @@ function letturaDove(out: Lettura, c: ContestoLettura): Lettura {
   const luoghi = [...(c.esplorazione?.luoghi ?? [])].sort((a, b) => b.weight - a.weight)
   const stessa = STESSA[c.unita] ?? STESSA.sentence
   if (!luoghi.length) {
-    out.frasi.push('Nessun luogo dell\'ambito ha coordinate: la mappa resta vuota finché le schede dei luoghi non sono collegate '
-      + 'a un archivio come Wikidata o GeoNames.')
+    out.frasi.push(tr('Nessun luogo dell\'ambito ha coordinate: la mappa resta vuota finché le schede dei luoghi non sono collegate a un archivio come Wikidata o GeoNames.'))
     return out
   }
-  out.frasi.push(`I luoghi più citati sono ${luoghi.slice(0, 3).map(l => l.label).join(', ')}. Grafo e mappa si rispondono: tocca una `
-    + 'persona e si accendono i suoi luoghi; tocca un luogo e si accendono le persone citate con esso.')
+  out.frasi.push(tr('I luoghi più citati sono {0}. Grafo e mappa si rispondono: tocca una persona e si accendono i suoi luoghi; tocca un luogo e si accendono le persone citate con esso.', { 0: luoghi.slice(0, 3).map(l => l.label).join(', ') }))
   const tipi = (c.esplorazione?.legami_luoghi?.tipi ?? []).filter(t => t.coppie > 0)
-  if (!tipi.length) out.frasi.push(`Il legame tra persona e luogo qui è la citazione ${stessa}: non dice che la persona vi sia stata.`)
-  else out.frasi.push(`Oltre alla citazione ${stessa}, che non dice che la persona vi sia stata, le fonti scelte legano persone e luoghi `
-    + `con ${tipi.map(t => `${t.etichetta} (${uno(t.coppie, 'coppia', 'coppie')}${t.origine === 'esterno' ? ', dato esterno' : ''})`).join(', ')}: `
-    + 'sulla mappa ogni tipo ha il suo colore e il suo significato, e si accende dalla legenda.')
-  out.titoloPrimi = 'Luoghi più citati'
-  out.primi = luoghi.slice(0, 6).map(l => ({ id: l.id, label: l.label, valore: uno(l.weight, 'menzione', 'menzioni'), luogo: true }))
+  if (!tipi.length) out.frasi.push(tr('Il legame tra persona e luogo qui è la citazione {stessa}: non dice che la persona vi sia stata.', { stessa }))
+  else out.frasi.push(tr('Oltre alla citazione {stessa}, che non dice che la persona vi sia stata, le fonti scelte legano persone e luoghi con {1}: sulla mappa ogni tipo ha il suo colore e il suo significato, e si accende dalla legenda.', { stessa, 1: tipi.map(t => `${t.etichetta} (${uno(t.coppie, tr('coppia'), tr('coppie'))}${t.origine === 'esterno' ? tr(', dato esterno') : ''})`).join(', ') }))
+  out.titoloPrimi = tr('Luoghi più citati')
+  out.primi = luoghi.slice(0, 6).map(l => ({ id: l.id, label: l.label, valore: uno(l.weight, tr('menzione'), tr('menzioni')), luogo: true }))
   return out
 }
 
@@ -537,18 +519,18 @@ export interface Impronta { sha: string; nodi: number; legami: number }
 export const improntaDi = (r: { sha256: string; nodes: unknown[]; edges: unknown[] } | null | undefined): Impronta | null =>
   r ? { sha: r.sha256, nodi: r.nodes.length, legami: r.edges.length } : null
 
-const n = (v: number) => v.toLocaleString('it-IT')
+const n = (v: number) => v.toLocaleString(LOCALE)
 const variazione = (a: number, b: number, uno: string, molti: string) =>
-  a === b ? `${n(b)} ${b === 1 ? uno : molti}` : `${n(b)} ${b === 1 ? uno : molti} (prima ${n(a)})`
+  a === b ? `${n(b)} ${b === 1 ? uno : molti}` : tr('{0} {1} (prima {2})', { 0: n(b), 1: b === 1 ? uno : molti, 2: n(a) })
 
 /** Esito di un aggiornamento finito: rete nuova, uguale alla precedente o vuota. */
 export function esitoAggiornamento(prima: Impronta | null, dopo: Impronta | null, nomi: [string, string]): { fase: 'fatto' | 'uguale'; testo: string } {
-  if (!dopo) return { fase: 'fatto', testo: 'Aggiornata: nessuna rete con queste scelte.' }
-  if (prima && prima.sha === dopo.sha) return { fase: 'uguale', testo: 'Nessun cambiamento: con queste scelte la rete è la stessa di prima.' }
-  if (!prima) return { fase: 'fatto', testo: `Aggiornata: ${n(dopo.nodi)} ${dopo.nodi === 1 ? nomi[0] : nomi[1]}, ${n(dopo.legami)} ${dopo.legami === 1 ? 'legame' : 'legami'}.` }
+  if (!dopo) return { fase: 'fatto', testo: tr('Aggiornata: nessuna rete con queste scelte.') }
+  if (prima && prima.sha === dopo.sha) return { fase: 'uguale', testo: tr('Nessun cambiamento: con queste scelte la rete è la stessa di prima.') }
+  if (!prima) return { fase: 'fatto', testo: tr('Aggiornata: {0} {1}, {2} {3}.', { 0: n(dopo.nodi), 1: dopo.nodi === 1 ? nomi[0] : nomi[1], 2: n(dopo.legami), 3: dopo.legami === 1 ? tr('legame') : tr('legami') }) }
   if (prima.nodi === dopo.nodi && prima.legami === dopo.legami)
-    return { fase: 'fatto', testo: `Aggiornata: stessi numeri (${n(dopo.nodi)} ${nomi[1]}, ${n(dopo.legami)} legami), pesi o nodi diversi.` }
-  return { fase: 'fatto', testo: `Aggiornata: ${variazione(prima.nodi, dopo.nodi, nomi[0], nomi[1])}, ${variazione(prima.legami, dopo.legami, 'legame', 'legami')}.` }
+    return { fase: 'fatto', testo: tr('Aggiornata: stessi numeri ({0} {1}, {2} legami), pesi o nodi diversi.', { 0: n(dopo.nodi), 1: nomi[1], 2: n(dopo.legami) }) }
+  return { fase: 'fatto', testo: tr('Aggiornata: {0}, {1}.', { 0: variazione(prima.nodi, dopo.nodi, nomi[0], nomi[1]), 1: variazione(prima.legami, dopo.legami, tr('legame'), tr('legami')) }) }
 }
 
 /** Le viste mostrano una rete superata mentre si aspetta o si calcola, e dopo un errore. */

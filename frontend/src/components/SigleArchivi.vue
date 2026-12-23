@@ -7,6 +7,7 @@ import { ExternalLink } from 'lucide-vue-next'
 import { computed } from 'vue'
 import type { ExternalId } from '../api'
 import { identificativi } from '../etichette'
+import { tr } from '../lingua'
 
 const props = defineProps<{ ids: ExternalId[]; codici?: boolean }>()
 const voci = computed(() => identificativi(props.ids).filter(x => !x.ignorato))
@@ -15,8 +16,8 @@ const voci = computed(() => identificativi(props.ids).filter(x => !x.ignorato))
 <template>
   <span v-if="voci.length" class="sigle">
     <component :is="x.url ? 'a' : 'span'" v-for="x in voci" :key="x.archivio + x.codice" class="sigla" v-bind="x.url ? { href: x.url, target: '_blank', rel: 'noopener' } : {}"
-               :title="`${x.nome}: ${x.codice}${x.url ? ' (si apre in una nuova finestra)' : ''}`">
-      <abbr aria-hidden="true">{{ x.sigla }}</abbr><span class="sr-only">{{ x.nome }}{{ codici ? '' : ` ${x.codice}` }}{{ x.url ? ', nuova finestra' : '' }}</span>
+               :title="`${x.nome}: ${x.codice}${x.url ? ` ${tr('(si apre in una nuova finestra)')}` : ''}`">
+      <abbr aria-hidden="true">{{ x.sigla }}</abbr><span class="sr-only">{{ x.nome }}{{ codici ? '' : ` ${x.codice}` }}{{ x.url ? tr(', nuova finestra') : '' }}</span>
       <span v-if="codici" class="codice">{{ x.codice }}</span><ExternalLink v-if="codici && x.url" :size="12" aria-hidden="true" />
     </component>
   </span>

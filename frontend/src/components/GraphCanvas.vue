@@ -9,6 +9,7 @@
      livello si confronta sullo stesso disegno. Chi muore nel periodo ha un cerchio tratteggiato attorno e l'anno nel nome
      (REQ-ANA-35). Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516). -->
 <script setup lang="ts">
+import { LOCALE, tr } from '../lingua'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import Graph from 'graphology'
 import Sigma from 'sigma'
@@ -48,10 +49,8 @@ const props = defineProps<{
   /** la vista è quella del telefono: l'aiuto parla di dita e non di rotella e puntatore (REQ-UI-58) */
   tocco?: boolean
 }>()
-const COME_SI_USA_COL_DITO = 'Un dito sposta la rete, due dita la ingrandiscono. Tocca una persona, o un legame, per vedere che cosa ne dicono le fonti; '
-  + 'dopo averla toccata puoi anche trascinarla. Un tocco sullo sfondo toglie la scelta.'
-const COME_SI_USA = 'Trascina un nodo per spostarlo, lo sfondo per muovere la rete; rotella o pizzico per lo zoom. '
-  + 'Passando sopra un nodo restano in vista i suoi legami; un clic su un legame ne mostra tipi e prove; un clic sullo sfondo, o Esc, toglie la scelta.'
+const COME_SI_USA_COL_DITO = tr('Un dito sposta la rete, due dita la ingrandiscono. Tocca una persona, o un legame, per vedere che cosa ne dicono le fonti; dopo averla toccata puoi anche trascinarla. Un tocco sullo sfondo toglie la scelta.')
+const COME_SI_USA = tr('Trascina un nodo per spostarlo, lo sfondo per muovere la rete; rotella o pizzico per lo zoom. Passando sopra un nodo restano in vista i suoi legami; un clic su un legame ne mostra tipi e prove; un clic sullo sfondo, o Esc, toglie la scelta.')
 const emit = defineEmits<{ select: [id: string]; deselect: []; nonTrovato: [testo: string]; selectEdge: [a: number, b: number] }>()
 const wrap = ref<HTMLDivElement | null>(null)
 const el = ref<HTMLDivElement | null>(null)
@@ -681,7 +680,7 @@ function lasciaMenu(e: FocusEvent) { if (e.relatedTarget && !menu.value?.contain
 const cerca = ref('')
 const trovato = ref<string | null>(null)
 watch(cerca, () => { trovato.value = null })
-const etichette = computed(() => [...new Set(props.run.nodes.map(n => n[1]))].sort((a, b) => a.localeCompare(b, 'it')).slice(0, 5000))
+const etichette = computed(() => [...new Set(props.run.nodes.map(n => n[1]))].sort((a, b) => a.localeCompare(b, LOCALE)).slice(0, 5000))
 function trova() {
   const t = cerca.value.trim().toLowerCase()
   trovato.value = null
@@ -735,47 +734,46 @@ defineExpose({ forze, fermaForze, daCapo, cerchio, comunita, distanzia, adatta, 
 
 <template>
   <div ref="wrap" class="grafo-wrap" :class="{ pieno: schermoIntero, riempi }">
-    <div class="barra" role="toolbar" aria-label="Comandi del grafo">
-      <span class="gruppo zoom" role="group" aria-label="Vista">
-        <button type="button" class="secondary icona" title="Avvicina (+)" aria-label="Avvicina" @click="zoomAvanti">+</button>
-        <button type="button" class="secondary icona" title="Allontana (−)" aria-label="Allontana" @click="zoomIndietro">−</button>
-        <button type="button" class="secondary" title="Tutta la rete nella cornice (0)" @click="adatta">Adatta</button>
-        <button v-if="!senzaSchermo" type="button" class="secondary" :aria-pressed="schermoIntero" @click="alternaSchermo">{{ schermoIntero ? 'Esci dallo schermo intero' : 'Schermo intero' }}</button>
+    <div class="barra" role="toolbar" :aria-label="tr('Comandi del grafo')">
+      <span class="gruppo zoom" role="group" :aria-label="tr('Vista')">
+        <button type="button" class="secondary icona" :title="tr('Avvicina (+)')" :aria-label="tr('Avvicina')" @click="zoomAvanti">+</button>
+        <button type="button" class="secondary icona" :title="tr('Allontana (−)')" :aria-label="tr('Allontana')" @click="zoomIndietro">−</button>
+        <button type="button" class="secondary" :title="tr('Tutta la rete nella cornice (0)')" @click="adatta">{{ tr('Adatta') }}</button>
+        <button v-if="!senzaSchermo" type="button" class="secondary" :aria-pressed="schermoIntero" @click="alternaSchermo">{{ schermoIntero ? tr('Esci dallo schermo intero') : tr('Schermo intero') }}</button>
       </span>
       <!-- nella vista piena le disposizioni stanno in un menu: la barra resta su una riga e l'altezza va al grafo -->
-      <button v-if="riempi && inCorso" type="button" class="ferma" @click="fermaForze">Ferma ({{ iterazioni }})</button>
+      <button v-if="riempi && inCorso" type="button" class="ferma" @click="fermaForze">{{ tr('Ferma ({iterazioni})', { iterazioni }) }}</button>
       <component :is="riempi ? 'details' : 'span'" ref="menu" class="disposizioni" @focusout="lasciaMenu">
-        <summary v-if="riempi" title="Riposiziona i nodi della rete">Disposizione</summary>
-        <span class="gruppo" role="group" aria-label="Disposizione" @click="chiudiMenu">
-          <button v-if="!inCorso" type="button" class="secondary" title="Continua la disposizione a forze (ForceAtlas2) dalle posizioni attuali" @click="forze()">Forze</button>
-          <button v-else-if="!riempi" type="button" class="ferma" @click="fermaForze">Ferma ({{ iterazioni }})</button>
-          <button type="button" class="secondary" title="Ricomincia la disposizione a forze da zero" @click="daCapo">Da capo</button>
-          <button type="button" class="secondary" title="Nodi in cerchio, raggruppati per comunità" @click="cerchio">Cerchio</button>
-          <button type="button" class="secondary" title="Ogni comunità raccolta in un disco" @click="comunita">Comunità</button>
-          <button type="button" class="secondary" title="Allarga i nodi sovrapposti" @click="distanzia">Distanzia</button>
+        <summary v-if="riempi" :title="tr('Riposiziona i nodi della rete')">{{ tr('Disposizione') }}</summary>
+        <span class="gruppo" role="group" :aria-label="tr('Disposizione')" @click="chiudiMenu">
+          <button v-if="!inCorso" type="button" class="secondary" :title="tr('Continua la disposizione a forze (ForceAtlas2) dalle posizioni attuali')" @click="forze()">{{ tr('Forze') }}</button>
+          <button v-else-if="!riempi" type="button" class="ferma" @click="fermaForze">{{ tr('Ferma ({iterazioni})', { iterazioni }) }}</button>
+          <button type="button" class="secondary" :title="tr('Ricomincia la disposizione a forze da zero')" @click="daCapo">{{ tr('Da capo') }}</button>
+          <button type="button" class="secondary" :title="tr('Nodi in cerchio, raggruppati per comunità')" @click="cerchio">{{ tr('Cerchio') }}</button>
+          <button type="button" class="secondary" :title="tr('Ogni comunità raccolta in un disco')" @click="comunita">{{ tr('Comunità') }}</button>
+          <button type="button" class="secondary" :title="tr('Allarga i nodi sovrapposti')" @click="distanzia">{{ tr('Distanzia') }}</button>
         </span>
       </component>
       <form class="gruppo cerca" role="search" @submit.prevent="trova">
-        <input v-model="cerca" type="search" list="grafo-etichette" placeholder="trova un nodo" aria-label="Trova un nodo nel grafo" />
+        <input v-model="cerca" type="search" list="grafo-etichette" :placeholder="tr('trova un nodo')" :aria-label="tr('Trova un nodo nel grafo')" />
         <datalist id="grafo-etichette"><option v-for="l in etichette" :key="l" :value="l" /></datalist>
-        <button type="submit" class="secondary">Trova</button>
-        <small v-if="trovato === 'nessuno' && !$slots.trovati" class="muted">nessun nodo con questo nome</small>
+        <button type="submit" class="secondary">{{ tr('Trova') }}</button>
+        <small v-if="trovato === 'nessuno' && !$slots.trovati" class="muted">{{ tr('nessun nodo con questo nome') }}</small>
       </form>
       <details v-if="riempi" class="come">
-        <summary title="Come si muove il grafo" aria-label="Come si muove il grafo"><CircleHelp :size="16" aria-hidden="true" /></summary>
+        <summary :title="tr('Come si muove il grafo')" :aria-label="tr('Come si muove il grafo')"><CircleHelp :size="16" aria-hidden="true" /></summary>
         <p class="aiuto">{{ tocco ? COME_SI_USA_COL_DITO : COME_SI_USA }}</p>
       </details>
     </div>
     <!-- chi non è tra i nodi disegnati: la vista che usa il grafo può cercarlo nell'ambito -->
     <slot v-if="trovato === 'nessuno'" name="trovati" :testo="cerca" />
-    <p v-if="senzaWebgl" class="avviso-webgl">Questo browser non può disegnare il grafo (manca WebGL, o è disattivato).
-      Misure, «In evidenza», linea del tempo e mappa restano disponibili qui sotto.</p>
+    <p v-if="senzaWebgl" class="avviso-webgl">{{ tr('Questo browser non può disegnare il grafo (manca WebGL, o è disattivato). Misure, «In evidenza», linea del tempo e mappa restano disponibili qui sotto.') }}</p>
     <div class="tela">
-      <div ref="el" class="grafo-canvas" tabindex="0" aria-label="Grafo della rete: frecce per spostare, + e − per lo zoom, 0 per adattare" @keydown="tasti"></div>
+      <div ref="el" class="grafo-canvas" tabindex="0" :aria-label="tr('Grafo della rete: frecce per spostare, + e − per lo zoom, 0 per adattare')" @keydown="tasti"></div>
       <!-- ciò che sta sul disegno, come la legenda dei legami -->
       <slot name="sopra" />
     </div>
-    <p v-if="!riempi || inCorso" class="aiuto muted"><template v-if="!riempi">{{ COME_SI_USA }}</template><template v-if="inCorso"> Disposizione in corso: puoi fermarla quando la figura ti basta.<template v-if="senzaArchi"> Intanto si vedono solo i nodi: i legami ricompaiono quando si ferma.</template></template></p>
+    <p v-if="!riempi || inCorso" class="aiuto muted"><template v-if="!riempi">{{ COME_SI_USA }}</template><template v-if="inCorso">{{ ` ${tr('Disposizione in corso: puoi fermarla quando la figura ti basta.')}` }}<template v-if="senzaArchi">{{ ` ${tr('Intanto si vedono solo i nodi: i legami ricompaiono quando si ferma.')}` }}</template></template></p>
   </div>
 </template>
 

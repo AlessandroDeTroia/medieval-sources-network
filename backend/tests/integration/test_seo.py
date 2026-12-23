@@ -14,6 +14,7 @@ import pytest
 from apps.prosopography.models import Entity, ExternalId
 from apps.sources.services import import_version
 from config import presentazione, seo
+from config.lingue import LINGUE, SOLO_SERVER, TESTI, con_lingua
 
 ROOT = Path(__file__).resolve().parents[3]
 NS = {"s": "http://www.sitemaps.org/schemas/sitemap/0.9"}
@@ -83,7 +84,7 @@ def test_scheda_con_nome_fonte_e_dati_strutturati(versione, anonimo):
     descr = re.search(r'<meta name="description" content="([^"]*)"', html).group(1)
     assert len(descr) <= seo.DESCRIZIONE_MAX
     corpo = chiedi_testa(anonimo, f"/schede/{e.pk}", "corpo")
-    assert corpo.startswith('<main class="senza-js">') and f"<h1>{e.label}" in corpo and 'href="/schede"' in corpo
+    assert corpo.startswith('<main class="senza-js" lang="it">') and f"<h1>{e.label}" in corpo and 'href="/schede"' in corpo
 
 
 @pytest.mark.req("REQ-NF-13")
@@ -142,7 +143,8 @@ def test_robots_e_mappe_del_sito(versione, anonimo, settings):
     mappe = [s.text for s in indice.findall("s:sitemap/s:loc", NS)]
     assert mappe == ["https://network.cesura.info/sitemap-pagine.xml", "https://network.cesura.info/sitemap-schede-1.xml"]
     pagine = [u.text for u in ET.fromstring(anonimo.get("/sitemap-pagine.xml").content).findall("s:url/s:loc", NS)]
-    assert pagine[:5] == [f"https://network.cesura.info{p}" for p in ("/", "/fonti", "/schede", "/esplora", "/bibliografia")]
+    assert pagine[:17] == [f"https://network.cesura.info{p}" for p in (
+        *(f"{x}{p}" for p in ("/", "/fonti", "/schede", "/esplora") for x in ("", "/en", "/de", "/fr")), "/bibliografia")]
     assert f"https://network.cesura.info/lettore/{versione.pk}" in pagine
     assert anonimo.get("/sitemap-schede-2.xml").status_code == 404
     assert anonimo.get("/sitemap-schede-0.xml").status_code == 404
@@ -227,7 +229,7 @@ def test_installazione_riservata_con_esplora_pubblica_solo_esplora_negli_indici(
     mappe = [s.text for s in ET.fromstring(anonimo.get("/sitemap.xml").content).findall("s:sitemap/s:loc", NS)]
     assert mappe == ["https://network.cesura.info/sitemap-pagine.xml"]
     pagine = [u.text for u in ET.fromstring(anonimo.get("/sitemap-pagine.xml").content).findall("s:url/s:loc", NS)]
-    assert pagine == ["https://network.cesura.info/", "https://network.cesura.info/esplora"]
+    assert pagine == [f"https://network.cesura.info{x}{p}" for p in ("/", "/esplora") for x in ("", "/en", "/de", "/fr")]
     assert anonimo.get("/sitemap-schede-1.xml").status_code == 404
     html = chiedi_testa(anonimo, "/esplora")
     assert "Esplora le reti sociali delle fonti" in html and "noindex" not in html and "canonical" in html
@@ -252,32 +254,26 @@ def test_pagina_del_progetto_negli_indici_solo_se_c_e_una_parte_pubblica(db, ano
     assert "noindex" in chiedi_testa(anonimo, "/")
 
 
-def _testo(sorgente: str) -> str:
-    """Il testo di una pagina Vue: senza marcatura, con le variabili dei crediti al loro posto e gli spazi normali."""
-    for variabile, valore in (("portale", seo.PORTALE), ("autore", "Alessandro De Troia"), ("progetto", "CESURA")):
-        sorgente = sorgente.replace("{{ C.%s }}" % variabile, valore)
-    return " ".join(html_std.unescape(re.sub(r"<[^>]*>", "", sorgente)).split())
+def _testo(html: str) -> str:
+    return " ".join(html_std.unescape(re.sub(r"<[^>]*>", "", html)).split(" "))
 
 
-@pytest.mark.req("REQ-NF-13", "REQ-UI-49")
-def test_la_pagina_iniziale_si_legge_senza_javascript(db, anonimo, settings):
+@pytest.mark.req("REQ-NF-13", "REQ-NF-22", "REQ-UI-49")
+def test_la_pagina_iniziale_si_legge_senza_javascript_in_ogni_lingua(db, anonimo, settings):
     settings.ACCESSO_RISERVATO = True
     settings.SEZIONI_PUBBLICHE = ["esplora"]
-    corpo = chiedi_testa(anonimo, "/", "corpo")
-    assert f"<h1>{presentazione.TITOLO}</h1>" in corpo and corpo.count("<h2>") == len(presentazione.SEZIONI) + 1
-    letto = _testo(corpo)
-    # la presentazione è una copia della pagina «Il progetto»: ogni frase dev'essere ancora là
+    assert set(presentazione.TESTI) == set(LINGUE)
+    for lingua, testi in presentazione.TESTI.items():
+        corpo = chiedi_testa(anonimo, con_lingua("/", lingua), "corpo")
+        assert f'<main class="senza-js" lang="{lingua}"><h1>{testi["titolo"]}</h1>' in corpo
+        assert corpo.count("<h2>") == len(testi["sezioni"]) + 1
+        # che i testi siano ancora quelli della pagina «Il progetto» lo controlla frontend/tests/presentazione.test.ts
+        letto = _testo(corpo)
+        for frase in (testi["apertura"], testi["collegati"], *(f for s in testi["sezioni"] for f in (s["titolo"], *s["paragrafi"]))):
+            assert frase in letto, frase
+        for p in testi["progetti"]:
+            assert f'href="{p["url"]}"' in corpo and p["descrizione"] in letto and p["legame"] in letto
     sorgenti = ROOT / "frontend" / "src"
-    pagina = _testo((sorgenti / "views" / "ProgettoView.vue").read_text(encoding="utf-8"))
-    crediti = (sorgenti / "crediti.ts").read_text(encoding="utf-8")
-    assert presentazione.TITOLO in pagina
-    for frase in (presentazione.APERTURA, *(p for titolo, paragrafi in presentazione.SEZIONI for p in (titolo, *paragrafi))):
-        assert frase in pagina and frase in letto, frase
-    collegati = crediti[crediti.index("PROGETTI_COLLEGATI"):]
-    assert [url for _, url, *_ in presentazione.PROGETTI] == re.findall(r"url: '([^']+)'", collegati)      # tutti, nell'ordine
-    for nome, url, descrizione, legame in presentazione.PROGETTI:
-        assert all(t in crediti for t in (f"'{nome}'", f"'{url}'", descrizione, legame)), nome
-        assert f'href="{url}"' in corpo and descrizione in letto and legame in letto
     # la stessa descrizione dal server e mentre si naviga
     descrizione = re.search(r'name="description" content="([^"]*)"', chiedi_testa(anonimo, "/")).group(1)
     assert html_std.unescape(descrizione) in (sorgenti / "router.ts").read_text(encoding="utf-8")
@@ -331,3 +327,103 @@ def test_pagine_del_pie_di_pagina_con_la_loro_testata_anche_riservate_ma_non_ind
         settings.ACCESSO_RISERVATO = riservato
         html = chiedi_testa(anonimo, percorso)
         assert f"<title>{titolo} – Medieval Sources Network</title>" in html and "noindex" in html
+
+
+XHTML = "{http://www.w3.org/1999/xhtml}link"
+
+
+@pytest.mark.req("REQ-NF-22")
+@pytest.mark.parametrize("lingua,locale,titolo", [("en", "en_GB", "Explore the social networks of the sources"),
+                                                  ("de", "de_DE", "Die sozialen Netzwerke der Quellen erkunden"),
+                                                  ("fr", "fr_FR", "Explorer les réseaux sociaux des sources")])
+def test_ogni_lingua_ha_il_suo_indirizzo_con_la_testata_tradotta_e_le_versioni_collegate(
+        db, anonimo, settings, lingua, locale, titolo):
+    settings.MSN_URL_PUBBLICO = sito = "https://network.cesura.info"
+    html = chiedi_testa(anonimo, f"/{lingua}/esplora")
+    assert f"<title>{titolo} – Medieval Sources Network</title>" in html
+    assert f'<link rel="canonical" href="{sito}/{lingua}/esplora" />' in html
+    assert f'property="og:locale" content="{locale}"' in html
+    versioni = dict(re.findall(r'<link rel="alternate" hreflang="([^"]+)" href="([^"]+)" />', html))
+    assert versioni == {"it": f"{sito}/esplora", "en": f"{sito}/en/esplora", "de": f"{sito}/de/esplora",
+                        "fr": f"{sito}/fr/esplora", "x-default": f"{sito}/esplora"}
+    italiana = chiedi_testa(anonimo, "/esplora")               # le versioni si indicano a vicenda, o non valgono
+    assert re.findall(r'<link rel="alternate".*', italiana) == re.findall(r'<link rel="alternate".*', html)
+    for indirizzo in (f"/{lingua}", f"/{lingua}/", f"/{lingua}/progetto"):
+        casa = chiedi_testa(anonimo, indirizzo)
+        assert f'<link rel="canonical" href="{sito}/{lingua}/" />' in casa
+        assert next(d for d in json_ld(casa)["@graph"] if d["@type"] == "AboutPage")["inLanguage"] == lingua
+    corpo = chiedi_testa(anonimo, f"/{lingua}/", parte="corpo")
+    assert f'href="/{lingua}/esplora"' in corpo and "Per consultare" not in corpo
+    assert f'href="/{lingua}/fonti"' in corpo and f'href="/{lingua}/schede"' in corpo
+
+
+@pytest.mark.req("REQ-NF-22")
+def test_schede_e_testi_si_leggono_in_ogni_lingua_ma_per_i_motori_vale_l_indirizzo_italiano(versione, anonimo):
+    """Nomi e passi sono gli stessi in ogni lingua: quattro copie di ogni scheda sarebbero pagine quasi uguali."""
+    e = citata(versione)
+    for percorso, atteso in ((f"/schede/{e.pk}", "erwähnt in"), (f"/lettore/{versione.pk}", "hervorgehobenen")):
+        html = chiedi_testa(anonimo, f"/de{percorso}")
+        assert f'<link rel="canonical" href="http://network.cesura.info{percorso}" />' in html and "hreflang" not in html
+        assert 'content="de_DE"' in html and atteso in html
+    corpo = chiedi_testa(anonimo, f"/de/schede/{e.pk}", parte="corpo")
+    assert 'lang="de"' in corpo and '<a href="/de/schede">Alle Einträge</a>' in corpo
+    assert "Record not found" in chiedi_testa(anonimo, "/en/schede/999999999")
+
+
+@pytest.mark.req("REQ-NF-22")
+def test_fonti_e_schede_hanno_un_indirizzo_per_lingua(versione, anonimo):
+    for percorso, titolo in (("/fonti", "Sources et corpus"), ("/schede", "Fiches de personnes, de lieux et de groupes")):
+        html = chiedi_testa(anonimo, f"/fr{percorso}")
+        assert f"<title>{titolo} – Medieval Sources Network</title>" in html and html.count("hreflang") == 5
+        assert f'<link rel="canonical" href="http://network.cesura.info/fr{percorso}" />' in html
+    dati = json_ld(chiedi_testa(anonimo, "/fr/fonti"))
+    assert dati["inLanguage"] == "fr" and dati["description"].startswith("Mentions de personnes")
+
+
+@pytest.mark.req("REQ-NF-22")
+def test_le_sezioni_non_tradotte_rimandano_all_indirizzo_italiano(db, anonimo):
+    html = chiedi_testa(anonimo, "/en/bibliografia")
+    assert '<link rel="canonical" href="http://network.cesura.info/bibliografia" />' in html and "hreflang" not in html
+    assert 'content="it_IT"' in html
+    assert "noindex" in chiedi_testa(anonimo, "/en/accedi") and "noindex" in chiedi_testa(anonimo, "/es/esplora")
+    html = chiedi_testa(anonimo, "/de/privacy")                          # si leggono in ogni lingua, senza entrare negli indici
+    assert "<title>Datenschutzerklärung – " in html and "noindex" in html and "hreflang" not in html
+
+
+@pytest.mark.req("REQ-NF-22")
+def test_mappa_e_robots_con_ogni_lingua(db, anonimo, settings):
+    settings.ACCESSO_RISERVATO, settings.SEZIONI_PUBBLICHE = True, ["esplora"]
+    settings.MSN_URL_PUBBLICO = sito = "https://network.cesura.info"
+    voci = ET.fromstring(anonimo.get("/sitemap-pagine.xml").content).findall("s:url", NS)
+    assert len(voci) == 8
+    for voce in voci:
+        versioni = {x.get("hreflang"): x.get("href") for x in voce.findall(XHTML)}
+        assert list(versioni) == ["it", "en", "de", "fr", "x-default"]
+        assert voce.find("s:loc", NS).text in versioni.values() and versioni["x-default"] == versioni["it"]
+    robots = anonimo.get("/robots.txt").content.decode()
+    for aperto in ("/en/", "/de/esplora", "/fr/esplora"):
+        assert f"Allow: {aperto}$\n" in robots
+    assert f"Sitemap: {sito}/sitemap.xml" in robots and "Allow: /en/schede" not in robots
+    settings.SEZIONI_PUBBLICHE = ["schede", "fonti"]                      # gli elenchi in ogni lingua, le singole schede in italiano
+    robots = anonimo.get("/robots.txt").content.decode()
+    assert all(f"Allow: {x}/{p}$\n" in robots for x in ("", "/en", "/de", "/fr") for p in ("schede", "fonti"))
+    assert "Allow: /schede/\n" in robots and "Allow: /en/schede/" not in robots and "Allow: /schede?" not in robots
+    settings.SEZIONI_PUBBLICHE = []                                       # del tutto riservato: anche le altre lingue
+    assert "noindex" in chiedi_testa(anonimo, "/en/esplora") and "noindex" in chiedi_testa(anonimo, "/fr/")
+
+
+@pytest.mark.req("REQ-NF-22", "REQ-UI-57")
+def test_testate_e_interfaccia_con_le_stesse_lingue_e_gli_stessi_testi():
+    cartella = ROOT / "frontend" / "src" / "lingue"
+    vocabolari = {p.stem: json.loads(p.read_text(encoding="utf-8")) for p in cartella.glob("*.json") if p.stem != "server"}
+    assert set(vocabolari) == set(LINGUE) - {"it"}
+    for testo, traduzioni in TESTI.items():
+        assert set(traduzioni) == set(vocabolari)
+        if testo not in SOLO_SERVER:
+            assert traduzioni == {x: v[testo] for x, v in vocabolari.items()}
+    for testo in (*(x for coppia in seo.SEMPRE_APERTE.values() for x in coppia), seo.DESCRIZIONE_PORTALE):
+        assert testo in TESTI
+    nginx = (ROOT / "frontend" / "nginx.conf").read_text(encoding="utf-8")
+    assert f"~^/(?<l>{'|'.join(x for x in LINGUE if x != 'it')})(/|$|\\?)" in nginx
+    assert "sub_filter '<html lang=\"it\">' '<html lang=\"$msn_lingua\">';" in nginx
+    assert '<html lang="it">' in (ROOT / "frontend" / "index.html").read_text(encoding="utf-8")

@@ -29,7 +29,7 @@ Il **menu dell'utente** si apre dall'avatar, la lettera iniziale del nome. Conti
 - il pannello Django, solo per gli amministratori;
 - «Esci».
 
-Senza accesso compaiono «Accedi» e il tema.
+Senza accesso compaiono «Accedi» e il tema. Accanto c'è sempre la scelta della lingua: [lingue.md](lingue.md).
 
 ## Notifiche
 

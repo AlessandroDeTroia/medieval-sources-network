@@ -28,6 +28,7 @@ import SigleArchivi from '../components/SigleArchivi.vue'
 import { CERTEZZA, NOMI_ARCHIVIO, PROVENIENZA, TIPO_ENTITA, attributi, identificativi, periodoEsterno, urlArchivio } from '../etichette'
 import { PERMESSI_SCHEDA } from '../permessi'
 import { anniDi, evidenzia, iniziale, schedaVista, ultimoIndirizzo } from '../schede'
+import { LOCALE, tr } from '../lingua'
 import { aperta, caricaSessione, sessione, visitatore } from '../sessione'
 import { impostaTesta } from '../seo'
 
@@ -50,9 +51,9 @@ const forma = ref('')
 
 type Vista = 'panoramica' | 'menzioni' | 'relazioni' | 'archivi' | 'decisioni'
 const TUTTE: { id: Vista; nome: string; icona: Component }[] = [
-  { id: 'panoramica', nome: 'Panoramica', icona: LayoutDashboard }, { id: 'menzioni', nome: 'Menzioni', icona: Quote },
-  { id: 'relazioni', nome: 'Relazioni', icona: GitBranch }, { id: 'archivi', nome: 'Archivi esterni', icona: Library },
-  { id: 'decisioni', nome: 'Decisioni', icona: Scale },
+  { id: 'panoramica', nome: tr('Panoramica'), icona: LayoutDashboard }, { id: 'menzioni', nome: tr('Menzioni'), icona: Quote },
+  { id: 'relazioni', nome: tr('Relazioni'), icona: GitBranch }, { id: 'archivi', nome: tr('Archivi esterni'), icona: Library },
+  { id: 'decisioni', nome: tr('Decisioni'), icona: Scale },
 ]
 /** Chi visita legge la scheda; le decisioni sono di chi ha un account (REQ-NF-23). */
 const VISTE = computed(() => TUTTE.filter(v => v.id !== 'decisioni' || !visitatore.value))
@@ -70,7 +71,7 @@ function tasti(e: KeyboardEvent, i: number) {
 }
 
 const ICONA_TIPO: Record<string, Component> = { person: User, place: MapPin, group: Users }
-const n = (x: number) => x.toLocaleString('it-IT', { maximumFractionDigits: 1 })
+const n = (x: number) => x.toLocaleString(LOCALE, { maximumFractionDigits: 1 })
 const forme = computed(() => (profilo.value?.forme ?? []).filter(f => f.forma !== entity.value?.label))
 const archivi = computed(() => identificativi(entity.value?.external_ids))
 const archiviValidi = computed(() => archivi.value.filter(x => !x.ignorato))
@@ -96,11 +97,13 @@ const vicini = computed(() => (profilo.value?.persone.length ?? 0) + (profilo.va
 // ------------------------------------------------------------------ dati
 // Testata con il nome (REQ-NF-13); una scheda ricondotta a un'altra rimanda a quella come indirizzo canonico
 function testataScheda(e: Entity, dest: Entity | null) {
-  const tipo = TIPO_ENTITA[e.kind] ?? (e.kind === 'institution' ? 'istituzione' : 'scheda')
-  const citata = ['persona', 'istituzione', 'scheda'].includes(tipo) ? 'citata' : 'citato'
+  const tipo = TIPO_ENTITA[e.kind] ?? (e.kind === 'institution' ? tr('istituzione') : tr('scheda'))
+  const chi = { nome: e.label, tipo }
   impostaTesta({
     titolo: `${e.label} (${tipo})`,
-    descrizione: `${e.label}: ${tipo} ${citata} nelle fonti medievali. Testi, varianti del nome e legami.`,
+    descrizione: ['place', 'group'].includes(e.kind)
+      ? tr('{nome}: {tipo} citato nelle fonti medievali. Testi, varianti del nome e legami.', chi)
+      : tr('{nome}: {tipo} citata nelle fonti medievali. Testi, varianti del nome e legami.', chi),
     // le schede quasi vuote si leggono ma non si propongono ai motori: lo decide il server (REQ-NF-23)
     canonico: (dest ?? e).da_indicizzare === false ? null : dest && !dest.merged_into ? `/schede/${dest.id}` : `/schede/${e.id}`,
   })
@@ -137,7 +140,7 @@ async function carica() {
   } catch (e) {
     if (mio !== giro) return
     entity.value = null; error.value = (e as Error).message
-    impostaTesta({ titolo: 'Scheda non trovata', canonico: null })
+    impostaTesta({ titolo: tr('Scheda non trovata'), canonico: null })
   }
   await riassunto
 }
@@ -223,10 +226,13 @@ const massimoFonte = computed(() => Math.max(1, ...(profilo.value?.fonti ?? []).
 // ------------------------------------------------------------------ citazione e indirizzo
 const indirizzo = computed(() => { try { return window.location.href.split('?')[0] } catch { return '' } })
 const citazione = computed(() => entity.value
-  ? `«${entity.value.label}», scheda ${entity.value.id}, in Medieval Sources Network, a cura di ${CITAZIONE.autori}, progetto CESURA, ${VERSIONE_CITATA}, ${indirizzo.value} (consultata il ${new Date().toLocaleDateString('it-IT')}).`
+  ? tr('«{nome}», scheda {id}, in Medieval Sources Network, a cura di {autori}, progetto CESURA, {versione}, {indirizzo} (consultata il {data}).', {
+      nome: entity.value.label, id: entity.value.id, autori: CITAZIONE.autori, versione: VERSIONE_CITATA, indirizzo: indirizzo.value,
+      data: new Date().toLocaleDateString(LOCALE),
+    })
   : '')
 async function copia(testo: string, cosa: string) {
-  try { await navigator.clipboard.writeText(testo); esito.value = `${cosa} copiata.` } catch { esito.value = `Copia non riuscita: ${testo}` }
+  try { await navigator.clipboard.writeText(testo); esito.value = tr('{cosa} copiata.', { cosa }) } catch { esito.value = tr('Copia non riuscita: {0}', { 0: testo }) }
 }
 const inferita = (p: string) => p === 'prov-inference'
 /** Il titolo del documento, se non ripete il passo (nei registri il titolo è il regesto stesso); accorciato. */
@@ -235,23 +241,29 @@ function titoloUtile(m: Menzione): string {
   if (!t || m.testo.replace(/^\W+/, '').startsWith(t.slice(0, 30))) return ''
   return t.length > 70 ? `${t.slice(0, 68)}…` : t
 }
-const CATEGORIE: Record<string, string> = { parentela: 'Parentela', ufficio: 'Uffici e signorie', origine: 'Origine' }
+const CATEGORIE: Record<string, string> = {
+  parentela: tr('Parentela'), ufficio: tr('Uffici e signorie'), origine: tr('Origine'), politico: tr('politico-istituzionale'),
+  feudale: tr('feudale e di dipendenza'), economico: tr('economico e patrimoniale'), ecclesiastico: tr('ecclesiastico'),
+  militare: tr('militare'), conflitto: tr('giudiziario e conflittuale'), corrispondenza: tr('corrispondenza'),
+  luoghi: tr('persone e luoghi'), altro: tr('Altre'),
+}
+const maiuscola = (s: string) => s.charAt(0).toLocaleUpperCase(LOCALE) + s.slice(1)
 const relazioniPerCategoria = computed(() => {
   const m = new Map<string, ProfiloScheda['relazioni']>()
   for (const r of profilo.value?.relazioni ?? []) m.set(r.categoria || 'altro', [...(m.get(r.categoria || 'altro') ?? []), r])
   return [...m.entries()]
 })
 const gruppiVicini = computed<{ titolo: string; voci: VicinoScheda[]; classe: string }[]>(() => [
-  { titolo: 'Persone', voci: profilo.value?.persone ?? [], classe: 'person' },
-  { titolo: 'Luoghi', voci: profilo.value?.luoghi ?? [], classe: 'place' },
-  { titolo: 'Gruppi', voci: profilo.value?.gruppi ?? [], classe: 'group' },
+  { titolo: tr('Persone'), voci: profilo.value?.persone ?? [], classe: 'person' },
+  { titolo: tr('Luoghi'), voci: profilo.value?.luoghi ?? [], classe: 'place' },
+  { titolo: tr('Gruppi'), voci: profilo.value?.gruppi ?? [], classe: 'group' },
 ].filter(g => g.voci.length))
 </script>
 
 <template>
-  <p class="indietro"><RouterLink :to="versoElenco" @click.capture="tornaAllElenco"><ArrowLeft :size="16" aria-hidden="true" /> Schede</RouterLink></p>
+  <p class="indietro"><RouterLink :to="versoElenco" @click.capture="tornaAllElenco"><ArrowLeft :size="16" aria-hidden="true" /> {{ tr('Schede') }}</RouterLink></p>
   <p v-if="error" class="error" role="alert">{{ error }}</p>
-  <p v-if="!entity && !error" class="attesa-scheda"><Rotella testo="Carico la scheda…" /></p>
+  <p v-if="!entity && !error" class="attesa-scheda"><Rotella :testo="tr('Carico la scheda…')" /></p>
   <template v-if="entity">
     <!-- testata del profilo -->
     <header class="profilo" :class="entity.kind">
@@ -260,51 +272,48 @@ const gruppiVicini = computed<{ titolo: string; voci: VicinoScheda[]; classe: st
         <h1>{{ entity.label }}</h1>
         <p class="sotto">
           <span class="tipo-chip"><component :is="ICONA_TIPO[entity.kind] ?? User" :size="14" aria-hidden="true" /> {{ TIPO_ENTITA[entity.kind] ?? entity.kind }}</span>
-          <span v-if="archiviValidi.length" class="segno ok" :title="`Identificata in ${archiviValidi.map(x => x.nome).join(', ')}`"><BadgeCheck :size="15" aria-hidden="true" /> identificata</span>
-          <span v-else class="segno" title="Nessun archivio di autorità: gli omonimi vanno distinti a mano">non identificata</span>
-          <span v-if="entity.provisional" class="segno" title="Creata da un'importazione e non ancora rivista"><CircleDashed :size="15" aria-hidden="true" /> da rivedere</span>
-          <span v-else class="segno ok"><BadgeCheck :size="15" aria-hidden="true" /> rivista</span>
-          <span v-if="entity.attrs.escluso_dalle_reti" class="segno attenzione"><EyeOff :size="15" aria-hidden="true" /> esclusa dalle reti</span>
-          <span class="muted">scheda {{ entity.id }}</span>
+          <span v-if="archiviValidi.length" class="segno ok" :title="tr('Identificata in {0}', { 0: archiviValidi.map(x => x.nome).join(', ') })"><BadgeCheck :size="15" aria-hidden="true" /> {{ tr('identificata') }}</span>
+          <span v-else class="segno" :title="tr('Nessun archivio di autorità: gli omonimi vanno distinti a mano')">{{ tr('non identificata') }}</span>
+          <span v-if="entity.provisional" class="segno" :title="tr('Creata da un\'importazione e non ancora rivista')"><CircleDashed :size="15" aria-hidden="true" /> {{ tr('da rivedere') }}</span>
+          <span v-else class="segno ok"><BadgeCheck :size="15" aria-hidden="true" /> {{ tr('rivista') }}</span>
+          <span v-if="entity.attrs.escluso_dalle_reti" class="segno attenzione"><EyeOff :size="15" aria-hidden="true" /> {{ tr('esclusa dalle reti') }}</span>
+          <span class="muted">{{ tr('scheda {0}', { 0: entity.id }) }}</span>
         </p>
         <SigleArchivi class="archivi" codici :ids="entity.external_ids" />
-        <p v-if="forme.length" class="forme">Nelle fonti anche:
-          <button v-for="f in forme.slice(0, 6)" :key="f.forma" type="button" class="forma" :title="`${f.n} menzioni con questa forma: mostrale`"
-                  @click="filtraMenzioni('forma', f.forma)">{{ f.forma }}</button><span v-if="forme.length > 6" class="muted"> e altre {{ forme.length - 6 }}</span></p>
-        <p v-if="entity.merged_into" class="avviso-blu"><GitMerge :size="15" aria-hidden="true" /> Variante ricondotta a
-          <RouterLink :to="{ name: 'scheda', params: { id: entity.merged_into } }">{{ principale?.label ?? `scheda ${entity.merged_into}` }}</RouterLink>:
-          le sue menzioni contano là.</p>
+        <p v-if="forme.length" class="forme">{{ tr('Nelle fonti anche:') }}
+          <button v-for="f in forme.slice(0, 6)" :key="f.forma" type="button" class="forma" :title="tr('{0} menzioni con questa forma: mostrale', { 0: f.n })"
+                  @click="filtraMenzioni('forma', f.forma)">{{ f.forma }}</button><span v-if="forme.length > 6" class="muted">{{ ' ' }}{{ tr('e altre {0}', { 0: forme.length - 6 }) }}</span></p>
+        <p v-if="entity.merged_into" class="avviso-blu"><GitMerge :size="15" aria-hidden="true" /> {{ tr('Variante ricondotta a') }}
+          <RouterLink :to="{ name: 'scheda', params: { id: entity.merged_into } }">{{ principale?.label ?? tr('scheda {0}', { 0: entity.merged_into }) }}</RouterLink>{{ tr(': le sue menzioni contano là.') }}</p>
         <CorreggiUnione v-if="entity.merged_into && correggeUnioni" class="correggi" :variante="{ id: entity.id, label: entity.label }"
                         :principale="principale?.label ?? `scheda ${entity.merged_into}`" @fatto="unioneCorretta" />
         <CambiaTipo v-if="cambiaTipo" class="correggi" :scheda="{ id: entity.id, label: entity.label, kind: entity.kind }"
                     :varianti="profilo?.ricondotte.length ?? 0" @fatto="tipoCambiato" />
       </div>
       <div class="azioni">
-        <IconaAzione v-if="vaInEsplora" :icona="Network" testo="Rete" variante="primaria" lato="destra"
-                     :etichetta="`Rete e cronologia intorno a ${entity.label} in Esplora`" :to="{ name: 'esplora', query: { persona: String(entity.id) } }" />
-        <IconaAzione :icona="Quote" etichetta="Copia la citazione della scheda" lato="destra" @click="copia(citazione, 'Citazione')" />
-        <IconaAzione :icona="Link" etichetta="Copia l'indirizzo della scheda" lato="destra" @click="copia(indirizzo, 'Indirizzo')" />
+        <IconaAzione v-if="vaInEsplora" :icona="Network" :testo="tr('Rete')" variante="primaria" lato="destra"
+                     :etichetta="tr('Rete e cronologia intorno a {0} in Esplora', { 0: entity.label })" :to="{ name: 'esplora', query: { persona: String(entity.id) } }" />
+        <IconaAzione :icona="Quote" :etichetta="tr('Copia la citazione della scheda')" lato="destra" @click="copia(citazione, tr('Citazione'))" />
+        <IconaAzione :icona="Link" :etichetta="tr('Copia l\'indirizzo della scheda')" lato="destra" @click="copia(indirizzo, tr('Indirizzo'))" />
       </div>
     </header>
     <p v-if="esito" class="esito small" role="status">{{ esito }}</p>
 
-    <p v-if="senzaMenzioni" class="avviso-blu senza"><Unlink :size="15" aria-hidden="true" /> Nessuna fonte in uso cita questa scheda: la fonte da cui viene
-      è stata cancellata, scollegata o aggiornata, oppure la elenca solo nell'indice. Non compare nell'elenco. Se nessuna versione di nessuna
-      fonte la cita e nessuno ci ha lavorato, la pulizia notturna la elimina.</p>
+    <p v-if="senzaMenzioni" class="avviso-blu senza"><Unlink :size="15" aria-hidden="true" /> {{ tr('Nessuna fonte in uso cita questa scheda: la fonte da cui viene è stata cancellata, scollegata o aggiornata, oppure la elenca solo nell\'indice. Non compare nell\'elenco. Se nessuna versione di nessuna fonte la cita e nessuno ci ha lavorato, la pulizia notturna la elimina.') }}</p>
 
     <!-- i quattro numeri -->
-    <p v-if="!profilo && caricoProfilo" class="attesa-scheda"><Rotella testo="Conto menzioni, fonti e anni…" /></p>
+    <p v-if="!profilo && caricoProfilo" class="attesa-scheda"><Rotella :testo="tr('Conto menzioni, fonti e anni…')" /></p>
     <dl v-if="profilo" class="numeri">
-      <div><dt>menzioni</dt><dd>{{ n(profilo.menzioni.totale) }}</dd>
-        <span v-if="profilo.menzioni.inferite" class="nota" :title="'Menzioni non lette nel testo ma dedotte (identificazioni della fonte o del portale)'">{{ n(profilo.menzioni.inferite) }} inferite</span></div>
-      <div><dt>{{ profilo.fonti.length === 1 ? 'fonte' : 'fonti' }}</dt><dd>{{ profilo.fonti.length }}</dd></div>
-      <div><dt>anni</dt><dd>{{ anniDi(profilo.anni) || '–' }}</dd>
-        <span v-if="profilo.anni.senza_data" class="nota">{{ n(profilo.anni.senza_data) }} senza data</span></div>
-      <div><dt>citata con</dt><dd>{{ vicini }}</dd><span class="nota">persone, luoghi, gruppi</span></div>
+      <div><dt>{{ tr('menzioni') }}</dt><dd>{{ n(profilo.menzioni.totale) }}</dd>
+        <span v-if="profilo.menzioni.inferite" class="nota" :title="tr('Menzioni non lette nel testo ma dedotte (identificazioni della fonte o del portale)')">{{ tr('{0} inferite', { 0: n(profilo.menzioni.inferite) }) }}</span></div>
+      <div><dt>{{ profilo.fonti.length === 1 ? tr('fonte') : tr('fonti') }}</dt><dd>{{ profilo.fonti.length }}</dd></div>
+      <div><dt>{{ tr('anni') }}</dt><dd>{{ anniDi(profilo.anni) || '–' }}</dd>
+        <span v-if="profilo.anni.senza_data" class="nota">{{ tr('{0} senza data', { 0: n(profilo.anni.senza_data) }) }}</span></div>
+      <div><dt>{{ tr('citata con') }}</dt><dd>{{ vicini }}</dd><span class="nota">{{ tr('persone, luoghi, gruppi') }}</span></div>
     </dl>
 
     <!-- schede -->
-    <div class="schede" role="tablist" aria-label="Sezioni della scheda">
+    <div class="schede" role="tablist" :aria-label="tr('Sezioni della scheda')">
       <button v-for="(v, i) in VISTE" :id="`scheda-${v.id}`" :key="v.id" type="button" role="tab" :aria-selected="vista === v.id"
               :aria-controls="`pannello-${v.id}`" :tabindex="vista === v.id ? 0 : -1" :title="v.nome" @click="apri(v.id)" @keydown="tasti($event, i)">
         <component :is="v.icona" :size="17" aria-hidden="true" /><span class="etichetta">{{ v.nome }}</span>
@@ -318,38 +327,37 @@ const gruppiVicini = computed<{ titolo: string; voci: VicinoScheda[]; classe: st
       <!-- Panoramica -->
       <template v-if="vista === 'panoramica'">
         <template v-if="!profilo && caricoProfilo" />
-        <p v-else-if="!profilo" class="muted">Il riassunto della scheda non è disponibile.</p>
+        <p v-else-if="!profilo" class="muted">{{ tr('Il riassunto della scheda non è disponibile.') }}</p>
         <div v-else class="griglia">
           <section class="card">
-            <h2>Negli anni</h2>
+            <h2>{{ tr('Negli anni') }}</h2>
             <template v-if="serie.length">
               <svg class="barre" :viewBox="`0 0 ${serie.length * 10} 40`" preserveAspectRatio="none" role="img"
-                   :aria-label="`Menzioni per anno dal ${serie[0].anno} al ${serie[serie.length - 1].anno}`">
+                   :aria-label="tr('Menzioni per anno dal {0} al {1}', { 0: serie[0].anno, 1: serie[serie.length - 1].anno })">
                 <rect v-for="(x, i) in serie" :key="x.anno" :x="i * 10 + 1" :width="8" :y="40 - (x.menzioni / massimo) * 38" :height="(x.menzioni / massimo) * 38">
-                  <title>{{ x.anno }}: {{ n(x.menzioni) }} menzioni</title></rect>
+                  <title>{{ tr('{0}: {1} menzioni', { 0: x.anno, 1: n(x.menzioni) }) }}</title></rect>
               </svg>
               <p class="asse"><span>{{ serie[0].anno }}</span><span>{{ serie[serie.length - 1].anno }}</span></p>
             </template>
-            <p class="muted small">{{ serie.length ? 'Menzioni per anno, dalle date proprie dei documenti; un atto datato a più anni pesa per la sua parte.' : 'Nessuna menzione in documenti datati: nelle cronache il tempo è l\'ordine del racconto.' }}
-              <template v-if="profilo.anni.senza_data && serie.length"> {{ n(profilo.anni.senza_data) }} menzioni sono in documenti senza data.</template></p>
+            <p class="muted small">{{ serie.length ? tr('Menzioni per anno, dalle date proprie dei documenti; un atto datato a più anni pesa per la sua parte.') : tr('Nessuna menzione in documenti datati: nelle cronache il tempo è l\'ordine del racconto.') }}
+              <template v-if="profilo.anni.senza_data && serie.length">{{ ' ' }}{{ tr('{0} menzioni sono in documenti senza data.', { 0: n(profilo.anni.senza_data) }) }}</template></p>
           </section>
 
           <section class="card">
-            <h2>Nelle fonti</h2>
+            <h2>{{ tr('Nelle fonti') }}</h2>
             <ul class="fonti">
               <li v-for="x in profilo.fonti" :key="x.versione">
-                <button type="button" class="link" :title="`Mostra le menzioni in ${x.titolo}`" @click="filtraMenzioni('fonte', String(x.id))">{{ x.titolo }}</button>
+                <button type="button" class="link" :title="tr('Mostra le menzioni in {0}', { 0: x.titolo })" @click="filtraMenzioni('fonte', String(x.id))">{{ x.titolo }}</button>
                 <span class="barra" aria-hidden="true"><span :style="{ width: `${(x.n / massimoFonte) * 100}%` }"></span></span>
                 <span class="num">{{ n(x.n) }}</span>
               </li>
             </ul>
-            <p v-if="!profilo.fonti.length" class="muted small">Nessuna menzione nelle versioni in uso.</p>
+            <p v-if="!profilo.fonti.length" class="muted small">{{ tr('Nessuna menzione nelle versioni in uso.') }}</p>
           </section>
 
           <section class="card largo">
-            <h2>Citata con</h2>
-            <p class="muted small">Nominati negli stessi passi, con il numero di passi in comune. Non vuol dire che si conoscessero:
-              l'autore può nominarli insieme per molte ragioni.</p>
+            <h2>{{ tr('Citata con') }}</h2>
+            <p class="muted small">{{ tr('Nominati negli stessi passi, con il numero di passi in comune. Non vuol dire che si conoscessero: l\'autore può nominarli insieme per molte ragioni.') }}</p>
             <div v-for="g in gruppiVicini" :key="g.titolo" class="vicini">
               <h3>{{ g.titolo }}</h3>
               <ul>
@@ -357,22 +365,22 @@ const gruppiVicini = computed<{ titolo: string; voci: VicinoScheda[]; classe: st
                   <span class="mini" aria-hidden="true">{{ iniziale(v.label) }}</span>{{ v.label }} <span class="n">{{ v.n }}</span></RouterLink></li>
               </ul>
             </div>
-            <p v-if="!gruppiVicini.length" class="muted small">Non compare mai con altri nello stesso passo.</p>
+            <p v-if="!gruppiVicini.length" class="muted small">{{ tr('Non compare mai con altri nello stesso passo.') }}</p>
           </section>
 
           <section v-if="profilo.relazioni.length" class="card">
-            <h2>Relazioni</h2>
+            <h2>{{ tr('Relazioni') }}</h2>
             <ul class="relazioni">
               <li v-for="r in profilo.relazioni.slice(0, 5)" :key="r.id">{{ r.lettura }}
                 <RouterLink v-if="r.altro" :to="{ name: 'scheda', params: { id: r.altro.id } }">{{ r.altro.label }}</RouterLink>
-                <Sparkles v-if="inferita(r.provenienza)" :size="13" class="inferita" aria-label="inferita" /></li>
+                <Sparkles v-if="inferita(r.provenienza)" :size="13" class="inferita" :aria-label="tr('inferita')" /></li>
             </ul>
-            <button v-if="profilo.relazioni_totale > 5" type="button" class="link small" @click="apri('relazioni')">Tutte le {{ profilo.relazioni_totale }} relazioni</button>
+            <button v-if="profilo.relazioni_totale > 5" type="button" class="link small" @click="apri('relazioni')">{{ tr('Tutte le {0} relazioni', { 0: profilo.relazioni_totale }) }}</button>
           </section>
 
           <section v-if="profilo.accettati?.length" class="card">
-            <h2>Cariche ed eventi</h2>
-            <p class="muted small">Da archivi esterni, accettati da un amministratore: non vengono da un passo delle fonti del portale.</p>
+            <h2>{{ tr('Cariche ed eventi') }}</h2>
+            <p class="muted small">{{ tr('Da archivi esterni, accettati da un amministratore: non vengono da un passo delle fonti del portale.') }}</p>
             <ul class="relazioni">
               <li v-for="d in profilo.accettati" :key="d.id">{{ d.etichetta }}<template v-if="periodoEsterno(d.tempo)"> · {{ periodoEsterno(d.tempo) }}</template>
                 · <a class="small" :href="urlArchivio(d.archivio, d.elemento)" rel="noopener" target="_blank">{{ NOMI_ARCHIVIO[d.archivio] ?? d.archivio }}</a></li>
@@ -380,10 +388,10 @@ const gruppiVicini = computed<{ titolo: string; voci: VicinoScheda[]; classe: st
           </section>
 
           <section v-if="attrs.length || entity.latitude != null" class="card">
-            <h2>Attributi</h2>
+            <h2>{{ tr('Attributi') }}</h2>
             <dl class="attributi">
               <template v-for="[k, v] in attrs" :key="k"><dt>{{ k }}</dt><dd>{{ v }}</dd></template>
-              <template v-if="entity.latitude != null && entity.longitude != null"><dt>coordinate</dt><dd>{{ entity.latitude }}, {{ entity.longitude }}</dd></template>
+              <template v-if="entity.latitude != null && entity.longitude != null"><dt>{{ tr('coordinate') }}</dt><dd>{{ entity.latitude }}, {{ entity.longitude }}</dd></template>
             </dl>
           </section>
         </div>
@@ -392,17 +400,17 @@ const gruppiVicini = computed<{ titolo: string; voci: VicinoScheda[]; classe: st
       <!-- Menzioni: parola chiave nel contesto -->
       <template v-else-if="vista === 'menzioni'">
         <div class="filtri">
-          <label class="chip"><BookOpen :size="15" aria-hidden="true" /><span class="sr-only">Fonte</span>
-            <select v-model="fonte" aria-label="Fonte" :aria-busy="caricoProfilo"><option value="">tutte le fonti</option>
+          <label class="chip"><BookOpen :size="15" aria-hidden="true" /><span class="sr-only">{{ tr('Fonte') }}</span>
+            <select v-model="fonte" :aria-label="tr('Fonte')" :aria-busy="caricoProfilo"><option value="">{{ tr('tutte le fonti') }}</option>
               <option v-for="x in profilo?.fonti ?? []" :key="x.versione" :value="String(x.id)">{{ x.titolo }} ({{ n(x.n) }})</option></select></label>
-          <label class="chip"><Quote :size="15" aria-hidden="true" /><span class="sr-only">Forma</span>
-            <select v-model="forma" aria-label="Forma del nome" :aria-busy="caricoProfilo"><option value="">tutte le forme</option>
+          <label class="chip"><Quote :size="15" aria-hidden="true" /><span class="sr-only">{{ tr('Forma') }}</span>
+            <select v-model="forma" :aria-label="tr('Forma del nome')" :aria-busy="caricoProfilo"><option value="">{{ tr('tutte le forme') }}</option>
               <option v-for="x in profilo?.forme ?? []" :key="x.forma" :value="x.forma">{{ x.forma }} ({{ n(x.n) }})</option></select></label>
-          <button v-if="fonte || forma" type="button" class="togli" @click="fonte = ''; forma = ''"><X :size="14" aria-hidden="true" /> Togli i filtri</button>
-          <label v-if="!STATIC && sessione.autenticato" class="check"><input v-model="personale" type="checkbox" /> <span>comprese le schede che ho ricondotto a questa</span></label>
-          <span v-if="!caricoMenzioni || menzioni.length" class="muted small conto" role="status">{{ n(contaMenzioni) }} {{ contaMenzioni === 1 ? 'menzione' : 'menzioni' }}</span>
+          <button v-if="fonte || forma" type="button" class="togli" @click="fonte = ''; forma = ''"><X :size="14" aria-hidden="true" /> {{ tr('Togli i filtri') }}</button>
+          <label v-if="!STATIC && sessione.autenticato" class="check"><input v-model="personale" type="checkbox" /> <span>{{ tr('comprese le schede che ho ricondotto a questa') }}</span></label>
+          <span v-if="!caricoMenzioni || menzioni.length" class="muted small conto" role="status">{{ n(contaMenzioni) }} {{ contaMenzioni === 1 ? tr('menzione') : tr('menzioni') }}</span>
         </div>
-        <p v-if="caricoMenzioni && !menzioni.length" class="attesa-scheda"><Rotella testo="Carico le menzioni…" /></p>
+        <p v-if="caricoMenzioni && !menzioni.length" class="attesa-scheda"><Rotella :testo="tr('Carico le menzioni…')" /></p>
         <div class="attende" :aria-busy="caricoMenzioni && !allungoMenzioni && !!menzioni.length">
         <ol class="feed">
           <li v-for="(m, i) in menzioni" :key="i" class="voce">
@@ -415,11 +423,11 @@ const gruppiVicini = computed<{ titolo: string; voci: VicinoScheda[]; classe: st
             <p class="piede">
               <span :class="{ inferita: inferita(m.provenance) }" :title="PROVENIENZA[m.provenance] ?? m.provenance">
                 <component :is="inferita(m.provenance) ? Sparkles : FileText" :size="13" aria-hidden="true" /> {{ PROVENIENZA[m.provenance] ?? m.provenance }}</span>
-              <span class="muted">forma «{{ m.surface }}»</span>
+              <span class="muted">{{ tr('forma «{0}»', { 0: m.surface }) }}</span>
               <button v-if="puoProporre && m.id !== undefined && proposta?.chiave !== m.id" type="button" class="link correggi" :aria-busy="attesa.di(m.id)" :disabled="attesa.di(m.id)"
-                      @click="proponi(m)">Proponi una correzione</button>
+                      @click="proponi(m)">{{ tr('Proponi una correzione') }}</button>
               <RouterLink v-if="aperta('lettore')" class="apri" :to="{ name: 'lettore', params: { version: m.versione }, query: m.documento ? { documento: String(m.documento) } : {} }">
-                Apri nel testo <ArrowUpRight :size="14" aria-hidden="true" /></RouterLink>
+                {{ tr('Apri nel testo') }} <ArrowUpRight :size="14" aria-hidden="true" /></RouterLink>
             </p>
             <ProponiCitazione v-if="proposta && proposta.chiave === m.id" :segmento="proposta.passo" :start="proposta.start"
                               :end="proposta.end" :menzione="menzioneDelPasso" @chiudi="proposta = null" />
@@ -427,49 +435,49 @@ const gruppiVicini = computed<{ titolo: string; voci: VicinoScheda[]; classe: st
         </ol>
         </div>
         <p v-if="erroreProposta" class="error">{{ erroreProposta }}</p>
-        <p v-if="!menzioni.length && !caricoMenzioni" class="muted">Nessuna menzione con queste scelte.</p>
-        <p v-if="altreMenzioni" class="altre"><button type="button" class="secondary" :disabled="caricoMenzioni" :aria-busy="allungoMenzioni" @click="caricaMenzioni(true)">Mostra altre
-          <span class="muted">· ne restano {{ n(contaMenzioni - menzioni.length) }}</span></button></p>
+        <p v-if="!menzioni.length && !caricoMenzioni" class="muted">{{ tr('Nessuna menzione con queste scelte.') }}</p>
+        <p v-if="altreMenzioni" class="altre"><button type="button" class="secondary" :disabled="caricoMenzioni" :aria-busy="allungoMenzioni" @click="caricaMenzioni(true)">{{ tr('Mostra altre') }}
+          <span class="muted">{{ tr('· ne restano {0}', { 0: n(contaMenzioni - menzioni.length) }) }}</span></button></p>
       </template>
 
       <!-- Relazioni -->
       <template v-else-if="vista === 'relazioni'">
-        <p class="muted small">Relazioni lette nelle formule dei testi («fratello di», «castellano di»…) dal modulo delle relazioni, oppure dichiarate
-          dalla fonte. Quelle con <Sparkles :size="13" aria-label="la stella" /> sono inferenze da verificare.</p>
+        <p class="muted small">{{ tr('Relazioni lette nelle formule dei testi («fratello di», «castellano di»…) dal modulo delle relazioni, oppure dichiarate dalla fonte. Quelle con') }}
+          <Sparkles :size="13" :aria-label="tr('la stella')" /> {{ tr('sono inferenze da verificare.') }}</p>
         <section v-for="[cat, voci] in relazioniPerCategoria" :key="cat" class="card">
-          <h2>{{ CATEGORIE[cat] ?? (cat === 'altro' ? 'Altre' : cat) }}</h2>
+          <h2>{{ maiuscola(CATEGORIE[cat] ?? cat) }}</h2>
           <ul class="relazioni lunga">
             <li v-for="r in voci" :key="r.id">
               <span class="lettura">{{ r.lettura }}</span>
               <RouterLink v-if="r.altro" :to="{ name: 'scheda', params: { id: r.altro.id } }">{{ r.altro.label }}</RouterLink>
-              <span class="muted small">· {{ r.stato }}<template v-if="inferita(r.provenienza)"> · <Sparkles :size="13" class="inferita" aria-hidden="true" /> inferita</template></span>
+              <span class="muted small">· {{ tr(r.stato) }}<template v-if="inferita(r.provenienza)"> · <Sparkles :size="13" class="inferita" aria-hidden="true" /> {{ tr('inferita') }}</template></span>
               <span v-if="!aperta('lettore')" class="small muted">{{ r.fonte }}</span>
               <RouterLink v-else class="apri small" :to="{ name: 'lettore', params: { version: r.versione }, query: { documento: String(r.documento) } }">{{ r.fonte }} <ArrowUpRight :size="13" aria-hidden="true" /></RouterLink>
             </li>
           </ul>
         </section>
-        <p v-if="!profilo && caricoProfilo"><Rotella testo="Carico le relazioni…" /></p>
-        <p v-else-if="!profilo?.relazioni.length" class="muted">Nessuna relazione letta nelle fonti per questa scheda.</p>
-        <p v-else-if="profilo.relazioni_totale > profilo.relazioni.length" class="muted small">Si mostrano le prime {{ profilo.relazioni.length }} di {{ profilo.relazioni_totale }}.</p>
+        <p v-if="!profilo && caricoProfilo"><Rotella :testo="tr('Carico le relazioni…')" /></p>
+        <p v-else-if="!profilo?.relazioni.length" class="muted">{{ tr('Nessuna relazione letta nelle fonti per questa scheda.') }}</p>
+        <p v-else-if="profilo.relazioni_totale > profilo.relazioni.length" class="muted small">{{ tr('Si mostrano le prime {0} di {1}.', { 0: profilo.relazioni.length, 1: profilo.relazioni_totale }) }}</p>
       </template>
 
       <!-- Archivi esterni -->
       <template v-else-if="vista === 'archivi'">
         <section class="card">
-          <h2>Identificatori</h2>
+          <h2>{{ tr('Identificatori') }}</h2>
           <ul v-if="archivi.length" class="identificatori">
             <li v-for="x in archivi" :key="x.archivio + x.codice" :class="{ ignorato: x.ignorato }">
               <abbr class="sigla" :title="x.nome">{{ x.sigla }}</abbr>
               <strong>{{ x.nome }}</strong>
-              <a v-if="x.url" :href="x.url" rel="noopener" target="_blank" title="Si apre in una nuova finestra">{{ x.codice }} <ExternalLink :size="13" aria-hidden="true" /></a>
+              <a v-if="x.url" :href="x.url" rel="noopener" target="_blank" :title="tr('Si apre in una nuova finestra')">{{ x.codice }} <ExternalLink :size="13" aria-hidden="true" /></a>
               <span v-else>{{ x.codice }}</span>
-              <span class="muted small note"><template v-if="x.archivio === 'norman-sicily'">riconosciuta dall'identificativo Wikidata</template><template
-                v-if="x.cert && x.cert !== 'high'"><template v-if="x.archivio === 'norman-sicily'"> · </template>certezza {{ CERTEZZA[x.cert] ?? x.cert }}</template>
-                <span v-if="x.ignorato" class="tag critico">ignorato dopo la validazione</span></span>
+              <span class="muted small note"><template v-if="x.archivio === 'norman-sicily'">{{ tr('riconosciuta dall\'identificativo Wikidata') }}</template><template
+                v-if="x.cert && x.cert !== 'high'"><template v-if="x.archivio === 'norman-sicily'"> · </template>{{ tr('certezza {0}', { 0: CERTEZZA[x.cert] ?? x.cert }) }}</template>
+                <span v-if="x.ignorato" class="tag critico">{{ tr('ignorato dopo la validazione') }}</span></span>
             </li>
           </ul>
-          <p v-else class="muted small">Nessun archivio di autorità collegato.</p>
-          <details v-if="chiaviFonte.length" class="small"><summary>Chiavi nella fonte ({{ chiaviFonte.length }})</summary>
+          <p v-else class="muted small">{{ tr('Nessun archivio di autorità collegato.') }}</p>
+          <details v-if="chiaviFonte.length" class="small"><summary>{{ tr('Chiavi nella fonte ({0})', { 0: chiaviFonte.length }) }}</summary>
             <ul><li v-for="x in chiaviFonte" :key="x.value"><code>{{ x.value }}</code></li></ul></details>
         </section>
         <DatiWikidata v-if="entity.kind === 'person' || entity.kind === 'place'" :entita="entity.id" />
@@ -480,8 +488,8 @@ const gruppiVicini = computed<{ titolo: string; voci: VicinoScheda[]; classe: st
       <template v-else>
         <CosaPuoiFare sezione="scheda" :voci="PERMESSI_SCHEDA" />
         <section v-if="profilo?.ricondotte.length" class="card varianti">
-          <h2>Varianti ricondotte a questa scheda ({{ profilo.ricondotte.length }})</h2>
-          <p class="muted small">Le loro menzioni contano qui.<template v-if="correggeUnioni"> Se un'unione è sbagliata, o è nel verso sbagliato, si corregge da qui, con il motivo.</template></p>
+          <h2>{{ tr('Varianti ricondotte a questa scheda ({0})', { 0: profilo.ricondotte.length }) }}</h2>
+          <p class="muted small">{{ tr('Le loro menzioni contano qui.') }}<template v-if="correggeUnioni"> Se un'unione è sbagliata, o è nel verso sbagliato, si corregge da qui, con il motivo.</template></p>
           <ul>
             <li v-for="v in profilo.ricondotte" :key="v.id">
               <RouterLink :to="{ name: 'scheda', params: { id: v.id } }">{{ v.label }}</RouterLink>

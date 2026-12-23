@@ -4,6 +4,7 @@
 // su quelli stretti, dove la barra scende in basso come nelle applicazioni per telefono. Le etichette restano
 // sugli schermi larghi perché icone con etichetta si imparano e si ricordano meglio delle sole icone
 // (Wiedenbeck 1999, doi:10.1080/014492999119129); la pagina attiva è sempre evidente (Nielsen e Molich 1990).
+import { LINGUA, TRADOTTE, tr } from './lingua'
 import { BookMarked, ClipboardCheck, Info, Library, Network, Settings, Users } from 'lucide-vue-next'
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -12,6 +13,8 @@ import AttivitaInCorso from './components/AttivitaInCorso.vue'
 import CitazioneRiga from './components/CitazioneRiga.vue'
 import CampanellaNotifiche from './components/CampanellaNotifiche.vue'
 import MenuUtente from './components/MenuUtente.vue'
+import InvitoLingua from './components/InvitoLingua.vue'
+import SceltaLingua from './components/SceltaLingua.vue'
 import { STATIC } from './api'
 import { CREDITI } from './crediti'
 import { navigando } from './attesa'
@@ -24,13 +27,13 @@ import { esci, sessione, sezionePubblica } from './sessione'
 const ICONA = `${import.meta.env.BASE_URL}favicon.svg`
 
 const VOCI = [
-  { a: '/', nome: 'Il progetto', titolo: 'Il progetto', icona: Info, esatto: true },
-  { a: '/fonti', nome: 'Fonti', titolo: 'Fonti e corpus', icona: Library, esatto: false },
-  { a: '/schede', nome: 'Schede', titolo: 'Schede di persone e gruppi', icona: Users, esatto: false },
-  { a: '/esplora', nome: 'Esplora', titolo: 'Esplora le reti', icona: Network, esatto: false },
-  { a: '/revisione', nome: 'Revisione', titolo: 'Coda di revisione', icona: ClipboardCheck, esatto: false },
-  { a: '/bibliografia', nome: 'Bibliografia', titolo: 'Bibliografia per temi', icona: BookMarked, esatto: false },
-  { a: '/amministrazione', nome: 'Amministrazione', titolo: 'Amministrazione', icona: Settings, esatto: false },
+  { a: '/', nome: tr('Il progetto'), titolo: tr('Il progetto'), icona: Info, esatto: true },
+  { a: '/fonti', nome: tr('Fonti'), titolo: tr('Fonti e corpus'), icona: Library, esatto: false },
+  { a: '/schede', nome: tr('Schede'), titolo: tr('Schede di persone e gruppi'), icona: Users, esatto: false },
+  { a: '/esplora', nome: tr('Esplora'), titolo: tr('Esplora le reti'), icona: Network, esatto: false },
+  { a: '/revisione', nome: tr('Revisione'), titolo: tr('Coda di revisione'), icona: ClipboardCheck, esatto: false },
+  { a: '/bibliografia', nome: tr('Bibliografia'), titolo: tr('Bibliografia per temi'), icona: BookMarked, esatto: false },
+  { a: '/amministrazione', nome: tr('Amministrazione'), titolo: tr('Amministrazione'), icona: Settings, esatto: false },
 ]
 
 // con il portale riservato, chi non ha fatto l'accesso vede solo le sezioni aperte a tutti (REQ-NF-14) e «Il progetto»
@@ -45,6 +48,9 @@ watch(() => sessione.value.amministratore, a => (a ? avviaAttivita() : fermaAtti
 watch(() => sessione.value.amministratore, a => (a ? avviaDaDecidere() : fermaDaDecidere()), { immediate: true })
 const conProposte = (a: string) => a === '/amministrazione' && !STATIC && sessione.value.amministratore && daDecidere.value.totale > 0
 const titoloVoce = (v: { a: string; titolo: string }) => conProposte(v.a) ? `${v.titolo}: ${descrivi(daDecidere.value)}` : v.titolo
+
+// le sezioni non tradotte restano in italiano: lo si dice a chi legge e, con lang, ai lettori di schermo (REQ-UI-57)
+const inItaliano = computed(() => LINGUA !== 'it' && !!route.name && !TRADOTTE.includes(String(route.name)))
 
 // il piè di pagina compare insieme alla prima pagina: prima starebbe in alto, sotto un corpo ancora vuoto, e
 // l'arrivo del testo lo farebbe saltare in fondo (REQ-NF-13)
@@ -63,7 +69,7 @@ async function chiudiSessione() {
   <AttributionBand />
   <header class="site">
     <RouterLink to="/" class="brand"><img class="brand-icona" :src="ICONA" alt="" width="32" height="32" /><span class="brand-lungo">Medieval Sources Network</span><span class="brand-corto" aria-hidden="true">MSN</span></RouterLink>
-    <nav v-if="voci.length" class="principale" aria-label="Sezioni del portale">
+    <nav v-if="voci.length" class="principale" :aria-label="tr('Sezioni del portale')">
       <RouterLink v-for="v in voci" :key="v.a" :to="v.a" :title="titoloVoce(v)" :aria-label="titoloVoce(v)"
                   :class="{ attiva: v.esatto ? route.path === v.a : route.path.startsWith(v.a) || (v.a === '/fonti' && route.path.startsWith('/lettore')) }">
         <span class="icona-voce"><component :is="v.icona" :size="22" aria-hidden="true" /><span v-if="conProposte(v.a)"
@@ -71,26 +77,28 @@ async function chiudiSessione() {
       </RouterLink>
     </nav>
     <div class="azioni">
+      <SceltaLingua v-if="!STATIC" />
       <AttivitaInCorso v-if="!STATIC && sessione.amministratore" />
       <CampanellaNotifiche v-if="!STATIC && sessione.autenticato" />
       <MenuUtente :uscendo="uscendo" @esci="chiudiSessione" />
     </div>
-    <div v-if="navigando" class="apertura" role="status"><span class="sr-only">Apro la pagina…</span></div>
+    <div v-if="navigando" class="apertura" role="status"><span class="sr-only">{{ tr('Apro la pagina…') }}</span></div>
   </header>
   <div v-if="STATIC" class="demo">
-    Versione dimostrativa in sola lettura: un'istantanea dei dati del portale.
-    Le decisioni di revisione e i controlli sono disattivati; in Esplora si può aprire una selezione di combinazioni precalcolate.
+    {{ tr('Versione dimostrativa in sola lettura: un\'istantanea dei dati del portale. Le decisioni di revisione e i controlli sono disattivati; in Esplora si può aprire una selezione di combinazioni precalcolate.') }}
   </div>
-  <main :class="{ largo: route.name === 'esplora' }">
+  <InvitoLingua v-if="!STATIC" />
+  <div v-if="inItaliano" class="demo">{{ tr('Questa sezione è disponibile solo in italiano.') }}</div>
+  <main :class="{ largo: route.name === 'esplora' }" :lang="inItaliano ? 'it' : undefined">
     <RouterView />
   </main>
   <footer v-if="pronta" class="site">
     <CitazioneRiga />
-    <nav aria-label="Informazioni sul portale">
+    <nav :aria-label="tr('Informazioni sul portale')">
       <a :href="CREDITI.progettoUrl">{{ CREDITI.progetto }}</a>
-      <RouterLink :to="{ name: 'come-citare' }">Come citare</RouterLink>
-      <RouterLink :to="{ name: 'note-legali' }">Note legali</RouterLink>
-      <RouterLink :to="{ name: 'privacy' }">Privacy</RouterLink>
+      <RouterLink :to="{ name: 'come-citare' }">{{ tr('Come citare') }}</RouterLink>
+      <RouterLink :to="{ name: 'note-legali' }">{{ tr('Note legali') }}</RouterLink>
+      <RouterLink :to="{ name: 'privacy' }">{{ tr('Privacy') }}</RouterLink>
     </nav>
   </footer>
 </template>

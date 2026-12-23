@@ -2,6 +2,7 @@
      notifiche, il pannello Django per gli amministratori e l'uscita. Senza accesso: «Accedi» e il tema.
      Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516). AGPL-3.0-or-later -->
 <script setup lang="ts">
+import { tr } from '../lingua'
 import { BellRing, LogIn, LogOut, Palette, Settings2 } from 'lucide-vue-next'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { STATIC } from '../api'
@@ -13,7 +14,7 @@ const emit = defineEmits<{ esci: [] }>()
 const aperto = ref(false)
 const radice = ref<HTMLElement | null>(null)
 const iniziale = computed(() => (sessione.value.utente ?? '?').slice(0, 1).toUpperCase())
-const titolo = computed(() => sessione.value.autenticato ? `Menu di ${sessione.value.utente}` : 'Tema e accesso')
+const titolo = computed(() => sessione.value.autenticato ? tr('Menu di {0}', { 0: sessione.value.utente ?? '' }) : tr('Tema e accesso'))
 
 function fuori(ev: MouseEvent) {
   if (aperto.value && radice.value && !radice.value.contains(ev.target as Node)) aperto.value = false
@@ -25,8 +26,8 @@ onBeforeUnmount(() => { document.removeEventListener('click', fuori); document.r
 
 <template>
   <div ref="radice" class="menu-utente">
-    <RouterLink v-if="!STATIC && !sessione.autenticato" to="/accedi" class="accedi" title="Accedi">
-      <LogIn :size="20" aria-hidden="true" /><span class="etichetta">Accedi</span></RouterLink>
+    <RouterLink v-if="!STATIC && !sessione.autenticato" to="/accedi" class="accedi" :title="tr('Accedi')">
+      <LogIn :size="20" aria-hidden="true" /><span class="etichetta">{{ tr('Accedi') }}</span></RouterLink>
     <button type="button" class="avatar" :class="{ anonimo: !sessione.autenticato }" :aria-label="titolo" :title="titolo"
             :aria-busy="uscendo || undefined" :aria-expanded="aperto" aria-controls="menu-utente" @click.stop="aperto = !aperto">
       <template v-if="uscendo" /><template v-else-if="sessione.autenticato">{{ iniziale }}</template><Palette v-else :size="20" aria-hidden="true" />
@@ -34,18 +35,18 @@ onBeforeUnmount(() => { document.removeEventListener('click', fuori); document.r
     <div v-if="aperto" id="menu-utente" class="tendina">
       <div v-if="sessione.autenticato" class="chi">
         <strong>{{ sessione.utente }}</strong>
-        <span class="muted">{{ sessione.amministratore ? 'amministratore' : 'studioso' }}</span>
+        <span class="muted">{{ sessione.amministratore ? tr('amministratore') : tr('studioso') }}</span>
       </div>
-      <label class="voce tema"><Palette :size="18" aria-hidden="true" /> Tema
-        <select :value="tema" aria-label="Tema tipografico" @change="applicaTema(($event.target as HTMLSelectElement).value as Tema)">
+      <label class="voce tema"><Palette :size="18" aria-hidden="true" /> {{ tr('Tema') }}
+        <select :value="tema" :aria-label="tr('Tema tipografico')" @change="applicaTema(($event.target as HTMLSelectElement).value as Tema)">
           <option v-for="t in TEMI" :key="t.id" :value="t.id" :title="t.descrizione">{{ t.nome }}</option>
         </select>
       </label>
       <template v-if="sessione.autenticato">
         <RouterLink class="voce" to="/amministrazione?scheda=notifiche" @click="aperto = false">
-          <BellRing :size="18" aria-hidden="true" /> Preferenze delle notifiche</RouterLink>
-        <a v-if="sessione.amministratore" class="voce" href="/admin/"><Settings2 :size="18" aria-hidden="true" /> Pannello Django</a>
-        <button type="button" class="voce" @click="aperto = false; emit('esci')"><LogOut :size="18" aria-hidden="true" /> Esci</button>
+          <BellRing :size="18" aria-hidden="true" /> {{ tr('Preferenze delle notifiche') }}</RouterLink>
+        <a v-if="sessione.amministratore" class="voce" href="/admin/"><Settings2 :size="18" aria-hidden="true" /> {{ tr('Pannello Django') }}</a>
+        <button type="button" class="voce" @click="aperto = false; emit('esci')"><LogOut :size="18" aria-hidden="true" /> {{ tr('Esci') }}</button>
       </template>
     </div>
   </div>

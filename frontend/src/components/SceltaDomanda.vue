@@ -5,6 +5,7 @@
      Da tastiera è un gruppo di pulsanti di opzione: Tab entra sulla domanda scelta, le frecce cambiano domanda.
      Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516), AGPL-3.0-or-later -->
 <script setup lang="ts">
+import { tr } from '../lingua'
 import { Boxes, History, Link2, MapPin, Route, Target } from 'lucide-vue-next'
 import { nextTick, ref, type Component } from 'vue'
 import { DOMANDE, type Domanda } from '../esplora'
@@ -29,7 +30,7 @@ async function sposta(e: KeyboardEvent) {
 
 <template>
   <div class="scelta-domanda">
-    <span id="domanda-titolo" class="titolo">Che cosa vuoi capire?</span>
+    <span id="domanda-titolo" class="titolo">{{ tr('Che cosa vuoi capire?') }}</span>
     <div class="segmenti" role="radiogroup" aria-labelledby="domanda-titolo" @keydown="sposta">
       <button v-for="d in DOMANDE" :key="d.id" ref="bottoni" type="button" role="radio" :aria-checked="modelValue === d.id"
               :tabindex="modelValue === d.id ? 0 : -1" :class="{ scelto: modelValue === d.id }"
