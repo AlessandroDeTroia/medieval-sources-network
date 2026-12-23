@@ -171,6 +171,8 @@ export interface ProfiloScheda {
   anni: { serie: { anno: number; menzioni: number }[]; da: number | null; a: number | null; senza_data: number }
   persone: VicinoScheda[]; luoghi: VicinoScheda[]; gruppi: VicinoScheda[]
   relazioni: RelazioneScheda[]; relazioni_totale: number
+  /** cariche ed eventi di un archivio esterno accettati da un amministratore (REQ-ARR-21) */
+  accettati?: { id: number; tipo: 'carica' | 'evento'; etichetta: string; tempo: DatoEsterno['tempo']; archivio: string; elemento: string }[]
 }
 export interface VicinoScheda { id: number; label: string; n: number }
 export interface RelazioneScheda {
@@ -739,13 +741,15 @@ export interface LuogoGeonames {
 }
 export interface DatoEsterno {
   id: number; entita: number; entita_scheda: SchedaBreve; archivio: string; elemento: string; revisione: number | null
-  letto_il: string; proprieta: string; tipo: 'nascita' | 'morte' | 'floruit' | 'carica' | 'evento' | 'parentela' | 'presenza' | 'luogo'
+  letto_il: string; proprieta: string; tipo: 'nascita' | 'morte' | 'floruit' | 'carica' | 'evento' | 'parentela' | 'presenza' | 'luogo' | 'identificativo'
   rapporto: string; oggetto_qid: string; oggetto: number | null; oggetto_scheda: SchedaBreve | null; etichetta: string
   anno_da: number | null; anno_a: number | null; tempo: { tempo?: TempoEsterno; inizio?: TempoEsterno; fine?: TempoEsterno } & Partial<LuogoGeonames>
   rango: string; riferimenti: number; stato: 'informativo' | 'proposta' | 'accettato' | 'rifiutato'
   motivazione: string; decisa_da: string | null; decisa_il: string | null
   /** la data che si usa, dove la danno più archivi (REQ-ARR-35); null se la dà uno solo */
   prevale?: boolean | null
+  /** che cosa sa già il portale, da leggere prima di decidere una proposta (REQ-ARR-21) */
+  avvisi?: string[]
 }
 /** Il sovrano in un luogo in certi giorni, dal luogo di emissione di un regesto dei Regesta Imperii (REQ-ARR-23). */
 export interface Presenza {

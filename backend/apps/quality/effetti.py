@@ -1,8 +1,8 @@
 """Che cosa fa una decisione su un'anomalia (REQ-VAL-G9).
 
-Le decisioni sono cinque, e ciascuna dice che cosa succede al dato:
+Ciascuna decisione dice che cosa succede al dato:
 
-- **Va bene** (``accettare``): il dato resta com'è e conta; l'anomalia è rivista. Se prima era stato escluso (da
+- **Va bene** (``accettare``): il dato resta com'è e conta (una coppia di schede resta unita o separata com'è); l'anomalia è rivista. Se prima era stato escluso (da
   una decisione o, per le date, dalla politica all'importazione), torna a contare;
 - **Rinvia** (``rinviare``): non si sa ancora. Il dato resta fuori come con «escludi», ma in sospeso: l'anomalia si
   ritrova tra le rinviate, un'affermazione è «rinviata» e non «rifiutata» (REQ-VAL-D7);
@@ -11,6 +11,10 @@ Le decisioni sono cinque, e ciascuna dice che cosa succede al dato:
   quella della fonte; per un'affermazione (fattoide): segnata come rifiutata, fuori dalle relazioni;
 - **Unire** (``unire``): per una coppia di schede che sono la stessa persona o lo stesso luogo (REQ-ARR-28);
 - **Dividi** (``dividere``): per una scheda che riunisce più persone, se il controllo ha trovato dove (REQ-VAL-22).
+- **Adattare** (``adattare``): si applica la correzione che il controllo propone (:func:`correzione`): la voce di rinvio,
+  la variante di un luogo o la scheda in fondo a una catena si riconduce alla principale (REQ-VAL-D1);
+- **Tenere entrambi** (``tenere entrambi``): le schede sono distinte. Se l'importazione, «adattare» o «unire» le aveva
+  unite si separano, e nessuna regola le riunisce da sola (REQ-VAL-D1).
 
 Quali decisioni si offrono dipende da che cosa indica l'anomalia (:func:`oggetto`): una scheda, una coppia di
 schede, un documento, un'affermazione, oppure nulla di preciso (un'osservazione sull'edizione o sulla base, che si
@@ -31,10 +35,12 @@ from apps.quality.models import Anomaly
 from rfm.errori import DatiNonValidi
 
 D = Anomaly.Decision
-VA_BENE, RINVIA, ESCLUDI, UNIRE, DIVIDI = D.ACCEPT, D.DEFER, D.REJECT, D.MERGE, D.SPLIT
+VA_BENE, RINVIA, ESCLUDI, UNIRE = D.ACCEPT, D.DEFER, D.REJECT, D.MERGE
+ADATTA, ENTRAMBI, DIVIDI = D.ADAPT, D.KEEP_BOTH, D.SPLIT
 #: le decisioni che tengono il dato fuori dalle reti (REQ-VAL-D7)
 TENGONO_FUORI = (RINVIA, ESCLUDI)
-ETICHETTE = {VA_BENE: "va bene", RINVIA: "rinvia", ESCLUDI: "escludi", UNIRE: "unire", DIVIDI: "dividi"}
+ETICHETTE = {VA_BENE: "va bene", RINVIA: "rinvia", ESCLUDI: "escludi", UNIRE: "unire",
+             ADATTA: "adattare", ENTRAMBI: "tenere entrambi", DIVIDI: "dividi"}
 REGOLE_UNITE = ("arco_oltre_una_vita", "attestazioni_separate")
 _ENTITA = re.compile(r"entita-(\d+)(?:-(\d+))?")
 _FATTOIDE = re.compile(r"^fattoide-(\d+)$")
@@ -45,7 +51,7 @@ SPIEGAZIONI = {
     ("scheda", RINVIA): "la scheda resta fuori da reti, Esplora e analisi finché non si decide",
     ("scheda", DIVIDI): "ogni gruppo di attestazioni diventa una scheda sua; quello con più menzioni resta su questa, con gli "
                         "identificativi (si annulla cambiando decisione)",
-    ("coppia", VA_BENE): "sono due schede diverse: restano separate",
+    ("coppia", VA_BENE): "le due schede restano come sono ora",
     ("coppia", UNIRE): "sono la stessa: le due schede si uniscono subito (si annulla dalla scheda)",
     ("documento", VA_BENE): "la data del documento resta e conta",
     ("documento", ESCLUDI): "la data del documento si mette da parte: eredita quella della fonte",
@@ -54,6 +60,11 @@ SPIEGAZIONI = {
     ("fattoide", ESCLUDI): "l'affermazione è rifiutata e non conta nelle relazioni",
     ("fattoide", RINVIA): "l'affermazione resta in sospeso e non conta nelle relazioni finché non si decide",
     ("nessuno", VA_BENE): "presa visione: nulla da cambiare nei dati",
+}
+#: valgono per una coppia di schede o per una correzione proposta, qualunque cosa indichi l'anomalia
+SPIEGAZIONI_SCHEDE = {
+    ADATTA: "la scheda che il controllo indica come variante si riconduce alla principale (si annulla con «tenere entrambi»)",
+    ENTRAMBI: "sono schede diverse: se sono unite si separano, e nessuna regola le riunisce da sola",
 }
 
 
@@ -88,21 +99,51 @@ def oggetto(a: Anomaly) -> dict:
     return {"tipo": "nessuno", "ids": []}
 
 
+def _dalla_fonte(chiavi: list[str]) -> dict:
+    from apps.prosopography.models import ExternalId
+    return {x.value: x.entity for x in ExternalId.objects.filter(scheme="source", value__in=chiavi).select_related("entity")}
+
+
+def correzione(a: Anomaly, ogg: dict | None = None) -> list[tuple]:
+    """La correzione che il controllo propone, come coppie (variante, principale): le stesse che l'importazione applica
+    quando la decisione predefinita è «adattare» (``rfm.validation``). Vuota se la regola non ne propone."""
+    from apps.prosopography.models import Entity
+    prove = a.evidence or {}
+    coppie: list[tuple] = []
+    if a.rule == "voce_di_rinvio":
+        voce, rinvio = (a.target or "").strip(), prove.get("rinvio") or ""
+        schede = _dalla_fonte([voce, rinvio])
+        coppie = [(schede.get(voce), schede.get(rinvio))]
+    elif a.rule == "identificativo_condiviso_luoghi_variante":
+        chiavi = [x.strip() for x in (a.target or "").split(",") if x.strip()]
+        voci = prove.get("voci") or []
+        tiene = next((k for k, voce in zip(chiavi, voci) if "oggi" not in voce), None)
+        if tiene and len(voci) == len(chiavi):
+            schede = _dalla_fonte(chiavi)
+            coppie = [(schede.get(k), schede.get(tiene)) for k in chiavi if k != tiene]
+    elif a.rule == "riconduzione_a_catena":
+        ids = (ogg or oggetto(a))["ids"]
+        schede = Entity.objects.in_bulk([*ids, prove.get("canonica") or 0])
+        coppie = [(schede.get(i), schede.get(prove.get("canonica"))) for i in ids]
+    return [(v, p) for v, p in coppie if v and p and v.pk != p.pk]
+
+
 def scelte(a: Anomaly, ogg: dict | None = None) -> list[str]:
-    tipo = (ogg or oggetto(a))["tipo"]
+    ogg = ogg or oggetto(a)
+    tipo = ogg["tipo"]
+    corregge = bool(correzione(a, ogg))
     if tipo == "coppia":
-        return [VA_BENE, UNIRE]
-    if tipo == "nessuno":
-        return [VA_BENE]
-    if tipo == "scheda" and a.rule in REGOLE_UNITE and len((a.evidence or {}).get("gruppi") or []) > 1:
-        return [VA_BENE, DIVIDI, RINVIA, ESCLUDI]
-    return [VA_BENE, RINVIA, ESCLUDI]
+        return [VA_BENE, ENTRAMBI, *([ADATTA] if corregge else []), UNIRE]
+    divisibile = tipo == "scheda" and a.rule in REGOLE_UNITE and len((a.evidence or {}).get("gruppi") or []) > 1
+    return [VA_BENE, *([ADATTA, ENTRAMBI] if corregge else []), *([DIVIDI] if divisibile else []),
+            *([] if tipo == "nessuno" else [RINVIA, ESCLUDI])]
 
 
-def spiega(tipo: str, a: Anomaly | None = None) -> dict[str, str]:
-    out = {d: SPIEGAZIONI[(tipo, d)] for d in (VA_BENE, RINVIA, ESCLUDI, UNIRE, DIVIDI) if (tipo, d) in SPIEGAZIONI}
-    if a is not None and (a.evidence or {}).get("divisione"):
-        out = {d: x if d == DIVIDI else f"le schede divise tornano una sola; {x}" for d, x in out.items()}
+def spiega(tipo: str, decisione: str, a: Anomaly | None = None) -> str:
+    """L'effetto di una decisione; con l'anomalia ``a``, anche ciò che si annulla di una divisione già fatta."""
+    out = SPIEGAZIONI.get((tipo, decisione)) or SPIEGAZIONI_SCHEDE.get(decisione, "")
+    if a is not None and (a.evidence or {}).get("divisione") and decisione != DIVIDI:
+        out = f"le schede divise tornano una sola; {out}"
     return out
 
 
@@ -248,10 +289,36 @@ def _divisione(a: Anomaly, pk: int, decisione: str, motivo: str, autore: str) ->
     return True
 
 
+def _su_unioni(a: Anomaly, ogg: dict, decisione: str, motivo: str, autore: str) -> int:
+    """«Adattare» e «tenere entrambi» (REQ-VAL-D1): quante schede si riconducono o si separano."""
+    from apps.prosopography.models import Entity
+    from apps.prosopography.unioni import riconduci, tieni_distinte
+    coppie = correzione(a, ogg)
+    n = 0
+    if decisione == ADATTA:
+        for v, p in coppie:
+            v.refresh_from_db()                        # la coppia di prima può averla appena cambiata
+            p.refresh_from_db()
+            n += riconduci(v, p, autore, motivo)
+        return n
+    prove = dict(a.evidence or {})
+    unione = prove.pop("unione", None)
+    nota = bool(coppie)
+    if not coppie:
+        schede = Entity.objects.in_bulk(ogg["ids"])
+        coppie = [tuple(schede[i] for i in ogg["ids"])]
+    for v, p in coppie:
+        v.refresh_from_db()
+        p.refresh_from_db()
+        n += tieni_distinte(v, p, autore, motivo, unione, variante_nota=nota)
+    a.evidence = prove
+    return n
+
+
 def applica(a: Anomaly, decisione: str, motivo: str, autore: str = "", ogg: dict | None = None) -> dict:
     """Mette in pratica la decisione sui dati (e toglie l'effetto di una decisione precedente). Non salva l'anomalia.
 
-    Con «va bene», ``trattenuto_da`` elenca i codici delle altre anomalie che tengono ancora fuori il dato."""
+    Quando il dato torna a contare, ``trattenuto_da`` elenca i codici delle altre anomalie che tengono ancora fuori il dato."""
     from apps.factoids.models import Factoid
     from apps.prosopography.models import Entity
     from apps.sources.models import Document
@@ -279,9 +346,11 @@ def applica(a: Anomaly, decisione: str, motivo: str, autore: str = "", ogg: dict
             else:
                 cambiato = _su_fattoide(a, o, decisione, altre)
             esito["cambiati"] += cambiato
-            if decisione == VA_BENE and trovate:
+            if decisione not in TENGONO_FUORI and trovate:
                 esito["trattenuto_da"] = [x.code for x in trovate]
         a.tiene_fuori = decisione in TENGONO_FUORI
+    if decisione in (ADATTA, ENTRAMBI):
+        esito["cambiati"] += _su_unioni(a, ogg, decisione, motivo, autore)
     elif tipo == "coppia" and decisione == UNIRE:
         from apps.prosopography.unioni import unisci
         schede = {e.pk: e for e in Entity.objects.filter(pk__in=ids)}
@@ -297,8 +366,10 @@ def applica(a: Anomaly, decisione: str, motivo: str, autore: str = "", ogg: dict
 
 def decidi(a: Anomaly, decisione: str, motivo: str, user=None) -> dict:
     """Decisione di un amministratore: effetto sui dati, poi l'anomalia rivista con chi, quando e perché."""
+    from django.db import transaction
     from django.utils import timezone
-    esito = applica(a, decisione, motivo, user.get_username() if user else "")
+    with transaction.atomic():                         # una decisione che non si può applicare non lascia metà effetto
+        esito = applica(a, decisione, motivo, user.get_username() if user else "")
     a.decision, a.reason = decisione, motivo
     a.decision_status = Anomaly.DecisionStatus.REVIEWED
     a.decided_by = user if getattr(user, "is_authenticated", False) else None
@@ -326,7 +397,8 @@ def _ha_effetto(a: Anomaly) -> bool:
 
 
 def riapplica(version) -> int:
-    """Dopo una rielaborazione i documenti si ricreano: gli effetti delle decisioni già prese si rimettono."""
+    """Dopo una rielaborazione i documenti si ricreano: gli effetti delle decisioni già prese si rimettono. Le unioni e
+    le separazioni no: stanno sulle schede, che restano, e rimetterle annullerebbe ciò che si è deciso dopo."""
     n = 0
     for a in Anomaly.objects.filter(version=version, decision_status=Anomaly.DecisionStatus.REVIEWED,
                                     decision__in=[VA_BENE, RINVIA, ESCLUDI]):
@@ -362,7 +434,8 @@ def eredita(version) -> int:
                 applica(a, p.decision, p.reason)
             except ValueError:                         # l'oggetto è cambiato: resta da rivedere
                 continue
-        # le decisioni di prima di REQ-VAL-G9 (adattare, tenere entrambi, rinviare senza effetto) passano com'erano, senza effetto
+        # «adattare» e «tenere entrambi» hanno già cambiato le schede, che sono le stesse; «rinviare» di prima di
+        # REQ-VAL-G9 passa com'era, senza effetto
         a.decision, a.reason = p.decision, f"dalla versione {prima.pk}: {p.reason}".strip()
         a.decision_status, a.decided_by, a.decided_at = Anomaly.DecisionStatus.REVIEWED, p.decided_by, p.decided_at
         a.save()
@@ -399,7 +472,12 @@ def decidi_molte(ids: list[int], decisione: str, motivo: str, utente, *, prova: 
         if prova:
             continue
         if amministratore:
-            decidi(a, decisione, motivo, utente)
+            try:
+                decidi(a, decisione, motivo, utente)
+            except DatiNonValidi:                      # per esempio due schede già unite: non ferma le altre
+                per_tipo[ogg["tipo"]] -= 1
+                saltate[ogg["tipo"]] += 1
+                continue
         else:
             Segnalazione.objects.update_or_create(anomaly=a, autore=utente,
                                                   defaults={"decision": decisione, "reason": motivo})
@@ -409,8 +487,8 @@ def decidi_molte(ids: list[int], decisione: str, motivo: str, utente, *, prova: 
     return {
         "totale": len(ids), "azione": "decide" if amministratore else "segnala", "prova": prova,
         "stima": fattore != 1, "fatte": fatte, "saltate": stima(sum(saltate.values())),
-        "per_tipo": [{"tipo": t, "n": stima(n), "effetto": SPIEGAZIONI.get((t, decisione), "")}
-                     for t, n in per_tipo.most_common()],
+        "per_tipo": [{"tipo": t, "n": stima(n), "effetto": spiega(t, decisione)}
+                     for t, n in per_tipo.most_common() if n],
         "saltate_per_tipo": [{"tipo": t, "n": stima(n)} for t, n in saltate.most_common()],
         "etichetta": ETICHETTE.get(decisione, decisione),
     }

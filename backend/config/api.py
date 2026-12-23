@@ -26,6 +26,7 @@ from apps.prosopography.models import (Arricchimento, DatoEsterno, DecisionePers
                                          Proposta)
 from apps.prosopography.regesta import tappe_da_presenze
 from apps.sources.datazione import per_documento
+from apps.prosopography.wikidata import avvisi as avvisi_dato
 from apps.prosopography.wikidata import decidi as decidi_dato
 from apps.prosopography.tipo import cambia_tipo
 from apps.prosopography.vista import Vista, applica_proposta, inverti_unione, separa_comune, verifica
@@ -145,8 +146,7 @@ class AnomalySerializer(serializers.ModelSerializer):
         """Le decisioni possibili, ciascuna con il suo effetto sui dati (REQ-VAL-G9)."""
         from apps.quality.effetti import ETICHETTE, scelte, spiega
         o = self._oggetto(obj)
-        effetti = spiega(o["tipo"], obj)
-        return [{"decisione": d, "etichetta": ETICHETTE[d], "effetto": effetti[d]} for d in scelte(obj, o)]
+        return [{"decisione": d, "etichetta": ETICHETTE[d], "effetto": spiega(o["tipo"], d, obj)} for d in scelte(obj, o)]
 
 
 class ValidationRunSerializer(serializers.ModelSerializer):
@@ -860,10 +860,9 @@ class AnomalyViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.
         decision = request.data.get("decision")
         reason = (request.data.get("reason") or "").strip()
         prova = bool(request.data.get("prova"))
-        if decision not in (Anomaly.Decision.ACCEPT, Anomaly.Decision.DEFER, Anomaly.Decision.REJECT,
-                            Anomaly.Decision.MERGE):
-            return Response({"errore": "decisione: «accettare» (va bene), «rinviare», «rifiutare» (escludi) o «unire»"},
-                            status=400)
+        if decision not in Anomaly.Decision.values:
+            return Response({"errore": "decisione: «accettare» (va bene), «rinviare», «rifiutare» (escludi), «adattare», "
+                                       "«tenere entrambi» o «unire»"}, status=400)
         if not prova and not reason:
             return Response({"errore": "la motivazione è obbligatoria"}, status=400)
         qs = self._selezione(request.data)
@@ -948,7 +947,8 @@ class AnomalyViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.
     def decide(self, request, pk=None):
         """La decisione finale, solo amministratori, con il suo effetto sui dati (REQ-VAL-G9): «accettare» (va bene),
         «rinviare» (fuori finché non si decide), «rifiutare» (escludi), «unire» per una coppia di schede,
-        «dividere» per una scheda che riunisce più persone. Le segnalazioni restano come storia."""
+        «tenere entrambi» (schede distinte, separate se erano unite), «adattare» (la correzione proposta dal controllo:
+        REQ-VAL-D1), «dividere» per una scheda che riunisce più persone. Le segnalazioni restano come storia."""
         from apps.quality.effetti import decidi, scelte
         anomaly = self.get_object()
         decision = request.data.get("decision")
@@ -1309,7 +1309,8 @@ class PropostaViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
         concordanze tra documenti e relazioni da rivedere, in un elenco solo. Filtri: ``tipi``
         (scheda,citazione,data,wikidata,concordanza,relazione),
         ``stato`` (attesa, accettata, rifiutata, tutte), ``scheda``, ``fonte``, ``q``, e per le relazioni ``livello``,
-        ``origine``, ``tipo_relazione``; ``ordine`` vecchie o recenti; ``inizio`` e ``quante`` (al più 100). Chi non
+        ``origine``, ``tipo_relazione``, per gli archivi esterni ``dato`` (parentela, carica, evento, identificativo,
+        luogo); ``ordine`` vecchie o recenti; ``inizio`` e ``quante`` (al più 100). Chi non
         amministra vede solo le sue proposte."""
         f = coda.Filtri.da(request.query_params)
         if f.errori:
@@ -1469,12 +1470,16 @@ class DatoEsternoSerializer(serializers.ModelSerializer):
     entita_scheda = SchedaBreve(source="entita", read_only=True)
     oggetto_scheda = SchedaBreve(source="oggetto", read_only=True)
     decisa_da = serializers.SlugRelatedField(slug_field="username", read_only=True)
+    avvisi = serializers.SerializerMethodField()
+
+    def get_avvisi(self, d) -> list[str]:
+        return avvisi_dato(d)
 
     class Meta:
         model = DatoEsterno
         fields = ["id", "entita", "entita_scheda", "archivio", "elemento", "revisione", "letto_il", "proprieta",
                   "tipo", "rapporto", "oggetto_qid", "oggetto", "oggetto_scheda", "etichetta", "anno_da", "anno_a",
-                  "tempo", "rango", "riferimenti", "stato", "motivazione", "decisa_da", "decisa_il"]
+                  "tempo", "rango", "riferimenti", "stato", "motivazione", "decisa_da", "decisa_il", "avvisi"]
 
 
 class DatoEsternoViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
@@ -1502,7 +1507,11 @@ class DatoEsternoViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
             return Response({"errore": "esito: accettato o rifiutato"}, status=400)
         if not motivazione:
             return Response({"errore": "serve una motivazione"}, status=400)
-        return Response(DatoEsternoSerializer(decidi_dato(dato, request.user, esito == "accettato", motivazione)).data)
+        try:
+            dato = decidi_dato(dato, request.user, esito == "accettato", motivazione)
+        except DatiNonValidi as exc:
+            return Response({"errore": messaggio(exc)}, status=400)
+        return Response(DatoEsternoSerializer(dato).data)
 
 
 class DocumentoBreve(serializers.Serializer):
@@ -1974,7 +1983,7 @@ def voce_coda(tipo: str, o, request, tratti=None, tipi=None) -> dict:
     if tipo == "wikidata":
         d = DatoEsternoSerializer(o, context=ctx).data
         return {"autore": NOMI_ARCHIVI.get(d["archivio"], d["archivio"]), "quando": d["letto_il"], "fonte": None, "contesto": None,
-                "schede": [x for x in (d["entita_scheda"], d["oggetto_scheda"]) if x], "avvisi": [], "nota": "",
+                "schede": [x for x in (d["entita_scheda"], d["oggetto_scheda"]) if x], "avvisi": d["avvisi"], "nota": "",
                 "motivazione": d["motivazione"], "decisa_da": d["decisa_da"], "decisa_il": d["decisa_il"],
                 "stato_proprio": d["stato"], "dettaglio": d}
     if tipo == "concordanza":

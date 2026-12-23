@@ -209,10 +209,10 @@ def _wikidata():
 
 
 register(PluginInfo(
-    kind="enricher", name="wikidata-biografie", version="0.1.0", factory=_wikidata,
-    description="Date di nascita e morte, floruit, cariche, eventi e parentele delle persone identificate, con "
-                "elemento, revisione, rango, riferimenti, precisione e calendario; parentele nuove come proposte "
-                "per gli amministratori; i dati decisi restano quando si rilegge",
+    kind="enricher", name="wikidata-biografie", version="0.2.0", factory=_wikidata,
+    description="Date di nascita e morte, floruit, cariche, eventi, parentele e identificativi VIAF e GND delle "
+                "persone identificate, con elemento, revisione, rango, riferimenti, precisione e calendario; ciò che "
+                "manca alla base, tranne le date, come proposta per gli amministratori; i dati decisi restano quando si rilegge",
     references=["Vrandečić e Krötzsch 2014", "Piscopo et al. 2017", "Shenoy et al. 2022", "Dupin de Beyssat 2025",
                 "Fantoli et al. 2026"],
 ))

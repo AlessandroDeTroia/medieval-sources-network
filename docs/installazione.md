@@ -94,7 +94,7 @@ poi `docker compose up -d`. Per chiuderla di nuovo basta togliere la riga (o las
 
 Chi non ha fatto l'accesso:
 
-- arriva a Esplora dalla pagina iniziale, e nel menu vede solo Esplora e «Accedi»;
+- arriva a Esplora dalla pagina iniziale, e nel menu vede solo Esplora, «Il progetto» (la presentazione del portale, REQ-UI-49) e «Accedi»;
 - usa Esplora come chi ha un account, nelle due modalità: domande, filtri, grafo, mappa, linea del tempo, livelli delle
   relazioni, passi di un legame, misure ed esportazione di ciò che vede;
 - non vede reti salvate, decisioni personali né collegamenti alle schede e al lettore: i nomi e le fonti restano scritti,
