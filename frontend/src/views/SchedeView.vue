@@ -194,7 +194,8 @@ const archivi = (e: Entity) => e.external_ids.filter(x => !x.ignored && x.scheme
   <p v-if="error" class="error" role="alert">{{ error }}</p>
 
   <p v-if="f.menzioni === 'senza'" class="muted small">Nessuna fonte in uso cita queste schede: la fonte è stata cancellata o aggiornata, oppure
-    le elenca nell'indice senza nominarle nel testo. Restano nella base e tornano nell'elenco se una fonte in uso le cita.</p>
+    le elenca nell'indice senza nominarle nel testo. Tornano nell'elenco se una fonte in uso le cita. Ogni notte si
+    eliminano quelle che nessuna versione cita e su cui nessuno ha lavorato.</p>
   <p v-if="carico && !schede.length" class="primo"><Rotella testo="Carico le schede…" /></p>
   <div class="attende" :aria-busy="carico && !allungo && !rileggo && !!schede.length">
   <ul class="carte">

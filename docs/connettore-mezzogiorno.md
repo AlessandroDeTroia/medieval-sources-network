@@ -381,7 +381,7 @@ queste figure, le persone identificate sono 12 su 54 (0,22, sotto la soglia crit
 **Edizioni già importate.** Vanno rielaborate (`manage.py rielabora_versione --fonte <slug>`): il file non è cambiato,
 quindi una nuova importazione non creerebbe una versione.
 Prova su una base temporanea con le due edizioni: 36 persone hanno ora Wikidata (prima nessuna) e 63 schede di persona,
-sostituite da quelle identificate, restano senza menzioni e finiscono dietro il filtro omonimo dell'elenco.
+sostituite da quelle identificate, restano senza menzioni e finiscono dietro il filtro omonimo dell'elenco; la pulizia notturna toglie quelle che nessuna versione cita (REQ-AGG-11).
 
 **L'indice delle persone del sito** (`data/indici.json`) non si importa: su 105.698 voci solo 31 sono collegate a
 un'identità. Le altre sono nomi riconosciuti in automatico, con gli omonimi riuniti in una voce.
