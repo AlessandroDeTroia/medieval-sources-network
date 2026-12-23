@@ -10,7 +10,7 @@
 import { BookOpen, Check, Filter, Pencil, Undo2, X } from 'lucide-vue-next'
 import { computed, ref, watch } from 'vue'
 import { ORIGINI_RELAZIONE, RELAZIONI_CONCORDANZA, type DataCorretta, type DocumentoBreve, type EsitoVoce, type SceltaTraOmonime, type SchedaBreve, type VoceCoda } from '../api'
-import { TIPO_ENTITA } from '../etichette'
+import { NOMI_ARCHIVIO, TIPO_ENTITA, urlArchivio } from '../etichette'
 import { EFFETTI, MOTIVO_SEMPRE, NOME_TIPO, motivazioneNecessaria, titoloVoce } from '../proposte'
 import CorreggiData from './CorreggiData.vue'
 
@@ -176,7 +176,7 @@ defineExpose({ decidi, correggi, motiva: () => campoMotivo.value?.focus() })
         <dt>Dato</dt><dd>{{ voce.dettaglio.tipo }}<template v-if="voce.dettaglio.rapporto"> ({{ voce.dettaglio.rapporto }})</template>:
           {{ voce.dettaglio.etichetta }}<template v-if="voce.dettaglio.anno_da"> · {{ voce.dettaglio.anno_da }}<template
             v-if="voce.dettaglio.anno_a && voce.dettaglio.anno_a !== voce.dettaglio.anno_da">–{{ voce.dettaglio.anno_a }}</template></template></dd>
-        <dt>Da</dt><dd><a :href="`https://www.wikidata.org/wiki/${voce.dettaglio.elemento}`" rel="noopener" target="_blank">{{ voce.dettaglio.elemento }}</a>,
+        <dt>Da</dt><dd><a :href="urlArchivio(voce.dettaglio.archivio, voce.dettaglio.elemento)" rel="noopener" target="_blank">{{ NOMI_ARCHIVIO[voce.dettaglio.archivio] }} {{ voce.dettaglio.elemento }}</a>,
           proprietà {{ voce.dettaglio.proprieta }} · {{ voce.dettaglio.riferimenti }} {{ voce.dettaglio.riferimenti === 1 ? 'riferimento' : 'riferimenti' }}</dd>
       </template>
       <template v-else-if="voce.tipo === 'concordanza'">

@@ -907,7 +907,7 @@ export interface Relazione {
 }
 export const ORIGINI_RELAZIONE: Record<string, string> = {
   fonte: 'dichiarata dalla fonte', modulo: 'dalle formule (inferenza)', studioso: 'letta da uno studioso',
-  esterno: 'fonte esterna', wikidata: 'Wikidata (accettata)', deduzione: 'dedotta', copresenza: 'co-presenza',
+  esterno: 'fonte esterna', wikidata: 'Wikidata (accettata)', 'norman-sicily': 'Norman Sicily Project (accettata)', deduzione: 'dedotta', copresenza: 'co-presenza',
 }
 
 // ------------------------------------------------------------------ proposte verso Textor (REQ-CON-11, REQ-CON-13)

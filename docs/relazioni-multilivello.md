@@ -15,7 +15,7 @@ Nello stesso ambito di Esplora (fonti, portale, raccolta, periodo, tipi di sched
 | fonte | relazioni marcate dalla fonte | sempre |
 | formule | relazioni del modulo delle formule (`rfm.relazioni`) | se convalidate o corrette; le altre solo con «inferenze» (REQ-RET-03) |
 | studioso | relazioni lette in un passo e aggiunte dal Lettore | sempre: sono interpretazioni dichiarate, con il nome di chi le ha registrate |
-| Wikidata | parentele (padre, madre, figli, coniuge, fratelli) verso altre schede del portale | se un amministratore le ha accettate; su richiesta anche quelle da decidere |
+| Wikidata, Norman Sicily Project | parentele (padre, madre, figli, coniuge, fratelli) verso altre schede del portale | se un amministratore le ha accettate; su richiesta anche quelle da decidere |
 | co-presenza | chi è citato con chi, nell'unità scelta (frase, paragrafo, atto) | come livello a sé, spegnibile |
 
 Le relazioni rifiutate non entrano mai. Ogni scheda è letta nella sua forma canonica, e le schede escluse dalle reti

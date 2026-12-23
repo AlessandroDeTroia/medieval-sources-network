@@ -83,6 +83,22 @@ describe('Da Wikidata nella scheda', () => {
     expect(wrapper.text()).toContain('serve una motivazione')
   })
 
+  it('REQ-ARR-34 i dati del Norman Sicily Project stanno in un riquadro proprio, con licenza e date come scritte', async () => {
+    get.mockImplementation(async (path: string) => path === 'sessione/'
+      ? { autenticato: false, utente: null, amministratore: false, accesso_riservato: false }
+      : [...DATI, dato({ id: 9, archivio: 'norman-sicily', elemento: '3215194', proprieta: 'birthDate', riferimenti: 0, anno_da: 1067, anno_a: 1077,
+        tempo: { tempo: { da: 1067, a: 1077, precisione: 'circa', data: null, calendario: '', testo: 'ca. 1072' } } })])
+    const { wrapper } = await monta(DatiWikidata, { entita: 1 })
+    const [wikidata, normanni] = wrapper.findAll('section')
+    expect(wikidata.text()).toContain('Da Wikidata')
+    expect(wikidata.text()).not.toContain('ca. 1072')
+    expect(normanni.text()).toContain('Dal Norman Sicily Project')
+    expect(normanni.text()).toContain('ca. 1072')
+    expect(normanni.text()).not.toContain('senza riferimenti')
+    expect(normanni.find('a[href="https://www.normansicily.org/people/3215194"]').exists()).toBe(true)
+    expect(normanni.find('a[href="https://creativecommons.org/licenses/by/4.0/"]').exists()).toBe(true)
+  })
+
   it('REQ-ARR-20 senza dati la sezione non compare', async () => {
     const { wrapper } = await monta(DatiWikidata, { entita: 2 })
     expect(wrapper.text()).toBe('')

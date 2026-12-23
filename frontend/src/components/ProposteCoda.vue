@@ -409,7 +409,7 @@ const ESITO_BREVE: Record<string, string> = { accettata: 'accettata', rifiutata:
                 <button type="button" class="secondary" :disabled="lavoro || !insieme.tipo" :aria-busy="inCorso === 'insieme-correggi'" @click="prepara('correggi')">Correggi…</button>
               </template>
             </div>
-            <p v-if="motivoMancante" class="muted small">Date e dati da Wikidata si decidono solo con una motivazione: senza, si saltano.</p>
+            <p v-if="motivoMancante" class="muted small">Date e dati da archivi esterni si decidono solo con una motivazione: senza, si saltano.</p>
           </template>
           <div v-if="anteprima && insieme.esito" class="anteprima" role="alert">
             <p><strong>Prima di confermare</strong> ({{ NOME_ESITO[insieme.esito] }}):</p>

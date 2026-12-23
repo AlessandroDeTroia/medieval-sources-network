@@ -7,6 +7,7 @@
 import { ArrowUpRight } from 'lucide-vue-next'
 import { ORIGINI_RELAZIONE } from '../api'
 import { breve } from '../esplora'
+import { NOMI_ARCHIVIO } from '../etichette'
 import { visitatore } from '../sessione'
 
 export interface SchedaBreve { id: number; label: string; kind: string }
@@ -53,7 +54,7 @@ const STATO_BREVE: Record<string, string> = { 'non verificato': 'da rivedere', c
             <RouterLink v-else-if="v.versione && v.documento_id" class="apri small" :title="`Apri il passo nel lettore: ${v.fonte ?? ''}`"
                         :to="{ name: 'lettore', params: { version: v.versione }, query: { documento: String(v.documento_id) } }">{{ v.fonte ?? 'fonte' }} <ArrowUpRight :size="12" aria-hidden="true" /></RouterLink>
           </template>
-          <p v-else-if="v.origine === 'wikidata'" class="passo muted">Da Wikidata, accettata da un amministratore: non viene da un passo delle fonti.</p>
+          <p v-else-if="NOMI_ARCHIVIO[v.origine]" class="passo muted">Da {{ NOMI_ARCHIVIO[v.origine] }}, accettata da un amministratore: non viene da un passo delle fonti.</p>
         </li>
       </ul>
     </section>

@@ -35,7 +35,7 @@ export const cifra = (n: number) => (n > 99 ? '99+' : String(n))
 export function descrivi(d: DaDecidere): string {
   if (!d.totale) return 'nessuna proposta da decidere'
   const parti = [[d.schede, 'sulle schede'], [d.citazioni, 'sulle citazioni'], [d.date, 'di date nel testo'],
-    [d.wikidata ?? 0, 'da Wikidata'], [d.concordanze ?? 0, 'di concordanze tra documenti'],
+    [d.wikidata ?? 0, 'da archivi esterni'], [d.concordanze ?? 0, 'di concordanze tra documenti'],
     [d.relazioni ?? 0, 'di relazioni da rivedere']]
     .filter(([n]) => n).map(([n, t]) => `${n} ${t}`)
   return `${d.totale} ${d.totale === 1 ? 'proposta' : 'proposte'} da decidere: ${parti.join(', ')}`
@@ -47,7 +47,7 @@ export const TIPI_VOCE: { tipo: TipoVoce; nome: string; uno: string }[] = [
   { tipo: 'scheda', nome: 'Schede', uno: 'scheda' },
   { tipo: 'citazione', nome: 'Citazioni', uno: 'citazione' },
   { tipo: 'data', nome: 'Date', uno: 'data nel testo' },
-  { tipo: 'wikidata', nome: 'Wikidata', uno: 'dato da Wikidata' },
+  { tipo: 'wikidata', nome: 'Archivi esterni', uno: 'dato da un archivio esterno' },
   { tipo: 'concordanza', nome: 'Concordanze', uno: 'concordanza' },
   { tipo: 'relazione', nome: 'Relazioni', uno: 'relazione' },
 ]
@@ -86,7 +86,7 @@ export function titoloVoce(v: VoceCoda): string {
   }
 }
 
-/** I tipi per cui la motivazione serve sempre, anche accettando: date, dati da Wikidata, concordanze. */
+/** I tipi per cui la motivazione serve sempre, anche accettando: date, dati da archivi esterni, concordanze. */
 export const MOTIVO_SEMPRE: ReadonlySet<TipoVoce> = new Set(['data', 'wikidata', 'concordanza'])
 /** Serve la motivazione? Per quei tipi sempre; per gli altri per rifiutare e correggere. */
 export const motivazioneNecessaria = (tipo: TipoVoce, esito: EsitoVoce) => MOTIVO_SEMPRE.has(tipo) || esito !== 'accetta'
@@ -99,7 +99,7 @@ export const EFFETTI: Record<TipoVoce, Partial<Record<EsitoVoce, string>>> = {
     rifiuta: 'la marcatura resta com\'è; chi ha proposto legge la motivazione' },
   data: { accetta: 'la data diventa la data propria del passo, in Esplora e nei profili', rifiuta: 'il passo resta senza questa data',
     correggi: 'la data corretta diventa la data propria del passo; la lettura del modulo resta registrata' },
-  wikidata: { accetta: 'il dato entra nella base, con la provenienza da Wikidata dichiarata', rifiuta: 'il dato resta fuori dalla base' },
+  wikidata: { accetta: 'il dato entra nella base, con la provenienza dall\'archivio esterno dichiarata', rifiuta: 'il dato resta fuori dalla base' },
   concordanza: { accetta: 'i due documenti si legano nel Lettore e, se sono lo stesso atto, una copia o un regesto, nelle reti la loro co-presenza conta una volta sola',
     rifiuta: 'i due documenti restano separati e la coppia non si ripropone' },
   relazione: { accetta: 'la relazione è convalidata ed entra nelle reti a più livelli',

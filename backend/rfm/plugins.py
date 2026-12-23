@@ -201,6 +201,21 @@ register(PluginInfo(
 ))
 
 
+def _norman_sicily():
+    from apps.prosopography.normansicily import aggiorna   # import tardivo: rfm non dipende da Django
+    return aggiorna
+
+
+register(PluginInfo(
+    kind="enricher", name="norman-sicily", version="0.1.0", factory=_norman_sicily,
+    description="Date di nascita e morte, titoli e parentele dal Norman Sicily Project (Hayes e Hayes, CC BY 4.0) per "
+                "le persone con lo stesso identificativo Wikidata; parentele nuove come proposte per gli "
+                "amministratori; i dati decisi restano quando si rilegge",
+    references=["Norman Sicily Project (Hayes e Hayes), insieme di dati del 5 novembre 2026"],
+    documentazione="docs/norman-sicily.md",
+))
+
+
 def _abbinamento():
     from apps.quality.portal import duplicates   # import tardivo: rfm non dipende da Django
     return duplicates
