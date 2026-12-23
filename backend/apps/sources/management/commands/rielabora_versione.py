@@ -32,7 +32,8 @@ class Command(BaseCommand):
             raise CommandError("indicare i numeri di versione, --fonte oppure --tutte")
         if not qs.exists():
             raise CommandError("nessuna versione corrispondente")
-        for v in qs:
+        for pk in list(qs.values_list("pk", flat=True)):         # una alla volta: ognuna porta diagnosi e metadati pesanti
+            v = SourceVersion.objects.select_related("source").get(pk=pk)
             r = rielabora_versione(v)
             p, d = r["prima"], r["dopo"]
             extra = f"; coreferenza riapplicata: {r['coreferenza']}" if r["coreferenza"] else ""

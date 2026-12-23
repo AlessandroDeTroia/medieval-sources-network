@@ -289,3 +289,29 @@ def test_importazione_in_coda_avvia_i_controlli_globali(fonte, fixture_path):
     from apps.sources.tasks import import_source_version
     import_source_version(fonte.pk, str(fixture_path))
     assert ValidationRun.objects.filter(scope="portale", trigger="importazione").exists()
+
+
+@pytest.mark.req("REQ-VAL-G1", "REQ-NF-19")
+def test_controlli_a_blocchi_e_versioni_una_alla_volta(versione, monkeypatch):
+    """L'esito non dipende da quante anomalie si confrontano insieme, e chi raccoglie le esecuzioni non trattiene le
+    versioni, che portano diagnosi e metadati pesanti."""
+    from apps.quality import controls, deposito
+    monkeypatch.setattr(controls, "BLOCCO", 2)
+    monkeypatch.setattr(deposito, "BLOCCO", 2)
+    schede = [Entity.objects.create(kind="person", label=f"Senza menzioni {i}") for i in range(7)]
+    prima = validate_portal().stats
+    assert prima["per_regola"]["entita_senza_menzioni_portale"] == prima["nuove"] == 7
+    decisa = Anomaly.objects.get(target=f"entita-{schede[0].pk}")
+    decisa.decision_status, decisa.reason = Anomaly.DecisionStatus.REVIEWED, "vista"
+    decisa.save()
+    schede[1].delete()
+    Entity.objects.filter(pk=schede[2].pk).update(label="Altro nome")
+    run = validate_portal()
+    assert (run.stats["nuove"], run.stats["ancora_presenti"], run.stats["non_piu_rilevate"]) == (0, 6, 1)
+    decisa.refresh_from_db()
+    assert decisa.active and decisa.reason == "vista" and decisa.last_run == run
+    assert "Altro nome" in Anomaly.objects.get(target=f"entita-{schede[2].pk}").message
+    trovate = deposito.Deposito(range(5))
+    trovate.aggiungi([5])
+    assert len(trovate) == 6 and list(trovate) == list(trovate) == [0, 1, 2, 3, 4, 5]
+    assert all(not r._state.fields_cache.get("version") for r in run_all(portal=False))

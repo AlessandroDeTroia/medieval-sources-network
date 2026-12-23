@@ -24,6 +24,7 @@ from __future__ import annotations
 import math
 import re
 from collections import defaultdict
+from collections.abc import Iterator
 
 from django.db.models import Count
 
@@ -31,6 +32,7 @@ from apps.factoids.models import Mention
 from apps.networks.models import NetworkRun
 from apps.prosopography.models import Entity, ExternalId
 from apps.quality.controls import Finding
+from apps.quality.deposito import Deposito
 from apps.sources.models import SourceVersion
 from rfm import abbinamento
 from rfm.similarity import candidate_pairs
@@ -83,7 +85,7 @@ def _vicini(person_ids) -> dict[int, set[int]]:
     return out
 
 
-def _persone(entities, sources, ext, params) -> list[Finding]:
+def _persone(entities, sources, ext, params) -> Iterator[Finding]:
     persone = [e for e in entities if e.kind == "person"]
     nomi = {e.pk: abbinamento.analizza(e.label) for e in persone}
     chiavi = {pk: n.chiave for pk, n in nomi.items()}
@@ -91,28 +93,30 @@ def _persone(entities, sources, ext, params) -> list[Finding]:
     schede = [abbinamento.scheda(e.pk, sources.get(e.pk) or {"?"}, e.label,
                                  {chiavi[v] for v in vicini.get(e.pk, ()) if v in chiavi}, nome=nomi[e.pk])
               for e in persone]
-    giudizi, modello = abbinamento.giudica(
+    giudizi, modello = abbinamento.giudizi(
         schede, float(params.get("soglia_probabile", .9)), float(params.get("soglia_possibile", .5)),
         abbinamento.stima(schede, params.get("m")), params.get("nomi_nudi", "esclusi"))
-    out, viste = [], set()
     for g in giudizi:
         a, b = sorted((g.a.id, g.b.id))
-        if (a, b) in viste or (ext[a] and ext[b] and not (ext[a] & ext[b])):
+        if ext.get(a) and ext.get(b) and not (ext[a] & ext[b]):
             continue                                     # identificativi esterni diversi: persone diverse
-        viste.add((a, b))
         la, lb = (g.a.etichetta, g.b.etichetta) if g.a.id == a else (g.b.etichetta, g.a.etichetta)
-        out.append(Finding(
+        yield Finding(
             rule="duplicato_candidato", level=BASE, target=f"entita-{a}, entita-{b}",
             severity="media" if g.esito == "probabile" else "",
             message=f"Forse la stessa persona: «{la}» e «{lb}» ({abbinamento.descrivi(g)}; fonti "
                     f"{', '.join(sorted(sources[a]))} / {', '.join(sorted(sources[b]))})",
             evidence={"entita": [a, b], "etichette": [la, lb], "probabilita": g.probabilita, "esito": g.esito,
                       "peso": g.peso, "campi": g.campi, "modulo": f"{abbinamento.MODULO} {abbinamento.VERSIONE}",
-                      "a_priori": round(modello.a_priori(g.a, g.b), 5)}))
-    return out
+                      "a_priori": round(modello.a_priori(g.a, g.b), 5)})
 
 
 def duplicates(params: dict) -> list[Finding]:
+    return list(duplicati(params))
+
+
+def duplicati(params: dict) -> Iterator[Finding]:
+    """I duplicati candidati, uno alla volta: con le omonimie di molte fonti sono decine di migliaia."""
     threshold = float(params.get("soglia_jaro_winkler", 0.92))
     block = int(params.get("blocco", 3))
     distanza_massima = float(params.get("distanza_massima_km", 50))
@@ -124,7 +128,7 @@ def duplicates(params: dict) -> list[Finding]:
                        .values_list("entity_id", "value")):
         ext[eid].add(value)
     by_id = {e.pk: e for e in entities}
-    out = _persone(entities, sources, ext, params)
+    yield from _persone(entities, sources, ext, params)
     for kind in sorted({e.kind for e in entities} - {"person"}):
         # un elemento per ogni fonte dell'entità: si confrontano solo entità di fonti diverse
         items = [(e.pk, src, e.label) for e in entities if e.kind == kind for src in sorted(sources.get(e.pk) or {"?"})]
@@ -132,7 +136,7 @@ def duplicates(params: dict) -> list[Finding]:
         for a, b, score in candidate_pairs(items, threshold, block):
             if a == b or (sources.get(a, set()) & sources.get(b, set())):
                 continue                                 # stessa fonte: le voci distinte dell'indice sono volute
-            if ext[a] and ext[b] and not (ext[a] & ext[b]):
+            if ext.get(a) and ext.get(b) and not (ext[a] & ext[b]):
                 continue                                 # identificativi esterni diversi: entità diverse
             pair = tuple(sorted((a, b)))
             pairs[pair] = max(score, pairs.get(pair, 0))
@@ -142,13 +146,12 @@ def duplicates(params: dict) -> list[Finding]:
             if km is not None and km > distanza_massima:
                 continue                                 # omonimi lontani: luoghi diversi
             dove = f", a {km:.0f} km" if km is not None else ""
-            out.append(Finding(
+            yield Finding(
                 rule="duplicato_candidato", level=BASE, target=f"entita-{a}, entita-{b}",
                 message=f"Possibile stesso {'luogo' if kind == 'place' else 'gruppo'}: «{ea.label}» e «{eb.label}» "
                         f"(somiglianza del nome {score:.2f}{dove}, fonti {', '.join(sorted(sources[a]))} / {', '.join(sorted(sources[b]))})",
                 evidence={"entita": [a, b], "etichette": [ea.label, eb.label], "somiglianza": score,
-                          "soglia": threshold, **({"distanza_km": round(km, 1)} if km is not None else {})}))
-    return out
+                          "soglia": threshold, **({"distanza_km": round(km, 1)} if km is not None else {})})
 
 
 def shared_identifiers() -> list[Finding]:
@@ -323,17 +326,19 @@ def wikidata_coherence() -> list[Finding]:
     return out
 
 
-def portal_findings(policy: dict) -> list[Finding]:
+def portal_findings(policy: dict) -> Deposito:
     """Tutti i controlli dell'intera base. Le opzioni del modulo «abbinamento-persone» (pannello «Moduli», REQ-UI-30)
     prevalgono sui parametri della politica; con l'unione automatica accesa, le coppie molto probabili si uniscono
-    prima di diventare anomalie (REQ-ARR-28)."""
+    prima di diventare anomalie (REQ-ARR-28). I risultati si scrivono su disco man mano (``Deposito``)."""
     from apps.prosopography.unioni import unioni_automatiche
     from apps.sources.opzioni import valori
     params = {**policy.get("parametri", {}).get("duplicati", {}), **valori("rule", "abbinamento-persone")}
-    doppi = duplicates(params)
-    if unioni_automatiche(doppi):                      # dopo le unioni le coppie si ricalcolano sulle schede rimaste
-        doppi = duplicates(params)
+    trovate = Deposito(duplicati(params))
+    if unioni_automatiche(trovate):                    # dopo le unioni le coppie si ricalcolano sulle schede rimaste
+        trovate = Deposito(duplicati(params))
     from apps.quality.doppioni import identificativi_in_contrasto, stessa_fonte
-    return (doppi + stessa_fonte(params) + shared_identifiers() + identificativi_in_contrasto() + merge_chains()
-            + without_mentions() + stale_networks() + incoherent_relations() + wikidata_coherence())
-
+    trovate.aggiungi(stessa_fonte(params))
+    for controllo in (shared_identifiers, identificativi_in_contrasto, merge_chains, without_mentions, stale_networks,
+                      incoherent_relations, wikidata_coherence):
+        trovate.aggiungi(controllo())
+    return trovate

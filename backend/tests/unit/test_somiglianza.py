@@ -30,4 +30,4 @@ def test_coppie_candidate_solo_tra_gruppi_diversi_e_nello_stesso_blocco():
     pairs = {(a, b) for a, b, _ in candidate_pairs(items, threshold=0.92)}
     assert pairs == {(1, 2), (2, 3)}
     assert all(s >= 0.92 for *_, s in candidate_pairs(items))
-    assert candidate_pairs([(1, "a", ""), (2, "b", "")]) == []          # nomi vuoti: nessun blocco
+    assert list(candidate_pairs([(1, "a", ""), (2, "b", "")])) == []          # nomi vuoti: nessun blocco

@@ -75,3 +75,19 @@ def test_numeri_tali_e_quali_e_compagni_in_proporzione():
     assert all(c["campo"] != "compagni" for c in g.campi) and g.esito == "possibile"   # 2 su 100: per caso
     c = voce(3, "place", "Bari", compagni={1000, 1001, 7})
     assert any(c_["campo"] == "compagni" and c_["livello"] == "molti" for c_ in giudica_coppia(b, c).campi)
+
+
+@pytest.mark.req("REQ-NF-19")
+def test_una_coppia_con_piu_parole_comuni_esce_una_volta_sola():
+    from itertools import combinations
+
+    from rfm import abbinamento, abbinamento_luoghi as al
+    cfg = abbinamento.carica()
+    nomi = ["Monte Sancti Angeli", "Mons Sancti Angeli", "Castrum Montis", "Sancti Angeli de Monte", "Troia", "Castrum Troie"]
+    voci = [al.Voce(i, "place", n).prepara(cfg) for i, n in enumerate(nomi)]
+    blocchi = list(al._blocchi(voci).values())
+    attese = {(a.id, b.id) for m in blocchi for a, b in combinations(m, 2)}
+    trovate = [(a.id, b.id) for a, b in al.candidate(voci)]
+    assert len(trovate) == len(set(trovate)) == len(attese) and set(trovate) == attese
+    assert sum(len(m) * (len(m) - 1) // 2 for m in blocchi) > len(attese)              # più blocchi in comune
+    assert {frozenset(c) for c in al.candidate(voci, con=set())} == set()

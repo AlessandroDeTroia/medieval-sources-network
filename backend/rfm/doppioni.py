@@ -112,7 +112,7 @@ def cerca(voci: list[Interna], soglia_probabile: float = .9, soglia_possibile: f
     modello.persone_per_fonte = dict.fromkeys(per_id, len(voci))        # la fonte è una, con tutte le sue persone
     u_anni = _u_anni(voci)
     out = []
-    for a, b, livelli in abbinamento.candidate([s for s in schede if not abbinamento.nudo(s.nome)]):
+    for a, b, livelli in abbinamento.coppie([s for s in schede if not abbinamento.nudo(s.nome)]):
         corrispondenza = aggiunte(a, b)
         if livelli["aggiunta"] == "discorda" or corrispondenza == "no" or impossibile(per_id[a.id], per_id[b.id]):
             continue
