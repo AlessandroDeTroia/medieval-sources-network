@@ -111,6 +111,15 @@ def test_file_singolo_e_authority_assente(connettore, tmp_path):
     assert [m.entity_id for m in c.mentions if m.surface == "Luceria"] == [None]
 
 
+@pytest.mark.req("REQ-CON-02")
+def test_un_indirizzo_e_di_wikidata_solo_per_il_suo_host():
+    from rfm.connectors.mezzogiorno import _di_wikidata
+    assert _di_wikidata("http://www.wikidata.org/entity/Q1") and _di_wikidata("https://wikidata.org/wiki/Q1")
+    for altro in ("https://esempio.org/wikidata.org/Q1", "https://wikidata.org.esempio.org/Q1", "https://finto-wikidata.org/Q1",
+                  "http://[malformato/Q1", "Q1", ""):
+        assert not _di_wikidata(altro)
+
+
 # ------------------------------------------------------------------ provenienza e testo
 @pytest.mark.req("REQ-CON-03", "REQ-NF-03", "REQ-MOD-03")
 def test_provenienza_responsabile_e_certezza_dalla_fonte(corpus):

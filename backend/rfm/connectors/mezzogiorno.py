@@ -40,6 +40,7 @@ import json
 import os
 import re
 import unicodedata
+import urllib.parse
 import zipfile
 from datetime import date
 from pathlib import Path
@@ -87,6 +88,15 @@ def _ortho(s: str) -> str:
 def _canonical_wikidata(uri: str, template: str) -> str:
     m = re.search(r"(Q\d+)$", uri.strip())
     return template.format(qid=m.group(1)) if m else uri.strip()
+
+
+def _di_wikidata(uri: str) -> bool:
+    """Vero se l'indirizzo è di Wikidata: conta l'host, non un «wikidata.org» scritto altrove nell'indirizzo."""
+    try:
+        host = urllib.parse.urlsplit(uri.strip()).hostname or ""
+    except ValueError:                              # indirizzo malformato nella fonte
+        return False
+    return host == "wikidata.org" or host.endswith(".wikidata.org")
 
 
 def _canonical_geonames(uri: str, template: str) -> str:
@@ -270,7 +280,7 @@ class MezzogiornoConnector:
                 v = (idno.text or "").strip()
                 if not v or self.placeholder.search(v):
                     continue
-                if "wikidata.org" in v:
+                if _di_wikidata(v):
                     v = _canonical_wikidata(v, self.cfg["places"]["wikidata_canonical"])
                 ids.append(v)
                 if c := attribuzione.certezza(idno.get("cert")):
