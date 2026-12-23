@@ -57,6 +57,16 @@ describe('Segnali di qualità', () => {
 })
 
 describe('Statistiche dell\'edizione', () => {
+  it('REQ-CON-03 distingue la certezza dichiarata dalla fonte da quella assegnata dal portale', async () => {
+    const s = structuredClone(d.statistiche)
+    get.mockResolvedValueOnce(structuredClone(s))
+    expect((await monta()).text()).not.toContain('la assegna il portale')          // il connettore non lo registra
+    get.mockResolvedValueOnce({ ...s, dal_connettore: { menzioni_con_cert: 217 } })
+    expect((await monta()).text()).toContain('Certezza dichiarata dalla fonte per 217 menzioni')
+    get.mockResolvedValueOnce({ ...s, dal_connettore: { menzioni_con_cert: 0 } })
+    expect((await monta()).text()).toContain('La fonte non dichiara la certezza delle menzioni')
+  })
+
   it('REQ-VAL-G6 mostra indicatori, documenti, menzioni, persone, luoghi, relazioni, archivi e connettore', async () => {
     get.mockResolvedValue(structuredClone(d.statistiche))
     const w = await monta()

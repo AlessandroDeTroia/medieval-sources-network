@@ -47,7 +47,7 @@ def test_rielaborazione_conserva_decisioni_stati_esito_e_coreferenza(versione, s
     versione.refresh_from_db()
     assert r["prima"]["menzioni"] == menzioni_prima and r["dopo"]["menzioni"] == menzioni_prima
     assert r["coreferenza"] == {"coref_rex.json": 1} and r["stati_ripristinati"] == 1
-    assert r["connettore"] == "textor 0.2.0"
+    assert r["connettore"] == "textor 0.3.0"
     a.refresh_from_db()
     assert (a.decision, a.decided_by, a.reason, a.active) == ("accettare", studioso, "verificato", True)
     assert Anomaly.objects.filter(version=versione).count() == anomalie_prima
@@ -87,7 +87,7 @@ def test_rielaborazione_applica_la_lettura_nuova(versione, settings, tmp_path):
 @pytest.mark.req("REQ-ARR-05")
 def test_comando(versione, capsys):
     call_command("rielabora_versione", str(versione.pk))
-    assert f"cronaca-prova v{versione.pk} (textor 0.2.0): documenti 2 → 2" in capsys.readouterr().out
+    assert f"cronaca-prova v{versione.pk} (textor 0.3.0): documenti 2 → 2" in capsys.readouterr().out
     call_command("rielabora_versione", "--fonte", "cronaca-prova")
     call_command("rielabora_versione", "--tutte")
     with pytest.raises(CommandError, match="indicare"):

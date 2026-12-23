@@ -5,6 +5,13 @@ export const TIPI_ENTITA: Record<string, string> = { person: 'persone', place: '
 export const SCHEMA_ID: Record<string, string> = {
   source: 'nella fonte', wikidata: 'Wikidata', geonames: 'GeoNames', viaf: 'VIAF', gnd: 'GND', pleiades: 'Pleiades',
 }
+/** Da dove viene una menzione e quanto è certa, nelle categorie del portale (REQ-CON-03). */
+export const PROVENIENZA: Record<string, string> = {
+  'prov-edition': 'testo della fonte', 'prov-editorial': 'intervento del curatore', 'prov-tradition': 'tradizione',
+  'prov-normalization': 'normalizzazione', 'prov-inference': 'inferenza', 'prov-interpretation': 'interpretazione dello studioso',
+  'prov-external': 'fonte esterna',
+}
+export const CERTEZZA: Record<string, string> = { high: 'alta', medium: 'media', low: 'bassa' }
 const ATTRIBUTO: Record<string, string> = {
   escluso_dalle_reti: 'esclusa dalle reti', motivo_esclusione: 'motivo dell\'esclusione', ruolo: 'ruolo',
   ruoli: 'ruoli', titolo: 'titolo', note: 'note',

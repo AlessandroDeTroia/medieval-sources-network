@@ -104,6 +104,29 @@ def test_versione_datata_con_il_giorno_di_generazione(corpus):
     assert corpus.meta["sha256_contenuto"] != corpus.meta["sha256"]
 
 
+@pytest.mark.req("REQ-CON-08", "REQ-CON-01")
+def test_nota_di_generazione_di_textor_3(fixture_path, tmp_path):
+    """Da Textor 3 la nota sta in <date when="…">: il giorno compare due volte e nessuno dei due fa una versione nuova."""
+    testo = fixture_path.read_text(encoding="utf-8")
+    vecchia = "<p>Generato da Textor 1.0.94 il 2026-12-01"
+    inizio = testo.index(vecchia)
+    fine = testo.index("</p>", inizio) + len("</p>")
+
+    def scrivi(nome: str, giorno: str, altra: str = "1258-08-10"):
+        f = tmp_path / nome
+        f.write_text(testo[:inizio] + f'<date when="{giorno}">Generato da Textor 3.0.0 il {giorno}</date>'
+                     f'<date when="{altra}">altra data</date>' + testo[fine:], encoding="utf-8")
+        return f
+
+    oggi, domani = scrivi("oggi.xml", "2026-12-23"), scrivi("domani.xml", "2026-12-24")
+    impronta = TextorConnector.content_fingerprint
+    assert impronta(oggi) == impronta(domani)
+    assert impronta(oggi) != impronta(scrivi("altra.xml", "2026-12-23", "1258-08-11"))      # ogni altra data conta
+    meta = plugins.get("connector", "textor").factory().load(oggi, "prova").meta
+    assert (meta["textor_version"], meta["generated_on"]) == ("3.0.0", "2026-12-23")
+    assert meta["version"] == "stato del 2026-12-23"
+
+
 # ------------------------------------------------- edizioni con più testi, apparato, lettere (REQ-CON-02)
 @pytest.fixture
 def raccolta():
@@ -147,9 +170,35 @@ def test_menzioni_annidate_in_lemma_seg_e_nome(raccolta):
 @pytest.mark.req("REQ-CON-03")
 def test_certezza_e_responsabile_dichiarati_sul_nome(raccolta):
     petrum = next(m for m in raccolta.mentions if m.surface == "Petrum")
-    assert (petrum.cert, petrum.resp) == ("medium", "#ed")
+    assert (petrum.cert, petrum.resp) == ("medium", "Curatrice di prova")
     altri = [m for m in raccolta.mentions if m.surface != "Petrum"]
     assert {m.cert for m in altri} == {"high"} and {m.provenance for m in raccolta.mentions} == {"prov-editorial"}
+    assert {m.resp for m in altri} == {"curatore dell'edizione Textor"}
+    st = raccolta.meta["statistiche"]
+    assert (st["menzioni_con_cert"], st["menzioni_con_resp"]) == (1, 1) and raccolta.issues == []
+    # la certezza dell'identificazione sta sull'identificativo, solo dove la fonte la dichiara
+    fed, pietro = raccolta.entities["raccolta#p_fed"], raccolta.entities["raccolta#p_pietro"]
+    assert fed.ids_cert == {"https://www.wikidata.org/wiki/Q9000101": "medium"} and pietro.ids_cert == {}
+
+
+@pytest.mark.req("REQ-CON-03")
+def test_certezza_ignota_o_estranea_e_responsabile_non_descritto(tmp_path, fixture_path):
+    testo = (fixture_path.parent / "textor_raccolta.xml").read_text(encoding="utf-8")
+    for da, a in (('cert="medium" resp="#ed">Petrum', 'cert="unknown" resp="#ed #ignoto">Petrum'),
+                  ('<orgName ref="#o_saraceni">Saracenos', '<orgName ref="#o_saraceni" cert="0.8">Saracenos')):
+        assert da in testo
+        testo = testo.replace(da, a)
+    f = tmp_path / "e.xml"
+    f.write_text(testo, encoding="utf-8")
+    c = plugins.get("connector", "textor").factory().load(f, "prova")
+    per_sup = {m.surface: m for m in c.mentions}
+    # «unknown» non diventa certezza alta; il puntatore senza descrizione resta scritto com'è
+    assert (per_sup["Petrum"].cert, per_sup["Petrum"].resp) == ("low", "Curatrice di prova / #ignoto")
+    assert per_sup["Saracenos"].cert == "high"
+    segnalate = {i["rule"]: i["evidence"] for i in c.issues}
+    assert segnalate == {"certezza_non_riconosciuta": {"menzioni": 1, "valori": ["0.8"]},
+                         "responsabile_non_descritto": {"menzioni": 1, "riferimenti": ["#ignoto"]}}
+    assert c.meta["statistiche"]["menzioni_con_cert"] == 1
 
 
 @pytest.mark.req("REQ-CON-02", "REQ-ARR-15")

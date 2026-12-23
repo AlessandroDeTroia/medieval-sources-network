@@ -5,7 +5,7 @@
     <publicationStmt><p>Fixture di test.</p></publicationStmt><sourceDesc><p>Inventato.</p></sourceDesc></fileDesc></teiHeader>
   <standOff>
     <listPlace>
-      <place xml:id="pl_napoli"><placeName xml:lang="it">Napoli</placeName><placeName xml:lang="la" type="forma_attestata">Neapoli</placeName><location><geo>40.8358 14.2486</geo></location><idno type="wikidata">http://www.wikidata.org/entity/Q9000010</idno><idno type="geonames">https://sws.geonames.org/9900010/</idno><idno type="URI">https://cancelleria-angioina.example/id/pl_napoli</idno></place>
+      <place xml:id="pl_napoli"><placeName xml:lang="it">Napoli</placeName><placeName xml:lang="la" type="forma_attestata">Neapoli</placeName><location><geo>40.8358 14.2486</geo></location><idno type="wikidata">http://www.wikidata.org/entity/Q9000010</idno><idno type="geonames" subtype="closeMatch" cert="medium">https://sws.geonames.org/9900010/</idno><idno type="URI">https://cancelleria-angioina.example/id/pl_napoli</idno></place>
       <place xml:id="pl_lucera"><placeName xml:lang="it">Lucera</placeName><placeName xml:lang="la" type="forma_attestata">Luceria</placeName><location><geo>41.5055 15.3339</geo></location><idno type="wikidata">http://www.wikidata.org/entity/Q9000003</idno><idno type="URI">https://cancelleria-angioina.example/id/pl_lucera</idno></place>
       <place xml:id="pl_forcalquier"><placeName xml:lang="it">Forcalquier</placeName><placeName xml:lang="la" type="forma_attestata">Forcalquerii</placeName><location><geo>43.9597 5.7808</geo></location><idno type="wikidata">http://www.wikidata.org/entity/Q9000011</idno></place>
       <place xml:id="pl_valle"><placeName xml:lang="it">Valle di Crati</placeName><idno type="wikidata">http://www.wikidata.org/entity/Q9000012</idno></place>

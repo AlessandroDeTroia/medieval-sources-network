@@ -478,7 +478,7 @@ export interface LegamiLuoghi {
 export interface TextPage { version: number; documents: TextDocument[]; totale_documenti: number; pagina: number; pagine: number }
 export interface DocIndexEntry { id: number; xml_id: string; title: string; date_not_before: string | null; date_not_after: string | null; pagina: number }
 
-export interface Mention { id?: number; start: number; end: number; surface: string; entity: number; kind: string; label: string; provenance: string; cert: string }
+export interface Mention { id?: number; start: number; end: number; surface: string; entity: number; kind: string; label: string; provenance: string; cert: string; resp?: string }
 /** Un altro documento legato da una concordanza (REQ-VAL-32), come lo dà il Lettore. */
 export interface Gemello {
   id: number; relazione: string; relazione_etichetta: string; stato: 'proposta' | 'accettata'; origine: 'tavola' | 'proposta'

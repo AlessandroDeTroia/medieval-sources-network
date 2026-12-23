@@ -73,7 +73,7 @@ export const testo: TextPage = {
     mentions: [
       { start: 0, end: 9, surface: 'Manfredus', entity: 11, kind: 'person', label: 'Manfredi di Svevia', provenance: 'prov-editorial', cert: 'high' },
       { start: 0, end: 4, surface: 'Manf', entity: 99, kind: 'person', label: 'annidata', provenance: 'prov-editorial', cert: 'high' },
-      { start: 10, end: 18, surface: 'princeps', entity: 11, kind: 'person', label: 'Manfredi di Svevia', provenance: 'prov-inference', cert: 'medium' },
+      { start: 10, end: 18, surface: 'princeps', entity: 11, kind: 'person', label: 'Manfredi di Svevia', provenance: 'prov-inference', cert: 'medium', resp: 'Procedura di conversione' },
       { start: 25, end: 33, surface: 'Luceriam', entity: 21, kind: 'place', label: 'Lucera', provenance: 'prov-editorial', cert: 'high' },
     ],
   }] }],

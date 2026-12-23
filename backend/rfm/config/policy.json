@@ -91,6 +91,16 @@
       "decision": "accettare",
       "note": "Si eredita la provenienza dell'elemento che contiene la menzione, come prevede la mappatura"
     },
+    "certezza_non_riconosciuta": {
+      "severity": "bassa",
+      "decision": "accettare",
+      "note": "TEI prevede high, medium, low e unknown: con un altro valore vale la certezza predefinita della mappatura"
+    },
+    "responsabile_non_descritto": {
+      "severity": "bassa",
+      "decision": "accettare",
+      "note": "@resp punta a un xml:id che l'intestazione non descrive: la menzione conserva il puntatore com'è nella fonte"
+    },
     "tipologia_discordante": {
       "severity": "bassa",
       "decision": "accettare",

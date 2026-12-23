@@ -38,6 +38,13 @@ const DEF = {
 const profili = computed(() => s.value
   ? ([['Persone', s.value.persone], ['Luoghi', s.value.luoghi], ['Gruppi', s.value.gruppi]] as [string, ProfiloSchede][]).filter(([, p]) => p.schede)
   : [])
+/** La certezza è della fonte solo dove la fonte la dichiara: altrove l'assegna la mappatura (REQ-CON-03). */
+const dichiarate = computed(() => {
+  const n = s.value?.dal_connettore?.menzioni_con_cert
+  if (typeof n !== 'number') return null
+  return n ? `Certezza dichiarata dalla fonte per ${num(n)} menzioni; per le altre la assegna il portale secondo la provenienza.`
+    : 'La fonte non dichiara la certezza delle menzioni: la assegna il portale secondo la provenienza.'
+})
 const connettore = computed(() => Object.entries(s.value?.dal_connettore ?? {})
   .map(([k, v]) => [k.replaceAll('_', ' '), typeof v === 'object' && v !== null
     ? Object.entries(v as Record<string, unknown>).map(([a, b]) => `${a.replaceAll('_', ' ')}: ${typeof b === 'object' ? JSON.stringify(b) : b}`).join(' · ')
@@ -82,6 +89,7 @@ const connettore = computed(() => Object.entries(s.value?.dal_connettore ?? {})
             <dt>riviste da uno studioso</dt><dd>{{ pc(s.menzioni.riviste) }}</dd>
           </dl>
           <p class="muted small">Provenienza: <template v-for="(n, k, i) in s.menzioni.per_provenienza" :key="k">{{ i ? ' · ' : '' }}{{ PROVENIENZA[k] ?? k }} {{ num(n) }}</template></p>
+          <p v-if="dichiarate !== null" class="muted small">{{ dichiarate }}</p>
         </div>
         <div v-for="[nome, p] in profili" :key="nome" class="card">
           <h4>{{ nome }}</h4>

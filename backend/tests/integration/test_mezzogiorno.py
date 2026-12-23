@@ -235,9 +235,22 @@ def test_rielaborazione_con_gli_authority_conservati(versione_mm, settings):
     settings.MEZZOGIORNO_AUTHORITY_DIR = None
     prima = versione_mm.documents.count()
     r = rielabora_versione(versione_mm)
-    assert r["dopo"]["documenti"] == prima and r["connettore"] == "mezzogiorno-medievale 0.4.0"
+    assert r["dopo"]["documenti"] == prima and r["connettore"] == "mezzogiorno-medievale 0.5.0"
     versione_mm.refresh_from_db()
     assert versione_mm.meta["authority"]["luoghi"]["file"] == "luoghi.xml"
+
+
+@pytest.mark.req("REQ-CON-03", "REQ-ARR-05")
+def test_certezza_degli_identificativi_dichiarata_dalla_fonte(versione_mm, settings):
+    """luoghi.xml dichiara «medium» un identificativo di Napoli; una versione già importata si corregge rielaborandola."""
+    from apps.sources.services import rielabora_versione
+    ids = Entity.objects.get(kind="place", label="Napoli").external_ids
+    assert dict(ids.values_list("scheme", "cert")) == {"wikidata": "high", "geonames": "medium", "source": "high"}
+    ids.update(cert="high")                                     # com'era con il connettore precedente
+    ids.filter(scheme="wikidata").update(cert="low")            # deciso altrove: la fonte non dichiara nulla, resta
+    settings.MEZZOGIORNO_AUTHORITY_DIR = None
+    rielabora_versione(versione_mm)
+    assert dict(ids.values_list("scheme", "cert")) == {"wikidata": "low", "geonames": "medium", "source": "high"}
 
 
 @pytest.mark.req("REQ-CON-14", "REQ-VAL-41")

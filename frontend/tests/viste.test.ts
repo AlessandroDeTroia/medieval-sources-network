@@ -64,7 +64,7 @@ describe('Fonti e corpus', () => {
 })
 
 describe('Lettore del testo', () => {
-  it('REQ-UI-02 REQ-ANA-08 evidenzia le menzioni e ne mostra la provenienza', async () => {
+  it('REQ-UI-02 REQ-CON-03 REQ-ANA-08 evidenzia le menzioni e ne mostra la provenienza', async () => {
     simulaApi(api as never, { 'versioni/7/testo/': d.testo, 'versioni/7/indice/': d.indice })
     const { wrapper } = await monta(LettoreView, { version: '7' }, '/lettore/7')
     expect(wrapper.text()).toContain('Documenti 1–1 di 2')
@@ -75,8 +75,7 @@ describe('Lettore del testo', () => {
     expect(wrapper.find('article span.m-place').text()).toBe('Luceriam')
     expect(wrapper.find('aside').text()).toContain('Nessuna menzione selezionata')
     await persone[1].trigger('click')
-    expect(wrapper.find('aside').text()).toContain('prov-inference')
-    expect(wrapper.find('aside').text()).toContain('medium')
+    expect(wrapper.find('aside').text()).toMatch(/Provenienza: inferenza\s*Certezza: media\s*Responsabile: Procedura di conversione/)
   })
 
   it('REQ-UI-02 pagine di documenti e ricerca nell\'indice per segnatura, titolo o anno', async () => {
@@ -252,6 +251,17 @@ describe('Schede', () => {
     simulaApi(api as never, {})
     await wrapper.find('button[aria-label="In ordine alfabetico"]').trigger('click'); await flushPromises()
     expect(wrapper.find('.error').text()).toContain('404')
+  })
+
+  it('REQ-CON-03 la certezza di un identificativo si legge nella scheda quando non è alta', async () => {
+    const [chiave, wd] = d.manfredi.external_ids
+    const e = { ...d.manfredi, external_ids: [chiave, wd, { scheme: 'geonames', value: 'https://sws.geonames.org/9/', cert: 'medium', ignored: false }] }
+    simulaApi(api as never, { 'entita/11/': e, 'entita/11/profilo/': d.profilo, 'entita/11/menzioni/': d.page([]) })
+    const { wrapper } = await monta(SchedaView, { id: '11' }, '/schede/11?vista=archivi')
+    const righe = wrapper.findAll('.identificatori li').map(x => x.text())
+    expect(righe).toHaveLength(2)
+    expect(righe[0]).not.toContain('certezza')
+    expect(righe[1]).toContain('certezza media')
   })
 
   it('REQ-UI-03 REQ-UI-25 REQ-ANA-06 la scheda come profilo: testata, numeri, panoramica, rete', async () => {
