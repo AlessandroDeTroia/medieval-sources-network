@@ -505,6 +505,7 @@ parametri e com'è andato. I file caricati (per ora solo per i Regesta Imperii) 
 | Dati biografici da Wikidata | `python manage.py leggi_wikidata` |
 | Date, titoli e parentele dal Norman Sicily Project | `python manage.py leggi_norman_sicily` |
 | Coordinate dei luoghi da Wikidata | `python manage.py arricchisci_luoghi` |
+| Luoghi da GeoNames | `python manage.py leggi_geonames` (serve `MSN_GEONAMES_UTENTE`, `docs/geonames.md`) |
 | Identificativi GeoNames da Wikidata | `python manage.py importa_regesta <file> --geonames` (insieme ai Regesta) |
 | Proposte di concordanza | `python manage.py proponi_concordanze` |
 | Presenze dai Regesta Imperii | `python manage.py importa_regesta <file> --da 1190 --a 1270` |

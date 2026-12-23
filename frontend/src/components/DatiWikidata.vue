@@ -1,4 +1,5 @@
-<!-- Dati della scheda letti da Wikidata (REQ-ARR-20, REQ-ARR-21, REQ-UI-11) e dal Norman Sicily Project (REQ-ARR-34), un
+<!-- Dati della scheda letti da Wikidata (REQ-ARR-20, REQ-ARR-21, REQ-UI-11) dal Norman Sicily Project (REQ-ARR-34) e, per i
+     luoghi, da GeoNames (REQ-ARR-16), un
      riquadro per archivio: date, cariche, eventi e parentele, sempre distinti dalle fonti, con elemento, data di
      lettura, rango e riferimenti. Le parentele verso altre schede
      del portale che il portale non conosce sono proposte: le vedono tutti, le decide un amministratore con una
@@ -9,6 +10,7 @@ import { get, post, type DatoEsterno, type TempoEsterno } from '../api'
 import { usaAttesa } from '../attesa'
 import { caricaSessione, sessione } from '../sessione'
 import { urlArchivio } from '../etichette'
+import ProveLuogo from './ProveLuogo.vue'
 import Rotella from './Rotella.vue'
 
 const props = defineProps<{ entita: number }>()
@@ -25,10 +27,11 @@ async function carica() {
 onMounted(() => { caricaSessione(); carica() })
 watch(() => props.entita, carica)
 
-const ORDINE = ['nascita', 'floruit', 'morte', 'carica', 'evento', 'parentela'] as const
+const ORDINE = ['nascita', 'floruit', 'morte', 'carica', 'evento', 'parentela', 'luogo'] as const
 const TITOLI: Record<string, string> = { nascita: 'Nascita', morte: 'Morte', floruit: 'Floruit', carica: 'Cariche',
-  evento: 'Eventi', parentela: 'Parentele' }
-const ARCHIVI = ['wikidata', 'norman-sicily'] as const
+  evento: 'Eventi', parentela: 'Parentele', luogo: 'Luogo' }
+const ARCHIVI = ['wikidata', 'norman-sicily', 'geonames'] as const
+const DA: Record<string, string> = { wikidata: 'Da Wikidata', 'norman-sicily': 'Dal Norman Sicily Project', geonames: 'Da GeoNames' }
 /** Un riquadro per archivio, con i suoi dati per tipo: due archivi che non concordano restano visibili entrambi. */
 const riquadri = computed(() => ARCHIVI.map(archivio => {
   const voci = dati.value.filter(d => d.archivio === archivio)
@@ -68,12 +71,18 @@ async function decidi(d: DatoEsterno, esito: 'accettato' | 'rifiutato') {
 <template>
   <p v-if="errore" class="error">{{ errore }}</p>
   <section v-for="r in riquadri" :key="r.archivio" class="card" :aria-labelledby="`titolo-${r.archivio}`">
-    <h2 :id="`titolo-${r.archivio}`">{{ r.archivio === 'wikidata' ? 'Da Wikidata' : 'Dal Norman Sicily Project' }}</h2>
+    <h2 :id="`titolo-${r.archivio}`">{{ DA[r.archivio] }}</h2>
     <p v-if="r.archivio === 'wikidata'" class="muted small">
       Dati di un archivio esterno, distinti dalle fonti: servono a confrontare e a proporre aggiunte, non sostituiscono
       ciò che dicono le fonti. Elemento
       <a :href="urlArchivio(r.archivio, r.elemento)" rel="noopener" target="_blank">{{ r.elemento }}</a>,
       letto il {{ r.lettura }}. Un dato senza riferimenti non è verificabile su Wikidata; anche con riferimenti va controllato.
+    </p>
+    <p v-else-if="r.archivio === 'geonames'" class="muted small">
+      Il nome della scheda cercato su <a href="https://www.geonames.org" rel="noopener" target="_blank">GeoNames</a>
+      (<a href="https://creativecommons.org/licenses/by/4.0/" rel="noopener" target="_blank">CC BY 4.0</a>) il {{ r.lettura }},
+      vicino ai luoghi citati negli stessi passi. È un gazetteer moderno: che il luogo sia quello della fonte lo decide
+      un amministratore, e solo allora la scheda riceve identificativo e coordinate.
     </p>
     <p v-else class="muted small">
       Dati di un archivio esterno, distinti dalle fonti: <a :href="urlArchivio(r.archivio, r.elemento)" rel="noopener"
@@ -81,7 +90,7 @@ async function decidi(d: DatoEsterno, esito: 'accettato' | 'rifiutato') {
       <a href="https://creativecommons.org/licenses/by/4.0/" rel="noopener" target="_blank">CC BY 4.0</a>), letta il {{ r.lettura }}.
       Date e titoli sono come li scrive il progetto, che non indica la fonte di ogni singolo dato: vanno controllati.
     </p>
-    <p v-if="r.proposte" class="tag attenzione">{{ r.proposte }} {{ r.proposte === 1 ? 'parentela proposta' : 'parentele proposte' }} per la base comune: {{ sessione.amministratore ? 'decidi qui sotto' : 'le decide un amministratore' }}</p>
+    <p v-if="r.proposte" class="tag attenzione">{{ r.proposte }} {{ r.archivio === 'geonames' ? (r.proposte === 1 ? 'luogo proposto' : 'luoghi proposti') : r.proposte === 1 ? 'parentela proposta' : 'parentele proposte' }} per la base comune: {{ sessione.amministratore ? 'decidi qui sotto' : 'le decide un amministratore' }}</p>
     <template v-for="g in r.gruppi" :key="g.tipo">
       <h3>{{ TITOLI[g.tipo] }}</h3>
       <ul class="esterni">
@@ -90,6 +99,10 @@ async function decidi(d: DatoEsterno, esito: 'accettato' | 'rifiutato') {
             <span v-if="d.tipo === 'parentela'">{{ d.rapporto }}: </span>
             <RouterLink v-if="d.oggetto_scheda" :to="`/schede/${d.oggetto_scheda.id}`">{{ d.oggetto_scheda.label }}</RouterLink>
             <span v-else>{{ d.etichetta || d.oggetto_qid }}</span>
+          </template>
+          <template v-if="d.tipo === 'luogo'">
+            <a :href="urlArchivio(d.archivio, d.elemento)" rel="noopener" target="_blank">{{ d.etichetta }}</a>
+            <dl class="prove small"><ProveLuogo :luogo="d.tempo" /></dl>
           </template>
           <span v-if="periodo(d)">{{ d.tipo === 'nascita' || d.tipo === 'morte' || d.tipo === 'floruit' ? '' : ' · ' }}{{ periodo(d) }}</span>
           <span v-if="d.archivio === 'wikidata'" class="muted small"> · {{ d.riferimenti ? `${d.riferimenti} ${d.riferimenti === 1 ? 'riferimento' : 'riferimenti'}` : 'senza riferimenti' }}<template v-if="d.rango === 'preferred'"> · preferito</template></span>
@@ -105,12 +118,13 @@ async function decidi(d: DatoEsterno, esito: 'accettato' | 'rifiutato') {
       </ul>
     </template>
   </section>
-  <p v-if="!dati.length && attesa.di('dati')"><Rotella testo="Cerco i dati da Wikidata…" /></p>
+  <p v-if="!dati.length && attesa.di('dati')"><Rotella testo="Cerco i dati da archivi esterni…" /></p>
 </template>
 
 <style scoped>
 .esterni { margin: 0 0 .6rem; padding-left: 1.2rem; }
 .esterni li { margin: .2rem 0; }
 .esterni .tag { margin-left: .4rem; }
+.prove { display: grid; grid-template-columns: max-content 1fr; gap: .1rem .7rem; margin: .2rem 0; }
 .decidi { display: flex; gap: .4rem; align-items: center; flex-wrap: wrap; margin: .3rem 0; }
 </style>

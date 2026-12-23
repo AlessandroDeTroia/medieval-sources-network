@@ -736,8 +736,8 @@ class EntityViewSet(viewsets.ReadOnlyModelViewSet):
 
     @action(detail=True)
     def esterni(self, request, pk=None):
-        """Dati letti da Wikidata e dal Norman Sicily Project per la scheda e per quelle ricondotte a lei
-        (REQ-ARR-20, REQ-ARR-34, REQ-UI-11)."""
+        """Dati letti da Wikidata, dal Norman Sicily Project e da GeoNames per la scheda e per quelle ricondotte a lei
+        (REQ-ARR-16, REQ-ARR-20, REQ-ARR-34, REQ-UI-11)."""
         entity = self.get_object()
         ids = [entity.pk, *Entity.objects.filter(merged_into=entity).values_list("pk", flat=True)]
         qs = DatoEsterno.objects.filter(entita_id__in=ids).exclude(tipo=DatoEsterno.Tipo.PRESENZA)
@@ -1430,7 +1430,7 @@ class PropostaMenzioneViewSet(mixins.ListModelMixin, mixins.CreateModelMixin, mi
         return Response(self.get_serializer(p).data)
 
 
-NOMI_ARCHIVI = {"wikidata": "Wikidata", "norman-sicily": "Norman Sicily Project"}
+NOMI_ARCHIVI = {"wikidata": "Wikidata", "norman-sicily": "Norman Sicily Project", "geonames": "GeoNames"}
 
 
 class DatoEsternoSerializer(serializers.ModelSerializer):

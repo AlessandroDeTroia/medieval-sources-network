@@ -26,7 +26,8 @@ export function attributi(attrs: Record<string, unknown> | null | undefined): [s
 }
 
 /** Archivi esterni da cui vengono date, cariche e parentele delle schede (REQ-ARR-20, REQ-ARR-34). */
-export const NOMI_ARCHIVIO: Record<string, string> = { wikidata: 'Wikidata', 'norman-sicily': 'Norman Sicily Project' }
+export const NOMI_ARCHIVIO: Record<string, string> = { wikidata: 'Wikidata', 'norman-sicily': 'Norman Sicily Project', geonames: 'GeoNames' }
 /** La pagina dell'elemento nel suo archivio. */
 export const urlArchivio = (archivio: string, elemento: string): string =>
-  archivio === 'norman-sicily' ? `https://www.normansicily.org/people/${elemento}` : `https://www.wikidata.org/wiki/${elemento}`
+  archivio === 'geonames' ? `https://www.geonames.org/${elemento}`
+    : archivio === 'norman-sicily' ? `https://www.normansicily.org/people/${elemento}` : `https://www.wikidata.org/wiki/${elemento}`

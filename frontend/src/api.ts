@@ -699,11 +699,16 @@ export interface SchedaBreve { id: number; label: string; kind: string }
 export interface TempoEsterno { da: number; a: number; precisione: string; data: string | null; calendario: string; testo: string }
 
 /** Dato letto da un archivio esterno (Wikidata), distinto dalle fonti (REQ-ARR-20, 21). */
+/** Un luogo trovato su GeoNames cercandone il nome, con le prove della scelta (REQ-ARR-16). */
+export interface LuogoGeonames {
+  lat: number; lon: number; codice: string; nome_cercato: string; certezza: 'medium' | 'low'; distanza_km: number
+  contesto: 'passo' | 'documento'; luoghi_vicini: number; vicini: string[]; altri: { id: string; etichetta: string }[]
+}
 export interface DatoEsterno {
   id: number; entita: number; entita_scheda: SchedaBreve; archivio: string; elemento: string; revisione: number | null
-  letto_il: string; proprieta: string; tipo: 'nascita' | 'morte' | 'floruit' | 'carica' | 'evento' | 'parentela' | 'presenza'
+  letto_il: string; proprieta: string; tipo: 'nascita' | 'morte' | 'floruit' | 'carica' | 'evento' | 'parentela' | 'presenza' | 'luogo'
   rapporto: string; oggetto_qid: string; oggetto: number | null; oggetto_scheda: SchedaBreve | null; etichetta: string
-  anno_da: number | null; anno_a: number | null; tempo: { tempo?: TempoEsterno; inizio?: TempoEsterno; fine?: TempoEsterno }
+  anno_da: number | null; anno_a: number | null; tempo: { tempo?: TempoEsterno; inizio?: TempoEsterno; fine?: TempoEsterno } & Partial<LuogoGeonames>
   rango: string; riferimenti: number; stato: 'informativo' | 'proposta' | 'accettato' | 'rifiutato'
   motivazione: string; decisa_da: string | null; decisa_il: string | null
 }

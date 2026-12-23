@@ -6,7 +6,8 @@ delle code separate):
 - ``scheda``: proposte per la base comune (unire, separare, cambiare tipo… REQ-MOD-10);
 - ``citazione``: proposte sulla marcatura di un passo (REQ-MOD-13);
 - ``data``: date scritte nel testo e non marcate (REQ-ARR-32);
-- ``wikidata``: parentele da Wikidata o dal Norman Sicily Project assenti dalla base (REQ-ARR-21, REQ-ARR-34), senza le presenze dei Regesta, che sono un'altra cosa;
+- ``wikidata``: parentele da Wikidata o dal Norman Sicily Project assenti dalla base (REQ-ARR-21, REQ-ARR-34) e luoghi
+  riconosciuti su GeoNames (REQ-ARR-16), senza le presenze dei Regesta, che sono un'altra cosa;
 - ``concordanza``: due documenti di edizioni diverse che il portale propone come lo stesso atto, una copia o un
   regesto (REQ-VAL-32), solo tra versioni in uso; chi decide può cambiare la relazione proposta;
 - ``relazione``: relazioni dei passi ancora da rivedere (REQ-ARR-17), di ogni origine, solo delle versioni in uso.
@@ -45,7 +46,8 @@ from apps.sources.non_marcate import decidi_data, leggi_correzione
 from apps.sources.versioni import id_in_uso
 from rfm.errori import DatiNonValidi, messaggio
 
-ARCHIVI_PARENTELE = ("wikidata", "norman-sicily")
+#: archivi che danno proposte: parentele i primi due, luoghi GeoNames
+ARCHIVI_ESTERNI = ("wikidata", "norman-sicily", "geonames")
 TIPI = ("scheda", "citazione", "data", "wikidata", "concordanza", "relazione")
 STATI = ("attesa", "accettata", "rifiutata")
 ESITI = ("accetta", "rifiuta", "correggi")
@@ -199,7 +201,7 @@ def queryset(tipo: str, f: Filtri, utente):
                            | Q(documento_a__xml_id__icontains=t) | Q(documento_b__xml_id__icontains=t)
                            | Q(tavola__icontains=t))
     elif tipo == "wikidata":
-        qs = DatoEsterno.objects.filter(archivio__in=ARCHIVI_PARENTELE).exclude(tipo=DatoEsterno.Tipo.PRESENZA).filter(
+        qs = DatoEsterno.objects.filter(archivio__in=ARCHIVI_ESTERNI).exclude(tipo=DatoEsterno.Tipo.PRESENZA).filter(
             stato__in=[DatoEsterno.Stato.PROPOSTA, DatoEsterno.Stato.ACCETTATO, DatoEsterno.Stato.RIFIUTATO]
         ).select_related("entita", "oggetto", "decisa_da")
         if ids is not None:
@@ -440,7 +442,7 @@ def da_decidere() -> dict:
     """Quante voci aspettano un amministratore, per tipo: il numero sulla voce del menu (REQ-UI-32)."""
     out = citazioni.da_decidere()
     out.pop("totale", None)
-    out["wikidata"] = DatoEsterno.objects.filter(archivio__in=ARCHIVI_PARENTELE, stato=DatoEsterno.Stato.PROPOSTA).exclude(
+    out["wikidata"] = DatoEsterno.objects.filter(archivio__in=ARCHIVI_ESTERNI, stato=DatoEsterno.Stato.PROPOSTA).exclude(
         tipo=DatoEsterno.Tipo.PRESENZA).count()
     in_uso = id_in_uso()
     out["concordanze"] = Concordanza.objects.filter(stato=Concordanza.Stato.PROPOSTA, documento_a__version_id__in=in_uso,

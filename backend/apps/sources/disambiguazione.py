@@ -37,6 +37,7 @@ from rfm import abbinamento
 from rfm import disambiguazione as dis
 from rfm.avanzamento import ciclo, fasi
 from rfm.errori import DatiNonValidi
+from rfm.regesta import geonames_id
 
 NOME = "disambiguazione"
 #: archivi in cui due identificativi diversi vogliono dire due cose diverse
@@ -145,7 +146,7 @@ class Base:
                 "entity_id", "scheme", "value"):
             e = self.canon.get(e, e)
             if e in self.candidate:
-                self.esterni[e][schema].add(valore)
+                self.esterni[e][schema].add(geonames_id(valore) or valore if schema == "geonames" else valore)
         self.rifiutate, self.da_unire = set(), set()
         for a, b, stato in Proposta.objects.filter(tipo="unisci", bersaglio__isnull=False).values_list(
                 "entita_id", "bersaglio_id", "stato"):

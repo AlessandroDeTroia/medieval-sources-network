@@ -71,6 +71,11 @@ def _regesta(lavoro: Arricchimento) -> dict:
     return esito
 
 
+def _geonames(lavoro: Arricchimento) -> dict:
+    p = lavoro.parametri
+    return plugins.get("enricher", "geo-geonames").factory()(cerca_nomi=p["cerca_nomi"], rileggi=p["rileggi"])
+
+
 def _plugin(nome: str) -> Callable[[Arricchimento], dict]:
     return lambda lavoro: plugins.get("enricher", nome).factory()()
 
@@ -140,6 +145,19 @@ MODULI: dict[str, Modulo] = {m.nome: m for m in [
     Modulo("geo-wikidata", "Coordinate dei luoghi da Wikidata",
            "Coordinate (P625) per i luoghi con un identificativo Wikidata e senza coordinate; non tocca quelle "
            "della fonte.", _plugin("geo-wikidata"), documentazione="docs/installazione.md"),
+    Modulo("geo-geonames", "Luoghi da GeoNames",
+           "Coordinate per i luoghi che hanno un identificativo GeoNames e non le hanno ancora. Per i luoghi senza "
+           "identificativo cerca il nome su GeoNames vicino ai luoghi citati negli stessi passi, e ne fa proposte da "
+           "decidere in Amministrazione → Proposte; se due luoghi omonimi sono plausibili non sceglie. Non tocca le "
+           "coordinate della fonte né quelle di Wikidata. Conviene avviarlo dopo i due moduli di Wikidata sui luoghi.",
+           _geonames,
+           parametri=(Parametro("cerca_nomi", "si/no", "Cerca per nome i luoghi senza identificativo", True),
+                      Parametro("rileggi", "si/no", "Rileggi anche i luoghi già letti o già cercati", False)),
+           avviso="Serve un nome utente gratuito di GeoNames, scritto in MSN_GEONAMES_UTENTE nel file .env del server. "
+                  "GeoNames concede 1.000 richieste l'ora e 10.000 al giorno: il modulo si ferma prima e, riavviato, "
+                  "riprende dai luoghi che mancano. Dati di GeoNames, CC BY 4.0: vanno citati. È un gazetteer moderno "
+                  "e collaborativo: dice dov'è oggi un luogo con quel nome.",
+           documentazione="docs/geonames.md"),
     Modulo("geonames-wikidata", "Identificativi GeoNames da Wikidata",
            "Identificativi GeoNames (P1566) per i luoghi con un identificativo Wikidata, accanto a quelli della "
            "fonte; servono a collegare i luoghi di archivi esterni come i Regesta Imperii.",

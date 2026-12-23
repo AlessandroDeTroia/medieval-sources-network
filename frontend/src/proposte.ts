@@ -99,7 +99,7 @@ export const EFFETTI: Record<TipoVoce, Partial<Record<EsitoVoce, string>>> = {
     rifiuta: 'la marcatura resta com\'è; chi ha proposto legge la motivazione' },
   data: { accetta: 'la data diventa la data propria del passo, in Esplora e nei profili', rifiuta: 'il passo resta senza questa data',
     correggi: 'la data corretta diventa la data propria del passo; la lettura del modulo resta registrata' },
-  wikidata: { accetta: 'il dato entra nella base, con la provenienza dall\'archivio esterno dichiarata', rifiuta: 'il dato resta fuori dalla base' },
+  wikidata: { accetta: 'il dato entra nella base, con la provenienza dall\'archivio esterno dichiarata; un luogo di GeoNames dà alla scheda identificativo e coordinate', rifiuta: 'il dato resta fuori dalla base e non si ripropone' },
   concordanza: { accetta: 'i due documenti si legano nel Lettore e, se sono lo stesso atto, una copia o un regesto, nelle reti la loro co-presenza conta una volta sola',
     rifiuta: 'i due documenti restano separati e la coppia non si ripropone' },
   relazione: { accetta: 'la relazione è convalidata ed entra nelle reti a più livelli',

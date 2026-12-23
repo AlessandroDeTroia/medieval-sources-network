@@ -16,7 +16,7 @@ Il vecchio indirizzo `?scheda=relazioni` porta alla casella con le sole relazion
 | Schede | unire, separare, escludere o rimettere nelle reti una scheda (REQ-MOD-10) | studiosi, dalle decisioni personali | `decisioni-personali.md` |
 | Citazioni | marcare un tratto di un passo come una scheda (REQ-MOD-13) | studiosi, dal Lettore o dalla scheda; il modulo «disambiguazione», con certezza e schede omonime (REQ-ARR-11) | `proposte-citazioni.md`, `disambiguazione.md` |
 | Date | una data scritta nel passo e non marcata (REQ-ARR-32) | il modulo «non-marcati» | `non-marcati.md` |
-| Archivi esterni | una parentela verso un'altra persona del portale (REQ-ARR-21, REQ-ARR-34) | la lettura di Wikidata o del Norman Sicily Project | `wikidata.md`, `norman-sicily.md` |
+| Archivi esterni | una parentela verso un'altra persona del portale (REQ-ARR-21, REQ-ARR-34); il luogo di GeoNames che corrisponde a una scheda (REQ-ARR-16) | la lettura di Wikidata, del Norman Sicily Project o di GeoNames | `wikidata.md`, `norman-sicily.md`, `geonames.md` |
 | Relazioni | una relazione tra due schede letta in un passo (REQ-ARR-17) | moduli, fonti, studiosi | `relazioni-multilivello.md` |
 | Concordanze | lo stesso atto in due edizioni: stesso atto, regesto, copia o inserto, citato (REQ-VAL-32) | `proponi_concordanze`, solo amministratori | `abbinamento.md` |
 
@@ -66,7 +66,7 @@ Le regole di ogni tipo restano quelle di prima:
 |---|---|---|---|
 | Schede, citazioni | motivazione facoltativa | motivazione obbligatoria | — |
 | Date | motivazione obbligatoria | motivazione obbligatoria | il testo, la data o l'intervallo, e una motivazione |
-| Wikidata | motivazione obbligatoria | motivazione obbligatoria | — |
+| Archivi esterni | motivazione obbligatoria | motivazione obbligatoria | — |
 | Relazioni | «convalida», nota facoltativa | nota obbligatoria | il tipo giusto e una nota |
 
 Una relazione si corregge solo con un tipo adatto al suo oggetto (persona o luogo), diverso da quello che ha.
