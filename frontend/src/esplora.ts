@@ -59,7 +59,7 @@ export const NOTE_MODO: Record<Modo, string> = {
     + 'Ciò che stavi guardando resta.',
   avanzata: 'Modalità avanzata: in più la scelta della misura e del colore, il peso minimo dei legami, l\'ambito per portale, '
     + 'tipo e raccolta, «Che cosa collegare», l\'unità del legame, la scheda Misure, la matrice sempre disponibile, la vista '
-    + '«Analisi» (in evidenza, misure per nodo, verifiche), le reti salvate. Ciò che stavi guardando resta.',
+    + '«Analisi» (in evidenza, misure per nodo). Ciò che stavi guardando resta.',
 }
 
 // ------------------------------------------------------------------ indirizzo: parametri dell'interfaccia

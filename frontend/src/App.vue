@@ -69,7 +69,7 @@ async function chiudiSessione() {
   </header>
   <div v-if="STATIC" class="demo">
     Versione dimostrativa in sola lettura: un'istantanea dei dati del portale.
-    Le decisioni di revisione e i controlli sono disattivati; in Esplora si possono aprire le reti salvate e una selezione di combinazioni precalcolate.
+    Le decisioni di revisione e i controlli sono disattivati; in Esplora si può aprire una selezione di combinazioni precalcolate.
   </div>
   <main :class="{ largo: route.name === 'esplora' }">
     <RouterView />

@@ -166,7 +166,7 @@ la testata, e ogni colonna scorre da sé (REQ-UI-33):
 - la barra del grafo sta su una riga: zoom e «Adatta» sono sul disegno, come sulla mappa, e le disposizioni in un menu;
 - i **pannelli laterali** hanno testo più piccolo, colonne più strette e si chiudono tutti e due; se la lettura è chiusa e
   si sceglie un nodo, il suo pulsante si colora;
-- nell'avanzata, «In evidenza», misure per nodo e verifiche delle reti salvate sono una vista, **«Analisi»**, che
+- nell'avanzata, «In evidenza» e misure per nodo sono una vista, **«Analisi»**, che
   prende il posto del grafo: un nome scelto lì porta al grafo con quel nodo al centro.
 
 **Tutta pagina** (REQ-UI-42) mostra il solo banco di lavoro sull'intera finestra: spariscono testata e piede del portale, i
@@ -271,11 +271,11 @@ in `frontend/tests/esplora.test.ts`.
 | In alto | Base/Avanzata, Tutta pagina, Esporta; Indietro e Avanti | uguale |
 | Sopra il grafo | selettore delle domande; scelta della vista | uguale |
 | Sotto il grafo | filtri attivi come etichette rimovibili; note sulla rete; linea del tempo | anche dimensione, colore, peso minimo, nodi, componente principale |
-| Filtri | una fonte o tutte; legenda dei livelli delle relazioni; periodo | ambito per portale, tipo, raccolta ed edizioni; «Che cosa collegare» (unità e tipi di nodi); inferenze; periodo; reti salvate |
+| Filtri | una fonte o tutte; legenda dei livelli delle relazioni; periodo | ambito per portale, tipo, raccolta ed edizioni; «Che cosa collegare» (unità e tipi di nodi); inferenze; periodo |
 | Grafo | misura e colore decisi dalla domanda; senza comandi di disposizione; «trova un nodo» anche fuori dalla rete disegnata; livelli delle relazioni dalla legenda o con «Relazioni»; clic su un legame | misura, colore, peso minimo, nodi disegnati, componente principale, passi della rete ego; comandi di disposizione; peso di ogni livello |
 | Viste | grafo, grafo e mappa, mappa; matrice solo con «Quali gruppi» | anche la matrice, con l'ordine a scelta, e «Analisi» |
 | Pannello | Lettura, Selezione (con le relazioni della scheda) | anche Misure e Livelli |
-| Vista «Analisi» | — | «In evidenza», misure per nodo, verifiche delle reti salvate; un nome scelto riporta al grafo |
+| Vista «Analisi» | — | «In evidenza», misure per nodo; un nome scelto riporta al grafo |
 
 - **Indirizzo.** Accanto ai parametri della rete stanno `modo=avanzata`, `domanda=…` e `mostra=…`, solo quando
   diversi dal predefinito. Le scelte fatte nell'avanzata e invisibili nella base (unità, tipi di nodi, ambito per
@@ -297,7 +297,7 @@ in `frontend/tests/esplora.test.ts`.
 - **«Che cosa succede senza…».** Toglie una persona dalla rete disegnata e dice quante parti separate restano e chi
   perde tutti i legami: è un esperimento sulla vista, i dati e le misure non cambiano.
 - **Esporta.** Scheda con domanda, indirizzo, fonti e versioni, rete e impronta, scelte, lettura, avvertenze, licenze,
-  attribuzione e citazione; la citazione anche in BibTeX, RIS e CSL-JSON (REQ-ESP-09); nodi e legami della rete disegnata in CSV; GraphML e GEXF dalle reti salvate.
+  attribuzione e citazione; la citazione anche in BibTeX, RIS e CSL-JSON (REQ-ESP-09); nodi e legami della rete disegnata in CSV; GraphML e GEXF solo per una rete salvata in passato, aperta dal suo indirizzo.
 - **Ancora da fare.** Immagini PNG e SVG del grafo; i livelli delle relazioni da accendere e spegnere uno per uno;
   l'asse dell'ordine del racconto per le cronache senza date; la domanda «Racconto e documenti», che richiede le
   schede riconciliate tra cronache e registri; la verifica con gli storici (REQ-CMP-11).

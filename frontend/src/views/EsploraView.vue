@@ -7,18 +7,19 @@
      matrice nella base solo per i gruppi (Okoe et al. 2019; Ren et al. 2019). A destra Lettura, Selezione e Misure.
      Le persone si scelgono nel grafo (clic, o «trova un nodo», che cerca anche fuori dalla rete disegnata); un clic
      sullo sfondo toglie la scelta. La domanda «Relazioni» disegna sopra la co-presenza le relazioni dichiarate.
-     Ogni combinazione sta nell'indirizzo, così si può citare; salvata, diventa una rete riproducibile con impronta.
+     Ogni combinazione sta nell'indirizzo, così si può citare. Le reti salvate in passato si riaprono solo dal loro
+     indirizzo (?rete=N), con impronta, verifiche ed esportazioni.
      Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516). -->
 <script setup lang="ts">
 import {
   BookOpenText, CircleCheck, Columns2, Download, Grid3x3, Info, Layers, LoaderCircle, Map as IconaMappa, Maximize2, Minimize2, MousePointerClick, Network,
-  PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, Redo2, RotateCw, Save, Shrink, Sigma, Table2, TriangleAlert, Undo2,
+  PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, Redo2, RotateCw, Shrink, Sigma, Table2, TriangleAlert, Undo2,
 } from 'lucide-vue-next'
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch, type Component } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
-  EMPTY_QUERY, LIMITE_NODI, LIMITI_NODI, NotPrecomputed, ORIGINI_RELAZIONE, STATIC, exploreKey, exploreParams, get, parseExplore, post,
-  type Decisione, type Exploration, type ExploreQuery, type ModoVita, type NetworkRun, type NetworkRunSummary, type Page,
+  EMPTY_QUERY, LIMITE_NODI, LIMITI_NODI, NotPrecomputed, ORIGINI_RELAZIONE, STATIC, exploreKey, exploreParams, get, parseExplore,
+  type Decisione, type Exploration, type ExploreQuery, type ModoVita, type NetworkRun, type Page,
   type ArcoStrati, type PassiInsieme, type Relazione, type ScopeOptions, type SourceVersion, type Vocabolario,
 } from '../api'
 import { CREDITI_TESTO } from '../crediti'
@@ -40,7 +41,6 @@ import ScegliFonti from '../components/ScegliFonti.vue'
 import SceltaInFiltro from '../components/SceltaInFiltro.vue'
 import IconaAzione from '../components/IconaAzione.vue'
 import Rotella from '../components/Rotella.vue'
-import { motivoBlocco, ruoloDi } from '../permessi'
 import PlacesMap from '../components/PlacesMap.vue'
 import MatriceRete from '../components/MatriceRete.vue'
 import NetworkChecks from '../components/NetworkChecks.vue'
@@ -61,7 +61,6 @@ const avanzata = computed(() => vs.modo === 'avanzata')
 const options = ref<ScopeOptions | null>(null)
 const result = ref<Exploration | null>(null)
 const saved = ref<NetworkRun | null>(null)
-const runs = ref<NetworkRunSummary[]>([])
 const demoIndex = ref<{ k: string; l: string }[]>([])
 const loading = ref(false)
 /** Stato dell'aggiornamento (REQ-UI-21): in attesa, calcolo, esito. */
@@ -85,11 +84,8 @@ const missing = ref(false)                 // versione dimostrativa: combinazion
 const personFilter = ref('')
 const trovate = ref<{ id: number; label: string; menzioni: number }[]>([])
 const cercando = ref(false)
-const saveName = ref('')
-const saveStatus = ref('')
-const salvando = ref(false)
 const aprendoRete = ref(false)
-/** ambito, reti salvate e versioni: finché non arrivano i menu dei filtri sono vuoti (REQ-UI-37) */
+/** ambito e versioni: finché non arrivano i menu dei filtri sono vuoti (REQ-UI-37) */
 const ambitoInArrivo = ref(true)
 const sizeBy = ref('forza')
 const colorBy = ref('comunita')
@@ -285,12 +281,11 @@ watch(q, () => {
   const key = keyOf(q)
   if (key === applied) return
   applied = key
-  saveStatus.value = ''
   inAttesa()
   clearTimeout(timer)
   timer = setTimeout(() => {
     const extra: Record<string, string> = {}
-    // si esce dalla rete salvata appena si cambia un filtro: la si ritrova tra le reti salvate
+    // si esce dalla rete salvata appena si cambia un filtro: la si riapre dal suo indirizzo
     if (saved.value && exploreKey(exploreParams(q)) === exploreKey(paramsOfRun(saved.value))) extra.rete = String(saved.value.id)
     else saved.value = null
     vai(extra)
@@ -495,9 +490,9 @@ function sfondo() {
   if (pannello.value === 'nodo') pannello.value = 'lettura'
 }
 
-// ------------------------------------------------------------------ reti salvate
+// ------------------------------------------------------------------ reti salvate, aperte dal loro indirizzo
 const versionSource = ref(new Map<number, number>())
-function paramsOfRun(run: NetworkRun | NetworkRunSummary): Record<string, string> {
+function paramsOfRun(run: NetworkRun): Record<string, string> {
   const f = (run.params.filtri ?? {}) as Record<string, unknown>
   const ambito = (f.ambito ?? {}) as Record<string, unknown>
   const fonti = (ambito.fonti as number[] | undefined)
@@ -537,19 +532,8 @@ async function loadSaved(id: number) {
     await explore()
   } catch (e) { error.value = (e as Error).message } finally { aprendoRete.value = false }
 }
-async function save() {
-  saveStatus.value = 'Salvataggio…'; error.value = ''; salvando.value = true
-  try {
-    const res = await post<{ task: string; run?: number }>('esplora/salva/', { ...exploreParams(q), nome: saveName.value })
-    runs.value = (await get<Page<NetworkRunSummary>>('reti/')).results
-    if (res.run) { saveStatus.value = 'Rete salvata.'; await loadSaved(res.run) }
-    else saveStatus.value = `Calcolo accodato (lavoro ${res.task}): la rete comparirà tra quelle salvate.`
-  } catch (e) { error.value = (e as Error).message; saveStatus.value = '' } finally { salvando.value = false }
-}
-const runNumber = computed({
-  get: () => saved.value?.id ?? '',
-  set: (v: number | '') => { if (v !== '') loadSaved(Number(v)); else { saved.value = null; vai() } },
-})
+/** Dalla rete salvata aperta con un indirizzo alla stessa combinazione sui dati attuali. */
+function chiudiSalvata() { saved.value = null; vai() }
 
 // ------------------------------------------------------------------ ciò che si vede
 /** La rete salvata, se è aperta, è quella di riferimento; altrimenti il calcolo al volo. */
@@ -995,25 +979,22 @@ const ICONE_VISTE: Record<Mostra, Component> = { grafo: Network, insieme: Column
 const SPIEGA_VISTE: Record<Mostra, string> = {
   grafo: 'Grafo: chi è citato con chi', insieme: 'Grafo e mappa affiancati, collegati nei due sensi',
   mappa: 'Mappa dei luoghi citati', matrice: 'Matrice dei legami, per gruppi',
-  analisi: 'Analisi: in evidenza, misure per nodo e verifiche della rete',
+  analisi: 'Analisi: in evidenza e misure per nodo',
 }
 /** Dall'analisi un clic su un nome lo sceglie e torna al grafo, dove lo si vede al centro. */
 function dalLAnalisi(id: string) { scegliNodo(id); vs.mostra = 'grafo' }
-const bloccoSalva = computed(() => motivoBlocco('account', ruoloDi(sessione.value, STATIC)))
 onMounted(async () => {
   window.addEventListener('keydown', tasto)
   void contaDecisioni()
   try {
-    // reti salvate e versioni non sono aperte ai visitatori (REQ-NF-14): non si chiedono
-    const vuota = <T,>(): Promise<Page<T>> => Promise.resolve({ count: 0, next: null, previous: null, results: [] })
-    const [o, r, v] = await Promise.all([
+    // le versioni non sono aperte ai visitatori (REQ-NF-14): non si chiedono
+    const vuota: Page<SourceVersion> = { count: 0, next: null, previous: null, results: [] }
+    const [o, v] = await Promise.all([
       get<ScopeOptions>('esplora/ambito/'),
-      visitatore.value ? vuota<NetworkRunSummary>() : get<Page<NetworkRunSummary>>('reti/'),
-      visitatore.value ? vuota<SourceVersion>() : get<Page<SourceVersion>>('versioni/'),
+      visitatore.value ? vuota : get<Page<SourceVersion>>('versioni/'),
       STATIC ? get<{ k: string; l: string }[]>('esplora/indice/').then(x => { demoIndex.value = x }) : Promise.resolve(),
     ])
     options.value = o
-    runs.value = r.results.sort((a, b) => a.id - b.id)
     versionSource.value = new Map(v.results.map(x => [x.id, x.source]))
   } catch (e) { error.value = (e as Error).message } finally { ambitoInArrivo.value = false }
   const rete = route.query.rete ? Number(route.query.rete) : null
@@ -1277,21 +1258,7 @@ onBeforeUnmount(() => {
         </template>
       </section>
 
-      <section v-if="avanzata && !visitatore" class="card">
-        <h2>Reti salvate</h2>
-        <select v-model="runNumber" aria-label="Rete salvata" :aria-busy="ambitoInArrivo || aprendoRete">
-          <option value="">— nessuna: esplorazione libera —</option>
-          <option v-for="r in runs" :key="r.id" :value="r.id">{{ r.spec_name }} ({{ r.stats.nodi }} nodi)</option>
-        </select>
-        <template v-if="!saved">
-          <label>Nome<input v-model="saveName" placeholder="es. Manfredi 1258-1266" /></label>
-          <IconaAzione :icona="Save" testo="Salva" variante="primaria" lato="sinistra" :bloccato="bloccoSalva"
-                       :disabilitato="!saveName.trim() || !result?.nodes.length" :occupato="salvando"
-                       :etichetta="saveName.trim() ? 'Salva questa combinazione: ambito, filtri, versioni delle fonti e impronta' : 'Dai un nome alla rete per salvarla'" @click="save" />
-          <p v-if="saveStatus" class="small">{{ saveStatus }}</p>
-        </template>
-      </section>
-      <p v-else-if="!avanzata" class="small altro">{{ visitatore ? 'Misure per nodo e analisi' : 'Reti salvate, misure per nodo e verifiche' }}:
+      <p v-if="!avanzata" class="small altro">Misure per nodo e analisi:
         <a href="#" @click.prevent="scegliModo('avanzata')">modalità avanzata</a>.</p>
       </template>
     </aside>
@@ -1476,7 +1443,6 @@ onBeforeUnmount(() => {
             </details>
 
             <NetworkChecks v-if="saved" :run="saved" @updated="loadSaved(saved.id)" />
-            <p v-else-if="graph" class="muted small">Robustezza e modello nullo si calcolano sulle reti salvate.</p>
           </div>
         </div>
 
@@ -1507,8 +1473,7 @@ onBeforeUnmount(() => {
                 :disabled="(q.limite ?? LIMITE_NODI) === l" @click="q.limite = l === LIMITE_NODI ? undefined : l">{{ numero(l) }}</button>{{ i < LIMITI_NODI.length - 1 ? ' · ' : '' }}</template>
               <details class="perche"><summary>perché?</summary>
                 {{ numero(ridotta.archi) }} archi su {{ numero(ridotta.archi_totali) }}; le misure sono calcolate su quelli mostrati.
-                Per il resto restringi le fonti o il periodo, oppure cerca una persona con «trova un nodo» e stringi la rete intorno a lei.
-                La rete salvata si calcola intera.</details></p>
+                Per il resto restringi le fonti o il periodo, oppure cerca una persona con «trova un nodo» e stringi la rete intorno a lei.</details></p>
           </div>
           <p v-if="avanzata" class="small">{{ stats.nodi ?? 0 }} nodi, {{ stats.archi ?? 0 }} archi nella rete calcolata · co-presenza {{ UNIT_LABEL[q.unita] }}
             <template v-if="result?.vista?.tipo === 'personale'"> · <span class="tag personale" title="Le tue decisioni sulle schede, sopra la base comune">con le mie {{ result.vista.decisioni }} decisioni</span></template>
@@ -1539,6 +1504,7 @@ onBeforeUnmount(() => {
             <span v-if="!sameAsSaved" class="avviso"> · Con i dati attuali la stessa combinazione dà un risultato diverso (fonti aggiornate o revisioni intervenute): si mostra la rete salvata.</span>
             <template v-if="!STATIC"> · Esporta:
               <a v-for="f in EXPORTS" :key="f.code" :href="`/api/reti/${saved.id}/esporta/?formato=${f.code}`" class="export">{{ f.label }}</a></template>
+            · <button type="button" class="link" @click="chiudiSalvata">Passa ai dati attuali</button>
           </p>
           <p v-if="visibile && (visibile as { nascosti?: number }).nascosti" class="avviso small">
             Si disegnano {{ num(visibile.nodes.length) }} nodi su {{ num(graph.nodes.length) }}<template v-if="massimoScelto === null"> (la rete è grande:
@@ -1748,7 +1714,7 @@ onBeforeUnmount(() => {
       </div>
       <p v-if="esito" class="small" role="status">{{ esito }}</p>
       <p class="muted small">Si esporta la rete disegnata, con le scelte attive. L'indirizzo riapre questa vista; versioni delle fonti e
-        impronta dicono su quali dati è stata calcolata.<template v-if="!saved"> GraphML e GEXF per Gephi si scaricano dalle reti salvate.</template></p>
+        impronta dicono su quali dati è stata calcolata.</p>
       <dl class="scheda">
         <template v-for="[k, v] in scheda" :key="k"><dt>{{ k }}</dt><dd>{{ v }}</dd></template>
       </dl>
