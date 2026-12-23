@@ -1483,7 +1483,8 @@ describe('Esplora, banco di lavoro', () => {
     await flushPromises()
     expect(router.currentRoute.value.query.tipiluogo).toBeUndefined()
     // ciò che resta fuori dalla mappa si dice: luoghi senza coordinate, legami del modulo da rivedere
-    expect(wrapper.find('.nota-mappa').text()).toContain('1 luogo legato non ha coordinate e non è sulla mappa')
+    expect(wrapper.find('.note-mappa').classes()).toContain('limiti')            // il segno si vede anche con le note chiuse
+    expect(wrapper.find('.note-mappa').text()).toContain('1 luogo legato non ha coordinate e non è sulla mappa')
     expect(wrapper.find('.nota-inferenze').text()).toContain('2 legami persona–luogo trovati dal modulo delle relazioni aspettano ancora una revisione.')
     await wrapper.find('.nota-inferenze button').trigger('click')
     await attendi()
@@ -1512,7 +1513,7 @@ describe('Esplora, banco di lavoro', () => {
       await flushPromises()
       expect(mappa(wrapper).map(l => l[0])).toEqual([21, 22])
       expect(wrapper.findAll('.tipo-luogo')[1].text()).toBe('ha un ufficio in 1')
-      expect(wrapper.find('.nota-mappa').text()).not.toContain('coordinate')
+      expect(wrapper.find('.note-mappa').text()).not.toContain('coordinate')
     })
 
     it('REQ-ANA-33 filtri del disegno: solo i luoghi delle persone disegnate; tolti, la mappa torna intera', async () => {
@@ -1522,7 +1523,7 @@ describe('Esplora, banco di lavoro', () => {
       expect(mappa(wrapper).map(l => l[0])).toEqual([21, 22, 23])
       await wrapper.find('input[aria-label="Peso minimo dei legami disegnati"]').setValue(2)
       expect(mappa(wrapper)).toEqual([[22, 2]])                       // Lucera è citata con Manfredi una volta sola: sotto il minimo
-      expect(wrapper.find('.nota-mappa').text()).toContain('solo i luoghi della rete disegnata')
+      expect(wrapper.find('.note-mappa').text()).toContain('Solo i luoghi della rete disegnata')
       expect(wrapper.find('.etichette').text()).toContain('peso almeno 2')
       await wrapper.find('button[aria-label="Togli il peso minimo"]').trigger('click')
       expect(mappa(wrapper).map(l => l[0])).toEqual([21, 22, 23])
@@ -1561,7 +1562,7 @@ describe('Esplora, banco di lavoro', () => {
     const { wrapper } = await monta(EsploraView, {}, '/esplora?mostra=mappa&dal=1260')
     await flushPromises()
     expect(tutteLeChiamate().slice(-2)).toEqual([{ tipi: 'person,place', dal: '1260' }, { tipi: 'person,place' }])
-    expect(wrapper.find('.nota-mappa').text()).toContain('i legami persona–luogo sono quelli di tutto il periodo')
+    expect(wrapper.find('.note-mappa').text()).toContain('i legami persona–luogo sono quelli di tutto il periodo')
   })
 
   it('REQ-ANA-22 senza legami persona–luogo né luoghi con coordinate', async () => {
@@ -1570,6 +1571,27 @@ describe('Esplora, banco di lavoro', () => {
     await flushPromises()
     expect(wrapper.find('.pannello-mappa').exists()).toBe(false)  // senza mappa non c'è il pannello dei legami
     expect(wrapper.text()).toContain('Nessun luogo con coordinate nell\'ambito')
+  })
+
+  it('REQ-UI-42 le note della mappa stanno in un pulsante sulla mappa, chiuse finché non si toccano', async () => {
+    simulaApi(api as never, risposte())
+    const { wrapper } = await monta(EsploraView, {}, '/esplora')
+    await flushPromises()
+    const note = () => wrapper.find('.riquadro-mappa > .note-mappa')
+    const pulsante = () => note().find('button')
+    expect(pulsante().attributes('aria-label')).toBe('Note sulla mappa')
+    expect(pulsante().attributes('aria-expanded')).toBe('false')
+    expect(note().classes()).not.toContain('limiti')                    // nulla resta fuori
+    expect(wrapper.findAll('.riquadro-mappa > p')).toHaveLength(0)       // sotto la mappa niente testo
+    await pulsante().trigger('click')
+    expect(pulsante().attributes('aria-expanded')).toBe('true')
+    expect(note().find('[role=tooltip]').text()).toContain('Cerchi proporzionali alle menzioni')
+    await pulsante().trigger('click')                                    // un secondo tocco lo chiude
+    expect(pulsante().attributes('aria-expanded')).toBe('false')
+    await pulsante().trigger('click')
+    document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }))   // e anche un tocco altrove
+    await flushPromises()
+    expect(pulsante().attributes('aria-expanded')).toBe('false')
   })
 
   it('REQ-ANA-22 legenda e tipi di legame in un pannello dentro la mappa: aperto con la sola mappa, chiuso accanto al grafo', async () => {
