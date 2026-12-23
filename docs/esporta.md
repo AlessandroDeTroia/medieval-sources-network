@@ -2,7 +2,8 @@
 
 *Medieval Sources Network – opera di Alessandro De Troia (ORCID [0009-0004-0661-6516](https://orcid.org/0009-0004-0661-6516)).*
 
-Nota di progetto per REQ-ESP-06…09 (previsti).
+Nota di progetto per REQ-ESP-06…09. La citazione (REQ-ESP-09) è attiva; la scheda (REQ-ESP-07) per ora è un file di testo;
+immagine e pacchetto (REQ-ESP-06, 08) sono previsti.
 
 ## Perché
 
@@ -34,11 +35,32 @@ senza account e nella versione statica. Propone tre cose.
 3. **Pacchetto** (REQ-ESP-08): uno ZIP con immagini, scheda, dati della rete visibile (nodi, legami e misure in CSV,
    GraphML e GEXF), descrizione in JSON (combinazione, impronta, versioni) e un LEGGIMI con la citazione.
 
-La **citazione** (REQ-ESP-09) si copia in testo, BibTeX, RIS o CSL-JSON. Esempio in testo:
+## La citazione
 
-> Medieval Sources Network (versione X.Y.Z, commit abc1234), rete «Chi sta al centro», Pseudo-Iamsilla, *Historia*
-> (Textor, edizione importata il …), 1250–1266, persone nella stessa frase, <indirizzo della vista>, consultata il
-> 7 dicembre 2026.
+In «Esporta ciò che vedi» si sceglie il formato, si legge la citazione, la si copia o la si scarica (REQ-ESP-09). Il
+codice è in `frontend/src/citazione.ts`; tutto avviene nel browser, anche senza account e nella versione statica.
+Esempio in testo:
+
+> Alessandro De Troia, Medieval Sources Network (versione X.Y.Z), rete «Chi sta al centro», Pseudo-Iamsilla, Historia ·
+> 1250–1266 · modalità base, fonti: Pseudo-Iamsilla, Historia (Textor), versione 7, impronta 0123456789abcdef,
+> <indirizzo della vista>, consultata il 7 dicembre 2026.
+
+| Dato | BibTeX | RIS | CSL-JSON |
+| --- | --- | --- | --- |
+| Tipo | `@misc` | `ELEC` | `webpage` |
+| Domanda e scelte | `title` | `TI` | `title` |
+| Portale | `howpublished` | `T2` | `container-title` |
+| Versione del portale | `howpublished` | `T2` | `version` |
+| Data del rilascio | `year` | `PY`, `DA` | `issued` |
+| Indirizzo della vista | `url` | `UR` | `URL` |
+| Data di consultazione | `urldate` | `Y2` | `accessed` |
+| Fonti con versione importata, impronta | `note` | `N1` | `note` |
+
+- **Fonti.** Il testo nomina le prime tre e conta le altre; gli altri formati le elencano tutte nella nota.
+- **BibTeX.** `url` e `urldate` sono stampati da biblatex; gli stili BibTeX classici come `plain` li ignorano. Il file è
+  in UTF-8.
+- **Versione.** Versione e data del rilascio stanno in `frontend/src/crediti.ts` e devono coincidere con `CITATION.cff` e
+  `package.json`: un test lo verifica. Il commit non c'è ancora.
 
 ## Principi
 
