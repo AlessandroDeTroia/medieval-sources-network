@@ -43,6 +43,7 @@ import { motivoBlocco, ruoloDi } from '../permessi'
 import PlacesMap from '../components/PlacesMap.vue'
 import MatriceRete from '../components/MatriceRete.vue'
 import NetworkChecks from '../components/NetworkChecks.vue'
+import DocumentazioneRete from '../components/DocumentazioneRete.vue'
 import TimeLine from '../components/TimeLine.vue'
 import LivelliRelazioni from '../components/LivelliRelazioni.vue'
 import LivelliLegenda from '../components/LivelliLegenda.vue'
@@ -1571,6 +1572,8 @@ onBeforeUnmount(() => {
           <template v-if="letturaDomanda">
             <h2 class="rubrica">{{ letturaDomanda.titolo }}</h2>
             <p v-if="!avanzata || vs.domanda === 'legami'" class="guida-domanda small">{{ voceDomanda.guida }}</p>
+            <DocumentazioneRete v-if="(vs.domanda === 'tempo' || vs.domanda === 'centro') && !saved" :parametri="exploreParams(q)" :periodi="vs.domanda === 'tempo'"
+                                @scegli="scegliNodo(String($event))" />
             <p v-for="(f, i) in letturaDomanda.frasi" :key="i" class="frase">{{ f }}</p>
             <template v-if="letturaDomanda.primi.length">
               <p class="muted small titolo-primi">{{ letturaDomanda.titoloPrimi }}</p>

@@ -4,7 +4,8 @@
 
 [Medieval SNA](https://medievalsna.com/bibliography/) raccoglie 81 lavori sull'analisi delle reti per il Medioevo e per
 altre società del passato. La pagina risulta aggiornata al luglio 2021. Questa nota, del 22 dicembre 2026, dice che cosa
-se ne è letto, che cosa insegna e quali requisiti ne sono nati o cambiati. Sono solo requisiti: niente è implementato.
+se ne è letto, che cosa insegna e quali requisiti ne sono nati o cambiati. Dal 23 dicembre 2026 sono realizzati
+REQ-CMP-13 e REQ-QUA-10 ([rete-o-documentazione.md](rete-o-documentazione.md)); gli altri restano previsti.
 
 ## Come sono stati letti
 
