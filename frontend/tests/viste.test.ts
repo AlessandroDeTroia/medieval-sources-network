@@ -536,11 +536,13 @@ describe('Esplora', () => {
     expect(wrapper.find('.scegli-fonti').text()).toContain('Tutte le fonti (0)')
   })
 
-  it('REQ-ANA-10 REQ-ANA-05 periodo dagli anni dell\'ambito, dalla linea del tempo, con gli esclusi dichiarati', async () => {
+  it('REQ-ANA-10 REQ-ANA-05 REQ-UI-50 periodo dagli anni dell\'ambito, dalla linea del tempo, con gli esclusi dichiarati', async () => {
     simulaApi(api as never, risposte({ 'esplora/': (p: Record<string, string>) => d.esplorazione(p.dal
       ? { esclusi: { documenti_non_datati: 1, documenti_fuori_periodo: 2, periodo: true } } : {}) }))
     const { wrapper } = await monta(EsploraView, {}, '/esplora')
-    const [dal, al] = wrapper.findAll('.pannello input[type=number]')
+    expect(wrapper.find('.pannello').text()).not.toContain('Periodo')          // REQ-UI-50: sta con la linea del tempo
+    expect(wrapper.find('.pannello input[type=number]').exists()).toBe(false)
+    const [dal, al] = wrapper.findAll('.striscia-tempo .campi-periodo input')
     expect(dal.attributes('min')).toBe('1250')
     expect(al.attributes('placeholder')).toBe('1270')
     await dal.setValue('1260'); await dal.trigger('change')
@@ -551,7 +553,7 @@ describe('Esplora', () => {
     await attendi()
     expect(chiamate().at(-1)).toEqual({ dal: '1266', al: '1270' })
     expect(wrapper.find('.etichette').text()).toContain('1266–1270')
-    await wrapper.findAll('.pannello button').find(b => b.text() === 'tutto')!.trigger('click')
+    await wrapper.findAll('.campi-periodo button').find(b => b.text() === 'tutto')!.trigger('click')
     await attendi()
     expect(chiamate().at(-1)).toEqual({})
   })
@@ -752,8 +754,8 @@ describe('Esplora', () => {
     expect(wrapper.findComponent({ name: 'GraphCanvas' }).props('run').sha256).toBe('f'.repeat(64))
     await wrapper.find('.viste button[aria-label="Analisi: in evidenza e misure per nodo"]').trigger('click')
     expect(wrapper.findComponent({ name: 'NetworkChecks' }).exists()).toBe(true)                  // le verifiche, nell'analisi
-    await wrapper.findAll('.pannello input[type=number]')[1].setValue('1260')
-    await wrapper.findAll('.pannello input[type=number]')[1].trigger('change')
+    await wrapper.findAll('.campi-periodo input')[1].setValue('1260')
+    await wrapper.findAll('.campi-periodo input')[1].trigger('change')
     await attendi()
     expect(router.currentRoute.value.query.rete).toBeUndefined()      // cambiato un filtro: esplorazione libera
     expect(wrapper.findComponent({ name: 'NetworkChecks' }).exists()).toBe(false)

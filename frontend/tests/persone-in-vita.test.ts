@@ -37,7 +37,8 @@ describe('Solo persone in vita', () => {
     expect(wrapper.find('.nota-vita').exists()).toBe(false)
     await wrapper.find('.solo-in-vita.aggiungi').trigger('click')
     await vi.waitFor(() => expect(router.currentRoute.value.query.vita).toBe('possibili'))
-    await vi.waitFor(() => expect(wrapper.find('.esito-vita').text()).toBe('1 persona tolta perché non in vita; 2 senza date restano.'))
+    await vi.waitFor(() => expect(wrapper.find('.esito-vita').text()).toBe('1 tolta'))
+    expect(wrapper.find('.comandi-tempo .check').text()).toBe('anche senza date (2)')
     expect(ultima().vita).toBe('possibili')
     expect(wrapper.find('.etichette .vita').text()).toContain('solo persone in vita')
     expect(wrapper.find('.nota-vita').text()).toContain('Federico II (1194–1250)')
@@ -51,11 +52,11 @@ describe('Solo persone in vita', () => {
   it('REQ-ANA-35 si possono togliere anche le persone senza date', async () => {
     simulaApi(api as never, risposte())
     const { wrapper, router } = await monta(EsploraView, {}, '/esplora?dal=1255&al=1260&vita=possibili')
-    const spunta = wrapper.findAll('label.check').find(l => l.text().includes('anche chi non ha date note'))!.find('input')
+    const spunta = wrapper.findAll('label.check').find(l => l.text().includes('anche senza date'))!.find('input')
     expect((spunta.element as HTMLInputElement).checked).toBe(true)
     await spunta.setValue(false)
     await vi.waitFor(() => expect(router.currentRoute.value.query.vita).toBe('note'))
-    await vi.waitFor(() => expect(wrapper.find('.esito-vita').text()).toContain('41 perché senza date'))
+    await vi.waitFor(() => expect(wrapper.find('.esito-vita').text()).toBe('42 tolte'))
   })
 
   it('REQ-ANA-35 senza periodo avvisa anche se una parte dei documenti è datata; con il periodo offre le date ereditate', async () => {
@@ -67,7 +68,7 @@ describe('Solo persone in vita', () => {
     }
     simulaApi(api as never, { ...risposte(), 'esplora/': eredi })
     const { wrapper } = await monta(EsploraView, {}, '/esplora?vita=possibili')
-    expect(wrapper.text()).toContain('senza, chi è citato nei 2 documenti senza data resta sempre')
+    expect(wrapper.text()).toMatch(/chi è citato nei 2\s+documenti senza data resta sempre/)
     expect(wrapper.find('.vita-cronache').exists()).toBe(false)
     const { wrapper: w2, router } = await monta(EsploraView, {}, '/esplora?dal=1265&al=1267&vita=possibili')
     expect(w2.text()).not.toContain('Scegli un periodo')
