@@ -17,6 +17,7 @@ from collections import Counter, defaultdict
 from datetime import date
 
 from apps.factoids.models import Factoid, Mention, Provenance, ReviewStatus
+from apps.networks.vita import filtro as filtro_vita
 from apps.prosopography.models import DatoEsterno, Entity
 
 #: tipo dei dati esterni di presenza
@@ -81,7 +82,9 @@ def raccogli(versions, p: dict) -> dict:
         if len(x[2]) < PROVE:
             x[2].append(prova)
 
-    legami, tipo_scheda = dichiarate(versions, [*soggetti, "place"], p["inferenze"], periodo, vista, esterni="no")
+    vivi = filtro_vita(spec.filters, vista, periodo)             # «solo persone in vita» (REQ-ANA-35)
+    legami, tipo_scheda = dichiarate(versions, [*soggetti, "place"], p["inferenze"], periodo, vista, esterni="no",
+                                     vivi=vivi)
     fuori: Counter = Counter()
     if not p["inferenze"]:
         # i legami trovati dal modulo delle relazioni e non ancora rivisti: si dice quanti sono, per includerli;
@@ -125,6 +128,9 @@ def raccogli(versions, p: dict) -> dict:
             if not _nel_periodo(da, al, periodo):
                 fuori["presenze_fuori_periodo"] += 1
                 continue
+            if vivi and not vivi.ammette(a, da, al):
+                fuori["non_in_vita"] += 1
+                continue
             aggiungi(a, b, PRESENZA, stato == DatoEsterno.Stato.ACCETTATO, f"e{pk}")
 
     coppie: dict[str, int] = defaultdict(int)
@@ -151,6 +157,6 @@ def legami_luoghi(versions, p: dict) -> dict:
     """:func:`raccogli` dalla cache: non dipende da persone scelte, raggio e limite."""
     from apps.networks.cache import memorizza
     chiave = {"versioni": sorted((v.pk, v.sha256) for v in versions), "tipi": p["tipi"], "inferenze": p["inferenze"],
-              "dal": p["dal"], "al": p["al"], "date": p["date"], "regola": 2,       # 2: presenze con i filtri della rete
+              "dal": p["dal"], "al": p["al"], "date": p["date"], "vita": p["vita"], "regola": 2,       # 2: presenze con i filtri della rete
               "vista": None if p["vista"].vuota else p["vista"].impronta()}
     return memorizza("legami-luoghi", chiave, lambda: raccogli(versions, p))[0]

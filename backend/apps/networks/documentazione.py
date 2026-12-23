@@ -17,6 +17,7 @@ from datetime import date
 from apps.networks import explore as ex
 from apps.networks.services import (
     Units, aoristic_weight, atti_concordanti, collect_units, ego_filter, graph_from_units, period_bounds)
+from apps.networks.vita import filtro
 from apps.sources.models import Document
 from rfm import documentazione as regole
 
@@ -82,6 +83,24 @@ def _ripesa(u: Units, pesi: dict[int, float]) -> Units:
             out.units[k], out.weight[k], out.document[k] = membri, w, doc
             for e in membri:
                 out.counts[e] += 1
+    return out
+
+
+def _in_vita(u: Units, atti: dict[int, Atto], p: dict, limiti) -> Units:
+    """Con «solo persone in vita» (REQ-ANA-35), le unità senza chi non poteva essere in vita negli anni del documento
+    che cadono nei limiti: gli stessi della rete di Esplora, periodo per periodo."""
+    vivi = filtro({"vita": p["vita"]}, p["vista"], limiti)
+    if vivi is None:
+        return u
+    out = Units(labels=u.labels, kinds=u.kinds, atto=u.atto, concordanze=u.concordanze)
+    for k, membri in u.units.items():
+        doc = u.document[k]
+        x = atti.get(doc)
+        if x is None:
+            continue
+        restano = {e for e in membri if u.kinds.get(e) != "person" or vivi.ammette(e, x.da, x.a)}
+        if restano:
+            out.units[k], out.document[k] = restano, doc
     return out
 
 
@@ -168,8 +187,9 @@ def calcola(p: dict, versions, confini: list[int]) -> dict:
     atti, origini = _atti(versions, p)
     periodo = period_bounds(spec.filters)
     # le menzioni di tutto l'ambito, senza pesi: ogni periodo li ricalcola dalle date dei documenti
-    filtri = {k: v for k, v in spec.filters.items() if k not in ("dal", "al", "date", "livelli")}
-    u = collect_units(versions, spec.kinds, spec.unit, spec.include_inferred, filtri)
+    filtri = {k: v for k, v in spec.filters.items() if k not in ("dal", "al", "date", "livelli", "vita")}
+    tutte = collect_units(versions, spec.kinds, spec.unit, spec.include_inferred, filtri)
+    u = _in_vita(tutte, atti, p, periodo)
     if p["persone"]:                                  # rete ego: contano gli atti che citano le persone scelte
         scelte = set(p["persone"])
         citano = {u.document[k] for k, m in u.units.items() if m & scelte}
@@ -189,7 +209,7 @@ def calcola(p: dict, versions, confini: list[int]) -> dict:
         anni = [min(max(((x.da or x.a).year + (x.a or x.da).year) // 2, da), a) for x in datati]
         for x, y in regole.dividi(anni, da, a, confini):
             limiti = (date(x, 1, 1), date(y, 12, 31))
-            periodi.append({"dal": x, "al": y, "anni": y - x + 1, **_descrivi(atti, pesi(limiti), u, p, origini)[0]})
+            periodi.append({"dal": x, "al": y, "anni": y - x + 1, **_descrivi(atti, pesi(limiti), _in_vita(tutte, atti, p, limiti), p, origini)[0]})
     return {
         "insieme": insieme, "periodi": periodi,
         "confronti": [regole.confronta(a, b) for a, b in zip(periodi, periodi[1:])],

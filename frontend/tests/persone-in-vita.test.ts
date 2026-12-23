@@ -1,0 +1,82 @@
+// «Solo persone in vita» in Esplora (REQ-ANA-35).
+// Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516).
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+vi.mock('../src/api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../src/api')>()), get: vi.fn(), post: vi.fn(),
+}))
+import * as api from '../src/api'
+import { descriviVita } from '../src/esplora'
+import { azzeraSessione } from '../src/sessione'
+import EsploraView from '../src/views/EsploraView.vue'
+import { monta, simulaApi } from './aiuti'
+import * as d from './dati'
+
+const get = api.get as unknown as ReturnType<typeof vi.fn>
+beforeEach(() => { get.mockReset(); azzeraSessione() })
+
+const galvano = { da: 1210, a: 1268, nascita: [1210, 1210], morte: [1268, 1268], floruit: null } as api.DateVita
+const federico = { da: 1194, a: 1250, nascita: [1194, 1194], morte: [1250, 1250], floruit: null } as api.DateVita
+function conVita(p: Record<string, string>, conDate = 2) {
+  const e = d.esplorazione()
+  e.disponibili = { ...e.disponibili, persone_totali: 60, persone_con_date_di_vita: conDate }
+  e.vita = { modo: (p.vita as api.ModoVita) || null, durata_massima: 100, date: { 12: galvano }, senza_date: p.vita === 'note' ? 0 : 2,
+    ...(p.vita ? { tolte: [{ id: 99, label: 'Federico II', menzioni: 5, ...federico }], tolte_totale: 1, tolte_in_parte: 3,
+      tolte_senza_date: p.vita === 'note' ? 41 : 0 } : {}) }
+  return e
+}
+const risposte = (conDate = 2) => ({ 'esplora/ambito/': d.ambito, 'reti/': d.page(d.reti), 'versioni/': d.page(d.versioni),
+  'esplora/': (p: Record<string, string>) => conVita(p, conDate) })
+const ultima = () => get.mock.calls.filter(c => c[0] === 'esplora/').at(-1)![1] as Record<string, string>
+
+describe('Solo persone in vita', () => {
+  it('REQ-ANA-35 spenta all\'inizio; accesa chiede la rete, sta nell\'indirizzo e dice chi è uscito e chi resta senza date', async () => {
+    simulaApi(api as never, risposte())
+    const { wrapper, router } = await monta(EsploraView, {}, '/esplora?dal=1255&al=1260')
+    expect(ultima().vita).toBeUndefined()
+    expect(wrapper.find('.nota-vita').exists()).toBe(false)
+    await wrapper.find('.solo-in-vita.aggiungi').trigger('click')
+    await vi.waitFor(() => expect(router.currentRoute.value.query.vita).toBe('possibili'))
+    await vi.waitFor(() => expect(wrapper.find('.esito-vita').text()).toBe('1 persona tolta perché non in vita; 2 senza date restano.'))
+    expect(ultima().vita).toBe('possibili')
+    expect(wrapper.find('.etichette .vita').text()).toContain('solo persone in vita')
+    expect(wrapper.find('.nota-vita').text()).toContain('Federico II (1194–1250)')
+    expect(wrapper.find('.nota-vita').text()).toContain('3 persone contano solo nei documenti degli anni in cui erano in vita')
+    await wrapper.find('button[aria-label^="Esporta"]').trigger('click')
+    await vi.waitFor(() => expect(wrapper.find('dl.scheda').text()).toContain('Solo persone in vita secondo le date di Wikidata: 1 tolte; 2 mostrate senza date note'))
+    await wrapper.find('.etichette .vita .togli').trigger('click')
+    await vi.waitFor(() => expect(router.currentRoute.value.query.vita).toBeUndefined())
+  })
+
+  it('REQ-ANA-35 si possono togliere anche le persone senza date', async () => {
+    simulaApi(api as never, risposte())
+    const { wrapper, router } = await monta(EsploraView, {}, '/esplora?dal=1255&al=1260&vita=possibili')
+    const spunta = wrapper.findAll('label.check').find(l => l.text().includes('anche chi non ha date note'))!.find('input')
+    expect((spunta.element as HTMLInputElement).checked).toBe(true)
+    await spunta.setValue(false)
+    await vi.waitFor(() => expect(router.currentRoute.value.query.vita).toBe('note'))
+    await vi.waitFor(() => expect(wrapper.find('.esito-vita').text()).toContain('41 perché senza date'))
+  })
+
+  it('REQ-ANA-35 senza periodo né documenti datati si dice che cosa manca; senza date nell\'ambito la scelta non c\'è', async () => {
+    simulaApi(api as never, { ...risposte(), 'esplora/': (p: Record<string, string>) => {
+      const e = conVita(p); e.disponibili.anni = null; return e } })
+    const { wrapper } = await monta(EsploraView, {}, '/esplora?vita=possibili')
+    expect(wrapper.text()).toContain('Scegli un periodo')
+    get.mockReset()
+    simulaApi(api as never, risposte(0))
+    const { wrapper: w2 } = await monta(EsploraView, {}, '/esplora')
+    expect(w2.find('.solo-in-vita').exists()).toBe(false)
+  })
+
+  it('REQ-ANA-35 indirizzo e parole delle date', () => {
+    expect(api.exploreParams({ ...api.EMPTY_QUERY, vita: 'note' })).toEqual({ vita: 'note' })
+    expect(api.exploreParams(api.EMPTY_QUERY)).toEqual({})
+    expect(api.parseExplore({ vita: 'boh' }).vita).toBe('')
+    expect(descriviVita(galvano)).toBe('1210–1268')
+    expect(descriviVita({ ...galvano, morte: [1201, 1300] })).toBe('nascita 1210, morte tra il 1201 e il 1300')
+    expect(descriviVita({ ...galvano, morte: null })).toBe('nascita 1210, morte non nota')
+    expect(descriviVita({ ...galvano, nascita: null })).toBe('nascita non nota, morte 1268')
+    expect(descriviVita({ ...galvano, nascita: null, morte: null, floruit: [1240, 1240] })).toBe('attività 1240')
+  })
+})

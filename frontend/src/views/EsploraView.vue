@@ -18,7 +18,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch, t
 import { useRoute, useRouter } from 'vue-router'
 import {
   EMPTY_QUERY, LIMITE_NODI, LIMITI_NODI, NotPrecomputed, ORIGINI_RELAZIONE, STATIC, exploreKey, exploreParams, get, parseExplore, post,
-  type Decisione, type Exploration, type ExploreQuery, type NetworkRun, type NetworkRunSummary, type Page,
+  type Decisione, type Exploration, type ExploreQuery, type ModoVita, type NetworkRun, type NetworkRunSummary, type Page,
   type ArcoStrati, type PassiInsieme, type Relazione, type ScopeOptions, type SourceVersion, type Vocabolario,
 } from '../api'
 import { CREDITI_TESTO } from '../crediti'
@@ -29,7 +29,7 @@ import { numero } from '../fonti'
 import { DEFINIZIONI, MISURE_EVIDENZA, NODI_MOLTI, evidenze, filtra, spiegazioni } from '../rete'
 import {
   Cronologia, DOMANDE, NOTE_MODO, VISTE, adiacenze, breve, connessioneComune, effettoSenza, esitoAggiornamento, improntaDi,
-  COPRESENZA_LUOGO, descriviTipi, legamiPersonaLuogo, lettura, livelliDi, luoghiInVista, luoghiPerTipo, analisiAmmessa, matriceAmmessa, misuraDellaDomanda, personePerTipo,
+  COPRESENZA_LUOGO, descriviTipi, descriviVita, legamiPersonaLuogo, lettura, livelliDi, luoghiInVista, luoghiPerTipo, analisiAmmessa, matriceAmmessa, misuraDellaDomanda, personePerTipo,
   relazioniNellaRete, reteSuperata, senzaNodo, tipoPrincipale,
   vistaDaIndirizzo, vistaEffettiva, vistaInIndirizzo,
   type Domanda, type PerTipo, type RelazioniAmbito, type FaseAggiornamento, type Impronta, type Modo, type Mostra, type OrdineMatrice, type StatoVista,
@@ -216,6 +216,20 @@ const PROBLEMI_EREDITATE = [
   "Le date ereditate sono molte e larghe, quelle proprie poche e strette: quando si mescolano, le ereditate decidono la forma della rete.",
   "Non servono a datare nulla: i controlli (menzioni fuori dalla vita, concordanze) usano solo le date proprie.",
 ]
+
+// ------------------------------------------------------------------ solo persone in vita (REQ-ANA-35)
+// Le date vengono da Wikidata e mancano a molti: di norma chi non ha date resta, e si dice quanti sono. Senza la modalità
+// restano tutti, perché di una persona si continua a parlare, e la sua influenza dura, anche dopo la morte.
+const conDateVita = computed(() => avail.value?.persone_con_date_di_vita ?? 0)
+const vitaRete = computed(() => result.value?.vita ?? null)
+/** Il riepilogo di chi è uscito, solo quando la risposta è quella della scelta attuale. */
+const vitaAttiva = computed(() => q.vita && vitaRete.value?.modo === q.vita ? vitaRete.value : null)
+/** Senza periodo e senza documenti datati non c'è un tempo con cui confrontare le vite. */
+const vitaSenzaTempo = computed(() => !!q.vita && q.dal === null && q.al === null && !avail.value?.anni)
+const vitaScelta = computed(() => {
+  const d = selectedRow.value && vitaRete.value?.date[String(selectedRow.value.id)]
+  return d ? descriviVita(d) : ''
+})
 
 // Menzioni inferite (REQ-RET-09): nei registri le persone sono tutte identificate dalla conversione TEI della fonte,
 // quindi sono inferenze dichiarate. Se senza di esse la rete è vuota (o quasi), si includono e lo si dice;
@@ -492,6 +506,7 @@ function paramsOfRun(run: NetworkRun | NetworkRunSummary): Record<string, string
     tipi: run.params.tipi ?? ['person'], unita: run.params.unita ?? 'sentence', inferenze: !!run.params.include_inferenze,
     dal: (f.dal as number) ?? null, al: (f.al as number) ?? null, raggio: (f.raggio as number) ?? 1,
     persone: f.persona == null ? [] : ([] as number[]).concat(f.persona as number | number[]),
+    vita: (f.vita as ModoVita) ?? '',
     personale: !!f.decisioni, ereditate: f.date === 'ereditate', edizioniSeparate: f.concordanze === 'separate',
     ...(f.livelli ? livelliDaFiltri(f.livelli as { accesi?: string[]; copresenza?: boolean; pesi?: Record<string, number> }) : {}),
   })
@@ -837,6 +852,8 @@ const etichette = computed<Etichetta[]>(() => {
   if (senza.value !== null) out.push({ testo: `senza ${breve(nomeDi(senza.value))}`, togli: () => { senza.value = null }, aria: `Rimetti ${nomeDi(senza.value)}`, tipo: 'senza' })
   if (q.inferenze) out.push({ testo: 'con menzioni inferite', togli: () => scegliInferenze(false), aria: 'Togli le menzioni inferite', tipo: 'inferite' })
   if (q.ereditate) out.push({ testo: 'con date ereditate', togli: () => { q.ereditate = false }, aria: 'Solo date proprie', tipo: 'ereditate' })
+  if (q.vita) out.push({ testo: q.vita === 'note' ? 'solo persone in vita, con date note' : 'solo persone in vita', togli: () => { q.vita = '' },
+    aria: 'Tieni anche chi non era in vita', tipo: 'vita' })
   if (q.edizioniSeparate) out.push({ testo: 'edizioni contate da sé', togli: () => { q.edizioniSeparate = false },
     aria: 'Conta una volta lo stesso atto in più edizioni', tipo: 'concordanze' })
   if (q.livelli?.length) out.push({
@@ -908,7 +925,7 @@ const scheda = computed(() => [
   ['Lettura', (letturaDomanda.value?.frasi ?? []).join(' ')],
   ...(conMappa.value && significatiAccesi.value.length
     ? [['Legami persona–luogo', significatiAccesi.value.map(t => `${t.etichetta}${t.origine === 'esterno' ? ' (dato esterno)' : ''}: ${t.significato}`).join('; ')]] : []),
-  ['Avvertenze', `${narrativa.value ? 'Rete secondo l\'autore della fonte narrativa. ' : ''}La co-presenza dice chi è citato con chi, non che rapporto c'era.${q.inferenze ? ' Comprende menzioni inferite.' : ''}${q.ereditate && result.value?.date?.documenti_con_data_ereditata ? ` Nel periodo il ${pct(result.value.date.quota_peso_ereditato)} del peso viene da date ereditate dalla fonte o dalla raccolta (${result.value.date.documenti_con_data_ereditata} documenti): vale per tutta l'opera, non per il passo, e può mettere insieme persone di tempi diversi.` : ''}`],
+  ['Avvertenze', `${narrativa.value ? 'Rete secondo l\'autore della fonte narrativa. ' : ''}La co-presenza dice chi è citato con chi, non che rapporto c'era.${q.inferenze ? ' Comprende menzioni inferite.' : ''}${vitaAttiva.value ? ` Solo persone in vita secondo le date di Wikidata: ${num(vitaAttiva.value.tolte_totale ?? 0)} tolte; ${num(vitaAttiva.value.senza_date)} mostrate senza date note.` : ''}${q.ereditate && result.value?.date?.documenti_con_data_ereditata ? ` Nel periodo il ${pct(result.value.date.quota_peso_ereditato)} del peso viene da date ereditate dalla fonte o dalla raccolta (${result.value.date.documenti_con_data_ereditata} documenti): vale per tutta l'opera, non per il passo, e può mettere insieme persone di tempi diversi.` : ''}`],
   ['Licenze', 'dati derivati CC BY-NC-SA 4.0 · software AGPL-3.0-or-later'],
   ['Attribuzione', CREDITI_TESTO],
   ['Citazione', citazione.value],
@@ -1017,7 +1034,7 @@ const note = computed(() => {
   const eredi = !!(r?.esclusi.periodo && q.ereditate && r.date?.documenti_con_data_ereditata)
   const nascosti = !!(visibile.value as { nascosti?: number } | null)?.nascosti
   return {
-    quante: [ridotta.value, r?.esclusi.periodo, eredi, stats.value.atti_concordanti, saved.value, nascosti, avvisoGrafo.value, narrativa.value]
+    quante: [ridotta.value, r?.esclusi.periodo, eredi, vitaAttiva.value, stats.value.atti_concordanti, saved.value, nascosti, avvisoGrafo.value, narrativa.value]
       .filter(Boolean).length + fuoriRete,
     forti: !!ridotta.value || eredi || nascosti || fuoriRete > 0 || !sameAsSaved.value,
   }
@@ -1223,6 +1240,28 @@ onBeforeUnmount(() => {
                 <template v-if="!q.ereditate">Nella linea del tempo sono in chiaro; nel periodo non entrano.</template></p>
               <ul v-if="q.ereditate" class="problemi-date"><li v-for="(t, i) in PROBLEMI_EREDITATE" :key="i">{{ t }}</li></ul>
               <p><a href="https://github.com/AlessandroDeTroia/medieval-sources-network/blob/main/docs/date-ereditate.md" rel="noopener" target="_blank">Perché, con gli esempi</a></p>
+            </PerSaperneDiPiu></div>
+        </template>
+        <!-- solo persone in vita (REQ-ANA-35): le date sono di Wikidata, chi non le ha resta finché non si chiede altro -->
+        <template v-if="!STATIC && avail && (conDateVita || q.vita)">
+          <SceltaInFiltro class="solo-in-vita" :attiva="!!q.vita" testo="solo persone in vita" aggiungi="solo persone in vita"
+                          togli="Tieni anche chi non era in vita" @cambia="q.vita = $event ? 'possibili' : ''" />
+          <label v-if="q.vita" class="check"><input type="checkbox" :checked="q.vita === 'possibili'"
+                 @change="q.vita = ($event.target as HTMLInputElement).checked ? 'possibili' : 'note'" />
+            <span>anche chi non ha date note</span></label>
+          <p v-if="vitaSenzaTempo" class="avviso small">Scegli un periodo<template v-if="conEreditate && !q.ereditate"> e aggiungi le date ereditate</template>:
+            questi documenti non hanno una data con cui confrontare le vite.</p>
+          <p v-else-if="vitaAttiva" class="muted small esito-vita">{{ vitaAttiva.tolte_totale === 1 ? '1 persona tolta' : `${num(vitaAttiva.tolte_totale ?? 0)} persone tolte` }}
+            perché non in vita<template v-if="q.vita === 'note'">, {{ num(vitaAttiva.tolte_senza_date ?? 0) }} perché senza date</template><template
+              v-else-if="vitaAttiva.senza_date">; {{ vitaAttiva.senza_date === 1 ? '1 senza date resta' : `${num(vitaAttiva.senza_date)} senza date restano` }}</template>.</p>
+          <div class="small">
+            <PerSaperneDiPiu class="spiega-vita" testo="Come si decide">
+              <p>{{ num(conDateVita) }} persone su {{ num(avail.persone_totali) }} dell'ambito hanno nascita, morte o periodo di attività letti da Wikidata,
+                che è un archivio di confronto e non una fonte.</p>
+              <p>Una persona conta in un documento solo se poteva essere in vita negli anni del documento che cadono nel periodo. Gli anni di
+                nascita e di morte sono compresi e le date incerte valgono per tutta la loro ampiezza. Se si conosce una sola data, la vita
+                si considera lunga al massimo {{ vitaRete?.durata_massima ?? 100 }} anni.</p>
+              <p>Senza questa scelta restano tutti: di una persona si parla, e la sua influenza dura, anche dopo la morte.</p>
             </PerSaperneDiPiu></div>
         </template>
       </section>
@@ -1472,6 +1511,13 @@ onBeforeUnmount(() => {
             ({{ result.date.documenti_con_data_ereditata }} documenti, dalla {{ Object.keys(result.date.origini).map(o => o === 'fonte' ? 'fonte' : 'raccolta').join(' e dalla ') }}):
             <template v-if="result.date.quota_peso_ereditato >= 0.5">è soprattutto la forma delle opere, non del periodo.</template>
             <template v-else>legami e misure ne dipendono in parte.</template></p>
+          <div v-if="vitaAttiva" class="muted small nota-vita">Solo persone in vita, secondo le date di Wikidata: {{ volte(vitaAttiva.tolte_totale ?? 0, 'persona tolta', 'persone tolte') }}<template
+              v-if="vitaAttiva.tolte_senza_date">, più {{ num(vitaAttiva.tolte_senza_date) }} senza date note</template><template
+              v-if="vitaAttiva.tolte_in_parte">; {{ volte(vitaAttiva.tolte_in_parte, 'persona conta', 'persone contano') }} solo nei documenti degli anni in cui {{ vitaAttiva.tolte_in_parte === 1 ? 'era' : 'erano' }} in vita</template><template
+              v-if="vitaAttiva.senza_date">; {{ vitaAttiva.senza_date === 1 ? '1 persona mostrata non ha' : `${num(vitaAttiva.senza_date)} persone mostrate non hanno` }} date note</template>.
+            <details v-if="vitaAttiva.tolte?.length" class="perche"><summary>chi è stato tolto?</summary>
+              {{ vitaAttiva.tolte.map(x => `${x.label} (${descriviVita(x)})`).join('; ') }}<template
+                v-if="(vitaAttiva.tolte_totale ?? 0) > vitaAttiva.tolte.length"> e altre {{ num((vitaAttiva.tolte_totale ?? 0) - vitaAttiva.tolte.length) }}</template>.</details></div>
           <p v-if="stats.atti_concordanti" class="muted small concordanti">
             {{ stats.documenti_concordanti }} documenti di edizioni diverse sono {{ stats.atti_concordanti }}
             {{ stats.atti_concordanti === 1 ? 'atto' : 'atti' }} secondo le concordanze accettate: la co-presenza che attestano conta una volta.
@@ -1594,6 +1640,8 @@ onBeforeUnmount(() => {
               ({{ selectedRow.inferite }} inferite)</template>.
               <template v-if="gradoScelto"> Compare {{ UNIT_LABEL[q.unita] }} con {{ volte(gradoScelto, nomeNodi[0], nomeNodi[1]) }}.</template>
               <template v-else> Con le scelte attuali non ha legami disegnati.</template></p>
+            <p v-if="vitaScelta" class="small date-vita">{{ vitaScelta }} <span class="muted">secondo Wikidata</span></p>
+            <p v-else-if="q.vita && selectedRow.tipo === 'person'" class="muted small date-vita">Date di vita non note: resta in ogni periodo.</p>
             <template v-if="viciniScelto.length">
               <p class="muted small titolo-primi">Compare più spesso con</p>
               <ul class="primi"><li v-for="[id, w] in viciniScelto" :key="id">
