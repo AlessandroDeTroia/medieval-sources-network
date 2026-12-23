@@ -105,7 +105,7 @@ Pseudo-Iamsilla, con i soli legami «citati insieme».
 - con una **rete ego** la mappa ha i luoghi delle persone scelte; un luogo toccato elenca solo persone di quella rete. Prima
   vi restavano anche i luoghi legati per ufficio, signoria, origine o presenza a chiunque altro dell'ambito;
 - con i **filtri del disegno** (peso minimo, numero di nodi, componente principale, «senza…») restano i luoghi legati alle
-  persone disegnate, e il cerchio conta quei legami; la nota sotto la mappa lo dice. La riduzione automatica di una rete
+  persone disegnate, e il cerchio conta quei legami; le note della mappa lo dicono. La riduzione automatica di una rete
   grande non toglie luoghi, perché non è una scelta di chi guarda;
 - un **tipo di legame spento** toglie i luoghi che solo quel tipo portava sulla mappa;
 - **«citati insieme»** conta solo la citazione nel testo, anche con i livelli delle relazioni accesi nel grafo;
@@ -141,7 +141,7 @@ meno citati sono disegnati sopra, con un bordo chiaro, e il clic ha qualche pixe
   tipi, anche quando non sono disegnate nel grafo (il nome arriva con la risposta);
 - un luogo legato solo da un ufficio, una signoria, un'origine o una presenza entra sulla mappa anche se nessuno lo
   cita insieme a una persona;
-- sotto la mappa si dice che cosa resta fuori: i luoghi legati senza coordinate, e i legami trovati dal modulo delle
+- le note della mappa (il pulsante «i» sotto lo zoom) dicono che cosa resta fuori: i luoghi legati senza coordinate, e i legami trovati dal modulo delle
   relazioni che aspettano ancora una revisione, con un pulsante per includere le menzioni inferite;
 - la **lettura** della domanda «Dove» dice quali tipi ci sono oltre alla citazione, e la **scheda esportata** elenca
   i tipi accesi con il loro significato.

@@ -904,6 +904,11 @@ const noteMappa = computed(() => {
   return Object.fromEntries([...luoghiLegati.value.entries()].map(([id, t]) => [id, `${chi}: ${descrivi(t)}`]))
 })
 const soloCopresenza = computed(() => [...tipiLuogoAccesi.value].every(k => k === COPRESENZA_LUOGO || !tipiLuogo.value.find(t => t.codice === k)?.coppie))
+/** La mappa c'è se l'ambito ha luoghi con coordinate; altrimenti al suo posto si dice perché manca. */
+const conCerchi = computed(() => ambitoConLuoghi.value || luoghiMappa.value.length > 0)
+const inferenzeDaRivedere = computed(() => q.inferenze ? 0 : result.value?.legami_luoghi?.fuori?.inferenze_non_riviste ?? 0)
+/** Qualcosa resta fuori dalla mappa: il segno delle note lo dice anche da chiuso. */
+const limitiMappa = computed(() => disegnoFiltrato.value || senzaCoordinate.value > 0 || collegamentiSenzaPeriodo.value || inferenzeDaRivedere.value > 0)
 const guidaMappa = computed(() => {
   if (dettaglioCoppia.value) return tr('{0} – {1}: nel grafo restano accese le persone legate a entrambi.', { 0: nomeLuogo(dettaglioCoppia.value.a), 1: nomeLuogo(dettaglioCoppia.value.b) })
   if (tipiLuogoAccesi.value.size && !luoghiMappa.value.length) return tr('Nessun luogo con i filtri e i tipi di legame accesi.')
@@ -1437,7 +1442,7 @@ onBeforeUnmount(() => {
           </div>
           <div v-if="conMappa" class="riquadro-mappa">
             <!-- legenda e tipi di legame stanno in un pannello dentro la mappa: fuori la schiacciavano -->
-            <div v-if="ambitoConLuoghi || luoghiMappa.length" class="mappa-con-pannello">
+            <div v-if="conCerchi" class="mappa-con-pannello">
               <PlacesMap ref="mappa" class="mappa-luoghi" :places="luoghiMappa" :accesi="accesiMappa" :scelto="luogo" :note="noteMappa" :colori="coloriMappa"
                          :rilievo="rilievoMappa" :legami="lineeMappa" :legame-scelto="dettaglioCoppia ? [dettaglioCoppia.a, dettaglioCoppia.b] : null"
                          @select="scegliLuogo" @select-legame="scegliCoppia" @deselect="sfondo" />
@@ -1490,10 +1495,17 @@ onBeforeUnmount(() => {
               {{ tr('Nessun luogo con coordinate nell\'ambito{0}{1}.', { 0: q.persone.length ? ` ${tr('citato insieme {0}', { 0: q.persone.length === 1 ? tr('alla persona') : tr('alle persone scelte') })}` : '', 1: q.dal !== null || q.al !== null ? ` ${tr('nel periodo')}` : '' }) }}
               <template v-if="avail?.tipi.place">{{ ` ${tr('Le fonti dell\'ambito hanno {0} menzioni di luoghi, ma i luoghi non hanno ancora coordinate: arrivano dal repertorio dei luoghi dell\'edizione (come', { 0: num(avail.tipi.place) })}` }} <code>luoghi.xml</code> {{ tr('di Mezzogiorno medievale) o dall\'arricchimento da Wikidata e GeoNames.') }}</template>
             </p>
-            <p v-if="result?.legami_luoghi?.fuori?.inferenze_non_riviste && !q.inferenze" class="small nota-inferenze">
-              {{ tr('{0} dal modulo delle relazioni {1} ancora una revisione.', { 0: volte(result.legami_luoghi.fuori.inferenze_non_riviste, tr('legame persona–luogo trovato'), tr('legami persona–luogo trovati')), 1: result.legami_luoghi.fuori.inferenze_non_riviste === 1 ? tr('aspetta') : tr('aspettano') }) }}
-              <button type="button" class="link" @click="scegliInferenze(true)">{{ tr('Includi le menzioni inferite') }}</button></p>
-            <p class="muted small nota-mappa">{{ tr('Cerchi proporzionali {0}, adattati allo zoom', { 0: contaMenzioni ? tr('alle menzioni') : tr('ai legami accesi delle persone in vista') }) }}<template v-if="rilievoMappa.length && rilievoMappa.length < luoghiMappa.length">{{ tr('; quelli con una relazione si riconoscono dal colore e restano piccoli') }}</template><template v-if="disegnoFiltrato">{{ ` ${tr('· solo i luoghi della rete disegnata')}` }}</template><template v-if="senzaCoordinate">{{ ` ${tr('· {0} coordinate e non {1} sulla mappa', { 0: volte(senzaCoordinate, tr('luogo legato non ha'), tr('luoghi legati non hanno')), 1: senzaCoordinate === 1 ? tr('è') : tr('sono') })}` }}</template> {{ tr('· terre emerse: Natural Earth') }}<template v-if="collegamentiSenzaPeriodo">{{ ` ${tr('· nella versione dimostrativa i legami persona–luogo sono quelli di tutto il periodo')}` }}</template>.</p>
+            <!-- le note stanno a richiesta sotto lo zoom, non in fondo: lo spazio va alla mappa (REQ-UI-42) -->
+            <PerSaperneDiPiu v-if="conCerchi || inferenzeDaRivedere" solo-icona :testo="tr('Note sulla mappa')" class="note-mappa"
+                             :class="{ sopra: conCerchi, limiti: limitiMappa }">
+              <p v-if="conCerchi" class="nota-mappa">{{ tr('Cerchi proporzionali {0}, adattati allo zoom', { 0: contaMenzioni ? tr('alle menzioni') : tr('ai legami accesi delle persone in vista') }) }}<template v-if="rilievoMappa.length && rilievoMappa.length < luoghiMappa.length">{{ tr('; quelli con una relazione si riconoscono dal colore e restano piccoli') }}</template>.</p>
+              <p v-if="conCerchi && disegnoFiltrato" class="nota-mappa">{{ tr('Solo i luoghi della rete disegnata.') }}</p>
+              <p v-if="conCerchi && senzaCoordinate" class="nota-mappa">{{ tr('{0} coordinate e non {1} sulla mappa.', { 0: volte(senzaCoordinate, tr('luogo legato non ha'), tr('luoghi legati non hanno')), 1: senzaCoordinate === 1 ? tr('è') : tr('sono') }) }}</p>
+              <p v-if="conCerchi && collegamentiSenzaPeriodo" class="nota-mappa">{{ tr('Nella versione dimostrativa i legami persona–luogo sono quelli di tutto il periodo.') }}</p>
+              <p v-if="inferenzeDaRivedere" class="nota-inferenze">
+                {{ tr('{0} dal modulo delle relazioni {1} ancora una revisione.', { 0: volte(inferenzeDaRivedere, tr('legame persona–luogo trovato'), tr('legami persona–luogo trovati')), 1: inferenzeDaRivedere === 1 ? tr('aspetta') : tr('aspettano') }) }}
+                <button type="button" class="link" @click="scegliInferenze(true)">{{ tr('Includi le menzioni inferite') }}</button></p>
+            </PerSaperneDiPiu>
           </div>
           <MatriceRete v-if="vistaEff === 'matrice' && visibile" :run="visibile" :ordine="ordineMatrice" :scegli-ordine="avanzata" :selected="selected"
                        @ordine="ordineMatrice = $event" @select="scegliNodo" />
@@ -2047,9 +2059,14 @@ legend { font-size: .85rem; color: var(--muted); margin-bottom: .2rem; padding: 
 .significati { list-style: none; padding: 0; margin: 0; max-width: none; }
 .significati li { margin: .1rem 0; }
 .significati strong { font-weight: 600; }
-.nota-inferenze { margin: .3rem 0 0; }
 .esterno { font-size: .7rem; border: 1px dashed currentColor; border-radius: 3px; padding: 0 .25rem; }
-.nota-mappa { margin: .3rem 0 0; }
+.note-mappa :deep(.spiegazione .link) { color: inherit; text-decoration: underline; font-size: inherit; min-height: 0; }
+/* un quadrato come quelli dello zoom, subito sotto; il punto dice che qualcosa resta fuori dalla mappa */
+.riquadro-mappa { position: relative; }
+.note-mappa.sopra { position: absolute; z-index: 1001; top: 82px; left: 10px; }
+.note-mappa.sopra :deep(> button) { width: 34px; height: 34px; justify-content: center; background: var(--surface); color: var(--ink);
+  border: 1px solid var(--line); border-radius: 4px; box-shadow: 0 1px 4px rgb(0 0 0 / .2); }
+.note-mappa.limiti :deep(> button)::after { content: ''; position: absolute; top: 3px; right: 3px; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
 .campione { display: inline-block; width: 1.2rem; border-top: 2px solid var(--graph-edge, #d6cfc2); vertical-align: middle; margin-right: .2rem; }
 .pannello-mappa .corpo-pannello .campione { width: .7rem; height: .7rem; border: 0; }
 .campione.forte { border-top: 0; height: 4px; border-radius: 2px; }
@@ -2084,7 +2101,7 @@ legend { font-size: .85rem; color: var(--muted); margin-bottom: .2rem; padding: 
 .pagina .testata { margin-bottom: 0; }
 .pagina .testata h1 { font-size: 1.1rem; }
 .pagina .banco { margin-top: .3rem; }
-@media (max-height: 560px) { .pagina .scena { min-height: 120px; } .pagina .mappa-con-pannello { min-height: 90px !important; } .pagina .nota-mappa { display: none; } }
+@media (max-height: 560px) { .pagina .scena { min-height: 120px; } .pagina .mappa-con-pannello { min-height: 90px !important; } }
 .chips { display: flex; flex-wrap: wrap; gap: .4rem; }
 .chips button { font-size: .8rem; padding: .2rem .5rem; }
 .export { margin-left: .5rem; }
@@ -2259,7 +2276,7 @@ tr.scelta { background: var(--highlight); }
 .telefono.a-schermo .riquadro-grafo { height: 100%; }
 .telefono.a-schermo .viste-corpo.insieme { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); --altezza-mappa: 100%; }
 .telefono.a-schermo .riquadro-mappa > .mappa-con-pannello { min-height: 0; }
-.telefono.a-schermo .nota-mappa, .telefono.a-schermo .nota-inferenze, .telefono.a-schermo .riquadro-lettura:not(.foglio) { display: none; }
+.telefono.a-schermo .riquadro-lettura:not(.foglio) { display: none; }
 .telefono .apri-note, .telefono .apri-tempo, .telefono .campi-periodo input, .telefono .comandi-tempo :deep(.scelta-filtro) { min-height: 40px; }
 .telefono .comandi-tempo :deep(.sapere > button) { min-width: 32px; min-height: 40px; justify-content: center; }
 .telefono .etichette .togli, .telefono .comandi-tempo :deep(.togli) { min-width: 36px; min-height: 36px; }
