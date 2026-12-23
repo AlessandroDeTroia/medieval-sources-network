@@ -205,8 +205,8 @@ function edgeReducer(e: string, a: Record<string, unknown>) {
 /** Colore e spessore di una relazione (REQ-UI-43): il colore del livello sfumato verso lo sfondo, di più se la relazione è
  *  inferita e non ancora rivista. In primo piano, con il nodo o il legame scelto, il colore è pieno se dichiarata. */
 function trattoRelazione(a: Record<string, unknown>, inPrimoPiano: boolean) {
-  const sfuma = inPrimoPiano ? (a.inferita ? .45 : 0) : a.inferita ? .6 : .3
-  const [minimo, massimo] = inPrimoPiano ? [2.2, 4] : a.inferita ? [1, 1.6] : [1.3, 2]
+  const sfuma = inPrimoPiano ? (a.inferita ? .45 : 0) : a.inferita ? .7 : .5
+  const [minimo, massimo] = inPrimoPiano ? [1.4, 2.4] : a.inferita ? [.7, 1] : [.9, 1.3]
   return { color: mescola(String(a.relazione), c.surface, sfuma), size: Math.min(massimo, Math.max(minimo, Number(a.size))) }
 }
 /** L'arco del legame scelto, se è nel grafo. */
@@ -279,6 +279,7 @@ function costruisci() {
   renderer = null
   if (!el.value) return
   salvaPosizioni()
+  const prima = g
   g = new Graph({ type: 'undirected' })
   const n = props.run.nodes.length
   let mancanti = 0
@@ -341,6 +342,28 @@ function costruisci() {
   if (mancanti && !ferma && g.order > 1 && g.order <= SUBITO) staccaNodi()
   salvaPosizioni()
   if (mancanti && !ferma && g.order > SUBITO) forze({ maxIter: 300, maxMs: 8000 })
+  else if (ferma && prima) avvicinaLegati(prima)
+}
+/** Accese le relazioni, chi stava ai margini si avvicina ai suoi parenti (REQ-UI-43): lasciati dov'erano, i loro legami
+ *  attraversavano tutta la rete. La componente principale di prima resta ferma, così il disegno si riconosce. */
+function avvicinaLegati(prima: Graph) {
+  if (!g) return
+  const fermi = new Set(principale(prima))
+  const serve = g.someEdge((_e, _a, s, t) => prima.hasNode(s) && prima.hasNode(t) && !prima.hasEdge(s, t) && !(fermi.has(s) && fermi.has(t)))
+  if (serve) forze({ maxIter: 400, maxMs: 6000, fermi })
+}
+/** I nodi della componente connessa più grande. */
+function principale(rete: Graph): string[] {
+  const visti = new Set<string>()
+  let maggiore: string[] = []
+  rete.forEachNode(n => {
+    if (visti.has(n)) return
+    visti.add(n)
+    const parte = [n]
+    for (let i = 0; i < parte.length; i++) rete.forEachNeighbor(parte[i], v => { if (!visti.has(v)) { visti.add(v); parte.push(v) } })
+    if (parte.length > maggiore.length) maggiore = parte
+  })
+  return maggiore
 }
 
 function collegaEventi(r: Sigma) {
@@ -413,6 +436,7 @@ function copiaPosizioni(da: Graph) {
 function conWorker() {
   return typeof Worker !== 'undefined' && !!g && g.order > SUBITO
 }
+let bloccati = false
 function fermaForze() {
   if (corsa) corsa.fermo = true
   corsa = null
@@ -426,6 +450,7 @@ function fermaForze() {
     clearInterval(s.disegno)
     copiaPosizioni(s.ombra)                   // l'ultima figura calcolata
   }
+  if (bloccati) { bloccati = false; g?.updateEachNodeAttributes((_n, a) => ({ ...a, fixed: false })) }
   if (senzaArchi.value) { senzaArchi.value = false; renderer?.refresh() }
   if (inCorso.value) salvaPosizioni()
   inCorso.value = false
@@ -436,9 +461,11 @@ function fermaTutto() {
   annullaAnimazione = null
 }
 /** Fette di circa 12 ms tra un disegno e l'altro: la pagina resta reattiva anche con migliaia di nodi. */
-function forze({ maxIter = Infinity, maxMs = 30000 } = {}) {
+function forze({ maxIter = Infinity, maxMs = 30000, fermi = null as Set<string> | null } = {}) {
   fermaTutto()
   if (!g || g.order < 2) return
+  // «fixed» è letto dalle forze: quei nodi attirano gli altri ma non si spostano
+  if (fermi) { bloccati = true; g.updateEachNodeAttributes((n, a) => ({ ...a, fixed: fermi.has(n) })) }
   const questa = { fermo: false }
   corsa = questa
   inCorso.value = true

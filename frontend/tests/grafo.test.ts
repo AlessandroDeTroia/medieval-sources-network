@@ -212,7 +212,7 @@ describe('Grafo: muovere la rete', () => {
     const g = s.graph as unknown as Grafo & { size: number; getEdgeAttributes: (e: string) => Attr; hasEdge: (a: string, b: string) => boolean }
     expect(g.size).toBe(3)                                                         // 12–21 non è citata insieme: un arco in più
     const gia = s.settings.edgeReducer(g.edge('11', '12'), g.getEdgeAttributes(g.edge('11', '12')))
-    expect([gia.color, gia.size <= 2, gia.zIndex]).toEqual(['#597189', true, 2])      // leggera: il colore del livello sfumato (REQ-UI-43)
+    expect([gia.color, gia.size <= 2, gia.zIndex]).toEqual(['#899aab', true, 2])      // leggera: il colore del livello sfumato (REQ-UI-43)
     expect(g.getEdgeAttributes(g.edge('12', '21'))).toMatchObject({ weight: 0, soloRelazione: true })
     expect(s.settings.edgeReducer(g.edge('11', '21'), g.getEdgeAttributes(g.edge('11', '21'))).color).not.toBe('#123456')
     await w.setProps({ accesi: [11, 12] })                                          // le relazioni restano in vista anche fuori dagli accesi
@@ -230,11 +230,11 @@ describe('Grafo: muovere la rete', () => {
     const s = ultima()
     const g = s.graph as unknown as Grafo & { getEdgeAttributes: (e: string) => Attr; on: (e: string, f: (p: { hints?: { attributes?: string[] } }) => void) => void }
     const arco = () => s.settings.edgeReducer(g.edge('11', '12'), { ...g.getEdgeAttributes(g.edge('11', '12')), size: 9 })
-    expect(arco()).toMatchObject({ color: '#597189', size: 2 })                     // anche se il legame pesa molto
+    expect(arco()).toMatchObject({ color: '#899aab', size: 1.3 })                     // anche se il legame pesa molto
     s.handlers.enterNode({ node: '11' })
-    expect(arco()).toMatchObject({ color: '#123456', size: 4 })
+    expect(arco()).toMatchObject({ color: '#123456', size: 2.4 })
     s.handlers.leaveNode({ node: '11' })
-    expect(arco().color).toBe('#597189')
+    expect(arco().color).toBe('#899aab')
     await w.setProps({ selected: '11' })
     expect(arco().color).toBe('#123456')
     // spegnere le relazioni chiede a Sigma di reindicizzare gli archi: senza, il disegno si fermava con un errore
@@ -251,15 +251,15 @@ describe('Grafo: muovere la rete', () => {
     const g = s.graph as unknown as Grafo & { getEdgeAttributes: (e: string) => Attr }
     expect((s.settings as unknown as { enableEdgeEvents: boolean }).enableEdgeEvents).toBe(true)
     const arco = (a: string, b: string) => s.settings.edgeReducer(g.edge(a, b), g.getEdgeAttributes(g.edge(a, b)))
-    expect(arco('11', '12').color).toBe('#a0aebb')                                  // inferita: il colore del livello, più chiaro
-    expect(arco('12', '21').color).toBe('#937b64')                                  // dichiarata: più deciso
+    expect(arco('11', '12').color).toBe('#b8c2cc')                                  // inferita: il colore del livello, più chiaro
+    expect(arco('12', '21').color).toBe('#b2a190')                                  // dichiarata: più deciso
     s.handlers.clickEdge({ edge: g.edge('12', '21') })
     expect(w.emitted('selectEdge')).toEqual([[12, 21]])
     await w.setProps({ legame: [21, 12] })                                          // l'ordine non conta
     expect(arco('12', '21')).toMatchObject({ size: 4, zIndex: 3 })
-    expect(arco('12', '21').color).not.toBe('#937b64')
+    expect(arco('12', '21').color).not.toBe('#b2a190')
     await w.setProps({ legame: [11, 99] })                                          // un legame fuori dal grafo non segna nulla
-    expect(arco('12', '21').color).toBe('#937b64')
+    expect(arco('12', '21').color).toBe('#b2a190')
     // scelto un legame, restano solo le relazioni dei suoi due nodi
     const quattro: GraphData = { ...d.rete, nodes: [...d.rete.nodes, [13, 'Riccardo Filangieri', 2, 'person', 0]], edges: [...d.rete.edges, [12, 13, 1]] }
     await w.setProps({ run: quattro, relazioni: [{ a: 11, b: 12, colore: '#123456' }, { a: 12, b: 13, colore: '#654321' }], legame: [11, 21] })
@@ -268,6 +268,20 @@ describe('Grafo: muovere la rete', () => {
     expect([arco2('11', '12').hidden, arco2('12', '13').hidden]).toEqual([undefined, true])
     await w.setProps({ legame: null })
     expect(arco2('12', '13').hidden).toBeUndefined()
+  })
+
+  it('REQ-UI-43 accese le relazioni, chi era ai margini si avvicina ai suoi parenti; la componente principale resta ferma', async () => {
+    const con = (archi: number[][]): GraphData => ({ ...d.rete, nodes: [...d.rete.nodes, [13, 'Riccardo Filangieri', 2, 'person', 0], [14, 'Pietro', 1, 'person', 0]],
+      edges: [...d.rete.edges, ...archi] as GraphData['edges'] })
+    const w = monta(con([]))
+    const fermi = () => Object.fromEntries(['11', '12', '21', '13', '14'].map(n => [n, ultima().graph.getNodeAttributes(n).fixed]))
+    vi.mocked(forceAtlas2.assign).mockClear()
+    await w.setProps({ run: con([[12, 21, 1]]), fissa: true }); await flushPromises()   // un legame dentro la parte principale: niente si muove
+    expect(forceAtlas2.assign).not.toHaveBeenCalled()
+    await w.setProps({ run: con([[12, 21, 1], [11, 13, 1]]) })                          // Riccardo era isolato: si muove, con Pietro
+    expect(fermi()).toEqual({ 11: true, 12: true, 21: true, 13: false, 14: false })
+    await vi.waitFor(() => expect(forceAtlas2.assign).toHaveBeenCalled())
+    w.unmount()
   })
 
   it('REQ-ANA-17 con «fissa» accendere un livello non muove i nodi già disposti', async () => {

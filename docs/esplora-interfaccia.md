@@ -231,7 +231,7 @@ grafo, in entrambe le modalità. La rete diventa così una rete multiplex (Kivel
   perde l'informazione su quale livello regge un legame: per leggere le relazioni da sole si spegne la co-presenza,
   o se ne abbassa il peso.
 - **Linee leggere** (REQ-UI-43). Nella rete intera le relazioni hanno il colore del livello sfumato verso lo sfondo e al
-  più 2 punti di spessore: prima, spesse e a colore pieno, coprivano i nodi e gli altri legami. Tornano a colore pieno
+  più 1,3 punti di spessore: prima, spesse e a colore pieno, coprivano i nodi e gli altri legami. Tornano a colore pieno
   quelle del nodo sotto il puntatore, del nodo o del legame scelto.
 - **Dichiarata o inferita.** Le relazioni lette dalle formule e non ancora riviste hanno lo stesso colore, più tenue e
   sottile di quelle dichiarate o convalidate, e la legenda lo dice.
@@ -256,8 +256,10 @@ grafo, in entrambe le modalità. La rete diventa così una rete multiplex (Kivel
   passi delle relazioni (`/api/relazioni/?entita=a&con=b`) e i passi in cui sono citati insieme
   (`/api/esplora/legame/?a=…&b=…` con i parametri dell'ambito, al più 20 passi con il totale). Nelle reti con più di
   30.000 legami il clic sui legami è spento, per non rallentare il disegno.
-- **Disposizione ferma.** Quando cambiano solo livelli, co-presenza o pesi, i nodi già disposti restano dove sono e
-  le forze non ripartono; i nodi nuovi (legati solo da una relazione) vanno accanto ai loro vicini, o in un anello
+- **Disposizione ferma.** Quando cambiano solo livelli, co-presenza o pesi, la componente principale resta dov'è. Chi
+  stava ai margini si sposta accanto ai suoi parenti, se una relazione appena accesa lo lega a qualcuno (REQ-UI-43): sul
+  portale intero, il 23 dicembre 2026, 163 parentele su 282 legavano persone mai citate nella stessa frase, spesso isolate
+  sull'anello esterno, e le loro linee attraversavano tutta la rete. Senza relazioni di questo tipo le forze non ripartono; i nodi nuovi (legati solo da una relazione) vanno accanto ai loro vicini, o in un anello
   attorno alla rete. Il confronto tra livelli si legge così sullo stesso disegno.
 
 Le misure per livello e tra livelli (sovrapposizione, partecipazione, contrasti) restano nel riquadro «Livelli»
