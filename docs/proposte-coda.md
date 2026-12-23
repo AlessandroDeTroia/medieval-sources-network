@@ -16,7 +16,7 @@ Il vecchio indirizzo `?scheda=relazioni` porta alla casella con le sole relazion
 | Schede | unire, separare, escludere o rimettere nelle reti una scheda (REQ-MOD-10) | studiosi, dalle decisioni personali | `decisioni-personali.md` |
 | Citazioni | marcare un tratto di un passo come una scheda (REQ-MOD-13) | studiosi, dal Lettore o dalla scheda; il modulo «disambiguazione», con certezza e schede omonime (REQ-ARR-11) | `proposte-citazioni.md`, `disambiguazione.md` |
 | Date | una data scritta nel passo e non marcata (REQ-ARR-32) | il modulo «non-marcati» | `non-marcati.md` |
-| Archivi esterni | una parentela verso un'altra persona del portale (REQ-ARR-21, REQ-ARR-34); il luogo di GeoNames che corrisponde a una scheda (REQ-ARR-16) | la lettura di Wikidata, del Norman Sicily Project o di GeoNames | `wikidata.md`, `norman-sicily.md`, `geonames.md` |
+| Archivi esterni | una parentela verso un'altra persona del portale (REQ-ARR-21, REQ-ARR-34); una carica, un evento o un identificativo VIAF o GND (REQ-ARR-21); il luogo di GeoNames che corrisponde a una scheda (REQ-ARR-16) | la lettura di Wikidata, del Norman Sicily Project o di GeoNames | `wikidata.md`, `norman-sicily.md`, `geonames.md` |
 | Relazioni | una relazione tra due schede letta in un passo (REQ-ARR-17) | moduli, fonti, studiosi | `relazioni-multilivello.md` |
 | Concordanze | lo stesso atto in due edizioni: stesso atto, regesto, copia o inserto, citato (REQ-VAL-32) | `proponi_concordanze`, solo amministratori | `abbinamento.md` |
 
@@ -38,6 +38,7 @@ ci sono i filtri comuni:
 - **scheda**: si sceglie dal dettaglio di una voce, con l'imbuto accanto al nome. Si sceglie poi se la si vuole come
   scheda proposta (o soggetto), come bersaglio (o oggetto) o in ogni ruolo. Comprende le schede ricondotte a essa;
 - per le relazioni, **livello** e **origine** (dalla fonte, dalle formule, dallo studioso). Spengono gli altri tipi;
+- per gli archivi esterni, **dato**: parentele, cariche, eventi, identificativi o luoghi. Spegne gli altri tipi;
 - **ordine**: dalla più vecchia o dalla più recente.
 
 Un tipo che i filtri escludono si spegne e lo dice, invece di mostrare zero. Tutti i filtri stanno nell'indirizzo:
@@ -148,7 +149,7 @@ Ogni voce ha i campi comuni (`voce`, `tipo`, `id`, `stato`, `stato_proprio`, `au
 
 ## Limiti
 
-- Le proposte di Wikidata sono solo le parentele verso schede del portale (REQ-ARR-21).
+- Le parentele di Wikidata si propongono solo verso schede del portale (REQ-ARR-21).
 - Le date si controllano sul calendario gregoriano, come nel resto del portale: il 29 febbraio degli anni bisestili
   solo nel giuliano (1300, 1400) non si può scrivere.
 - «Tutte quelle dei filtri» si ferma a 20.000 voci per volta.

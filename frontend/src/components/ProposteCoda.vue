@@ -2,7 +2,7 @@
      - Elenco a sinistra e dettaglio a destra, come una casella di posta; sul telefono il dettaglio copre l'elenco e
        «← Elenco» torna indietro. La casella occupa l'altezza che resta nello schermo e i due lati scorrono da soli.
      - Filtri comuni: tipo (con i numeri), stato, testo, scheda (come proposta, come bersaglio o entrambe), fonte e,
-       per le relazioni, livello e origine. Un filtro che non vale per un tipo lo esclude, e il tipo si spegne.
+       per le relazioni, livello e origine, per gli archivi esterni il tipo di dato. Un filtro che non vale per un tipo lo esclude, e il tipo si spegne.
        Tutto sta nell'indirizzo, così si torna e si condivide.
      - Tasti: J/K scorrono, X sceglie, A accetta, R rifiuta, C corregge una relazione, / cerca, ? mostra i tasti,
        Esc annulla. Dopo una decisione si passa da soli alla voce seguente.
@@ -17,7 +17,7 @@ import {
   ORIGINI_RELAZIONE, elimina, get, post, type DataCorretta, type EsitoCoda, type EsitoVoce, type PaginaCoda, type SchedaBreve, type Source,
   type TipoVoce, type Vocabolario, type VoceCoda,
 } from '../api'
-import { EFFETTI, NOME_TIPO, TIPI_VOCE, aggiornaDaDecidere, motivazioneNecessaria, titoloVoce } from '../proposte'
+import { DATI_ESTERNI, EFFETTI, NOME_TIPO, TIPI_VOCE, aggiornaDaDecidere, motivazioneNecessaria, titoloVoce } from '../proposte'
 import { sessione } from '../sessione'
 import Rotella from './Rotella.vue'
 import VoceProposta from './VoceProposta.vue'
@@ -32,7 +32,7 @@ const q = (k: string) => (typeof route.query[k] === 'string' ? (route.query[k] a
 const filtri = computed(() => ({
   tipi: q('tipi'), stato: route.query.stato === undefined ? (amministratore.value ? 'attesa' : 'tutte') : q('stato'),
   q: q('q'), scheda: q('entita'), ruolo: q('ruolo') || 'entrambe', fonte: q('fonte'), livello: q('livello'),
-  origine: q('origine'), ordine: q('ordine') || 'vecchie',
+  origine: q('origine'), dato: q('dato'), ordine: q('ordine') || 'vecchie',
 }))
 const tipiScelti = computed(() => new Set(filtri.value.tipi.split(',').filter(Boolean) as TipoVoce[]))
 function imposta(cambi: Record<string, string | undefined>) {
@@ -51,12 +51,13 @@ function alternaTipo(t: TipoVoce | null) {
 const schedaNome = computed(() => q('entita_nome') || `scheda ${filtri.value.scheda}`)
 function scegliScheda(s: SchedaBreve) { imposta({ entita: String(s.id), entita_nome: s.label, ruolo: undefined }) }
 const filtriAccesi = computed(() => !!(filtri.value.tipi || filtri.value.q || filtri.value.scheda || filtri.value.fonte
-  || filtri.value.livello || filtri.value.origine))
+  || filtri.value.livello || filtri.value.origine || filtri.value.dato))
 function azzera() {
   imposta({ tipi: undefined, q: undefined, entita: undefined, entita_nome: undefined, ruolo: undefined, fonte: undefined,
-    livello: undefined, origine: undefined })
+    livello: undefined, origine: undefined, dato: undefined })
   testo.value = ''
 }
+const conArchivi = computed(() => amministratore.value && (!tipiScelti.value.size || tipiScelti.value.has('wikidata')))
 const conRelazioni = computed(() => amministratore.value && (!tipiScelti.value.size || tipiScelti.value.has('relazione')))
 
 // la ricerca si scrive qui e va nell'indirizzo poco dopo
@@ -76,7 +77,7 @@ const errore = ref('')
 const parametri = computed(() => {
   const f = filtri.value
   return { tipi: f.tipi, stato: f.stato, q: f.q, scheda: f.scheda, ruolo: f.scheda ? f.ruolo : '', fonte: f.fonte,
-    livello: f.livello, origine: f.origine, ordine: f.ordine }
+    livello: f.livello, origine: f.origine, dato: f.dato, ordine: f.ordine }
 })
 let richiesta = 0
 async function carica(da = 0) {
@@ -363,6 +364,8 @@ const ESITO_BREVE: Record<string, string> = { accettata: 'accettata', rifiutata:
           <option value="modulo">{{ ORIGINI_RELAZIONE.modulo }}</option><option value="studioso">{{ ORIGINI_RELAZIONE.studioso }}</option>
         </select></label>
       </template>
+      <label v-if="conArchivi">Dato <select :value="filtri.dato" title="Che cosa propone l'archivio esterno" @change="imposta({ dato: ($event.target as HTMLSelectElement).value })">
+        <option value="">tutti</option><option v-for="[t, nome] in DATI_ESTERNI" :key="t" :value="t">{{ nome }}</option></select></label>
       <span v-if="filtri.scheda" class="chip-scheda">Scheda: <strong>{{ schedaNome }}</strong>
         <select :value="filtri.ruolo" aria-label="Come compare la scheda" @change="imposta({ ruolo: ($event.target as HTMLSelectElement).value })">
           <option value="entrambe">in ogni ruolo</option><option value="proposta">come proposta o soggetto</option>

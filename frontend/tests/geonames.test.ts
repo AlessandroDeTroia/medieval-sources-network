@@ -35,7 +35,7 @@ describe('Luoghi da GeoNames', () => {
     const { wrapper } = await monta(DatiWikidata, { entita: 7 })
     const t = wrapper.text()
     expect(t).toContain('Da GeoNames')
-    expect(t).toContain('1 luogo proposto per la base comune')
+    expect(t).toContain('Proposte per la base comune: 1 luogo (decidi qui sotto)')
     expect(t).toContain('17,2 km dal centro dei luoghi citati')
     expect(t).toContain('Foggia, Lucera')
     expect(wrapper.find('a[href="https://www.geonames.org/3165071"]').text()).toBe('Troia (Provincia di Foggia, Italia)')

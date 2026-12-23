@@ -31,7 +31,8 @@ def leggi(grafo=GRAFO):
 
 
 def proposte():
-    return DatoEsterno.objects.filter(stato=STATO.PROPOSTA)
+    """Le parentele proposte: Wikidata propone anche cariche ed eventi (REQ-ARR-21), che qui non contano."""
+    return DatoEsterno.objects.filter(stato=STATO.PROPOSTA, tipo="parentela")
 
 
 @pytest.mark.req("REQ-ARR-34")

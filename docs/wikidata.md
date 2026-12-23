@@ -35,22 +35,42 @@ Ne seguono le scelte del modulo:
 - **Il confronto serve a trovare errori da entrambe le parti.** Ogni contrasto è un'anomalia da rivedere, con
   decisione predefinita «accettare»: il dato della fonte resta.
 
-## Che cosa fa la versione 0.1
+## Che cosa fa la versione 0.2
 
 `python manage.py leggi_wikidata` legge da Wikidata ogni persona del portale che ha un identificativo Wikidata non
 messo da parte e non è ricondotta a un'altra scheda. Il modulo:
 
-- legge nascita (P569), morte (P570), floruit (P1317), cariche (P39 con inizio e fine), eventi (P1344, P793) e
-  parentele (P22 padre, P25 madre, P26 coniuge, P40 figli, P3373 fratelli e sorelle);
+- legge nascita (P569), morte (P570), floruit (P1317), cariche (P39 con inizio e fine), eventi (P1344, P793 e, per
+  battaglie e guerre, P607), parentele (P22 padre, P25 madre, P26 coniuge, P40 figli, P3373 fratelli e sorelle) e
+  identificativi VIAF (P214) e GND (P227);
 - fa le richieste a gruppi di 50 con una pausa tra l'una e l'altra, dichiarando il progetto nell'User-Agent come
   chiede la politica di Wikimedia;
 - rileggendo sostituisce solo i dati non decisi.
 
-**Proposte (REQ-ARR-21).** Una parentela verso un'altra persona del portale che il portale non ha già diventa una
-proposta per la base comune. La stessa parentela letta dalle due schede (P22 sul figlio, P40 sul padre) è una sola
-proposta.
+**Proposte (REQ-ARR-21).** Ciò che Wikidata ha e la base no diventa una proposta, tranne le date, che restano un
+termine di confronto:
 
-**Decisione e visibilità.** La proposta la vedono tutti, nella scheda e in `/api/dati-esterni/?stato=proposta`. La
+| Dato | Quando si propone | Che cosa succede accettando |
+|---|---|---|
+| Parentela | verso un'altra persona del portale, se il portale non la conosce; letta dalle due schede (P22 sul figlio, P40 sul padre) è una sola proposta | entra nel livello «parentela» dell'analisi a più livelli |
+| Carica, evento | sempre, se non è fuori dalla vita; lo stesso evento con gli stessi anni in due proprietà è una sola proposta | compare in «Cariche ed eventi», nella panoramica della scheda, con l'archivio da cui viene |
+| Identificativo VIAF o GND | se né la scheda né le sue varianti hanno quel codice | entra tra gli identificatori della scheda, come quelli delle fonti |
+
+- **Fuori dalla vita.** Una carica o un evento che comincia più di un anno dopo la morte, o finisce prima della nascita,
+  secondo le date dello stesso elemento, resta informativo: Wikidata si contraddice, oppure è un fatto postumo, come una
+  canonizzazione.
+- **Avvisi prima di decidere.** Accanto a una carica si leggono gli uffici e le signorie che le fonti del portale danno
+  già alla persona, con il numero di passi: se dicono la stessa cosa lo giudica chi decide, il modulo non confronta i
+  nomi. Accanto a un identificativo si legge se un'altra scheda ha lo stesso codice (forse è la stessa persona) o se la
+  scheda ha già un altro GND. VIAF ne ha spesso più d'uno per persona, quindi per VIAF non si avvisa.
+- **Un codice messo da parte** da una decisione di validazione non si ripropone, e accettare una vecchia proposta non lo
+  riprende.
+- **Una carica o un evento già deciso** non torna in coda se in Wikidata cambia solo la datazione: la versione nuova
+  resta visibile nella scheda, come dato informativo. Due mandati in anni diversi sono due proposte.
+- **I riferimenti si mostrano ma non filtrano:** anche un dato senza riferimenti si propone, e lo dice.
+
+**Decisione e visibilità.** La proposta la vedono tutti, nella scheda e in `/api/dati-esterni/?stato=proposta`. Nella casella delle
+proposte il filtro «Dato» sceglie parentele, cariche, eventi o identificativi, anche per deciderli insieme. La
 decide un amministratore, accettando o rifiutando, sempre con una motivazione. Una proposta decisa non torna in coda
 quando si rilegge. Le relazioni accettate saranno lette dai livelli di Esplora come relazioni «da Wikidata,
 accettate», distinte da quelle delle fonti (REQ-ARR-18).
@@ -68,6 +88,7 @@ accettate», distinte da quelle delle fonti (REQ-ARR-18).
 
 - date con precisione e calendario;
 - cariche con inizio e fine, eventi, parentele con il collegamento alle schede del portale;
+- identificativi VIAF e GND che la scheda non ha;
 - riferimenti, rango, proposte e decisioni.
 
 ## Prova sui dati veri
@@ -95,7 +116,9 @@ dei registri angioini avranno un identificativo Wikidata.
 
 ## Che cosa manca
 
-- Proposte per cariche, eventi e identificativi (resto di REQ-ARR-21).
+- Prova sui dati veri delle proposte di cariche, eventi e identificativi: quella qui sopra riguarda solo le parentele.
+- Altri identificativi, come il Dizionario biografico degli Italiani.
+- Le cariche accettate non sono relazioni con un luogo: non entrano nelle reti né nella mappa.
 - Confronto tra cariche delle fonti (fattoidi «ufficio in») e cariche di Wikidata (resto di REQ-VAL-G7).
 - Controllo dell'identificativo che rinvia a una persona di un altro secolo.
 - Linea del tempo nella scheda con le menzioni datate accanto ai dati di Wikidata (resto di REQ-UI-11).
