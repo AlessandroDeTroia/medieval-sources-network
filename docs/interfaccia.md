@@ -282,6 +282,12 @@ Per chi sviluppa: `usaAttesa()` in `src/attesa.ts` tiene il conto delle richiest
 `IconaAzione` ha la proprietà `occupato`. Un test (`tests/attesa-ovunque.test.ts`) fallisce se un componente che chiede
 dati al server non mostra l'attesa; le eccezioni sono elencate lì con il motivo.
 
+## Collegamenti fuori dal portale (REQ-UI-46)
+
+Un collegamento a un altro sito si apre in una nuova finestra; pagine, esportazioni e pannello di amministrazione del
+portale restano nella stessa. La regola è una sola, in `src/collegamenti.ts`: vale per ogni collegamento, anche per quelli
+scritti dalla libreria della mappa e per quelli che si aggiungeranno, senza doverlo indicare ogni volta.
+
 ## Icone con suggerimento
 
 Le azioni che si ripetono, o che occupano spazio prezioso, diventano icone.

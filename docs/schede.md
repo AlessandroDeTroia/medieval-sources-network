@@ -98,7 +98,7 @@ Il disegno segue due criteri:
 - il nome;
 - le menzioni e gli anni;
 - le prime due fonti;
-- l'identificazione, con il QID di Wikidata;
+- l'identificazione, con le sigle degli archivi (WD, NS, GN…): ognuna apre la pagina dell'archivio in una nuova finestra;
 - il segno «da rivedere», «esclusa dalle reti» o «variante ricondotta».
 
 Tutta la carta apre la scheda. L'icona della rete apre Esplora intorno alla persona.
@@ -115,13 +115,13 @@ un passo di una fonte: la pagina mostra conteggi di passi, non giudizi, e ogni v
 **Testata.** Contiene:
 - iniziale, nome e tipo;
 - identificata o no, da rivedere o rivista, esclusa dalle reti;
+- le sigle degli archivi con il codice (per esempio «WD Q468653»), da cui si apre la pagina dell'archivio;
 - le altre forme del nome lette nelle fonti: un clic mostra le menzioni con quella forma.
 
 Le azioni sono icone con suggerimento:
 - **Rete** in Esplora (solo persone non escluse);
 - copia della citazione: nome, scheda, portale, curatore, indirizzo, data di consultazione;
-- copia dell'indirizzo;
-- apertura in Wikidata.
+- copia dell'indirizzo.
 
 **Quattro numeri.** Menzioni (con le inferite), fonti, anni (con le menzioni senza data), schede citate con questa.
 
@@ -145,9 +145,31 @@ Le azioni sono icone con suggerimento:
 - **Relazioni.** Sono raggruppate per categoria (parentela, uffici e signorie, origine). Per ciascuna ci sono la lettura
   dal lato della scheda («fratello di», «castellano di», o il loro inverso), lo stato di verifica, la stella delle
   inferenze e il rimando al passo.
-- **Archivi esterni.** Identificatori con i collegamenti, chiavi della fonte, dati di Wikidata e del Norman Sicily Project, luoghi
-  proposti da GeoNames, presenze dai Regesta Imperii.
+- **Archivi esterni.** In alto tutti gli identificatori con i collegamenti e le chiavi della fonte; sotto, affiancati, i dati di
+  Wikidata, del Norman Sicily Project e i luoghi proposti da GeoNames; poi le presenze dai Regesta Imperii.
 - **Decisioni.** «Che cosa puoi fare qui» e le decisioni personali sulla scheda (unire, separare, escludere, proporre).
+
+## Identificatori (REQ-UI-45)
+
+| Sigla | Archivio |
+|---|---|
+| WD | Wikidata |
+| NS | Norman Sicily Project |
+| GN | GeoNames |
+| PL | Pleiades |
+| VIAF | VIAF |
+| GND | Gemeinsame Normdatei |
+
+- Il codice del Norman Sicily Project non è copiato tra gli identificativi: si ricava dai dati che il modulo ha già letto
+  (`norman-sicily.md`). Compare quindi subito, senza rilanciare il modulo, e segue la rilettura.
+- Porta la certezza dell'identificativo Wikidata da cui passa il riconoscimento. Se quello è messo da parte, non compare.
+- Una persona di cui il progetto non dà nessun dato non lascia traccia e non ha la sigla: 5 su 1.062 nel file del 23
+  dicembre 2026.
+- Gli identificativi messi da parte dalla validazione non hanno la sigla; si leggono in «Archivi esterni».
+- La sigla compare nella scheda che porta l'identificativo: quello di una variante ricondotta resta nella variante.
+
+Codice: `identificativi()` in `frontend/src/etichette.ts` e in `backend/apps/prosopography/normansicily.py`,
+`frontend/src/components/SigleArchivi.vue`.
 
 ## Cambiare il tipo di una scheda
 

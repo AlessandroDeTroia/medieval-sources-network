@@ -20,7 +20,7 @@ from apps.networks.tasks import compute_network, verify_network
 from apps.factoids import multilivello
 from apps.factoids import citazioni
 from apps.factoids.models import Factoid, Mention, PropostaMenzione
-from apps.prosopography import schede
+from apps.prosopography import normansicily, schede
 from apps.prosopography.models import (Arricchimento, DatoEsterno, DecisionePersonale, Entity, ExternalId,
                                          Proposta)
 from apps.prosopography.regesta import tappe_da_presenze
@@ -67,7 +67,7 @@ class ExternalIdSerializer(serializers.ModelSerializer):
 
 
 class EntitySerializer(serializers.ModelSerializer):
-    external_ids = ExternalIdSerializer(many=True, read_only=True)
+    external_ids = serializers.SerializerMethodField()
     mention_count = serializers.SerializerMethodField()
     fonti = serializers.SerializerMethodField()
     anni = serializers.SerializerMethodField()
@@ -76,6 +76,13 @@ class EntitySerializer(serializers.ModelSerializer):
         model = Entity
         fields = ["id", "kind", "label", "attrs", "latitude", "longitude", "provisional", "merged_into",
                   "external_ids", "mention_count", "fonti", "anni"]
+
+    def get_external_ids(self, obj):
+        """Gli identificativi della scheda e quelli che si ricavano dai dati esterni già letti (REQ-UI-45)."""
+        if not hasattr(self, "_letti"):                            # in un elenco, una lettura sola per tutte le righe
+            righe = self.parent.instance if isinstance(self.parent, serializers.ListSerializer) else [obj]
+            self._letti = normansicily.identificativi([e.pk for e in righe])
+        return [*ExternalIdSerializer(obj.external_ids.all(), many=True).data, *self._letti.get(obj.pk, [])]
 
     def get_mention_count(self, obj):
         """Menzioni nelle versioni in uso, con quelle delle varianti ricondotte (l'elenco le ha già dall'indice)."""

@@ -70,13 +70,14 @@ async function decidi(d: DatoEsterno, esito: 'accettato' | 'rifiutato') {
 
 <template>
   <p v-if="errore" class="error">{{ errore }}</p>
+  <p v-if="riquadri.length" class="muted small guida">Dati di archivi esterni, distinti dalle fonti: servono a confrontare e a proporre aggiunte, non
+    sostituiscono ciò che dicono le fonti. Vanno sempre controllati.</p>
+  <div v-if="riquadri.length" class="riquadri">
   <section v-for="r in riquadri" :key="r.archivio" class="card" :aria-labelledby="`titolo-${r.archivio}`">
     <h2 :id="`titolo-${r.archivio}`">{{ DA[r.archivio] }}</h2>
     <p v-if="r.archivio === 'wikidata'" class="muted small">
-      Dati di un archivio esterno, distinti dalle fonti: servono a confrontare e a proporre aggiunte, non sostituiscono
-      ciò che dicono le fonti. Elemento
-      <a :href="urlArchivio(r.archivio, r.elemento)" rel="noopener" target="_blank">{{ r.elemento }}</a>,
-      letto il {{ r.lettura }}. Un dato senza riferimenti non è verificabile su Wikidata; anche con riferimenti va controllato.
+      Elemento <a :href="urlArchivio(r.archivio, r.elemento)" rel="noopener" target="_blank">{{ r.elemento }}</a>,
+      letto il {{ r.lettura }}. Un dato senza riferimenti non è verificabile su Wikidata.
     </p>
     <p v-else-if="r.archivio === 'geonames'" class="muted small">
       Il nome della scheda cercato su <a href="https://www.geonames.org" rel="noopener" target="_blank">GeoNames</a>
@@ -85,10 +86,9 @@ async function decidi(d: DatoEsterno, esito: 'accettato' | 'rifiutato') {
       un amministratore, e solo allora la scheda riceve identificativo e coordinate.
     </p>
     <p v-else class="muted small">
-      Dati di un archivio esterno, distinti dalle fonti: <a :href="urlArchivio(r.archivio, r.elemento)" rel="noopener"
-      target="_blank">scheda {{ r.elemento }}</a> del Norman Sicily Project (D. M. Hayes, J. Hayes e collaboratori,
-      <a href="https://creativecommons.org/licenses/by/4.0/" rel="noopener" target="_blank">CC BY 4.0</a>), letta il {{ r.lettura }}.
-      Date e titoli sono come li scrive il progetto, che non indica la fonte di ogni singolo dato: vanno controllati.
+      Scheda <a :href="urlArchivio(r.archivio, r.elemento)" rel="noopener" target="_blank">{{ r.elemento }}</a>, letta il {{ r.lettura }}
+      (D. M. Hayes, J. Hayes e collaboratori, <a href="https://creativecommons.org/licenses/by/4.0/" rel="noopener" target="_blank">CC BY 4.0</a>).
+      Date e titoli come li scrive il progetto, che non indica la fonte di ogni singolo dato.
     </p>
     <p v-if="r.proposte" class="tag attenzione">{{ r.proposte }} {{ r.archivio === 'geonames' ? (r.proposte === 1 ? 'luogo proposto' : 'luoghi proposti') : r.proposte === 1 ? 'parentela proposta' : 'parentele proposte' }} per la base comune: {{ sessione.amministratore ? 'decidi qui sotto' : r.archivio === 'geonames' ? 'decide un amministratore' : 'le decide un amministratore' }}</p>
     <template v-for="g in r.gruppi" :key="g.tipo">
@@ -118,10 +118,17 @@ async function decidi(d: DatoEsterno, esito: 'accettato' | 'rifiutato') {
       </ul>
     </template>
   </section>
+  </div>
   <p v-if="!dati.length && attesa.di('dati')"><Rotella testo="Cerco i dati da archivi esterni…" /></p>
 </template>
 
 <style scoped>
+/* gli archivi affiancati: si confrontano senza scorrere */
+.guida { max-width: none; margin: 0 0 .6rem; }
+.riquadri { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr)); gap: .8rem; align-items: start; margin-bottom: 1rem; }
+.riquadri .card { margin: 0; }
+.card h2 { font-size: 1.05rem; margin: 0 0 .3rem; }
+.card h3 { font-size: .85rem; color: var(--muted); font-family: var(--font-body); margin: .7rem 0 .15rem; }
 .esterni { margin: 0 0 .6rem; padding-left: 1.2rem; }
 .esterni li { margin: .2rem 0; }
 .esterni .tag { margin-left: .4rem; }
