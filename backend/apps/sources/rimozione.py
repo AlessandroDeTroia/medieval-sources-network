@@ -23,9 +23,10 @@ from apps.factoids.models import Factoid, Mention
 from apps.prosopography.models import DatoEsterno, Entity, Proposta
 from apps.prosopography.models import DecisionePersonale as Decisione
 from apps.sources.models import Document, Edizione, GruppoFonti, Segment, Source, SourceVersion
+from rfm.errori import DatiNonValidi
 
 
-class ConfermaMancante(ValueError):
+class ConfermaMancante(DatiNonValidi):
     pass
 
 
@@ -108,7 +109,7 @@ def attiva_gruppo(gruppo: GruppoFonti, accesa: bool, motivo: str, user=None) -> 
     """Scollega o ricollega tutte le fonti di un gruppo, una volta sola (REQ-AGG-10)."""
     from apps.sources.versioni import attiva
     if not accesa and not (motivo or "").strip():
-        raise ValueError("serve il motivo per scollegare le fonti")
+        raise DatiNonValidi("serve il motivo per scollegare le fonti")
     fonti = list(gruppo.fonti.order_by("ordine_nel_gruppo", "title"))
     with transaction.atomic():
         cambiate = [attiva(s, accesa, motivo, user, avvisa=False) for s in fonti if s.attiva != accesa]

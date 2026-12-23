@@ -10,4 +10,4 @@ networkx>=3.3,<4
 scipy>=1.13,<2
 whitenoise>=6.7,<7
 # cifratura delle chiavi dei servizi esterni nel database (Fernet: AES-128-CBC + HMAC-SHA256)
-cryptography>=44,<47
+cryptography>=50,<52

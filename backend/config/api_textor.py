@@ -18,6 +18,7 @@ from rest_framework.response import Response
 from apps.notifications.models import Attivita
 from apps.sources import chiavi, textor_proposte, verso_textor
 from apps.sources.models import InvioTextor, Segment, VoceTextor
+from rfm.errori import LAVORO_FALLITO, DatiNonValidi, messaggio
 
 SERVIZIO = textor_proposte.SERVIZIO
 LAVORO_RIFERIMENTI = "apps.sources.tasks.aggiorna_riferimenti_dei_passi"
@@ -39,7 +40,7 @@ def textor_chiave(request):
     try:
         _, avvisi = chiavi.salva(SERVIZIO, chiave, request.user)
     except chiavi.ChiaveNonValida as e:
-        return Response({"detail": str(e)}, status=400)
+        return Response({"detail": messaggio(e)}, status=400)
     return Response({**chiavi.stato(SERVIZIO), "avvisi": avvisi})
 
 
@@ -49,7 +50,7 @@ def textor_verifica(request):
     try:
         return Response(textor_proposte.verifica())
     except textor_proposte.SenzaChiave as e:
-        return Response({"detail": str(e)}, status=404)
+        return Response({"detail": messaggio(e)}, status=404)
 
 
 # ------------------------------------------------------------------ proposte verso Textor (REQ-CON-11, REQ-CON-13)
@@ -57,12 +58,12 @@ def _filtri(q) -> dict:
     origini = [o for o in str(q.get("origine") or "").split(",") if o]
     sconosciute = [o for o in origini if o not in verso_textor.ORIGINI]
     if sconosciute:
-        raise ValueError(f"origine: {', '.join(verso_textor.ORIGINI)}")
+        raise DatiNonValidi(f"origine: {', '.join(verso_textor.ORIGINI)}")
     fonte = q.get("fonte")
     try:
         fonte = int(fonte) if fonte not in (None, "") else None
     except (TypeError, ValueError) as exc:
-        raise ValueError("«fonte» vuole un numero") from exc
+        raise DatiNonValidi("«fonte» vuole un numero") from exc
     return {"origini": origini or None, "fonte": fonte, "testo": str(q.get("q") or "")[:200]}
 
 
@@ -91,22 +92,22 @@ def _riga(ctx, c, costruisci: bool = True) -> dict:
             voce, _ = verso_textor.costruisci(ctx, c)
             out.update(tipo=voce["type"], voce=voce)
         except verso_textor.Escluso as exc:
-            out["motivo"] = str(exc)
+            out["motivo"] = messaggio(exc)
     return out
 
 
 def _scelti(ctx, d) -> list:
     if d.get("filtri") is not None:
         if not isinstance(d["filtri"], dict):
-            raise ValueError("«filtri» vuole un oggetto, come i parametri dell'elenco")
+            raise DatiNonValidi("«filtri» vuole un oggetto, come i parametri dell'elenco")
         return _candidate(ctx, _filtri(d["filtri"]))
     voci = d.get("voci")
     if not isinstance(voci, list) or not voci or not all(isinstance(v, str) for v in voci):
-        raise ValueError("scegli che cosa inviare: «voci» (un elenco di chiavi) o «filtri»")
+        raise DatiNonValidi("scegli che cosa inviare: «voci» (un elenco di chiavi) o «filtri»")
     per = {c.chiave: c for c in verso_textor.elenca(ctx)}
     mancano = [v for v in voci if v not in per]
     if mancano:
-        raise ValueError(f"non più da inviare (già inviate o cambiate): {', '.join(mancano[:5])}")
+        raise DatiNonValidi(f"non più da inviare (già inviate o cambiate): {', '.join(mancano[:5])}")
     return [per[v] for v in dict.fromkeys(voci)]
 
 
@@ -121,7 +122,7 @@ def textor_candidate(request):
         inizio = max(0, int(request.query_params.get("inizio") or 0))
         quante = min(100, max(1, int(request.query_params.get("quante") or 30)))
     except ValueError as exc:
-        return Response({"detail": str(exc)}, status=400)
+        return Response({"detail": messaggio(exc)}, status=400)
     ctx = verso_textor.Contesto()
     tutte = _candidate(ctx, {**f, "origini": None})
     per_origine = Counter(c.origine for c in tutte)
@@ -212,7 +213,7 @@ def textor_anteprima(request):
         scelti = _scelti(ctx, d)
         esito = verso_textor.anteprima(ctx, scelti, dts=d.get("dts", True) is not False)
     except ValueError as exc:
-        return Response({"detail": str(exc)}, status=400)
+        return Response({"detail": messaggio(exc)}, status=400)
     return Response({**_anteprima_json(esito, scelti), "chiave": chiavi.stato(SERVIZIO)["configurata"]})
 
 
@@ -240,13 +241,13 @@ def textor_invia(request):
         scelti = _scelti(ctx, d)
         invii = verso_textor.invia(ctx, scelti, str(d.get("conferma") or ""), request.user)
     except textor_proposte.SenzaChiave as exc:
-        return Response({"detail": str(exc)}, status=400)
+        return Response({"detail": messaggio(exc)}, status=400)
     except chiavi.ChiaveIllegibile:
         return Response({"detail": textor_proposte.SPIEGAZIONI["illeggibile"]}, status=400)
     except verso_textor.Cambiata as exc:
-        return Response({"detail": str(exc)}, status=409)
+        return Response({"detail": messaggio(exc)}, status=409)
     except ValueError as exc:
-        return Response({"detail": str(exc)}, status=400)
+        return Response({"detail": messaggio(exc)}, status=400)
     return Response({"invii": [_invio_json(i) for i in invii]})
 
 
@@ -272,9 +273,9 @@ def textor_invio(request, pk: int):
             return Response({"annullate": verso_textor.annulla(invio)})
         return Response(_invio_json(verso_textor.riprova(invio)))
     except textor_proposte.SenzaChiave as exc:
-        return Response({"detail": str(exc)}, status=400)
+        return Response({"detail": messaggio(exc)}, status=400)
     except ValueError as exc:
-        return Response({"detail": str(exc)}, status=400)
+        return Response({"detail": messaggio(exc)}, status=400)
 
 
 @api_view(["POST"])
@@ -284,10 +285,10 @@ def textor_stato(request):
     try:
         return Response(verso_textor.leggi_stato())
     except textor_proposte.SenzaChiave as exc:
-        return Response({"detail": str(exc)}, status=400)
+        return Response({"detail": messaggio(exc)}, status=400)
     except chiavi.ChiaveIllegibile:
         return Response({"detail": textor_proposte.SPIEGAZIONI["illeggibile"]}, status=400)
     except OSError:
         return Response({"detail": textor_proposte.SPIEGAZIONI["irraggiungibile"]}, status=502)
     except RuntimeError as exc:
-        return Response({"detail": str(exc)}, status=502)
+        return Response({"detail": messaggio(exc, LAVORO_FALLITO)}, status=502)

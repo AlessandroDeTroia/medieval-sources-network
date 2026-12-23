@@ -24,6 +24,7 @@ from datetime import date
 from django.db.models import Q
 
 from apps.quality.models import Anomaly
+from rfm.errori import DatiNonValidi
 
 D = Anomaly.Decision
 VA_BENE, ESCLUDI, UNIRE = D.ACCEPT, D.REJECT, D.MERGE
@@ -96,7 +97,7 @@ def applica(a: Anomaly, decisione: str, motivo: str, autore: str = "", ogg: dict
     ogg = ogg or oggetto(a)
     tipo, ids = ogg["tipo"], ogg["ids"]
     if decisione not in scelte(a, ogg):
-        raise ValueError(f"«{ETICHETTE.get(decisione, decisione)}» non si applica a questa anomalia")
+        raise DatiNonValidi(f"«{ETICHETTE.get(decisione, decisione)}» non si applica a questa anomalia")
     esito: dict = {"tipo": tipo, "ids": ids, "cambiati": 0}
     if tipo == "scheda":
         for e in Entity.objects.filter(pk__in=ids):
@@ -143,7 +144,7 @@ def applica(a: Anomaly, decisione: str, motivo: str, autore: str = "", ogg: dict
         from apps.prosopography.unioni import unisci
         schede = {e.pk: e for e in Entity.objects.filter(pk__in=ids)}
         if len(schede) != 2:
-            raise ValueError("una delle due schede non esiste più")
+            raise DatiNonValidi("una delle due schede non esiste più")
         p, v, criterio = unisci(schede[ids[0]], schede[ids[1]], autore, motivo)
         a.evidence = {**(a.evidence or {}), "unione": {"principale": p.pk, "variante": v.pk, "criterio": criterio}}
         esito["cambiati"] = 1

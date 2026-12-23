@@ -26,6 +26,7 @@ from apps.prosopography.vista import Vista
 from apps.networks.services import aoristic_weight, analyse, collect_units, period_bounds
 from apps.prosopography.models import Entity
 from apps.sources.models import Corpus, Document, GruppoFonti, Source, SourceVersion
+from rfm.errori import DatiNonValidi
 
 UNITS = ("sentence", "paragraph", "document")
 SOURCE_KINDS = tuple(Source.Kind.values)          # documentaria, narrativa, epistolare
@@ -39,7 +40,7 @@ PIVOT_ESPLORA = 24                                 # pivot delle stime nell'espl
 SCOPE_KEYS = ("fonti", "portale", "raccolta", "tipo_fonte")
 
 
-class ScopeError(ValueError):
+class ScopeError(DatiNonValidi):
     pass
 
 
@@ -93,7 +94,7 @@ def parse(query, utente=None) -> dict:
     try:
         strati = livelli.leggi(query)               # livelli semantici accesi sopra la co-presenza (REQ-ANA-15)
     except livelli.LivelliError as exc:
-        raise ScopeError(str(exc)) from exc
+        raise ScopeError(exc.messaggio) from exc
     return {
         "fonti": ints("fonti"), "portale": (query.get("portale") or "").strip(), "tipo_fonte": tipo_fonte,
         "raccolta": (query.get("raccolta") or "").strip(), "tipi": kinds, "unita": unit,

@@ -25,5 +25,5 @@ def scalda_esplorazione() -> dict:
     try:
         r = explore({})
     except ScopeError as exc:
-        return {"esito": str(exc)}
+        return {"esito": exc.messaggio}
     return {"nodi": r["stats"].get("nodi", 0), "ridotta": bool(r.get("ridotta")), "dalla_cache": r["dalla_cache"]}

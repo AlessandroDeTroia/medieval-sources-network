@@ -24,13 +24,14 @@ from django.utils import timezone
 from django.views.decorators.debug import sensitive_variables
 
 from .models import ChiaveServizio
+from rfm.errori import DatiNonValidi
 
 LUNGHEZZA_MINIMA = 12
 LUNGHEZZA_MASSIMA = 512
 _FORMA = re.compile(r"[\x21-\x7e]+")             # ASCII stampabile, senza spazi: va in un'intestazione HTTP
 
 
-class ChiaveNonValida(ValueError):
+class ChiaveNonValida(DatiNonValidi):
     """La chiave inserita non si può usare (vuota, troppo corta, con spazi o caratteri non ASCII)."""
 
 

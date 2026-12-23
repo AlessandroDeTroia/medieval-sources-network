@@ -43,6 +43,7 @@ from apps.sources.concordanze import decidi as decidi_concordanza
 from apps.sources.models import Concordanza, DataNelTesto
 from apps.sources.non_marcate import decidi_data, leggi_correzione
 from apps.sources.versioni import id_in_uso
+from rfm.errori import DatiNonValidi, messaggio
 
 TIPI = ("scheda", "citazione", "data", "wikidata", "concordanza", "relazione")
 STATI = ("attesa", "accettata", "rifiutata")
@@ -257,12 +258,12 @@ def chiave(tipo: str, pk: int) -> str:
 def leggi_chiavi(chiavi) -> dict[str, list[int]]:
     """Da ["relazione:12", "scheda:3"] a {"relazione": [12], "scheda": [3]}, nell'ordine dato e senza doppioni."""
     if not isinstance(chiavi, list) or not all(isinstance(c, str) for c in chiavi):
-        raise ValueError("«voci» vuole un elenco come [\"relazione:12\", \"scheda:3\"]")
+        raise DatiNonValidi("«voci» vuole un elenco come [\"relazione:12\", \"scheda:3\"]")
     per: dict[str, list[int]] = {}
     for c in dict.fromkeys(chiavi):
         tipo, _, pk = c.partition(":")
         if tipo not in TIPI or not pk.isdigit():
-            raise ValueError(f"voce non valida: {c}")
+            raise DatiNonValidi(f"voce non valida: {c}")
         per.setdefault(tipo, []).append(int(pk))
     return per
 
@@ -277,23 +278,23 @@ class Decisione:
     def __init__(self, utente, esito: str, motivazione: str = "", tipo_relazione: str | None = None,
                  relazione_concordanza: str | None = None, data_corretta: dict | None = None):
         if esito not in ESITI:
-            raise ValueError(f"esito: {', '.join(ESITI)}")
+            raise DatiNonValidi(f"esito: {', '.join(ESITI)}")
         self.relazione_concordanza = relazione_concordanza or None
         if self.relazione_concordanza and self.relazione_concordanza not in Concordanza.Relazione.values:
-            raise ValueError(f"relazione della concordanza: {', '.join(Concordanza.Relazione.values)}")
+            raise DatiNonValidi(f"relazione della concordanza: {', '.join(Concordanza.Relazione.values)}")
         self.utente, self.esito = utente, esito
         self.motivazione = (motivazione or "").strip()
         self.tipo_relazione = tipo_relazione or None
         self.data_corretta = data_corretta
         if data_corretta is not None and (esito != "correggi" or not isinstance(data_corretta, dict)):
-            raise ValueError("«data_corretta» vuole un oggetto con start, end, da, a e vale solo per correggere")
+            raise DatiNonValidi("«data_corretta» vuole un oggetto con start, end, da, a e vale solo per correggere")
         self.rt = None
         if esito == "correggi" and data_corretta is None:
             if not self.tipo_relazione:
-                raise ValueError("per correggere serve il tipo di relazione giusto")
+                raise DatiNonValidi("per correggere serve il tipo di relazione giusto")
             self.rt = RelationType.objects.filter(code=self.tipo_relazione).first()
             if self.rt is None:
-                raise ValueError(f"tipo di relazione sconosciuto: {self.tipo_relazione}")
+                raise DatiNonValidi(f"tipo di relazione sconosciuto: {self.tipo_relazione}")
 
     def _motivo_mancante(self, tipo: str) -> str | None:
         if self.motivazione:
@@ -357,7 +358,7 @@ class Decisione:
                         try:
                             leggi_correzione(o, self.data_corretta)
                         except ValueError as exc:
-                            salta(pk, str(exc))
+                            salta(pk, messaggio(exc))
                             continue
                     conto["decise"] += 1
                     decise.append(chiave(tipo, pk))
@@ -366,7 +367,7 @@ class Decisione:
                     with transaction.atomic():
                         self._uno(tipo, o)
                 except (ValueError, citazioni.PropostaError) as exc:
-                    salta(pk, str(exc))
+                    salta(pk, messaggio(exc))
                     continue
                 conto["decise"] += 1
                 decise.append(chiave(tipo, pk))
@@ -430,7 +431,7 @@ def scelte_dai_filtri(f: Filtri, utente) -> dict[str, list[int]]:
         if ids:
             per[tipo] = ids
         if n > MASSIMO_IN_BLOCCO:
-            raise ValueError(f"più di {MASSIMO_IN_BLOCCO} voci: restringi i filtri")
+            raise DatiNonValidi(f"più di {MASSIMO_IN_BLOCCO} voci: restringi i filtri")
     return per
 
 

@@ -26,6 +26,7 @@ from apps.factoids.models import Mention
 from apps.quality.models import Anomaly
 from apps.sources.models import Document, Edizione, GruppoFonti, Source, SourceVersion
 from apps.sources.versioni import versioni_in_uso
+from rfm.errori import DatiNonValidi
 
 
 def _chi(user):
@@ -43,7 +44,7 @@ def rinomina(source: Source, nome: str, user=None) -> Source:
     """Sceglie un nome (``nome`` non vuoto) o torna a quello del portale (``nome`` vuoto)."""
     nome = (nome or "").strip()
     if len(nome) > 300:
-        raise ValueError("il nome può avere al massimo 300 caratteri")
+        raise DatiNonValidi("il nome può avere al massimo 300 caratteri")
     predefinito = nome_predefinito(source)
     source.titolo_portale = predefinito
     if not nome or nome == predefinito:
@@ -87,12 +88,12 @@ def salva_gruppo(nome: str, descrizione: str = "", fonti: list[int] | None = Non
     chi entra lascia il gruppo in cui era (una fonte sta in un solo gruppo)."""
     nome = (nome or "").strip()
     if not nome:
-        raise ValueError("serve il nome del gruppo")
+        raise DatiNonValidi("serve il nome del gruppo")
     if fonti is not None:
         fonti = [int(f) for f in dict.fromkeys(fonti)]
         trovate = set(Source.objects.filter(pk__in=fonti).values_list("pk", flat=True))
         if len(trovate) != len(fonti):
-            raise ValueError("una o più fonti non esistono")
+            raise DatiNonValidi("una o più fonti non esistono")
     if gruppo is None:
         gruppo = GruppoFonti.objects.create(slug=_slug_libero(nome), nome=nome, descrizione=(descrizione or "").strip(),
                                             creato_da=_chi(user))

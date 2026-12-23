@@ -27,6 +27,7 @@ from typing import Callable
 
 from lxml import html as lhtml
 
+from rfm.errori import ErrorePubblico
 from rfm.geo import user_agent
 
 Fetch = Callable[[str], bytes]
@@ -37,7 +38,7 @@ MEZZOGIORNO_BASE = "https://mezzogiornomedievale.unina.it/download/"
 HOST_AMMESSI = {urllib.parse.urlsplit(u).netloc for u in (TEXTOR_BASE, MEZZOGIORNO_BASE)}
 
 
-class ErrorePortale(Exception):
+class ErrorePortale(ErrorePubblico):
     pass
 
 

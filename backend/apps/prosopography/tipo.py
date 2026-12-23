@@ -25,6 +25,7 @@ from django.db.models import Q
 from django.utils import timezone
 
 from apps.prosopography.models import DecisionePersonale, Entity, Membership, Proposta
+from rfm.errori import DatiNonValidi
 
 #: tipi tra cui si può passare
 TIPI = (Entity.Kind.PERSON, Entity.Kind.PLACE, Entity.Kind.GROUP)
@@ -81,10 +82,10 @@ def cambia_tipo(entita: Entity, nuovo: str, amministratore, motivo: str) -> tupl
     """Cambia il tipo della scheda e delle sue varianti; restituisce la scheda e gli avvisi."""
     motivo = (motivo or "").strip()
     if not motivo:
-        raise ValueError("serve il motivo")
+        raise DatiNonValidi("serve il motivo")
     entita = Entity.objects.select_for_update().get(pk=entita.pk)
     if err := problemi(entita, nuovo):
-        raise ValueError("; ".join(err))
+        raise DatiNonValidi("; ".join(err))
     ids = [entita.pk, *Entity.objects.filter(merged_into=entita).values_list("pk", flat=True)]
     da = entita.kind
     chi = amministratore.get_username()

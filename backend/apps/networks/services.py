@@ -26,6 +26,7 @@ from apps.prosopography.vista import Vista
 from apps.networks.models import NetworkRun, NetworkSpec
 from apps.sources.models import Concordanza, Document, SourceVersion
 from rfm.network import measures
+from rfm.errori import DatiNonValidi
 
 
 @dataclass
@@ -372,7 +373,7 @@ def run_graph(run: NetworkRun) -> nx.Graph:
 def export_run(run: NetworkRun, fmt: str) -> tuple[bytes, str, str]:
     """Esporta una rete calcolata: (contenuto, tipo MIME, nome del file)."""
     if fmt not in EXPORT_FORMATS:
-        raise ValueError(f"formato non previsto: {fmt} (disponibili: {', '.join(EXPORT_FORMATS)})")
+        raise DatiNonValidi(f"formato non previsto: {fmt} (disponibili: {', '.join(EXPORT_FORMATS)})")
     content_type, ext = EXPORT_FORMATS[fmt]
     g = run_graph(run)
     if fmt == "graphml":

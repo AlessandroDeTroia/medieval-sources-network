@@ -13,6 +13,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
+from rfm.errori import DatiNonValidi
 
 CONFIG_DIR = Path(__file__).parent / "config"
 
@@ -40,26 +41,26 @@ class Opzione:
         if self.tipo == "si/no":
             if isinstance(v, bool):
                 return v
-            raise ValueError(f"{self.etichetta}: serve sì o no")
+            raise DatiNonValidi(f"{self.etichetta}: serve sì o no")
         if self.tipo in ("intero", "numero"):
             try:
                 n = int(v) if self.tipo == "intero" else float(v)
             except (TypeError, ValueError):
-                raise ValueError(f"{self.etichetta}: serve un numero") from None
+                raise DatiNonValidi(f"{self.etichetta}: serve un numero") from None
             if isinstance(v, bool) or (self.tipo == "intero" and float(v) != n):
-                raise ValueError(f"{self.etichetta}: serve un numero intero")
+                raise DatiNonValidi(f"{self.etichetta}: serve un numero intero")
             if (self.minimo is not None and n < self.minimo) or (self.massimo is not None and n > self.massimo):
-                raise ValueError(f"{self.etichetta}: tra {self.minimo:g} e {self.massimo:g}")
+                raise DatiNonValidi(f"{self.etichetta}: tra {self.minimo:g} e {self.massimo:g}")
             return n
         if self.tipo == "scelta":
             if v not in self.scelte:
-                raise ValueError(f"{self.etichetta}: scelta non prevista ({v})")
+                raise DatiNonValidi(f"{self.etichetta}: scelta non prevista ({v})")
             return v
         if self.tipo == "ordine":
             if not isinstance(v, list) or sorted(v) != sorted(self.scelte):
-                raise ValueError(f"{self.etichetta}: servono tutte le voci, ciascuna una volta")
+                raise DatiNonValidi(f"{self.etichetta}: servono tutte le voci, ciascuna una volta")
             return list(v)
-        raise ValueError(f"{self.etichetta}: tipo di opzione sconosciuto")
+        raise DatiNonValidi(f"{self.etichetta}: tipo di opzione sconosciuto")
 
 
 @dataclass

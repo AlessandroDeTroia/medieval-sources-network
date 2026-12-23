@@ -28,6 +28,7 @@ from dataclasses import dataclass, field
 import networkx as nx
 
 from rfm import multilivello as mm
+from rfm.errori import DatiNonValidi
 
 COPRESENZA = mm.COPRESENZA
 PESO_MASSIMO = 10.0
@@ -37,7 +38,7 @@ ELENCO_ARCHI = 20000
 PASSI = 20
 
 
-class LivelliError(ValueError):
+class LivelliError(DatiNonValidi):
     pass
 
 
