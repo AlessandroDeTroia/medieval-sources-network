@@ -14,7 +14,7 @@ it('REQ-UI-53 la testata mostra accanto al nome la stessa icona della scheda del
   const icona = app.find('header .brand img')
   expect(icona.attributes('src')).toBe('/favicon.svg')
   expect(icona.attributes('alt')).toBe('')          // il nome è già scritto accanto
-  expect(readFileSync('index.html', 'utf8')).toContain('href="./favicon.svg"')
+  expect(readFileSync('index.html', 'utf8')).toContain('href="/favicon.svg"')
   app.unmount()
 })
 

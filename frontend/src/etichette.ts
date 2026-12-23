@@ -1,22 +1,23 @@
 // Etichette italiane per i valori codificati che l'API restituisce.
 // Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516), AGPL-3.0-or-later
+import { LOCALE, tr } from './lingua'
 import type { DatoEsterno, ExternalId, TempoEsterno } from './api'
-export const TIPO_ENTITA: Record<string, string> = { person: 'persona', place: 'luogo', group: 'gruppo' }
-export const TIPI_ENTITA: Record<string, string> = { person: 'persone', place: 'luoghi', group: 'gruppi' }
+export const TIPO_ENTITA: Record<string, string> = { person: tr('persona'), place: tr('luogo'), group: tr('gruppo') }
+export const TIPI_ENTITA: Record<string, string> = { person: tr('persone'), place: tr('luoghi'), group: tr('gruppi') }
 export const SCHEMA_ID: Record<string, string> = {
-  source: 'nella fonte', wikidata: 'Wikidata', geonames: 'GeoNames', viaf: 'VIAF', gnd: 'GND', pleiades: 'Pleiades',
+  source: tr('nella fonte'), wikidata: 'Wikidata', geonames: 'GeoNames', viaf: 'VIAF', gnd: 'GND', pleiades: 'Pleiades',
   'norman-sicily': 'Norman Sicily Project',
 }
 /** Da dove viene una menzione e quanto è certa, nelle categorie del portale (REQ-CON-03). */
 export const PROVENIENZA: Record<string, string> = {
-  'prov-edition': 'testo della fonte', 'prov-editorial': 'intervento del curatore', 'prov-tradition': 'tradizione',
-  'prov-normalization': 'normalizzazione', 'prov-inference': 'inferenza', 'prov-interpretation': 'interpretazione dello studioso',
-  'prov-external': 'fonte esterna',
+  'prov-edition': tr('testo della fonte'), 'prov-editorial': tr('intervento del curatore'), 'prov-tradition': tr('tradizione'),
+  'prov-normalization': tr('normalizzazione'), 'prov-inference': tr('inferenza'), 'prov-interpretation': tr('interpretazione dello studioso'),
+  'prov-external': tr('fonte esterna'),
 }
-export const CERTEZZA: Record<string, string> = { high: 'alta', medium: 'media', low: 'bassa' }
+export const CERTEZZA: Record<string, string> = { high: tr('alta'), medium: tr('media'), low: tr('bassa') }
 const ATTRIBUTO: Record<string, string> = {
-  escluso_dalle_reti: 'esclusa dalle reti', motivo_esclusione: 'motivo dell\'esclusione', ruolo: 'ruolo',
-  ruoli: 'ruoli', titolo: 'titolo', note: 'note',
+  escluso_dalle_reti: tr('esclusa dalle reti'), motivo_esclusione: tr('motivo dell\'esclusione'), ruolo: tr('ruolo'),
+  ruoli: tr('ruoli'), titolo: tr('titolo'), note: tr('note'), categoria: tr('categoria'),
 }
 
 /** Nome leggibile di un identificatore esterno: il QID per Wikidata, l'ultima parte dell'indirizzo per gli altri. */
@@ -30,7 +31,7 @@ export function valoreId(scheme: string, value: string): string {
 export function attributi(attrs: Record<string, unknown> | null | undefined): [string, string][] {
   return Object.entries(attrs ?? {}).map(([k, v]) => [
     ATTRIBUTO[k] ?? k.replace(/_/g, ' '),
-    v === true ? 'sì' : v === false ? 'no' : Array.isArray(v) ? v.join(', ') : typeof v === 'object' && v !== null ? JSON.stringify(v) : String(v),
+    v === true ? tr('sì') : v === false ? 'no' : Array.isArray(v) ? v.join(', ') : typeof v === 'object' && v !== null ? JSON.stringify(v) : String(v),
   ])
 }
 
@@ -54,8 +55,8 @@ export const urlIdentificativo = (archivio: string, codice: string): string => P
 function tempoEsterno(t: TempoEsterno): string {
   if (!t.calendario) return t.testo                 // Norman Sicily Project: la data come la scrive il progetto
   const anni = t.da === t.a ? String(t.da) : `${t.da}–${t.a}`
-  const quando = t.data ? new Date(t.data).toLocaleDateString('it-IT', { day: 'numeric', month: 'long', year: 'numeric' }) : anni
-  return `${quando} (${t.precisione}${t.calendario === 'giuliano' ? ', calendario giuliano' : ''})`
+  const quando = t.data ? new Date(t.data).toLocaleDateString(LOCALE, { day: 'numeric', month: 'long', year: 'numeric' }) : anni
+  return `${quando} (${tr(t.precisione)}${t.calendario === 'giuliano' ? tr(', calendario giuliano') : ''})`
 }
 /** Quando vale un dato esterno: un momento, oppure «inizio → fine» con «?» dove l'archivio tace. */
 export function periodoEsterno(t: DatoEsterno['tempo']): string {

@@ -6,6 +6,7 @@
      l'informazione su quale livello regge un legame (Kivelä et al. 2014).
      Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516). -->
 <script setup lang="ts">
+import { LOCALE, tr } from '../lingua'
 import { computed } from 'vue'
 import { COPRESENZA, PESO_MASSIMO, STATIC, type LivelloDisponibile } from '../api'
 import PerSaperneDiPiu from './PerSaperneDiPiu.vue'
@@ -31,7 +32,7 @@ const spenti = computed(() => {
 })
 /** Quanti tipi di legame si vedono, su quanti ce ne sono nell'ambito: si legge anche a pannello chiuso. */
 const inVista = computed(() => props.accesi.length + (props.copresenza ? 1 : 0))
-const num = (v: number) => v.toLocaleString('it-IT')
+const num = (v: number) => v.toLocaleString(LOCALE)
 
 function invia(livelli: string[], copresenza: boolean, pesi: Record<string, number> = props.pesi) {
   emit('cambia', { livelli, copresenza: livelli.length ? copresenza : true, pesi })
@@ -50,42 +51,39 @@ const peso = (codice: string) => props.pesi[codice] ?? 1
 </script>
 
 <template>
-  <section class="livelli-legenda" :class="{ aperta }" aria-label="Legami nel grafo">
+  <section class="livelli-legenda" :class="{ aperta }" :aria-label="tr('Legami nel grafo')">
     <button type="button" class="testa" :aria-expanded="aperta" aria-controls="livelli-legenda-corpo" @click="emit('apri')">
       <span class="freccia" aria-hidden="true">{{ aperta ? '▾' : '▸' }}</span>
       <span class="pallini" aria-hidden="true"><span v-if="copresenza" class="campione testo"></span><span
-        v-for="k in accesi" :key="k" class="campione" :style="{ background: colori[k] }"></span></span>Legami
-      <small class="muted">{{ inVista }} di {{ attivabili.length + 1 }}</small></button>
+        v-for="k in accesi" :key="k" class="campione" :style="{ background: colori[k] }"></span></span>{{ tr('Legami') }}
+      <small class="muted">{{ tr('{inVista} di {1}', { inVista, 1: attivabili.length + 1 }) }}</small></button>
     <div v-show="aperta" id="livelli-legenda-corpo">
       <ul>
         <li>
           <button type="button" class="livello" :aria-pressed="copresenza" :disabled="!accesi.length"
-                  :title="accesi.length ? '' : 'La co-presenza si spegne quando è acceso almeno un livello di relazioni'"
+                  :title="accesi.length ? '' : tr('La co-presenza si spegne quando è acceso almeno un livello di relazioni')"
                   @click="invia(accesi, !copresenza)">
-            <span class="campione testo" aria-hidden="true"></span>citati {{ unita }}</button>
+            <span class="campione testo" aria-hidden="true"></span>{{ tr('citati {unita}', { unita }) }}</button>
           <input v-if="avanzata && copresenza && accesi.length" type="number" class="peso" min="0.1" :max="PESO_MASSIMO" step="0.1"
-                 :value="peso(COPRESENZA)" aria-label="Peso della co-presenza" @change="pesa(COPRESENZA, ($event.target as HTMLInputElement).value)" />
+                 :value="peso(COPRESENZA)" :aria-label="tr('Peso della co-presenza')" @change="pesa(COPRESENZA, ($event.target as HTMLInputElement).value)" />
         </li>
         <li v-for="l in attivabili" :key="l.codice">
           <button type="button" class="livello" :aria-pressed="accesi.includes(l.codice)"
-                  :title="`${num(l.coppie)} ${l.coppie === 1 ? 'coppia legata' : 'coppie legate'} nell'ambito`" @click="alterna(l.codice)">
+                  :title="tr('{0} {1} nell\'ambito', { 0: num(l.coppie), 1: l.coppie === 1 ? tr('coppia legata') : tr('coppie legate') })" @click="alterna(l.codice)">
             <span class="campione" :style="{ background: colori[l.codice] }" aria-hidden="true"></span>{{ l.etichetta }}
             <small class="muted">{{ num(l.coppie) }}</small></button>
           <input v-if="avanzata && accesi.includes(l.codice)" type="number" class="peso" min="0.1" :max="PESO_MASSIMO" step="0.1"
-                 :value="peso(l.codice)" :aria-label="`Peso del livello ${l.etichetta}`" @change="pesa(l.codice, ($event.target as HTMLInputElement).value)" />
+                 :value="peso(l.codice)" :aria-label="tr('Peso del livello {0}', { 0: l.etichetta })" @change="pesa(l.codice, ($event.target as HTMLInputElement).value)" />
         </li>
       </ul>
       <PerSaperneDiPiu class="nota">
         <p>
-          <template v-if="accesi.length">Misure, «In evidenza», colori e dimensioni dei nodi seguono i livelli accesi<template v-if="avanzata">; il
-            legame pesa la somma dei livelli per il loro peso</template>.</template>
-          <template v-else-if="!STATIC">Accendi un livello per aggiungere alla rete le relazioni dichiarate dalle fonti: misure e disegno si ricalcolano.</template>
-          <template v-if="inferite"> Colore più tenue: relazione inferita, da rivedere.</template>
+          <template v-if="accesi.length">{{ tr('Misure, «In evidenza», colori e dimensioni dei nodi seguono i livelli accesi') }}<template v-if="avanzata">{{ tr('; il legame pesa la somma dei livelli per il loro peso') }}</template>.</template>
+          <template v-else-if="!STATIC">{{ tr('Accendi un livello per aggiungere alla rete le relazioni dichiarate dalle fonti: misure e disegno si ricalcolano.') }}</template>
+          <template v-if="inferite">{{ ` ${tr('Colore più tenue: relazione inferita, da rivedere.')}` }}</template>
         </p>
         <p v-for="s in spenti" :key="s.motivo" class="spento"><span class="nomi">{{ s.nomi.join(', ') }}</span>: {{ s.motivo }}</p>
-        <p>Legame grigio: co-presenza {{ unita }}, cioè chi è citato con chi, non che rapporto c'era.<template v-if="accesi.length"> Gli
-          archi colorati sono le relazioni dichiarate dalle fonti, anche tra chi non è citato insieme: un clic su un legame ne mostra
-          tipi, livelli e prove.</template><template v-if="avanzata && !STATIC"> Le misure per livello sono nel riquadro «Livelli».</template></p>
+        <p>{{ tr('Legame grigio: co-presenza {unita}, cioè chi è citato con chi, non che rapporto c\'era.', { unita }) }}<template v-if="accesi.length">{{ ` ${tr('Gli archi colorati sono le relazioni dichiarate dalle fonti, anche tra chi non è citato insieme: un clic su un legame ne mostra tipi, livelli e prove.')}` }}</template><template v-if="avanzata && !STATIC">{{ ` ${tr('Le misure per livello sono nel riquadro «Livelli».')}` }}</template></p>
       </PerSaperneDiPiu>
     </div>
   </section>

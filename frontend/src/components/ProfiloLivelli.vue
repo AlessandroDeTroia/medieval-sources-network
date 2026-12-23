@@ -4,6 +4,7 @@
      nel profilo, segnato: il profilo è della scheda, il grafo mostra i livelli scelti.
      Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516). -->
 <script setup lang="ts">
+import { tr } from '../lingua'
 import { ArrowUpRight } from 'lucide-vue-next'
 import { ORIGINI_RELAZIONE } from '../api'
 import { breve } from '../esplora'
@@ -25,21 +26,21 @@ defineProps<{
   altre?: number
 }>()
 const emit = defineEmits<{ apri: [x: SchedaBreve] }>()
-const STATO_BREVE: Record<string, string> = { 'non verificato': 'da rivedere', convalidato: 'convalidata', corretto: 'corretta' }
+const STATO_BREVE: Record<string, string> = { 'non verificato': tr('da rivedere'), convalidato: tr('convalidata'), corretto: tr('corretta') }
 </script>
 
 <template>
   <div class="profilo-livelli">
-    <p class="muted small titolo-primi">Legami per livello</p>
+    <p class="muted small titolo-primi">{{ tr('Legami per livello') }}</p>
     <section v-for="g in gruppi" :key="g.codice" class="livello" :aria-label="g.etichetta">
-      <h3><span class="tratto" :style="{ background: g.colore }" aria-hidden="true"></span>{{ g.etichetta }}<small v-if="!g.acceso" class="muted">{{ ' · spento nel grafo' }}</small></h3>
+      <h3><span class="tratto" :style="{ background: g.colore }" aria-hidden="true"></span>{{ g.etichetta }}<small v-if="!g.acceso" class="muted">{{ ` ${tr('· spento nel grafo')}` }}</small></h3>
       <ul class="primi relazioni-scelta">
         <li v-for="v in g.voci" :key="v.chiave">
           <template v-for="(x, i) in [v.soggetto, v.oggetto]" :key="i">
             <template v-if="x">
               <span v-if="String(x.id) === io" class="io">{{ breve(x.label) }}</span>
               <button v-else-if="disegnato(x.id) || x.kind === 'person' || x.kind === 'place'" type="button" class="link"
-                      :title="disegnato(x.id) ? 'Sceglilo nel grafo' : x.kind === 'person' ? `Non è disegnato: stringi la rete intorno a ${x.label}` : 'Sceglilo sulla mappa'"
+                      :title="disegnato(x.id) ? tr('Sceglilo nel grafo') : x.kind === 'person' ? tr('Non è disegnato: stringi la rete intorno a {0}', { 0: x.label }) : tr('Sceglilo sulla mappa')"
                       @click="emit('apri', x)">{{ x.label }}</button>
               <span v-else-if="!aperta('scheda')">{{ x.label }}</span>
               <RouterLink v-else :to="{ name: 'scheda', params: { id: x.id } }">{{ x.label }}</RouterLink>
@@ -47,18 +48,18 @@ const STATO_BREVE: Record<string, string> = { 'non verificato': 'da rivedere', c
             <template v-if="i === 0">{{ ` ${v.tipo} ` }}</template>
           </template>
           <small class="muted">{{ ` · ${ORIGINI_RELAZIONE[v.origine] ?? v.origine}${v.stato ? `, ${STATO_BREVE[v.stato] ?? v.stato}` : ''}` }}</small>
-          <span v-if="v.inferita" class="inferita" title="Letta dalle formule e non ancora rivista: è un'inferenza">inferita</span>
+          <span v-if="v.inferita" class="inferita" :title="tr('Letta dalle formule e non ancora rivista: è un\'inferenza')">{{ tr('inferita') }}</span>
           <template v-if="v.contesto">
             <p class="passo">«{{ v.contesto }}»</p>
-            <span v-if="!aperta('lettore')" class="apri small muted">{{ v.fonte ?? 'fonte' }}</span>
-            <RouterLink v-else-if="v.versione && v.documento_id" class="apri small" :title="`Apri il passo nel lettore: ${v.fonte ?? ''}`"
-                        :to="{ name: 'lettore', params: { version: v.versione }, query: { documento: String(v.documento_id) } }">{{ v.fonte ?? 'fonte' }} <ArrowUpRight :size="12" aria-hidden="true" /></RouterLink>
+            <span v-if="!aperta('lettore')" class="apri small muted">{{ v.fonte ?? tr('fonte') }}</span>
+            <RouterLink v-else-if="v.versione && v.documento_id" class="apri small" :title="tr('Apri il passo nel lettore: {0}', { 0: v.fonte ?? '' })"
+                        :to="{ name: 'lettore', params: { version: v.versione }, query: { documento: String(v.documento_id) } }">{{ v.fonte ?? tr('fonte') }} <ArrowUpRight :size="12" aria-hidden="true" /></RouterLink>
           </template>
-          <p v-else-if="NOMI_ARCHIVIO[v.origine]" class="passo muted">Da {{ NOMI_ARCHIVIO[v.origine] }}, accettata da un amministratore: non viene da un passo delle fonti.</p>
+          <p v-else-if="NOMI_ARCHIVIO[v.origine]" class="passo muted">{{ tr('Da {0}, accettata da un amministratore: non viene da un passo delle fonti.', { 0: NOMI_ARCHIVIO[v.origine] }) }}</p>
         </li>
       </ul>
     </section>
-    <p v-if="altre" class="muted small">E altre {{ altre }} nella scheda.</p>
+    <p v-if="altre" class="muted small">{{ tr('E altre {altre} nella scheda.', { altre }) }}</p>
   </div>
 </template>
 

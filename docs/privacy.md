@@ -9,7 +9,8 @@ riservato, e non entrano negli indici dei motori di ricerca. I crediti restano a
 ## L'informativa
 
 Richiesta del 23 dicembre 2026 (REQ-UI-51). Il testo è in `frontend/src/views/PrivacyView.vue`; titolare, contatto e data in `frontend/src/crediti.ts`
-(`PRIVACY`). È una bozza ricavata dal codice, da far verificare a chi segue la privacy.
+(`PRIVACY`). È una bozza ricavata dal codice, da far verificare a chi segue la privacy. Le versioni in inglese, tedesco e
+francese dicono che fa fede il testo italiano.
 
 Chi cambia una di queste cose aggiorna anche il testo e la data:
 
@@ -19,6 +20,7 @@ Chi cambia una di queste cose aggiorna anche il testo e la data:
 | Indirizzo IP contato per un minuto | `config/accesso.py`, `DEFAULT_THROTTLE_RATES` in `config/settings.py` |
 | `csrftoken` (un anno), `sessionid` (due settimane), `messages` | valori predefiniti di Django |
 | `msn-tema` | `frontend/src/tema.ts` |
+| `msn-lingua` | `frontend/src/lingua.ts`, [lingue.md](lingue.md) |
 | Account e ciò che resta dopo l'eliminazione | `CASCADE` e `SET_NULL` verso l'utente nei modelli; nome utente scritto in `resp` e nella storia delle schede |
 | Notifiche | `TENERE` in `apps/notifications/servizi.py` |
 | Chiavi dell'API | `apps/publicapi/models.py`, [api-pubblica.md](api-pubblica.md) |

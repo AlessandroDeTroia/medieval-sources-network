@@ -14,7 +14,7 @@ export default defineConfig({
     coverage: {
       provider: 'v8',
       include: ['src/**/*.{ts,vue}'],
-      exclude: ['src/main.ts'],
+      exclude: ['src/main.ts', 'src/avvio.ts'],
       reporter: ['text', 'html', 'json-summary'],
       reportsDirectory: 'coverage',
       // soglia attuale 70%; traguardo 95% (vedi docs/collaudo.md)

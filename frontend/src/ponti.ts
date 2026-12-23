@@ -9,6 +9,7 @@
 //   sta in due gruppi e non è legata direttamente vale 1 diviso il numero di chi la mette in contatto: 1 se c'è solo lui;
 // - porta: chi sta a un passo da un centro ed è il tramite di persone che ne distano due, contate con lo stesso criterio.
 // I gruppi sono le comunità di Louvain già calcolate dal server (docs/ponti-tra-gruppi.md).
+import { LOCALE, tr } from './lingua'
 import type { GraphData } from './api'
 
 export interface Ponte {
@@ -104,7 +105,7 @@ export function analisiPonti(rete: GraphData, passiMassimi = PASSI_MASSIMI): Ana
     if (tramite.length === 1) soli[tramite[0]]++
   }
 
-  const perGrado = (i: number, j: number) => vicini[j].length - vicini[i].length || rete.nodes[i][1].localeCompare(rete.nodes[j][1], 'it')
+  const perGrado = (i: number, j: number) => vicini[j].length - vicini[i].length || rete.nodes[i][1].localeCompare(rete.nodes[j][1], LOCALE)
   const voce = (i: number): Ponte => ({
     id: rete.nodes[i][0], label: rete.nodes[i][1], valore: valore[i], grado: vicini[i].length,
     gruppi: new Set([gruppo[i], ...vicini[i].map(j => gruppo[j])]).size, coppie: esatto ? sole[i] : null,
@@ -121,8 +122,8 @@ export function analisiPonti(rete: GraphData, passiMassimi = PASSI_MASSIMI): Ana
 
 /** «A», «A e B», «A, B e altri 3». */
 export function elenca(nomi: string[], quanti = 2): string {
-  if (nomi.length > quanti + 1) return `${nomi.slice(0, quanti).join(', ')} e altri ${nomi.length - quanti}`
-  return nomi.length > 1 ? `${nomi.slice(0, -1).join(', ')} e ${nomi[nomi.length - 1]}` : nomi[0] ?? ''
+  if (nomi.length > quanti + 1) return tr('{0} e altri {1}', { 0: nomi.slice(0, quanti).join(', '), 1: nomi.length - quanti })
+  return nomi.length > 1 ? `${nomi.slice(0, -1).join(', ')} ${tr('e')} ${nomi[nomi.length - 1]}` : nomi[0] ?? ''
 }
 /** I nodi centrali a un passo da un ponte, per nome. */
 export function centriVicini(a: AnalisiPonti, p: Ponte): string[] {
@@ -132,5 +133,5 @@ export function centriVicini(a: AnalisiPonti, p: Ponte): string[] {
 /** «3 gruppi · a un passo da Manfredi di Svevia». */
 export function descriviPonte(a: AnalisiPonti, p: Ponte): string {
   const vicino = centriVicini(a, p)
-  return `${p.gruppi === 1 ? '1 gruppo' : `${p.gruppi} gruppi`}${vicino.length ? ` · a un passo da ${elenca(vicino)}` : ''}`
+  return `${p.gruppi === 1 ? tr('1 gruppo') : tr('{0} gruppi', { 0: p.gruppi })}${vicino.length ? ` ${tr('· a un passo da {0}', { 0: elenca(vicino) })}` : ''}`
 }

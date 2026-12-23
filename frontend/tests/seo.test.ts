@@ -40,6 +40,9 @@ describe('Testata della pagina', () => {
     expect(metaDi('meta[property="og:url"]')).toBe('https://network.cesura.info/esplora')
     impostaTesta({ titolo: 'Il progetto', canonico: '/' })
     expect(canonico()).toBe('https://network.cesura.info/')
+    // anche le versioni nelle altre lingue, che il server scrive con lo stesso dominio (REQ-NF-22)
+    impostaTesta({ titolo: 'Esplora', canonico: '/esplora', tradotta: true })
+    expect(document.head.querySelector<HTMLLinkElement>('link[hreflang="de"]')?.href).toBe('https://network.cesura.info/de/esplora')
   })
 
   it('REQ-NF-13 le pagine di servizio non si indicizzano e perdono il canonico', () => {

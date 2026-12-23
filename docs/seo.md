@@ -20,15 +20,25 @@ gzip.
 collegamenti della pagina; per la pagina iniziale scrive la presentazione del progetto, senza le note di rilascio.
 L'interfaccia lo sostituisce appena parte, e con JavaScript attivo non si vede (`.senza-js` in `index.html`). Non sta in
 `<noscript>` perché diversi programmi lo scartano quando estraggono il testo. La presentazione è in
-`backend/config/presentazione.py`, copia dei testi di `ProgettoView.vue` e `crediti.ts`: un test verifica che le frasi
-coincidano, quindi chi cambia la pagina cambia anche la copia.
+`backend/config/presentazione.json`, copia della pagina «Il progetto» in ogni lingua: un test dell'interfaccia si ferma se
+le due non coincidono, e chi cambia la pagina rifà la copia con `npx vitest run tests/presentazione.test.ts -u`.
+
+**Un indirizzo per lingua (REQ-NF-22).** Le pagine tradotte hanno un indirizzo in inglese, tedesco e francese (`/en/`,
+`/de/esplora`…); quelli senza prefisso sono in italiano. Il server scrive nella lingua dell'indirizzo titolo, descrizione,
+testo senza JavaScript, `og:locale` e `inLanguage`; nginx scrive la lingua nella pagina (`<html lang>`). Ogni versione
+indica le altre con `hreflang`, con l'italiano come `x-default`, nella testata e nelle mappe del sito, come chiede la
+[documentazione di Google](https://developers.google.com/search/docs/specialty/international/localized-versions). Una
+sezione non tradotta aperta sotto un prefisso ha come canonico l'indirizzo italiano. Lo stesso vale per una singola scheda
+e per un testo: si leggono in ogni lingua, ma nomi e passi non cambiano e ai motori si propone solo l'indirizzo italiano.
+Per Google le versioni in cui è tradotta solo la cornice sono doppioni, e quattro copie di ogni scheda moltiplicherebbero
+le visite dei motori al server. Come si traduce: [lingue.md](lingue.md).
 
 **Anteprima dei collegamenti.** Social e chat mostrano `anteprima.png` (1200×630, `og:image`), con il nome, il motto e
 l'icona del portale. La ridisegna `frontend/scripts/anteprima.mjs`.
 
 **Indirizzi inesistenti.** nginx risponde 404 agli indirizzi che l'interfaccia non conosce, mostrando comunque
-l'interfaccia. L'elenco è in `nginx.conf` e un test lo confronta con `router.ts`: una pagina nuova va aggiunta in tutti e
-due. Una scheda o una fonte che non esiste risponde ancora 200, con `noindex`.
+l'interfaccia. L'elenco è in `nginx.conf`, vale per ogni lingua e un test lo confronta con `router.ts`: una pagina nuova va
+aggiunta in tutti e due. Una scheda o una fonte che non esiste risponde ancora 200, con `noindex`.
 
 **Pagina ferma mentre si apre.** I caratteri del tema predefinito si caricano insieme al codice e il piè di pagina
 compare con la prima pagina: prima il testo si spostava durante il caricamento (Cumulative Layout Shift, che Google

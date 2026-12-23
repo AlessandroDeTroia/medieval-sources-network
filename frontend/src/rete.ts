@@ -2,6 +2,7 @@
 // Calcoli sul grafo fatti nel browser, sulla rete già arrivata dal server: filtri di visualizzazione per le reti
 // grandi e il riquadro «In evidenza». Non chiedono nulla al server; le misure per nodo (grado, forza,
 // betweenness, closeness, eigenvector, comunità) sono quelle calcolate dal server e qui si ordinano soltanto.
+import { LOCALE, percento, tr } from './lingua'
 import type { GraphData } from './api'
 import { analisiPonti, centriVicini, elenca, type AnalisiPonti } from './ponti'
 
@@ -178,133 +179,133 @@ export type Pezzo = string | Termine
 export interface Spiegazione { tema: string; pezzi: Pezzo[] }
 export interface Contesto { unita?: string; modularita?: number; persone?: boolean }
 
-const n0 = (v: number) => v.toLocaleString('it-IT', { maximumFractionDigits: 0 })
-const n1 = (v: number) => v.toLocaleString('it-IT', { maximumFractionDigits: 1 })
-const n2 = (v: number) => v.toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-const pc = (v: number) => `${n0(100 * v)}%`
-const DOVE: Record<string, string> = { sentence: 'nella stessa frase', paragraph: 'nello stesso paragrafo', document: 'nello stesso documento' }
+const n0 = (v: number) => v.toLocaleString(LOCALE, { maximumFractionDigits: 0 })
+const n1 = (v: number) => v.toLocaleString(LOCALE, { maximumFractionDigits: 1 })
+const n2 = (v: number) => v.toLocaleString(LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+const pc = percento
+const DOVE: Record<string, string> = { sentence: tr('nella stessa frase'), paragraph: tr('nello stesso paragrafo'), document: tr('nello stesso documento') }
 
 /** Definizioni brevi delle misure, usate anche come suggerimenti nelle tabelle. */
 export const DEFINIZIONI: Record<string, string> = {
-  densita: 'quota dei legami possibili che ci sono davvero: 1 vuol dire tutti legati a tutti, 0 nessun legame',
-  gradoMedio: 'con quanti altri nodi è legato, in media, ciascun nodo',
-  centralizzazione: 'quanto i legami si concentrano su pochi nodi (Freeman 1978): 1 è una stella attorno a un solo nodo, 0 tutti con lo stesso numero di legami',
-  transitivita: 'quota delle terne collegate che si chiudono in triangolo: se A è legato a B e a C, quanto spesso anche B e C sono legati',
-  componenti: 'gruppi di nodi collegati tra loro, anche indirettamente, ma senza alcun legame con il resto',
-  inferite: 'nodi con almeno una menzione che non è nel testo ma è dedotta, dalla fonte o dal portale',
-  grado: 'numero di nodi diversi con cui il nodo è legato',
-  forza: 'somma dei pesi dei legami: conta anche quante volte i nodi compaiono insieme',
-  betweenness: 'quota dei percorsi più brevi tra due altri nodi che passano da questo: misura l\'intermediazione',
-  ponte: 'coppie di nodi di gruppi diversi, non legati tra loro, che il nodo mette in contatto: ognuna vale 1 se c\'è solo lui, meno se ci sono altri tramiti (Gould e Fernandez 1989)',
-  porta: 'nodi a due passi dal centro che ci arrivano passando da qui: ognuno vale 1 se è l\'unico tramite, meno se ce ne sono altri',
-  centrali: 'nodi con molti più legami degli altri, nel loro gruppo o nell\'intera rete (z del grado almeno 2,5: Guimerà e Amaral 2005)',
-  closeness: 'quanto il nodo è vicino, in media, a tutti gli altri della sua componente',
-  eigenvector: 'centralità di chi è legato a nodi a loro volta centrali: una misura di prestigio (Bonacich 1987)',
-  modularita: 'quanto la rete si divide in comunità con molti legami dentro e pochi fuori (Newman 2006): sopra 0,3 la divisione è netta',
-  comunita: 'gruppi di nodi più legati tra loro che con il resto, trovati con il metodo di Louvain',
+  densita: tr('quota dei legami possibili che ci sono davvero: 1 vuol dire tutti legati a tutti, 0 nessun legame'),
+  gradoMedio: tr('con quanti altri nodi è legato, in media, ciascun nodo'),
+  centralizzazione: tr('quanto i legami si concentrano su pochi nodi (Freeman 1978): 1 è una stella attorno a un solo nodo, 0 tutti con lo stesso numero di legami'),
+  transitivita: tr('quota delle terne collegate che si chiudono in triangolo: se A è legato a B e a C, quanto spesso anche B e C sono legati'),
+  componenti: tr('gruppi di nodi collegati tra loro, anche indirettamente, ma senza alcun legame con il resto'),
+  inferite: tr('nodi con almeno una menzione che non è nel testo ma è dedotta, dalla fonte o dal portale'),
+  grado: tr('numero di nodi diversi con cui il nodo è legato'),
+  forza: tr('somma dei pesi dei legami: conta anche quante volte i nodi compaiono insieme'),
+  betweenness: tr('quota dei percorsi più brevi tra due altri nodi che passano da questo: misura l\'intermediazione'),
+  ponte: tr('coppie di nodi di gruppi diversi, non legati tra loro, che il nodo mette in contatto: ognuna vale 1 se c\'è solo lui, meno se ci sono altri tramiti (Gould e Fernandez 1989)'),
+  porta: tr('nodi a due passi dal centro che ci arrivano passando da qui: ognuno vale 1 se è l\'unico tramite, meno se ce ne sono altri'),
+  centrali: tr('nodi con molti più legami degli altri, nel loro gruppo o nell\'intera rete (z del grado almeno 2,5: Guimerà e Amaral 2005)'),
+  closeness: tr('quanto il nodo è vicino, in media, a tutti gli altri della sua componente'),
+  eigenvector: tr('centralità di chi è legato a nodi a loro volta centrali: una misura di prestigio (Bonacich 1987)'),
+  modularita: tr('quanto la rete si divide in comunità con molti legami dentro e pochi fuori (Newman 2006): sopra 0,3 la divisione è netta'),
+  comunita: tr('gruppi di nodi più legati tra loro che con il resto, trovati con il metodo di Louvain'),
 }
 
 function coesione(e: Evidenze, c: Contesto): Spiegazione {
-  const dens: Termine = { t: '', valore: `densità ${n2(e.densita)}`, spiega: DEFINIZIONI.densita }
+  const dens: Termine = { t: '', valore: tr('densità {0}', { 0: n2(e.densita) }), spiega: DEFINIZIONI.densita }
   const fitta = e.densita >= 0.3
-  dens.t = fitta ? 'molto densa' : e.densita >= 0.1 ? 'abbastanza densa' : e.densita >= 0.03 ? 'rada' : 'molto rada'
-  const gm: Termine = { t: `${n1(e.gradoMedio)} altri`, valore: `grado medio ${n1(e.gradoMedio)}`, spiega: DEFINIZIONI.gradoMedio }
-  const pezzi: Pezzo[] = [`Con ${n0(e.nodi)} nodi e ${n0(e.archi)} legami la rete è `, dens, `: ogni nodo è legato in media a `, gm, '. ']
-  const comp: Termine = { t: '', valore: `${e.componenti} componenti`, spiega: DEFINIZIONI.componenti }
+  dens.t = fitta ? tr('molto densa') : e.densita >= 0.1 ? tr('abbastanza densa') : e.densita >= 0.03 ? tr('rada') : tr('molto rada')
+  const gm: Termine = { t: tr('{0} altri', { 0: n1(e.gradoMedio) }), valore: tr('grado medio {0}', { 0: n1(e.gradoMedio) }), spiega: DEFINIZIONI.gradoMedio }
+  const pezzi: Pezzo[] = [`${tr('Con {0} nodi e {1} legami la rete è', { 0: n0(e.nodi), 1: n0(e.archi) })} `, dens, `${tr(': ogni nodo è legato in media a')} `, gm, '. ']
+  const comp: Termine = { t: '', valore: tr('{0} componenti', { 0: e.componenti }), spiega: DEFINIZIONI.componenti }
   if (e.componenti === 1) {
-    comp.t = 'tutta collegata'
-    pezzi.push('È ', comp, ': da ogni nodo si arriva a ogni altro. ')
+    comp.t = tr('tutta collegata')
+    pezzi.push(`${tr('È')} `, comp, `${tr(': da ogni nodo si arriva a ogni altro.')} `)
   } else {
-    comp.t = `${e.componenti} parti separate`
-    pezzi.push('È divisa in ', comp, `; la maggiore raccoglie il ${pc(e.quotaPrincipale)} dei nodi. `)
+    comp.t = tr('{0} parti separate', { 0: e.componenti })
+    pezzi.push(`${tr('È divisa in')} `, comp, `${tr('; la maggiore raccoglie il {0} dei nodi.', { 0: pc(e.quotaPrincipale) })} `)
   }
-  const dove = DOVE[c.unita ?? ''] ?? 'nella stessa unità'
-  if (fitta) pezzi.push(`Vuol dire che molti compaiono ${dove} con molti altri: un ambiente ristretto, in cui quasi tutti si incontrano.`)
-  else if (e.componenti > 1 && e.quotaPrincipale < 0.5) pezzi.push(`Vuol dire che le fonti descrivono cerchie che non compaiono mai ${dove}: conviene guardarle una per una, o cercare chi potrebbe collegarle.`)
-  else if (e.componenti > 1) pezzi.push(`Le parti staccate sono figure che le fonti non mettono mai ${dove} con il gruppo principale.`)
-  else pezzi.push(`Ognuno compare ${dove} con pochi altri: chi collega gruppi diversi conta molto.`)
-  return { tema: 'Coesione', pezzi }
+  const dove = DOVE[c.unita ?? ''] ?? tr('nella stessa unità')
+  if (fitta) pezzi.push(tr('Vuol dire che molti compaiono {dove} con molti altri: un ambiente ristretto, in cui quasi tutti si incontrano.', { dove }))
+  else if (e.componenti > 1 && e.quotaPrincipale < 0.5) pezzi.push(tr('Vuol dire che le fonti descrivono cerchie che non compaiono mai {dove}: conviene guardarle una per una, o cercare chi potrebbe collegarle.', { dove }))
+  else if (e.componenti > 1) pezzi.push(tr('Le parti staccate sono figure che le fonti non mettono mai {dove} con il gruppo principale.', { dove }))
+  else pezzi.push(tr('Ognuno compare {dove} con pochi altri: chi collega gruppi diversi conta molto.', { dove }))
+  return { tema: tr('Coesione'), pezzi }
 }
 
 function centro(e: Evidenze): Spiegazione {
-  const cz: Termine = { t: '', valore: `centralizzazione ${n2(e.centralizzazione)}`, spiega: DEFINIZIONI.centralizzazione }
-  cz.t = e.centralizzazione >= 0.5 ? 'accentrata' : e.centralizzazione >= 0.2 ? 'raccolta attorno ad alcuni centri' : 'diffusa, senza un centro netto'
-  const pezzi: Pezzo[] = ['La rete è ', cz, '. ']
+  const cz: Termine = { t: '', valore: tr('centralizzazione {0}', { 0: n2(e.centralizzazione) }), spiega: DEFINIZIONI.centralizzazione }
+  cz.t = e.centralizzazione >= 0.5 ? tr('accentrata') : e.centralizzazione >= 0.2 ? tr('raccolta attorno ad alcuni centri') : tr('diffusa, senza un centro netto')
+  const pezzi: Pezzo[] = [`${tr('La rete è')} `, cz, '. ']
   const g = e.primi.grado[0], f = e.primi.forza[0], ei = e.primi.eigenvector[0]
   if (g) {
-    pezzi.push(`Il nodo con più legami è ${g.label}: `,
-      { t: `${n0(g.valore)} legami`, valore: `grado ${n0(g.valore)}`, spiega: DEFINIZIONI.grado },
-      e.nodi > 1 ? `, il ${pc(g.valore / (e.nodi - 1))} degli altri nodi. ` : '. ')
+    pezzi.push(`${tr('Il nodo con più legami è {0}:', { 0: g.label })} `,
+      { t: tr('{0} legami', { 0: n0(g.valore) }), valore: tr('grado {0}', { 0: n0(g.valore) }), spiega: DEFINIZIONI.grado },
+      e.nodi > 1 ? `${tr(', il {0} degli altri nodi.', { 0: pc(g.valore / (e.nodi - 1)) })} ` : '. ')
   }
   if (f && f.id !== g?.id) {
-    pezzi.push(`Per intensità dei legami, cioè per quante volte compare insieme agli altri, emerge invece ${f.label} (`,
-      { t: 'forza', valore: `forza ${n1(f.valore)}`, spiega: DEFINIZIONI.forza }, '). ')
+    pezzi.push(tr('Per intensità dei legami, cioè per quante volte compare insieme agli altri, emerge invece {0} (', { 0: f.label }),
+      { t: tr('forza'), valore: tr('forza {0}', { 0: n1(f.valore) }), spiega: DEFINIZIONI.forza }, '). ')
   }
   if (ei && ei.id !== g?.id) {
-    pezzi.push(`${ei.label} ha meno legami ma con figure a loro volta centrali: è il più `,
-      { t: 'prestigioso', valore: `eigenvector ${n2(ei.valore)}`, spiega: DEFINIZIONI.eigenvector }, ' della rete. ')
+    pezzi.push(`${tr('{0} ha meno legami ma con figure a loro volta centrali: è il più', { 0: ei.label })} `,
+      { t: tr('prestigioso'), valore: tr('eigenvector {0}', { 0: n2(ei.valore) }), spiega: DEFINIZIONI.eigenvector }, ` ${tr('della rete.')} `)
   } else if (ei) {
-    pezzi.push('Lo stesso nodo è anche il più ', { t: 'prestigioso', valore: `eigenvector ${n2(ei.valore)}`, spiega: DEFINIZIONI.eigenvector },
-      ', legato a figure a loro volta centrali. ')
+    pezzi.push(`${tr('Lo stesso nodo è anche il più')} `, { t: tr('prestigioso'), valore: tr('eigenvector {0}', { 0: n2(ei.valore) }), spiega: DEFINIZIONI.eigenvector },
+      `${tr(', legato a figure a loro volta centrali.')} `)
   }
-  if (e.centralizzazione >= 0.5) pezzi.push('Nelle fonti, quasi tutto passa da qui: è il segno di un potere personale o di un punto di vista della fonte che ruota attorno a una figura.')
-  else if (e.centralizzazione < 0.2) pezzi.push('Nessuno domina: il potere, se c\'è, va cercato nelle posizioni di collegamento più che nel numero di legami.')
-  return { tema: 'Chi sta al centro', pezzi }
+  if (e.centralizzazione >= 0.5) pezzi.push(tr('Nelle fonti, quasi tutto passa da qui: è il segno di un potere personale o di un punto di vista della fonte che ruota attorno a una figura.'))
+  else if (e.centralizzazione < 0.2) pezzi.push(tr('Nessuno domina: il potere, se c\'è, va cercato nelle posizioni di collegamento più che nel numero di legami.'))
+  return { tema: tr('Chi sta al centro'), pezzi }
 }
 
 function ponti(e: Evidenze): Spiegazione {
   const b = e.primi.betweenness[0]
-  if (!b) return { tema: 'Chi fa da ponte', pezzi: ['Nessun nodo fa da intermediario: ogni gruppo è chiuso in sé, o tutti sono legati direttamente.'] }
-  const pezzi: Pezzo[] = [`L'intermediario principale è ${b.label}: da lì passa il `,
-    { t: `${pc(b.valore)} dei percorsi più brevi`, valore: `betweenness ${n2(b.valore)}`, spiega: DEFINIZIONI.betweenness }, ' tra gli altri nodi. ']
+  if (!b) return { tema: tr('Chi fa da ponte'), pezzi: [tr('Nessun nodo fa da intermediario: ogni gruppo è chiuso in sé, o tutti sono legati direttamente.')] }
+  const pezzi: Pezzo[] = [`${tr('L\'intermediario principale è {0}: da lì passa il', { 0: b.label })} `,
+    { t: tr('{0} dei percorsi più brevi', { 0: pc(b.valore) }), valore: tr('betweenness {0}', { 0: n2(b.valore) }), spiega: DEFINIZIONI.betweenness }, ` ${tr('tra gli altri nodi.')} `]
   const g = e.primi.grado[0]
-  if (g && g.id === b.id) pezzi.push('È lo stesso nodo con più legami: centro e intermediazione coincidono, chi vuole raggiungere altri passa da lì. ')
+  if (g && g.id === b.id) pezzi.push(`${tr('È lo stesso nodo con più legami: centro e intermediazione coincidono, chi vuole raggiungere altri passa da lì.')} `)
   const p = e.ponti.ponti[0], porta = e.ponti.porte[0]
   if (p) {
     const vicino = centriVicini(e.ponti, p)
-    pezzi.push('Tolti i ', { t: 'nodi centrali', valore: elenca(e.ponti.centri.map(x => x.label), 4), spiega: DEFINIZIONI.centrali },
-      `, il primo ponte tra gruppi è ${p.label}: con ${n0(p.grado)} legami `,
-      { t: `mette in contatto ${n0(p.gruppi)} gruppi`, valore: e.ponti.metodo === 'coppie' ? `ponte ${n1(p.valore)}` : `betweenness per legame ${n2(p.valore)}`,
-        spiega: e.ponti.metodo === 'coppie' ? DEFINIZIONI.ponte : 'molta intermediazione per pochi legami (Everett e Valente 2016)' },
-      vicino.length ? ` e sta a un passo da ${elenca(vicino)}. ` : '. ')
+    pezzi.push(`${tr('Tolti i')} `, { t: tr('nodi centrali'), valore: elenca(e.ponti.centri.map(x => x.label), 4), spiega: DEFINIZIONI.centrali },
+      `${tr(', il primo ponte tra gruppi è {0}: con {1} legami', { 0: p.label, 1: n0(p.grado) })} `,
+      { t: tr('mette in contatto {0} gruppi', { 0: n0(p.gruppi) }), valore: e.ponti.metodo === 'coppie' ? tr('ponte {0}', { 0: n1(p.valore) }) : tr('betweenness per legame {0}', { 0: n2(p.valore) }),
+        spiega: e.ponti.metodo === 'coppie' ? DEFINIZIONI.ponte : tr('molta intermediazione per pochi legami (Everett e Valente 2016)') },
+      vicino.length ? ` ${tr('e sta a un passo da {0}.', { 0: elenca(vicino) })} ` : '. ')
   }
   if (porta) {
-    pezzi.push(porta.id === p?.id ? 'È anche la prima ' : `${porta.label} è la prima `,
-      { t: 'porta verso il centro', valore: `porta ${n1(porta.porta)}`, spiega: DEFINIZIONI.porta },
-      porta.soli ? `: ${porta.soli === 1 ? 'un nodo ci arriva' : `${n0(porta.soli)} nodi ci arrivano`}, in due passi, solo da lì. ` : '. ')
+    pezzi.push(porta.id === p?.id ? `${tr('È anche la prima')} ` : `${tr('{0} è la prima', { 0: porta.label })} `,
+      { t: tr('porta verso il centro'), valore: tr('porta {0}', { 0: n1(porta.porta) }), spiega: DEFINIZIONI.porta },
+      porta.soli ? `${tr(': {0}, in due passi, solo da lì.', { 0: porta.soli === 1 ? tr('un nodo ci arriva') : tr('{0} nodi ci arrivano', { 0: n0(porta.soli) }) })} ` : '. ')
   }
-  if (p || porta) pezzi.push('Una posizione così può dare influenza o esporre a pressioni dalle due parti: lo dicono le fonti, non la rete.')
-  return { tema: 'Chi fa da ponte', pezzi }
+  if (p || porta) pezzi.push(tr('Una posizione così può dare influenza o esporre a pressioni dalle due parti: lo dicono le fonti, non la rete.'))
+  return { tema: tr('Chi fa da ponte'), pezzi }
 }
 
 function gruppi(e: Evidenze, c: Contesto): Spiegazione {
   const pezzi: Pezzo[] = []
-  const com: Termine = { t: `${e.comunita.numero} comunità`, valore: `${e.comunita.numero} comunità`, spiega: DEFINIZIONI.comunita }
+  const com: Termine = { t: tr('{0} comunità', { 0: e.comunita.numero }), valore: tr('{0} comunità', { 0: e.comunita.numero }), spiega: DEFINIZIONI.comunita }
   const g = e.comunita.grandi[0]
-  if (e.comunita.numero === 1) pezzi.push('Tutti i nodi stanno in una sola ', { ...com, t: 'comunità' })
-  else pezzi.push('Si distinguono ', com)
+  if (e.comunita.numero === 1) pezzi.push(`${tr('Tutti i nodi stanno in una sola')} `, { ...com, t: tr('comunità') })
+  else pezzi.push(`${tr('Si distinguono')} `, com)
   if (c.modularita !== undefined && e.comunita.numero > 1) {
     const m = c.modularita
-    pezzi.push(', ', { t: m >= 0.4 ? 'ben separate' : m >= 0.3 ? 'riconoscibili' : 'poco separate', valore: `modularità ${n2(m)}`, spiega: DEFINIZIONI.modularita })
+    pezzi.push(', ', { t: m >= 0.4 ? tr('ben separate') : m >= 0.3 ? tr('riconoscibili') : tr('poco separate'), valore: tr('modularità {0}', { 0: n2(m) }), spiega: DEFINIZIONI.modularita })
   }
-  pezzi.push(g && e.comunita.numero > 1 ? `; la maggiore, con ${n0(g.nodi)} nodi, ruota attorno a ${g.guida.label}. ` : '. ')
+  pezzi.push(g && e.comunita.numero > 1 ? `${tr('; la maggiore, con {0} nodi, ruota attorno a {1}.', { 0: n0(g.nodi), 1: g.guida.label })} ` : '. ')
   if (e.transitivita !== null) {
-    const tr: Termine = { t: '', valore: `transitività ${n2(e.transitivita)}`, spiega: DEFINIZIONI.transitivita }
-    tr.t = e.transitivita >= 0.5 ? 'molti triangoli chiusi' : e.transitivita >= 0.2 ? 'una parte dei triangoli chiusi' : 'pochi triangoli chiusi'
-    pezzi.push('Ci sono ', tr, e.transitivita >= 0.5
-      ? ': gli amici degli amici si conoscono. Con la co-presenza è in parte atteso, perché chi compare nella stessa unità è legato a tutti gli altri. '
-      : ': i legami non formano cerchie chiuse, ma catene che si possono seguire. ')
+    const tri: Termine = { t: '', valore: tr('transitività {0}', { 0: n2(e.transitivita) }), spiega: DEFINIZIONI.transitivita }
+    tri.t = e.transitivita >= 0.5 ? tr('molti triangoli chiusi') : e.transitivita >= 0.2 ? tr('una parte dei triangoli chiusi') : tr('pochi triangoli chiusi')
+    pezzi.push(`${tr('Ci sono')} `, tri, e.transitivita >= 0.5
+      ? `${tr(': gli amici degli amici si conoscono. Con la co-presenza è in parte atteso, perché chi compare nella stessa unità è legato a tutti gli altri.')} `
+      : `${tr(': i legami non formano cerchie chiuse, ma catene che si possono seguire.')} `)
   }
   if (e.nodi && e.conInferenze / e.nodi >= 0.5) {
-    pezzi.push('Attenzione: ', { t: `il ${pc(e.conInferenze / e.nodi)} dei nodi`, valore: `${n0(e.conInferenze)} nodi con menzioni inferite`, spiega: DEFINIZIONI.inferite },
-      ' ha menzioni inferite, quindi la rete dipende dalle identificazioni fatte dalla fonte o dal portale.')
+    pezzi.push(`${tr('Attenzione:')} `, { t: tr('il {0} dei nodi', { 0: pc(e.conInferenze / e.nodi) }), valore: tr('{0} nodi con menzioni inferite', { 0: n0(e.conInferenze) }), spiega: DEFINIZIONI.inferite },
+      ` ${tr('ha menzioni inferite, quindi la rete dipende dalle identificazioni fatte dalla fonte o dal portale.')}`)
   }
-  return { tema: 'Gruppi e cerchie', pezzi }
+  return { tema: tr('Gruppi e cerchie'), pezzi }
 }
 
 /** Le spiegazioni della rete mostrata: coesione, centro, ponti, gruppi. Sempre le stesse frasi, con i valori dentro. */
 export function spiegazioni(e: Evidenze, c: Contesto = {}): Spiegazione[] {
-  if (e.nodi < 2) return [{ tema: 'Coesione', pezzi: ['Con un solo nodo non c\'è una rete da descrivere.'] }]
+  if (e.nodi < 2) return [{ tema: tr('Coesione'), pezzi: [tr('Con un solo nodo non c\'è una rete da descrivere.')] }]
   return [coesione(e, c), centro(e), ponti(e), gruppi(e, c)]
 }
 

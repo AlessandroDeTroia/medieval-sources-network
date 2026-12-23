@@ -2,6 +2,7 @@
      accorcia alla vista. Il testo intero resta nella pagina, quindi si copia intero anche selezionandolo.
      Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516), AGPL-3.0-or-later -->
 <script setup lang="ts">
+import { tr } from '../lingua'
 import { Check, Copy } from 'lucide-vue-next'
 import { onBeforeUnmount, ref } from 'vue'
 import { CITAZIONE_TESTO } from '../crediti'
@@ -27,11 +28,11 @@ onBeforeUnmount(() => clearTimeout(attesa))
 
 <template>
   <div class="citazione-riga">
-    <p><strong>Come citare.</strong> <span ref="testo" class="testo-citazione">{{ CITAZIONE_TESTO }}</span></p>
-    <button type="button" title="Copia la citazione" aria-label="Copia la citazione" @click="copia">
+    <p><strong>{{ tr('Come citare.') }}</strong> <span ref="testo" class="testo-citazione">{{ CITAZIONE_TESTO }}</span></p>
+    <button type="button" :title="tr('Copia la citazione')" :aria-label="tr('Copia la citazione')" @click="copia">
       <component :is="esito === 'copiata' ? Check : Copy" :size="14" aria-hidden="true" />
     </button>
-    <span class="esito" role="status">{{ esito === 'copiata' ? 'Copiata' : esito === 'selezionata' ? 'Selezionata: premi Ctrl+C' : '' }}</span>
+    <span class="esito" role="status">{{ esito === 'copiata' ? tr('Copiata') : esito === 'selezionata' ? tr('Selezionata: premi Ctrl+C') : '' }}</span>
   </div>
 </template>
 

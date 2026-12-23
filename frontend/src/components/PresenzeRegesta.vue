@@ -6,6 +6,7 @@
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { get, post, type Presenza, type Presenze, type Tappa } from '../api'
 import { usaAttesa } from '../attesa'
+import { LOCALE, tr } from '../lingua'
 import { caricaSessione, sessione } from '../sessione'
 import Rotella from './Rotella.vue'
 
@@ -37,16 +38,13 @@ const intervallo = computed(() => anni.value.length ? `${anni.value[0].anno}–$
 const collegate = computed(() => presenze.value.filter(p => p.scheda_luogo).length)
 const incompatibili = computed(() => presenze.value.filter(p => p.incompatibile_con?.length).length)
 
-const MESI = ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'luglio', 'agosto', 'settembre', 'ottobre',
-  'novembre', 'dicembre']
-function giorno(iso: string): string {
-  const [a, m, g] = iso.split('-').map(Number)
-  return `${g} ${MESI[m - 1]} ${a}`
-}
+/** Le date del regesto scritte nella lingua della pagina; a mezzogiorno UTC, così il fuso non sposta il giorno. */
+const data = (iso: string, forma: Intl.DateTimeFormatOptions) => new Date(`${iso}T12:00:00Z`).toLocaleDateString(LOCALE, { ...forma, timeZone: 'UTC' })
+const giorno = (iso: string) => data(iso, { day: 'numeric', month: 'long', year: 'numeric' })
 function quando(da: string, a: string): string {
   if (da === a) return giorno(da)
   const [ad, md] = da.split('-'), [aa, ma] = a.split('-')
-  if (ad === aa && md === ma && da.endsWith('-01') && Number(a.slice(8)) >= 28) return `${MESI[Number(md) - 1]} ${ad}`
+  if (ad === aa && md === ma && da.endsWith('-01') && Number(a.slice(8)) >= 28) return data(da, { month: 'long', year: 'numeric' })
   if (ad === aa && da.endsWith('-01-01') && a.endsWith('-12-31')) return ad
   return `${giorno(da)} – ${giorno(a)}`
 }
@@ -67,31 +65,29 @@ async function rifiuta(p: Presenza) {
 
 <template>
   <section v-if="presenze.length" class="card" aria-labelledby="titolo-presenze">
-    <h2 id="titolo-presenze">Dove era, secondo i Regesta Imperii</h2>
+    <h2 id="titolo-presenze">{{ tr('Dove era, secondo i Regesta Imperii') }}</h2>
     <p class="muted small">
-      {{ presenze.length }} regesti datati e localizzati ({{ intervallo }}), uniti in {{ dati?.tappe.length }} tappe:
-      il luogo di emissione di un atto dice dove si trovava la corte quel giorno. Dati esterni, distinti dalle fonti del
-      portale: regesti dei <a href="https://www.regesta-imperii.de/" rel="noopener" target="_blank">Regesta Imperii</a>
-      (Accademia di Magonza, CC BY 4.0) con i luoghi normalizzati da
+      {{ tr('{0} regesti datati e localizzati ({1}), uniti in {2} tappe: il luogo di emissione di un atto dice dove si trovava la corte quel giorno. Dati esterni, distinti dalle fonti del portale: regesti dei', { 0: presenze.length, 1: intervallo, 2: dati?.tappe.length }) }} <a href="https://www.regesta-imperii.de/" rel="noopener" target="_blank">Regesta Imperii</a>
+      {{ tr('(Accademia di Magonza, CC BY 4.0) con i luoghi normalizzati da') }}
       <a href="https://doi.org/10.1111/ajps.70047" rel="noopener" target="_blank">Müller-Crepon et al. 2025</a>.
-      Le date sono quelle del regesto. {{ collegate }} presenze sono collegate a un luogo del portale<template
-        v-if="incompatibili">; {{ incompatibili }} lo mettono lo stesso giorno in luoghi lontani e sono segnalate</template>.
+      {{ tr('Le date sono quelle del regesto. {0} presenze sono collegate a un luogo del portale', { 0: collegate }) }}<template
+        v-if="incompatibili">{{ tr('; {0} lo mettono lo stesso giorno in luoghi lontani e sono segnalate', { 0: incompatibili }) }}</template>.
     </p>
     <p v-if="errore" class="error">{{ errore }}</p>
     <details v-for="g in anni" :key="g.anno" class="anno">
-      <summary>{{ g.anno }} <span class="muted small">· {{ g.tappe.length }} {{ g.tappe.length === 1 ? 'tappa' : 'tappe' }}</span></summary>
+      <summary>{{ g.anno }} <span class="muted small">· {{ g.tappe.length }} {{ g.tappe.length === 1 ? tr('tappa') : tr('tappe') }}</span></summary>
       <ol class="tappe">
         <li v-for="t in g.tappe" :key="t.regesti[0]">
           <strong>{{ quando(t.da, t.a) }}</strong> ·
           <RouterLink v-if="t.scheda_luogo" :to="`/schede/${t.scheda_luogo}`">{{ t.scheda_luogo_nome }}</RouterLink>
           <span v-else>{{ t.luogo }}</span>
-          <span v-if="t.scheda_luogo && t.luogo !== t.scheda_luogo_nome" class="muted small"> («{{ t.luogo }}» nel regesto)</span>
-          <span v-if="t.incerta" class="tag" title="Almeno un regesto è datato solo al mese, all'anno o a un intervallo">data incerta</span>
+          <span v-if="t.scheda_luogo && t.luogo !== t.scheda_luogo_nome" class="muted small">{{ ' ' }}{{ tr('(«{0}» nel regesto)', { 0: t.luogo }) }}</span>
+          <span v-if="t.incerta" class="tag" :title="tr('Almeno un regesto è datato solo al mese, all\'anno o a un intervallo')">{{ tr('data incerta') }}</span>
           <span v-if="metodo(t) === 'vicinanza'" class="tag attenzione"
-                title="Luogo collegato solo perché vicinissimo: da controllare">luogo per vicinanza</span>
+                :title="tr('Luogo collegato solo perché vicinissimo: da controllare')">{{ tr('luogo per vicinanza') }}</span>
           <span v-if="conflitto(t)" class="tag critico"
-                title="Un altro regesto lo stesso giorno lo mette in un luogo lontano">regesti in contrasto</span>
-          <span class="muted small"> · regesti:
+                :title="tr('Un altro regesto lo stesso giorno lo mette in un luogo lontano')">{{ tr('regesti in contrasto') }}</span>
+          <span class="muted small"> · {{ tr('regesti:') }}
             <template v-for="(p, i) in voci(t)" :key="p.id"><template v-if="i">, </template><a :href="p.url" rel="noopener"
               target="_blank">{{ p.regesto }}</a></template>
           </span>
@@ -105,7 +101,7 @@ async function rifiuta(p: Presenza) {
       </ol>
     </details>
   </section>
-  <p v-else-if="attesa.di('dati')"><Rotella testo="Cerco le presenze nei Regesta Imperii…" /></p>
+  <p v-else-if="attesa.di('dati')"><Rotella :testo="tr('Cerco le presenze nei Regesta Imperii…')" /></p>
 </template>
 
 <style scoped>

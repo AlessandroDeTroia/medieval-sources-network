@@ -3,6 +3,7 @@
      collegamenti alle altre sezioni compaiono solo a chi le può aprire.
      Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516), AGPL-3.0-or-later -->
 <script setup lang="ts">
+import { LINGUA, LOCALE, tr } from '../lingua'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { CREDITI as C, PROGETTI_COLLEGATI } from '../crediti'
@@ -10,24 +11,27 @@ import { RILASCI } from '../rilasci'
 import { aperta, sessione } from '../sessione'
 
 /** Con il portale riservato, che cosa si legge senza account (REQ-NF-14, REQ-NF-23). */
-const PARTI = [{ sezione: 'esplora', nome: 'Esplora' }, { sezione: 'schede', nome: 'le schede' }, { sezione: 'fonti', nome: 'le fonti con il lettore' }]
-const inFila = (nomi: string[]) => new Intl.ListFormat('it-IT').format(nomi).replace(/ e (?=[Ee])/, ' ed ')
+const PARTI = [{ sezione: 'esplora', nome: tr('Esplora') }, { sezione: 'schede', nome: tr('le schede') }, { sezione: 'fonti', nome: tr('le fonti con il lettore') }]
+const inFila = (nomi: string[]) => {
+  const fila = new Intl.ListFormat(LOCALE).format(nomi)
+  return LINGUA === 'it' ? fila.replace(/ e (?=[Ee])/, ' ed ') : fila
+}
 const accessi = computed(() => {
   const pubbliche = sessione.value.sezioni_pubbliche ?? []
-  const nomi = ['questa pagina', ...PARTI.filter(p => pubbliche.includes(p.sezione)).map(p => p.nome)]
-  return `Senza account si leggono ${inFila(nomi)}. Il resto, come la revisione, richiede un account.`
+  const nomi = [tr('questa pagina'), ...PARTI.filter(p => pubbliche.includes(p.sezione)).map(p => p.nome)]
+  return tr('Senza account si leggono {0}. Il resto, come la revisione, richiede un account.', { 0: inFila(nomi) })
 })
-const inGiorno = (data: string) => new Date(`${data}T12:00:00`).toLocaleDateString('it-IT', { dateStyle: 'long' })
+const inGiorno = (data: string) => new Date(`${data}T12:00:00`).toLocaleDateString(LOCALE, { dateStyle: 'long' })
 
 // L'indice a sinistra: porta alle sezioni e dice quale si sta leggendo
 const SEZIONI = [
-  { id: 'motivi', nome: 'Perché questo portale' },
-  { id: 'fonti', nome: 'Le fonti' },
-  { id: 'leggere', nome: 'Come leggere le reti' },
-  { id: 'collegati', nome: 'I progetti collegati' },
-  { id: 'autori', nome: 'Gli autori' },
-  { id: 'rilasci', nome: 'Note di rilascio' },
-  { id: 'riuso', nome: 'Codice, dati e citazione' },
+  { id: 'motivi', nome: tr('Perché questo portale') },
+  { id: 'fonti', nome: tr('Le fonti') },
+  { id: 'leggere', nome: tr('Come leggere le reti') },
+  { id: 'collegati', nome: tr('I progetti collegati') },
+  { id: 'autori', nome: tr('Gli autori') },
+  { id: 'rilasci', nome: tr('Note di rilascio') },
+  { id: 'riuso', nome: tr('Codice, dati e citazione') },
 ] as const
 const route = useRoute()
 const corrente = ref('')
@@ -67,14 +71,12 @@ onBeforeUnmount(() => window.removeEventListener('scroll', segui))
 <template>
   <article class="progetto">
     <header>
-      <h1>Reti sociali nelle fonti medievali</h1>
-      <p class="apertura-testo">{{ C.portale }} è un portale per studiare le reti sociali nelle fonti medievali. Legge le
-        edizioni digitali di cronache e documenti, raccoglie le persone, i luoghi e i gruppi che vi sono citati e mostra
-        chi compare con chi, dove e quando.</p>
-      <p v-if="aperta('esplora')"><RouterLink :to="{ name: 'esplora' }">Esplora le reti</RouterLink></p>
+      <h1>{{ tr('Reti sociali nelle fonti medievali') }}</h1>
+      <p class="apertura-testo">{{ tr('{0} è un portale per studiare le reti sociali nelle fonti medievali. Legge le edizioni digitali di cronache e documenti, raccoglie le persone, i luoghi e i gruppi che vi sono citati e mostra chi compare con chi, dove e quando.', { 0: C.portale }) }}</p>
+      <p v-if="aperta('esplora')"><RouterLink :to="{ name: 'esplora' }">{{ tr('Esplora le reti') }}</RouterLink></p>
     </header>
 
-    <nav class="indice" aria-label="In questa pagina">
+    <nav class="indice" :aria-label="tr('In questa pagina')">
       <ul>
         <li v-for="s in SEZIONI" :key="s.id">
           <RouterLink :to="{ hash: `#${s.id}` }" :aria-current="corrente === s.id ? 'location' : undefined"
@@ -85,48 +87,39 @@ onBeforeUnmount(() => window.removeEventListener('scroll', segui))
 
     <div class="testo">
     <section aria-labelledby="motivi">
-      <h2 id="motivi" tabindex="-1">Perché questo portale</h2>
+      <h2 id="motivi" tabindex="-1">{{ tr('Perché questo portale') }}</h2>
       <div>
-        <p><strong>Leggere insieme cronache e documenti.</strong> Un atto, un registro o una lettera sono tracce di azioni,
-          e spesso è la scrittura stessa a creare il legame (<a href="https://doi.org/10.1484/M.RURHE-EB.4.00198">Lemercier
-          2015</a>). Una cronaca rappresenta invece la società come la costruisce il suo autore
-          (<a href="https://doi.org/10.55555/is.14.148">Fernández-Aceves 2017</a>). Nel portale le due
-          specie di fonti si possono guardare insieme o separate.</p>
-        <p><strong>Capire il potere, i luoghi e i momenti di rottura.</strong> Chi sta al centro, chi collega gruppi
-          diversi, quali luoghi contano, quando la rete cambia: sono domande che si possono fare anche senza essere esperti
-          di analisi delle reti. Chi lo è trova le misure e può esportare i dati.</p>
-        <p><strong>Tornare sempre alla fonte.</strong> Ogni dato risale all'edizione, alla sua versione e al passo da cui
-          viene. Il testo delle edizioni non è mai modificato.</p>
+        <p><strong>{{ tr('Leggere insieme cronache e documenti.') }}</strong> {{ tr('Un atto, un registro o una lettera sono tracce di azioni, e spesso è la scrittura stessa a creare il legame (') }}<a href="https://doi.org/10.1484/M.RURHE-EB.4.00198">Lemercier
+          2015</a>{{ tr('). Una cronaca rappresenta invece la società come la costruisce il suo autore (') }}<a href="https://doi.org/10.55555/is.14.148">Fernández-Aceves 2017</a>{{ tr('). Nel portale le due specie di fonti si possono guardare insieme o separate.') }}</p>
+        <p><strong>{{ tr('Capire il potere, i luoghi e i momenti di rottura.') }}</strong> {{ tr('Chi sta al centro, chi collega gruppi diversi, quali luoghi contano, quando la rete cambia: sono domande che si possono fare anche senza essere esperti di analisi delle reti. Chi lo è trova le misure e può esportare i dati.') }}</p>
+        <p><strong>{{ tr('Tornare sempre alla fonte.') }}</strong> {{ tr('Ogni dato risale all\'edizione, alla sua versione e al passo da cui viene. Il testo delle edizioni non è mai modificato.') }}</p>
       </div>
     </section>
 
     <section aria-labelledby="fonti">
-      <h2 id="fonti" tabindex="-1">Le fonti</h2>
+      <h2 id="fonti" tabindex="-1">{{ tr('Le fonti') }}</h2>
       <div>
-        <p>La prima area di lavoro è il Mezzogiorno medievale, ma il portale è pensato per accogliere fonti di ogni area.
-          Le edizioni vengono soprattutto da Textor e da Mezzogiorno medievale. Il portale sa leggere anche i
-          <a href="https://mgh.de/en/digital-mgh/openmgh">Monumenta Germaniae Historica</a> e usa i
-          <a href="http://www.regesta-imperii.de/">Regesta Imperii</a> per seguire gli spostamenti dei sovrani.</p>
+        <p>{{ tr('La prima area di lavoro è il Mezzogiorno medievale, ma il portale è pensato per accogliere fonti di ogni area. Le edizioni vengono soprattutto da Textor e da Mezzogiorno medievale. Il portale sa leggere anche i') }}
+          <a href="https://mgh.de/en/digital-mgh/openmgh">Monumenta Germaniae Historica</a> {{ tr('e usa i') }}
+          <a href="http://www.regesta-imperii.de/">Regesta Imperii</a> {{ tr('per seguire gli spostamenti dei sovrani.') }}</p>
         <p v-if="aperta('fonti') || aperta('bibliografia')">
-          <RouterLink v-if="aperta('fonti')" :to="{ name: 'fonti' }">Le fonti consultabili</RouterLink>
+          <RouterLink v-if="aperta('fonti')" :to="{ name: 'fonti' }">{{ tr('Le fonti consultabili') }}</RouterLink>
           <template v-if="aperta('fonti') && aperta('bibliografia')"> · </template>
-          <RouterLink v-if="aperta('bibliografia')" :to="{ name: 'bibliografia' }">Gli studi su cui si fonda il portale</RouterLink>
+          <RouterLink v-if="aperta('bibliografia')" :to="{ name: 'bibliografia' }">{{ tr('Gli studi su cui si fonda il portale') }}</RouterLink>
         </p>
       </div>
     </section>
 
     <section aria-labelledby="leggere">
-      <h2 id="leggere" tabindex="-1">Come leggere le reti</h2>
+      <h2 id="leggere" tabindex="-1">{{ tr('Come leggere le reti') }}</h2>
       <div>
-        <p>Due persone sono unite quando compaiono nello stesso documento o nello stesso passo. È un indizio, non la prova
-          che si conoscessero. Le relazioni dichiarate dalle fonti, come parentele e uffici, si vedono a parte.</p>
-        <p>Contano anche le perdite e le sopravvivenze degli archivi: un fondo ricco dà rilievo a chi vi compare. Per questo
-          Esplora aiuta a distinguere un cambiamento della rete da uno della documentazione conservata.</p>
+        <p>{{ tr('Due persone sono unite quando compaiono nello stesso documento o nello stesso passo. È un indizio, non la prova che si conoscessero. Le relazioni dichiarate dalle fonti, come parentele e uffici, si vedono a parte.') }}</p>
+        <p>{{ tr('Contano anche le perdite e le sopravvivenze degli archivi: un fondo ricco dà rilievo a chi vi compare. Per questo Esplora aiuta a distinguere un cambiamento della rete da uno della documentazione conservata.') }}</p>
       </div>
     </section>
 
     <section aria-labelledby="collegati">
-      <h2 id="collegati" tabindex="-1">I progetti collegati</h2>
+      <h2 id="collegati" tabindex="-1">{{ tr('I progetti collegati') }}</h2>
       <dl class="collegati">
         <div v-for="p in PROGETTI_COLLEGATI" :key="p.url">
           <dt><a :href="p.url">{{ p.nome }}</a> <span class="muted">{{ p.sottotitolo }}</span></dt>
@@ -137,42 +130,41 @@ onBeforeUnmount(() => window.removeEventListener('scroll', segui))
     </section>
 
     <section aria-labelledby="autori">
-      <h2 id="autori" tabindex="-1">Gli autori</h2>
+      <h2 id="autori" tabindex="-1">{{ tr('Gli autori') }}</h2>
       <div>
-        <p><strong>{{ C.autore }}</strong>: ideazione, progettazione e sviluppo del portale.
+        <p><strong>{{ C.autore }}</strong>{{ tr(': ideazione, progettazione e sviluppo del portale.') }}
           <a :href="`mailto:${C.email}`">{{ C.email }}</a>, ORCID <a :href="C.orcidUrl">{{ C.orcid }}</a></p>
-        <p><strong>Fulvio Delle Donne</strong>: collaborazione al progetto nel contesto di {{ C.progetto }}.
+        <p><strong>Fulvio Delle Donne</strong>{{ tr(': collaborazione al progetto nel contesto di {0}.', { 0: C.progetto }) }}
           <a :href="C.collaborazioneUrl">fulviodelledonne.it</a></p>
-        <p>Le edizioni restano dei rispettivi curatori, che ne hanno la responsabilità scientifica.</p>
+        <p>{{ tr('Le edizioni restano dei rispettivi curatori, che ne hanno la responsabilità scientifica.') }}</p>
       </div>
     </section>
 
     <section aria-labelledby="rilasci">
-      <h2 id="rilasci" tabindex="-1">Note di rilascio</h2>
+      <h2 id="rilasci" tabindex="-1">{{ tr('Note di rilascio') }}</h2>
       <div v-for="r in RILASCI" :key="r.versione" class="rilascio">
-        <h3>Versione {{ r.versione }} <span class="muted"><time :datetime="r.data">{{ inGiorno(r.data) }}</time></span></h3>
+        <h3>{{ tr('Versione {0}', { 0: r.versione }) }} <span class="muted"><time :datetime="r.data">{{ inGiorno(r.data) }}</time></span></h3>
         <p>{{ r.presentazione }}</p>
         <template v-for="g in r.gruppi" :key="g.titolo">
           <h4>{{ g.titolo }}</h4>
           <ul><li v-for="v in g.voci" :key="v">{{ v }}</li></ul>
         </template>
-        <h4>Da sapere</h4>
+        <h4>{{ tr('Da sapere') }}</h4>
         <ul>
           <li v-if="sessione.accesso_riservato">{{ accessi }}</li>
           <li v-for="l in r.limiti" :key="l">{{ l }}</li>
         </ul>
       </div>
-      <p>L'elenco completo, con le note per chi installa il portale, è su
+      <p>{{ tr('L\'elenco completo, con le note per chi installa il portale, è su') }}
         <a href="https://github.com/AlessandroDeTroia/medieval-sources-network/blob/main/CHANGELOG.md">GitHub</a>.</p>
     </section>
 
     <section aria-labelledby="riuso">
-      <h2 id="riuso" tabindex="-1">Codice, dati e citazione</h2>
+      <h2 id="riuso" tabindex="-1">{{ tr('Codice, dati e citazione') }}</h2>
       <div>
-        <p>Il codice è libero, con licenza AGPL-3.0-or-later, e si legge su
-          <a href="https://github.com/AlessandroDeTroia/medieval-sources-network">GitHub</a>. I dati ricavati dalle
-          fonti seguono la licenza delle edizioni di origine: CC BY-NC-SA 4.0 per Textor e Mezzogiorno medievale.</p>
-        <p>La forma da usare per citare il portale è in <RouterLink :to="{ name: 'come-citare' }">Come citare</RouterLink>.</p>
+        <p>{{ tr('Il codice è libero, con licenza AGPL-3.0-or-later, e si legge su') }}
+          <a href="https://github.com/AlessandroDeTroia/medieval-sources-network">GitHub</a>{{ tr('. I dati ricavati dalle fonti seguono la licenza delle edizioni di origine: CC BY-NC-SA 4.0 per Textor e Mezzogiorno medievale.') }}</p>
+        <p>{{ tr('La forma da usare per citare il portale è in') }} <RouterLink :to="{ name: 'come-citare' }">{{ tr('Come citare') }}</RouterLink>.</p>
       </div>
     </section>
     </div>

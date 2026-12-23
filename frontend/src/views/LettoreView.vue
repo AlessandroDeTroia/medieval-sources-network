@@ -15,6 +15,7 @@ import ProponiCitazione from '../components/ProponiCitazione.vue'
 import Rotella from '../components/Rotella.vue'
 import { CERTEZZA, PROVENIENZA } from '../etichette'
 import { licenza } from '../fonti'
+import { tr } from '../lingua'
 import { impostaTesta } from '../seo'
 import { aperta, caricaSessione, sessione, visitatore } from '../sessione'
 
@@ -68,12 +69,14 @@ async function load() {
     const r = await get<TextPage>(`versioni/${props.version}/testo/`, doc ? { documento: doc } : page ? { pagina: page } : {})
     if (mia !== richiesta) return
     data.value = r
-    if (r.fonte) impostaTesta({ titolo: `${r.fonte.titolo} – lettore del testo`, canonico: `/lettore/${props.version}`,
-      descrizione: `Testo di ${r.fonte.titolo}${r.fonte.curatori ? `, a cura di ${r.fonte.curatori}` : ''}, con persone e luoghi citati evidenziati e collegati alle schede.` })
+    if (r.fonte) impostaTesta({ titolo: `${r.fonte.titolo} – ${tr('lettore del testo')}`, canonico: `/lettore/${props.version}`,
+      descrizione: r.fonte.curatori
+        ? tr('Testo di {titolo}, a cura di {curatori}, con persone e luoghi citati evidenziati e collegati alle schede.', { titolo: r.fonte.titolo, curatori: r.fonte.curatori })
+        : tr('Testo di {titolo}, con persone e luoghi citati evidenziati e collegati alle schede.', { titolo: r.fonte.titolo }) })
     focus.value = doc ? Number(doc) : null
     if (focus.value) { await nextTick(); document.getElementById(`doc-${focus.value}`)?.scrollIntoView?.({ block: 'start' }) }
   } catch (e) {
-    if (mia === richiesta) { error.value = (e as Error).message; if (!data.value) impostaTesta({ titolo: 'Testo non disponibile', canonico: null }) }
+    if (mia === richiesta) { error.value = (e as Error).message; if (!data.value) impostaTesta({ titolo: tr('Testo non disponibile'), canonico: null }) }
   } finally { if (mia === richiesta) { caricando.value = false; verso.value = '' } }
 }
 async function loadIndex() {
@@ -141,49 +144,49 @@ watch(() => [route.query.pagina, route.query.documento], load)
 </script>
 
 <template>
-  <h1>Lettore del testo</h1>
+  <h1>{{ tr('Lettore del testo') }}</h1>
   <!-- di chi è il testo: titolo, curatori, licenza e rimando all'edizione stanno sempre in testa (REQ-NF-23) -->
   <p v-if="data?.fonte" class="edizione">
-    <strong>{{ data.fonte.titolo }}</strong><template v-if="data.fonte.curatori">, a cura di {{ data.fonte.curatori }}</template><template v-if="data.fonte.portale">.
-      Edizione digitale: <a v-if="data.fonte.indirizzo" :href="data.fonte.indirizzo" target="_blank" rel="noopener">{{ data.fonte.portale }}</a><template v-else>{{ data.fonte.portale }}</template></template><template v-if="diritti.nome">.
-      Licenza: <a v-if="diritti.url" :href="diritti.url" target="_blank" rel="noopener license">{{ diritti.nome }}</a><template v-else>{{ diritti.nome }}</template></template>.
-    <span class="muted">Le evidenziazioni di persone e luoghi sono in parte aggiunte dal portale.</span>
+    <strong>{{ data.fonte.titolo }}</strong><template v-if="data.fonte.curatori">{{ tr(', a cura di {0}', { 0: data.fonte.curatori }) }}</template><template v-if="data.fonte.portale">.
+      {{ tr('Edizione digitale:') }} <a v-if="data.fonte.indirizzo" :href="data.fonte.indirizzo" target="_blank" rel="noopener">{{ data.fonte.portale }}</a><template v-else>{{ data.fonte.portale }}</template></template><template v-if="diritti.nome">.
+      {{ tr('Licenza:') }} <a v-if="diritti.url" :href="diritti.url" target="_blank" rel="noopener license">{{ diritti.nome }}</a><template v-else>{{ diritti.nome }}</template></template>.
+    <span class="muted">{{ tr('Le evidenziazioni di persone e luoghi sono in parte aggiunte dal portale.') }}</span>
   </p>
   <p class="muted">
-    <span class="m-person">persona</span> · <span class="m-place">luogo</span> ·
-    <span class="m-person m-inferred">inferenza</span> – clic su una menzione per i dettagli.
-    <template v-if="puoProporre">{{ ' ' }}Per proporre una marcatura diversa seleziona il tratto nel testo, o parti da una menzione.</template>
+    <span class="m-person">{{ tr('persona') }}</span> · <span class="m-place">{{ tr('luogo') }}</span> ·
+    <span class="m-person m-inferred">{{ tr('inferenza') }}</span> {{ tr('– clic su una menzione per i dettagli.') }}
+    <template v-if="puoProporre">{{ ' ' }}{{ tr('Per proporre una marcatura diversa seleziona il tratto nel testo, o parti da una menzione.') }}</template>
   </p>
   <p v-if="error" class="error">{{ error }}</p>
   <div v-if="data" class="naviga">
-    <p class="muted">Documenti {{ (data.pagina - 1) * 50 + 1 }}–{{ (data.pagina - 1) * 50 + data.documents.length }} di {{ data.totale_documenti }}
-      <template v-if="data.pagine > 1"> · pagina {{ data.pagina }} di {{ data.pagine }}</template></p>
+    <p class="muted">{{ tr('Documenti {0}–{1} di {2}', { 0: (data.pagina - 1) * 50 + 1, 1: (data.pagina - 1) * 50 + data.documents.length, 2: data.totale_documenti }) }}
+      <template v-if="data.pagine > 1">{{ ' ' }}{{ tr('· pagina {0} di {1}', { 0: data.pagina, 1: data.pagine }) }}</template></p>
     <div v-if="data.pagine > 1" class="row">
-      <button class="secondary" :disabled="data.pagina <= 1 || caricando" :aria-busy="verso === 'prima'" @click="goPage(data.pagina - 1)">Precedenti</button>
-      <button class="secondary" :disabled="data.pagina >= data.pagine || caricando" :aria-busy="verso === 'dopo'" @click="goPage(data.pagina + 1)">Successivi</button>
+      <button class="secondary" :disabled="data.pagina <= 1 || caricando" :aria-busy="verso === 'prima'" @click="goPage(data.pagina - 1)">{{ tr('Precedenti') }}</button>
+      <button class="secondary" :disabled="data.pagina >= data.pagine || caricando" :aria-busy="verso === 'dopo'" @click="goPage(data.pagina + 1)">{{ tr('Successivi') }}</button>
     </div>
-    <p v-if="indiceInArrivo && data.totale_documenti > 1" class="small"><Rotella testo="Carico l'indice dei documenti…" /></p>
-    <label v-else-if="index.length > 1" class="cerca">Cerca un documento
-      <input v-model="search" type="search" placeholder="segnatura, titolo o anno (es. 1270)" />
+    <p v-if="indiceInArrivo && data.totale_documenti > 1" class="small"><Rotella :testo="tr('Carico l\'indice dei documenti…')" /></p>
+    <label v-else-if="index.length > 1" class="cerca">{{ tr('Cerca un documento') }}
+      <input v-model="search" type="search" :placeholder="tr('segnatura, titolo o anno (es. 1270)')" />
     </label>
     <ul v-if="results.length" class="risultati card">
       <li v-for="d in results" :key="d.id"><a href="#" @click.prevent="openDoc(d)">{{ d.xml_id }}</a>
         <span class="muted"> {{ d.title }} {{ fmtDate(d.date_not_before, d.date_not_after) }}</span></li>
     </ul>
-    <p v-else-if="search.trim()" class="muted">Nessun documento trovato.</p>
+    <p v-else-if="search.trim()" class="muted">{{ tr('Nessun documento trovato.') }}</p>
   </div>
-  <p v-if="caricando && !data"><Rotella testo="Carico il testo…" /></p>
+  <p v-if="caricando && !data"><Rotella :testo="tr('Carico il testo…')" /></p>
   <div class="lettura">
     <div class="attende" :aria-busy="caricando && !!data">
       <article v-for="d in data?.documents ?? []" :id="`doc-${d.id}`" :key="d.id" class="card" :class="{ cercato: d.id === focus }">
         <h2>{{ d.title || d.xml_id }}</h2>
         <p v-if="d.date_not_before || d.date_not_after" class="muted">{{ d.xml_id }} · {{ fmtDate(d.date_not_before, d.date_not_after) }}</p>
         <p v-else-if="d.datazione?.ereditata" class="muted small data-ereditata" :title="d.datazione.nota">
-          {{ d.xml_id }} · senza data propria · data ereditata {{ d.datazione.origine === 'fonte' ? 'dalla fonte' : 'dalla raccolta' }}:
-          {{ fmtDate(d.datazione.da, d.datazione.a) }}. Vale per tutta l'opera, non per questo passo.</p>
-        <ul v-if="d.concordanze?.length" class="gemelli small" aria-label="Lo stesso atto in altre edizioni">
+          {{ d.xml_id }} · {{ tr('senza data propria') }} · {{ d.datazione.origine === 'fonte' ? tr('data ereditata dalla fonte:') : tr('data ereditata dalla raccolta:') }}
+          {{ fmtDate(d.datazione.da, d.datazione.a) }}. {{ tr('Vale per tutta l\'opera, non per questo passo.') }}</p>
+        <ul v-if="d.concordanze?.length" class="gemelli small" :aria-label="tr('Lo stesso atto in altre edizioni')">
           <li v-for="g in d.concordanze" :key="g.id" :class="g.stato">
-            <span class="relazione">{{ g.relazione_etichetta }}:</span> <RouterLink
+            <span class="relazione">{{ tr(g.relazione_etichetta) }}:</span> <RouterLink
               :to="{ name: 'lettore', params: { version: g.versione }, query: { documento: String(g.documento) } }">{{ g.titolo }}</RouterLink>
             <span class="muted"> · {{ g.fonte }}<template v-if="g.origine === 'tavola'"> · {{ g.tavola }}</template></span>
             <RouterLink v-if="g.stato === 'proposta'" class="da-decidere" title="Proposta del portale: da decidere nella casella delle proposte"
@@ -200,26 +203,26 @@ watch(() => [route.query.pagina, route.query.documento], load)
       </article>
     </div>
     <aside class="card" :class="{ foglio }">
-      <button v-if="foglio" type="button" class="chiudi-foglio" aria-label="Chiudi il pannello" title="Chiudi il pannello" @click="chiudiFoglio"><X :size="18" aria-hidden="true" /></button>
+      <button v-if="foglio" type="button" class="chiudi-foglio" :aria-label="tr('Chiudi il pannello')" :title="tr('Chiudi il pannello')" @click="chiudiFoglio"><X :size="18" aria-hidden="true" /></button>
       <!-- mentre si propone una marcatura il pannello mostra solo il modulo: il resto torna chiudendolo -->
       <template v-if="proposta" />
       <template v-else-if="active">
         <h2>{{ active.surface }}</h2>
-        <p>Entità: <template v-if="!aperta('scheda')">{{ active.label }}</template><RouterLink v-else :to="{ name: 'scheda', params: { id: active.entity } }">{{ active.label }}</RouterLink></p>
-        <p>Provenienza: {{ PROVENIENZA[active.provenance] ?? active.provenance }}<br>Certezza: {{ CERTEZZA[active.cert] ?? active.cert }}
-          <template v-if="active.resp"><br>Responsabile: {{ active.resp }}</template></p>
-        <button v-if="puoProporre" type="button" class="secondary proponi-da" @click="daMenzione">Proponi una correzione</button>
+        <p>{{ tr('Entità:') }} <template v-if="!aperta('scheda')">{{ active.label }}</template><RouterLink v-else :to="{ name: 'scheda', params: { id: active.entity } }">{{ active.label }}</RouterLink></p>
+        <p>{{ tr('Provenienza:') }} {{ PROVENIENZA[active.provenance] ?? active.provenance }}<br>{{ tr('Certezza:') }} {{ CERTEZZA[active.cert] ?? active.cert }}
+          <template v-if="active.resp"><br>{{ tr('Responsabile:') }} {{ active.resp }}</template></p>
+        <button v-if="puoProporre" type="button" class="secondary proponi-da" @click="daMenzione">{{ tr('Proponi una correzione') }}</button>
         <NuovaRelazione v-if="!STATIC && sessione.amministratore && activeSeg" :segmento="activeSeg.id" :soggetto="active" :menzioni="activeSeg.mentions" />
       </template>
-      <p v-else class="muted">Nessuna menzione selezionata.</p>
+      <p v-else class="muted">{{ tr('Nessuna menzione selezionata.') }}</p>
       <div v-if="puoProporre && selezione && !proposta" class="selezionato">
-        <p class="small">Selezionato: «{{ selezione.seg.text.slice(selezione.start, selezione.end) }}»</p>
-        <button type="button" @mousedown.prevent @click="daSelezione">Proponi una marcatura</button>
+        <p class="small">{{ tr('Selezionato: «{0}»', { 0: selezione.seg.text.slice(selezione.start, selezione.end) }) }}</p>
+        <button type="button" @mousedown.prevent @click="daSelezione">{{ tr('Proponi una marcatura') }}</button>
       </div>
       <ProponiCitazione v-if="proposta" :segmento="proposta.seg" :start="proposta.start" :end="proposta.end" :menzione="proposta.menzione"
                         @chiudi="proposta = null" />
       <p v-if="!STATIC && !sessione.autenticato && !visitatore" class="muted small">
-        <RouterLink :to="{ name: 'accedi', query: { dopo: route.fullPath } }">Accedi</RouterLink> per proporre una marcatura diversa.</p>
+        <RouterLink :to="{ name: 'accedi', query: { dopo: route.fullPath } }">{{ tr('Accedi') }}</RouterLink> {{ tr('per proporre una marcatura diversa.') }}</p>
     </aside>
   </div>
 </template>

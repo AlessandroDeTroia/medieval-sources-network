@@ -1,5 +1,6 @@
 // Elenco di «Fonti e corpus» (REQ-UI-27): filtri, stato della revisione, gruppi e ordine dei volumi.
 // Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516), AGPL-3.0-or-later
+import { LOCALE, tr } from './lingua'
 import type { FonteInElenco, GruppoFonti } from './api'
 
 export type StatoRevisione = 'non importata' | 'da rivedere' | 'rivista' | 'senza anomalie'
@@ -21,11 +22,11 @@ export function licenza(testo: string): { nome: string; url: string } {
   const cc = /creativecommons\.org\/licenses\/([a-z-]+)\/(\d\.\d)/i.exec(testo)
   if (cc) return { nome: `CC ${cc[1].toUpperCase()} ${cc[2]}`, url }
   if (/creativecommons\.org\/publicdomain\/zero/i.test(testo)) return { nome: 'CC0 1.0', url }
-  if (/creativecommons\.org\/publicdomain\//i.test(testo)) return { nome: 'pubblico dominio', url }
+  if (/creativecommons\.org\/publicdomain\//i.test(testo)) return { nome: tr('pubblico dominio'), url }
   return { nome: testo, url }
 }
 
-const testoDi = (f: FonteInElenco) => `${f.nome} ${f.titolo_portale} ${f.portale} ${f.tipo} ${f.curatori}`.toLowerCase()
+const testoDi = (f: FonteInElenco) => `${f.nome} ${f.titolo_portale} ${f.portale} ${f.tipo} ${tr(f.tipo)} ${f.curatori}`.toLowerCase()
 
 export function filtraFonti(fonti: FonteInElenco[], testo: string, stato: FiltroStato, gruppi: GruppoFonti[] = []): FonteInElenco[] {
   const t = testo.trim().toLowerCase()
@@ -101,17 +102,17 @@ export function anni([da, a]: [string | null, string | null]): string {
 
 /** Da dove vengono le date della fonte (REQ-ARR-30), in parole brevi. */
 export const ORIGINI_DATA: Record<string, string> = {
-  manuale: 'scritto a mano', tei: "dall'intestazione TEI", catalogo: 'dal catalogo del portale',
-  documenti: 'dalle date dei documenti', testo: 'dalle date nel testo',
+  manuale: tr('scritto a mano'), tei: tr('dall\'intestazione TEI'), catalogo: tr('dal catalogo del portale'),
+  documenti: tr('dalle date dei documenti'), testo: tr('dalle date nel testo'),
 }
 
 /** «1258–1266 (dall'intestazione TEI)» e, se c'è, «redatta 1285»: periodo coperto e redazione con l'origine. */
 export function datazione(f: Pick<FonteInElenco, 'copertura' | 'redazione' | 'datazione'>): { testo: string; nota: string } {
   const c = anni(f.copertura), r = anni(f.redazione)
   const oc = ORIGINI_DATA[f.datazione?.copertura ?? ''], or = ORIGINI_DATA[f.datazione?.redazione ?? '']
-  const parti = [c && (oc ? `${c} (${oc})` : c), r && `redatta ${r}${or && or !== oc ? ` (${or})` : ''}`].filter(Boolean)
+  const parti = [c && (oc ? `${c} (${oc})` : c), r && `${tr('redatta {0}', { 0: r })}${or && or !== oc ? ` (${or})` : ''}`].filter(Boolean)
   return { testo: parti.join(', '), nota: f.datazione?.nota ?? '' }
 }
 
-/** Numero con il punto delle migliaia, come si scrive in italiano (indipendente dalla lingua del browser). */
-export const numero = (n: number) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.')
+/** Numero con le migliaia separate come si scrive nella lingua della pagina (non in quella del browser): «1.234». */
+export const numero = (n: number) => n.toLocaleString(LOCALE, { useGrouping: true })
