@@ -27,6 +27,7 @@ import GraphCanvas from '../components/GraphCanvas.vue'
 import SceltaDomanda from '../components/SceltaDomanda.vue'
 import { cssVar, tema } from '../tema'
 import { numero } from '../fonti'
+import { PONTI_IN_VISTA, analisiPonti, descriviPonte } from '../ponti'
 import { DEFINIZIONI, MISURE_EVIDENZA, NODI_MOLTI, evidenze, filtra, spiegazioni } from '../rete'
 import {
   Cronologia, DOMANDE, NOTE_MODO, VISTE, adiacenze, breve, connessioneComune, effettoSenza, esitoAggiornamento, improntaDi,
@@ -112,6 +113,8 @@ const KIND_ONE: Record<string, string> = { person: 'persona', place: 'luogo', gr
 const UNIT_LABEL: Record<string, string> = { sentence: 'nella stessa frase', paragraph: 'nello stesso paragrafo', document: 'nello stesso documento' }
 const UNIT_SHORT: Record<string, string> = { sentence: 'frase', paragraph: 'paragrafo', document: 'documento' }
 const MEASURES = ['grado', 'forza', 'betweenness', 'closeness', 'eigenvector']
+/** Le misure del server più quella dei ponti, calcolata nel browser sulla rete disegnata (REQ-ANA-36). */
+const MISURE_NODO = [...MEASURES, 'ponte']
 const EXPORTS = [
   { code: 'graphml', label: 'GraphML' }, { code: 'gexf', label: 'GEXF (Gephi)' },
   { code: 'csv-nodi', label: 'CSV nodi' }, { code: 'csv-archi', label: 'CSV archi' },
@@ -562,7 +565,7 @@ const nomeNodi = computed(() => soloPersone.value ? ['persona', 'persone'] : ['n
 type Row = { id: number; label: string; menzioni: number; tipo: string; inferite: number } & Record<string, number | string>
 const rows = computed<Row[]>(() => graph.value
   ? graph.value.nodes.map(([id, label, menzioni, tipo, inferite]) =>
-      ({ ...(graph.value!.measures[String(id)] ?? {}), id, label, menzioni, tipo, inferite }) as Row)
+      ({ ...(graph.value!.measures[String(id)] ?? {}), ponte: ponti.value?.valori.get(id) ?? 0, id, label, menzioni, tipo, inferite }) as Row)
       .sort((a, b) => (Number(b[sortBy.value]) || 0) - (Number(a[sortBy.value]) || 0))
   : [])
 // Filtri della sola vista (REQ-ANA-13): non cambiano la rete calcolata, solo ciò che si disegna
@@ -576,7 +579,17 @@ const pesoMassimo = computed(() => (graph.value?.edges ?? []).reduce((m, e) => M
 function mostraTutto() { vista.pesoMinimo = 0; vista.soloComponentePrincipale = false; massimoScelto.value = 0 }
 const adj = computed(() => visibile.value ? adiacenze(visibile.value) : null)
 // Riquadro «In evidenza» (REQ-ANA-14), calcolato nel browser sulla rete mostrata
-const ev = computed(() => visibile.value?.nodes.length ? evidenze(visibile.value) : null)
+const ponti = computed(() => visibile.value?.nodes.length ? analisiPonti(visibile.value) : null)
+const pontiNelGrafo = computed(() => ponti.value ? {
+  centri: ponti.value.centri.map(c => c.id), valori: ponti.value.valori,
+  primi: (ponti.value.ponti.length ? ponti.value.ponti : ponti.value.porte).slice(0, PONTI_IN_VISTA).map(p => p.id),
+} : null)
+/** Il ruolo di ponte o di porta del nodo scelto, per il riquadro «Selezione». */
+const ponteScelto = computed(() => {
+  const id = Number(selected.value)
+  return ponti.value && selected.value ? ponti.value.ponti.find(p => p.id === id) ?? ponti.value.porte.find(p => p.id === id) ?? null : null
+})
+const ev = computed(() => visibile.value?.nodes.length ? evidenze(visibile.value, 3, ponti.value!) : null)
 const letture = computed(() => ev.value
   ? spiegazioni(ev.value, { unita: q.unita, modularita: visibile.value?.nascosti ? undefined : stats.value.modularita })
   : [])
@@ -588,14 +601,26 @@ const nodiConLegami = computed(() => adj.value ? [...adj.value.vicini.values()].
 
 // Lettura della domanda (REQ-CMP-02, REQ-CMP-10) e ciò che mette in risalto nel grafo
 const letturaDomanda = computed(() => visibile.value ? lettura(vs.domanda, visibile.value, {
-  unita: q.unita, persone: soloPersone.value, esplorazione: result.value, dal: q.dal, al: q.al, scelte: q.persone,
+  unita: q.unita, persone: soloPersone.value, esplorazione: result.value, dal: q.dal, al: q.al, scelte: q.persone, ponti: ponti.value,
   relazioni: relazioni.value, legami: !result.value?.livelli?.accesi.length ? 'testo' : result.value.livelli.copresenza ? 'entrambi' : 'relazioni',
 }) : null)
 const voceDomanda = computed(() => DOMANDE.find(d => d.id === vs.domanda)!)
 const primiDomanda = computed(() => (letturaDomanda.value?.primi ?? []).filter(p => !p.luogo).slice(0, 3).map(p => p.id))
 const misuraBase = computed(() => misuraDellaDomanda(vs.domanda))
 const dimensione = computed(() => avanzata.value ? sizeBy.value : misuraBase.value)
-const colore = computed(() => avanzata.value ? colorBy.value : vs.domanda === 'gruppi' ? 'comunita' : 'evidenza')
+const colore = computed(() => avanzata.value ? colorBy.value : vs.domanda === 'gruppi' ? 'comunita' : vs.domanda === 'ponte' ? 'ponti' : 'evidenza')
+// nell'avanzata «Ponti» propone il suo disegno; lasciando la domanda tornano le scelte di prima, se non sono state cambiate
+let disegnoPrima: { size: string; color: string } | null = null
+watch(() => avanzata.value && vs.domanda === 'ponte', con => {
+  if (con) {
+    disegnoPrima = { size: sizeBy.value, color: colorBy.value }
+    sizeBy.value = 'ponte'; colorBy.value = 'ponti'
+  } else if (disegnoPrima) {
+    if (sizeBy.value === 'ponte') sizeBy.value = disegnoPrima.size
+    if (colorBy.value === 'ponti') colorBy.value = disegnoPrima.color
+    disegnoPrima = null
+  }
+}, { immediate: true })
 
 // ------------------------------------------------------------------ livelli delle relazioni (REQ-ANA-15, REQ-ANA-16)
 // I livelli accesi (parentela, politico, feudale…) entrano nella rete calcolata dal server con la co-presenza: misure,
@@ -955,8 +980,8 @@ const nomeFile = computed(() => `msn-${(graph.value?.sha256 ?? 'rete').slice(0, 
 function scaricaNodi() {
   const v = visibile.value
   if (!v) return
-  scarica(`${nomeFile.value}-nodi.csv`, csv([['id', 'etichetta', 'tipo', 'menzioni', 'inferite', ...MEASURES, 'comunita'],
-    ...v.nodes.map(([id, l, m, t, i]) => [id, l, t, m, i, ...MEASURES.map(k => v.measures[String(id)]?.[k] ?? 0), v.measures[String(id)]?.comunita ?? 0])]), 'text/csv')
+  scarica(`${nomeFile.value}-nodi.csv`, csv([['id', 'etichetta', 'tipo', 'menzioni', 'inferite', ...MISURE_NODO, 'comunita'],
+    ...v.nodes.map(([id, l, m, t, i]) => [id, l, t, m, i, ...MEASURES.map(k => v.measures[String(id)]?.[k] ?? 0), ponti.value?.valori.get(id) ?? 0, v.measures[String(id)]?.comunita ?? 0])]), 'text/csv')
 }
 function scaricaLegami() {
   const v = visibile.value
@@ -1334,7 +1359,7 @@ onBeforeUnmount(() => {
         <div class="viste-corpo" :class="[vistaEff, { superata }]" :inert="superata || undefined">
           <div v-if="conGrafo" class="riquadro-grafo">
             <GraphCanvas v-if="visibile?.nodes.length" :riempi="aSchermo" senza-schermo :run="visibile" :size-by="dimensione" :color-by="colore" :focus="q.persone" :selected="selected"
-                         :accesi="accesiGrafo" :anelli="comuni" :primi="primiDomanda" :semplice="!avanzata" :relazioni="archiRelazione"
+                         :accesi="accesiGrafo" :anelli="comuni" :primi="primiDomanda" :ponti="pontiNelGrafo" :semplice="!avanzata" :relazioni="archiRelazione"
                          :fissa="fissa" :legame="legameScelto" @select="scegliNodo" @deselect="sfondo" @non-trovato="cercaFuori" @select-edge="scegliLegame">
               <template #trovati>
                 <div class="fuori-rete small" role="status">
@@ -1436,10 +1461,16 @@ onBeforeUnmount(() => {
                   <ol v-if="ev.primi[m].length"><li v-for="v in ev.primi[m]" :key="v.id"><a href="#" @click.prevent="dalLAnalisi(String(v.id))">{{ v.label }}</a> <span class="muted">{{ fmt(v.valore) }}</span></li></ol>
                   <p v-else class="muted small">tutti a zero</p>
                 </div>
-                <div v-if="ev.ponti.length" class="card">
-                  <h3>Ponti</h3>
-                  <p class="muted small">Molta intermediazione per pochi legami: collegano parti che altrimenti resterebbero lontane (Burt 1992).</p>
-                  <ol><li v-for="v in ev.ponti" :key="v.id"><a href="#" @click.prevent="dalLAnalisi(String(v.id))">{{ v.label }}</a></li></ol>
+                <div v-if="ev.ponti.ponti.length" class="card ponti-gruppi">
+                  <h3><TermineSpiegato t="Ponti tra gruppi" valore="ponte" :spiega="DEFINIZIONI.ponte" /></h3>
+                  <p class="muted small">Uniscono gruppi diversi senza essere tra i <TermineSpiegato t="nodi centrali" :valore="String(ev.ponti.centri.length)" :spiega="DEFINIZIONI.centrali" />.</p>
+                  <ol><li v-for="v in ev.ponti.ponti.slice(0, 5)" :key="v.id"><a href="#" @click.prevent="dalLAnalisi(String(v.id))">{{ v.label }}</a> <span class="muted">{{ descriviPonte(ev.ponti, v) }}</span></li></ol>
+                </div>
+                <div v-if="ev.ponti.porte.length" class="card porte-centro">
+                  <h3><TermineSpiegato t="A un passo dal centro" valore="porta" :spiega="DEFINIZIONI.porta" /></h3>
+                  <p class="muted small">Portano ai nodi centrali chi non è legato direttamente a nessuno di loro.</p>
+                  <ol><li v-for="v in ev.ponti.porte.slice(0, 5)" :key="v.id"><a href="#" @click.prevent="dalLAnalisi(String(v.id))">{{ v.label }}</a>{{ ' ' }}
+                    <span class="muted">{{ v.soli ? `${volte(v.soli, 'nodo', 'nodi')} solo da qui` : 'insieme ad altri' }}</span></li></ol>
                 </div>
                 <div v-if="ev.legami.length" class="card">
                   <h3>Legami più forti</h3>
@@ -1460,14 +1491,15 @@ onBeforeUnmount(() => {
               <summary><h2>Misure per nodo</h2> <span class="muted small">{{ num(graph.nodes.length) }} nodi · {{ misureAperte ? 'chiudi' : 'apri la tabella' }}</span></summary>
               <template v-if="misureAperte">
               <p class="muted small">Betweenness e closeness sulla distanza 1/peso (Newman 2001; Opsahl et al. 2010); comunità con Louvain (Blondel et al. 2008).
+                «Ponte» conta le coppie di gruppi diversi messe in contatto nella rete disegnata (Gould e Fernandez 1989).
                 Nella rete ego le misure sono calcolate sulla sola rete ego (Crossley et al. 2015). Si mostrano i primi 100 per la misura scelta.</p>
               <div class="scorri"><table>
                 <thead><tr><th>Nome</th><th>Tipo</th><th class="num">Menzioni</th><th class="num">di cui inferite</th>
-                  <th v-for="m in MEASURES" :key="m" class="num sortable" @click="sortBy = m">{{ m }}{{ sortBy === m ? ' ▾' : '' }}</th><th class="num">Comunità</th></tr></thead>
+                  <th v-for="m in MISURE_NODO" :key="m" class="num sortable" @click="sortBy = m">{{ m }}{{ sortBy === m ? ' ▾' : '' }}</th><th class="num">Comunità</th></tr></thead>
                 <tbody>
                   <tr v-for="r in rows.slice(0, 100)" :key="r.id" :class="{ scelta: String(r.id) === selected }" @click="dalLAnalisi(String(r.id))">
                     <td>{{ r.label }}</td><td>{{ KIND_ONE[r.tipo] ?? r.tipo }}</td><td class="num">{{ r.menzioni }}</td><td class="num">{{ r.inferite || '' }}</td>
-                    <td v-for="m in MEASURES" :key="m" class="num">{{ fmt((r as Record<string, unknown>)[m]) }}</td>
+                    <td v-for="m in MISURE_NODO" :key="m" class="num">{{ fmt((r as Record<string, unknown>)[m]) }}</td>
                     <td class="num">{{ (r as Record<string, unknown>).comunita }}</td>
                   </tr>
                 </tbody>
@@ -1549,9 +1581,9 @@ onBeforeUnmount(() => {
           <p v-if="narrativa" class="small"><span class="tag secondo">rete secondo l'autore della fonte</span></p>
         </div>
         <div v-if="avanzata && graph" class="riga-disegno" role="group" aria-label="Disegno della rete">
-          <label>Dimensione<select v-model="sizeBy" aria-label="Dimensione dei nodi"><option v-for="m in MEASURES" :key="m">{{ m }}</option></select></label>
+          <label>Dimensione<select v-model="sizeBy" aria-label="Dimensione dei nodi"><option v-for="m in MISURE_NODO" :key="m">{{ m }}</option></select></label>
           <label>Colore<select v-model="colorBy" aria-label="Colore dei nodi"><option value="comunita">comunità</option><option value="tipo">tipo</option>
-            <option value="inferenze">con menzioni inferite</option><option value="evidenza">primi per la domanda</option></select></label>
+            <option value="inferenze">con menzioni inferite</option><option value="ponti">ponti tra gruppi</option><option value="evidenza">primi per la domanda</option></select></label>
           <label>Peso almeno<input v-model.number="vista.pesoMinimo" type="number" min="0" :max="pesoMassimo" step="1" aria-label="Peso minimo dei legami disegnati" /></label>
           <label>Nodi<select :value="massimoNodi" aria-label="Nodi disegnati" @change="massimoScelto = Number(($event.target as HTMLSelectElement).value)">
             <option :value="0">tutti</option><option v-for="n in [100, 250, 500, 1000, 2000]" :key="n" :value="n">i {{ n }} più forti</option></select></label>
@@ -1582,7 +1614,7 @@ onBeforeUnmount(() => {
         <template v-if="pannello === 'lettura'">
           <template v-if="letturaDomanda">
             <h2 class="rubrica">{{ letturaDomanda.titolo }}</h2>
-            <p v-if="!avanzata || vs.domanda === 'legami'" class="guida-domanda small">{{ voceDomanda.guida }}</p>
+            <p v-if="!avanzata || vs.domanda === 'legami' || (vs.domanda === 'ponte' && colore === 'ponti')" class="guida-domanda small">{{ voceDomanda.guida }}</p>
             <DocumentazioneRete v-if="(vs.domanda === 'tempo' || vs.domanda === 'centro') && !saved" :parametri="exploreParams(q)" :periodi="vs.domanda === 'tempo'"
                                 @scegli="scegliNodo(String($event))" />
             <p v-for="(f, i) in letturaDomanda.frasi" :key="i" class="frase">{{ f }}</p>
@@ -1680,8 +1712,9 @@ onBeforeUnmount(() => {
               {{ effetto.dopo.parti }} parti separate; la parte maggiore da {{ effetto.prima.maggiore }} a {{ effetto.dopo.maggiore }}
               {{ nomeNodi[1] }}<template v-if="effetto.isolati">, e {{ volte(effetto.isolati, nomeNodi[0], nomeNodi[1]) }} restano senza legami</template>.
               Esperimento sulla vista: i dati non cambiano.</p>
+            <p v-if="ponti && ponteScelto" class="ruolo-ponte">{{ ponteScelto.valore > 0 ? 'Fa da ponte' : 'Fa da porta verso il centro' }}: {{ descriviPonte(ponti, ponteScelto) }}.</p>
             <table v-if="avanzata" class="misure-nodo"><tbody>
-              <tr v-for="k in ['menzioni', 'inferite', ...MEASURES, 'comunita']" :key="k"><td>{{ k }}</td><td class="num">{{ fmt((selectedRow as Record<string, unknown>)[k]) }}</td></tr>
+              <tr v-for="k in ['menzioni', 'inferite', ...MISURE_NODO, 'comunita']" :key="k"><td>{{ k }}</td><td class="num">{{ fmt((selectedRow as Record<string, unknown>)[k]) }}</td></tr>
             </tbody></table>
             <RouterLink v-if="!visitatore" :to="{ name: 'scheda', params: { id: selectedRow.id } }">Apri la scheda</RouterLink>
           </template>
@@ -1715,6 +1748,12 @@ onBeforeUnmount(() => {
               <td><button type="button" class="link" @click="scegliNodo(String(r.id))">{{ r.label }}</button></td>
               <td class="num">{{ fmt(r.grado) }}</td><td class="num">{{ fmt(r.forza) }}</td><td class="num">{{ Number(r.betweenness ?? 0).toFixed(3) }}</td></tr></tbody>
           </table>
+          <template v-if="ponti?.ponti.length">
+            <p class="muted small titolo-primi">Ponti tra gruppi</p>
+            <ol class="primi ponti-gruppi"><li v-for="p in ponti.ponti.slice(0, 5)" :key="p.id">
+              <button type="button" class="link" @click="scegliNodo(String(p.id))">{{ p.label }}</button>
+              <small class="muted"> {{ descriviPonte(ponti, p) }}</small></li></ol>
+          </template>
           <p class="muted small">I primi 15 per {{ sortBy }}; la tabella completa è nella vista
             <button type="button" class="link" @click="vs.mostra = 'analisi'">«Analisi»</button>.</p>
         </template>
@@ -1943,7 +1982,7 @@ legend { font-size: .85rem; color: var(--muted); margin-bottom: .2rem; padding: 
 .titolo-primi { margin-bottom: -.3rem !important; }
 .primi { margin: 0; padding-left: 1.3rem; font-size: .92rem; }
 .primi li { margin-bottom: .1rem; overflow-wrap: anywhere; }
-.primi small { margin-left: .3rem; white-space: nowrap; }
+.primi small { margin-left: .3rem; }
 .link { background: transparent; border: 0; padding: 0; color: var(--link); cursor: pointer; text-align: left; font: inherit; }
 .link:hover, .link:focus-visible { text-decoration: underline; }
 .azioni { display: flex; flex-wrap: wrap; gap: .4rem; }

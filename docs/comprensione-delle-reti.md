@@ -24,7 +24,7 @@ visione d'insieme, poi lo zoom e i filtri, infine i dettagli a richiesta.
 Le letture della modalità base sono quattro, più quella dei luoghi descritta sotto.
 
 **Strutturale e di potere (REQ-CMP-02).** Chi sta al centro (grado, forza, eigenvector) e chi fa da ponte tra gruppi
-(betweenness rispetto al grado: Burt 1992). La lettura dice anche che ruolo di intermediazione ha un nodo, per esempio
+(Burt 1992; il calcolo, che tiene da parte i centri, è in `docs/ponti-tra-gruppi.md`). La lettura dice anche che ruolo di intermediazione ha un nodo, per esempio
 se collega persone della stessa comunità o di comunità diverse (Gould e Fernandez 1989).
 
 L'esempio storico di riferimento è l'analisi dell'ascesa dei Medici (Padgett e Ansell 1993). Lì il potere viene dalla

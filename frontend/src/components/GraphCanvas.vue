@@ -29,6 +29,8 @@ const props = defineProps<{
   anelli?: number[] | null
   /** con colorBy «evidenza»: i nodi che la domanda mette in risalto */
   primi?: number[] | null
+  /** ponti tra gruppi e nodi centrali (REQ-ANA-36): danno la grandezza con sizeBy «ponte» e il colore con colorBy «ponti» */
+  ponti?: { centri: number[]; primi: number[]; valori: Map<number, number> } | null
   /** modalità base: niente comandi di disposizione (Shneiderman 2003, interfaccia a strati) */
   semplice?: boolean
   /** relazioni dichiarate da disegnare sopra la co-presenza, con il colore del loro livello; «inferita» a tinta chiara */
@@ -68,7 +70,7 @@ function colours() {
     edge: cssVar('--graph-edge', '#d6cfc2'), label: cssVar('--graph-label', '#1f1d1a'),
     muted: cssVar('--graph-muted', '#c9c1b4'), inferred: cssVar('--graph-inferred', '#c9643f'),
     other: cssVar('--muted', '#6b655c'), font: cssVar('--font-body', 'system-ui'),
-    rubric: cssVar('--rubric', '#b0391d'), accent: cssVar('--accent', '#23448c'),
+    surface: cssVar('--surface', '#ffffff'), rubric: cssVar('--rubric', '#b0391d'), accent: cssVar('--accent', '#23448c'),
   }
 }
 let c = colours()
@@ -84,7 +86,14 @@ function stile() {
   if (!g) return
   c = colours()
   const primi = new Set((props.primi ?? []).map(String))
-  const valore = (id: string | number) => Number(props.run.measures[String(id)]?.[props.sizeBy]) || 0
+  // con «ponte» i centri hanno una grandezza media e fissa: la scala resta ai ponti, che altrimenti sparirebbero
+  const centri = new Set((props.ponti?.centri ?? []).map(String))
+  const ponti = new Set((props.ponti?.primi ?? []).map(String))
+  const perPonte = props.sizeBy === 'ponte'
+  let massimoPonte = 0
+  if (perPonte) props.ponti?.valori.forEach((v, id) => { if (!centri.has(String(id))) massimoPonte = Math.max(massimoPonte, v) })
+  const valore = (id: string | number) => !perPonte ? Number(props.run.measures[String(id)]?.[props.sizeBy]) || 0
+    : centri.has(String(id)) ? (massimoPonte || 1) / 3 : props.ponti?.valori.get(Number(id)) ?? 0
   const raggio = raggioNodi(props.run.nodes.map(([id]) => valore(id)), el.value?.clientWidth || LARGHEZZA, el.value?.clientHeight || ALTEZZA)
   let massimo = 0
   g.updateEachNodeAttributes((n, a) => {
@@ -97,13 +106,23 @@ function stile() {
       color: props.colorBy === 'tipo' ? c.kind[a.tipo] ?? c.other
         : props.colorBy === 'inferenze' ? (a.inferite ? c.inferred : c.muted)
         : props.colorBy === 'evidenza' ? (primi.has(n) ? c.rubric : c.other)
-        : c.palette[(m.comunita ?? 0) % c.palette.length],
+        : props.colorBy === 'ponti' && ponti.has(n) ? c.rubric
+        : props.colorBy === 'ponti' && centri.has(n) ? c.label
+        : props.colorBy === 'ponti' ? mescola(tinta(m.comunita), c.surface, .62)
+        : tinta(m.comunita),
     }
   })
   const spessore = spessoreLegami(props.run.edges.map(e => e[2]))
   // il grigio dei legami è quello del tema: con pochi legami appena più scuro, perché le linee sottili non si perdano
   const colore = mescola(c.edge, c.label, g.size <= POCHI_ARCHI ? RINFORZO : 0)
-  g.updateEachEdgeAttributes((_e, a) => ({ ...a, color: colore, size: a.soloRelazione ? a.size : spessore(Number(a.weight) || 0) }))
+  // i legami con cui un ponte passa da un gruppo all'altro prendono una punta del suo rosso
+  const passaggio = props.colorBy === 'ponti' ? mescola(c.edge, c.rubric, .5) : null
+  const gruppo = (n: string) => props.run.measures[n]?.comunita ?? 0
+  g.updateEachEdgeAttributes((_e, a, s, t) => {
+    const size = a.soloRelazione ? a.size : spessore(Number(a.weight) || 0)
+    return passaggio && !a.soloRelazione && (ponti.has(s) || ponti.has(t)) && gruppo(s) !== gruppo(t)
+      ? { ...a, color: passaggio, size: Math.max(size, 1.4), zIndex: 1 } : { ...a, color: colore, size, zIndex: 0 }
+  })
   // i nomi compaiono per i nodi più grandi di questa rete, qualunque sia la scala; la griglia di Sigma evita che si coprano
   renderer?.setSetting('labelRenderedSizeThreshold', sogliaNomi(massimo))
   massimoRaggio = massimo
@@ -122,16 +141,20 @@ function mescola(a: string, b: string, quanto: number) {
   const x = leggi(a), y = leggi(b)
   return x && y ? `#${x.map((v, i) => Math.round(v + (y[i] - v) * quanto).toString(16).padStart(2, '0')).join('')}` : a
 }
-/** Le persone della rete ego e il nodo scelto hanno sempre l'etichetta. */
+/** Il colore di un gruppo: la tavolozza ricomincia quando i gruppi sono più dei colori. */
+const tinta = (comunita?: number) => c.palette[(comunita ?? 0) % c.palette.length]
+/** Le persone della rete ego e il nodo scelto hanno sempre l'etichetta; con «ponti» anche i primi ponti. */
 function evidenzia() {
   if (!g) return
   const fuoco = new Set(([] as number[]).concat(props.focus ?? [], props.anelli ?? []).map(String))
   accesi = props.accesi ? new Set(props.accesi.map(String)) : null
   anelli = new Set((props.anelli ?? []).map(String))
+  // pochi nomi sempre in vista, perché non si coprano: gli altri compaiono avvicinandosi
+  const nominati = new Set(props.colorBy === 'ponti' ? (props.ponti?.primi ?? []).slice(0, 5).map(String) : [])
   g.updateEachNodeAttributes((n, a) => {
     const segnato = fuoco.has(n) || n === props.selected
     const { forceLabel: _f, highlighted: _h, ...resto } = a
-    return segnato ? { ...resto, forceLabel: true, highlighted: true } : resto
+    return segnato ? { ...resto, forceLabel: true, highlighted: true } : nominati.has(n) ? { ...resto, forceLabel: true } : resto
   })
   renderer?.refresh()
 }
@@ -561,7 +584,7 @@ watch([() => props.run, () => props.relazioni], ([run], [prima]) => {
   if (run !== prima) costruisci()
   else { applicaRelazioni(); renderer?.refresh() }
 })
-watch(() => [props.sizeBy, props.colorBy, tema.value, props.primi], stile, { deep: true })
+watch(() => [props.sizeBy, props.colorBy, tema.value, props.primi, props.ponti], stile, { deep: true })
 watch(() => [props.focus, props.accesi, props.anelli], evidenzia, { deep: true })
 watch(() => props.legame, () => { segnaLegame(); renderer?.refresh() })
 watch(() => props.selected, s => {

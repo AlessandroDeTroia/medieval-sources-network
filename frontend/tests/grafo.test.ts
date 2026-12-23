@@ -65,6 +65,22 @@ describe('Grafo: stile senza ridisegnare', () => {
     expect(s.camera.chiamate).toContain('animate')                 // il nodo scelto da fuori si porta al centro
   })
 
+  it('REQ-ANA-36 ponti in rosso e con il nome, centri scuri di grandezza media, legami tra gruppi in tinta', () => {
+    const run: GraphData = { ...d.rete, sha256: 'e'.repeat(64), nodes: [1, 2, 3, 4].map(i => [i, `N${i}`, 1, 'person', 0]), edges: [[1, 2, 1], [2, 3, 1], [1, 4, 1]],
+      measures: { 1: { comunita: 1 }, 2: { comunita: 1 }, 3: { comunita: 2 }, 4: { comunita: 1 } } }
+    monta(run, { sizeBy: 'ponte', colorBy: 'ponti', ponti: { centri: [1], primi: [2], valori: new Map([[1, 90], [2, 3], [3, 0], [4, 0]]) } })
+    const g = ultima().graph as Grafo & { getEdgeAttributes: (e: string) => Attr }
+    const nodo = (n: string) => g.getNodeAttributes(n)
+    expect(nodo('2').color).toBe('#b0391d')
+    expect(nodo('2').forceLabel).toBe(true)
+    expect(nodo('1').color).not.toBe(nodo('4').color)
+    expect(nodo('2').size).toBeGreaterThan(nodo('1').size)                             // il centro non schiaccia i ponti
+    expect(nodo('1').size).toBeGreaterThan(nodo('4').size)
+    const arco = (a: string, b: string) => g.getEdgeAttributes(g.edge(a, b)).color
+    expect(arco('2', '3')).not.toBe(arco('1', '2'))                                    // solo il passaggio tra gruppi
+    expect(arco('1', '4')).toBe(arco('1', '2'))
+  })
+
   it('REQ-ANA-13 cambiando rete le posizioni dei nodi rimasti si conservano', async () => {
     const w = monta()
     ultima().handlers.downNode({ node: '12' })
