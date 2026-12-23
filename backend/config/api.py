@@ -1059,6 +1059,19 @@ def explore(request):
 
 @api_view(["GET"])
 @permission_classes([permissions.AllowAny])
+def explore_documentation(request):
+    """La documentazione accanto alla rete (REQ-CMP-13, REQ-QUA-10): atti, tipi, persone per atto e fondi per periodo,
+    confronto tra periodi e dipendenza dal fondo principale. Parametri di ``explore`` più ``confini`` (primi anni dei
+    periodi, separati da virgole); la rete è quella di sola co-presenza."""
+    from apps.networks.documentazione import documentazione
+    try:
+        return Response(documentazione(request.query_params, request.user))
+    except exploration.ScopeError as exc:
+        return Response({"errore": str(exc)}, status=400)
+
+
+@api_view(["GET"])
+@permission_classes([permissions.AllowAny])
 def explore_pair(request):
     """Le prove di un legame di co-presenza (REQ-ANA-17): i passi in cui le schede ``a`` e ``b`` sono citate nella
     stessa unità, con l'ambito, il periodo e la vista di Esplora."""

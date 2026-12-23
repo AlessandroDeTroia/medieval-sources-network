@@ -3,7 +3,8 @@ from django.contrib import admin
 from django.urls import include, path
 
 from config.accesso import accedi, esci, sessione
-from config.api import (explore, explore_pair, explore_persons, explore_relations, explore_save, explore_scope, health,
+from config.api import (explore, explore_documentation, explore_pair, explore_persons, explore_relations,
+                        explore_save, explore_scope, health,
                         livelli_view, modulo, moduli, multilivello_view, project, router)
 from config.api_textor import (textor_anteprima, textor_candidate, textor_chiave, textor_invia, textor_invii, textor_invio,
                                textor_riferimenti, textor_stato, textor_verifica)
@@ -30,6 +31,7 @@ urlpatterns = [
     path("api/esplora/", explore, name="esplora"),
     path("api/esplora/ambito/", explore_scope, name="esplora-ambito"),
     path("api/esplora/persone/", explore_persons, name="esplora-persone"),
+    path("api/esplora/documentazione/", explore_documentation, name="esplora-documentazione"),
     path("api/esplora/legame/", explore_pair, name="esplora-legame"),
     path("api/esplora/salva/", explore_save, name="esplora-salva"),
     path("api/esplora/relazioni/", explore_relations, name="esplora-relazioni"),

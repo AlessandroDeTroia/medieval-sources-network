@@ -38,7 +38,7 @@ LIBERI = ("/api/salute/", "/api/progetto/", "/api/sessione/", "/api/seo/testa/",
 PUBBLICABILI = {
     "esplora": frozenset({
         "/api/esplora/", "/api/esplora/ambito/", "/api/esplora/persone/", "/api/esplora/legame/",
-        "/api/esplora/relazioni/",
+        "/api/esplora/relazioni/", "/api/esplora/documentazione/",
         "/api/multilivello/", "/api/livelli/",
     }),
 }

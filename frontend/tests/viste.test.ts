@@ -1446,7 +1446,7 @@ describe('Esplora, banco di lavoro', () => {
     expect(aperto()).toBe(false)
   })
 
-  it('«Che cosa succede senza…»: esperimento sulla vista, con l\'effetto in parole', async () => {
+  it('REQ-ANA-19 «Che cosa succede senza…»: esperimento sulla vista, con l\'effetto in parole', async () => {
     simulaApi(api as never, risposte())
     const { wrapper } = await monta(EsploraView, {}, '/esplora')
     const grafo = () => wrapper.findComponent({ name: 'GraphCanvas' })
@@ -1499,7 +1499,7 @@ describe('Esplora, banco di lavoro', () => {
     expect(chiamate().at(-1)).toEqual({ persona: '11' })
   })
 
-  it('REQ-ESP-06 REQ-ESP-07 esporta ciò che si vede: scheda, citazione, indirizzo e dati', async () => {
+  it('REQ-ESP-06 REQ-ESP-07 REQ-ESP-09 esporta ciò che si vede: scheda, citazione, indirizzo e dati', async () => {
     simulaApi(api as never, risposte())
     const { wrapper } = await monta(EsploraView, {}, '/esplora?fonti=1')
     const scritto = vi.fn().mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('no'))
