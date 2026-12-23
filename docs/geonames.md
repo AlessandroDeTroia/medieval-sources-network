@@ -32,7 +32,8 @@ si scrivono nella scheda, come inferenza, con modulo, identificativo, data e cer
   centro è la mediana, così un luogo lontano non lo sposta. Senza questi luoghi il nome non si cerca: da solo non basta mai.
 - Si cerca il nome esatto, tra i centri abitati e le circoscrizioni, entro 150 km dal centro (opzione). Si provano la
   forma preferita e le due forme più citate; valgono anche i nomi in altre lingue registrati da GeoNames, latino compreso.
-- Il comune e il suo centro abitato contano come un luogo solo. Se restano due omonimi, il più vicino si propone solo se
+- Il comune e il suo centro abitato contano come un luogo solo; province e regioni contano solo se nessun centro abitato o
+  comune ha quel nome. Se restano due omonimi, il più vicino si propone solo se
   l'altro è almeno tre volte più lontano. Altrimenti il nome resta **ambiguo** e non si propone nulla.
 - La certezza è media con almeno due luoghi accanto, bassa con uno.
 
@@ -67,8 +68,10 @@ prima i più citati. L'esito dice sotto «fermato» perché si è fermato.
   controllata su un repertorio storico.
 - Le forme latine declinate («Lucerie») raramente ci sono: il modulo non le riconduce al nominativo.
 - Castelli, monasteri, monti e fiumi non si cercano: tra quei tipi ci sono anche alberghi e stazioni con lo stesso nome.
-- Il modulo è collaudato con risposte simulate, costruite sulla documentazione di GeoNames. La prima prova sul servizio
-  vero si fa sul server, con il nome utente; conviene cominciare con «Cerca per nome» spento.
+- **Prova sul servizio vero** (23 dicembre 2026), con Foggia, Lucera e Manfredonia come luoghi accanto. Trovati: Troia (anche
+  come «Aecae»), Lucera, Siponto, San Severo, Bovino, Manfredonia, Napoli (anche come «Neapolis»). Nessun risultato: «Luceria»,
+  «Sipontum», «Civitate», «Ascoli», e i siti abbandonati Fiorentino e Montecorvino. Ambiguo: San Lorenzo, con dieci voci.
+  La prova riguarda la ricerca, non i dati del portale. I test automatici usano risposte simulate.
 
 I dati di GeoNames sono sotto [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) e vanno citati.
 
