@@ -93,6 +93,7 @@ test "$(curl -s -o /dev/null -w '%{http_code}' "$URL/api/pubblica/v1/schede/")" 
 CHIAVE_API=$(dc exec -T web python manage.py shell -c "from apps.publicapi.chiavi import rilascia; print(rilascia(None, responsabile='Prova', indirizzo='prova@example.org')[1])" | grep -o 'msn_[A-Za-z0-9_-]*' | tr -d '\r')
 curl -fsS -H "Authorization: Bearer $CHIAVE_API" "$URL/api/pubblica/v1/schede/" | python3 -c \
   "import json,sys; n=json.load(sys.stdin)['totale']; print('schede:', n); assert n > 0"
+test "$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $CHIAVE_API" "$URL/api/pubblica/v1/passi/?q=rex")" = 200
 dc exec -T frontend grep -q "limit_conn api_contemporanee 2;" /etc/nginx/conf.d/default.conf
 
 passo "Worker Celery raggiungibile"

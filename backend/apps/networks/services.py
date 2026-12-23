@@ -18,12 +18,13 @@ from datetime import date
 
 import networkx as nx
 from django.conf import settings
+from django.db.models import Q
 
 from apps.factoids.models import Mention, Provenance
 from apps.prosopography.models import Entity
 from apps.prosopography.vista import Vista
 from apps.networks.models import NetworkRun, NetworkSpec
-from apps.sources.models import SourceVersion
+from apps.sources.models import Concordanza, Document, SourceVersion
 from rfm.network import measures
 
 
@@ -90,7 +91,7 @@ def aoristic_weight(not_before: date | None, not_after: date | None, period: tup
 
 
 def collect_units(versions, kinds: list[str], unit: str = "sentence", include_inferred: bool = False,
-                  filters: dict | None = None) -> Units:
+                  filters: dict | None = None, entita: set[int] | None = None) -> Units:
     """Legge le menzioni e le raggruppa per unità (frase, paragrafo o documento), con le entità canoniche.
 
     Con un periodo nei filtri ogni unità pesa quanto la parte della datazione del suo documento che cade
@@ -101,6 +102,10 @@ def collect_units(versions, kinds: list[str], unit: str = "sentence", include_in
     I documenti che una concordanza accettata dice essere lo stesso atto, una sua copia o il suo regesto (REQ-VAL-32)
     si legano in ``Units.atto``: la rete conta una volta sola la co-presenza che l'atto attesta in più edizioni.
     Con ``filters["concordanze"] == "separate"`` ogni documento conta da sé, come prima.
+
+    Con ``entita`` si leggono solo le menzioni di quelle schede, per una rete ego: i legami tra loro sono gli stessi
+    della rete intera. Si leggono per intero anche i documenti con una concordanza accettata, perché un atto può legarne
+    due che le citano attraverso un terzo che cita solo altri.
     """
     # Si leggono solo le colonne che servono, senza costruire oggetti: con decine di edizioni e centinaia di migliaia
     # di menzioni la lettura degli oggetti completi era la parte più lenta dell'esplorazione (REQ-NF-06).
@@ -108,13 +113,16 @@ def collect_units(versions, kinds: list[str], unit: str = "sentence", include_in
     vista = Vista.da_filtri(filters)                # vista comune, o le decisioni personali registrate nei filtri
     if not include_inferred:
         qs = qs.exclude(provenance=Provenance.INFERENCE)
+    if entita is not None:
+        coppie = Concordanza.objects.filter(stato=Concordanza.Stato.ACCETTATA, relazione__in=CONCORDANZE_STESSO_ATTO)
+        concordanti = {d for c in coppie.values_list("documento_a_id", "documento_b_id") for d in c}
+        qs = qs.filter(Q(entity_id__in=entita) | Q(segment__document__in=concordanti))
     period = period_bounds(filters)
     u = Units()
     doc_weight: dict[int, float | None] = {}
     eredi = None
     if period and (filters or {}).get("date") == "ereditate":
         from apps.sources.datazione import per_documento
-        from apps.sources.models import Document
         eredi = per_documento(Document.objects.filter(version__in=versions))
     esclusi = vista.esclusi_comuni()
     canonico: dict[int, int] = {}
@@ -172,7 +180,6 @@ CONCORDANZE_STESSO_ATTO = ("stesso_atto", "copia", "regesto")
 def atti_concordanti(documenti: set[int]) -> tuple[dict[int, int], list[tuple[int, int]]]:
     """Dai documenti della rete, quelli che le concordanze accettate legano: documento → rappresentante dell'atto
     (il documento più antico nel database del gruppo, unione e ricerca), e le coppie usate."""
-    from apps.sources.models import Concordanza
     if len(documenti) < 2:
         return {}, []
     coppie = sorted(Concordanza.objects.filter(

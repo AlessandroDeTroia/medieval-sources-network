@@ -3,7 +3,8 @@
 È separata dall'API dell'interfaccia: ha indirizzi, nomi dei campi e filtri suoi, che restano fermi anche quando
 l'interfaccia cambia. Espone solo ciò che descrive la scheda. Non escono i campi di lavoro del portale (storia delle
 correzioni con i nomi degli amministratori, note, decisioni, proposte), le relazioni rifiutate, le fonti disattivate
-e il testo dei passi, che appartiene alle edizioni: di ogni menzione si danno la forma e il rimando.
+e il testo intero dei passi, che appartiene alle edizioni: di ogni menzione si danno la forma e il rimando. Rete, passi
+comuni e ricerca nei testi, con brevi estratti, stanno in passi.py.
 
 Elenco, conteggi e riassunti vengono dagli stessi indici in cache delle Schede (apps/prosopography/schede.py).
 
@@ -25,7 +26,7 @@ from rest_framework.response import Response
 from apps.factoids.models import Factoid, Mention, ReviewStatus
 from apps.prosopography import schede
 from apps.prosopography.models import Entity, ExternalId
-from apps.sources.models import Source
+from apps.sources.models import Document, Source
 
 from .chiavi import ConChiave, LimitiDellaChiave, SoloConChiave, limiti
 
@@ -101,6 +102,10 @@ def _fonte(s: Source) -> dict:
             "curatore": s.editor, "licenza": s.licence}
 
 
+def _documento(d: Document) -> dict:
+    return {"codice": d.xml_id, "titolo": d.title, "non_prima": d.date_not_before, "non_dopo": d.date_not_after}
+
+
 def _scheda(pk: int, versioni: list[int]) -> Entity:
     """La scheda, se si può mostrare: quelle citate solo in fonti disattivate non esistono per chi legge."""
     e = Entity.objects.filter(pk=pk).first() if pk < 2**63 else None
@@ -116,7 +121,10 @@ def indice(request):
     al_minuto, al_giorno = limiti(request.auth)
     return Response({
         "versione": "1", "indirizzi": {"schede": f"{RADICE}schede/", "scheda": f"{RADICE}schede/<id>/",
-                                       "menzioni": f"{RADICE}schede/<id>/menzioni/", "fonti": f"{RADICE}fonti/"},
+                                       "menzioni": f"{RADICE}schede/<id>/menzioni/",
+                                       "rete": f"{RADICE}schede/<id>/rete/",
+                                       "insieme": f"{RADICE}schede/<id>/insieme/<id>/",
+                                       "passi": f"{RADICE}passi/", "fonti": f"{RADICE}fonti/"},
         "limiti": {"al_minuto": al_minuto, "al_giorno": al_giorno, "per_pagina": MASSIMO_PER_PAGINA},
         "crediti": settings.MSN_PROJECT["crediti"],
         "licenza_dei_dati": "I dati derivati da una fonte seguono la licenza della fonte (campo «licenza» in fonti/)."})
@@ -208,6 +216,5 @@ def menzioni(request, pk: int):
              if inizio < totale else [])
     return Response(_busta(totale, pagina, per_pagina, [
         {"forma": m.surface, "fonte": m.segment.document.version.source_id,
-         "documento": {"codice": m.segment.document.xml_id, "titolo": m.segment.document.title,
-                       "non_prima": m.segment.document.date_not_before, "non_dopo": m.segment.document.date_not_after},
+         "documento": _documento(m.segment.document),
          "provenienza": m.provenance, "certezza": m.cert} for m in righe]))
