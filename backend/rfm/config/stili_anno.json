@@ -1,0 +1,46 @@
+{
+  "nota": "Usi del principio dell'anno per luogo e cancelleria, solo se attestati negli studi citati (REQ-ARR-15, docs/stili-anno.md). «da» e «a» sono anni scritti. «certo»: uno studio condotto sui documenti attesta quell'uso e la data si converte. Senza «certo» anche l'anno com'è scritto (moderno) resta possibile, salvo «senza_moderno»: la data diventa un intervallo.",
+  "fonti": {
+    "cappelli": "A. Cappelli, Cronologia, cronografia e calendario perpetuo, 2ª ed., Milano, Hoepli, 1930, parte I (principio dell'anno per città e stati)",
+    "filangieri": "R. Filangieri, La «charta» amalfitana (1919), rist. in Scritti di paleografia e diplomatica, Roma, Ministero dell'Interno, 1970, p. 20",
+    "drago": "C. Drago, Un'inedita cartula barese del secolo XI, in Studi in memoria di Giorgio Costamagna, «Atti della Società Ligure di Storia Patria», n.s., XLIII/1, 2003, pp. 319-337, note 11-12",
+    "cannataro": "M. Cannataro, Una compravendita di documenti nella Bari normanna, ivi, pp. 223-238, a p. 226 e nota 13",
+    "perricone": "A. Perricone, I documenti notarili monrealesi del Tabulario di S. Maria Nuova, «Mediaeval Sophia» 6, 2009, pp. 82-109, a p. 85 e nota 37",
+    "mgh_hvi": "MGH, Die Urkunden Heinrichs VI. für Empfänger aus dem Regnum Siciliae, edizione preliminare, 2013, BB 376 (Salerno, 24 settembre 1194) e BB 379 (Nicastro, 21 ottobre 1194)"
+  },
+  "luoghi": [
+    {"nome": "Bari", "forme": ["bari", "barii", "barum", "barium", "baro"], "usi": [
+      {"da": 1000, "a": 1200, "stili": ["bizantino"], "certo": true, "fonti": ["drago", "cannataro", "cappelli"]},
+      {"da": 1201, "a": 1500, "stili": ["bizantino"], "fonti": ["cappelli"]}]},
+    {"nome": "Puglia", "forme": ["andria", "andrie", "barletta", "baroli", "barolum", "barulum", "baruli", "bitonto", "bitonti", "bitontum", "brindisi", "brundisii", "brundisium", "canosa", "canusii", "canusium", "foggia", "fogia", "fogie", "fogiam", "lecce", "licii", "lucera", "luceria", "lucerie", "luceriam", "lucerii", "manfredonia", "manfridonie", "monopoli", "monopolis", "otranto", "ydronti", "hydrunti", "siponto", "siponti", "sipontum", "taranto", "tarenti", "tarentum", "trani", "tranum", "troia", "troie", "troiam"], "usi": [
+      {"da": 900, "a": 1500, "stili": ["bizantino"], "fonti": ["cappelli"]}]},
+    {"nome": "Calabria", "forme": ["catanzaro", "catanzarii", "cosenza", "cusentie", "consentie", "nicastro", "neocastri", "reggio calabria", "rossano", "rossani", "mileto", "mileti", "tropea", "tropee"], "usi": [
+      {"da": 900, "a": 1600, "stili": ["bizantino"], "fonti": ["cappelli", "mgh_hvi"]}]},
+    {"nome": "Amalfi", "forme": ["amalfi", "amalfie", "amalfia", "amalphie"], "usi": [
+      {"da": 1000, "a": 1100, "stili": ["bizantino"], "certo": true, "fonti": ["filangieri", "cappelli"]},
+      {"da": 1101, "a": 1110, "stili": ["bizantino", "natività"], "fonti": ["filangieri", "cappelli"]},
+      {"da": 1111, "a": 1500, "stili": ["natività"], "fonti": ["filangieri"]}]},
+    {"nome": "Salerno", "forme": ["salerno", "salerni", "salernum"], "usi": [
+      {"da": 1000, "a": 1500, "stili": ["fiorentino", "bizantino"], "fonti": ["cappelli", "mgh_hvi"]}]},
+    {"nome": "Benevento", "forme": ["benevento", "beneventi", "beneventum"], "usi": [
+      {"da": 901, "a": 1100, "stili": ["moderno"], "fonti": ["cappelli"]},
+      {"da": 1101, "a": 1200, "stili": ["moderno", "veneto"], "fonti": ["cappelli"]}]},
+    {"nome": "Napoli", "forme": ["napoli", "neapoli", "neapolis", "neapolim"], "usi": [
+      {"da": 1250, "a": 1500, "stili": ["natività", "pasqua", "fiorentino"], "fonti": ["cappelli"]}]},
+    {"nome": "Sicilia", "forme": ["palermo", "panormi", "panormum", "messina", "messane", "messanam", "catania", "cathanie", "catanie", "monreale", "siracusa", "syracusie", "siracusie", "agrigento", "agrigenti", "trapani", "drepani", "cefalù", "cephaludi"], "usi": [
+      {"da": 1130, "a": 1600, "stili": ["fiorentino", "natività"], "senza_moderno": true, "fonti": ["perricone", "cappelli"]}]}
+  ],
+  "cancellerie": {
+    "papi": {"nome": "cancelleria pontificia", "usi": [
+      {"da": 965, "a": 1087, "stili": ["natività", "fiorentino"], "fonti": ["cappelli"]},
+      {"da": 1088, "a": 1144, "stili": ["natività", "fiorentino", "pisano"], "fonti": ["cappelli"]},
+      {"da": 1145, "a": 1287, "stili": ["fiorentino", "natività"], "fonti": ["cappelli"]},
+      {"da": 1288, "a": 1292, "stili": ["pasqua"], "fonti": ["cappelli"]},
+      {"da": 1294, "a": 1400, "stili": ["natività"], "fonti": ["cappelli"]}]},
+    "impero": {"nome": "cancelleria imperiale", "usi": [
+      {"da": 800, "a": 1193, "stili": ["natività"], "fonti": ["cappelli"]},
+      {"da": 1194, "a": 1197, "stili": ["natività", "bizantino"], "fonti": ["cappelli", "mgh_hvi"]},
+      {"da": 1198, "a": 1550, "stili": ["natività"], "fonti": ["cappelli"]}]},
+    "re": {"nome": "cancelleria regia", "usi": []}
+  }
+}

@@ -133,11 +133,13 @@ data trovata, nello stile scelto nelle opzioni (bizantina dal 1° settembre, bed
 stesso ma con certezza **bassa**, e si mostrano l'indizione citata e quella attesa: può essere un errore del
 testo, dell'edizione o del modulo, e lo decide chi legge.
 
+**Lo stile dell'anno.** L'anno scritto in lettere o in numeri romani si riconduce allo stile moderno (Natività,
+Incarnazione, bizantino…) secondo il luogo o la cancelleria. Se lo stile resta incerto la data è un intervallo.
+Regole, studi e limiti: `stili-anno.md` (REQ-ARR-15).
+
 **Ciò che il modulo non fa.**
 
-- Non converte lo stile dell'anno (natività, incarnazione fiorentina o pisana, circoncisione): l'anno resta
-  com'è scritto, e si dice («giuliano, anno come nel testo»). Un documento di febbraio in stile fiorentino
-  risulta quindi un anno indietro.
+- Non converte lo stile dell'anno dove nessuno studio lo attesta: l'anno resta com'è scritto, e si dice.
 - Non legge le datazioni per anni di regno o di pontificato.
 - Non risolve le date relative («il giorno dopo», «nello stesso anno»).
 - Scarta gli anni fuori dall'intervallo delle opzioni (500–1600 di base) e i giorni impossibili (31 febbraio).
@@ -163,6 +165,7 @@ gli amministratori.
 | Cerca le date | sì | date proposte dai passi |
 | Anno minimo / massimo | 500 / 1600 | anni fuori dall'intervallo ignorati |
 | Stile dell'indizione | bizantina | stile usato per il controllo |
+| Stile dell'anno | dal luogo e dalla cancelleria | oppure nessuna conversione, o uno stile solo per tutto (`stili-anno.md`) |
 
 ## Misure su nomi noti e date (18 dicembre 2026)
 
@@ -180,6 +183,7 @@ richiamo su un'edizione reale; per i nomi mai visti è qui sopra.
 - `rfm/nomi_nuovi.py`: apprendimento, prova e ricerca dei nomi mai visti, senza Django.
 - `apps/sources/nomi_nuovi.py`: edizioni da cui imparare e proposte.
 - `rfm/date_nel_testo.py`: lettura delle clausole di datazione, senza Django.
+- `rfm/stili_anno.py` e `rfm/config/stili_anno.json`: conversione degli stili dell'anno e usi attestati.
 - `apps/sources/non_marcate.py`: il lavoro sul database, le decisioni sulle date.
 - `frontend/src/components/ProposteCoda.vue` e `VoceProposta.vue`: la decisione delle date, nella casella delle proposte.
 

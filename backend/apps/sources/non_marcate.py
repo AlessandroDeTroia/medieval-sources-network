@@ -24,8 +24,8 @@ from django.utils import timezone
 from apps.factoids.models import Cert, Mention, Provenance, ReviewStatus
 from apps.networks.cache import invalida
 from apps.prosopography.models import Arricchimento, Entity
-from apps.sources.models import DataNelTesto, Segment, Source
-from rfm import date_nel_testo, non_marcate
+from apps.sources.models import DataNelTesto, Document, Segment, Source
+from rfm import date_nel_testo, non_marcate, stili_anno
 from rfm.avanzamento import ciclo, fasi
 from rfm.dates import indiction_in_text, indictions_in, parse_w3c
 from rfm.errori import DatiNonValidi
@@ -105,7 +105,7 @@ def nomi(versione, segmenti) -> dict:
 
 
 @transaction.atomic
-def date(versione, segmenti, anno_minimo: int, anno_massimo: int, stile: str) -> dict:
+def date(versione, segmenti, anno_minimo: int, anno_massimo: int, stile: str, stile_anno: str = stili_anno.AUTO) -> dict:
     """Proposte di data per le date scritte e non marcate nei passi della versione."""
     resp = _resp(NOME, date_nel_testo.VERSIONE)
     rifatte, _ = DataNelTesto.objects.filter(segmento__document__version=versione, stato=DataNelTesto.Stato.PROPOSTA).delete()
@@ -120,9 +120,15 @@ def date(versione, segmenti, anno_minimo: int, anno_massimo: int, stile: str) ->
             decise[seg].append((a, b))
             if letta := (ev or {}).get("proposta"):          # corretta: neanche il tratto letto dal modulo torna
                 decise[seg].append((letta["start"], letta["end"]))
-    nuove, per_precisione, discordi = [], defaultdict(int), 0
+    # il luogo e la data che l'edizione dà al documento: servono a scegliere lo stile dell'anno, non si correggono
+    documenti = {pk: ((attrs or {}).get("luogo_testo") or None, (da, a) if da and a else None) for pk, attrs, da, a in
+                 Document.objects.filter(version=versione).values_list("pk", "attrs", "date_not_before", "date_not_after")}
+    documento_di = dict(Segment.objects.filter(document__version=versione).values_list("pk", "document_id"))
+    nuove, per_precisione, per_stile, discordi = [], defaultdict(int), defaultdict(int), 0
     for seg_id, testo in ciclo(segmenti, fase="date nei passi"):
-        for d in date_nel_testo.trova(testo, anno_minimo, anno_massimo, stile, decise.get(seg_id, ())):
+        luogo, data_editore = documenti[documento_di[seg_id]]
+        for d in date_nel_testo.trova(testo, anno_minimo, anno_massimo, stile, decise.get(seg_id, ()),
+                                      stile_anno, luogo, data_editore):
             if any(d.start < y and x < d.end and (str(d.not_before), str(d.not_after)) == (nb, na)
                    for x, y, nb, na in rifiutate.get(seg_id, ())):
                 continue
@@ -130,10 +136,12 @@ def date(versione, segmenti, anno_minimo: int, anno_massimo: int, stile: str) ->
                                       not_before=d.not_before, not_after=d.not_after, precisione=d.precisione,
                                       certezza=d.certezza, metodo=d.metodo, evidenza=d.evidenza, resp=resp))
             per_precisione[d.precisione] += 1
+            if letto := d.evidenza.get("stile_anno"):
+                per_stile[letto["esito"]] += 1
             discordi += not d.evidenza.get("indizione", {}).get("concorda", True)
     DataNelTesto.objects.bulk_create(nuove, batch_size=2000)
     return {"date_proposte": len(nuove), "per_precisione": dict(per_precisione),
-            "indizione_discorde": discordi, "date_rifatte": rifatte}
+            "per_stile_anno": dict(per_stile), "indizione_discorde": discordi, "date_rifatte": rifatte}
 
 
 def cerca(lavoro: Arricchimento) -> dict:
@@ -157,7 +165,8 @@ def cerca(lavoro: Arricchimento) -> dict:
             esito["nomi_nuovi"] = proponi(versione, segmenti, lavoro.avviato_da, float(op["precisione_minima"]))
         fase("date nei passi")
         if op["date"]:
-            esito["date"] = date(versione, segmenti, int(op["anno_minimo"]), int(op["anno_massimo"]), op["stile_indizione"])
+            esito["date"] = date(versione, segmenti, int(op["anno_minimo"]), int(op["anno_massimo"]), op["stile_indizione"],
+                                 op["stile_anno"])
     return esito
 
 
