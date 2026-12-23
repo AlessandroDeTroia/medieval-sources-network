@@ -33,6 +33,7 @@ from apps.sources.models import Source
 from rfm import abbinamento, abbinamento_luoghi
 from rfm.avanzamento import ciclo, fasi
 from rfm.errori import DatiNonValidi
+from rfm.regesta import geonames_id
 
 
 def _canoniche(ids) -> dict[int, int]:
@@ -213,7 +214,8 @@ def _luoghi_e_gruppi(fonte: Source, versione, autore, op: dict, regola: dict, gi
                                     .values_list("entity_id", "scheme", "value")):
             v = voci.get(canon.get(e))
             if v:
-                v.esterni.setdefault(archivio, set()).add(valore)
+                # GeoNames: la fonte scrive un URI, Wikidata un numero
+                v.esterni.setdefault(archivio, set()).add(geonames_id(valore) or valore if archivio == "geonames" else valore)
         fase("compagni e membri")
         per_frase: dict[int, set[int]] = defaultdict(set)
         segmenti = Mention.objects.filter(entity_id__in=canon).values("segment_id")
