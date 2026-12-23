@@ -59,7 +59,7 @@ Project».
   accettata o rifiutata non torna in coda, da qualunque archivio venga.
 - **Rileggere** sostituisce i dati non decisi e conserva le decisioni.
 - **Controlli (REQ-VAL-G7).** Le date contano nei controlli sulle menzioni fuori dalla vita. Se gli archivi non
-  concordano vale l'intervallo più largo; il messaggio dice quali archivi hanno dato le date.
+  concordano vale il primo nell'ordine scelto (`gerarchia-archivi.md`); il messaggio dice quale archivio ha dato la data.
 
 ## Copertura
 
@@ -74,4 +74,4 @@ dell'XI e XII secolo. Per gli ufficiali e i nobili dei Registri angioini il prog
 
 - Legami tra persone e monasteri (fondatore, signore), i soli con un riferimento bibliografico.
 - Proposta dell'identificativo per le schede che non hanno Wikidata.
-- Segnalazione delle date in contrasto tra Wikidata e Norman Sicily Project.
+- Elenco delle date in contrasto tra Wikidata e Norman Sicily Project: per ora se ne conta il numero in Arricchimenti.

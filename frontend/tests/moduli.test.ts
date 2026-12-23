@@ -137,6 +137,7 @@ describe('confronto di una fonte con le schede', () => {
   it('REQ-ARR-27 il modulo chiede la fonte e parte solo quando è scelta; i moduli si aprono uno alla volta', async () => {
     admin()
     get.mockImplementation(async (path: string) => {
+      if (path === 'arricchimenti/gerarchia/') return { archivi: [], discordi: 0, predefinito: [], aggiornata_da: null, aggiornata_il: null }
       if (path === 'arricchimenti/moduli/') return [{ nome: 'confronto-fonte-schede', titolo: 'Confronto di una fonte con le schede', descrizione: 'Cerca…',
         file: '', avviso: '', documentazione: 'docs/abbinamento.md', versione: '0.1.0', riferimenti: [],
         parametri: [{ nome: 'fonte', tipo: 'fonte', etichetta: 'Fonte', predefinito: null }] }]
@@ -164,6 +165,7 @@ describe('confronto di una fonte con le schede', () => {
   it('REQ-ARR-27 le fonti arrivano anche come elenco semplice', async () => {
     admin()
     get.mockImplementation(async (path: string) => {
+      if (path === 'arricchimenti/gerarchia/') return { archivi: [], discordi: 0, predefinito: [], aggiornata_da: null, aggiornata_il: null }
       if (path === 'arricchimenti/moduli/') return [{ nome: 'confronto-fonte-schede', titolo: 'C', descrizione: '', file: '', avviso: '', documentazione: '',
         versione: '0.1.0', riferimenti: [], parametri: [{ nome: 'fonte', tipo: 'fonte', etichetta: 'Fonte', predefinito: null }] }]
       if (path === 'fonti/') return [{ id: 9, title: 'Sola' }]

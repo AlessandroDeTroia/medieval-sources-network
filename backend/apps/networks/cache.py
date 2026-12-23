@@ -35,7 +35,7 @@ CHIAVE_GENERAZIONE = "esplora:generazione"
 #: le schede (tipi «schede-…») hanno una generazione loro: dipendono da meno dati, e una relazione decisa o un dato letto
 #: da Wikidata non deve far ricontare tutte le menzioni a chi apre l'elenco
 CHIAVE_SCHEDE = "schede:generazione"
-SENZA_EFFETTO_SULLE_SCHEDE = ("Factoid", "DatoEsterno", "Concordanza")
+SENZA_EFFETTO_SULLE_SCHEDE = ("Factoid", "DatoEsterno", "Concordanza", "OpzioniModulo")
 #: le menzioni contate per versione (schede.conti): una generazione di tutte e una per ciascuna
 CHIAVE_MENZIONI = "menzioni:generazione"
 #: per quanti secondi le scritture di un lavoro si raccolgono in un solo ricalcolo delle schede
@@ -245,10 +245,12 @@ def memorizza(tipo: str, dati: dict, calcola, una_volta: float = 0):
 
 def collega() -> None:
     from apps.factoids.models import Factoid, Mention
-    from apps.prosopography.models import DatoEsterno, Entity, ExternalId
+    from apps.prosopography.models import DatoEsterno, Entity, ExternalId, OpzioniModulo
     from apps.sources.models import Concordanza, Document, Source, SourceVersion
     # gli identificativi contano per la faccetta «identificata» delle Schede, le date dei documenti per gli anni,
-    # relazioni e parentele esterne per la valutazione a più livelli, le concordanze per gli atti contati una volta
-    for modello in (Entity, ExternalId, Source, SourceVersion, Document, Mention, Factoid, DatoEsterno, Concordanza):
+    # relazioni e parentele esterne per la valutazione a più livelli, le concordanze per gli atti contati una volta,
+    # le opzioni per l'ordine degli archivi esterni (REQ-ARR-35)
+    for modello in (Entity, ExternalId, Source, SourceVersion, Document, Mention, Factoid, DatoEsterno, Concordanza,
+                    OpzioniModulo):
         post_save.connect(invalida, sender=modello, dispatch_uid=f"esplora-{modello.__name__}-salva")
         post_delete.connect(invalida, sender=modello, dispatch_uid=f"esplora-{modello.__name__}-elimina")

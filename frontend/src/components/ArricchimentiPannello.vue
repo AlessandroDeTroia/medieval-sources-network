@@ -13,6 +13,7 @@ import { get, post, type Arricchimento, type ModuloArricchimento, type Page, typ
 import { perGruppo } from '../arricchimenti'
 import { quando } from '../notifiche'
 import { mostraRiga } from '../riga'
+import GerarchiaArchivi from './GerarchiaArchivi.vue'
 import LavoroArricchimento from './LavoroArricchimento.vue'
 import Rotella from './Rotella.vue'
 
@@ -197,6 +198,7 @@ const filtrato = computed(() => filtri.stato !== 'conclusi' || !!filtri.modulo)
 
     <div class="colonne">
       <div class="moduli">
+        <GerarchiaArchivi />
         <p v-if="caricandoModuli"><Rotella testo="Carico i moduli…" /></p>
         <section v-for="g in gruppi" :key="g.nome" class="card gruppo" :aria-label="g.nome">
           <h3>{{ g.nome }}</h3>

@@ -15,7 +15,7 @@ import * as d from './dati'
 const get = api.get as unknown as ReturnType<typeof vi.fn>
 beforeEach(() => { get.mockReset(); azzeraSessione() })
 
-const galvano = { da: 1210, a: 1268, nascita: [1210, 1210], morte: [1268, 1268], floruit: null } as api.DateVita
+const galvano = { da: 1210, a: 1268, nascita: [1210, 1210], morte: [1268, 1268], floruit: null, archivi: ['norman-sicily'] } as api.DateVita
 const federico = { da: 1194, a: 1250, nascita: [1194, 1194], morte: [1250, 1250], floruit: null } as api.DateVita
 function conVita(p: Record<string, string>, conDate = 2) {
   const e = d.esplorazione()
@@ -43,7 +43,7 @@ describe('Solo persone in vita', () => {
     expect(wrapper.find('.nota-vita').text()).toContain('Federico II (1194–1250)')
     expect(wrapper.find('.nota-vita').text()).toContain('3 persone contano solo nei documenti degli anni in cui erano in vita')
     await wrapper.find('button[aria-label^="Esporta"]').trigger('click')
-    await vi.waitFor(() => expect(wrapper.find('dl.scheda').text()).toContain('Solo persone in vita secondo le date di Wikidata: 1 tolte; 2 mostrate senza date note'))
+    await vi.waitFor(() => expect(wrapper.find('dl.scheda').text()).toContain('Solo persone in vita secondo le date degli archivi esterni: 1 tolte; 2 mostrate senza date note'))
     await wrapper.find('.etichette .vita .togli').trigger('click')
     await vi.waitFor(() => expect(router.currentRoute.value.query.vita).toBeUndefined())
   })

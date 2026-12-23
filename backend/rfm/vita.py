@@ -24,6 +24,7 @@ class Vita:
     nascita: tuple[int, int] | None = None
     morte: tuple[int, int] | None = None
     floruit: tuple[int, int] | None = None
+    archivi: tuple[str, ...] = ()              # da dove vengono le date usate (REQ-ARR-35)
 
     def tocca(self, da: int, a: int) -> bool:
         """Vero se la persona può essere stata in vita in almeno un anno tra ``da`` e ``a``."""
@@ -37,7 +38,8 @@ def _insieme(intervalli: list[tuple[int, int]]) -> tuple[int, int] | None:
 def vita(date: Iterable[tuple[str, int | None, int | None]]) -> Vita | None:
     """Dalle date ``(tipo, anno_da, anno_a)`` di una persona; None se mancano o si contraddicono.
 
-    Più date dello stesso tipo (archivi o dichiarazioni discordi) valgono tutte: si prende l'intervallo che le contiene.
+    Più date dello stesso tipo valgono tutte: si prende l'intervallo che le contiene. Tra archivi diversi sceglie prima
+    chi chiama (``rfm.gerarchia``).
     Il floruit conta solo se non c'è né nascita né morte."""
     per_tipo: dict[str, list[tuple[int, int]]] = {"nascita": [], "morte": [], "floruit": []}
     for tipo, da, a in date:

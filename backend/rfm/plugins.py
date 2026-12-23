@@ -14,6 +14,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
 from rfm.errori import DatiNonValidi
+from rfm.gerarchia import ARCHIVI
 
 CONFIG_DIR = Path(__file__).parent / "config"
 
@@ -275,6 +276,25 @@ register(PluginInfo(
                 "pieno su entrambe le schede, si uniscono al controllo successivo con il verso dei criteri; ogni "
                 "unione resta nella storia della scheda e si annulla dalla scheda."),
         Opzione("soglia_unione_automatica", "numero", "Soglia dell'unione automatica", 0.99, "", minimo=0.9, massimo=0.9999),
+    ],
+))
+
+
+def _gerarchia():
+    from rfm.gerarchia import prevalenti
+    return prevalenti
+
+
+register(PluginInfo(
+    kind="rule", name="gerarchia-archivi", version="0.1.0", factory=_gerarchia,
+    description="Quale data di nascita, morte o attività vale quando più archivi esterni ne danno: quella del primo "
+                "archivio nell'ordine scelto, gli altri dove il primo tace. Le schede mostrano sempre i dati di tutti",
+    references=["Dupin de Beyssat 2025", "Piscopo et al. 2017", "Norman Sicily Project (Hayes e Hayes)"],
+    documentazione="docs/gerarchia-archivi.md",
+    opzioni=[
+        Opzione("ordine", "ordine", "Ordine degli archivi per le date", list(ARCHIVI),
+                "Il primo che dà la data vale in «solo persone in vita», nei controlli e tra schede omonime. Il Norman "
+                "Sicily Project è un progetto di ricerca sui Normanni, Wikidata è generale e collaborativo.", ARCHIVI),
     ],
 ))
 

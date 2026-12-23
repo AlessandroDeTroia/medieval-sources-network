@@ -2,7 +2,8 @@
 
 Una menzione dice che una persona è nominata, non che è viva: molti restano nei testi a lungo dopo la morte. Di norma la
 rete li tiene. Su richiesta (``filters["vita"]``) una persona conta in un documento solo se poteva essere in vita negli
-anni del documento che cadono nel periodo scelto, secondo nascita, morte e floruit letti da Wikidata (REQ-ARR-20).
+anni del documento che cadono nel periodo scelto, secondo nascita, morte e floruit letti dagli archivi esterni (REQ-ARR-20,
+REQ-ARR-34); se ne danno più d'uno vale il primo nell'ordine scelto (REQ-ARR-35).
 
 - ``possibili``: escono solo le persone che le date dicono non in vita; chi non ha date resta, e si conta;
 - ``note``: escono anche le persone senza date.
@@ -16,26 +17,30 @@ from __future__ import annotations
 
 import hashlib
 import json
-from collections import Counter, defaultdict
+from collections import Counter
+from dataclasses import replace
 from datetime import date
 
-from apps.prosopography.models import DatoEsterno, Entity
+from apps.prosopography.gerarchia import date_di_vita
+from apps.prosopography.models import Entity
 from rfm.vita import DURATA_MASSIMA, Vita, vita
 
 MODI = ("possibili", "note")
-TIPI = (DatoEsterno.Tipo.NASCITA, DatoEsterno.Tipo.MORTE, DatoEsterno.Tipo.FLORUIT)
 #: persone tolte elencate per nome nella risposta; oltre, solo il numero
 ELENCO = 200
 
 
 def vite(vista) -> dict[int, Vita]:
     """Gli estremi della vita per scheda canonica della vista, dalle date non rifiutate."""
-    per_scheda: dict[int, list] = defaultdict(list)
-    righe = (DatoEsterno.objects.filter(tipo__in=TIPI, entita__kind=Entity.Kind.PERSON)
-             .exclude(stato=DatoEsterno.Stato.RIFIUTATO).values_list("entita_id", "tipo", "anno_da", "anno_a"))
-    for eid, tipo, da, a in righe:
-        per_scheda[vista.canonico(eid)].append((tipo, da, a))
-    return {e: v for e, x in per_scheda.items() if (v := vita(x)) is not None}
+    out = {}
+    for e, per_tipo in date_di_vita(vista.canonico).items():
+        v = vita((tipo, da, a) for righe in per_tipo.values() for _, tipo, da, a in righe)
+        if v is not None:
+            usati = {t: righe[0][0] for t, righe in per_tipo.items() if getattr(v, t)}
+            if v.nascita or v.morte:                       # il floruit conta solo da solo
+                usati.pop("floruit", None)
+            out[e] = replace(v, archivi=tuple(sorted(set(usati.values()))))
+    return out
 
 
 class FiltroVita:
@@ -81,7 +86,7 @@ class FiltroVita:
         return False
 
     def impronta(self, schede) -> str:
-        """Le date usate per le persone date: Wikidata cambia, e una rete salvata deve dire su quali date poggia."""
+        """Le date usate per le persone date: gli archivi cambiano, e una rete salvata deve dire su quali date poggia."""
         usate = {str(e): [self.vite[e].da, self.vite[e].a] for e in sorted(schede) if e in self.vite}
         return hashlib.sha256(json.dumps(usate, sort_keys=True).encode()).hexdigest()
 
@@ -92,7 +97,8 @@ def filtro(filters: dict | None, vista, periodo) -> FiltroVita | None:
 
 
 def descrivi(v: Vita) -> dict:
-    return {"da": v.da, "a": v.a, "nascita": v.nascita, "morte": v.morte, "floruit": v.floruit}
+    return {"da": v.da, "a": v.a, "nascita": v.nascita, "morte": v.morte, "floruit": v.floruit,
+            "archivi": list(v.archivi)}
 
 
 def riassunto(f: FiltroVita | None, vista, nodi: list, nella_rete: set[int]) -> dict:

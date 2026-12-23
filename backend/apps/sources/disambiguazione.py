@@ -28,7 +28,8 @@ from django.db import transaction
 
 from apps.factoids.citazioni import foto
 from apps.factoids.models import Mention, PropostaMenzione, Provenance, ReviewStatus
-from apps.prosopography.models import Arricchimento, DatoEsterno, Entity, ExternalId, Proposta
+from apps.prosopography.gerarchia import date_di_vita
+from apps.prosopography.models import Arricchimento, Entity, ExternalId, Proposta
 from apps.prosopography.schede import id_versioni_in_uso
 from apps.quality.portal import POSTUMO, VICINI
 from apps.sources.models import Document, Segment, Source
@@ -51,16 +52,10 @@ def _anni(da, a) -> tuple[int, int] | None:
 
 
 def _vite(canon: dict[int, int]) -> dict[int, tuple[int | None, int | None]]:
-    """Anno di nascita e di morte dai dati esterni non rifiutati, con l'intervallo più largo."""
-    vite: dict[int, list] = defaultdict(lambda: [None, None])
-    for e, tipo, da, a in (DatoEsterno.objects.filter(tipo__in=["nascita", "morte"])
-                           .exclude(stato=DatoEsterno.Stato.RIFIUTATO).values_list("entita_id", "tipo", "anno_da", "anno_a")):
-        v = vite[canon.get(e, e)]
-        if tipo == "nascita" and da is not None:
-            v[0] = da if v[0] is None else min(v[0], da)
-        if tipo == "morte" and a is not None:
-            v[1] = a if v[1] is None else max(v[1], a)
-    return {e: tuple(v) for e, v in vite.items()}
+    """Anno di nascita e di morte dai dati esterni non rifiutati, dal primo archivio nell'ordine scelto (REQ-ARR-35)."""
+    return {e: (min((da for _, _, da, _ in x.get("nascita", []) if da is not None), default=None),
+                max((a for _, _, _, a in x.get("morte", []) if a is not None), default=None))
+            for e, x in date_di_vita(lambda e: canon.get(e, e)).items()}
 
 
 class Base:
