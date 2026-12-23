@@ -181,7 +181,11 @@ def _costruisci(version: SourceVersion, corpus, connector, stored: Path, trigger
         cert_ids = (e.attrs.get("identificazione") or {}).get("cert", "high")
         for x in e.external_ids:
             scheme = _scheme(x)
-            ext, _ = ExternalId.objects.get_or_create(entity=obj, scheme=scheme, value=x, defaults={"cert": cert_ids})
+            ext, _ = ExternalId.objects.get_or_create(entity=obj, scheme=scheme, value=x, defaults={"cert": e.ids_cert.get(x, cert_ids)})
+            # la certezza dichiarata dalla fonte vale anche sull'identificativo già nel portale (REQ-CON-03)
+            if ext.cert != e.ids_cert.get(x, ext.cert):
+                ext.cert = e.ids_cert[x]
+                ext.save(update_fields=["cert"])
             if x in ignored and not ext.ignored:
                 ext.ignored = True
                 ext.save(update_fields=["ignored"])

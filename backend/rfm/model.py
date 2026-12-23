@@ -18,6 +18,8 @@ class Entity:
     source_id: str               # fonte che ha fornito la voce
     external_ids: list[str] = field(default_factory=list)   # Wikidata, VIAF, GeoNames...
     attrs: dict = field(default_factory=dict)               # es. categoria sociale
+    # certezza che la fonte dichiara su un identificativo (REQ-CON-03): solo dove la dichiara, {identificativo: livello}
+    ids_cert: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass

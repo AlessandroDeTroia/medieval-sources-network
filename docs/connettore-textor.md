@@ -18,7 +18,13 @@ Sono state esaminate cinque esportazioni: Pseudo Iamsilla, Saba Malaspina, Pier 
   - i numeri di pagina;
   - il grassetto e il corsivo (`hi`), che contengono numeri di capitolo o sunti dell'editore.
 - **Le lettere di Pier della Vigna:** sono `div type="epistola"`. Il regesto dell'editore sta in `ab rend="regesto"` (sunto, manoscritti, edizione, «Reg.: RI …», «Dat.: …»).
-- **Provenienza e certezza:** i nomi non hanno `@cert`, `@resp` o `@ana`, perché tutta la marcatura è del curatore dell'edizione (provenienza «prov-editorial»). Se in futuro `@cert` e `@resp` comparissero, il connettore li importa.
+- **Provenienza e certezza:** i nomi non hanno `@cert`, `@resp` o `@ana`, perché tutta la marcatura è del curatore dell'edizione (provenienza «prov-editorial»). Se compaiono, il connettore li importa (REQ-CON-03):
+  - `@cert` sul nome dà la certezza della menzione; `unknown` vale «bassa», il livello più prudente. Un nome senza `@cert` vale «alta», come marcatura del curatore;
+  - `@resp` diventa il nome di chi è descritto nell'intestazione con quell'`xml:id`. Senza `@resp` il responsabile è il curatore dell'edizione;
+  - `@cert` su un `idno` dello `standOff` dà la certezza di quell'identificativo;
+  - un valore fuori da TEI o un puntatore a nessuno aprono un'anomalia (`certezza_non_riconosciuta`, `responsabile_non_descritto`).
+
+  Le statistiche della versione contano i nomi con `@cert` e con `@resp`: il giorno in cui Textor li esporterà, si vedrà da lì.
 
 ## Che cosa legge il connettore
 

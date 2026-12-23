@@ -3,13 +3,13 @@
      Pier della Vigna): pagine di presentazione, apparato, nomi annidati, gruppi, lettere con regesto. Testo inventato. -->
 <teiCorpus xmlns="http://www.tei-c.org/ns/1.0">
  <teiHeader><fileDesc>
-  <titleStmt><title>Raccolta di prova</title><editor>Curatrice di prova</editor></titleStmt>
+  <titleStmt><title>Raccolta di prova</title><editor xml:id="ed">Curatrice di prova</editor></titleStmt>
   <publicationStmt><p>Generato da Textor 1.0.98 il 2026-12-02</p></publicationStmt>
   <sourceDesc><p>Testo sintetico per i test automatici.</p></sourceDesc>
  </fileDesc></teiHeader>
  <standOff>
   <listPerson>
-   <person xml:id="p_fed" role="sovrano"><persName>Federico II</persName><idno type="URI">https://www.wikidata.org/wiki/Q9000101</idno></person>
+   <person xml:id="p_fed" role="sovrano"><persName>Federico II</persName><idno type="URI" cert="medium">https://www.wikidata.org/wiki/Q9000101</idno></person>
    <person xml:id="p_pietro"><persName>Pietro della Vigna</persName></person>
   </listPerson>
   <listPlace>

@@ -46,7 +46,7 @@ from pathlib import Path
 
 from lxml import etree
 
-from rfm import abbinamento
+from rfm import abbinamento, attribuzione
 from rfm import datazione_fonte as dz_fonte
 from rfm.dates import (STILI_INDIZIONE, anni_di_regno, anno_di_regno_citato, anno_di_regno_in_testo, deduci_data, indiction_in_text,
                         indictions_in, interval)
@@ -226,7 +226,7 @@ class MezzogiornoConnector:
         placeholders = 0
         for item in self._xp(root, pl["items"]):
             xid = item.get(XML_ID)
-            ids, coords = [], None
+            ids, ids_cert, coords = [], {}, None
             for scheme, q in pl["idno"].items():
                 for idno in self._xp(item, q):
                     v = (idno.text or "").strip()
@@ -240,6 +240,8 @@ class MezzogiornoConnector:
                     elif scheme == "geonames":
                         v = _canonical_geonames(v, pl["geonames_canonical"])
                     ids.append(v)
+                    if c := attribuzione.certezza(idno.get("cert")):
+                        ids_cert[v] = c
             geo = self._xp(item, pl["geo"]).split()
             if len(geo) == 2:
                 try:
@@ -250,10 +252,10 @@ class MezzogiornoConnector:
                     pass
             label = self._xp(item, pl["label"]).strip() or xid
             forms = [WS.sub(" ", "".join(f.itertext())).strip() for f in self._xp(item, pl["forms"])]
-            out[xid] = {"label": label, "forms": [f for f in forms if f], "ids": ids, "coords": coords,
+            out[xid] = {"label": label, "forms": [f for f in forms if f], "ids": ids, "ids_cert": ids_cert, "coords": coords,
                         "geo_text": " ".join(geo) if geo else ""}
         info = {"file": file.name, "sha256": hashlib.sha256(file.read_bytes()).hexdigest(), "voci": len(out),
-                "uri_segnaposto": placeholders}
+                "uri_segnaposto": placeholders, "identificativi_con_cert": sum(len(p["ids_cert"]) for p in out.values())}
         return out, info
 
     def load_persons(self, file: Path | None) -> tuple[dict[str, dict], dict]:
@@ -263,9 +265,16 @@ class MezzogiornoConnector:
         root = etree.parse(str(file), PARSER).getroot()
         out = {}
         for item in self._xp(root, pc["authority_items"]):
-            ids = [(i.text or "").strip() for i in self._xp(item, "tei:idno") if (i.text or "").strip()]
-            ids = [_canonical_wikidata(i, self.cfg["places"]["wikidata_canonical"]) if "wikidata.org" in i else i
-                   for i in ids if not self.placeholder.search(i)]
+            ids, ids_cert = [], {}
+            for idno in self._xp(item, "tei:idno"):
+                v = (idno.text or "").strip()
+                if not v or self.placeholder.search(v):
+                    continue
+                if "wikidata.org" in v:
+                    v = _canonical_wikidata(v, self.cfg["places"]["wikidata_canonical"])
+                ids.append(v)
+                if c := attribuzione.certezza(idno.get("cert")):
+                    ids_cert[v] = c
             nomi = [re.sub(r"\s+", " ", "".join(n.itertext())).strip() for n in self._xp(item, "tei:persName")]
             nota = " ".join("".join(n.itertext()) for n in self._xp(item, "tei:note"))
             anni = None
@@ -274,7 +283,7 @@ class MezzogiornoConnector:
                 a, b = int(ym.group(1)), int(ym.group(2)) if ym.group(2) else None
                 anni = [None, a] if re.search(r"\(m\.", nota) else [a, b or a]
             out[item.get(XML_ID)] = {"label": self._xp(item, pc["authority_label"]).strip() or item.get(XML_ID),
-                                     "ids": ids, "nomi": [n for n in nomi if n], "anni": anni}
+                                     "ids": ids, "ids_cert": ids_cert, "nomi": [n for n in nomi if n], "anni": anni}
         info = {"file": file.name, "sha256": hashlib.sha256(file.read_bytes()).hexdigest(), "voci": len(out)}
         return out, info
 
@@ -329,10 +338,8 @@ class MezzogiornoConnector:
 
     def certainty(self, el, provenance: str) -> str:
         spec = self.cfg["cert"]
-        v = el.get(spec["attribute"])
-        if v in ("high", "medium", "low"):
-            return v
-        return spec["default_by_provenance"].get(provenance, spec["default"])
+        return (attribuzione.certezza(el.get(spec["attribute"]))
+                or spec["default_by_provenance"].get(provenance, spec["default"]))
 
     # ------------------------------------------------------------------ testo
     def _walk(self, el, buf: _Buffer, spans: list[dict], skip: set[str], mspec: dict) -> None:
@@ -447,7 +454,7 @@ class MezzogiornoConnector:
         if el is not None:
             info.update(interval(el.get("when"), el.get("notBefore"), el.get("notAfter"), el.get("from"), el.get("to")))
             prov, _ = self.provenance(el)
-            info.update(testo=self._text(el), certezza=el.get("cert") or "", provenienza=prov,
+            info.update(testo=self._text(el), certezza=attribuzione.certezza(el.get("cert")) or "", provenienza=prov,
                         resp=self.responsible(el, resp_names),
                         valore={k: el.get(k) for k in ("when", "notBefore", "notAfter", "from", "to") if el.get(k)})
         seg = (self._xp(root, d["clause_seg"]) or [None])[0]
@@ -490,6 +497,7 @@ class MezzogiornoConnector:
         regno: collections.Counter = collections.Counter()
         regno_senza_numero: list[str] = []
         local_refs, unresolved_refs, unknown_people_refs, undeclared = [], [], [], []
+        cert_estranei, resp_rotti = [], []
         flagged: set[str] = set()
         identity = self.cfg["persons"]["identity"]
         mspec = self.cfg["mentions"]
@@ -602,7 +610,10 @@ class MezzogiornoConnector:
                     if not el_m.get(self.cfg["provenance"]["attribute"]):
                         undeclared.append(doc_id)
                     stats["menzioni_con_resp"] += bool(el_m.get("resp"))
-                    stats["menzioni_con_cert"] += bool(el_m.get("cert"))
+                    stats["menzioni_con_cert"] += attribuzione.certezza(el_m.get("cert")) is not None
+                    if attribuzione.fuori_vocabolario(el_m.get("cert")):
+                        cert_estranei.append(el_m.get("cert"))
+                    resp_rotti += attribuzione.responsabile(el_m.get("resp") or "", resp_names)[1]
                     key = el_m.get("key")
                     if s["kind"] == "person":
                         stats["menzioni_persone"] += 1
@@ -643,6 +654,7 @@ class MezzogiornoConnector:
                 "level": "edizione", "rule": "provenienza_non_dichiarata", "target": source_id,
                 "message": f"{len(undeclared)} menzioni senza @ana propria: provenienza ereditata dagli elementi che le contengono",
                 "evidence": {"menzioni": len(undeclared), "documenti": sorted(set(undeclared))[:50]}})
+        corpus.issues += attribuzione.anomalie(source_id, cert_estranei, resp_rotti)
         if places_info.get("uri_segnaposto"):
             corpus.issues.append({
                 "level": "edizione", "rule": "uri_segnaposto", "target": self.cfg["places"]["authority"],
@@ -746,7 +758,8 @@ class MezzogiornoConnector:
             if eid not in corpus.entities:
                 a = persons_auth[pid]
                 corpus.entities[eid] = Entity(eid, "person", a["label"], source_id, list(a["ids"]),
-                                              {"authority": self.cfg["persons"]["authority"], "forme": []})
+                                              {"authority": self.cfg["persons"]["authority"], "forme": []},
+                                              dict(a["ids_cert"]))
             ent = corpus.entities[eid]
             if inferita:
                 ic = self.cfg["persons"]["identification"]
@@ -865,7 +878,7 @@ class MezzogiornoConnector:
                     corpus.issues.append({"level": "edizione", "rule": "coordinate_non_valide", "target": eid,
                                           "message": f"Coordinate non valide per «{p['label']}»: «{p['geo_text']}»",
                                           "evidence": {"geo": p["geo_text"]}})
-                corpus.entities[eid] = Entity(eid, "place", p["label"], source_id, list(p["ids"]), attrs)
+                corpus.entities[eid] = Entity(eid, "place", p["label"], source_id, list(p["ids"]), attrs, dict(p["ids_cert"]))
             return eid
         if not mention:
             return None

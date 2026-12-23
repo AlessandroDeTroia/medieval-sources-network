@@ -14,6 +14,7 @@ from pathlib import Path
 
 from lxml import etree
 
+from rfm import attribuzione
 from rfm import datazione_fonte as dz_fonte
 from rfm.dates import data_italiana
 from rfm.model import Corpus, Entity, Mention, Segment
@@ -78,14 +79,16 @@ class TextorConnector:
             for item in root.xpath(spec["items"], namespaces=self.ns):
                 xid = item.get(XML_ID)
                 label = _clean("".join(item.xpath(spec["label"], namespaces=self.ns)[0].itertext())).strip()
-                ext = [i.text.strip() for i in item.xpath(spec["external_ids"], namespaces=self.ns) if i.text]
+                idno = [i for i in item.xpath(spec["external_ids"], namespaces=self.ns) if i.text]
+                ext = [i.text.strip() for i in idno]
+                ids_cert = {i.text.strip(): c for i in idno if (c := attribuzione.certezza(i.get("cert")))}
                 attrs = {}
                 for name, q in spec["attrs"].items():
                     v = item.xpath(q, namespaces=self.ns)
                     if v:
                         attrs[name] = str(v[0])
                 eid = f"{source_id}#{xid}"
-                out[eid] = Entity(eid, kind, label, source_id, ext, attrs)
+                out[eid] = Entity(eid, kind, label, source_id, ext, attrs, ids_cert)
         return out
 
     # ------------------------------------------------------- text + mentions
@@ -213,7 +216,11 @@ class TextorConnector:
         seg_index = 0
         m_index = 0
         seen: set[str] = set()
-        stats = {"testi": 0, "unita": 0, "menzioni_annidate": 0}
+        stats = {"testi": 0, "unita": 0, "menzioni_annidate": 0,
+                 "menzioni_con_cert": 0, "menzioni_con_resp": 0}
+        nomi_resp = attribuzione.responsabili(root)
+        resp_rotti: list[str] = []
+        cert_estranei: list[str] = []
         for text_n, body, chiave in self.testi(root):
             stats["testi"] += 1
             nel_rif: dict[str, int] = {}                  # quanti paragrafi ha già ogni riferimento
@@ -249,15 +256,23 @@ class TextorConnector:
                                        for o in spans):
                                     stats["menzioni_annidate"] += 1
                                 eid = f"{source_id}#{s['ref'].lstrip('#')}" if s["ref"] else None
+                                cert = attribuzione.certezza(s["cert"])
+                                stats["menzioni_con_cert"] += cert is not None
+                                if attribuzione.fuori_vocabolario(s["cert"]):
+                                    cert_estranei.append(s["cert"])
+                                resp, rotti = attribuzione.responsabile(s["resp"] or "", nomi_resp)
+                                stats["menzioni_con_resp"] += bool(resp)
+                                resp_rotti += rotti
                                 corpus.mentions.append(Mention(
                                     id=f"{source_id}#m{m_index}", entity_id=eid, segment_id=seg.id,
                                     start=s["start"] - shift, end=s["end"] - shift, surface=s["surface"],
-                                    provenance=self.cfg["provenance"], resp=s["resp"] or self.cfg["resp"],
-                                    cert=s["cert"] if s["cert"] in ("high", "medium", "low") else "high",
+                                    provenance=self.cfg["provenance"], resp=resp or self.cfg["resp"],
+                                    cert=cert or self.cfg["cert"],
                                     key=s["key"], same_as=s["same_as"],
                                 ))
                                 m_index += 1
                         seg_index += 1
+        corpus.issues += attribuzione.anomalie(source_id, cert_estranei, resp_rotti)
         corpus.meta["statistiche"] = {**stats, "documenti_con_regesto": len(corpus.documents),
                                       "date_editore": sum(1 for d in corpus.documents.values() if d["not_before"] or d["not_after"])}
         corpus.meta["datazione"] = self.datazione(root, corpus.documents)

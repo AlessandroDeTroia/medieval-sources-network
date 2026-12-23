@@ -62,6 +62,7 @@
   "sentence_split": "(?<=[.?!])\\s+",
   "provenance": "prov-editorial",
   "resp": "curatore dell'edizione Textor",
+  "cert": "high",
   "texts": "//tei:TEI[tei:text/@type='testo']",
   "head": "tei:head",
   "regesto": "tei:ab[@rend='regesto']",
@@ -70,6 +71,6 @@
     "texts": "Un teiCorpus di Textor contiene pagine di presentazione e di statistica (text@type='pagina') e i testi dell'edizione (text@type='testo'): si leggono solo questi; se l'esportazione non dichiara il tipo, si usa 'text' (il primo corpo con nomi)",
     "skip_elements": "note dell'editore, varianti dell'apparato (rdg: del luogo variante si tiene il lem), numeri di pagina e i rilievi in grassetto/corsivo, che in Textor contengono numeri di capitolo o sunti dell'editore",
     "regesto": "nelle raccolte di lettere il regesto dell'editore (ab rend='regesto') dà titolo e datazione al documento ('Dat.: …'); la datazione si legge con rfm.dates.data_italiana (EDTF: ? e ca. abbassano la certezza)",
-    "provenance": "le esportazioni di Textor esaminate (dicembre 2026: Pseudo Iamsilla, Saba Malaspina, Pier della Vigna, Studium, Annales Cavenses) non hanno @cert, @resp o @ana sui nomi: tutte le menzioni sono del curatore dell'edizione; @cert e @resp, se compaiono, si importano"
+    "provenance": "le esportazioni di Textor esaminate (dicembre 2026: Pseudo Iamsilla, Saba Malaspina, Pier della Vigna, Studium, Annales Cavenses) non hanno @cert, @resp o @ana sui nomi: tutte le menzioni sono del curatore dell'edizione; se compaiono si importano: @cert nei tre livelli del portale («unknown» vale «low»), @resp con il nome a cui punta nell'intestazione; un nome senza @cert vale «high» (campo 'cert') e senza @resp è del curatore dell'edizione (campo 'resp')"
   }
 }

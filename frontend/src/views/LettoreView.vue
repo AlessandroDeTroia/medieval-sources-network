@@ -13,6 +13,7 @@ import { STATIC, get, type DocIndexEntry, type Mention, type TextPage } from '..
 import NuovaRelazione from '../components/NuovaRelazione.vue'
 import ProponiCitazione from '../components/ProponiCitazione.vue'
 import Rotella from '../components/Rotella.vue'
+import { CERTEZZA, PROVENIENZA } from '../etichette'
 import { caricaSessione, sessione } from '../sessione'
 
 const props = defineProps<{ version: string }>()
@@ -192,7 +193,8 @@ watch(() => [route.query.pagina, route.query.documento], load)
       <template v-else-if="active">
         <h2>{{ active.surface }}</h2>
         <p>Entità: <RouterLink :to="{ name: 'scheda', params: { id: active.entity } }">{{ active.label }}</RouterLink></p>
-        <p>Provenienza: <code>{{ active.provenance }}</code><br>Certezza: {{ active.cert }}</p>
+        <p>Provenienza: {{ PROVENIENZA[active.provenance] ?? active.provenance }}<br>Certezza: {{ CERTEZZA[active.cert] ?? active.cert }}
+          <template v-if="active.resp"><br>Responsabile: {{ active.resp }}</template></p>
         <button v-if="puoProporre" type="button" class="secondary proponi-da" @click="daMenzione">Proponi una correzione</button>
         <NuovaRelazione v-if="!STATIC && sessione.amministratore && activeSeg" :segmento="activeSeg.id" :soggetto="active" :menzioni="activeSeg.mentions" />
       </template>

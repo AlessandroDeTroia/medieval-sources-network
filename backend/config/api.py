@@ -384,7 +384,8 @@ class GruppoViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Des
 def menzioni_del_passo(s: Segment) -> list[dict]:
     """Le menzioni di un passo come le legge il Lettore (con ``mentions__entity`` già caricate), in ordine."""
     return [{"id": m.pk, "start": m.start, "end": m.end, "surface": m.surface, "entity": m.entity_id,
-             "kind": m.entity.kind, "label": m.entity.label, "provenance": m.provenance, "cert": m.cert}
+             "kind": m.entity.kind, "label": m.entity.label, "provenance": m.provenance, "cert": m.cert,
+             "resp": m.resp}
             for m in sorted(s.mentions.all(), key=lambda m: m.start)]
 
 

@@ -62,7 +62,7 @@ def _custom(tmp_path, change) -> MezzogiornoConnector:
 def test_plugin_registrato_con_versione_e_riferimenti(monkeypatch):
     monkeypatch.setenv(ENV_AUTHORITY, str(FIXTURES / "mezzogiorno"))
     info = plugins.get("connector", "mezzogiorno-medievale")
-    assert info.version == "0.4.0" and "Bradley e Short 2005" in info.references
+    assert info.version == "0.5.0" and "Bradley e Short 2005" in info.references
     connector = info.factory()
     assert connector.authority_dir == FIXTURES / "mezzogiorno"
     assert len(connector.load(ED, "x").documents) == 7
@@ -124,6 +124,10 @@ def test_provenienza_responsabile_e_certezza_dalla_fonte(corpus):
     assert by["Valle di Crati"].provenance == "prov-edition"
     assert by["Valle di Crati"].resp == "responsabilità non dichiarata sull'elemento" and by["Valle di Crati"].cert == "high"
     assert corpus.meta["statistiche"]["provenienza"] == {"prov-inference": 16, "prov-edition": 6}
+    assert not {"certezza_non_riconosciuta", "responsabile_non_descritto"} & {i["rule"] for i in corpus.issues}
+    # la certezza dichiarata in luoghi.xml resta sull'identificativo a cui si riferisce
+    assert corpus.entities["mm-luoghi#pl_napoli"].ids_cert == {"https://sws.geonames.org/9900010/": "medium"}
+    assert corpus.meta["authority"]["luoghi"]["identificativi_con_cert"] == 1
     assert any(i["rule"] == "provenienza_non_dichiarata" and i["evidence"]["menzioni"] == 6 for i in corpus.issues)
 
 

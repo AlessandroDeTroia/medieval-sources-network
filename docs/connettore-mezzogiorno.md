@@ -53,7 +53,8 @@ cambiando la configurazione, senza toccare il codice, cambiano le regole di lett
 | Testo | `head`, `dateline`, `p` del documento | `Segment` di livello paragrafo, testo mai modificato |
 | Provenienza | `@ana` (`#prov-*`), ereditato dagli antenati | `Mention.provenance`; con più categorie si registra la più debole (inference > normalization > external > tradition > editorial > edition) |
 | Responsabile | `@resp` risolto nei `respStmt` del documento | `Mention.resp` (es. «Mezzogiorno medievale – procedura di conversione») |
-| Certezza | `@cert`; se manca, `medium` per la marcatura automatica | `Mention.cert` |
+| Certezza | `@cert` (`unknown` vale `low`); se manca, `medium` per la marcatura automatica e `high` per il resto | `Mention.cert` |
+| Certezza degli identificativi | `idno/@cert` in `luoghi.xml` e `persone.xml` | `ExternalId.cert`, solo dove la fonte la dichiara |
 | Persone | `persName/@key`, o `@ref` verso `persone.xml` | entità *persona nel documento* (vedi sotto) |
 | Persone e luoghi collegati dal curatore | `persName/@ref` e `placeName/@ref` diretti a Wikidata | un'entità per identificativo, con il nome dato dal curatore in `@key` (vedi «Collegamenti a Wikidata dei curatori») |
 | Luoghi | `placeName/@ref` verso `luoghi.xml` | un'entità per voce del gazetteer, comune a tutte le edizioni, con Wikidata, GeoNames, Pleiades, coordinate |
@@ -385,6 +386,25 @@ sostituite da quelle identificate, restano senza menzioni e finiscono dietro il 
 
 **L'indice delle persone del sito** (`data/indici.json`) non si importa: su 105.698 voci solo 31 sono collegate a
 un'identità. Le altre sono nomi riconosciuti in automatico, con gli omonimi riuniti in una voce.
+
+## Provenienza, responsabile e certezza (REQ-CON-03, 23 dicembre 2026)
+
+Misura su 14 edizioni scaricate il 23 dicembre 2026 (ar08, ca08, cd36, cd71, dg12, dg55, ra01, ra20, ra30, ra38, st11,
+st41, st90, st91), non su tutte le 287: 46.029 nomi marcati nel testo, note comprese.
+
+- `@ana` e `@resp` propri su 44.411 nomi (96%); gli altri 1.618 sono tutti nei Registri della Cancelleria angioina
+  (ra) ed ereditano la provenienza. Ogni `@resp` porta a un `respStmt` del suo file.
+- `@cert` su 229 nomi (0,5%), sempre `medium`; 217 sono nel volume XXXVIII. Per gli altri la certezza **non è della
+  fonte**: la assegna il portale secondo la provenienza. Le statistiche dell'edizione, in Revisione, dicono per quante
+  menzioni la fonte la dichiara.
+- `luoghi.xml` dichiara `cert="medium"` su 37 identificativi, 22 dei quali corrispondenze approssimate
+  (`subtype="closeMatch"`). Prima entravano con certezza alta; ora conservano quella della fonte, visibile nella
+  scheda, sotto «Archivi esterni». Se due fonti dichiarano una certezza diversa sullo stesso identificativo, vale
+  quella dell'ultima letta.
+
+Le regole sono comuni ai connettori (`backend/rfm/attribuzione.py`). Un `@cert` che TEI non prevede apre l'anomalia
+`certezza_non_riconosciuta`; un `@resp` verso un `xml:id` non descritto apre `responsabile_non_descritto`.
+Per le versioni già importate: `python manage.py rielabora_versione --tutte`.
 
 ## Opzioni del connettore (REQ-UI-30, 15 dicembre 2026)
 

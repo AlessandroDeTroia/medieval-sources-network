@@ -23,7 +23,7 @@ import IconaAzione from '../components/IconaAzione.vue'
 import PresenzeRegesta from '../components/PresenzeRegesta.vue'
 import ProponiCitazione from '../components/ProponiCitazione.vue'
 import Rotella from '../components/Rotella.vue'
-import { SCHEMA_ID, TIPO_ENTITA, attributi, valoreId } from '../etichette'
+import { CERTEZZA, PROVENIENZA, SCHEMA_ID, TIPO_ENTITA, attributi, valoreId } from '../etichette'
 import { PERMESSI_SCHEDA } from '../permessi'
 import { anniDi, evidenzia, iniziale, schedaVista, ultimoIndirizzo } from '../schede'
 import { caricaSessione, sessione } from '../sessione'
@@ -223,11 +223,6 @@ const citazione = computed(() => entity.value
   : '')
 async function copia(testo: string, cosa: string) {
   try { await navigator.clipboard.writeText(testo); esito.value = `${cosa} copiata.` } catch { esito.value = `Copia non riuscita: ${testo}` }
-}
-const PROVENIENZA: Record<string, string> = {
-  'prov-edition': 'testo della fonte', 'prov-editorial': 'intervento del curatore', 'prov-tradition': 'tradizione',
-  'prov-normalization': 'normalizzazione', 'prov-inference': 'inferenza', 'prov-interpretation': 'interpretazione dello studioso',
-  'prov-external': 'fonte esterna',
 }
 const inferita = (p: string) => p === 'prov-inference'
 /** Il titolo del documento, se non ripete il passo (nei registri il titolo è il regesto stesso); accorciato. */
@@ -455,6 +450,7 @@ const gruppiVicini = computed<{ titolo: string; voci: VicinoScheda[]; classe: st
               <a v-if="x.value.startsWith('http')" :href="x.value" rel="noopener" target="_blank">{{ valoreId(x.scheme, x.value) }} <ExternalLink :size="13" aria-hidden="true" /></a>
               <a v-else-if="x.scheme === 'wikidata'" :href="`https://www.wikidata.org/wiki/${x.value}`" rel="noopener" target="_blank">{{ x.value }} <ExternalLink :size="13" aria-hidden="true" /></a>
               <span v-else>{{ valoreId(x.scheme, x.value) }}</span>
+              <span v-if="x.cert && x.cert !== 'high'" class="muted small"> · certezza {{ CERTEZZA[x.cert] ?? x.cert }}</span>
               <span v-if="x.ignored" class="tag critico">ignorato dopo la validazione</span>
             </li>
           </ul>

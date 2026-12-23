@@ -147,9 +147,35 @@ def test_menzioni_annidate_in_lemma_seg_e_nome(raccolta):
 @pytest.mark.req("REQ-CON-03")
 def test_certezza_e_responsabile_dichiarati_sul_nome(raccolta):
     petrum = next(m for m in raccolta.mentions if m.surface == "Petrum")
-    assert (petrum.cert, petrum.resp) == ("medium", "#ed")
+    assert (petrum.cert, petrum.resp) == ("medium", "Curatrice di prova")
     altri = [m for m in raccolta.mentions if m.surface != "Petrum"]
     assert {m.cert for m in altri} == {"high"} and {m.provenance for m in raccolta.mentions} == {"prov-editorial"}
+    assert {m.resp for m in altri} == {"curatore dell'edizione Textor"}
+    st = raccolta.meta["statistiche"]
+    assert (st["menzioni_con_cert"], st["menzioni_con_resp"]) == (1, 1) and raccolta.issues == []
+    # la certezza dell'identificazione sta sull'identificativo, solo dove la fonte la dichiara
+    fed, pietro = raccolta.entities["raccolta#p_fed"], raccolta.entities["raccolta#p_pietro"]
+    assert fed.ids_cert == {"https://www.wikidata.org/wiki/Q9000101": "medium"} and pietro.ids_cert == {}
+
+
+@pytest.mark.req("REQ-CON-03")
+def test_certezza_ignota_o_estranea_e_responsabile_non_descritto(tmp_path, fixture_path):
+    testo = (fixture_path.parent / "textor_raccolta.xml").read_text(encoding="utf-8")
+    for da, a in (('cert="medium" resp="#ed">Petrum', 'cert="unknown" resp="#ed #ignoto">Petrum'),
+                  ('<orgName ref="#o_saraceni">Saracenos', '<orgName ref="#o_saraceni" cert="0.8">Saracenos')):
+        assert da in testo
+        testo = testo.replace(da, a)
+    f = tmp_path / "e.xml"
+    f.write_text(testo, encoding="utf-8")
+    c = plugins.get("connector", "textor").factory().load(f, "prova")
+    per_sup = {m.surface: m for m in c.mentions}
+    # «unknown» non diventa certezza alta; il puntatore senza descrizione resta scritto com'è
+    assert (per_sup["Petrum"].cert, per_sup["Petrum"].resp) == ("low", "Curatrice di prova / #ignoto")
+    assert per_sup["Saracenos"].cert == "high"
+    segnalate = {i["rule"]: i["evidence"] for i in c.issues}
+    assert segnalate == {"certezza_non_riconosciuta": {"menzioni": 1, "valori": ["0.8"]},
+                         "responsabile_non_descritto": {"menzioni": 1, "riferimenti": ["#ignoto"]}}
+    assert c.meta["statistiche"]["menzioni_con_cert"] == 1
 
 
 @pytest.mark.req("REQ-CON-02", "REQ-ARR-15")

@@ -38,6 +38,7 @@ def diagnose(corpus, xml_path: str) -> list[dict]:
     roles = collections.Counter(e.attrs.get("categoria") for e in persons if e.attrs.get("categoria"))
     prov_attrs = _count(root, "//tei:text//*[not(self::tei:pb)][@resp or @cert or @ana]")
     meta = corpus.meta
+    stat = meta.get("statistiche", {})
 
     def row(elemento, stato, dettaglio):
         return {"elemento": elemento, "stato": stato, "dettaglio": dettaglio}
@@ -65,7 +66,9 @@ def diagnose(corpus, xml_path: str) -> list[dict]:
         row("Indici", PRESENTE, "listPerson, listPlace e listBibl in standOff"),
         row("Tipologia", ASSENTE, "non dichiarata nella fonte; il connettore la registra come cronaca"),
         row("Provenienza", ASSENTE if prov_attrs == 0 else PARZIALE,
-            f"{prov_attrs} elementi del testo con @resp, @cert o @ana; marcatura attribuita al curatore"),
+            f"{prov_attrs} elementi del testo con @resp, @cert o @ana; dei {len(corpus.mentions)} nomi, "
+            f"{stat.get('menzioni_con_cert', 0)} con la certezza e {stat.get('menzioni_con_resp', 0)} con il responsabile "
+            "dichiarati, gli altri attribuiti al curatore"),
         row("Versione", PARZIALE,
             f"generato da Textor {meta.get('textor_version')} il {meta.get('generated_on')}; "
             f"DOI {'presente' if meta.get('doi') else 'assente'}, licenza {'presente' if meta.get('licence') else 'assente'}"),
