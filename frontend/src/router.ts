@@ -5,11 +5,16 @@ import { caricaSessione, sessione, sezionePubblica } from './sessione'
 import { navigando } from './attesa'
 import { impostaTesta } from './seo'
 
+/** La testata resta in alto mentre si scorre: il titolo della sezione si ferma appena sotto. */
+const sottoTestata = () => (document.querySelector<HTMLElement>('header.site')?.offsetHeight ?? 0) + 16
+
 export const router = createRouter({
   // la versione dimostrativa gira dentro pagine ospitate: la navigazione resta interna
   history: STATIC ? createMemoryHistory() : createWebHistory(),
+  // un indirizzo con #sezione porta lì, come nell'indice della pagina iniziale (REQ-UI-49)
   // una pagina nuova si apre dall'alto; tornando indietro si ritrova il punto in cui si era (REQ-UI-38)
-  scrollBehavior: (to, from, salvata) => salvata ?? (to.path !== from.path && !to.hash ? { top: 0 } : undefined),
+  scrollBehavior: (to, from, salvata) => salvata
+    ?? (to.hash ? { el: to.hash, top: sottoTestata() } : to.path !== from.path ? { top: 0 } : undefined),
   routes: [
     // la pagina iniziale presenta il progetto (REQ-UI-49); /progetto, il suo primo indirizzo, ci porta ancora
     { path: '/', name: 'progetto', component: () => import('./views/ProgettoView.vue'), meta: { title: 'Medieval Sources Network – reti sociali nelle fonti medievali', indicizza: true, descrizione: "Che cos'è Medieval Sources Network, perché esiste, chi lo fa e come si lega a CESURA, Textor e Mezzogiorno medievale." } },

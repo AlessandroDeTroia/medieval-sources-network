@@ -518,6 +518,8 @@ licenze.
 
 - Fonti e corpus, prima pagina iniziale, sta in `/fonti`. `/progetto` porta a `/`. Dopo l'accesso, se non c'è una pagina da
   riaprire, si va alle fonti. Le notifiche e le attività registrate prima con `/` portano a `/fonti`.
+- L'indice a sinistra porta alle sezioni e segna quella che si sta leggendo. Ogni sezione ha il suo indirizzo, per esempio
+  `/#autori`. Sul telefono l'indice sta sopra il testo.
 - I motivi riprendono le note di metodo: [domande-reti-storiche.md](domande-reti-storiche.md),
   [comprensione-delle-reti.md](comprensione-delle-reti.md) e [rete-o-documentazione.md](rete-o-documentazione.md).
 - Le descrizioni di CESURA, Textor e Mezzogiorno medievale sono ricavate dai loro siti, letti il 23 dicembre 2026. Stanno
