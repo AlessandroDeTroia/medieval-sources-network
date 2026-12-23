@@ -184,8 +184,7 @@ def riapplica(versione) -> dict:
     fatte, perse = 0, []
     for p in (PropostaMenzione.objects.filter(versione=versione, stato=PropostaMenzione.Stato.ACCETTATA)
               .select_related("autore", "decisa_da", "entita").order_by("decisa_il", "pk")):
-        p.segmento = None
-        segmento = ritrova(p)
+        segmento = ritrova(p)                                       # la rilettura l'ha già portata sul passo nuovo
         if segmento is None or p.entita_id is None:
             perse.append(p.pk)
             p.save(update_fields=["segmento"])

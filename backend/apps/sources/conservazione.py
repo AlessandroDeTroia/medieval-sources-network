@@ -1,0 +1,574 @@
+"""Il lavoro umano sui passi passa da una lettura all'altra di una fonte (REQ-ARR-05, REQ-ARR-17, REQ-MOD-03).
+
+Rileggere una versione (``rielabora_versione``) rifà documenti, passi e menzioni; importarne una nuova ne fa altri
+accanto. Ciò che le persone hanno deciso sta attaccato ai passi: relazioni riviste o aggiunte dal Lettore, menzioni
+riviste, date del testo, concordanze, proposte di marcatura. Qui ogni passo vecchio si ritrova tra i nuovi e il lavoro
+lo segue:
+
+- **rilettura** (:func:`sposta`): le righe restano le stesse, con il loro numero, e cambia solo il passo a cui puntano.
+  Così valgono ancora le anomalie che le nominano e le voci già inviate a Textor. Si spostano anche i risultati dei
+  moduli non ancora rivisti (relazioni, nomi e date non marcati), se il passo è rimasto uguale;
+- **versione nuova** (:func:`riporta`): la versione di prima resta com'è e nella nuova va una copia di ciò che è stato
+  deciso. Si rifà quando cambia la versione in uso (:func:`segue_la_versione_in_uso`), perché tra l'importazione e
+  l'ammissione qualcuno può aver lavorato ancora su quella di prima.
+
+Un passo si ritrova, nello stesso documento, se ha lo stesso posto e lo stesso testo, poi se ha lo stesso testo in un
+altro posto; solo per il lavoro umano, anche se il testo è cambiato di poco e nessun altro passo gli somiglia
+altrettanto. Ciò che non si ritrova non sparisce: resta in ``LavoroNonRitrovato``, con il passo com'era, e gli
+amministratori ricevono una notifica.
+
+Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516). AGPL-3.0-or-later.
+"""
+from __future__ import annotations
+
+from collections import Counter, OrderedDict, defaultdict
+from contextlib import contextmanager
+from dataclasses import dataclass
+from difflib import SequenceMatcher
+
+from django.db import transaction
+from django.db.models import Q
+
+from apps.factoids.models import Event, Factoid, Mention, PropostaMenzione, Provenance, ReviewStatus
+from apps.sources.models import Concordanza, DataNelTesto, Document, LavoroNonRitrovato, Segment, SourceVersion, VoceTextor
+
+SOMIGLIANZA = 0.8            # sotto, un passo cambiato non si considera più lo stesso
+DISTACCO = 0.05              # il secondo passo più simile deve restare più lontano di così: le formule si ripetono
+VICINI = 30                  # quanti posti prima e dopo si guarda per un passo cambiato
+DOCUMENTI_IN_MEMORIA = 50
+A_BLOCCHI = 2000
+MODULI_SUI_NOMI = ("rfm.coref", "non-marcati ")          # menzioni aggiunte dal portale, non lette dalla fonte
+
+
+# ------------------------------------------------------------------ ritrovare i passi
+@dataclass(frozen=True)
+class Passo:
+    pk: int
+    documento: int
+    indice: int
+    prima: str
+    testo: str
+    simile: bool = False     # ritrovato per somiglianza: il testo è cambiato
+
+    def tratto(self, start: int, end: int) -> tuple[int, int] | None:
+        """Lo stesso tratto nel testo nuovo; None se le parole non ci sono più o non si sa quali siano."""
+        if self.prima == self.testo:
+            return start, end
+        parole = self.prima[start:end]
+        if not parole:
+            return None
+        prima, ora = _posti(self.prima, parole), _posti(self.testo, parole)
+        if start not in prima or len(prima) != len(ora):
+            return None
+        a = ora[prima.index(start)]
+        return a, a + len(parole)
+
+
+def _posti(testo: str, parole: str) -> list[int]:
+    out, i = [], testo.find(parole)
+    while i >= 0:
+        out.append(i)
+        i = testo.find(parole, i + 1)
+    return out
+
+
+def _nudo(testo: str) -> str:
+    return " ".join(testo.split()).casefold()
+
+
+class Passi:
+    """Dai passi dei documenti vecchi a quelli dei documenti nuovi, un documento alla volta."""
+
+    def __init__(self, vecchi, nuovi):
+        per_chiave: dict[str, list[int]] = defaultdict(list)
+        for pk, x in nuovi.order_by("pk").values_list("pk", "xml_id"):
+            per_chiave[x].append(pk)
+        visti: Counter = Counter()
+        self.documenti: dict[int, int] = {}
+        for pk, x in vecchi.order_by("pk").values_list("pk", "xml_id"):
+            n, visti[x] = visti[x], visti[x] + 1
+            if n < len(per_chiave[x]):                     # più documenti con la stessa chiave: valgono in ordine
+                self.documenti[pk] = per_chiave[x][n]
+        self._letti: OrderedDict[int, tuple] = OrderedDict()
+
+    def _leggi(self, documento: int) -> tuple:
+        if documento in self._letti:
+            self._letti.move_to_end(documento)
+            return self._letti[documento]
+        campi = ("pk", "index", "text")
+        prima = list(Segment.objects.filter(document_id=documento).order_by("index", "pk").values_list(*campi))
+        ora = list(Segment.objects.filter(document_id=self.documenti[documento]).order_by("index", "pk").values_list(*campi))
+        trovati: dict[int, int] = {}                       # posizione in «prima» → posizione in «ora»
+        al_posto = {i: k for k, (_, i, _) in enumerate(ora)}
+        for k, (_, i, t) in enumerate(prima):
+            j = al_posto.get(i)
+            if j is not None and ora[j][2] == t:
+                trovati[k] = j
+        presi = set(trovati.values())
+        rimasti: dict[str, list[int]] = defaultdict(list)
+        for j, (_, _, t) in enumerate(ora):
+            if j not in presi:
+                rimasti[_nudo(t)].append(j)
+        cercati: dict[str, list[int]] = defaultdict(list)
+        for k, (_, _, t) in enumerate(prima):
+            if k not in trovati:
+                cercati[_nudo(t)].append(k)
+        for t, kk in cercati.items():
+            jj = rimasti.get(t, [])
+            if len(kk) == len(jj):                         # le formule uguali si ritrovano in ordine
+                trovati.update(zip(kk, jj))
+            else:
+                liberi = list(jj)
+                for k in kk:
+                    if liberi:
+                        j = min(liberi, key=lambda x: abs(ora[x][1] - prima[k][1]))
+                        liberi.remove(j)
+                        trovati[k] = j
+        liberi = sorted(set(range(len(ora))) - set(trovati.values()))
+        self._letti[documento] = ({pk: k for k, (pk, _, _) in enumerate(prima)}, prima, ora, trovati, liberi)
+        if len(self._letti) > DOCUMENTI_IN_MEMORIA:
+            self._letti.popitem(last=False)
+        return self._letti[documento]
+
+    def trova(self, segmento: int, documento: int, anche_simile: bool = False) -> Passo | None:
+        if documento not in self.documenti:
+            return None
+        posizioni, prima, ora, trovati, liberi = self._leggi(documento)
+        k = posizioni[segmento]
+        j, simile = trovati.get(k), False
+        if j is None and anche_simile:
+            j, simile = self._simile(prima[k], ora, liberi), True
+        if j is None:
+            return None
+        return Passo(ora[j][0], self.documenti[documento], ora[j][1], prima[k][2], ora[j][2], simile)
+
+    @staticmethod
+    def _simile(passo: tuple, ora: list[tuple], liberi: list[int]) -> int | None:
+        _, indice, testo = passo
+        voti = []
+        for j in liberi:
+            if abs(ora[j][1] - indice) > VICINI:
+                continue
+            m = SequenceMatcher(None, testo, ora[j][2], autojunk=len(testo) > 2000)
+            if m.real_quick_ratio() >= SOMIGLIANZA and m.quick_ratio() >= SOMIGLIANZA:
+                voti.append((m.ratio(), j))
+        voti.sort(reverse=True)
+        if not voti or voti[0][0] < SOMIGLIANZA or (len(voti) > 1 and voti[0][0] - voti[1][0] < DISTACCO):
+            return None
+        return voti[0][1]
+
+
+def _a_blocchi(valori, quanti: int = A_BLOCCHI):
+    valori = list(valori)
+    for i in range(0, len(valori), quanti):
+        yield valori[i:i + quanti]
+
+
+# ------------------------------------------------------------------ il trasferimento
+class _Trasferimento:
+    """Un passaggio da documenti vecchi a documenti nuovi. Con ``copia`` le righe vecchie restano dove sono."""
+
+    def __init__(self, da: SourceVersion, a: SourceVersion, vecchi, nuovi, copia: bool, in_uso: bool):
+        from apps.sources.non_marcate import _canoniche
+        self.da, self.a, self.vecchi, self.nuovi = da, a, vecchi, nuovi
+        self.copia, self.in_uso = copia, in_uso
+        self.passi = Passi(vecchi, nuovi)
+        self.canon = _canoniche()
+        self.conti: Counter = Counter()
+        self.persi: list[LavoroNonRitrovato] = []
+        self.menzioni_nuove: dict[int, list[Mention]] = {}
+        self.menzioni_di: dict[int, int] = {}              # menzione vecchia → menzione che ne porta la decisione
+
+    # ---- strumenti
+    def _scheda(self, pk):
+        return self.canon.get(pk, pk)
+
+    def _perso(self, tipo: str, segmento: Segment | None, descrizione: str, motivo: str, dati: dict) -> None:
+        self.persi.append(LavoroNonRitrovato(
+            versione=self.a, dalla_versione=self.da, tipo=tipo, descrizione=descrizione[:500], motivo=motivo,
+            documento_xml_id=segmento.document.xml_id if segmento else "", indice_segmento=segmento.index if segmento else None,
+            passo=segmento.text if segmento else "", dati=dati))
+
+    def _carica_menzioni(self, segmenti) -> None:
+        servono = {s for s in segmenti if s not in self.menzioni_nuove}
+        for pezzo in _a_blocchi(servono):
+            for s in pezzo:
+                self.menzioni_nuove[s] = []
+            for m in Mention.objects.filter(segment_id__in=pezzo).order_by("segment_id", "start", "pk"):
+                self.menzioni_nuove[m.segment_id].append(m)
+
+    # ---- menzioni
+    def menzioni(self) -> None:
+        riviste = ~Q(status=ReviewStatus.UNREVIEWED) | Q(provenance=Provenance.INTERPRETATION)
+        qs = Mention.objects.filter(riviste if self.copia else riviste | Q(resp__startswith="non-marcati "),
+                                    segment__document__in=self.vecchi)
+        if not self.copia:                                 # quelle delle proposte accettate si rimettono da sé
+            qs = qs.exclude(pk__in=PropostaMenzione.objects.filter(
+                versione=self.da, stato=PropostaMenzione.Stato.ACCETTATA, menzione_creata__isnull=False).values("menzione_creata"))
+        coppie = []
+        for m in qs.select_related("segment__document", "entity").order_by("segment__document_id", "segment__index", "start", "pk"):
+            umana = m.status != ReviewStatus.UNREVIEWED or m.provenance == Provenance.INTERPRETATION
+            coppie.append((m, umana, self.passi.trova(m.segment_id, m.segment.document_id, anche_simile=umana)))
+        self._carica_menzioni(p.pk for _, _, p in coppie if p)
+        self.tolte: list[int] = []
+        da_salvare: list[Mention] = []                     # menzioni nuove che ricevono uno stato
+        da_mettere: list[Mention] = []
+        for m, umana, p in coppie:
+            tratto = p.tratto(m.start, m.end) if p else None
+            del_portale = m.provenance == Provenance.INTERPRETATION or m.resp.startswith(MODULI_SUI_NOMI)
+            if tratto is None:
+                motivo = "il passo non c'è più" if p is None else "le parole marcate non sono più nel passo"
+            elif del_portale:
+                motivo = self._rimetti(m, p, tratto, da_salvare, da_mettere)
+            else:
+                motivo = self._ritrova(m, p, tratto, da_salvare)
+            if umana:
+                if motivo:
+                    self._perso("menzione", m.segment, f"«{m.surface}» → {m.entity.label}: {m.status}", motivo,
+                                {"entita": m.entity_id, "start": m.start, "end": m.end, "surface": m.surface,
+                                 "status": m.status, "provenance": m.provenance, "resp": m.resp, "cert": m.cert})
+                else:
+                    self.conti["menzioni"] += 1
+        Mention.objects.filter(pk__in=self.tolte).delete()
+        Mention.objects.bulk_update(da_salvare, ["status", "entity"], batch_size=A_BLOCCHI)
+        if self.copia:
+            for (vecchia, nuova) in zip([m._da for m in da_mettere],
+                                        Mention.objects.bulk_create(da_mettere, batch_size=A_BLOCCHI)):
+                self.menzioni_di[vecchia] = nuova.pk
+        else:
+            Mention.objects.bulk_update(da_mettere, ["segment", "start", "end"], batch_size=A_BLOCCHI)
+
+    def _ritrova(self, m: Mention, p: Passo, tratto, da_salvare) -> str:
+        """Una menzione letta dalla fonte: il connettore l'ha riletta, le si ridà lo stato."""
+        qui = self.menzioni_nuove[p.pk]
+        n = next((x for x in qui if (x.start, x.end) == tratto and self._scheda(x.entity_id) == self._scheda(m.entity_id)), None)
+        n = n or next((x for x in qui if (x.start, x.end) == tratto and m.status == ReviewStatus.CORRECTED), None)
+        if n is None:
+            return "la fonte ora non marca più queste parole, o le riconduce a un'altra scheda"
+        if n.status == ReviewStatus.UNREVIEWED or not self.copia:
+            n.status = m.status
+            if m.status == ReviewStatus.CORRECTED:         # corretta a mano: vale la scheda scelta da chi ha corretto
+                n.entity_id = m.entity_id
+            da_salvare.append(n)
+        self.menzioni_di[m.pk] = n.pk
+        return ""
+
+    def _rimetti(self, m: Mention, p: Passo, tratto, da_salvare, da_mettere) -> str:
+        """Una menzione aggiunta dal portale o da uno studioso: la fonte non la contiene, va rimessa sul passo."""
+        a, b = tratto
+        qui = self.menzioni_nuove[p.pk]
+        sopra = [x for x in qui if x.start < b and x.end > a]
+        stessa = next((x for x in sopra if self._scheda(x.entity_id) == self._scheda(m.entity_id)
+                       and (x.start, x.end) == tratto), None)
+        if stessa is not None:                             # ora la marca anche la fonte, o è già stata riportata
+            if stessa.status == ReviewStatus.UNREVIEWED and m.status != ReviewStatus.UNREVIEWED:
+                stessa.status = m.status
+                da_salvare.append(stessa)
+            self.menzioni_di[m.pk] = stessa.pk
+            return ""
+        if sopra and m.provenance == Provenance.INTERPRETATION:
+            if any(x.status != ReviewStatus.UNREVIEWED for x in sopra):
+                return "nel passo c'è già una menzione rivista sulle stesse parole"
+            self.tolte += [x.pk for x in sopra]            # come quando la proposta è stata accettata
+            self.menzioni_nuove[p.pk] = qui = [x for x in qui if x not in sopra]
+        elif sopra:
+            return "ora la fonte marca queste parole in un altro modo"
+        if self.copia:
+            n = Mention(entity_id=m.entity_id, surface=m.surface, source_key=m.source_key, provenance=m.provenance,
+                        resp=m.resp, cert=m.cert, status=m.status)
+            n._da = m.pk
+        else:
+            n = m
+        n.segment_id, n.start, n.end = p.pk, a, b
+        qui.append(n)
+        da_mettere.append(n)
+        return ""
+
+    # ---- relazioni e atti
+    def relazioni(self) -> None:
+        from apps.factoids.relazioni import MODULO, date_del_documento
+        from apps.quality.models import Anomaly
+        decise = {int(t.removeprefix("fattoide-")): None for t in Anomaly.objects.filter(
+            target__startswith="fattoide-", decision_status=Anomaly.DecisionStatus.REVIEWED).values_list("target", flat=True)
+            if t.removeprefix("fattoide-").isdigit()}
+        qs = Factoid.objects.filter(segment__document__in=self.vecchi)
+        if self.copia:
+            qs = qs.filter(~Q(status=ReviewStatus.UNREVIEWED) | ~Q(resp__startswith=MODULO) | Q(pk__in=decise))
+        else:
+            self._eventi()
+        coppie = []
+        for f in qs.select_related("segment__document", "subject", "obj", "relation_type", "decisa_da", "event").order_by(
+                "segment__document_id", "segment__index", "pk"):
+            umana = f.status != ReviewStatus.UNREVIEWED or not f.resp.startswith(MODULO) or f.pk in decise
+            coppie.append((f, umana, self.passi.trova(f.segment_id, f.segment.document_id, anche_simile=umana)))
+        simili = [(f, p) for f, _, p in coppie if p and p.simile]
+        citate: dict[int, set[int]] = defaultdict(set)
+        for s, e in Mention.objects.filter(segment_id__in={f.segment_id for f, _ in simili}).values_list("segment_id", "entity_id"):
+            citate[s].add(self._scheda(e))
+        self._carica_menzioni(p.pk for _, p in simili)
+        date_nuove = {d.pk: d for d in Document.objects.filter(
+            pk__in={p.documento for _, _, p in coppie if p}).only("pk", "attrs", "date_not_before", "date_not_after", "date_cert")}
+        spostate, ridatate, copie = [], [], []
+        for f, umana, p in coppie:
+            motivo = "" if p else "il passo non c'è più"
+            if p and p.simile:                             # testo cambiato: le schede della relazione devono esserci ancora
+                ora = {self._scheda(m.entity_id) for m in self.menzioni_nuove[p.pk]}
+                if ({self._scheda(x) for x in (f.subject_id, f.obj_id) if x} & citate[f.segment_id]) - ora:
+                    motivo = "il testo del passo è cambiato e non cita più le stesse schede"
+            if motivo:
+                if umana:
+                    tipo = f.relation_type.label if f.relation_type else f.role or f.kind
+                    self._perso("relazione", f.segment, f"{f.subject.label} – {tipo} – {f.obj.label if f.obj else f.value}: {f.status}",
+                                motivo, {
+                        "kind": f.kind, "soggetto": f.subject_id, "oggetto": f.obj_id, "valore": f.value, "ruolo": f.role,
+                        "tipo": f.relation_type.code if f.relation_type else "", "status": f.status, "nota": f.nota,
+                        "cert": f.cert, "provenance": f.provenance, "resp": f.resp,
+                        "decisa_da": f.decisa_da.get_username() if f.decisa_da else None,
+                        "decisa_il": f.decisa_il.isoformat() if f.decisa_il else None})
+                continue
+            self.conti["relazioni"] += umana
+            # la data è quella del documento che attesta: se la lettura nuova l'ha cambiata, la relazione la segue
+            vecchio, nuovo = f.segment.document, date_nuove[p.documento]
+            if not any("date_originali" in (d.attrs or {}) for d in (vecchio, nuovo)) and (
+                    f.not_before, f.not_after) == (vecchio.date_not_before, vecchio.date_not_after):
+                if (f.not_before, f.not_after, f.date_cert) != date_del_documento(nuovo):
+                    f.not_before, f.not_after, f.date_cert = date_del_documento(nuovo)
+                    ridatate.append(f)
+            if self.copia:
+                copie.append((f, p))
+            else:
+                f.segment_id = p.pk
+                spostate.append(f)
+        Factoid.objects.bulk_update(spostate, ["segment"], batch_size=A_BLOCCHI)
+        if not self.copia:
+            Factoid.objects.bulk_update(ridatate, ["not_before", "not_after", "date_cert"], batch_size=A_BLOCCHI)
+        self._copia_relazioni(copie, decise)
+
+    def _eventi(self) -> None:
+        for ev in Event.objects.filter(document__in=self.vecchi).only("pk", "document_id"):
+            if nuovo := self.passi.documenti.get(ev.document_id):
+                Event.objects.filter(pk=ev.pk).update(document_id=nuovo)
+
+    def _copia_relazioni(self, copie, decise) -> None:
+        from apps.factoids.relazioni import chiave_del_modulo
+        from apps.quality.models import Anomaly
+        presenti: dict[tuple, Factoid] = {}
+        for pezzo in _a_blocchi({p.pk for _, p in copie}):
+            for x in Factoid.objects.filter(segment_id__in=pezzo).order_by("pk"):
+                presenti.setdefault((chiave_del_modulo(x), x.provenance), x)
+        nate: dict[int, int] = {}
+        eventi: dict[tuple, Event] = {}
+        for f, p in copie:
+            k = (chiave_del_modulo(f, segmento=p.pk), f.provenance)
+            campi = {c: getattr(f, c) for c in ("status", "nota", "decisa_da_id", "decisa_il", "relation_type_id",
+                                                "tipo_proposto_id", "cert")}
+            x = presenti.get(k)
+            if x is not None:
+                nate[f.pk] = x.pk
+                # vale la decisione più recente: chi ha già deciso di nuovo sulla versione nuova non si tocca
+                if x.status == ReviewStatus.UNREVIEWED or (f.decisa_il and x.decisa_il and f.decisa_il > x.decisa_il):
+                    for c, v in campi.items():
+                        setattr(x, c, v)
+                    x.save(update_fields=[c.removesuffix("_id") for c in campi])
+                continue
+            ev = None
+            if f.event_id:
+                chi = (f.event_id, p.documento)
+                if chi not in eventi:
+                    e = f.event
+                    eventi[chi] = (Event.objects.filter(document_id=p.documento, event_type=e.event_type, resp=e.resp).first()
+                                   or Event.objects.create(
+                        document_id=p.documento, **{c: getattr(e, c) for c in (
+                            "event_type", "label", "place_id", "not_before", "not_after", "provenance", "resp", "cert")}))
+                ev = eventi[chi]
+            x = Factoid.objects.create(segment_id=p.pk, event=ev, **campi, **{c: getattr(f, c) for c in (
+                "kind", "subject_id", "obj_id", "role", "sign", "value", "not_before", "not_after", "date_cert",
+                "provenance", "resp")})
+            presenti[k], nate[f.pk] = x, x.pk
+        # le decisioni sulle anomalie di una relazione la nominano per numero: la copia ha le sue
+        for a in Anomaly.objects.filter(target__in=[f"fattoide-{v}" for v in nate if v in decise],
+                                        decision_status=Anomaly.DecisionStatus.REVIEWED):
+            nuovo = nate[int(a.target.removeprefix("fattoide-"))]
+            a.pk, a.target = None, f"fattoide-{nuovo}"
+            a.key = Anomaly.make_key(a.rule, a.target)
+            a.evidence = {**(a.evidence or {}), "fattoide": nuovo}
+            if not Anomaly.objects.filter(version=a.version_id, key=a.key).exists():
+                a.save(force_insert=True)
+
+    # ---- date trovate nel testo
+    def date(self) -> None:
+        S = DataNelTesto.Stato
+        qs = DataNelTesto.objects.filter(segmento__document__in=self.vecchi)
+        if self.copia:
+            qs = qs.exclude(stato=S.PROPOSTA)
+        nate: dict[int, int] = {}
+        for d in qs.select_related("segmento__document", "decisa_da").order_by("segmento__document_id", "segmento__index", "start", "pk"):
+            umana = d.stato != S.PROPOSTA
+            p = self.passi.trova(d.segmento_id, d.segmento.document_id, anche_simile=umana)
+            tratto = p.tratto(d.start, d.end) if p else None
+            motivo = ("il passo non c'è più" if p is None else "la data non è più scritta così nel passo" if tratto is None else "")
+            if not motivo:
+                stessa = DataNelTesto.objects.filter(segmento_id=p.pk, start=tratto[0], end=tratto[1],
+                                                     not_before=d.not_before, not_after=d.not_after).first()
+                altra = (d.stato == S.ACCETTATA and DataNelTesto.objects.filter(
+                    segmento_id=p.pk, stato=S.ACCETTATA).exclude(pk=stessa.pk if stessa else None).exists())
+                if altra:
+                    motivo = "il passo ha già un'altra data accettata"
+                elif stessa is not None and stessa.stato == S.PROPOSTA:
+                    stessa.delete()                        # proposta di nuovo dal modulo: vale la decisione già presa
+                elif stessa is not None:
+                    nate[d.pk] = stessa.pk
+                    self.conti["date"] += umana
+                    continue
+            if motivo:
+                if umana:
+                    self._perso("data", d.segmento, f"«{d.testo}» = {d.not_before}–{d.not_after}: {d.stato}", motivo, {
+                        "start": d.start, "end": d.end, "not_before": str(d.not_before), "not_after": str(d.not_after),
+                        "stato": d.stato, "motivazione": d.motivazione,
+                        "decisa_da": d.decisa_da.get_username() if d.decisa_da else None,
+                        "decisa_il": d.decisa_il.isoformat() if d.decisa_il else None})
+                continue
+            self.conti["date"] += umana
+            vecchia, creata_il = d.pk, d.creata_il
+            if self.copia:
+                d.pk, d._state.adding = None, True
+            d.segmento_id, d.start, d.end = p.pk, *tratto
+            d.save()
+            if self.copia:
+                DataNelTesto.objects.filter(pk=d.pk).update(creata_il=creata_il)
+                nate[vecchia] = d.pk
+            if d.stato == S.ACCETTATA:                     # è la data propria del passo (REQ-ARR-32)
+                Segment.objects.filter(pk=p.pk).update(date_not_before=d.not_before, date_not_after=d.not_after)
+        self._voci("data", nate)
+
+    # ---- concordanze
+    def concordanze(self) -> None:
+        S, doc = Concordanza.Stato, self.passi.documenti
+        qs = Concordanza.objects.filter(Q(documento_a__in=self.vecchi) | Q(documento_b__in=self.vecchi))
+        if self.copia:
+            qs = qs.exclude(stato=S.PROPOSTA)
+        propri = set(self.vecchi.values_list("pk", flat=True))
+        for c in qs.select_related("documento_a", "documento_b", "decisa_da").order_by("pk"):
+            nuovi = [doc.get(x) if x in propri else x for x in (c.documento_a_id, c.documento_b_id)]
+            if None in nuovi:
+                if c.stato != S.PROPOSTA:
+                    self._perso("concordanza", None, f"{c}", "uno dei documenti non c'è più", {
+                        "documenti": [c.documento_a.xml_id, c.documento_b.xml_id], "relazione": c.relazione, "tavola": c.tavola,
+                        "stato": c.stato, "motivazione": c.motivazione,
+                        "decisa_da": c.decisa_da.get_username() if c.decisa_da else None})
+                continue
+            a, b = sorted(nuovi)
+            self.conti["concordanze"] += c.stato != S.PROPOSTA
+            gia = Concordanza.objects.filter(documento_a__in=(a, b), documento_b__in=(a, b), relazione=c.relazione).exclude(
+                pk=None if self.copia else c.pk).first()
+            if gia is not None:
+                if gia.stato != S.PROPOSTA:
+                    continue
+                gia.delete()
+            creata_il = c.creata_il
+            if self.copia:
+                c.pk, c._state.adding = None, True
+            c.documento_a_id, c.documento_b_id = a, b
+            c.save()
+            Concordanza.objects.filter(pk=c.pk).update(creata_il=creata_il)
+
+    # ---- proposte di marcatura
+    def proposte(self) -> None:
+        """Le proposte seguono la versione in uso: chi le decide lavora su quella. Il loro stato non cambia."""
+        if self.copia and not self.in_uso:
+            return
+        qs = PropostaMenzione.objects.filter(versione=self.da).select_related("menzione")
+        righe = []
+        chiavi = {(x, i): (s, d) for s, d, x, i in Segment.objects.filter(document__in=self.vecchi).order_by("-pk").values_list(
+            "pk", "document_id", "document__xml_id", "index")} if qs.exists() else {}
+        propri = {s: d for s, d in chiavi.values()}
+        for q in qs.order_by("pk"):
+            s = q.segmento_id if q.segmento_id in propri else (chiavi.get((q.documento_xml_id, q.indice_segmento)) or (None,))[0]
+            if s is not None and (p := self.passi.trova(s, propri[s], anche_simile=True)):
+                righe.append((q, p))
+        self._carica_menzioni(p.pk for _, p in righe)
+        for q, p in righe:
+            campi = {"segmento_id": p.pk, "indice_segmento": p.indice, "versione_id": self.a.pk}
+            tratto = p.tratto(q.start, q.end)
+            if tratto:
+                campi.update(start=tratto[0], end=tratto[1])
+            if q.menzione_id:
+                t = p.tratto(q.menzione.start, q.menzione.end)
+                campi["menzione_id"] = next((m.pk for m in self.menzioni_nuove[p.pk] if (m.start, m.end) == t and m.pk), None)
+            if self.copia and q.menzione_creata_id:
+                campi["menzione_creata_id"] = self.menzioni_di.get(q.menzione_creata_id)
+            PropostaMenzione.objects.filter(pk=q.pk).update(**campi)
+            self.conti["proposte"] += 1
+
+    # ---- voci inviate a Textor
+    def _voci(self, origine: str, nate: dict[int, int]) -> None:
+        """Una cosa già proposta a Textor non si ripropone: la voce segue la riga che ne porta la decisione."""
+        if not nate or (self.copia and not self.in_uso):
+            return
+        for v in VoceTextor.objects.filter(origine=origine, origine_id__in=list(nate)):
+            nuovo = nate[v.origine_id]
+            if nuovo != v.origine_id and not VoceTextor.objects.filter(
+                    origine=origine, origine_id=nuovo, edizione=v.edizione).exists():
+                VoceTextor.objects.filter(pk=v.pk).update(origine_id=nuovo)
+
+    def esegui(self) -> dict:
+        self.menzioni()
+        self._voci("menzione", self.menzioni_di)
+        self.relazioni()
+        self.date()
+        self.concordanze()
+        self.proposte()
+        gia = set(LavoroNonRitrovato.objects.filter(versione=self.a, dalla_versione=self.da).values_list(
+            "tipo", "descrizione", "passo")) if self.copia and self.persi else set()      # riportando di nuovo
+        self.persi = [x for x in self.persi if (x.tipo, x.descrizione, x.passo) not in gia]
+        LavoroNonRitrovato.objects.bulk_create(self.persi, batch_size=A_BLOCCHI)
+        per_tipo = Counter(x.tipo for x in self.persi)
+        if self.persi:
+            from apps.notifications.models import Notifica
+            from apps.notifications.servizi import ad_amministratori
+            ad_amministratori(Notifica.Tipo.VERSIONE, f"«{self.a.source.title}»: {len(self.persi)} decisioni non ritrovate nel testo nuovo",
+                              testo="; ".join(f"{x.descrizione} ({x.motivo})" for x in self.persi[:5])[:300],
+                              collegamento=f"/admin/sources/lavorononritrovato/?versione__id__exact={self.a.pk}",
+                              esito=Notifica.Esito.ERRORE)
+        return {"conservati": {k: v for k, v in sorted(self.conti.items()) if v}, "non_ritrovati": dict(per_tipo)}
+
+
+def sposta(version: SourceVersion, vecchi: list[int]) -> dict:
+    """Durante una rilettura, quando la versione ha insieme i documenti di prima (``vecchi``) e quelli nuovi: il lavoro
+    passa ai nuovi, e i vecchi si eliminano."""
+    prima = Document.objects.filter(version=version, pk__in=vecchi)
+    esito = _Trasferimento(version, version, prima, Document.objects.filter(version=version).exclude(pk__in=vecchi),
+                           copia=False, in_uso=True).esegui()
+    prima.delete()
+    return esito
+
+
+@transaction.atomic
+def riporta(da: SourceVersion, a: SourceVersion) -> dict:
+    """Copia nella versione ``a`` ciò che è stato deciso sulla versione ``da`` della stessa fonte. Si può ripetere: ciò
+    che c'è già non si raddoppia. Se ``da`` aveva il modulo delle relazioni, lo si applica anche ad ``a``."""
+    from apps.factoids import relazioni
+    from apps.networks.cache import invalida
+    from apps.sources.versioni import in_uso
+    esito = _Trasferimento(da, a, Document.objects.filter(version=da), Document.objects.filter(version=a), copia=True,
+                           in_uso=in_uso(a.source) == a).esegui()
+    if (da.meta or {}).get("relazioni") and not (a.meta or {}).get("relazioni"):
+        relazioni.applica(a)
+    a.meta = {**(a.meta or {}), "lavoro_riportato": {"da": da.pk, **esito}}
+    a.save(update_fields=["meta"])
+    invalida()
+    return esito
+
+
+@contextmanager
+def segue_la_versione_in_uso(fonti):
+    """Se ciò che si fa qui dentro cambia la versione in uso di una fonte, le decisioni prese su quella di prima passano
+    a quella che ne prende il posto."""
+    from apps.sources.versioni import versioni_in_uso
+    fonti = list({getattr(f, "pk", f) for f in fonti})
+    with transaction.atomic():
+        prima = {v.source_id: v for v in versioni_in_uso(fonti, anche_disattivate=True)}
+        yield
+        for v in versioni_in_uso(fonti, anche_disattivate=True):
+            if v.source_id in prima and prima[v.source_id].pk != v.pk:
+                riporta(prima[v.source_id], v)

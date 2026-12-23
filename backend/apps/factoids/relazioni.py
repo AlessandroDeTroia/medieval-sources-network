@@ -5,17 +5,19 @@ come evento con il luogo di emissione e il destinatario. Tutto ciò che produce 
 (provenienza «prov-inference»), con il modulo e la sua versione come responsabile, la regola e la
 certezza; non tocca le menzioni né i dati della fonte.
 
-Si può riapplicare: toglie ciò che il modulo (in qualunque sua versione) aveva prodotto e non è
-ancora stato rivisto, conserva ciò che uno studioso ha convalidato, corretto o rifiutato e non lo
-ricrea. Usa solo le menzioni che vengono dalla fonte (anche quelle che la fonte stessa dichiara
-inferite dalla sua procedura), non quelle aggiunte dai moduli del portale, per non costruire
-inferenze del portale su altre inferenze del portale.
+Si può riapplicare: ciò che il modulo (in qualunque sua versione) aveva prodotto e ritrova resta lo
+stesso fattoide, con il suo numero, così le anomalie che lo nominano valgono ancora; ciò che non
+ritrova e nessuno ha rivisto si toglie; ciò che uno studioso ha convalidato, corretto o rifiutato
+resta e non si ricrea, nemmeno con il tipo che aveva prima della correzione. Usa solo le menzioni
+che vengono dalla fonte (anche quelle che la fonte stessa dichiara inferite dalla sua procedura),
+non quelle aggiunte dai moduli del portale e non riviste, per non costruire inferenze del portale
+su altre inferenze del portale.
 
 Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516). AGPL-3.0-or-later.
 """
 from __future__ import annotations
 
-from collections import Counter
+from collections import Counter, defaultdict
 from pathlib import Path
 
 from django.db import transaction
@@ -27,6 +29,11 @@ from rfm import relazioni as regole
 from rfm.avanzamento import ciclo
 
 TIPO_ATTO = "atto"
+MODULO = "rfm.relazioni.formule v"                   # ogni versione del modulo
+
+
+#: ciò che il modulo riscrive su un fattoide non rivisto che ritrova
+AGGIORNATI = ["event_id", "not_before", "not_after", "date_cert", "resp", "cert"]
 
 
 def resp_di(cfg: dict) -> str:
@@ -48,6 +55,16 @@ def _chiave(segment_id, kind, subject_id, obj_id, type_id, role, value) -> tuple
     return (segment_id, kind, subject_id, obj_id, type_id, role or "", value or "")
 
 
+def chiave_del_modulo(f: Factoid, segmento: int | None = None) -> tuple:
+    """La chiave di un fattoide con il tipo che gli aveva dato chi l'ha prodotto, prima di una correzione."""
+    return _chiave(segmento or f.segment_id, f.kind, f.subject_id, f.obj_id, f.tipo_proposto_id or f.relation_type_id,
+                   f.role, f.value)
+
+
+def date_del_documento(doc: Document) -> tuple:
+    return doc.date_not_before, doc.date_not_after, doc.date_cert or ""
+
+
 @transaction.atomic
 def applica(version: SourceVersion, path: str | Path = regole.CONFIG) -> dict:
     cfg = regole.carica(path)
@@ -56,12 +73,18 @@ def applica(version: SourceVersion, path: str | Path = regole.CONFIG) -> dict:
 
     modulo = f"{cfg['module']} v"                    # ogni versione del modulo: la nuova sostituisce le vecchie
     prodotti = Factoid.objects.filter(segment__document__version=version, resp__startswith=modulo)
-    rivisti = {_chiave(f.segment_id, f.kind, f.subject_id, f.obj_id, f.relation_type_id, f.role, f.value): f
-               for f in prodotti.exclude(status=ReviewStatus.UNREVIEWED)}
-    prodotti.filter(status=ReviewStatus.UNREVIEWED).delete()
-    eventi_tenuti = set(Factoid.objects.filter(event__document__version=version, event__resp__startswith=modulo)
-                        .values_list("event_id", flat=True))
-    Event.objects.filter(document__version=version, resp__startswith=modulo).exclude(pk__in=eventi_tenuti).delete()
+    rivisti: set[tuple] = set()
+    corretti_senza_origine: set[tuple] = set()       # corretti prima che si ricordasse il tipo del modulo
+    da_rivedere: dict[tuple, list[Factoid]] = defaultdict(list)
+    for f in prodotti.order_by("pk"):
+        k = chiave_del_modulo(f)
+        if f.status == ReviewStatus.UNREVIEWED:
+            da_rivedere[k].append(f)
+            continue
+        rivisti.add(k)
+        if f.status == ReviewStatus.CORRECTED and f.tipo_proposto_id is None:
+            corretti_senza_origine.add((*k[:4], *k[5:]))
+    ritrovati: list[Factoid] = []
 
     kinds = dict(Entity.objects.filter(mentions__segment__document__version=version)
                  .values_list("pk", "kind").distinct())
@@ -70,10 +93,17 @@ def applica(version: SourceVersion, path: str | Path = regole.CONFIG) -> dict:
 
     def aggiungi(f: Factoid, regola: str) -> None:
         k = _chiave(f.segment_id, f.kind, f.subject_id, f.obj_id, f.relation_type_id, f.role, f.value)
-        if k in rivisti:
+        if k in rivisti or (*k[:4], *k[5:]) in corretti_senza_origine:
             conteggi["gia_rivisti"] += 1
             return
-        nuovi.append(f)
+        if da_rivedere.get(k):                       # lo stesso di prima: resta lui, aggiornato
+            vecchio = da_rivedere[k].pop(0)
+            if any(getattr(vecchio, c) != getattr(f, c) for c in AGGIORNATI):
+                for c in AGGIORNATI:
+                    setattr(vecchio, c, getattr(f, c))
+                ritrovati.append(vecchio)
+        else:
+            nuovi.append(f)
         conteggi[regola] += 1
 
     segmenti = (Segment.objects.filter(document__version=version).select_related("document")
@@ -81,7 +111,8 @@ def applica(version: SourceVersion, path: str | Path = regole.CONFIG) -> dict:
     per_documento: dict[int, list[tuple[Segment, list[regole.M]]]] = {}
     for seg in ciclo(segmenti.iterator(chunk_size=2000), totale=segmenti.count(), fase="frasi"):
         ms = [regole.M(m.start, m.end, kinds.get(m.entity_id, ""), m.entity_id) for m in seg.mentions.all()
-              if not m.resp.startswith("rfm.") and m.status != ReviewStatus.REJECTED]
+              if not m.resp.startswith("rfm.") and m.status != ReviewStatus.REJECTED
+              and not (m.resp.startswith("non-marcati ") and m.status == ReviewStatus.UNREVIEWED)]
         per_documento.setdefault(seg.document_id, []).append((seg, ms))
         doc = seg.document
         for a in regole.asserzioni_segmento(seg.text, ms, cfg):
@@ -92,6 +123,9 @@ def applica(version: SourceVersion, path: str | Path = regole.CONFIG) -> dict:
 
     luoghi = set(Entity.objects.filter(kind=Entity.Kind.PLACE).values_list("pk", flat=True))
     atti_esistenti = {e.document_id: e for e in Event.objects.filter(document__version=version, resp__startswith=modulo)}
+    atti_ritrovati: set[int] = set()
+    rivisti_negli_atti = set(prodotti.filter(event__isnull=False).exclude(status=ReviewStatus.UNREVIEWED)
+                             .values_list("event_id", flat=True))
     for doc in ciclo(list(Document.objects.filter(version=version).order_by("pk")), fase="atti"):
         luogo = (doc.attrs or {}).get("luogo")
         luogo = luogo if luogo in luoghi else None
@@ -108,6 +142,11 @@ def applica(version: SourceVersion, path: str | Path = regole.CONFIG) -> dict:
             ev = Event.objects.create(event_type=TIPO_ATTO, label=doc.title[:300], place_id=luogo,
                                       not_before=doc.date_not_before, not_after=doc.date_not_after, document=doc,
                                       provenance=Provenance.INFERENCE, resp=resp, cert=cfg["atto"]["certezza_luogo"])
+        elif ev.pk not in rivisti_negli_atti:
+            Event.objects.filter(pk=ev.pk).update(label=doc.title[:300], place_id=luogo, not_before=doc.date_not_before,
+                                                  not_after=doc.date_not_after, resp=resp,
+                                                  cert=cfg["atto"]["certezza_luogo"])
+        atti_ritrovati.add(ev.pk)
         conteggi["atti"] += 1
         if luogo:
             conteggi["luogo_di_emissione"] += 1
@@ -118,7 +157,14 @@ def applica(version: SourceVersion, path: str | Path = regole.CONFIG) -> dict:
                              date_cert=doc.date_cert or "", provenance=Provenance.INFERENCE, resp=resp,
                              cert=d.certezza), "destinatario")
 
+    Factoid.objects.bulk_update(ritrovati, [c.removesuffix("_id") for c in AGGIORNATI], batch_size=2000)
     Factoid.objects.bulk_create(nuovi, batch_size=2000)
+    superati = [f.pk for ff in da_rivedere.values() for f in ff]
+    for i in range(0, len(superati), 5000):
+        Factoid.objects.filter(pk__in=superati[i:i + 5000]).delete()
+    # restano gli atti di oggi e quelli a cui è legato qualcosa di rivisto o di aggiunto a mano
+    Event.objects.filter(document__version=version, resp__startswith=modulo, participations__isnull=True).exclude(
+        pk__in=atti_ritrovati).delete()
     from apps.networks.cache import invalida
     invalida()                                       # bulk_create non manda i segnali
     version.meta = {**(version.meta or {}), "relazioni": {"modulo": resp, **dict(conteggi)}}

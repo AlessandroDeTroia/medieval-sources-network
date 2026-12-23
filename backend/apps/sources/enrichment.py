@@ -4,7 +4,7 @@ Coreferenza a regole: aggiunge menzioni inferite per i riferimenti non marcati
 (es. «princeps» per Manfredi). Le menzioni prodotte restano separate da quelle
 della fonte: provenienza «prov-inference», responsabile il modulo con la sua
 versione, certezza dichiarata. Riapplicare la regola sostituisce le menzioni
-che la stessa regola aveva prodotto, senza toccare le altre.
+che la stessa regola aveva prodotto e nessuno ha rivisto, senza toccare le altre.
 
 Riferimento: Lee et al. 2013 (coreferenza deterministica a regole ordinate per precisione).
 
@@ -19,7 +19,7 @@ from pathlib import Path
 
 from django.db import transaction
 
-from apps.factoids.models import Mention, Provenance
+from apps.factoids.models import Mention, Provenance, ReviewStatus
 from apps.networks.cache import invalida
 from apps.sources.models import Segment, SourceVersion
 
@@ -34,7 +34,8 @@ def apply_coreference_rule(version: SourceVersion, rule_path: str | Path) -> int
     if target is None:
         raise ValueError(f"Entità «{rule['target_key']}» non trovata nella versione {version.pk}")
 
-    source_mentions.filter(resp=resp).delete()                 # la regola si può riapplicare
+    # la regola si può riapplicare; ciò che uno studioso ha già rivisto resta, e lì sotto non si ripropone
+    source_mentions.filter(resp=resp, status=ReviewStatus.UNREVIEWED).delete()
     pattern = re.compile(rule["pattern"], re.I)
     segments = (Segment.objects.filter(document__version=version, document__xml_id__in=rule["divisions"])
                 .prefetch_related("mentions"))

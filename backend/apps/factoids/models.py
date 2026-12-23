@@ -117,6 +117,8 @@ class Factoid(models.Model):
     subject = models.ForeignKey(Entity, on_delete=models.CASCADE, related_name="factoids_as_subject")
     obj = models.ForeignKey(Entity, null=True, blank=True, on_delete=models.CASCADE, related_name="factoids_as_object")
     relation_type = models.ForeignKey(RelationType, null=True, blank=True, on_delete=models.PROTECT)
+    tipo_proposto = models.ForeignKey(RelationType, null=True, blank=True, on_delete=models.PROTECT, related_name="+",
+                                      help_text="Il tipo di prima, se qualcuno l'ha corretto: il modulo non lo ripropone")
     event = models.ForeignKey(Event, null=True, blank=True, on_delete=models.CASCADE, related_name="participations")
     role = models.CharField(max_length=100, blank=True)
     sign = models.SmallIntegerField(default=1, help_text="1 positivo, -1 negativo")

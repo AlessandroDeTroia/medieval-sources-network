@@ -105,8 +105,8 @@ dei social network. Il numero somma le proposte sulle schede (REQ-MOD-10), sulle
 - **Una rielaborazione della versione** ricrea documenti e passi, e le proposte accettate si riapplicano da sole.
   Restano legate al passo per segnatura del documento e posizione del passo. Si riapplica solo se il tratto ha
   ancora lo stesso testo; altrimenti la rielaborazione conta la proposta tra quelle «non ritrovate».
-- **Una versione nuova** della fonte non riceve le proposte accettate sulla versione precedente. Il passo potrebbe
-  essere cambiato, e si rivede.
+- **Una versione nuova** della fonte riceve le marcature accettate, se il passo si ritrova; quando diventa la versione in
+  uso, le proposte passano a lei (`docs/versioni-e-schema.md`).
 - In futuro le proposte accettate potranno andare a Textor come proposte di marcatura (REQ-CON-11).
 
 ## API

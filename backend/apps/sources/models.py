@@ -327,6 +327,31 @@ class DataNelTesto(models.Model):
         return f"{self.testo} ({self.not_before}–{self.not_after}, {self.stato})"
 
 
+class LavoroNonRitrovato(models.Model):
+    """Una decisione presa su un passo che la lettura nuova della fonte non contiene più, o non più così
+    (``apps.sources.conservazione``). Non conta da nessuna parte: resta scritta perché qualcuno possa rifarla."""
+    versione = models.ForeignKey(SourceVersion, on_delete=models.CASCADE, related_name="lavoro_non_ritrovato",
+                                 help_text="La versione in cui la decisione non ha trovato posto")
+    dalla_versione = models.ForeignKey(SourceVersion, null=True, blank=True, on_delete=models.SET_NULL, related_name="+",
+                                       help_text="La versione su cui era stata presa: la stessa, se è stata riletta")
+    tipo = models.CharField(max_length=20, help_text="menzione, relazione, data o concordanza")
+    descrizione = models.CharField(max_length=500)
+    motivo = models.CharField(max_length=200)
+    documento_xml_id = models.CharField(max_length=200, blank=True)
+    indice_segmento = models.PositiveIntegerField(null=True, blank=True)
+    passo = models.TextField(blank=True, help_text="Il testo del passo com'era")
+    dati = models.JSONField(default=dict, help_text="La decisione per intero: stato, nota, chi e quando")
+    creato_il = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-creato_il", "-pk"]
+        verbose_name = "decisione non ritrovata"
+        verbose_name_plural = "decisioni non ritrovate"
+
+    def __str__(self):
+        return f"{self.tipo}: {self.descrizione}"
+
+
 class ChiaveServizio(models.Model):
     """La chiave di un servizio esterno, come quella delle proposte verso Textor (REQ-CON-12), cifrata.
 
