@@ -52,6 +52,11 @@ const titoloVoce = (v: { a: string; titolo: string }) => conProposte(v.a) ? `${v
 // le sezioni non tradotte restano in italiano: lo si dice a chi legge e, con lang, ai lettori di schermo (REQ-UI-57)
 const inItaliano = computed(() => LINGUA !== 'it' && !!route.name && !TRADOTTE.includes(String(route.name)))
 
+// il piè di pagina compare insieme alla prima pagina: prima starebbe in alto, sotto un corpo ancora vuoto, e
+// l'arrivo del testo lo farebbe saltare in fondo (REQ-NF-13)
+const pronta = ref(false)
+router.isReady().catch(() => {}).then(() => { pronta.value = true })
+
 const uscendo = ref(false)
 async function chiudiSessione() {
   uscendo.value = true
@@ -87,7 +92,7 @@ async function chiudiSessione() {
   <main :class="{ largo: route.name === 'esplora' }" :lang="inItaliano ? 'it' : undefined">
     <RouterView />
   </main>
-  <footer class="site">
+  <footer v-if="pronta" class="site">
     <CitazioneRiga />
     <nav :aria-label="tr('Informazioni sul portale')">
       <a :href="CREDITI.progettoUrl">{{ CREDITI.progetto }}</a>

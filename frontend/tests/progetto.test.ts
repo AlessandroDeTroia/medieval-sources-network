@@ -17,11 +17,12 @@ afterEach(() => { sessione.value = { ...APERTO } })
 describe('Il progetto', () => {
   it('REQ-UI-49 presenta motivi, autori e collegamenti a CESURA, Textor e Mezzogiorno medievale', async () => {
     const { wrapper } = await monta(ProgettoView, {}, '/')
-    expect(wrapper.find('h1').text()).toBe('Il progetto')
+    expect(wrapper.find('h1').text()).toBe('Reti sociali nelle fonti medievali')
     expect(wrapper.find('section[aria-labelledby="motivi"]').findAll('strong')).toHaveLength(3)
     expect(wrapper.findAll('.collegati dt a').map(a => [a.text(), a.attributes('href')])).toEqual([
       ['CESURA', 'https://www.cesura.info'], ['Textor', 'https://www.cesura.info/textor/'],
-      ['Mezzogiorno medievale', 'https://mezzogiornomedievale.unina.it/']])
+      ['Mezzogiorno medievale', 'https://mezzogiornomedievale.unina.it/'],
+      ['Gens Capitanatae APS', 'https://www.genscapitanatae.it']])
     const autori = wrapper.find('section[aria-labelledby="autori"]').text()
     expect(autori).toContain('Alessandro De Troia')
     expect(autori).toContain('Fulvio Delle Donne')

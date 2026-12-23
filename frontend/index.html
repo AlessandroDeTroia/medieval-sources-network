@@ -15,12 +15,18 @@
     <meta name="description" content="Reti sociali nelle fonti medievali del Mezzogiorno: persone, luoghi e gruppi citati nelle edizioni digitali, con il testo, le schede e le reti esplorabili." />
     <!--# endblock -->
     <!--# include virtual="/__seo/testa$msn_pagina" stub="testa_predefinita" -->
+    <!-- i caratteri del tema predefinito si chiedono subito, insieme al codice: arrivati dopo, il testo cambierebbe
+         larghezza e la pagina si sposterebbe mentre la si legge -->
+    <link rel="preload" as="font" type="font/woff2" crossorigin href="./node_modules/@fontsource/alegreya-sans/files/alegreya-sans-latin-400-normal.woff2" />
+    <link rel="preload" as="font" type="font/woff2" crossorigin href="./node_modules/@fontsource/alegreya-sans/files/alegreya-sans-latin-700-normal.woff2" />
+    <link rel="preload" as="font" type="font/woff2" crossorigin href="./node_modules/@fontsource/alegreya-sans-sc/files/alegreya-sans-sc-latin-700-normal.woff2" />
+    <style>@media (scripting: enabled) { .senza-js { display: none } }</style>
     <meta name="theme-color" content="#1c2127" />
   </head>
   <body>
     <!--# block name="vuoto" --><!--# endblock -->
-    <!--# include virtual="/__seo/corpo$msn_pagina" stub="vuoto" -->
-    <div id="app"></div>
+    <!-- testo per chi legge senza JavaScript: l'interfaccia lo sostituisce appena parte -->
+    <div id="app"><!--# include virtual="/__seo/corpo$msn_pagina" stub="vuoto" --></div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

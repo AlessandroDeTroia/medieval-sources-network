@@ -20,10 +20,10 @@ TESTI = {
         "de": "Medieval Sources Network – soziale Netzwerke in mittelalterlichen Quellen",
         "fr": "Medieval Sources Network – réseaux sociaux dans les sources médiévales",
     },
-    "Che cos'è Medieval Sources Network, perché esiste, chi lo fa e come si lega a CESURA, Textor e Mezzogiorno medievale.": {
-        "en": "What Medieval Sources Network is, why it exists, who makes it and how it relates to CESURA, Textor and Mezzogiorno medievale.",
-        "de": "Was Medieval Sources Network ist, warum es das Portal gibt, wer es macht und wie es mit CESURA, Textor und Mezzogiorno medievale zusammenhängt.",
-        "fr": "Ce qu’est Medieval Sources Network, pourquoi il existe, qui le fait et quels sont ses liens avec CESURA, Textor et Mezzogiorno medievale.",
+    "Persone, luoghi e gruppi nelle cronache e nei documenti del Mezzogiorno medievale: chi compare con chi, dove e quando, in reti da esplorare e citare.": {
+        "en": "People, places and groups in the chronicles and documents of medieval southern Italy: who appears with whom, where and when, in networks to explore and cite.",
+        "de": "Personen, Orte und Gruppen in Chroniken und Urkunden des mittelalterlichen Süditalien: wer mit wem, wo und wann erscheint, in Netzwerken zum Erkunden.",
+        "fr": "Personnes, lieux et groupes dans les chroniques et documents de l’Italie méridionale médiévale : qui apparaît avec qui, où et quand, en réseaux à explorer.",
     },
     "Reti sociali nelle fonti medievali del Mezzogiorno: persone, luoghi e gruppi citati nelle edizioni digitali, con il testo, le schede e le reti esplorabili.": {
         "en": "Social networks in the medieval sources of southern Italy: people, places and groups mentioned in digital editions, with the text, the records and networks to explore.",

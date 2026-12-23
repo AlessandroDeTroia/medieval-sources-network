@@ -10,6 +10,9 @@ nelle citazioni di Esplora è quella di [CITATION.cff](CITATION.cff). Lo stato d
 - Esplora si apre con rete e mappa affiancate; una vista scelta resta nell'indirizzo.
 - I comandi per riposizionare i nodi della rete ci sono anche nella modalità base.
 - Esplora sul telefono: la rete si vede subito, con la mappa appena sotto; filtri e scheda di chi si tocca si aprono in un foglio sopra il disegno, i nodi si scelgono col dito.
+- Motori di ricerca: la presentazione del progetto si legge anche senza JavaScript, i collegamenti condivisi hanno un'immagine, il DOI è nei dati strutturati, gli indirizzi inesistenti rispondono 404 e il `noindex` delle pagine di servizio si può leggere. Interfaccia e backend vanno ricostruiti insieme: `docker compose up -d --build`.
+- Le pagine non si spostano più mentre si aprono.
+- La parte pubblica si legge anche in inglese, tedesco e francese, ognuna con i suoi indirizzi (`/en/`, `/de/`, `/fr/`); la lingua si sceglie dalla testata. Le traduzioni aspettano la revisione di studiosi ([docs/lingue.md](docs/lingue.md)). Interfaccia e backend vanno ricostruiti insieme.
 
 ## 0.5.0 – 23 dicembre 2026
 

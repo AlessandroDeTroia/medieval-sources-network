@@ -10,20 +10,46 @@ così.
 
 **Testata scritta dal server per ogni pagina.** nginx, prima di mandare `index.html`, chiede a Django
 (`/api/seo/testa/`) la testata dell'indirizzo richiesto e la inserisce con i Server Side Includes. Si inseriscono:
-titolo, descrizione, indirizzo canonico, Open Graph e dati strutturati schema.org in JSON-LD. Nel corpo si
-aggiunge un blocco `<noscript>` con titolo, descrizione e collegamenti, per chi legge senza JavaScript. Se Django
+titolo, descrizione, indirizzo canonico, Open Graph e dati strutturati schema.org in JSON-LD. Se Django
 non risponde resta la testata predefinita di `index.html`, senza messaggi d'errore. Il frammento non è mai compresso: nginx
 non passa a Django l'`Accept-Encoding` del browser e Django non comprime `/api/seo/testa/`
 (`config/compressione.py`). Compresso, nginx lo inseriva tale e quale e in cima alla pagina comparivano i byte del
 gzip.
 
+**Testo per chi legge senza JavaScript.** Allo stesso modo il server scrive dentro `#app` titolo, descrizione e
+collegamenti della pagina; per la pagina iniziale scrive la presentazione del progetto, senza le note di rilascio.
+L'interfaccia lo sostituisce appena parte, e con JavaScript attivo non si vede (`.senza-js` in `index.html`). Non sta in
+`<noscript>` perché diversi programmi lo scartano quando estraggono il testo. La presentazione è in
+`backend/config/presentazione.json`, copia della pagina «Il progetto» in ogni lingua: un test dell'interfaccia si ferma se
+le due non coincidono, e chi cambia la pagina rifà la copia con `npx vitest run tests/presentazione.test.ts -u`.
+
+**Un indirizzo per lingua (REQ-NF-22).** Le pagine tradotte hanno un indirizzo in inglese, tedesco e francese (`/en/`,
+`/de/esplora`…); quelli senza prefisso sono in italiano. Il server scrive nella lingua dell'indirizzo titolo, descrizione,
+testo senza JavaScript, `og:locale` e `inLanguage`; nginx scrive la lingua nella pagina (`<html lang>`). Ogni versione
+indica le altre con `hreflang`, con l'italiano come `x-default`, nella testata e nelle mappe del sito, come chiede la
+[documentazione di Google](https://developers.google.com/search/docs/specialty/international/localized-versions). Una
+sezione non tradotta aperta sotto un prefisso ha come canonico l'indirizzo italiano. Come si traduce:
+[lingue.md](lingue.md).
+
+**Anteprima dei collegamenti.** Social e chat mostrano `anteprima.png` (1200×630, `og:image`), con il nome, il motto e
+l'icona del portale. La ridisegna `frontend/scripts/anteprima.mjs`.
+
+**Indirizzi inesistenti.** nginx risponde 404 agli indirizzi che l'interfaccia non conosce, mostrando comunque
+l'interfaccia. L'elenco è in `nginx.conf`, vale per ogni lingua e un test lo confronta con `router.ts`: una pagina nuova va
+aggiunta in tutti e due. Una scheda o una fonte che non esiste risponde ancora 200, con `noindex`.
+
+**Pagina ferma mentre si apre.** I caratteri del tema predefinito si caricano insieme al codice e il piè di pagina
+compare con la prima pagina: prima il testo si spostava durante il caricamento (Cumulative Layout Shift, che Google
+considera buono fino a 0,1).
+
 | Pagina | Titolo | Dati strutturati | Indicizzata |
 |---|---|---|---|
-| `/` (il progetto) | Medieval Sources Network – reti sociali nelle fonti medievali | `AboutPage`, `WebSite` (autore Alessandro De Troia con ORCID, collaborazione del prof. Fulvio Delle Donne, progetto CESURA) | sì |
+| `/` (il progetto) | Medieval Sources Network – reti sociali nelle fonti medievali | `AboutPage`, `WebSite` (autore Alessandro De Troia con ORCID, collaborazione del prof. Fulvio Delle Donne, progetto CESURA), `SoftwareSourceCode` con il DOI di tutte le versioni | sì |
 | `/fonti` | Fonti e corpus – Medieval Sources Network, con il numero delle fonti | `Dataset` con licenza CC BY-NC-SA 4.0 | sì |
 | `/schede/<id>` | *Nome* (persona/luogo/gruppo) – Medieval Sources Network; nella descrizione le fonti che lo citano | `WebPage` con `about`: `Person`, `Place` (con coordinate), `Organization`; varianti del nome; `sameAs` verso Wikidata se la scheda è identificata | sì; una scheda ricondotta a un'altra ha come canonico la principale |
 | `/lettore/<versione>` | *Titolo della fonte* – lettore del testo | `CreativeWork` con curatore, edizione digitale d'origine, licenza, DOI | sì; le versioni precedenti hanno come canonico la versione in uso |
 | `/schede`, `/esplora` | titolo e descrizione propri | – | sì |
+| `/privacy`, `/note-legali`, `/come-citare` | titolo e descrizione propri | – | no (`noindex, follow`) |
 | `/accedi`, `/amministrazione`, `/revisione`, indirizzi inesistenti | – | – | no (`noindex, follow`) |
 
 **Testata aggiornata mentre si naviga.** Passando da una pagina all'altra senza ricaricare, l'interfaccia aggiorna
@@ -31,10 +57,13 @@ titolo, descrizione, canonico e Open Graph (`frontend/src/seo.ts`). La scheda me
 caricato. La versione dimostrativa non ha indirizzi propri: non dichiara un canonico e chiede di non essere
 indicizzata.
 
-**robots.txt** (RFC 9309). Esclude le pagine di servizio e l'API e indica la mappa del sito. Nelle installazioni ad
+**robots.txt** (RFC 9309). Esclude l'API e l'amministrazione di Django e indica la mappa del sito. Non blocca le pagine
+di servizio: un motore che non può leggerle non vede il loro `noindex` e può elencarle lo stesso, se altre pagine le
+collegano ([documentazione di Google](https://developers.google.com/search/docs/crawling-indexing/block-indexing)). Nelle installazioni ad
 accesso riservato (`MSN_ACCESSO_RISERVATO=True`) esclude tutto, e le mappe del sito non esistono. Con Esplora aperta a
 tutti (`MSN_SEZIONI_PUBBLICHE=esplora`, REQ-NF-14) `robots.txt` lascia passare solo la pagina iniziale e `/esplora`, che hanno la loro
-testata indicizzabile; le altre pagine restano fuori dagli indici e senza dati. Lascia passare anche gli script
+testata indicizzabile, e le pagine collegate da ogni pagina (`/accedi`, `/privacy`, `/note-legali`, `/come-citare`), che
+si leggono solo per trovarvi il `noindex`; le altre pagine restano fuori dagli indici e senza dati. Lascia passare anche gli script
 (`/assets/`) e le sole letture dell'API già aperte a tutti (sessione, progetto e gli indirizzi di Esplora, confrontati
 per intero): Google esegue il JavaScript e indicizza la pagina come la vede, e con script e dati bloccati vedrebbe una
 pagina vuota. `robots.txt` indica la mappa del sito, che in questo caso contiene solo la pagina iniziale e `/esplora`.

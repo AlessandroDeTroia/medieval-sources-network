@@ -61,7 +61,7 @@ onBeforeUnmount(() => window.removeEventListener('scroll', segui))
 <template>
   <article class="progetto">
     <header>
-      <h1>{{ tr('Il progetto') }}</h1>
+      <h1>{{ tr('Reti sociali nelle fonti medievali') }}</h1>
       <p class="apertura-testo">{{ tr('{0} è un portale per studiare le reti sociali nelle fonti medievali. Legge le edizioni digitali di cronache e documenti, raccoglie le persone, i luoghi e i gruppi che vi sono citati e mostra chi compare con chi, dove e quando.', { 0: C.portale }) }}</p>
       <p v-if="aperta('esplora')"><RouterLink :to="{ name: 'esplora' }">{{ tr('Esplora le reti') }}</RouterLink></p>
     </header>

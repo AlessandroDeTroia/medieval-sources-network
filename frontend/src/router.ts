@@ -19,7 +19,7 @@ export const router = createRouter({
     ?? (to.hash ? { el: to.hash, top: sottoTestata() } : to.path !== from.path ? { top: 0 } : undefined),
   routes: [
     // la pagina iniziale presenta il progetto (REQ-UI-49); /progetto, il suo primo indirizzo, ci porta ancora
-    { path: '/', name: 'progetto', component: () => import('./views/ProgettoView.vue'), meta: { title: tr('Medieval Sources Network – reti sociali nelle fonti medievali'), indicizza: true, descrizione: tr('Che cos\'è Medieval Sources Network, perché esiste, chi lo fa e come si lega a CESURA, Textor e Mezzogiorno medievale.') } },
+    { path: '/', name: 'progetto', component: () => import('./views/ProgettoView.vue'), meta: { title: tr('Medieval Sources Network – reti sociali nelle fonti medievali'), indicizza: true, descrizione: tr('Persone, luoghi e gruppi nelle cronache e nei documenti del Mezzogiorno medievale: chi compare con chi, dove e quando, in reti da esplorare e citare.') } },
     { path: '/progetto', redirect: { name: 'progetto' } },
     { path: '/fonti', name: 'fonti', component: () => import('./views/FontiView.vue'), meta: { title: 'Fonti e corpus', indicizza: true, descrizione: 'Le edizioni digitali di cronache e documenti medievali raccolte nel portale, per gruppi, con curatori, periodo e testo da leggere.' } },
     { path: '/lettore/:version', name: 'lettore', component: () => import('./views/LettoreView.vue'), props: true, meta: { title: 'Lettore del testo', indicizza: true } },
