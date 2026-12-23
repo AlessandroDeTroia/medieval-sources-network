@@ -1,7 +1,11 @@
 // Pagina «Il progetto» (REQ-UI-49): motivi, autori, progetti collegati, apertura ai visitatori.
 // Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516), AGPL-3.0-or-later
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { flushPromises } from '@vue/test-utils'
 import { afterEach, describe, expect, it } from 'vitest'
+import { RILASCIO } from '../src/crediti'
+import { RILASCI } from '../src/rilasci'
 import { sessione, sezionePubblica, type Sessione } from '../src/sessione'
 import ProgettoView from '../src/views/ProgettoView.vue'
 import { monta } from './aiuti'
@@ -36,12 +40,29 @@ describe('Il progetto', () => {
     expect(sezionePubblica({ ...VISITATORE, sezioni_pubbliche: [] }, 'progetto')).toBe(false)
   })
 
+  it('REQ-UI-54 note di rilascio: la versione in uso per prima, con funzioni, limiti e che cosa è aperto', async () => {
+    expect([RILASCI[0].versione, RILASCI[0].data]).toEqual([RILASCIO.versione, RILASCIO.data])
+    const novita = readFileSync(resolve(__dirname, '../../CHANGELOG.md'), 'utf-8')
+    for (const r of RILASCI) {
+      const giorno = new Date(`${r.data}T12:00:00`).toLocaleDateString('it-IT', { dateStyle: 'long' })
+      expect(novita).toContain(`## ${r.versione} – ${giorno}`)
+    }
+    const { wrapper } = await monta(ProgettoView, {}, '/')
+    const note = () => wrapper.find('section[aria-labelledby="rilasci"]')
+    expect(note().find('h3').text()).toContain(`Versione ${RILASCIO.versione}`)
+    expect(note().findAll('h4').map(h => h.text())).toEqual([...RILASCI[0].gruppi.map(g => g.titolo), 'Da sapere'])
+    expect(note().text()).not.toContain('richiedono un account')
+    sessione.value = VISITATORE
+    await flushPromises()
+    expect(note().text()).toContain('richiedono un account')
+  })
+
   it('REQ-UI-49 indice a sinistra: una voce per ogni sezione, nello stesso ordine, e la sezione scelta segnata', async () => {
     const { wrapper, router } = await monta(ProgettoView, {}, '/')
     const voci = wrapper.findAll('nav.indice a')
     expect(voci.map(v => [v.attributes('href'), v.text()])).toEqual(
       wrapper.findAll('section h2').map(h => [`/#${h.attributes('id')}`, h.text()]))
-    expect(voci).toHaveLength(6)
+    expect(voci).toHaveLength(7)
     expect(wrapper.find('[aria-current="location"]').exists()).toBe(false)
     await router.push('/#autori')
     await flushPromises()
