@@ -13,6 +13,7 @@ import { ORIGINI_RELAZIONE, RELAZIONI_CONCORDANZA, type DataCorretta, type Docum
 import { NOMI_ARCHIVIO, TIPO_ENTITA, urlArchivio } from '../etichette'
 import { EFFETTI, MOTIVO_SEMPRE, NOME_TIPO, motivazioneNecessaria, titoloVoce } from '../proposte'
 import CorreggiData from './CorreggiData.vue'
+import ProveLuogo from './ProveLuogo.vue'
 
 const props = defineProps<{ voce: VoceCoda; amministratore: boolean; lavoro?: boolean
   /** l'azione di cui si aspetta la risposta: la rotellina sta su quel pulsante */
@@ -177,7 +178,8 @@ defineExpose({ decidi, correggi, motiva: () => campoMotivo.value?.focus() })
           {{ voce.dettaglio.etichetta }}<template v-if="voce.dettaglio.anno_da"> · {{ voce.dettaglio.anno_da }}<template
             v-if="voce.dettaglio.anno_a && voce.dettaglio.anno_a !== voce.dettaglio.anno_da">–{{ voce.dettaglio.anno_a }}</template></template></dd>
         <dt>Da</dt><dd><a :href="urlArchivio(voce.dettaglio.archivio, voce.dettaglio.elemento)" rel="noopener" target="_blank">{{ NOMI_ARCHIVIO[voce.dettaglio.archivio] }} {{ voce.dettaglio.elemento }}</a>,
-          proprietà {{ voce.dettaglio.proprieta }} · {{ voce.dettaglio.riferimenti }} {{ voce.dettaglio.riferimenti === 1 ? 'riferimento' : 'riferimenti' }}</dd>
+          proprietà {{ voce.dettaglio.proprieta }}<template v-if="voce.dettaglio.tipo !== 'luogo'"> · {{ voce.dettaglio.riferimenti }} {{ voce.dettaglio.riferimenti === 1 ? 'riferimento' : 'riferimenti' }}</template></dd>
+        <ProveLuogo v-if="voce.dettaglio.tipo === 'luogo'" :luogo="voce.dettaglio.tempo" />
       </template>
       <template v-else-if="voce.tipo === 'concordanza'">
         <dt>Relazione</dt><dd>{{ RELAZIONI_CONCORDANZA[voce.dettaglio.relazione] ?? voce.dettaglio.relazione }}</dd>

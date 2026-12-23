@@ -22,6 +22,7 @@ import {
   type ArcoStrati, type PassiInsieme, type Relazione, type ScopeOptions, type SourceVersion, type Vocabolario,
 } from '../api'
 import { CREDITI_TESTO } from '../crediti'
+import { FORMATI, cita, type FormatoCitazione, type VistaCitata } from '../citazione'
 import GraphCanvas from '../components/GraphCanvas.vue'
 import SceltaDomanda from '../components/SceltaDomanda.vue'
 import { cssVar, tema } from '../tema'
@@ -908,18 +909,24 @@ const indirizzoCompleto = computed(() => {
   const r = router.resolve({ name: 'esplora', query: indirizzo(saved.value ? { rete: String(saved.value.id) } : {}) })
   try { return new URL(r.href, window.location.href).href } catch { return r.href }
 })
-const oggi = () => new Date().toLocaleDateString('it-IT', { dateStyle: 'long' })
 const descrizioneScelte = computed(() => [
   ...etichette.value.map(e => e.testo), `modalità ${vs.modo}`,
   q.persone.length >= 2 ? `connessione comune: ${comuni.value.length} persone` : '',
 ].filter(Boolean).join(' · '))
-const citazione = computed(() => `Medieval Sources Network, rete «${letturaDomanda.value?.titolo ?? 'Esplora'}», ${descrizioneScelte.value}, `
-  + `impronta ${graph.value?.sha256.slice(0, 16) ?? '–'}, ${indirizzoCompleto.value}, consultata il ${oggi()}.`)
+const fontiUsate = computed(() => (avail.value?.edizioni ?? [])
+  .map(e => `${e.titolo} (${e.portale}), versione ${e.versione}${e.etichetta ? ` «${e.etichetta}»` : ''}`))
+const vistaCitata = computed<VistaCitata>(() => ({
+  titolo: letturaDomanda.value?.titolo ?? 'Esplora', scelte: descrizioneScelte.value, fonti: fontiUsate.value,
+  impronta: graph.value?.sha256 ?? '', indirizzo: indirizzoCompleto.value, consultata: new Date(),
+}))
+const citazione = computed(() => cita(vistaCitata.value, 'testo'))
+const formato = ref<FormatoCitazione>('testo')
+const citazioneScelta = computed(() => cita(vistaCitata.value, formato.value))
 const scheda = computed(() => [
   ['Domanda', letturaDomanda.value?.titolo ?? ''],
   ['Esportata il', new Date().toLocaleString('it-IT', { dateStyle: 'long', timeStyle: 'short' })],
   ['Indirizzo', indirizzoCompleto.value],
-  ['Fonti', (avail.value?.edizioni ?? []).map(e => `${e.titolo} (${e.portale}), versione ${e.versione}${e.etichetta ? ` «${e.etichetta}»` : ''}`).join('; ') || scopeLabel.value],
+  ['Fonti', fontiUsate.value.join('; ') || scopeLabel.value],
   ['Rete', `${KIND_LABEL[q.tipi[0]] ?? 'nodi'}${q.tipi.length > 1 ? ' e altri tipi' : ''} citati ${UNIT_LABEL[q.unita]}; ${nodiConLegami.value} con legami, ${archiVisibili.value} legami disegnati; impronta ${graph.value?.sha256 ?? '–'}`],
   ['Scelte', descrizioneScelte.value],
   ['Lettura', (letturaDomanda.value?.frasi ?? []).join(' ')],
@@ -957,6 +964,10 @@ function scaricaLegami() {
   const l = new Map(v.nodes.map(([id, e]) => [id, e]))
   scarica(`${nomeFile.value}-legami.csv`, csv([['sorgente', 'destinazione', 'etichetta sorgente', 'etichetta destinazione', 'peso'],
     ...v.edges.map(([a, b, w]) => [a, b, l.get(a) ?? '', l.get(b) ?? '', w])]), 'text/csv')
+}
+function scaricaCitazione() {
+  const f = FORMATI.find(x => x.id === formato.value)!
+  scarica(`${nomeFile.value}-citazione.${f.estensione}`, citazioneScelta.value.trimEnd() + (f.id === 'ris' ? '\r\n' : '\n'), f.tipo)
 }
 function scaricaScheda() {
   scarica(`${nomeFile.value}-scheda.txt`, scheda.value.map(([k, v]) => `${k}: ${v}`).join('\n') + '\n', 'text/plain')
@@ -1718,8 +1729,17 @@ onBeforeUnmount(() => {
     <div class="dialogo" role="dialog" aria-modal="true" aria-labelledby="titolo-esporta">
       <div class="testa-dialogo"><h2 id="titolo-esporta">Esporta ciò che vedi</h2>
         <button ref="chiudiEsporta" type="button" class="togli" aria-label="Chiudi" @click="esporta = false">×</button></div>
+      <section class="citazione" aria-labelledby="titolo-citazione">
+        <h3 id="titolo-citazione">Citazione</h3>
+        <div class="azioni">
+          <label>Formato <select v-model="formato"><option v-for="f in FORMATI" :key="f.id" :value="f.id">{{ f.nome }}</option></select></label>
+          <button type="button" @click="copia(citazioneScelta, 'Citazione')">Copia la citazione</button>
+          <button type="button" class="secondary" @click="scaricaCitazione">Scarica la citazione</button>
+        </div>
+        <pre tabindex="0" aria-label="Testo della citazione">{{ citazioneScelta }}</pre>
+        <p v-if="formato !== 'testo'" class="muted small">Si importa in Zotero e negli altri programmi di bibliografia che leggono {{ FORMATI.find(f => f.id === formato)?.nome }}.</p>
+      </section>
       <div class="azioni">
-        <button type="button" @click="copia(citazione, 'Citazione')">Copia la citazione</button>
         <button type="button" @click="copia(indirizzoCompleto, 'Indirizzo')">Copia l'indirizzo</button>
         <button type="button" class="secondary" @click="scaricaScheda">Scheda (testo)</button>
         <button type="button" class="secondary" @click="scaricaNodi">Nodi (CSV)</button>
@@ -1971,6 +1991,12 @@ tr.scelta { background: var(--highlight); }
 /* ---- dialogo di esportazione */
 .velo { position: fixed; inset: 0; background: rgb(0 0 0 / .45); display: flex; align-items: flex-start; justify-content: center; padding-top: 6vh; z-index: 50; overflow-y: auto; }
 .dialogo { background: var(--surface); color: var(--ink); border-radius: 6px; width: 760px; max-width: calc(100% - 2rem); padding: 1.2rem 1.4rem; display: flex; flex-direction: column; gap: .7rem; margin-bottom: 4vh; }
+.citazione h3 { margin: 0 0 .4rem; font-size: 1rem; }
+.citazione .azioni { align-items: center; }
+.citazione label { display: inline-flex; flex-direction: row; margin: 0; align-items: center; gap: .4rem; font-size: .85rem; }
+.citazione pre { margin: .5rem 0 0; padding: .6rem .8rem; border: 1px solid var(--line); border-radius: 4px; max-height: 14rem; overflow: auto;
+  white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--font-data); font-size: .8rem; }
+.citazione p { margin: .4rem 0 0; }
 .testa-dialogo { display: flex; align-items: center; }
 .testa-dialogo h2 { margin: 0; }
 .testa-dialogo .togli { margin-left: auto; font-size: 1.4rem; }

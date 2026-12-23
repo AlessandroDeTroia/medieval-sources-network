@@ -390,6 +390,27 @@ register(PluginInfo(
 ))
 
 
+def _geo_geonames():
+    from apps.prosopography.geonames import localizza   # import tardivo: rfm non dipende da Django
+    return localizza
+
+
+register(PluginInfo(
+    kind="enricher", name="geo-geonames", version="0.1.0", factory=_geo_geonames,
+    description="Interrogazione diretta di GeoNames: coordinate dei luoghi con identificativo GeoNames; per gli altri, "
+                "ricerca del nome esatto vicino ai luoghi citati negli stessi passi, come proposta da decidere",
+    references=["Leidner 2006", "Grossner, Janowicz e Keßler 2016"],
+    documentazione="docs/geonames.md",
+    opzioni=[
+        Opzione("raggio_km", "intero", "Distanza massima dai luoghi citati accanto (km)", 150,
+                "Il nome si cerca solo entro questa distanza dal centro dei luoghi citati negli stessi passi.",
+                minimo=10, massimo=1000),
+        Opzione("massimo_richieste", "intero", "Richieste massime per avvio", 900,
+                "GeoNames ne concede 1.000 l'ora e 10.000 al giorno per nome utente.", minimo=1, massimo=10000),
+    ],
+))
+
+
 def _regesta():
     from apps.prosopography.regesta import importa   # import tardivo: rfm non dipende da Django
     return importa

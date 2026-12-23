@@ -119,8 +119,12 @@ def aggiorna(fetch=wd.http_fetch, pause: float = 1.0) -> dict:
     return dict(conteggi)
 
 
+@transaction.atomic
 def decidi(dato: DatoEsterno, utente, accetta: bool, motivazione: str) -> DatoEsterno:
     dato.stato = DatoEsterno.Stato.ACCETTATO if accetta else DatoEsterno.Stato.RIFIUTATO
     dato.motivazione, dato.decisa_da, dato.decisa_il = motivazione, utente, timezone.now()
     dato.save(update_fields=["stato", "motivazione", "decisa_da", "decisa_il"])
+    if accetta and dato.tipo == DatoEsterno.Tipo.LUOGO:          # GeoNames: identificativo e coordinate nella scheda
+        from apps.prosopography.geonames import applica
+        applica(dato, utente)
     return dato

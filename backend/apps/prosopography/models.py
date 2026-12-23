@@ -124,7 +124,7 @@ class Proposta(models.Model):
 
 
 class DatoEsterno(models.Model):
-    """Un dato su una scheda letto da un archivio esterno (Wikidata, Regesta Imperii), tenuto distinto dalle fonti.
+    """Un dato su una scheda letto da un archivio esterno (Wikidata, Regesta Imperii, GeoNames), tenuto distinto dalle fonti.
 
     Non è un fattoide: non viene da un passo di una fonte primaria. Serve a confrontare (REQ-VAL-G7) e a
     proporre aggiunte (REQ-ARR-21). Una proposta entra nella base comune solo se un amministratore la
@@ -138,6 +138,7 @@ class DatoEsterno(models.Model):
         EVENTO = "evento"
         PARENTELA = "parentela"
         PRESENZA = "presenza"        # il sovrano in un luogo in certi giorni (luogo di emissione di un regesto)
+        LUOGO = "luogo"              # quale luogo di un gazetteer (GeoNames) è la scheda
 
     class Stato(models.TextChoices):
         INFORMATIVO = "informativo"

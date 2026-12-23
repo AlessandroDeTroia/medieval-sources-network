@@ -462,7 +462,7 @@ const gruppiVicini = computed<{ titolo: string; voci: VicinoScheda[]; classe: st
           <details v-if="chiaviFonte.length" class="small"><summary>Chiavi nella fonte ({{ chiaviFonte.length }})</summary>
             <ul><li v-for="x in chiaviFonte" :key="x.value"><code>{{ x.value }}</code></li></ul></details>
         </section>
-        <DatiWikidata v-if="entity.kind === 'person'" :entita="entity.id" />
+        <DatiWikidata v-if="entity.kind === 'person' || entity.kind === 'place'" :entita="entity.id" />
         <PresenzeRegesta v-if="entity.kind === 'person'" :entita="entity.id" />
       </template>
 
