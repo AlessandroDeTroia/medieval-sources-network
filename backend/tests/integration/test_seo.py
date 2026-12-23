@@ -72,7 +72,10 @@ def test_scheda_con_nome_fonte_e_dati_strutturati(versione, anonimo):
     e = citata(versione)
     e.attrs = {}
     e.save()
+    e.external_ids.filter(scheme="wikidata").delete()
+    ExternalId.objects.create(entity=e, scheme="wikidata", value="https://www.wikidata.org/wiki/Q12345")   # come nelle fonti
     ExternalId.objects.create(entity=e, scheme="wikidata", value="Q12345")
+    ExternalId.objects.create(entity=e, scheme="wikidata", value="https://www.wikidata.org/wiki/Property:P31")
     ExternalId.objects.create(entity=e, scheme="wikidata", value="Q9", ignored=True)
     html = chiedi_testa(anonimo, f"/schede/{e.pk}")
     assert f"<title>{e.label} (" in html and "Cronaca di prova" in html
