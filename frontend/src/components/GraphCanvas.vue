@@ -32,8 +32,6 @@ const props = defineProps<{
   primi?: number[] | null
   /** ponti tra gruppi e nodi centrali (REQ-ANA-36): danno la grandezza con sizeBy «ponte» e il colore con colorBy «ponti» */
   ponti?: { centri: number[]; primi: number[]; valori: Map<number, number> } | null
-  /** modalità base: niente comandi di disposizione (Shneiderman 2003, interfaccia a strati) */
-  semplice?: boolean
   /** relazioni dichiarate da disegnare sopra la co-presenza, con il colore del loro livello; «inferita» a tinta chiara */
   relazioni?: { a: number; b: number; colore: string; inferita?: boolean }[] | null
   /** con «solo persone in vita»: chi muore dentro il periodo scelto, con l'anno (REQ-ANA-35) */
@@ -689,9 +687,9 @@ defineExpose({ forze, fermaForze, daCapo, cerchio, comunita, distanzia, adatta, 
         <button v-if="!senzaSchermo" type="button" class="secondary" :aria-pressed="schermoIntero" @click="alternaSchermo">{{ schermoIntero ? 'Esci dallo schermo intero' : 'Schermo intero' }}</button>
       </span>
       <!-- nella vista piena le disposizioni stanno in un menu: la barra resta su una riga e l'altezza va al grafo -->
-      <button v-if="riempi && !semplice && inCorso" type="button" class="ferma" @click="fermaForze">Ferma ({{ iterazioni }})</button>
-      <component :is="riempi ? 'details' : 'span'" v-if="!semplice" ref="menu" class="disposizioni" @focusout="lasciaMenu">
-        <summary v-if="riempi">Disposizione</summary>
+      <button v-if="riempi && inCorso" type="button" class="ferma" @click="fermaForze">Ferma ({{ iterazioni }})</button>
+      <component :is="riempi ? 'details' : 'span'" ref="menu" class="disposizioni" @focusout="lasciaMenu">
+        <summary v-if="riempi" title="Riposiziona i nodi della rete">Disposizione</summary>
         <span class="gruppo" role="group" aria-label="Disposizione" @click="chiudiMenu">
           <button v-if="!inCorso" type="button" class="secondary" title="Continua la disposizione a forze (ForceAtlas2) dalle posizioni attuali" @click="forze()">Forze</button>
           <button v-else-if="!riempi" type="button" class="ferma" @click="fermaForze">Ferma ({{ iterazioni }})</button>

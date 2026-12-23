@@ -344,7 +344,6 @@ function scegliModo(m: Modo) {
   }
 }
 function scegliDomanda(d: Domanda) {
-  const prima = vs.domanda
   vs.domanda = d
   // «Relazioni» accende i livelli che hanno relazioni nell'ambito, se nessuno è acceso; si spengono dalla legenda
   if (d === 'legami' && !STATIC && !q.livelli?.length) {
@@ -352,8 +351,7 @@ function scegliDomanda(d: Domanda) {
     if (con.length) cambiaLivelli({ livelli: con, copresenza: true, pesi: q.pesi ?? {} })
   }
   pannello.value = 'lettura'
-  if (d === 'dove') vs.mostra = 'insieme'
-  else if (prima === 'dove' && vs.mostra === 'insieme') vs.mostra = 'grafo'
+  if (d === 'dove' && !conMappa.value) vs.mostra = 'insieme'          // «Dove» senza la mappa non direbbe nulla
 }
 const vistaEff = computed<Mostra>(() => vistaEffettiva(vs.mostra, vs.modo, vs.domanda))
 const visteDisponibili = computed(() => VISTE.filter(v => (v.id !== 'matrice' || matriceAmmessa(vs.modo, vs.domanda)) && (v.id !== 'analisi' || analisiAmmessa(vs.modo))))
@@ -1359,7 +1357,7 @@ onBeforeUnmount(() => {
         <div class="viste-corpo" :class="[vistaEff, { superata }]" :inert="superata || undefined">
           <div v-if="conGrafo" class="riquadro-grafo">
             <GraphCanvas v-if="visibile?.nodes.length" :riempi="aSchermo" senza-schermo :run="visibile" :size-by="dimensione" :color-by="colore" :focus="q.persone" :selected="selected"
-                         :accesi="accesiGrafo" :anelli="comuni" :primi="primiDomanda" :ponti="pontiNelGrafo" :semplice="!avanzata" :relazioni="archiRelazione"
+                         :accesi="accesiGrafo" :anelli="comuni" :primi="primiDomanda" :ponti="pontiNelGrafo" :relazioni="archiRelazione"
                          :fissa="fissa" :legame="legameScelto" :morti="mortiNelPeriodo" @select="scegliNodo" @deselect="sfondo" @non-trovato="cercaFuori" @select-edge="scegliLegame">
               <!-- i tipi di legame si accendono e si spengono sul disegno, come sulla mappa -->
               <template #sopra><LivelliLegenda v-if="legendaRete" v-bind="legendaRete" @cambia="cambiaLivelli" @apri="apriLegendaRete" />
