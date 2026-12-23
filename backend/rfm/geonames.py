@@ -38,6 +38,8 @@ API = "https://secure.geonames.org"
 VARIABILE = "MSN_GEONAMES_UTENTE"
 #: centri abitati e circoscrizioni: gli altri tipi (alberghi, stazioni, uffici) portano spesso il nome di un luogo
 CLASSI = ("P", "A")
+#: stati, regioni e province, anche storiche
+CIRCOSCRIZIONI_AMPIE = {"PCLI", "PCLH", "ADM1", "ADM1H", "ADM2", "ADM2H"}
 MASSIMO_RISULTATI = 100
 #: entro questa distanza due voci con lo stesso nome sono lo stesso luogo (il comune e il suo centro abitato)
 STESSO_LUOGO_KM = 10.0
@@ -157,7 +159,7 @@ def voce(d: dict) -> Voce | None:
 
 def leggi(identificativo: str, fetch: Fetch = http_fetch) -> Voce | None:
     """Il luogo con quell'identificativo; None se GeoNames non lo ha (più)."""
-    return voce(controlla(fetch("getJSON", {"geonameId": identificativo, "style": "FULL"})))
+    return voce(controlla(fetch("getJSON", {"geonameId": identificativo, "style": "FULL", "lang": "it"})))
 
 
 @dataclass(frozen=True)
@@ -186,7 +188,7 @@ def riquadro(c: Contesto, km: float) -> dict:
 
 def cerca(nome: str, c: Contesto, km: float, fetch: Fetch = http_fetch) -> list[Voce]:
     """I luoghi di GeoNames che portano esattamente quel nome entro ``km`` dal contesto."""
-    risposta = controlla(fetch("searchJSON", {"name_equals": nome, "featureClass": list(CLASSI), "style": "FULL",
+    risposta = controlla(fetch("searchJSON", {"name_equals": nome, "featureClass": list(CLASSI), "style": "FULL", "lang": "it",
                                               "maxRows": MASSIMO_RISULTATI, **riquadro(c, km)}))
     n = normalizza(nome)
     voci = [v for v in map(voce, risposta.get("geonames") or []) if v]
@@ -207,8 +209,13 @@ def scegli(voci: Iterable[Voce], c: Contesto) -> Scelta:
     def distanza(v: Voce) -> float:
         return distanza_km(c.lat, c.lon, v.lat, v.lon)
 
+    unici = list({v.id: v for v in voci}.values())
+    # la provincia di Napoli porta anche il nome «Napoli», ma il suo centro è lontano dalla città: regioni e province
+    # contano solo se nessun centro abitato o comune ha quel nome
+    if any(v.codice not in CIRCOSCRIZIONI_AMPIE for v in unici):
+        unici = [v for v in unici if v.codice not in CIRCOSCRIZIONI_AMPIE]
     # il centro abitato rappresenta anche il comune che porta il suo nome
-    restano = sorted({v.id: v for v in voci}.values(), key=lambda v: (v.classe != "P", distanza(v), int(v.id)))
+    restano = sorted(unici, key=lambda v: (v.classe != "P", distanza(v), int(v.id)))
     luoghi: list[Voce] = []
     for v in restano:
         if all(distanza_km(v.lat, v.lon, x.lat, x.lon) > STESSO_LUOGO_KM for x in luoghi):
