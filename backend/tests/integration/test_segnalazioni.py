@@ -37,7 +37,7 @@ def test_tutti_vedono_chi_ha_un_account_segnala(anonimo, client_studioso, studio
 
 @pytest.mark.req("REQ-VAL-G5")
 def test_solo_l_amministratore_decide_e_vede_le_segnalate(anonimo, client_studioso, client_amministratore, versione):
-    a, b = Anomaly.objects.filter(version=versione)[:2]
+    a, b = Anomaly.objects.filter(version=versione).order_by("pk")[:2]
     assert client_studioso.post(f"/api/anomalie/{a.pk}/decide/", {"decision": "rifiutare", "reason": "x"}).status_code == 403
     altra = get_user_model().objects.create_user("altra", password="x")
     Segnalazione.objects.create(anomaly=a, autore=altra, decision="rifiutare", reason="rinvio corretto")

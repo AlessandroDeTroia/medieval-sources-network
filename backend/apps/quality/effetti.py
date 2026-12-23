@@ -1,9 +1,11 @@
 """Che cosa fa una decisione su un'anomalia (REQ-VAL-G9).
 
-Le decisioni sono tre, e ciascuna dice che cosa succede al dato:
+Le decisioni sono quattro, e ciascuna dice che cosa succede al dato:
 
 - **Va bene** (``accettare``): il dato resta com'è e conta; l'anomalia è rivista. Se prima era stato escluso (da
   una decisione o, per le date, dalla politica all'importazione), torna a contare;
+- **Rinvia** (``rinviare``): non si sa ancora. Il dato resta fuori come con «escludi», ma in sospeso: l'anomalia si
+  ritrova tra le rinviate, un'affermazione è «rinviata» e non «rifiutata» (REQ-VAL-D7);
 - **Escludi** (``rifiutare``): quel dato non conta più. Per una scheda: fuori da reti, Esplora e analisi, resta
   visibile con il segno «esclusa»; per la data di un documento: la data si mette da parte e il documento eredita
   quella della fonte; per un'affermazione (fattoide): segnata come rifiutata, fuori dalle relazioni;
@@ -12,7 +14,8 @@ Le decisioni sono tre, e ciascuna dice che cosa succede al dato:
 Quali decisioni si offrono dipende da che cosa indica l'anomalia (:func:`oggetto`): una scheda, una coppia di
 schede, un documento, un'affermazione, oppure nulla di preciso (un'osservazione sull'edizione o sulla base, che si
 può solo segnare come vista). Ogni effetto si annulla cambiando la decisione: l'oggetto ricorda quale anomalia
-l'ha escluso. Le decisioni passano alle versioni successive della stessa fonte, con il loro effetto (``eredita``).
+l'ha escluso. Se più anomalie tengono fuori lo stesso dato, rientra solo quando nessuna lo trattiene più
+(:func:`trattenuto_da`), e chi decide sa quali restano. Le decisioni passano alle versioni successive della stessa fonte, con il loro effetto (``eredita``).
 
 Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516). AGPL-3.0-or-later.
 """
@@ -27,20 +30,25 @@ from apps.quality.models import Anomaly
 from rfm.errori import DatiNonValidi
 
 D = Anomaly.Decision
-VA_BENE, ESCLUDI, UNIRE = D.ACCEPT, D.REJECT, D.MERGE
-ETICHETTE = {VA_BENE: "va bene", ESCLUDI: "escludi", UNIRE: "unire"}
+VA_BENE, RINVIA, ESCLUDI, UNIRE = D.ACCEPT, D.DEFER, D.REJECT, D.MERGE
+#: le decisioni che tengono il dato fuori dalle reti (REQ-VAL-D7)
+TENGONO_FUORI = (RINVIA, ESCLUDI)
+ETICHETTE = {VA_BENE: "va bene", RINVIA: "rinvia", ESCLUDI: "escludi", UNIRE: "unire"}
 _ENTITA = re.compile(r"entita-(\d+)(?:-(\d+))?")
 _FATTOIDE = re.compile(r"^fattoide-(\d+)$")
 
 SPIEGAZIONI = {
     ("scheda", VA_BENE): "la scheda resta e conta",
     ("scheda", ESCLUDI): "la scheda non conta più in reti, Esplora e analisi; resta visibile come «esclusa»",
+    ("scheda", RINVIA): "la scheda resta fuori da reti, Esplora e analisi finché non si decide",
     ("coppia", VA_BENE): "sono due schede diverse: restano separate",
     ("coppia", UNIRE): "sono la stessa: le due schede si uniscono subito (si annulla dalla scheda)",
     ("documento", VA_BENE): "la data del documento resta e conta",
     ("documento", ESCLUDI): "la data del documento si mette da parte: eredita quella della fonte",
+    ("documento", RINVIA): "la data del documento resta da parte finché non si decide: intanto eredita quella della fonte",
     ("fattoide", VA_BENE): "l'affermazione resta",
     ("fattoide", ESCLUDI): "l'affermazione è rifiutata e non conta nelle relazioni",
+    ("fattoide", RINVIA): "l'affermazione resta in sospeso e non conta nelle relazioni finché non si decide",
     ("nessuno", VA_BENE): "presa visione: nulla da cambiare nei dati",
 }
 
@@ -82,64 +90,159 @@ def scelte(a: Anomaly, ogg: dict | None = None) -> list[str]:
         return [VA_BENE, UNIRE]
     if tipo == "nessuno":
         return [VA_BENE]
-    return [VA_BENE, ESCLUDI]
+    return [VA_BENE, RINVIA, ESCLUDI]
 
 
 def spiega(tipo: str) -> dict[str, str]:
-    return {d: SPIEGAZIONI[(tipo, d)] for d in (VA_BENE, ESCLUDI, UNIRE) if (tipo, d) in SPIEGAZIONI}
+    return {d: SPIEGAZIONI[(tipo, d)] for d in (VA_BENE, RINVIA, ESCLUDI, UNIRE) if (tipo, d) in SPIEGAZIONI}
+
+
+def trattenuto_da(a: Anomaly, tipo: str, pk: int) -> list[Anomaly]:
+    """Le altre anomalie che tengono fuori dalle reti lo stesso dato di ``a``, per decisione presa o predefinita.
+
+    La stessa anomalia in un'altra versione della fonte non conta: vale la decisione che si prende ora. Una decisione
+    predefinita conta solo se l'anomalia è aperta e la versione è in uso (o è quella di ``a``)."""
+    from apps.prosopography.models import ExternalId
+    from apps.sources.models import Document
+    from apps.sources.versioni import id_in_uso
+    qs = Anomaly.objects.exclude(pk=a.pk)
+    if tipo == "scheda":
+        bersagli = [f"entita-{pk}", *ExternalId.objects.filter(entity_id=pk, scheme="source").values_list("value", flat=True)]
+    elif tipo == "documento":
+        d = Document.objects.get(pk=pk)
+        bersagli = [d.xml_id, *d.segments.values_list("division", flat=True).distinct()]
+        qs = qs.filter(version_id=d.version_id)
+    else:
+        bersagli = [f"fattoide-{pk}"]
+
+    def chiave(x: Anomaly) -> tuple:
+        return (x.version.source_id if x.version_id else None, x.key or Anomaly.make_key(x.rule, x.target))
+
+    in_uso = None
+    ultime: dict[tuple, Anomaly] = {}
+    for x in qs.filter(target__in=bersagli).select_related("version").order_by("version_id", "pk"):
+        if tipo != "documento" and x.version_id != a.version_id and chiave(x) == chiave(a):
+            continue
+        if x.decision_status == Anomaly.DecisionStatus.AUTO:
+            if not (x.active and x.tiene_fuori):
+                continue
+            if x.version_id not in (None, a.version_id):
+                in_uso = set(id_in_uso()) if in_uso is None else in_uso
+                if x.version_id not in in_uso:
+                    continue
+        ultime[chiave(x)] = x                          # tra le versioni vale la decisione più recente
+    return [x for x in ultime.values() if x.tiene_fuori and x.decision in TENGONO_FUORI]
+
+
+def _motivo(a: Anomaly, decisione: str, motivo: str) -> str:
+    return f"anomalia {a.code}{', rinviata' if decisione == RINVIA else ''}: {motivo}".strip()
+
+
+def _su_scheda(a: Anomaly, e, decisione: str, motivo: str, altre) -> bool:
+    prima = dict(e.attrs)
+    if decisione in TENGONO_FUORI:
+        # già esclusa per un altro motivo dichiarato (una proposta accettata, un'altra anomalia): quel motivo resta
+        if e.attrs.get("esclusa_da_anomalia") == a.pk or not (
+                e.attrs.get("escluso_dalle_reti") and e.attrs.get("motivo_esclusione")):
+            e.attrs.update(escluso_dalle_reti=True, motivo_esclusione=_motivo(a, decisione, motivo),
+                           esclusa_da_anomalia=a.pk)
+    elif a.tiene_fuori or e.attrs.get("esclusa_da_anomalia") == a.pk:
+        if rimaste := altre():
+            x = rimaste[0]
+            if e.attrs.get("esclusa_da_anomalia") == a.pk:
+                e.attrs.update(motivo_esclusione=_motivo(x, x.decision, x.reason), esclusa_da_anomalia=x.pk)
+        else:
+            e.attrs.pop("esclusa_da_anomalia", None)
+            if not (e.attrs.get("motivo_esclusione") or "").startswith("proposta "):
+                for k in ("escluso_dalle_reti", "motivo_esclusione"):
+                    e.attrs.pop(k, None)
+    if e.attrs == prima:
+        return False
+    e.save(update_fields=["attrs"])
+    return True
+
+
+def _su_documento(a: Anomaly, d, decisione: str, motivo: str, altre) -> bool:
+    if decisione in TENGONO_FUORI and (d.date_not_before or d.date_not_after):
+        d.attrs["date_originali"] = [x.isoformat() if x else None for x in (d.date_not_before, d.date_not_after)]
+        d.attrs["date_cert_originale"] = d.date_cert
+        d.attrs["data_esclusa"] = _motivo(a, decisione, motivo)
+        d.date_not_before = d.date_not_after = None
+        d.date_cert = ""
+    elif decisione == VA_BENE and d.attrs.get("date_originali") and not altre():
+        nb, na = d.attrs.pop("date_originali")
+        d.date_not_before = date.fromisoformat(nb) if nb else None
+        d.date_not_after = date.fromisoformat(na) if na else None
+        d.date_cert = d.attrs.pop("date_cert_originale", "") or ""
+        d.attrs.pop("data_esclusa", None)
+    else:
+        return False
+    d.save(update_fields=["attrs", "date_not_before", "date_not_after", "date_cert"])
+    return True
+
+
+def _su_fattoide(a: Anomaly, f, decisione: str, altre) -> bool:
+    """Lo stato di prima si ricorda su ogni anomalia che tiene fuori l'affermazione. Chi l'ha rifiutata altrove (nella
+    coda delle relazioni) non l'ha fatto per un'anomalia: quel rifiuto resta."""
+    from apps.factoids.models import FUORI_DALLE_RETI, ReviewStatus
+    prove = dict(a.evidence or {})
+    fuori = f.status in FUORI_DALLE_RETI
+    rimaste = altre()
+    ricordato = prove.get("stato_precedente") or next(
+        (x.evidence["stato_precedente"] for x in rimaste if (x.evidence or {}).get("stato_precedente")), None)
+    if decisione in TENGONO_FUORI:
+        if not fuori:
+            ricordato = f.status
+        if ricordato is None:
+            return False
+        a.evidence = {**prove, "stato_precedente": ricordato}
+        decisioni = {decisione, *(x.decision for x in rimaste)}
+    else:
+        prove.pop("stato_precedente", None)
+        a.evidence = prove
+        if not fuori or ricordato is None:
+            return False
+        decisioni = {x.decision for x in rimaste}
+    nuovo = (ReviewStatus.REJECTED if ESCLUDI in decisioni else ReviewStatus.DEFERRED if decisioni else ricordato)
+    if nuovo == f.status:
+        return False
+    f.status = nuovo
+    f.save(update_fields=["status"])
+    return True
 
 
 def applica(a: Anomaly, decisione: str, motivo: str, autore: str = "", ogg: dict | None = None) -> dict:
-    """Mette in pratica la decisione sui dati (e toglie l'effetto di una decisione precedente). Non salva l'anomalia."""
-    from apps.factoids.models import Factoid, ReviewStatus
+    """Mette in pratica la decisione sui dati (e toglie l'effetto di una decisione precedente). Non salva l'anomalia.
+
+    Con «va bene», ``trattenuto_da`` elenca i codici delle altre anomalie che tengono ancora fuori il dato."""
+    from apps.factoids.models import Factoid
     from apps.prosopography.models import Entity
     from apps.sources.models import Document
     ogg = ogg or oggetto(a)
     tipo, ids = ogg["tipo"], ogg["ids"]
     if decisione not in scelte(a, ogg):
         raise DatiNonValidi(f"«{ETICHETTE.get(decisione, decisione)}» non si applica a questa anomalia")
-    esito: dict = {"tipo": tipo, "ids": ids, "cambiati": 0}
-    if tipo == "scheda":
-        for e in Entity.objects.filter(pk__in=ids):
-            if decisione == ESCLUDI:
-                e.attrs.update(escluso_dalle_reti=True, motivo_esclusione=f"anomalia {a.code}: {motivo}".strip(),
-                               esclusa_da_anomalia=a.pk)
-            elif e.attrs.get("esclusa_da_anomalia") == a.pk:
-                for k in ("escluso_dalle_reti", "motivo_esclusione", "esclusa_da_anomalia"):
-                    e.attrs.pop(k, None)
+    esito: dict = {"tipo": tipo, "ids": ids, "cambiati": 0, "trattenuto_da": []}
+    if tipo in ("scheda", "documento", "fattoide"):
+        for o in {"scheda": Entity, "documento": Document, "fattoide": Factoid}[tipo].objects.filter(pk__in=ids):
+            trovate: list[Anomaly] | None = None
+
+            def altre(pk=o.pk) -> list[Anomaly]:
+                nonlocal trovate
+                if trovate is None:
+                    trovate = trattenuto_da(a, tipo, pk)
+                return trovate
+
+            if tipo == "scheda":
+                cambiato = _su_scheda(a, o, decisione, motivo, altre)
+            elif tipo == "documento":
+                cambiato = _su_documento(a, o, decisione, motivo, altre)
             else:
-                continue
-            e.save(update_fields=["attrs"])
-            esito["cambiati"] += 1
-    elif tipo == "documento":
-        for d in Document.objects.filter(pk__in=ids):
-            if decisione == ESCLUDI and (d.date_not_before or d.date_not_after):
-                d.attrs["date_originali"] = [x.isoformat() if x else None for x in (d.date_not_before, d.date_not_after)]
-                d.attrs["date_cert_originale"] = d.date_cert
-                d.attrs["data_esclusa"] = f"anomalia {a.code}: {motivo}".strip()
-                d.date_not_before = d.date_not_after = None
-                d.date_cert = ""
-            elif decisione == VA_BENE and d.attrs.get("date_originali"):
-                nb, na = d.attrs.pop("date_originali")
-                d.date_not_before = date.fromisoformat(nb) if nb else None
-                d.date_not_after = date.fromisoformat(na) if na else None
-                d.date_cert = d.attrs.pop("date_cert_originale", "") or ""
-                d.attrs.pop("data_esclusa", None)
-            else:
-                continue
-            d.save(update_fields=["attrs", "date_not_before", "date_not_after", "date_cert"])
-            esito["cambiati"] += 1
-    elif tipo == "fattoide":
-        for f in Factoid.objects.filter(pk__in=ids):
-            if decisione == ESCLUDI and f.status != ReviewStatus.REJECTED:
-                a.evidence = {**(a.evidence or {}), "stato_precedente": f.status}
-                f.status = ReviewStatus.REJECTED
-            elif decisione == VA_BENE and f.status == ReviewStatus.REJECTED and "stato_precedente" in (a.evidence or {}):
-                f.status = a.evidence.pop("stato_precedente")
-            else:
-                continue
-            f.save(update_fields=["status"])
-            esito["cambiati"] += 1
+                cambiato = _su_fattoide(a, o, decisione, altre)
+            esito["cambiati"] += cambiato
+            if decisione == VA_BENE and trovate:
+                esito["trattenuto_da"] = [x.code for x in trovate]
+        a.tiene_fuori = decisione in TENGONO_FUORI
     elif tipo == "coppia" and decisione == UNIRE:
         from apps.prosopography.unioni import unisci
         schede = {e.pk: e for e in Entity.objects.filter(pk__in=ids)}
@@ -163,14 +266,34 @@ def decidi(a: Anomaly, decisione: str, motivo: str, user=None) -> dict:
     return esito
 
 
+def conferma(anomalie, motivo: str, user=None) -> int:
+    """Conferma in blocco la decisione predefinita di ciascuna: i dati restano come l'importazione li ha messi. Solo
+    un'affermazione, che l'importazione non tocca, esce ora dalle reti se la decisione è di rinviarla o rifiutarla."""
+    from django.utils import timezone
+    fatte = []
+    for a in anomalie.filter(target__startswith="fattoide-", decision__in=TENGONO_FUORI, tiene_fuori=False):
+        if a.decision in scelte(a):
+            decidi(a, a.decision, motivo, user)
+            fatte.append(a.pk)
+    return len(fatte) + anomalie.exclude(pk__in=fatte).update(
+        reason=motivo, decision_status=Anomaly.DecisionStatus.REVIEWED, decided_by=user, decided_at=timezone.now())
+
+
+def _ha_effetto(a: Anomaly) -> bool:
+    """Le decisioni di prima di REQ-VAL-G9 restano senza effetto; «rinviare» ne ha uno se il dato è tenuto fuori."""
+    return a.decision in (VA_BENE, ESCLUDI) or (a.decision == RINVIA and a.tiene_fuori)
+
+
 def riapplica(version) -> int:
     """Dopo una rielaborazione i documenti si ricreano: gli effetti delle decisioni già prese si rimettono."""
     n = 0
     for a in Anomaly.objects.filter(version=version, decision_status=Anomaly.DecisionStatus.REVIEWED,
-                                    decision__in=[VA_BENE, ESCLUDI]):
+                                    decision__in=[VA_BENE, RINVIA, ESCLUDI]):
+        if not _ha_effetto(a):
+            continue
         try:
             if applica(a, a.decision, a.reason)["cambiati"]:
-                a.save(update_fields=["evidence"])
+                a.save(update_fields=["evidence", "tiene_fuori"])
                 n += 1
         except ValueError:
             continue
@@ -193,12 +316,12 @@ def eredita(version) -> int:
         p = decise[a.key]
         if p.decision == UNIRE:                        # le schede sono già unite: si ricorda e basta
             a.evidence = {**(a.evidence or {}), "unione": (p.evidence or {}).get("unione")}
-        elif p.decision in (VA_BENE, ESCLUDI):
+        elif _ha_effetto(p):
             try:
                 applica(a, p.decision, p.reason)
             except ValueError:                         # l'oggetto è cambiato: resta da rivedere
                 continue
-        # le decisioni di prima di REQ-VAL-G9 (adattare, rinviare, tenere entrambi) passano com'erano, senza effetto
+        # le decisioni di prima di REQ-VAL-G9 (adattare, tenere entrambi, rinviare senza effetto) passano com'erano, senza effetto
         a.decision, a.reason = p.decision, f"dalla versione {prima.pk}: {p.reason}".strip()
         a.decision_status, a.decided_by, a.decided_at = Anomaly.DecisionStatus.REVIEWED, p.decided_by, p.decided_at
         a.save()

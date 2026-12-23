@@ -35,6 +35,8 @@ const rivista = computed(() => a.value.decision_status !== 'automatica, non rivi
 const aperta = ref<string | null>(null)
 const form = reactive({ reason: '' })
 const errore = ref('')
+/** dopo «va bene»: le altre anomalie che tengono ancora fuori lo stesso dato (REQ-VAL-D7) */
+const trattenuto = ref<string[]>([])
 const attesa = usaAttesa()
 const effettoDi = (d: string) => scelte.value.find(s => s.decisione === d)?.effetto ?? ''
 const parola = (d: string) => { const e = etichettaDecisione(d); return e.charAt(0).toUpperCase() + e.slice(1) }
@@ -52,6 +54,7 @@ async function conferma() {
     const azione = props.puoDecidere ? 'decide' : 'segnala'
     const r = await attesa.durante('conferma', () => post<Anomaly>(`anomalie/${a.value.id}/${azione}/`, { decision: aperta.value, reason: form.reason }))
     aperta.value = null
+    trattenuto.value = r.effetto?.trattenuto_da ?? []
     emit('cambiata', r)
   } catch (e) { errore.value = (e as Error).message }
 }
@@ -120,6 +123,7 @@ const quando = (s: string) => new Date(s).toLocaleString('it-IT', { dateStyle: '
       <IconaAzione :icona="X" etichetta="Annulla" @click="aperta = null" />
     </form>
     </template>
+    <p v-if="trattenuto.length" class="muted trattenuto" role="status">Il dato resta fuori dalle reti: lo {{ trattenuto.length === 1 ? 'trattiene ancora l\'anomalia' : 'trattengono ancora le anomalie' }} {{ trattenuto.join(', ') }}.</p>
     <p v-if="errore" class="error" role="alert">{{ errore }}</p>
   </li>
 </template>

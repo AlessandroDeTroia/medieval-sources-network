@@ -63,6 +63,7 @@ class Anomaly:
     evidence: dict = field(default_factory=dict)
     decision: str = ""           # accettare | tenere entrambi | adattare | rifiutare | rinviare
     decision_status: str = "automatica, non rivista"
+    tiene_fuori: bool = False    # la decisione predefinita ha messo il dato fuori dalle reti o dalle analisi nel tempo
 
 
 @dataclass

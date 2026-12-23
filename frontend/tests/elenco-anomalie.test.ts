@@ -206,3 +206,30 @@ describe('Per regola', () => {
     vi.unstubAllGlobals()
   })
 })
+
+describe('Rinviare (REQ-VAL-D7)', () => {
+  it('REQ-VAL-D7 le rinviate si ritrovano con il loro stato, e «Rinvia» si propone per tutte le scelte', async () => {
+    const w = await monta()
+    const stato = w.findAll('select')[1]
+    await stato.setValue('rinviate')
+    await flushPromises()
+    expect(get).toHaveBeenLastCalledWith('anomalie/', { in_uso: 'true', decision_status: 'rivista', decision: 'rinviare' })
+    await caselle(w)[0].trigger('click')
+    post.mockResolvedValueOnce({ ...ANTEPRIMA, etichetta: 'rinvia' })
+    await bottone(w, 'Rinvia').trigger('click')
+    await flushPromises()
+    expect(post).toHaveBeenCalledWith('anomalie/selezione/', { ids: [1], decision: 'rinviare', prova: true })
+  })
+
+  it('REQ-VAL-D7 dopo «va bene» dice quali anomalie trattengono ancora il dato', async () => {
+    const w = await monta()
+    await w.find('li.anomalia .messaggio').trigger('click')
+    await bottone(w, 'Va bene').trigger('click')
+    await w.find('form.conferma input').setValue('torna')
+    post.mockResolvedValueOnce({ ...RIGHE[0], decision: 'accettare', decision_status: 'rivista',
+      effetto: { tipo: 'documento', ids: [9], cambiati: 0, trattenuto_da: ['A7', 'A9'] } })
+    await w.find('form.conferma').trigger('submit')
+    await flushPromises()
+    expect(w.find('.trattenuto').text()).toBe('Il dato resta fuori dalle reti: lo trattengono ancora le anomalie A7, A9.')
+  })
+})

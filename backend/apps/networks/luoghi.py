@@ -113,7 +113,8 @@ def raccogli(versions, p: dict) -> dict:
                     .values_list("pk", "entita_id", "oggetto_id", "stato", "tempo", "anno_da", "anno_a"))
     if presenze:
         canon = {e: vista.canonico(e) for e in {r[1] for r in presenze} | {r[2] for r in presenze}}
-        menzioni = Mention.objects.filter(segment__document__version__in=versions, entity_id__in=vista.alias(set(canon.values())))
+        menzioni = Mention.objects.filter(segment__document__version__in=versions,
+                                          entity_id__in=vista.alias(set(canon.values()))).nelle_reti()
         if not p["inferenze"]:
             menzioni = menzioni.exclude(provenance=Provenance.INFERENCE)
         coppie_menzioni = menzioni.values_list("entity_id", "segment__document_id").distinct()

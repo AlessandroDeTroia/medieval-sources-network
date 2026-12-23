@@ -86,7 +86,7 @@ def test_escludi_e_va_bene_su_una_scheda(versione, client_amministratore):
     a = _anomalia(versione, f"entita-{e.pk}")
     dati = client_amministratore.get(f"/api/anomalie/{a.pk}/").json()
     assert dati["oggetto"] == {"tipo": "scheda", "ids": [e.pk]}
-    assert [x["decisione"] for x in dati["scelte"]] == ["accettare", "rifiutare"]
+    assert [x["decisione"] for x in dati["scelte"]] == ["accettare", "rinviare", "rifiutare"]
     assert all(x["effetto"] for x in dati["scelte"])
     r = client_amministratore.post(f"/api/anomalie/{a.pk}/decide/", {"decision": "rifiutare", "reason": "omonimo"})
     assert r.status_code == 200 and r.json()["effetto"]["cambiati"] == 1

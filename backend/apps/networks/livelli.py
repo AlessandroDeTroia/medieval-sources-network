@@ -258,7 +258,7 @@ def passi_insieme(query, utente=None) -> dict:
     vista = p["vista"]
     lato = {e: 0 for e in vista.alias({a})}
     lato.update({e: 1 for e in vista.alias({b})})
-    qs = Mention.objects.filter(segment__document__version__in=versions, entity_id__in=list(lato))
+    qs = Mention.objects.filter(segment__document__version__in=versions, entity_id__in=list(lato)).nelle_reti()
     if not p["inferenze"]:
         qs = qs.exclude(provenance=Provenance.INFERENCE)
     periodo = period_bounds({k: p[k] for k in ("dal", "al") if p[k] is not None})

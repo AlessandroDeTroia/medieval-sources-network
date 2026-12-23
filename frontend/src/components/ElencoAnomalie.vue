@@ -10,7 +10,7 @@
      Gli amministratori decidono, chi ha un account segnala.
      Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516), AGPL-3.0-or-later -->
 <script setup lang="ts">
-import { Ban, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronRight as Apri, GitMerge, ListChecks, Rows3, X } from 'lucide-vue-next'
+import { Ban, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronRight as Apri, Clock, GitMerge, ListChecks, Rows3, X } from 'lucide-vue-next'
 import { computed, reactive, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import { get, post, type Anomaly, type Page } from '../api'
@@ -42,6 +42,7 @@ const TIPI: Record<string, string> = { scheda: 'schede', coppia: 'coppie di sche
   fattoide: 'affermazioni', nessuno: 'osservazioni senza oggetto da cambiare' }
 const DECISIONI = [
   { decisione: 'accettare', testo: 'Va bene', icona: Check },
+  { decisione: 'rinviare', testo: 'Rinvia', icona: Clock },
   { decisione: 'rifiutare', testo: 'Escludi', icona: Ban },
   { decisione: 'unire', testo: 'Unire', icona: GitMerge },
 ] as const
@@ -54,8 +55,9 @@ const base = computed<Record<string, string | number>>(() => ({
   ...(props.gruppo ? { gruppo: props.gruppo, in_uso: 'true' } : {}),
   ...(filtri.severity ? { severity: filtri.severity } : {}),
   ...(filtri.stato === 'da rivedere' ? { decision_status: 'automatica, non rivista', attiva: 'true' }
-    : filtri.stato === 'riviste' ? { decision_status: 'rivista' }
-      : filtri.stato === 'non più rilevate' ? { attiva: 'false' } : {}),
+    : filtri.stato === 'rinviate' ? { decision_status: 'rivista', decision: 'rinviare' }
+      : filtri.stato === 'riviste' ? { decision_status: 'rivista' }
+        : filtri.stato === 'non più rilevate' ? { attiva: 'false' } : {}),
   ...(filtri.segnalate ? { segnalate: 'true' } : {}),
   ...(filtri.q ? { q: filtri.q } : {}),
 }))
@@ -201,7 +203,7 @@ defineExpose({ carica })
   <div class="elenco-anomalie">
     <form class="row filtri" @submit.prevent="carica()">
       <label>Gravità<select v-model="filtri.severity"><option value="">tutte</option><option>alta</option><option>media</option><option>bassa</option><option>info</option></select></label>
-      <label>Stato<select v-model="filtri.stato"><option>da rivedere</option><option>riviste</option><option>non più rilevate</option><option>tutte</option></select></label>
+      <label>Stato<select v-model="filtri.stato"><option>da rivedere</option><option>rinviate</option><option>riviste</option><option>non più rilevate</option><option>tutte</option></select></label>
       <label class="spunta"><input v-model="filtri.segnalate" type="checkbox" /> solo le segnalate</label>
       <label class="largo">Cerca<input v-model.lazy="filtri.q" type="search" :aria-busy="caricando && !!filtri.q" placeholder="nel messaggio, nella regola, nel bersaglio" /></label>
       <div class="vista" role="group" aria-label="Come mostrare le anomalie">

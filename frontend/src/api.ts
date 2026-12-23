@@ -189,7 +189,7 @@ export interface Anomaly {
   oggetto?: { tipo: 'scheda' | 'coppia' | 'documento' | 'fattoide' | 'nessuno'; ids: number[] }
   scelte?: { decisione: string; etichetta: string; effetto: string }[]
   /** dopo una decisione: che cosa è cambiato nei dati */
-  effetto?: { tipo: string; ids: number[]; cambiati: number }
+  effetto?: { tipo: string; ids: number[]; cambiati: number; trattenuto_da?: string[] }
 }
 /** Statistiche di qualità di un'edizione (REQ-VAL-G6). */
 export interface ProfiloSchede {
@@ -849,7 +849,7 @@ export const DECISIONS = ['accettare', 'tenere entrambi', 'adattare', 'rifiutare
 /** Solo per i duplicati candidati, una coppia alla volta: le due schede si uniscono subito (REQ-ARR-28). */
 export const UNIRE = 'unire'
 /** Le parole delle decisioni nella revisione (REQ-VAL-G9); le decisioni di prima restano come si chiamavano. */
-export const ETICHETTE_DECISIONE: Record<string, string> = { accettare: 'va bene', rifiutare: 'escludi', unire: 'unire' }
+export const ETICHETTE_DECISIONE: Record<string, string> = { accettare: 'va bene', rinviare: 'rinvia', rifiutare: 'escludi', unire: 'unire' }
 export const etichettaDecisione = (d: string) => ETICHETTE_DECISIONE[d] ?? d
 
 /** Un'opzione tarabile di un modulo (REQ-UI-30). */
@@ -916,7 +916,7 @@ export interface Relazione {
   /** per aprire il passo nel lettore */
   documento_id?: number; versione?: number
   origine: 'fonte' | 'modulo' | 'studioso' | 'esterno'; provenance: string; resp: string; cert: string
-  status: 'non verificato' | 'convalidato' | 'corretto' | 'rifiutato'; nota: string; decisa_da: string | null; decisa_il: string | null; contesto: string
+  status: 'non verificato' | 'convalidato' | 'corretto' | 'rifiutato' | 'rinviato'; nota: string; decisa_da: string | null; decisa_il: string | null; contesto: string
 }
 export const ORIGINI_RELAZIONE: Record<string, string> = {
   fonte: 'dichiarata dalla fonte', modulo: 'dalle formule (inferenza)', studioso: 'letta da uno studioso',

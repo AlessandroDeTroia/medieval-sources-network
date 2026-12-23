@@ -684,7 +684,7 @@ watch(sceltoId, async id => {
     // l'indirizzo di Esplora, aperto anche ai visitatori: senza le rifiutate e senza i dati della revisione
     const r = await get<Page<Relazione>>('esplora/relazioni/', { entita: id })
     if (mio !== sceltaId) return
-    relazioniScelta.value = r.results.filter(x => x.status !== 'rifiutato')
+    relazioniScelta.value = r.results.filter(x => x.status !== 'rifiutato' && x.status !== 'rinviato')
     relazioniSceltaTotale.value = r.count - (r.results.length - relazioniScelta.value.length)
   } catch { /* le relazioni sono un di più: la selezione resta utile anche senza */ }
   finally { if (mio === sceltaId) relazioniInArrivo.value = false }
@@ -773,7 +773,7 @@ watch(() => [dettaglioLegame.value?.a, dettaglioLegame.value?.b, dettaglioLegame
     proveInArrivo.value = true
     try {
       const r = await get<Page<Relazione>>('esplora/relazioni/', { entita: String(d.a), con: String(d.b) })
-      if (mio === legameId) proveRelazioni.value = r.results.filter(x => x.status !== 'rifiutato')
+      if (mio === legameId) proveRelazioni.value = r.results.filter(x => x.status !== 'rifiutato' && x.status !== 'rinviato')
     } catch { /* le prove dei passi sono un di più */ }
     finally { if (mio === legameId) proveInArrivo.value = false }
   }

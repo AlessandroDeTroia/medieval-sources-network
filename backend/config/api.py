@@ -19,7 +19,7 @@ from apps.networks.services import export_run
 from apps.networks.tasks import compute_network, verify_network
 from apps.factoids import multilivello
 from apps.factoids import citazioni
-from apps.factoids.models import Factoid, Mention, PropostaMenzione, ReviewStatus
+from apps.factoids.models import Factoid, Mention, PropostaMenzione
 from apps.prosopography import schede
 from apps.prosopography.models import (Arricchimento, DatoEsterno, DecisionePersonale, Entity, ExternalId,
                                          Proposta)
@@ -788,7 +788,7 @@ class AnomalyViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.
         """I filtri dell'elenco, usati anche per scegliere «tutte quelle che rispondono ai filtri» (REQ-UI-35)."""
         if q.get("segnalate") == "true":                  # coda dell'amministratore: segnalate e non ancora decise
             qs = qs.filter(segnalazioni__isnull=False, decision_status=Anomaly.DecisionStatus.AUTO).distinct()
-        for param in ("severity", "decision_status", "rule", "version", "level"):
+        for param in ("severity", "decision", "decision_status", "rule", "version", "level"):
             if value := q.get(param):
                 qs = qs.filter(**{param: value})
         if ambito := q.get("ambito"):
@@ -846,8 +846,10 @@ class AnomalyViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.
         decision = request.data.get("decision")
         reason = (request.data.get("reason") or "").strip()
         prova = bool(request.data.get("prova"))
-        if decision not in (Anomaly.Decision.ACCEPT, Anomaly.Decision.REJECT, Anomaly.Decision.MERGE):
-            return Response({"errore": "decisione: «accettare» (va bene), «rifiutare» (escludi) o «unire»"}, status=400)
+        if decision not in (Anomaly.Decision.ACCEPT, Anomaly.Decision.DEFER, Anomaly.Decision.REJECT,
+                            Anomaly.Decision.MERGE):
+            return Response({"errore": "decisione: «accettare» (va bene), «rinviare», «rifiutare» (escludi) o «unire»"},
+                            status=400)
         if not prova and not reason:
             return Response({"errore": "la motivazione è obbligatoria"}, status=400)
         qs = self._selezione(request.data)
@@ -880,9 +882,9 @@ class AnomalyViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.
         reason = (request.data.get("reason") or "").strip()
         if not version:
             return Response({"errore": "indicare l'edizione (version)"}, status=400)
-        if decision not in ("conferma", Anomaly.Decision.ACCEPT, Anomaly.Decision.REJECT):
-            return Response({"errore": "in blocco: «accettare» (va bene) o «rifiutare» (escludi); «unire» una coppia "
-                                       "alla volta"}, status=400)
+        if decision not in ("conferma", Anomaly.Decision.ACCEPT, Anomaly.Decision.DEFER, Anomaly.Decision.REJECT):
+            return Response({"errore": "in blocco: «accettare» (va bene), «rinviare» o «rifiutare» (escludi); «unire» "
+                                       "una coppia alla volta"}, status=400)
         if not reason:
             return Response({"errore": "la motivazione è obbligatoria"}, status=400)
         versioni = [version]
@@ -896,10 +898,9 @@ class AnomalyViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.
             if value := request.data.get(param):
                 qs = qs.filter(**{param: value})
         if decision == "conferma":                 # la decisione predefinita resta, l'anomalia è rivista
-            return Response({"decise": qs.update(reason=reason, decision_status=Anomaly.DecisionStatus.REVIEWED,
-                                                 decided_by=request.user, decided_at=timezone.now()),
-                             "saltate": 0, "edizioni": len(versioni)})
-        # una per una, con il loro effetto sui dati; «escludi» salta le anomalie che non indicano nulla da escludere
+            from apps.quality.effetti import conferma
+            return Response({"decise": conferma(qs, reason, request.user), "saltate": 0, "edizioni": len(versioni)})
+        # una per una, con il loro effetto sui dati; «rinvia» ed «escludi» saltano le anomalie che non indicano nulla da escludere
         from apps.quality.effetti import decidi, scelte
         decise = saltate = 0
         for a in qs:
@@ -932,7 +933,7 @@ class AnomalyViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.
     @action(detail=True, methods=["post"], permission_classes=[permissions.IsAdminUser])
     def decide(self, request, pk=None):
         """La decisione finale, solo amministratori, con il suo effetto sui dati (REQ-VAL-G9): «accettare» (va bene),
-        «rifiutare» (escludi), «unire» per una coppia di schede. Le segnalazioni restano come storia."""
+        «rinviare» (fuori finché non si decide), «rifiutare» (escludi), «unire» per una coppia di schede. Le segnalazioni restano come storia."""
         from apps.quality.effetti import decidi, scelte
         anomaly = self.get_object()
         decision = request.data.get("decision")
@@ -1837,13 +1838,13 @@ class RelazioneEsploraSerializer(RelazioneSerializer):
 @permission_classes([permissions.AllowAny])
 def explore_relations(request):
     """Le relazioni di una scheda (``entita``), o tra due (``con``), per la lettura di Esplora (REQ-ANA-17): solo
-    versioni in uso di fonti attive, senza le rifiutate. È l'indirizzo che Esplora apre a tutti quando è pubblica
+    versioni in uso di fonti attive, senza le rifiutate e le rinviate. È l'indirizzo che Esplora apre a tutti quando è pubblica
     (REQ-NF-14): la coda della revisione (/api/relazioni/) resta riservata."""
     entita, con = request.query_params.get("entita"), request.query_params.get("con")
     if not str(entita or "").isdigit() or (con is not None and not str(con).isdigit()):
         return Response({"errore": "«entita» (e «con», se c'è) vogliono il numero di una scheda"}, status=400)
     qs = multilivello.relazioni({"entita": entita, **({"con": con} if con else {})}) \
-        .exclude(status=ReviewStatus.REJECTED)
+        .nelle_reti()
     pagine = PageNumberPagination()
     pagina = pagine.paginate_queryset(qs, request)
     return pagine.get_paginated_response(RelazioneEsploraSerializer(pagina, many=True).data)

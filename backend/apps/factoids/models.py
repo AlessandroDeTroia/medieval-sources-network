@@ -31,6 +31,17 @@ class ReviewStatus(models.TextChoices):
     VALIDATED = "convalidato"
     CORRECTED = "corretto"
     REJECTED = "rifiutato"
+    DEFERRED = "rinviato"             # in sospeso: fuori dalle reti finché non si decide (REQ-VAL-D7)
+
+
+#: stati che tengono il dato fuori da reti e analisi (REQ-VAL-D7)
+FUORI_DALLE_RETI = (ReviewStatus.REJECTED, ReviewStatus.DEFERRED)
+
+
+class NelleReti(models.QuerySet):
+    def nelle_reti(self):
+        """Senza ciò che uno studioso ha rifiutato o rinviato (REQ-VAL-D7)."""
+        return self.exclude(status__in=FUORI_DALLE_RETI)
 
 
 class Mention(models.Model):
@@ -44,6 +55,8 @@ class Mention(models.Model):
     resp = models.CharField(max_length=200, help_text="Curatore o modulo con versione")
     cert = models.CharField(max_length=10, choices=Cert.choices, default=Cert.HIGH)
     status = models.CharField(max_length=20, choices=ReviewStatus.choices, default=ReviewStatus.UNREVIEWED)
+
+    objects = NelleReti.as_manager()
 
     class Meta:
         indexes = [models.Index(fields=["entity"]), models.Index(fields=["segment"])]
@@ -120,6 +133,8 @@ class Factoid(models.Model):
     decisa_da = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
                                   related_name="+")
     decisa_il = models.DateTimeField(null=True, blank=True)
+
+    objects = NelleReti.as_manager()
 
     def clean(self):
         check_interval(self.not_before, self.not_after)

@@ -67,7 +67,7 @@ _STATI_DI = {
                  "rifiutata": [DatoEsterno.Stato.RIFIUTATO]},
     "concordanza": {"attesa": [Concordanza.Stato.PROPOSTA], "accettata": [Concordanza.Stato.ACCETTATA],
                     "rifiutata": [Concordanza.Stato.RIFIUTATA]},
-    "relazione": {"attesa": [ReviewStatus.UNREVIEWED], "accettata": [ReviewStatus.VALIDATED, ReviewStatus.CORRECTED],
+    "relazione": {"attesa": [ReviewStatus.UNREVIEWED, ReviewStatus.DEFERRED], "accettata": [ReviewStatus.VALIDATED, ReviewStatus.CORRECTED],
                   "rifiutata": [ReviewStatus.REJECTED]},
 }
 _CAMPO_STATO = {"scheda": "stato", "citazione": "stato", "data": "stato", "wikidata": "stato", "concordanza": "stato",
@@ -398,7 +398,7 @@ class Decisione:
             r = oggetti.get(pk)
             if r is None:
                 salta(pk, "relazione inesistente o di una fonte non in uso")
-            elif r.status != ReviewStatus.UNREVIEWED:
+            elif r.status not in _STATI_DI["relazione"]["attesa"]:
                 salta(pk, f"è già {stato_di('relazione', r.status)}")
             elif self.rt is not None and (self.rt.oggetto == "luogo") != (r.obj.kind == "place"):
                 salta(pk, f"«{self.rt.label}» vuole come oggetto "
@@ -417,7 +417,7 @@ class Decisione:
         if self.rt is not None:
             campi["relation_type"] = self.rt
         with transaction.atomic():
-            Factoid.objects.filter(pk__in=buone, status=ReviewStatus.UNREVIEWED).update(**campi)
+            Factoid.objects.filter(pk__in=buone, status__in=_STATI_DI["relazione"]["attesa"]).update(**campi)
         return True
 
 
@@ -447,5 +447,5 @@ def da_decidere() -> dict:
     in_uso = id_in_uso()
     out["concordanze"] = Concordanza.objects.filter(stato=Concordanza.Stato.PROPOSTA, documento_a__version_id__in=in_uso,
                                                     documento_b__version_id__in=in_uso).count()
-    out["relazioni"] = multilivello.relazioni({"stato": ReviewStatus.UNREVIEWED}).count()
+    out["relazioni"] = multilivello.relazioni({}).filter(status__in=_STATI_DI["relazione"]["attesa"]).count()
     return {**out, "totale": sum(out.values())}

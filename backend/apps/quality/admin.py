@@ -1,6 +1,7 @@
 from django.contrib import admin
 from django.utils import timezone
 
+from . import effetti
 from .models import Anomaly, MappingRule, Threshold, ThresholdChange, ThresholdProfile, ValidationRun
 
 
@@ -15,12 +16,14 @@ class AnomalyAdmin(admin.ModelAdmin):
 
     @admin.action(description="Conferma la decisione predefinita (revisione in blocco)")
     def conferma_decisione(self, request, queryset):
-        n = queryset.update(decision_status=Anomaly.DecisionStatus.REVIEWED, decided_by=request.user,
-                            decided_at=timezone.now(), reason="Decisione predefinita confermata in blocco")
+        n = effetti.conferma(queryset, "Decisione predefinita confermata in blocco", request.user)
         self.message_user(request, f"{n} decisioni confermate")
 
     def save_model(self, request, obj, form, change):
         if change and "decision" in form.changed_data:
+            if obj.decision in effetti.scelte(obj):              # con il suo effetto sui dati, come dalla revisione
+                effetti.decidi(obj, obj.decision, obj.reason, request.user)
+                return
             obj.decision_status = Anomaly.DecisionStatus.REVIEWED
             obj.decided_by = request.user
             obj.decided_at = timezone.now()

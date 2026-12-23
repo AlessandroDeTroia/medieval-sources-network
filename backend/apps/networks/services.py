@@ -115,7 +115,7 @@ def collect_units(versions, kinds: list[str], unit: str = "sentence", include_in
     """
     # Si leggono solo le colonne che servono, senza costruire oggetti: con decine di edizioni e centinaia di migliaia
     # di menzioni la lettura degli oggetti completi era la parte più lenta dell'esplorazione (REQ-NF-06).
-    qs = Mention.objects.filter(segment__document__version__in=versions, entity__kind__in=kinds or ["person"])
+    qs = Mention.objects.filter(segment__document__version__in=versions, entity__kind__in=kinds or ["person"]).nelle_reti()
     vista = Vista.da_filtri(filters)                # vista comune, o le decisioni personali registrate nei filtri
     if not include_inferred:
         qs = qs.exclude(provenance=Provenance.INFERENCE)

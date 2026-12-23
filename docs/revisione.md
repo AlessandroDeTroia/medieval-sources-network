@@ -80,18 +80,37 @@ Il portale usa **l'ultima versione ammessa** di ogni fonte, cioè accettata o ac
 Ogni anomalia offre solo le scelte che hanno senso per ciò che indica, e ciascuna dice il suo effetto prima di
 confermare:
 
-| L'anomalia indica | Va bene | Escludi | Unire |
-|---|---|---|---|
-| una scheda | la scheda resta e conta | fuori da reti, Esplora e analisi; resta visibile come «esclusa» | |
-| due schede | restano separate | | le due schede si uniscono subito (si annulla dalla scheda) |
-| la data di un documento | la data resta e conta | la data si mette da parte: il documento eredita quella della fonte | |
-| un'affermazione (fattoide) | resta | rifiutata, fuori dalle relazioni | |
-| nulla di preciso (un'osservazione sull'edizione o sulla base) | presa visione | | |
+| L'anomalia indica | Va bene | Rinvia | Escludi | Unire |
+|---|---|---|---|---|
+| una scheda | la scheda resta e conta | fuori da reti, Esplora e analisi finché non si decide | fuori da reti, Esplora e analisi; resta visibile come «esclusa» | |
+| due schede | restano separate | | | le due schede si uniscono subito (si annulla dalla scheda) |
+| la data di un documento | la data resta e conta | la data resta da parte finché non si decide | la data si mette da parte: il documento eredita quella della fonte | |
+| un'affermazione (fattoide) | resta | «rinviata»: in sospeso, fuori dalle relazioni, ancora tra quelle da decidere | rifiutata, fuori dalle relazioni | |
+| nulla di preciso (un'osservazione sull'edizione o sulla base) | presa visione | | | |
 
 Ogni effetto si annulla cambiando la decisione. Le decisioni passano alle versioni successive della stessa fonte,
-con il loro effetto, e si rimettono dopo una rielaborazione. In blocco, «Escludi» salta le anomalie che non
+con il loro effetto, e si rimettono dopo una rielaborazione. In blocco, «Rinvia» ed «Escludi» saltano le anomalie che non
 indicano nulla da escludere, che restano da rivedere. Le decisioni di prima («adattare», «rinviare», «tenere
-entrambi») restano come erano, senza effetto.
+entrambi») restano come erano, senza effetto nuovo.
+
+### Fuori dalle reti finché qualcuno lo trattiene (REQ-VAL-D7)
+
+«Rinvia» ed «Escludi» tengono il dato fuori dalle reti, sia come decisione predefinita dell'importazione sia come
+decisione di uno studioso. «Rinvia» dice che non si sa ancora: le anomalie rinviate si ritrovano nella revisione con
+lo stato «rinviate».
+
+- Lo stesso dato può essere trattenuto da più anomalie, per esempio una data che discorda sia con l'indizione sia con
+  l'anno di regno. Rientra solo quando **nessuna** lo trattiene più: dopo «Va bene» la revisione dice quali restano.
+- «Va bene» rimette in rete anche una scheda che era stata esclusa all'importazione. Non annulla invece
+  un'esclusione che viene da una proposta accettata, né un rifiuto dato nella coda delle relazioni.
+- Se è esclusa la scheda principale, restano fuori anche le menzioni delle varianti ricondotte a lei. Una decisione
+  personale «includi» vale comunque nella propria vista.
+- Le menzioni e le relazioni rifiutate o rinviate non entrano in reti, Esplora e API pubblica delle reti.
+- Le reti già calcolate e salvate restano come erano: vanno ricalcolate.
+- Confermare in blocco le decisioni predefinite lascia i dati come l'importazione li ha messi; solo un'affermazione
+  con «rinviare» o «rifiutare» predefinito esce dalle reti in quel momento.
+
+Un rinvio su una **coppia** di schede non si offre: le due schede restano separate finché non si uniscono.
 
 ## Chi vede, chi segnala, chi decide (REQ-VAL-G5)
 

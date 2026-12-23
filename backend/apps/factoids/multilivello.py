@@ -111,7 +111,7 @@ def dichiarate(versioni, tipi_schede, inferenze: bool, periodo, vista, esterni: 
     legami: list[mm.Legame] = []
     fatti = (Factoid.objects.filter(kind=Factoid.Kind.RELATION, obj__isnull=False, relation_type__isnull=False,
                                     segment__document__version__in=versioni)
-             .exclude(status=ReviewStatus.REJECTED)
+             .nelle_reti()
              .values_list("pk", "subject_id", "subject__kind", "obj_id", "obj__kind", "relation_type__code",
                           "provenance", "cert", "status", "not_before", "not_after",
                           "segment__document__date_not_before", "segment__document__date_not_after"))
@@ -148,7 +148,7 @@ def dichiarate(versioni, tipi_schede, inferenze: bool, periodo, vista, esterni: 
         from apps.prosopography.schede import solo_in_fonti_spente
         spente = set(solo_in_fonti_spente(sorted(v.pk for v in versioni)))
         if ristretto:
-            nell_ambito = {scheda(e) for e in Mention.objects.filter(segment__document__version__in=versioni)
+            nell_ambito = {scheda(e) for e in Mention.objects.filter(segment__document__version__in=versioni).nelle_reti()
                            .values_list("entity_id", flat=True).distinct().iterator(chunk_size=20000)}
         stati = [DatoEsterno.Stato.ACCETTATO] if esterni == "accettati" else \
             [DatoEsterno.Stato.ACCETTATO, DatoEsterno.Stato.PROPOSTA, DatoEsterno.Stato.INFORMATIVO]
