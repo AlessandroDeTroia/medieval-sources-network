@@ -1,7 +1,7 @@
 // Citazione della vista di Esplora in testo, BibTeX, RIS e CSL-JSON (REQ-ESP-09, docs/esporta.md). Si calcola nel
 // browser: funziona senza account e nella versione dimostrativa.
 // Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516), AGPL-3.0-or-later
-import { AUTORI, CITAZIONE, CREDITI, RILASCIO } from './crediti'
+import { AUTORI, CITAZIONE, CREDITI, DOI, RILASCIO, VERSIONE_CITATA } from './crediti'
 
 export interface VistaCitata {
   /** titolo della domanda, per esempio «Chi sta al centro» */
@@ -31,12 +31,12 @@ const due = (n: number) => String(n).padStart(2, '0')
 const giorno = (d: Date) => [d.getFullYear(), d.getMonth() + 1, d.getDate()]
 const chiave = (v: VistaCitata) => `detroia-msn-${v.impronta.slice(0, 12) || 'vista'}`
 const titolo = (v: VistaCitata) => riga(`${v.titolo}: ${v.scelte}`)
-const nota = (v: VistaCitata) => riga(`${v.fonti.length ? `Fonti: ${v.fonti.join('; ')}. ` : ''}Impronta della rete: ${v.impronta || 'non disponibile'}`)
+const nota = (v: VistaCitata) => riga(`${v.fonti.length ? `Fonti: ${v.fonti.join('; ')}. ` : ''}Impronta della rete: ${v.impronta || 'non disponibile'}${DOI && `. DOI del portale, versione ${RILASCIO.versione}: ${DOI}`}`)
 
 function inTesto(v: VistaCitata): string {
   const altre = v.fonti.length - FONTI_NEL_TESTO
   const fonti = v.fonti.slice(0, FONTI_NEL_TESTO).join('; ') + (altre > 0 ? ` e ${altre === 1 ? 'un\'altra fonte' : `altre ${altre} fonti`}` : '')
-  return riga(`${CITAZIONE.autori}, ${CREDITI.portale} (versione ${RILASCIO.versione}), rete «${v.titolo}», ${v.scelte}, `
+  return riga(`${CITAZIONE.autori}, ${CREDITI.portale} (${VERSIONE_CITATA}), rete «${v.titolo}», ${v.scelte}, `
     + `${fonti ? `fonti: ${fonti}, ` : ''}impronta ${v.impronta.slice(0, 16) || '–'}, ${v.indirizzo}, `
     + `consultata il ${v.consultata.toLocaleDateString('it-IT', { dateStyle: 'long' })}.`)
 }

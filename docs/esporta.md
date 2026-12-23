@@ -52,6 +52,7 @@ Esempio in testo:
 | Domanda e scelte | `title` | `TI` | `title` |
 | Portale | `howpublished` | `T2` | `container-title` |
 | Versione del portale | `howpublished` | `T2` | `version` |
+| DOI della versione | `note` | `N1` | `note` |
 | Data del rilascio | `year` | `PY`, `DA` | `issued` |
 | Indirizzo della vista | `url` | `UR` | `URL` |
 | Data di consultazione | `urldate` | `Y2` | `accessed` |
@@ -64,6 +65,8 @@ Esempio in testo:
   (`AUTORI` in `frontend/src/crediti.ts`).
 - **Versione.** Versione e data del rilascio stanno in `frontend/src/crediti.ts` e devono coincidere con `CITATION.cff` e
   `package.json`: un test lo verifica. Il commit non c'è ancora.
+- **DOI.** È quello del portale, non della vista: per questo sta nella nota e non nel campo `doi`. Zenodo lo assegna dopo
+  la pubblicazione del rilascio: `DOI` in `crediti.ts` resta vuoto finché non c'è, come `doi` in `CITATION.cff`.
 
 ## Principi
 

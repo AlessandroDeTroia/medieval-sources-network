@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { cita, type VistaCitata } from '../src/citazione'
-import { AUTORI, CREDITI, RILASCIO } from '../src/crediti'
+import { AUTORI, CREDITI, DOI, RILASCIO, VERSIONE_CITATA } from '../src/crediti'
 
 const RADICE = resolve(__dirname, '../..')
 const vista = (over: Partial<VistaCitata> = {}): VistaCitata => ({
@@ -18,13 +18,14 @@ describe('Citazione della vista', () => {
     const cff = readFileSync(resolve(RADICE, 'CITATION.cff'), 'utf-8')
     expect([...cff.matchAll(/family-names: "(.+)"\n\s+given-names: "(.+)"/g)].map(m => ({ nome: m[2], cognome: m[1] }))).toEqual(AUTORI)
     expect(cff).toContain(`version: "${RILASCIO.versione}"`)
+    expect(DOI ? cff.includes(`\ndoi: "${DOI.replace('https://doi.org/', '')}"`) : !cff.includes('\ndoi:')).toBe(true)
     expect(cff).toContain(`date-released: ${RILASCIO.data}`)
     expect(cff).toContain(`family-names: "${CREDITI.cognome}"`)
     expect(JSON.parse(readFileSync(resolve(RADICE, 'frontend/package.json'), 'utf-8')).version).toBe(RILASCIO.versione)
   })
 
   it('REQ-ESP-09 testo: portale, versione, fonti, impronta, indirizzo e data', () => {
-    expect(cita(vista(), 'testo')).toBe(`Alessandro De Troia e Fulvio Delle Donne, Medieval Sources Network (versione ${RILASCIO.versione}), rete «Chi sta al centro», `
+    expect(cita(vista(), 'testo')).toBe(`Alessandro De Troia e Fulvio Delle Donne, Medieval Sources Network (${VERSIONE_CITATA}), rete «Chi sta al centro», `
       + 'Pseudo-Iamsilla, Historia · 1250–1266 · modalità base, fonti: Pseudo-Iamsilla, Historia (Textor), versione 7, '
       + 'impronta eeeeeeeeeeeeeeee, https://esempio.it/esplora?fonti=1&dal=1250&al=1266, consultata il 7 dicembre 2026.')
   })
@@ -54,7 +55,7 @@ describe('Citazione della vista', () => {
     for (const r of righe.slice(0, -1)) expect(r).toMatch(/^[A-Z][A-Z0-9] {2}- [^\n]*$/)
     expect(righe).toContain('UR  - https://esempio.it/esplora?fonti=1&dal=1250&al=1266')
     expect(righe).toContain('Y2  - 2026/12/07')
-    expect(righe).toContain(`N1  - Fonti: Titolo su due righe. Impronta della rete: ${'e'.repeat(64)}`)
+    expect(righe).toContain(`N1  - Fonti: Titolo su due righe. Impronta della rete: ${'e'.repeat(64)}. DOI del portale, versione ${RILASCIO.versione}: ${DOI}`)
   })
 
   it('REQ-ESP-09 CSL-JSON: un elenco con una voce «webpage»', () => {

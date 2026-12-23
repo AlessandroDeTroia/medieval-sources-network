@@ -3,7 +3,7 @@
 import { flushPromises } from '@vue/test-utils'
 import { describe, expect, it, vi } from 'vitest'
 import CitazioneRiga from '../src/components/CitazioneRiga.vue'
-import { CITAZIONE_TESTO, RILASCIO } from '../src/crediti'
+import { CITAZIONE_TESTO, DOI, VERSIONE_CITATA } from '../src/crediti'
 import { sezionePubblica } from '../src/sessione'
 import ComeCitareView from '../src/views/ComeCitareView.vue'
 import NoteLegaliView from '../src/views/NoteLegaliView.vue'
@@ -32,10 +32,10 @@ describe('Pagine del piè di pagina', () => {
     expect(testo).toContain("Medieval Sources Network. Portale per l'analisi")
     expect(testo).not.toContain('è tenuto a citarne')
     expect(testo).toContain(`narrative e documentarie, ideato e realizzato per ${ente} da Alessandro De Troia e Fulvio Delle Donne, `
-      + `versione ${RILASCIO.versione}, https://network.cesura.info`)
+      + `${VERSIONE_CITATA}, https://network.cesura.info`)
     expect(testo).toContain(CITAZIONE_TESTO)   // la riga da copiare nel piè di pagina dice le stesse parole (REQ-UI-55)
     expect(testo).toContain('Le edizioni restano dei rispettivi curatori')
-    expect(wrapper.findAll('a').map(a => a.attributes('href'))).toEqual(['https://www.cesura.info', 'https://network.cesura.info'])
+    expect(wrapper.findAll('a').map(a => a.attributes('href'))).toEqual(['https://www.cesura.info', DOI, 'https://network.cesura.info'])
   })
 
   it('REQ-UI-52 REQ-NF-12 note legali: crediti, codice e licenze dei dati', async () => {
