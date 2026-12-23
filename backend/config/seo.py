@@ -44,6 +44,9 @@ LICENZA_DATI = "https://creativecommons.org/licenses/by-nc-sa/4.0/"
 # pagine di servizio: utili a chi lavora, non a chi cerca (e diverse per ogni utente)
 PRIVATE = ("/accedi", "/amministrazione", "/revisione")
 
+# con il portale riservato ed Esplora aperta a tutti, le sole pagine per i motori: «Il progetto» (REQ-UI-49) non ha dati
+APERTE = ("/esplora", "/progetto")
+
 DESCRIZIONE_PORTALE = ("Reti sociali nelle fonti medievali del Mezzogiorno: persone, luoghi e gruppi citati nelle "
                        "edizioni digitali, con il testo, le schede e le reti esplorabili.")
 
@@ -82,7 +85,7 @@ def _riservato() -> bool:
 
 
 def _esplora_pubblica() -> bool:
-    """Portale riservato con Esplora aperta a tutti (REQ-NF-14): solo /esplora entra negli indici."""
+    """Portale riservato con Esplora aperta a tutti (REQ-NF-14): solo APERTE entra negli indici."""
     from config.accesso import sezioni_pubbliche
     return _riservato() and "esplora" in sezioni_pubbliche()
 
@@ -122,7 +125,8 @@ def _home(radice: str) -> Testata:
     return Testata(f"{PORTALE} – reti sociali nelle fonti medievali",
                    _accorcia(f"{DESCRIZIONE_PORTALE} {n} fonti consultabili." if n else DESCRIZIONE_PORTALE),
                    "/", dati=[_sito(radice), dataset], intestazione=PORTALE,
-                   collegamenti=[("/schede", "Schede di persone, luoghi e gruppi"), ("/esplora", "Esplora le reti")])
+                   collegamenti=[("/schede", "Schede di persone, luoghi e gruppi"), ("/esplora", "Esplora le reti"),
+                                 ("/progetto", "Il progetto")])
 
 
 def _scheda(radice: str, pk: int) -> Testata:
@@ -192,7 +196,7 @@ def _lettore(radice: str, pk: int) -> Testata:
 
 def testata_per(percorso: str, radice: str) -> Testata:
     percorso = "/" + percorso.strip("/") if percorso.strip("/") else "/"
-    if _riservato() and not (percorso == "/esplora" and _esplora_pubblica()):
+    if _riservato() and not (percorso in APERTE and _esplora_pubblica()):
         return Testata(PORTALE, "Installazione di prova ad accesso riservato.", indicizza=False)
     if percorso == "/":
         return _home(radice)
@@ -207,12 +211,18 @@ def testata_per(percorso: str, radice: str) -> Testata:
                                  "periodo, luogo e fonte, con misure e mappa."), "/esplora",
                        intestazione="Esplora le reti",
                        # con il portale riservato la pagina iniziale non è aperta: niente collegamento
-                       collegamenti=[] if _riservato() else [("/", PORTALE)])
+                       collegamenti=[*([] if _riservato() else [("/", PORTALE)]), ("/progetto", "Il progetto")])
     if percorso == "/bibliografia":
         return Testata(f"Bibliografia per temi – {PORTALE}",
                        _accorcia("Gli studi su cui si fonda il portale, ordinati per temi: reti e storia, fonti "
                                  "medievali, prosopografia, diplomatica, misure e visualizzazione."), "/bibliografia",
                        intestazione="Bibliografia per temi", collegamenti=[("/", PORTALE)])
+    if percorso == "/progetto":
+        pagina = {"@type": "AboutPage", "name": "Il progetto", "url": f"{radice}/progetto", "inLanguage": "it",
+                  "about": {"@id": f"{radice}/#sito"}}
+        return Testata(f"Il progetto – {PORTALE}",
+                       _accorcia("Che cos'è Medieval Sources Network, perché esiste, chi lo fa e come si lega a CESURA, Textor e Mezzogiorno medievale."), "/progetto", dati=[pagina, _sito(radice)],
+                       intestazione="Il progetto", collegamenti=[("/esplora", "Esplora le reti")])
     if m := re.fullmatch(r"/schede/(\d{1,12})", percorso):
         return _scheda(radice, int(m.group(1)))
     if m := re.fullmatch(r"/lettore/(\d{1,12})", percorso):
@@ -276,7 +286,7 @@ def _percorsi_esplora_pubblica() -> list[str]:
     letture già aperte a tutti (config.accesso), confrontate per intero come fa il portale.
     """
     from config.accesso import PUBBLICABILI
-    return ["/esplora", "/api/sessione/", "/api/progetto/", *sorted(PUBBLICABILI["esplora"])]
+    return [*APERTE, "/api/sessione/", "/api/progetto/", *sorted(PUBBLICABILI["esplora"])]
 
 
 @require_GET
@@ -317,7 +327,7 @@ def sitemap_indice(request):
     if _riservato() and not _esplora_pubblica():
         return HttpResponse(status=404)
     radice = base(request)
-    if _riservato():       # Esplora aperta a tutti: la sola pagina indicizzabile
+    if _riservato():       # Esplora aperta a tutti: le sole pagine indicizzabili
         return _xml(f"  <sitemap><loc>{xml_escape(radice)}/sitemap-pagine.xml</loc></sitemap>\n", "sitemapindex")
     n = _schede_indicizzabili().count()
     voci = [f"{radice}/sitemap-pagine.xml"] + [f"{radice}/sitemap-schede-{i}.xml"
@@ -331,8 +341,8 @@ def sitemap_pagine(request):
         return HttpResponse(status=404)
     radice = base(request)
     if _riservato():
-        return _xml(_url(f"{radice}/esplora"), "urlset")
-    corpo = "".join(_url(f"{radice}{p}") for p in ("/", "/schede", "/esplora", "/bibliografia"))
+        return _xml("".join(_url(f"{radice}{p}") for p in APERTE), "urlset")
+    corpo = "".join(_url(f"{radice}{p}") for p in ("/", "/schede", "/esplora", "/bibliografia", "/progetto"))
     for v in sorted(versioni.versioni_in_uso(), key=lambda v: v.pk):
         corpo += _url(f"{radice}/lettore/{v.pk}", v.retrieved_at.date().isoformat() if v.retrieved_at else None)
     return _xml(corpo, "urlset")
