@@ -49,6 +49,41 @@ describe('Grafo della rete', () => {
 
 describe('Mappa dei luoghi', () => {
   const luoghi = [{ id: 1, label: 'Lucera', lat: 41.5, lon: 15.3, weight: 4 }, { id: 2, label: 'Foggia', lat: 41.46, lon: 15.55 }]
+  type Segno = { setStyle: ReturnType<typeof vi.fn>; setRadius: ReturnType<typeof vi.fn>; bringToFront: ReturnType<typeof vi.fn>; bindTooltip: ReturnType<typeof vi.fn> }
+  /** I segni dall'ultimo mockClear come si vedono: dal più basso, con lo stile e il raggio che hanno adesso. */
+  const disegnati = () => {
+    const { calls, results } = vi.mocked(L.circleMarker).mock
+    return (L as unknown as { ordine: unknown[] }).ordine.flatMap(l => {
+      const i = results.findIndex(r => r.value === l)
+      if (i < 0) return []
+      const segno = l as Segno
+      return [{ segno, posto: calls[i][0] as [number, number], opzioni: calls[i][1] as { bubblingMouseEvents?: boolean },
+        colore: (segno.setStyle.mock.calls.at(-1)![0] as { fillColor: string }).fillColor, raggio: segno.setRadius.mock.calls.at(-1)![0] as number }]
+    })
+  }
+
+  it('REQ-ANA-22 una scelta ricolora i cerchi che ci sono già e tocca solo quelli che cambiano; il suggerimento si scrive quando si apre', async () => {
+    vi.mocked(L.circleMarker).mockClear()
+    const posti = Array.from({ length: 6 }, (_, i) => ({ id: i + 1, label: `L${i + 1}`, lat: 41 + i, lon: 15, weight: 10 - i }))
+    const note = vi.fn((id: number) => (id === 3 ? 'Manfredi: 2 frasi' : ''))
+    const w = mount(PlacesMap, { props: { places: posti, note } })
+    const lat = () => disegnati().map(d => d.posto[0] - 40)
+    expect(lat()).toEqual([1, 2, 3, 4, 5, 6])
+    const di = (id: number) => disegnati().find(d => d.posto[0] === 40 + id)!.segno
+    const stili = [1, 2, 3, 4, 5, 6].map(id => di(id).setStyle.mock.calls.length)
+    await w.setProps({ scelto: 3 })
+    expect(L.circleMarker).toHaveBeenCalledTimes(6)                                  // nessun cerchio rifatto
+    expect([1, 2, 3, 4, 5, 6].map((id, i) => di(id).setStyle.mock.calls.length - stili[i])).toEqual([0, 0, 1, 0, 0, 0])
+    expect(lat()).toEqual([1, 2, 4, 5, 6, 3])
+    await w.setProps({ scelto: 5 })
+    expect(lat()).toEqual([1, 2, 3, 4, 6, 5])
+    await w.setProps({ scelto: null })
+    expect(lat()).toEqual([1, 2, 3, 4, 5, 6])                                        // tolta la scelta torna l'ordine di prima
+    expect(note).not.toHaveBeenCalled()
+    expect((di(3).bindTooltip.mock.calls[0][0] as () => string)()).toBe('L3 (8) · Manfredi: 2 frasi')
+    expect((di(4).bindTooltip.mock.calls[0][0] as () => string)()).toBe('L4 (7)')
+    w.unmount()
+  })
 
   it('REQ-ANA-04 un marcatore per luogo e inquadratura su tutti', async () => {
     const mappa = (L as unknown as { mappa: Record<string, ReturnType<typeof vi.fn>> }).mappa
@@ -67,10 +102,9 @@ describe('Mappa dei luoghi', () => {
     mappa.getZoom.mockReturnValue(4)
     const fitti = Array.from({ length: 30 }, (_, i) => ({ id: i + 1, label: `L${i}`, lat: 41 + (i % 6) * .1, lon: 15 + Math.floor(i / 6) * .1, weight: i ? 1 : 50 }))
     const w = mount(PlacesMap, { props: { places: fitti, scelto: 5 } })
-    const segni = vi.mocked(L.circleMarker).mock.results.map(r => r.value as { setRadius: ReturnType<typeof vi.fn> })
-    const raggio = (i: number) => segni[i].setRadius.mock.calls.at(-1)![0] as number
-    expect(vi.mocked(L.circleMarker).mock.calls[0][0]).toEqual([41, 15])            // il più citato sotto a tutti
-    const [largo, scelto] = [raggio(0), raggio(segni.length - 1)]
+    const raggio = (i: number) => disegnati().at(i)!.raggio
+    expect(disegnati()[0].posto).toEqual([41, 15])                                   // il più citato sotto a tutti
+    const [largo, scelto] = [raggio(0), raggio(-1)]
     expect(largo).toBeLessThan(7.5)
     expect(scelto).toBe(6)
     mappa.getZoom.mockReturnValue(10)
@@ -81,15 +115,17 @@ describe('Mappa dei luoghi', () => {
   })
 
   it('REQ-ANA-04 rete tra luoghi: linee sotto i cerchi, con le persone in comune, e quella scelta in risalto', async () => {
-    vi.mocked(L.polyline).mockClear(); vi.mocked(L.layerGroup).mockClear()
+    vi.mocked(L.polyline).mockClear(); vi.mocked(L.layerGroup).mockClear(); vi.mocked(L.circleMarker).mockClear()
     const posti = [1, 2, 3].map(id => ({ id, label: `L${id}`, lat: 40 + id, lon: 15 }))
     const w = mount(PlacesMap, { props: { places: posti, legami: [[1, 2, 5], [2, 3, 1], [1, 99, 4]] } })     // 99 non è sulla mappa
     const linee = () => vi.mocked(L.polyline).mock.results.map(r => r.value as { bindTooltip: ReturnType<typeof vi.fn>; handlers: Record<string, () => void> })
     expect(linee()).toHaveLength(2)
     expect(linee().map(l => l.bindTooltip.mock.calls[0][0])).toEqual(['L2 – L3: 1 persona in comune', 'L1 – L2: 5 persone in comune'])    // i forti sopra
-    const gruppo = vi.mocked(L.layerGroup).mock.calls.at(-1)![0] as unknown[]
-    expect(gruppo.slice(0, 2)).toEqual(linee())                                                           // prima le linee, poi i cerchi
-    expect(gruppo).toHaveLength(5)
+    expect(vi.mocked(L.layerGroup).mock.calls.at(-1)![0]).toEqual(linee())
+    // le linee si aggiungono dopo i cerchi, che poi tornano tutti sopra
+    const aggiunte = vi.mocked(L.layerGroup).mock.results.at(-1)!.value.addTo.mock.invocationCallOrder[0]
+    expect(disegnati()).toHaveLength(3)
+    expect(disegnati().every(d => d.segno.bringToFront.mock.invocationCallOrder.at(-1)! > aggiunte)).toBe(true)
     linee()[1].handlers.click()
     expect(w.emitted('selectLegame')).toEqual([[1, 2]])
     const tratto = (i: number) => vi.mocked(L.polyline).mock.calls.at(i)![1] as { opacity: number }
@@ -97,8 +133,10 @@ describe('Mappa dei luoghi', () => {
     await w.setProps({ legameScelto: [1, 2] })
     expect(tratto(-1).opacity).toBeGreaterThan(.8)
     expect(tratto(-2).opacity).toBeLessThan(prima)
+    const ultime = vi.mocked(L.layerGroup).mock.results.at(-1)!.value
     await w.setProps({ legami: [], legameScelto: null })
-    expect(vi.mocked(L.layerGroup).mock.calls.at(-1)![0]).toHaveLength(3)
+    expect(ultime.remove).toHaveBeenCalled()
+    expect(linee()).toHaveLength(4)                                                                       // nessuna linea nuova
     w.unmount()
   })
 
@@ -106,14 +144,13 @@ describe('Mappa dei luoghi', () => {
     const mappa = (L as unknown as { mappa: Record<string, ReturnType<typeof vi.fn>> }).mappa
     vi.mocked(L.circleMarker).mockClear()
     const w = mount(PlacesMap, { props: { places: luoghi, colori: { 1: '#aa0000', 2: '#0000aa' }, rilievo: [1] } })
-    const segni = () => vi.mocked(L.circleMarker).mock.calls.slice(-2).map(c => c[1] as unknown as { fillColor: string; bubblingMouseEvents: boolean })
-    expect(segni().map(s => s.fillColor)).toEqual(['#0000aa', '#aa0000'])            // Lucera sopra, anche se più citata
+    expect(disegnati().map(s => s.colore)).toEqual(['#0000aa', '#aa0000'])            // Lucera sopra, anche se più citata
     await w.setProps({ scelto: 2 })
-    expect(segni().map(s => s.fillColor)).toEqual(['#aa0000', '#0000aa'])            // il luogo scelto tiene il suo colore
+    expect(disegnati().map(s => s.colore)).toEqual(['#aa0000', '#0000aa'])            // il luogo scelto tiene il suo colore
     await w.setProps({ scelto: null, accesi: [2] })
-    expect(segni()[0].fillColor).not.toBe('#aa0000')                                 // con una persona scelta gli altri si spengono
-    expect(segni()[1].fillColor).toBe('#0000aa')
-    expect(segni().every(s => s.bubblingMouseEvents === false)).toBe(true)           // il clic su un luogo non arriva allo sfondo
+    expect(disegnati()[0].colore).not.toBe('#aa0000')                                 // con una persona scelta gli altri si spengono
+    expect(disegnati()[1].colore).toBe('#0000aa')
+    expect(disegnati().every(s => s.opzioni.bubblingMouseEvents === false)).toBe(true)           // il clic su un luogo non arriva allo sfondo
     mappa.on.mock.calls.filter(c => c[0] === 'click').at(-1)![1]()
     expect(w.emitted('deselect')).toHaveLength(1)
     w.unmount()
@@ -123,11 +160,7 @@ describe('Mappa dei luoghi', () => {
     vi.mocked(L.circleMarker).mockClear()
     const posti = Array.from({ length: 12 }, (_, i) => ({ id: i + 1, label: `L${i}`, lat: 41 + i * .1, lon: 15, weight: [500, 300][i] ?? 2 }))
     const w = mount(PlacesMap, { props: { places: posti, rilievo: [1] } })
-    const raggi = () => {
-      const n = vi.mocked(L.circleMarker).mock.calls.length - posti.length
-      return new Map(vi.mocked(L.circleMarker).mock.calls.slice(n).map((c, i) => [Math.round(((c[0] as number[])[0] - 41) * 10) + 1,
-        (vi.mocked(L.circleMarker).mock.results[n + i].value as { setRadius: ReturnType<typeof vi.fn> }).setRadius.mock.calls.at(-1)![0] as number]))
-    }
+    const raggi = () => new Map(disegnati().map(d => [Math.round((d.posto[0] - 41) * 10) + 1, d.raggio]))
     expect(raggi().get(1)!).toBeLessThan(raggi().get(2)!)
     expect(raggi().get(1)!).toBeGreaterThan(raggi().get(3)!)                          // ma si trova
     await w.setProps({ rilievo: posti.map(p => p.id) })

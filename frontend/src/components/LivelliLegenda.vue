@@ -6,7 +6,7 @@
      l'informazione su quale livello regge un legame (Kivelä et al. 2014).
      Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516). -->
 <script setup lang="ts">
-import { LOCALE, tr } from '../lingua'
+import { formatoNumeri, tr } from '../lingua'
 import { computed } from 'vue'
 import { COPRESENZA, PESO_MASSIMO, STATIC, type LivelloDisponibile } from '../api'
 import PerSaperneDiPiu from './PerSaperneDiPiu.vue'
@@ -32,7 +32,7 @@ const spenti = computed(() => {
 })
 /** Quanti tipi di legame si vedono, su quanti ce ne sono nell'ambito: si legge anche a pannello chiuso. */
 const inVista = computed(() => props.accesi.length + (props.copresenza ? 1 : 0))
-const num = (v: number) => v.toLocaleString(LOCALE)
+const num = formatoNumeri()
 
 function invia(livelli: string[], copresenza: boolean, pesi: Record<string, number> = props.pesi) {
   emit('cambia', { livelli, copresenza: livelli.length ? copresenza : true, pesi })

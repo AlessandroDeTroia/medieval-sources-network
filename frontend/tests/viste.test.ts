@@ -1308,7 +1308,7 @@ describe('Esplora, banco di lavoro', () => {
     grafo().vm.$emit('select', '11')
     await flushPromises()
     expect(mappa().props('accesi')).toEqual([21])
-    expect(mappa().props('note')).toEqual({ 21: 'Manfredi: citati insieme in 1 frase' })
+    for (const [id, testo] of Object.entries({ 21: 'Manfredi: citati insieme in 1 frase' })) expect(mappa().props('note')(Number(id))).toBe(testo)
     expect(wrapper.find('.guida-mappa').text()).toContain('1 luogo citato nella stessa frase con Manfredi di Svevia, colorato per tipo di legame. Non dice che la persona vi sia stata.')
     expect(grafo().props('accesi')).toEqual([11, 12, 21])                                  // il nodo e i suoi vicini
     expect(wrapper.find('.riquadro-lettura').text()).toContain('Luoghi legati')
@@ -1460,7 +1460,7 @@ describe('Esplora, banco di lavoro', () => {
     wrapper.findComponent({ name: 'GraphCanvas' }).vm.$emit('select', '11')
     await flushPromises()
     expect(mappa().props('accesi')).toEqual([22, 21])                               // prima il legame che dice di più
-    expect(mappa().props('note')).toEqual({ 22: 'Manfredi: ha un ufficio in (2)', 21: 'Manfredi: citati insieme in 1 frase' })
+    for (const [id, testo] of Object.entries({ 22: 'Manfredi: ha un ufficio in (2)', 21: 'Manfredi: citati insieme in 1 frase' })) expect(mappa().props('note')(Number(id))).toBe(testo)
     const colori = mappa().props('colori') as Record<number, string>
     expect(colori[21]).not.toBe(colori[22])
     expect(wrapper.find('.guida-mappa').text()).toBe('2 luoghi legati a Manfredi di Svevia, colorati per tipo di legame.')

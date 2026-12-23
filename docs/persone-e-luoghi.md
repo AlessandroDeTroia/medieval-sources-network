@@ -167,6 +167,32 @@ unisce con una linea i luoghi che hanno persone in comune. All'inizio è spenta;
 - Le linee sono grigie e in trasparenza (opacità tra 10 e 25%), sotto i cerchi, più tenui quando sono molte; quella scelta è scura. Una regione è un punto come una città, e due
   luoghi con le stesse coordinate non hanno una linea visibile: il loro legame si legge nel pannello.
 
+**Quanto tarda la risposta** (REQ-ANA-22). Misurata il 23 dicembre 2026 sulla rete intera del portale (785 persone, 1.036 legami,
+445 luoghi), dal rilascio del tasto o del dito al fotogramma in cui grafo e mappa sono tutt'e due aggiornati. Mediana, e tra
+parentesi il valore sotto cui sta il 95% delle prove, in millisecondi, con 12 prove per riga:
+
+| | prima | ora |
+|---|---|---|
+| computer, persona scelta nel grafo | 74 (136) | 46 (109) |
+| computer, luogo scelto sulla mappa | 54 (81) | 35 (78) |
+| telefono simulato, persona scelta nel grafo | 256 (376) | 178 (277) |
+| telefono simulato, luogo scelto sulla mappa | 266 (345) | 169 (223) |
+
+Con le menzioni inferite la rete è più grande: la persona scelta passa da 238 a 88 ms sul computer e da 455 a 252 ms sul
+telefono, il luogo da 78 a 68 e da 315 a 236 (8 prove per riga).
+
+- Sul **computer** il decimo di secondo è rispettato, tranne qualche prova. Sul **telefono** no: la risposta è più veloce di circa un
+  terzo ma resta sopra. Il telefono è simulato, con il processore rallentato di quattro volte e senza scheda grafica: un tocco che
+  non fa nulla vi costa già 37 ms, e le tele le disegna il processore. Su un telefono vero la misura è da fare.
+- Il tempo andava in lavoro ripetuto a ogni clic: il formato dei numeri rifatto per ogni luogo, i 445 cerchi della mappa
+  ricostruiti, le distanze tra tutti i luoghi, le coste ridisegnate, la rete rielaborata due volte. Ora i cerchi cambiano colore e
+  ordine senza essere rifatti, i suggerimenti si scrivono quando si aprono, e sul telefono prima si accendono le due viste
+  e poi si scorre alla scheda.
+- **Periodo, fonti e gli altri filtri** chiedono una rete nuova al server, e il decimo di secondo non vale per loro: la vista dice che si
+  sta aggiornando. Non sono compresi nella misura.
+- Si ripete con `frontend/scripts/misura-collegamento.mjs`, che legge i dati di un portale senza modificarli; `--radice` misura
+  un'altra copia dell'interfaccia sugli stessi dati, per il confronto.
+
 **Che cosa entra.** I legami hanno lo stesso ambito di Esplora: fonti, periodo, vista personale, schede escluse,
 schede ricondotte. Le relazioni dei passi seguono la regola delle reti: le inferenze del modulo non ancora riviste
 restano fuori, se non si chiedono (REQ-RET-03). Le presenze dei Regesta Imperii entrano come nella scheda del

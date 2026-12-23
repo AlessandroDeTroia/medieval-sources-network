@@ -158,12 +158,15 @@ function evidenzia() {
   anelli = new Set((props.anelli ?? []).map(String))
   // pochi nomi sempre in vista, perché non si coprano: gli altri compaiono avvicinandosi
   const nominati = new Set(props.colorBy === 'ponti' ? (props.ponti?.primi ?? []).slice(0, 5).map(String) : [])
-  g.updateEachNodeAttributes((n, a) => {
-    const segnato = fuoco.has(n) || n === props.selected
-    const { forceLabel: _f, highlighted: _h, ...resto } = a
-    return segnato ? { ...resto, forceLabel: true, highlighted: true } : nominati.has(n) ? { ...resto, forceLabel: true } : resto
+  // solo i nodi che cambiano: ogni aggiornamento di tutti farebbe rielaborare a Sigma l'intera rete una volta in più
+  const cambiati: [string, string, boolean][] = []
+  g.forEachNode((n, a) => {
+    const segnato = fuoco.has(n) || n === props.selected, nome = segnato || nominati.has(n)
+    if (!!a.forceLabel !== nome) cambiati.push([n, 'forceLabel', nome])
+    if (!!a.highlighted !== segnato) cambiati.push([n, 'highlighted', segnato])
   })
-  renderer?.refresh()
+  for (const [n, k, si] of cambiati) { if (si) g.setNodeAttribute(n, k, true); else g.removeNodeAttribute(n, k) }
+  renderer?.refresh({ schedule: true })               // un disegno solo, nel prossimo fotogramma, insieme alla mappa
 }
 
 // ------------------------------------------------------------------ sopra un nodo: i suoi vicini
@@ -419,8 +422,11 @@ function collegaEventi(r: Sigma) {
   r.on('enterEdge', () => { if (el.value) el.value.style.cursor = 'pointer' })
   r.on('leaveEdge', () => { if (el.value) el.value.style.cursor = '' })
   // il dito non «passa sopra»: senza questo, dopo uno spostamento la rete resterebbe spenta attorno al nodo di partenza
-  r.on('enterNode', ({ node, event }) => { if (colDito(event)) return; sopra.value = node; vicini = new Set(g?.neighbors(node) ?? []); r.refresh({ skipIndexation: true }) })
-  r.on('leaveNode', () => { sopra.value = null; vicini = new Set(); r.refresh({ skipIndexation: true }) })
+  r.on('enterNode', ({ node, event }) => { if (colDito(event)) return; sopra.value = node; vicini = new Set(g?.neighbors(node) ?? []); r.refresh({ skipIndexation: true, schedule: true }) })
+  r.on('leaveNode', () => {
+    if (sopra.value === null) return                  // col dito nessun nodo era in primo piano: niente da ridisegnare
+    sopra.value = null; vicini = new Set(); r.refresh({ skipIndexation: true, schedule: true })
+  })
   // trascinare un nodo: la cornice resta ferma mentre lo si sposta
   r.on('downNode', ({ node, event }) => {
     // col dito si parte quasi sempre da sopra un nodo: muove la rete, e trascina il nodo solo se è quello già scelto
@@ -714,11 +720,10 @@ watch([() => props.run, () => props.relazioni], ([run], [prima]) => {
   else { applicaRelazioni(); renderer?.refresh() }
 })
 watch(() => [props.sizeBy, props.colorBy, tema.value, props.primi, props.ponti], stile, { deep: true })
-watch(() => [props.focus, props.accesi, props.anelli], evidenzia, { deep: true })
 watch(() => props.morti, () => { nominaMorti(); renderer?.refresh() })
-watch(() => props.legame, () => { segnaLegame(); renderer?.refresh() })
+// una scelta cambia insieme nodo, legame e nodi accesi: un solo passaggio per tutti (REQ-ANA-22)
+watch(() => [props.focus, props.accesi, props.anelli, props.selected, props.legame], () => { segnaLegame(); evidenzia() }, { deep: true })
 watch(() => props.selected, s => {
-  evidenzia()
   if (s && s !== daQui) inquadra(s)                 // scelto dalla tabella o dal riquadro: lo si porta al centro
   daQui = null
 })

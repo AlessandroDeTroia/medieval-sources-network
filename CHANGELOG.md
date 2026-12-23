@@ -19,6 +19,7 @@ nelle citazioni di Esplora è quella di [CITATION.cff](CITATION.cff). Lo stato d
 - Con più domini l'indirizzo canonico resta quello di `MSN_URL_PUBBLICO` anche dopo l'esecuzione del JavaScript.
 - Le schede identificate dichiarano ai motori di ricerca il loro elemento di Wikidata.
 - La scelta della lingua ha l'aspetto degli altri comandi della testata: un globo con la sigla e una tendina, con la spunta sulla lingua in uso.
+- Esplora risponde più in fretta: scelta una persona o un luogo, grafo e mappa si aggiornano insieme in circa 50 millesimi di secondo sul computer; sul telefono il tempo scende di circa un terzo ([docs/persone-e-luoghi.md](docs/persone-e-luoghi.md)).
 
 ## 0.5.0 – 23 dicembre 2026
 

@@ -20,8 +20,8 @@ const props = defineProps<{
   accesi?: number[] | null
   /** il luogo scelto sulla mappa */
   scelto?: number | null
-  /** testo del suggerimento per i luoghi accesi, per esempio «3 frasi con Manfredi» */
-  note?: Record<number, string>
+  /** testo del suggerimento di un luogo, per esempio «3 frasi con Manfredi»: si chiede solo quando il suggerimento si apre */
+  note?: (id: number) => string
   /** colore dei luoghi secondo il tipo di legame, lo stesso della legenda (REQ-UI-15, REQ-ANA-37); senza, il blu dei luoghi */
   colori?: Record<number, string>
   /** luoghi da tenere sopra gli altri: quelli legati da più di una citazione, che sono pochi. Li distingue il colore, e restano
@@ -58,6 +58,9 @@ const RAGGIO_SCELTO = 6, RAGGIO_ACCESO = 4
 const RILIEVO_MIN = 3, RILIEVO_RAPPORTO = 1.6
 let cerchi: { segno: L.CircleMarker; peso: number; almeno: number; inRilievo: boolean }[] = []
 let distanza = Infinity
+/** Raggio e stile già dati a ogni cerchio: chi non cambia non si ridisegna. */
+let raggi = new WeakMap<L.CircleMarker, number>()
+let stili = new WeakMap<L.CircleMarker, string>()
 
 /** A ogni zoom i cerchi si adattano allo spazio tra i luoghi (REQ-ANA-34). */
 function ridimensionaCerchi() {
@@ -65,7 +68,10 @@ function ridimensionaCerchi() {
   const raggio = raggioLuoghi(cerchi.map(c => c.peso), distanza, map.getZoom())
   const misti = cerchi.some(c => !c.inRilievo)
   const rilievo = Math.max(RILIEVO_MIN, RILIEVO_RAPPORTO * raggio(0))
-  for (const c of cerchi) c.segno.setRadius(Math.max(c.almeno, misti && c.inRilievo ? rilievo : raggio(c.peso)))
+  for (const c of cerchi) {
+    const r = Math.max(c.almeno, misti && c.inRilievo ? rilievo : raggio(c.peso))
+    if (raggi.get(c.segno) !== r) { c.segno.setRadius(r); raggi.set(c.segno, r) }
+  }
 }
 
 /** Le linee tra i luoghi. Stanno sulla stessa tela dei cerchi, aggiunte prima: così restano sotto, e un clic su un luogo
@@ -90,37 +96,77 @@ function linee(): L.Polyline[] {
   })
 }
 
+/** Il cerchio di ogni luogo. Una scelta cambia colore, bordo e ordine dei cerchi che ci sono già: rifarli tutti a ogni clic
+ *  occupava gran parte del tempo tra il clic e la risposta (REQ-ANA-22). */
+let segni = new Map<number, L.CircleMarker>()
+let luoghiDisegnati: typeof props.places | null = null
+let ordine: number[] = []
+/** Quanti cerchi, dal fondo, stanno già nell'ordine nuovo: basta portare sopra gli altri, uno dopo l'altro. */
+function giaInOrdine(prima: number[], ora: number[]) {
+  let n = 0
+  for (const id of prima) if (id === ora[n]) n++
+  return n
+}
+const suggerimento = (p: (typeof props.places)[number], nota = props.note?.(p.id)) => `${p.label}${p.weight ? ` (${p.weight})` : ''}${nota ? ` · ${nota}` : ''}`
+
+/** I cerchi dei luoghi, senza ancora lo stile: solo quando i luoghi sono altri. */
+function creaCerchi() {
+  layer?.remove()
+  segni = new Map(props.places.map(p => [p.id, L.circleMarker([p.lat, p.lon], { renderer: tela, pane: PIANO, bubblingMouseEvents: false })   // il clic su un luogo non è anche un clic sullo sfondo
+    .bindTooltip(() => suggerimento(p))                         // il testo si scrive quando si apre
+    .on('click', () => emit('select', p.id)) as L.CircleMarker]))
+  layer = L.layerGroup([...segni.values()]).addTo(map!)
+  // confronta ogni luogo con tutti gli altri: non va rifatto a ogni scelta
+  distanza = distanzaTipica(props.places)
+  luoghiDisegnati = props.places
+  ordine = []
+}
+let tratti: L.LayerGroup | null = null
+/** Le linee disegnate, per non rifarle se non cambiano. */
+let trattiDi: unknown[] = []
+function disegnaLinee(): boolean {
+  const ora = [props.legami, props.legameScelto?.join(), props.places, tema.value]
+  if (ora.every((x, i) => x === trattiDi[i])) return false
+  trattiDi = ora
+  tratti?.remove()
+  const nuove = linee()
+  tratti = nuove.length ? L.layerGroup(nuove).addTo(map!) : null
+  return nuove.length > 0
+}
+
 function draw(inquadra = true) {
   if (!map) return
-  layer?.remove()
+  if (temaTerre !== tema.value) coloraTerre()
+  if (luoghiDisegnati !== props.places) creaCerchi()
+  const lineeNuove = disegnaLinee()
   const accesi = props.accesi ? new Set(props.accesi) : null
   const rilievo = new Set(props.rilievo)
   const luogo = cssVar('--place', '#1d5b7a'), spento = cssVar('--graph-muted', '#c4cad0')
-  const bordo = cssVar('--surface', '#ffffff')
+  const bordo = cssVar('--surface', '#ffffff'), inchiostro = cssVar('--ink', '#1c2127')
   // sopra il luogo scelto, poi gli accesi e quelli in rilievo; a pari condizione i meno citati, che i grandi altrimenti coprirebbero
   const piano = (id: number) => (props.scelto === id ? 3 : accesi?.has(id) ? 2 : rilievo.has(id) ? 1 : 0)
   const ordinati = [...props.places].sort((a, b) => piano(a.id) - piano(b.id) || (b.weight ?? 1) - (a.weight ?? 1))
-  cerchi = []
-  layer = L.layerGroup([...linee(), ...ordinati.map(p => {
-    const acceso = accesi?.has(p.id), io = props.scelto === p.id
-    const colore = accesi && !acceso && !io ? spento : props.colori?.[p.id] ?? luogo
-    const segno = L.circleMarker([p.lat, p.lon], {
-      renderer: tela, pane: PIANO, bubblingMouseEvents: false,       // il clic su un luogo non è anche un clic sullo sfondo
-      color: io ? cssVar('--ink', '#1c2127') : bordo, weight: io ? 3 : .8,
-      fillColor: colore, fillOpacity: accesi && !acceso && !io ? .45 : .8,
-    })
-    cerchi.push({ segno, peso: p.weight ?? 1, almeno: io ? RAGGIO_SCELTO : acceso ? RAGGIO_ACCESO : 0, inRilievo: rilievo.has(p.id) })
-    return segno
-      .bindTooltip(`${p.label}${p.weight ? ` (${p.weight})` : ''}${props.note?.[p.id] ? ` · ${props.note[p.id]}` : ''}`)
-      .on('click', () => emit('select', p.id))
-  })]).addTo(map)
+  cerchi = ordinati.map(p => {
+    const segno = segni.get(p.id)!, acceso = accesi?.has(p.id), io = props.scelto === p.id
+    const inOmbra = accesi && !acceso && !io
+    const stile = { color: io ? inchiostro : bordo, weight: io ? 3 : .8, fillColor: inOmbra ? spento : props.colori?.[p.id] ?? luogo, fillOpacity: inOmbra ? .45 : .8 }
+    const chiave = Object.values(stile).join()
+    if (stili.get(segno) !== chiave) { segno.setStyle(stile); stili.set(segno, chiave) }
+    if (segno.isTooltipOpen()) segno.getTooltip()?.update()
+    return { segno, peso: p.weight ?? 1, almeno: io ? RAGGIO_SCELTO : acceso ? RAGGIO_ACCESO : 0, inRilievo: rilievo.has(p.id) }
+  })
+  // chi viene dopo sta sopra; le linee appena aggiunte tornano sotto i cerchi
+  const nuovo = ordinati.map(p => p.id)
+  for (const c of cerchi.slice(lineeNuove ? 0 : giaInOrdine(ordine, nuovo))) c.segno.bringToFront()
+  ordine = nuovo
   if (inquadra && props.places.length) map.fitBounds(L.latLngBounds(props.places.map(p => [p.lat, p.lon] as [number, number])).pad(.2), { maxZoom: 9 })
-  distanza = distanzaTipica(props.places)
   ridimensionaCerchi()
-  coloraTerre()
 }
 
+/** Le terre cambiano colore solo con il tema: rifarle a ogni scelta ridisegnava tutte le coste. */
+let temaTerre = tema.value
 function coloraTerre() {
+  temaTerre = tema.value
   terre?.setStyle({ color: cssVar('--map-coast', '#9a8f7c'), weight: .7, fillColor: cssVar('--map-land', '#e8e1d3'), fillOpacity: 1 })
   if (el.value && sfondo.value === 'semplice') el.value.style.background = cssVar('--map-sea', '#f5f2ec')
 }
@@ -161,12 +207,12 @@ onMounted(() => {
 /** Si inquadra di nuovo solo se i luoghi sono altri: un cambio di soli valori non sposta la vista di chi sta guardando. */
 const quali = () => props.places.map(p => p.id).sort((a, b) => a - b).join()
 let inquadrati = quali()
-watch(() => [props.places, tema.value], () => {
-  const ora = quali()
+// un solo disegno anche quando cambiano insieme i luoghi e la scelta; i valori arrivano sempre nuovi, non modificati sul posto
+watch(() => [props.places, tema.value, props.accesi, props.scelto, props.note, props.colori, props.rilievo, props.legami, props.legameScelto], ([places], [prima]) => {
+  const ora = places === prima ? inquadrati : quali()
   draw(ora !== inquadrati)
   inquadrati = ora
 })
-watch(() => [props.accesi, props.scelto, props.note, props.colori, props.rilievo, props.legami, props.legameScelto], () => draw(false), { deep: true })
 /** Dopo un cambio di disposizione (grafo e mappa affiancati) la mappa ricalcola le sue misure. */
 function ridimensiona() { map?.invalidateSize() }
 let osserva: ResizeObserver | null = null
