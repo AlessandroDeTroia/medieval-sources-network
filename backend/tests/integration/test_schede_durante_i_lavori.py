@@ -142,6 +142,25 @@ def test_un_lavoro_nella_transazione_non_tocca_l_elenco_degli_altri(due, monkeyp
         assert cache.get(c.CHIAVE_SCHEDE) == g                                 # per gli altri non è cambiato nulla
 
 
+@pytest.mark.django_db(transaction=True)
+def test_dopo_un_annullamento_non_resta_nulla(monkeypatch):
+    """Ciò che un lavoro aveva scritto e annullato non si vede nella transazione dopo, che vede le proprie scritture."""
+    monkeypatch.setattr(c, "_in_un_lavoro", lambda: True)
+
+    def nomi():
+        return {x[0] for x in schede.indice([])["righe"]}
+    with transaction.atomic():
+        annullata = Entity.objects.create(kind="person", label="Annullata")
+        assert annullata.pk in nomi()
+        Entity.objects.create(kind="person", label="Non riletta")
+        transaction.set_rollback(True)
+    with transaction.atomic():
+        assert nomi() == set()
+        nuova = Entity.objects.create(kind="person", label="Nuova")
+        assert nomi() == {nuova.pk}
+    assert nomi() == {nuova.pk}
+
+
 def test_un_lavoro_prepara_l_elenco_prima_di_cambiarlo(due, lavoro):
     versioni = schede.id_versioni_in_uso()
     schede.scalda()

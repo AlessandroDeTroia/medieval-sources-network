@@ -98,6 +98,9 @@ def invalida(sender=None, instance=None, origin=None, versioni=None, **_kw) -> N
         return
     connessione = transaction.get_connection()
     alzate = _alzate()
+    if not _transazione_nota():                            # la prima scrittura: ciò che resta è di un'altra, chiusa
+        alzate.clear()
+        _locale.privata = None
     _sali([k for k in quali if k not in alzate])
     alzate.update(quali)
     in_coda = connessione.run_on_commit[-1] if connessione.run_on_commit else None
@@ -105,6 +108,11 @@ def invalida(sender=None, instance=None, origin=None, versioni=None, **_kw) -> N
         in_coda[1].aggiungi(quali)
     else:
         transaction.on_commit(_AlCommit(quali))
+
+
+def _transazione_nota() -> bool:
+    """Nella transazione aperta si è già scritto: Django toglie i richiami quando si conferma o si annulla."""
+    return any(isinstance(x[1], _AlCommit) for x in transaction.get_connection().run_on_commit)
 
 
 class _AlCommit:
@@ -140,7 +148,7 @@ def _menzioni_toccate(nome: str, instance, origin, versioni) -> list[str]:
 
 def _sali(quali: list[str]) -> None:
     for k in quali:
-        if k != CHIAVE_SCHEDE or not _in_un_lavoro():
+        if k != CHIAVE_SCHEDE or not (_in_un_lavoro() or getattr(_locale, "privata", None)):
             _incrementa(k)
         elif _in_transazione():
             # gli altri non vedono ancora nulla: si aggiorna al commit. Chi scrive, se rilegge, ha conti solo suoi
@@ -198,7 +206,7 @@ def chiave(tipo: str, dati: dict) -> str:
     g: int | str
     if tipo.startswith("schede-"):
         privata = getattr(_locale, "privata", None)
-        if privata and not _in_transazione():      # la transazione è finita
+        if privata and not (_in_transazione() and _transazione_nota()):      # quella transazione è finita
             privata = _locale.privata = None
         g = privata or generazione(CHIAVE_SCHEDE)
         _alzate().discard(CHIAVE_SCHEDE)
