@@ -44,6 +44,7 @@ import SceltaInFiltro from '../components/SceltaInFiltro.vue'
 import IconaAzione from '../components/IconaAzione.vue'
 import Rotella from '../components/Rotella.vue'
 import PlacesMap from '../components/PlacesMap.vue'
+import { legamiDaDisegnare, legamiTraLuoghi, luoghiDellePersone, personeInComune, type LegameLL } from '../rete-luoghi'
 import MatriceRete from '../components/MatriceRete.vue'
 import NetworkChecks from '../components/NetworkChecks.vue'
 import DocumentazioneRete from '../components/DocumentazioneRete.vue'
@@ -97,6 +98,8 @@ const misureAperte = ref(false)
 const selected = ref<string | null>(null)
 /** Luogo scelto sulla mappa (REQ-ANA-22). */
 const luogo = ref<number | null>(null)
+/** Legame tra due luoghi scelto sulla mappa (REQ-ANA-04). */
+const coppiaLuoghi = ref<[number, number] | null>(null)
 /** «Che cosa succede senza…»: esperimento sulla vista, i dati non cambiano. */
 const senza = ref<number | null>(null)
 const pannello = ref<'lettura' | 'nodo' | 'misure' | 'livelli'>('lettura')
@@ -296,7 +299,8 @@ function applyRoute() {
 }
 function applyVista() {
   const v = vistaDaIndirizzo(route.query as Record<string, unknown>)
-  if (v.modo !== vs.modo || v.domanda !== vs.domanda || v.mostra !== vs.mostra || String(v.tipiLuogo) !== String(vs.tipiLuogo)) Object.assign(vs, v)
+  if (v.modo !== vs.modo || v.domanda !== vs.domanda || v.mostra !== vs.mostra || String(v.tipiLuogo) !== String(vs.tipiLuogo)
+    || v.reteLuoghi !== vs.reteLuoghi) Object.assign(vs, v)
 }
 
 let timer: ReturnType<typeof setTimeout> | undefined
@@ -471,6 +475,7 @@ function alternaTipoLuogo(codice: string) {
   vs.tipiLuogo = tutti.every(k => accesi.has(k)) ? null : tutti.filter(k => accesi.has(k))
   void vai()
 }
+const SIGNIFICATO_RETE_LUOGHI = 'Due luoghi sono uniti se le stesse persone sono legate a entrambi, con i tipi di legame accesi: non dice che tra i luoghi ci fosse una strada, un viaggio o un rapporto.'
 /** Il pannello dei legami dentro la mappa: aperto con la sola mappa, chiuso accanto al grafo (dove la mappa è stretta);
  *  chi lo apre o lo chiude decide per quella vista. */
 const pannelloMappa = reactive<Record<string, boolean>>({})
@@ -501,17 +506,18 @@ const senzaCoordinate = computed(() => {
 })
 const luogoScelto = computed(() => luoghiMappa.value.find(l => l.id === luogo.value)
   ?? (collegamenti.value?.luoghi ?? []).find(l => l.id === luogo.value) ?? null)
-function scegliLuogo(id: number) { luogo.value = id; selected.value = null; legameScelto.value = null; pannello.value = 'nodo' }
+function scegliLuogo(id: number) { luogo.value = id; selected.value = null; legameScelto.value = null; coppiaLuoghi.value = null; pannello.value = 'nodo' }
 function scegliNodo(id: string) {
   selected.value = id
   luogo.value = null
   legameScelto.value = null
+  coppiaLuoghi.value = null
   pannello.value = 'nodo'
 }
-function togliSelezione() { selected.value = null; luogo.value = null; legameScelto.value = null }
+function togliSelezione() { selected.value = null; luogo.value = null; legameScelto.value = null; coppiaLuoghi.value = null }
 /** Clic sullo sfondo del grafo o della mappa, o Esc: via la scelta, e il riquadro torna alla lettura della domanda. */
 function sfondo() {
-  if (selected.value === null && luogo.value === null && legameScelto.value === null) return
+  if (selected.value === null && luogo.value === null && legameScelto.value === null && coppiaLuoghi.value === null) return
   togliSelezione()
   if (pannello.value === 'nodo') pannello.value = 'lettura'
 }
@@ -764,7 +770,7 @@ const disegnato = (id: number) => !!adj.value?.vicini.has(id)
 const legameScelto = ref<[number, number] | null>(null)
 function scegliLegame(a: number, b: number) {
   legameScelto.value = a < b ? [a, b] : [b, a]
-  selected.value = null; luogo.value = null
+  selected.value = null; luogo.value = null; coppiaLuoghi.value = null
   pannello.value = 'nodo'
 }
 const CERTEZZA: Record<string, string> = { low: 'bassa', medium: 'media', high: 'alta' }
@@ -818,6 +824,7 @@ const personeDelLuogo = computed(() => luogo.value === null ? new Map<number, Pe
   : personePerTipo(legamiPL.value, legamiTipizzati.value, luogo.value, tipiLuogoAccesi.value))
 const accesiGrafo = computed<number[] | null>(() => {
   if (dettaglioLegame.value) return [dettaglioLegame.value.a, dettaglioLegame.value.b]
+  if (dettaglioCoppia.value) return dettaglioCoppia.value.persone.map(p => p.id)
   if (luogo.value !== null) return [...personeDelLuogo.value.keys()]
   if (selected.value && adj.value?.vicini.has(Number(selected.value)))
     return [Number(selected.value), ...adj.value.vicini.get(Number(selected.value))!.keys()]
@@ -837,7 +844,47 @@ const coloriMappa = computed<Record<number, string>>(() => ({
   ...Object.fromEntries([...legamiDeiLuoghi.value.entries()].map(([id, t]) => [id, coloriTipiLuogo.value[tipoPrincipale(t)]])),
 }))
 const rilievoMappa = computed(() => [...legamiDeiLuoghi.value.entries()].filter(([, t]) => tipoPrincipale(t) !== COPRESENZA_LUOGO).map(([id]) => id))
-const accesiMappa = computed<number[] | null>(() => chiSullaMappa.value.length ? [...luoghiLegati.value.keys()] : null)
+// Rete tra luoghi (REQ-ANA-04): luoghi uniti dalle persone legate a entrambi, con gli stessi filtri e tipi di legame della mappa.
+const conReteLuoghi = computed(() => !!vs.reteLuoghi)
+const personeELuoghi = computed(() => conReteLuoghi.value && conMappa.value
+  ? luoghiDellePersone(legamiPL.value, legamiTipizzati.value, tipiLuogoAccesi.value, new Set(luoghiMappa.value.map(l => l.id))) : new Map<number, Set<number>>())
+const tuttiLegamiLuoghi = computed(() => legamiTraLuoghi(personeELuoghi.value))
+/** Quelli disegnati: di tutta la mappa, del luogo scelto, o tra i luoghi della persona scelta. */
+const reteLuoghi = computed(() => legamiDaDisegnare(tuttiLegamiLuoghi.value, typeof vs.reteLuoghi === 'number' ? vs.reteLuoghi : null,
+  luogo.value, chiSullaMappa.value.length ? new Set(luoghiLegati.value.keys()) : null))
+function alternaReteLuoghi() { vs.reteLuoghi = vs.reteLuoghi ? null : 'auto'; coppiaLuoghi.value = null; void vai() }
+/** Un numero non valido, o il campo vuoto, riporta alla soglia automatica. */
+function cambiaSoglia(e: Event) {
+  const n = Math.round(Number((e.target as HTMLInputElement).value))
+  vs.reteLuoghi = Number.isFinite(n) && n >= 1 ? Math.min(n, 99999) : 'auto'
+  void vai()
+}
+/** I luoghi più uniti a quello scelto, con le persone in comune. */
+const luoghiUniti = computed(() => luogo.value === null ? []
+  : tuttiLegamiLuoghi.value.filter(([a, b]) => a === luogo.value || b === luogo.value).map(([a, b, n]) => [a === luogo.value ? b : a, n] as [number, number]))
+/** Il legame tra due luoghi scelto, con chi li unisce; sparisce da sé se i filtri lo tolgono. */
+const dettaglioCoppia = computed(() => {
+  const c = coppiaLuoghi.value
+  if (!c) return null
+  const persone = personeInComune(personeELuoghi.value, c[0], c[1])
+  return persone.length ? { a: c[0], b: c[1], persone } : null
+})
+function scegliCoppia(a: number, b: number) {
+  togliSelezione()
+  coppiaLuoghi.value = a < b ? [a, b] : [b, a]
+  pannello.value = 'nodo'
+}
+/** Linee sulla mappa; scelto un legame resta visibile anche se la soglia, senza il luogo di prima, non lo mostrerebbe. */
+const lineeMappa = computed<LegameLL[]>(() => {
+  const d = dettaglioCoppia.value, l = reteLuoghi.value.legami
+  return d && !l.some(([a, b]) => a === d.a && b === d.b) ? [...l, [d.a, d.b, d.persone.length]] : l
+})
+const accesiMappa = computed<number[] | null>(() => {
+  if (chiSullaMappa.value.length && !dettaglioCoppia.value) return [...luoghiLegati.value.keys()]
+  if (dettaglioCoppia.value) return [dettaglioCoppia.value.a, dettaglioCoppia.value.b]
+  if (luogo.value !== null && reteLuoghi.value.legami.length) return [...new Set(reteLuoghi.value.legami.flatMap(([a, b]) => [a, b]))]
+  return null
+})
 const unitaPlurale = computed(() => ({ sentence: 'frasi', paragraph: 'paragrafi', document: 'documenti' } as Record<string, string>)[q.unita])
 const pesoUnita = (w: number) => volte(w, UNIT_SHORT[q.unita], unitaPlurale.value)
 const noteMappa = computed(() => {
@@ -847,6 +894,7 @@ const noteMappa = computed(() => {
 })
 const soloCopresenza = computed(() => [...tipiLuogoAccesi.value].every(k => k === COPRESENZA_LUOGO || !tipiLuogo.value.find(t => t.codice === k)?.coppie))
 const guidaMappa = computed(() => {
+  if (dettaglioCoppia.value) return `${nomeLuogo(dettaglioCoppia.value.a)} – ${nomeLuogo(dettaglioCoppia.value.b)}: nel grafo restano accese le persone legate a entrambi.`
   if (tipiLuogoAccesi.value.size && !luoghiMappa.value.length) return 'Nessun luogo con i filtri e i tipi di legame accesi.'
   if (!tipiLuogoAccesi.value.size) return 'Nessun tipo di legame acceso: accendine uno nella legenda per vedere i luoghi delle persone.'
   const uno = luoghiLegati.value.size === 1
@@ -882,6 +930,7 @@ const luoghiScelto = computed(() => selected.value
 const nomeLuogo = (id: number) => (collegamenti.value?.luoghi ?? []).find(l => l.id === id)?.label
   ?? luoghiMappa.value.find(l => l.id === id)?.label
   ?? collegamenti.value?.nodes.find(n => n[0] === id)?.[1] ?? `luogo ${id}`
+const nomePersona = (id: number) => collegamenti.value?.nodes.find(n => n[0] === id)?.[1] ?? nomeDi(id)
 const effetto = computed(() => senza.value !== null && disegnabile.value ? effettoSenza(disegnabile.value, senza.value) : null)
 function alternaSenza(id: number) { senza.value = senza.value === id ? null : id }
 
@@ -983,6 +1032,7 @@ const scheda = computed(() => [
   ['Lettura', (letturaDomanda.value?.frasi ?? []).join(' ')],
   ...(conMappa.value && significatiAccesi.value.length
     ? [['Legami persona–luogo', significatiAccesi.value.map(t => `${t.etichetta}${t.origine === 'esterno' ? ' (dato esterno)' : ''}: ${t.significato}`).join('; ')]] : []),
+  ...(conMappa.value && conReteLuoghi.value ? [['Rete tra luoghi', `${SIGNIFICATO_RETE_LUOGHI} Disegnati ${volte(reteLuoghi.value.legami.length, 'legame', 'legami')} su ${num(reteLuoghi.value.totale)}, con almeno ${volte(reteLuoghi.value.soglia, 'persona', 'persone')} in comune.`]] : []),
   ['Avvertenze', `${narrativa.value ? 'Rete secondo l\'autore della fonte narrativa. ' : ''}La co-presenza dice chi è citato con chi, non che rapporto c'era.${q.inferenze ? ' Comprende menzioni inferite.' : ''}${vitaAttiva.value ? ` Solo persone in vita secondo le date degli archivi esterni: ${num(vitaAttiva.value.tolte_totale ?? 0)} tolte; ${num(vitaAttiva.value.senza_date)} mostrate senza date note.` : ''}${q.ereditate && result.value?.date?.documenti_con_data_ereditata ? ` Nel periodo il ${pct(result.value.date.quota_peso_ereditato)} del peso viene da date ereditate dalla fonte o dalla raccolta (${result.value.date.documenti_con_data_ereditata} documenti): vale per tutta l'opera, non per il passo, e può mettere insieme persone di tempi diversi.` : ''}`],
   ['Licenze', 'dati derivati CC BY-NC-SA 4.0 · software AGPL-3.0-or-later'],
   ['Attribuzione', CREDITI_TESTO],
@@ -1389,7 +1439,8 @@ onBeforeUnmount(() => {
             <!-- legenda e tipi di legame stanno in un pannello dentro la mappa: fuori la schiacciavano -->
             <div v-if="ambitoConLuoghi || luoghiMappa.length" class="mappa-con-pannello">
               <PlacesMap class="mappa-luoghi" :places="luoghiMappa" :accesi="accesiMappa" :scelto="luogo" :note="noteMappa" :colori="coloriMappa"
-                         :rilievo="rilievoMappa" @select="scegliLuogo" @deselect="sfondo" />
+                         :rilievo="rilievoMappa" :legami="lineeMappa" :legame-scelto="dettaglioCoppia ? [dettaglioCoppia.a, dettaglioCoppia.b] : null"
+                         @select="scegliLuogo" @select-legame="scegliCoppia" @deselect="sfondo" />
               <!-- un pulsante e non <details>: lo stato aperto/chiuso è solo quello della vista, senza dipendere
                    da come ogni browser fa scattare l'evento «toggle» quando la vista cambia -->
               <div class="pannello-mappa" :class="{ aperto: pannelloMappaAperto }">
@@ -1399,6 +1450,18 @@ onBeforeUnmount(() => {
                     v-for="t in tipiLuogo.filter(x => tipiLuogoAccesi.has(x.codice) && x.coppie)" :key="t.codice"
                     class="campione" :style="{ background: coloriTipiLuogo[t.codice] }"></span></span>Legami
                   <small class="muted">{{ tipiLuogo.filter(x => tipiLuogoAccesi.has(x.codice) && x.coppie).length }} di {{ tipiLuogo.filter(x => x.coppie).length }}</small></button>
+                <!-- sempre visibile, anche a pannello chiuso: accende le linee tra i luoghi (REQ-ANA-04) -->
+                <div class="rete-luoghi">
+                  <button type="button" class="accendi-rete" :aria-pressed="conReteLuoghi" :title="SIGNIFICATO_RETE_LUOGHI" @click="alternaReteLuoghi">
+                    <span class="linea" aria-hidden="true"></span>Rete tra luoghi</button>
+                  <template v-if="conReteLuoghi">
+                    <label class="soglia">almeno <input type="number" min="1" :max="tuttiLegamiLuoghi[0]?.[2] ?? 1" :value="reteLuoghi.soglia"
+                      aria-label="Persone in comune, almeno" @change="cambiaSoglia" /> {{ reteLuoghi.soglia === 1 ? 'persona' : 'persone' }} in comune</label>
+                    <small class="muted conta-luoghi" role="status">{{ num(reteLuoghi.legami.length) }} di {{ volte(reteLuoghi.totale, 'legame', 'legami') }}<template
+                      v-if="reteLuoghi.tagliati">, i più forti</template><template v-if="typeof vs.reteLuoghi === 'number'"> · <button type="button" class="link"
+                      @click="vs.reteLuoghi = 'auto'; vai()">soglia automatica</button></template></small>
+                  </template>
+                </div>
                 <div v-show="pannelloMappaAperto" id="pannello-mappa-corpo" class="corpo-pannello">
                 <p class="guida-mappa">{{ guidaMappa }}</p>
                 <div v-if="tipiLuogo.length > 1" class="tipi-luogo" role="group" aria-label="Tipi di legame tra persone e luoghi">
@@ -1412,6 +1475,8 @@ onBeforeUnmount(() => {
                 <p v-if="luoghiSenzaPersone.length" class="senza-persone"><span class="campione" :style="{ background: coloreSenzaPersone }" aria-hidden="true"></span>{{
                   volte(luoghiSenzaPersone.length, 'luogo citato', 'luoghi citati') }} senza persone {{ UNIT_LABEL[q.unita] }}</p>
                 <PerSaperneDiPiu v-if="significatiAccesi.length" class="significati-mappa">
+                  <p v-if="conReteLuoghi" class="significato-rete-luoghi"><strong>Rete tra luoghi</strong>. {{ SIGNIFICATO_RETE_LUOGHI }} Chi è legato a molti luoghi
+                    li unisce tutti tra loro: per questo si parte dai legami con più persone in comune. Una regione è disegnata come un punto.</p>
                   <p>Un luogo legato in più modi ha il colore del legame che dice di più: presenza, ufficio, signoria, origine, poi la citazione.</p>
                   <ul class="significati">
                     <li v-for="t in significatiAccesi" :key="t.codice"><strong>{{ t.etichetta }}</strong>: {{ t.significato }}<template
@@ -1731,6 +1796,16 @@ onBeforeUnmount(() => {
             </tbody></table>
             <RouterLink v-if="!visitatore" :to="{ name: 'scheda', params: { id: selectedRow.id } }">Apri la scheda</RouterLink>
           </template>
+          <template v-else-if="dettaglioCoppia">
+            <h2 class="luogo legame-titolo"><button type="button" class="link" @click="scegliLuogo(dettaglioCoppia.a)">{{ nomeLuogo(dettaglioCoppia.a) }}</button> –
+              <button type="button" class="link" @click="scegliLuogo(dettaglioCoppia.b)">{{ nomeLuogo(dettaglioCoppia.b) }}</button></h2>
+            <p>{{ volte(dettaglioCoppia.persone.length, 'persona legata', 'persone legate') }} a entrambi i luoghi con i tipi di legame accesi.</p>
+            <p class="muted small titolo-primi">Chi li unisce, da chi è legato a meno luoghi</p>
+            <ul class="primi persone-coppia"><li v-for="p in dettaglioCoppia.persone.slice(0, 20)" :key="p.id">
+              <button type="button" class="link" @click="scegliNodo(String(p.id))">{{ nomePersona(p.id) }}</button>{{ ' ' }}<small class="muted">{{ volte(p.luoghi, 'luogo', 'luoghi') }}</small></li></ul>
+            <p v-if="dettaglioCoppia.persone.length > 20" class="muted small">E altre {{ dettaglioCoppia.persone.length - 20 }}.</p>
+            <p class="avviso small">{{ SIGNIFICATO_RETE_LUOGHI }}</p>
+          </template>
           <template v-else-if="luogoScelto">
             <h2 class="luogo">{{ luogoScelto.label }}</h2>
             <p><template v-if="contaMenzioni && 'weight' in luogoScelto && luogoScelto.weight">Citato {{ volte(luogoScelto.weight, 'volta', 'volte') }} {{ q.persone.length ? 'con le persone scelte' : 'nell\'ambito' }}; </template>{{ volte(personeDelLuogo.size, 'persona legata', 'persone legate') }}
@@ -1739,7 +1814,12 @@ onBeforeUnmount(() => {
               <p class="muted small titolo-primi">Persone legate</p>
               <ul class="primi"><li v-for="[id, t] in [...personeDelLuogo.entries()].slice(0, 10)" :key="id">
                 <span class="campione" :style="{ background: coloriTipiLuogo[tipoPrincipale(t)] }" aria-hidden="true"></span>
-                <button type="button" class="link" @click="scegliNodo(String(id))">{{ collegamenti?.nodes.find(n => n[0] === id)?.[1] ?? nomeDi(id) }}</button>{{ ' ' }}<small class="muted">{{ descrivi(t) }}</small></li></ul>
+                <button type="button" class="link" @click="scegliNodo(String(id))">{{ nomePersona(id) }}</button>{{ ' ' }}<small class="muted">{{ descrivi(t) }}</small></li></ul>
+            </template>
+            <template v-if="luoghiUniti.length">
+              <p class="muted small titolo-primi">Luoghi con più persone in comune</p>
+              <ul class="primi luoghi-uniti"><li v-for="[id, n] in luoghiUniti.slice(0, 8)" :key="id">
+                <button type="button" class="link" @click="scegliCoppia(luogoScelto.id, id)">{{ nomeLuogo(id) }}</button>{{ ' ' }}<small class="muted">{{ volte(n, 'persona', 'persone') }}</small></li></ul>
             </template>
             <p v-if="relazioniInArrivo" class="small"><Rotella testo="Cerco le relazioni…" /></p>
             <ProfiloLivelli v-if="profilo.length" :gruppi="profilo" :io="sceltoId" :disegnato="disegnato"
@@ -1749,7 +1829,7 @@ onBeforeUnmount(() => {
           </template>
           <p v-else class="muted">Tocca una persona nel grafo o un luogo sulla mappa, o un legame per vederne tipi e prove; un clic sullo sfondo toglie
             la scelta. Grafo e mappa si rispondono: chi scegli da una parte si accende dall'altra. Chi non è disegnato si cerca con «trova un nodo».</p>
-          <button v-if="selectedRow || luogoScelto || dettaglioLegame" type="button" class="link togli-sel" @click="togliSelezione">Togli la selezione</button>
+          <button v-if="selectedRow || luogoScelto || dettaglioLegame || dettaglioCoppia" type="button" class="link togli-sel" @click="togliSelezione">Togli la selezione</button>
         </template>
 
         <template v-else-if="pannello === 'misure' && avanzata">
@@ -1925,14 +2005,20 @@ legend { font-size: .85rem; color: var(--muted); margin-bottom: .2rem; padding: 
 .pannello-mappa .tipi-luogo { flex-direction: column; align-items: stretch; flex-wrap: nowrap; }
 .pannello-mappa .tipo-luogo { justify-content: flex-start; text-align: left; }
 .pannello-mappa .tipo-luogo small { margin-left: auto; }
+.rete-luoghi { display: flex; flex-wrap: wrap; align-items: center; gap: .15rem .4rem; margin: .1rem 0 .3rem; }
+.rete-luoghi .linea { width: .9rem; border-top: 2px solid var(--map-link); flex: none; }
+.accendi-rete[aria-pressed=false] .linea { opacity: .4; }
+.rete-luoghi .soglia { display: inline-flex; flex-direction: row; align-items: center; white-space: nowrap; color: var(--muted); gap: .25rem; font-size: .8rem; margin: 0; }
+.rete-luoghi input { width: 3.2rem; min-height: 0; padding: .05rem .25rem; font-size: .8rem; }
+.rete-luoghi .link { font-size: inherit; }
 .significati-mappa { margin: .2rem 0; }
 .caricando-mappa { position: absolute; left: 3rem; top: .5rem; z-index: 1001; margin: 0; background: var(--surface); padding: .1rem .4rem; border-radius: 4px; }
 .guida-mappa { color: var(--muted); margin: 0 0 .35rem; max-width: none; line-height: 1.35; }
 .senza-persone { margin: 0 0 .3rem; padding-left: .5rem; color: var(--muted); }
 .tipi-luogo { display: flex; flex-wrap: wrap; gap: .3rem; margin: 0 0 .3rem; }
-.tipo-luogo { display: inline-flex; align-items: center; gap: .3rem; min-height: 0; padding: .15rem .5rem; font-size: .8rem;
+.tipo-luogo, .accendi-rete { display: inline-flex; align-items: center; gap: .3rem; min-height: 0; padding: .15rem .5rem; font-size: .8rem;
   background: var(--surface); color: var(--muted); border: 1px solid var(--line); border-radius: 999px; }
-.tipo-luogo[aria-pressed=true] { color: var(--ink); border-color: var(--ink); }
+.tipo-luogo[aria-pressed=true], .accendi-rete[aria-pressed=true] { color: var(--ink); border-color: var(--ink); }
 .tipo-luogo[aria-pressed=false] .campione { opacity: .25; }
 .tipo-luogo:disabled { opacity: .45; cursor: default; }
 .campione { display: inline-block; width: .7rem; height: .7rem; border-radius: 50%; flex: none; vertical-align: -.05rem; margin-right: .25rem; }
