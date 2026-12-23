@@ -308,6 +308,7 @@ sezioni:
       - {id: REQ-UI-48, stato: implementato, titolo: "«Come citare» in piccolo nel piè di pagina di ogni pagina, con la stessa forma di Textor: autori Alessandro De Troia e Fulvio Delle Donne, CESURA per esteso, descrizione, versione del rilascio, indirizzo https://network.cesura.info e responsabilità scientifica dei curatori delle edizioni (richieste del 23 dicembre 2026)"}
       - {id: REQ-UI-49, stato: implementato, titolo: "Pagina «Il progetto» (/progetto): che cos'è il portale, i motivi, le fonti, come leggere le reti, gli autori, le licenze e i collegamenti a CESURA, Textor e Mezzogiorno medievale; con il portale riservato si apre anche ai visitatori insieme a Esplora, entra negli indici con lei e non rimanda a sezioni chiuse (richiesta di Alessandro De Troia, 23 dicembre 2026; docs/interfaccia.md)"}
       - {id: REQ-UI-50, stato: implementato, titolo: "Periodo, date ereditate e «solo persone in vita» stanno con la linea del tempo, sotto il grafo, e non più nella colonna dei filtri: una riga breve con i due campi per scrivere anni precisi, anche da tastiera, le due scelte e gli avvisi, con le spiegazioni a richiesta (richiesta di Alessandro De Troia, 23 dicembre 2026; docs/esplora-interfaccia.md)"}
+      - {id: REQ-UI-53, stato: implementato, titolo: "Icona del portale in stile 8 bit, la stessa nella scheda del browser e accanto al nome nella testata: una rete a forma di clessidra sopra una mappa (richiesta di Alessandro De Troia, 23 dicembre 2026; docs/interfaccia.md)"}
 
   - id: NF
     titolo: Requisiti non funzionali

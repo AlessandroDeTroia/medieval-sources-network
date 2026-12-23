@@ -20,6 +20,9 @@ import { avviaControllo, fermaControllo } from './notifiche'
 import { avviaDaDecidere, cifra, daDecidere, descrivi, fermaDaDecidere } from './proposte'
 import { esci, sessione, sezionePubblica } from './sessione'
 
+// l'icona accanto al nome è la stessa della scheda del browser (REQ-UI-53): un file solo, public/favicon.svg
+const ICONA = `${import.meta.env.BASE_URL}favicon.svg`
+
 const VOCI = [
   { a: '/', nome: 'Fonti', titolo: 'Fonti e corpus', icona: Library, esatto: true },
   { a: '/schede', nome: 'Schede', titolo: 'Schede di persone e gruppi', icona: Users, esatto: false },
@@ -54,7 +57,7 @@ async function chiudiSessione() {
 <template>
   <AttributionBand />
   <header class="site">
-    <RouterLink to="/" class="brand"><span class="brand-lungo">Medieval Sources Network</span><span class="brand-corto" aria-hidden="true">MSN</span></RouterLink>
+    <RouterLink to="/" class="brand"><img class="brand-icona" :src="ICONA" alt="" width="32" height="32" /><span class="brand-lungo">Medieval Sources Network</span><span class="brand-corto" aria-hidden="true">MSN</span></RouterLink>
     <nav v-if="voci.length" class="principale" aria-label="Sezioni del portale">
       <RouterLink v-for="v in voci" :key="v.a" :to="v.a" :title="titoloVoce(v)" :aria-label="titoloVoce(v)"
                   :class="{ attiva: v.esatto ? route.path === v.a || route.path.startsWith('/lettore') : route.path.startsWith(v.a) }">
