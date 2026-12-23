@@ -6,7 +6,8 @@
      arrivano con un'animazione. Un clic sullo sfondo (o Esc) toglie la scelta. Le relazioni dichiarate dalle fonti (parentele,
      uffici, signorie) hanno il colore del loro livello, a tinta piena se dichiarate o convalidate, chiara se inferite; un
      clic su un legame lo sceglie (REQ-ANA-17). Con «fissa» i nodi già disposti restano dove sono: accendere o spegnere un
-     livello si confronta sullo stesso disegno. Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516). -->
+     livello si confronta sullo stesso disegno. Chi muore nel periodo ha un cerchio tratteggiato attorno e l'anno nel nome
+     (REQ-ANA-35). Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516). -->
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import Graph from 'graphology'
@@ -35,6 +36,8 @@ const props = defineProps<{
   semplice?: boolean
   /** relazioni dichiarate da disegnare sopra la co-presenza, con il colore del loro livello; «inferita» a tinta chiara */
   relazioni?: { a: number; b: number; colore: string; inferita?: boolean }[] | null
+  /** con «solo persone in vita»: chi muore dentro il periodo scelto, con l'anno (REQ-ANA-35) */
+  morti?: Map<number, string> | null
   /** la disposizione resta ferma: niente forze se i nodi sono già noti, i nuovi accanto ai vicini (REQ-ANA-17) */
   fissa?: boolean
   /** il legame scelto, in risalto */
@@ -169,6 +172,8 @@ let vicini = new Set<string>()
 const senzaArchi = ref(false)
 let accesi: Set<string> | null = null
 let anelli = new Set<string>()
+/** Vero per i nodi in secondo piano: lontani da quello sotto il puntatore, o fuori da quelli da tenere accesi. */
+const attenuato = (n: string) => sopra.value ? n !== sopra.value && !vicini.has(n) : !anelli.has(n) && !!accesi && !accesi.has(n)
 function nodeReducer(n: string, a: Record<string, unknown>) {
   if (sopra.value) {
     if (n === sopra.value || vicini.has(n)) return a
@@ -211,6 +216,39 @@ function segnaLegame() {
   scelto = l && g && g.hasNode(String(l[0])) && g.hasNode(String(l[1])) ? g.edge(String(l[0]), String(l[1])) ?? null : null
 }
 
+// ------------------------------------------------------------------ chi muore dentro il periodo (REQ-ANA-35)
+/** L'anno accanto al nome: «Manfredi †1266». */
+function nominaMorti() {
+  g?.updateEachNodeAttributes((n, a) => {
+    const anno = props.morti?.get(Number(n))
+    return { ...a, label: anno ? `${a.nome} †${anno}` : a.nome }
+  })
+}
+/** Un cerchio tratteggiato attorno al nodo, su un piano sotto i nomi: colore e grandezza restano alle misure. */
+function cerchiaMorti(r: Sigma, tela: HTMLCanvasElement) {
+  const x = tela.getContext('2d')
+  if (!x) return
+  const scala = window.devicePixelRatio || 1
+  const { width, height } = r.getDimensions()
+  tela.width = width * scala                     // assegnare la misura pulisce anche il disegno di prima
+  tela.height = height * scala
+  tela.style.width = `${width}px`
+  tela.style.height = `${height}px`
+  if (!g || !props.morti?.size) return
+  x.scale(scala, scala)
+  x.strokeStyle = c.label
+  x.lineWidth = 1.5
+  x.setLineDash([3, 2.5])
+  for (const id of props.morti.keys()) {
+    const n = String(id)
+    if (!g.hasNode(n) || attenuato(n)) continue
+    const a = g.getNodeAttributes(n), p = r.graphToViewport({ x: a.x, y: a.y })
+    x.beginPath()
+    x.arc(p.x, p.y, r.scaleSize(a.size) + 3, 0, 2 * Math.PI)
+    x.stroke()
+  }
+}
+
 // ------------------------------------------------------------------ relazioni dichiarate sopra la co-presenza
 /** Una coppia già citata insieme prende il colore del livello; una coppia legata senza essere citata insieme riceve
  *  un arco in più, senza peso (non tira i nodi nelle forze). Togliendo le relazioni la rete torna com'era. */
@@ -250,7 +288,7 @@ function costruisci() {
     if (!noto) mancanti++
     const angle = (2 * Math.PI * i) / n                    // posizione iniziale deterministica
     g!.addNode(key, {
-      label, menzioni, tipo, inferite, comunita: props.run.measures[key]?.comunita ?? 0,
+      label, nome: label, menzioni, tipo, inferite, comunita: props.run.measures[key]?.comunita ?? 0,
       x: noto?.x ?? Math.cos(angle), y: noto?.y ?? Math.sin(angle), size: 3, color: c.other,
     })
   })
@@ -260,6 +298,7 @@ function costruisci() {
       g.addEdge(ka, kb, { weight: w, size: 1, color: c.edge })                 // lo spessore lo dà stile()
   }
   applicaRelazioni()
+  nominaMorti()
   stile()
   // con la disposizione ferma i nodi noti non si muovono: niente forze, i nuovi accanto ai vicini o in un anello attorno
   const ferma = !!props.fissa && mancanti < g.order
@@ -297,6 +336,8 @@ function costruisci() {
     return
   }
   collegaEventi(renderer)
+  const r = renderer, tela = r.createCanvas('morti', { beforeLayer: 'labels', style: { pointerEvents: 'none' } })
+  r.on('afterRender', () => cerchiaMorti(r, tela))
   if (mancanti && !ferma && g.order > 1 && g.order <= SUBITO) staccaNodi()
   salvaPosizioni()
   if (mancanti && !ferma && g.order > SUBITO) forze({ maxIter: 300, maxMs: 8000 })
@@ -594,6 +635,7 @@ watch([() => props.run, () => props.relazioni], ([run], [prima]) => {
 })
 watch(() => [props.sizeBy, props.colorBy, tema.value, props.primi, props.ponti], stile, { deep: true })
 watch(() => [props.focus, props.accesi, props.anelli], evidenzia, { deep: true })
+watch(() => props.morti, () => { nominaMorti(); renderer?.refresh() })
 watch(() => props.legame, () => { segnaLegame(); renderer?.refresh() })
 watch(() => props.selected, s => {
   evidenzia()
