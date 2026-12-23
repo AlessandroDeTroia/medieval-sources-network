@@ -12,8 +12,9 @@ import { get, post, type Attivita, type StatoVersioni } from '../api'
 import { durata, segui as seguiLavoro, vivaPer } from '../attivita'
 import { usaAttesa } from '../attesa'
 import {
-  NOMI_PORTALI, STATI, conteggi, filtra, ordina, pagina, type Edizione, type Faccetta, type Filtri, type Ordine,
+  NOMI_PORTALI, PER_PAGINA, STATI, conteggi, filtra, ordina, pagina, type Edizione, type Faccetta, type Filtri, type Ordine,
 } from '../catalogo'
+import { mostraRiga } from '../riga'
 import Rotella from './Rotella.vue'
 import FonteVersioni from './FonteVersioni.vue'
 import VersioniInUso from './VersioniInUso.vue'
@@ -79,8 +80,19 @@ function fonteCambiata(nuova: StatoVersioni) {
   segnaStato(nuova)
 }
 const daAprire = computed(() => Number(route?.query.fonte) || null)
-/** Dall'indirizzo: ?fonte=… apre le versioni di quella fonte (le notifiche), ?stato=… e ?q=… filtrano il catalogo. */
+/** L'edizione nominata dall'indirizzo, dove portano le importazioni tra le attività (REQ-UI-44). */
+const cercata = computed(() => Number(route?.query.edizione) || null)
+async function mostraEdizione(id: number) {
+  azzera()
+  await nextTick()                                 // togliere i filtri riporta alla prima pagina: poi si va alla sua
+  const i = visibili.value.findIndex(e => e.id === id)
+  if (i < 0) return
+  n.value = Math.floor(i / PER_PAGINA) + 1
+  await mostraRiga(`edizione-${id}`)
+}
+/** Dall'indirizzo: ?edizione=… mostra la riga di quell'edizione, ?fonte=… apre le versioni di quella fonte (le notifiche), ?stato=… e ?q=… filtrano il catalogo. */
 async function daIndirizzo() {
+  if (cercata.value) return mostraEdizione(cercata.value)
   const id = daAprire.value
   const stato = String(route?.query.stato ?? '')
   if (id) {
@@ -93,7 +105,8 @@ async function daIndirizzo() {
   } else if (stato in STATI) filtri.stato = stato
 }
 onMounted(async () => { await carica(); await daIndirizzo() })
-watch(() => [route?.query.fonte, route?.query.stato], daIndirizzo)
+watch(() => [route?.query.fonte, route?.query.stato], () => { if (!cercata.value) void daIndirizzo() })
+watch(() => route?.query, () => { if (cercata.value && caricato.value) void daIndirizzo() })
 watch(filtri, () => { n.value = 1 })
 watch(() => filtri.portale, () => { filtri.gruppo = '' })
 
@@ -226,7 +239,7 @@ const azione = (e: Edizione) => (e.fonte ? `Aggiorna «${e.titolo}» dal portale
 
           <p v-if="!visibili.length" class="muted">Nessuna edizione con questi filtri.</p>
           <ul v-else class="righe">
-            <li v-for="e in pag.righe" :key="e.id" :class="{ assente: !e.presente, importata: e.fonte !== null }">
+            <li v-for="e in pag.righe" :id="`edizione-${e.id}`" :key="e.id" tabindex="-1" :class="{ 'riga-cercata': e.id === cercata, assente: !e.presente, importata: e.fonte !== null }">
               <div class="info">
                 <div class="titolo"><a :href="e.url" target="_blank" rel="noopener">{{ e.titolo }}</a>
                   <ExternalLink :size="13" aria-hidden="true" class="muted" /> <code>{{ e.codice }}</code></div>
@@ -314,6 +327,7 @@ details li button.scelto { background: var(--accent); color: var(--accent-ink); 
 .righe li { display: flex; flex-wrap: wrap; gap: .4rem .8rem; align-items: flex-start; padding: .65rem .2rem; border-bottom: 1px solid var(--line); }
 .lavoro { font-size: .85rem; color: var(--accent); }
 .righe li.importata { background: color-mix(in srgb, var(--ok-bg) 45%, transparent); }
+.righe li.riga-cercata { background: var(--highlight); }
 .righe li.assente { opacity: .6; }
 .info { flex: 1; min-width: 0; }
 .titolo { font-weight: 600; }

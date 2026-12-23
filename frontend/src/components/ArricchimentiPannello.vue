@@ -1,10 +1,13 @@
 <!-- Arricchimenti dal pannello (REQ-ARR-25): ogni modulo con descrizione, versione, riferimenti, parametri e, dove
      serve, un avviso da confermare prima di avviarlo; il registro dice chi ha avviato che cosa, quando e com'è andata,
      e dei lavori in corso la quota, la fase e il tempo che resta, con il comando per interromperli (REQ-ARR-29).
+     ?lavoro=… nell'indirizzo mostra ed evidenzia la riga di quel lavoro (REQ-UI-44).
      Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516). -->
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
+import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { get, post, type Arricchimento, type ModuloArricchimento, type Page, type Source } from '../api'
+import { mostraRiga } from '../riga'
 import Rotella from './Rotella.vue'
 import AvanzamentoLavoro from './AvanzamentoLavoro.vue'
 
@@ -28,12 +31,33 @@ let timer: ReturnType<typeof setInterval> | null = null
 const titoli = computed(() => Object.fromEntries(moduli.value.map(m => [m.nome, m.titolo])))
 const attivi = computed(() => registro.value.some(a => a.stato === 'in coda' || a.stato === 'in corso'))
 
+/** Il lavoro nominato dall'indirizzo, dove portano le notifiche e le attività (REQ-UI-44). */
+const route = useRoute()
+const cercato = computed(() => Number(route?.query.lavoro) || null)
+const nonTrovato = ref(false)
+
 async function caricaRegistro() {
   try {
-    registro.value = (await get<{ results: Arricchimento[] }>('arricchimenti/')).results ?? []
+    const righe = (await get<{ results: Arricchimento[] }>('arricchimenti/')).results ?? []
+    const id = cercato.value
+    if (id && !righe.some(a => a.id === id)) {   // più vecchio della prima pagina del registro: si chiede da solo
+      try { righe.push(await get<Arricchimento>(`arricchimenti/${id}/`)) } catch { /* lo dice mostraCercato */ }
+    }
+    registro.value = righe
   } catch (e) { erroreGenerale.value = (e as Error).message }
   if (!attivi.value && timer) { clearInterval(timer); timer = null }
 }
+async function mostraCercato() {
+  nonTrovato.value = !!cercato.value && !(await mostraRiga(`lavoro-${cercato.value}`))
+}
+// un altro clic su una notifica mentre il pannello è aperto: il registro si rilegge, perché il lavoro può essere nuovo
+watch(() => route?.query, async () => {
+  nonTrovato.value = false
+  if (caricandoRegistro.value || !cercato.value) return
+  await caricaRegistro()
+  await mostraCercato()
+  if (attivi.value) segui()
+})
 onMounted(async () => {
   try {
     const elenco = await get<ModuloArricchimento[]>('arricchimenti/moduli/')
@@ -53,11 +77,13 @@ onMounted(async () => {
   finally { caricandoModuli.value = false; caricandoFonti.value = false }
   await caricaRegistro()
   caricandoRegistro.value = false
+  await mostraCercato()
   if (attivi.value) segui()
 })
-onUnmounted(() => { if (timer) clearInterval(timer) })
+let smontato = false
+onUnmounted(() => { smontato = true; if (timer) clearInterval(timer) })
 
-function segui() { if (!timer) timer = setInterval(caricaRegistro, 3000) }
+function segui() { if (!timer && !smontato) timer = setInterval(caricaRegistro, 3000) }
 
 function scegliFile(m: ModuloArricchimento, ev: Event) {
   file[m.nome] = (ev.target as HTMLInputElement).files?.[0] ?? null
@@ -145,12 +171,13 @@ function parametri(a: Arricchimento): string {
     </details>
 
     <h3>Registro</h3>
+    <p v-if="nonTrovato" class="muted" role="status">Il lavoro cercato non è nel registro.</p>
     <p v-if="caricandoRegistro && !registro.length"><Rotella testo="Carico il registro…" /></p>
     <p v-else-if="!registro.length" class="muted">Nessun lavoro avviato dal pannello.</p>
     <table v-else class="registro">
       <thead><tr><th>Avviato</th><th>Modulo</th><th>Da</th><th>Parametri</th><th>Stato</th><th>Esito</th></tr></thead>
       <tbody>
-        <tr v-for="a in registro" :key="a.id">
+        <tr v-for="a in registro" :id="`lavoro-${a.id}`" :key="a.id" tabindex="-1" :class="{ 'riga-cercata': a.id === cercato }">
           <td>{{ quando(a.creato_il) }}</td>
           <td>{{ titoli[a.modulo] ?? a.modulo }}</td>
           <td>{{ a.avviato_da ?? '—' }}</td>
