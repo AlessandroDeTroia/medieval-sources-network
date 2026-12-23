@@ -272,6 +272,8 @@ def test_la_pagina_iniziale_si_legge_senza_javascript(db, anonimo, settings):
     assert presentazione.TITOLO in pagina
     for frase in (presentazione.APERTURA, *(p for titolo, paragrafi in presentazione.SEZIONI for p in (titolo, *paragrafi))):
         assert frase in pagina and frase in letto, frase
+    collegati = crediti[crediti.index("PROGETTI_COLLEGATI"):]
+    assert [url for _, url, *_ in presentazione.PROGETTI] == re.findall(r"url: '([^']+)'", collegati)      # tutti, nell'ordine
     for nome, url, descrizione, legame in presentazione.PROGETTI:
         assert all(t in crediti for t in (f"'{nome}'", f"'{url}'", descrizione, legame)), nome
         assert f'href="{url}"' in corpo and descrizione in letto and legame in letto
