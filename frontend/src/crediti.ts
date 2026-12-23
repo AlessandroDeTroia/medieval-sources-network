@@ -39,6 +39,10 @@ export const PRIVACY = {
 /** Il rilascio che si cita: versione e data sono quelle di CITATION.cff e di package.json (un test lo verifica). */
 export const RILASCIO = { versione: '0.5.0', data: '2026-12-23' } as const
 
+/** La citazione del portale in una riga, da copiare (REQ-UI-55): le stesse parole della pagina «Come citare». */
+export const CITAZIONE_TESTO = `${CREDITI.portale}. ${CITAZIONE.descrizione}, ideato e realizzato per ${CITAZIONE.ente} `
+  + `da ${CITAZIONE.autori}, versione ${RILASCIO.versione}, ${CITAZIONE.url}`
+
 /** I crediti in una frase, per esportazioni, citazioni e testi senza collegamenti. */
 export const CREDITI_TESTO = `${CREDITI.portale}, implementato da ${CREDITI.autore} (${CREDITI.email}, ORCID ${CREDITI.orcid}) `
   + `con la collaborazione del ${CREDITI.collaborazione} (${CREDITI.collaborazioneUrl}) nel contesto del progetto `

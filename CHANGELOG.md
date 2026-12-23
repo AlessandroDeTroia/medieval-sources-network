@@ -38,7 +38,7 @@ Primo rilascio ufficiale del portale.
 
 ### Accesso e gestione
 
-- Pagine «Informativa sulla privacy», «Note legali» e «Come citare», raggiungibili dal piè di pagina.
+- Pagine «Informativa sulla privacy», «Note legali» e «Come citare», raggiungibili dal piè di pagina, dove la citazione si copia con un clic.
 - «Il progetto» come pagina iniziale, con motivi, fonti, autori, progetti collegati e note di rilascio.
 - Accesso riservato con Esplora e la pagina «Il progetto» aperte a tutti in sola lettura; API pubblica delle schede con chiave.
 - Installazione con Docker su x86_64 e ARM, copia notturna su Google Drive, controlli entro un server da 4 GB.

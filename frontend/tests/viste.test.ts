@@ -287,7 +287,7 @@ describe('Schede', () => {
     expect(wrapper.find('dl.attributi').text()).toContain('categoria')
     Object.defineProperty(navigator, 'clipboard', { value: { writeText: vi.fn(async () => {}) }, configurable: true })
     await wrapper.find('button[aria-label="Copia la citazione della scheda"]').trigger('click'); await flushPromises()
-    expect((navigator.clipboard.writeText as ReturnType<typeof vi.fn>).mock.calls[0][0]).toContain('«Manfredi di Svevia», scheda 11, in Medieval Sources Network, a cura di Alessandro De Troia')
+    expect((navigator.clipboard.writeText as ReturnType<typeof vi.fn>).mock.calls[0][0]).toContain('«Manfredi di Svevia», scheda 11, in Medieval Sources Network, a cura di Alessandro De Troia e Fulvio Delle Donne, ')
     expect(wrapper.find('.esito').text()).toBe('Citazione copiata.')
     Object.defineProperty(navigator, 'clipboard', { value: { writeText: vi.fn(async () => { throw new Error('no') }) }, configurable: true })
     await wrapper.find('button[aria-label="Copia l\'indirizzo della scheda"]').trigger('click'); await flushPromises()

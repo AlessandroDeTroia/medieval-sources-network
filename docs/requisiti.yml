@@ -312,6 +312,7 @@ sezioni:
       - {id: REQ-UI-52, stato: implementato, titolo: "Piè di pagina di una riga, con i collegamenti a CESURA, Come citare, Note legali e Privacy; crediti e licenze di codice, dati, mappe e caratteri stanno in /note-legali, la citazione in /come-citare, leggibili sempre senza accesso e fuori dagli indici (richiesta del 23 dicembre 2026; docs/privacy.md)"}
       - {id: REQ-UI-53, stato: implementato, titolo: "Icona del portale in stile 8 bit, la stessa nella scheda del browser e accanto al nome nella testata: una clessidra con una mappa nella parte alta e una rete in quella bassa (richiesta di Alessandro De Troia, 23 dicembre 2026; docs/interfaccia.md)"}
       - {id: REQ-UI-54, stato: implementato, titolo: "Note di rilascio nella pagina «Il progetto», con la voce nell'indice: per ogni versione la data, le funzioni in parole per chi usa il portale e ciò che va letto con cautela, coerenti con CITATION.cff e CHANGELOG.md (richiesta di Alessandro De Troia, 23 dicembre 2026; docs/interfaccia.md)"}
+      - {id: REQ-UI-55, stato: implementato, titolo: "Citazione del portale per esteso a sinistra nel piè di pagina, in piccolo e su una riga sola, con le stesse parole della pagina «Come citare»; se lo spazio non basta si accorcia alla vista, ma un'icona la copia intera negli appunti (richiesta di Alessandro De Troia, 23 dicembre 2026; docs/privacy.md)"}
 
   - id: NF
     titolo: Requisiti non funzionali
