@@ -45,7 +45,7 @@ describe('Rete tra luoghi', () => {
     const forte = trattoLegame(39, 39, 10, 90), debole = trattoLegame(10, 39, 10, 90)
     expect(forte.weight).toBeGreaterThan(debole.weight)
     expect(forte.opacity).toBeGreaterThan(debole.opacity)
-    expect(forte.opacity).toBeLessThan(.5)
+    expect(forte.opacity).toBeLessThan(.3)                           // in trasparenza: richiesta del 23 dicembre 2026
     expect(trattoLegame(39, 39, 1, 1500).opacity).toBeLessThan(forte.opacity)
     expect(trattoLegame(3, 3, 3, 1).weight).toBeGreaterThan(0)
   })

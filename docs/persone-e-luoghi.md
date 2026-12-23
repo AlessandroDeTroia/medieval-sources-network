@@ -164,7 +164,7 @@ unisce con una linea i luoghi che hanno persone in comune. All'inizio è spenta;
   legami, tutti se sono al massimo 100, e il pannello elenca i più forti. Scelta una persona, restano i legami tra i suoi luoghi.
 - Un clic su una **linea** dice chi unisce i due luoghi, da chi è legato a meno luoghi (il cui legame dice di più), e
   accende quelle persone nel grafo.
-- Le linee sono grigie e leggere, sotto i cerchi, più tenui quando sono molte. Una regione è un punto come una città, e due
+- Le linee sono grigie e in trasparenza (opacità tra 10 e 25%), sotto i cerchi, più tenui quando sono molte; quella scelta è scura. Una regione è un punto come una città, e due
   luoghi con le stesse coordinate non hanno una linea visibile: il loro legame si legge nel pannello.
 
 **Che cosa entra.** I legami hanno lo stesso ambito di Esplora: fonti, periodo, vista personale, schede escluse,

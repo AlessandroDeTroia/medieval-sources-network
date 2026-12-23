@@ -74,6 +74,6 @@ export function personeInComune(perPersona: Map<number, Set<number>>, a: number,
  *  sono più di quelle leggibili si alleggeriscono ancora, perché sovrapposte si sommano. */
 export function trattoLegame(n: number, massimo: number, minimo: number, quante: number): { weight: number; opacity: number } {
   const t = massimo > minimo ? Math.sqrt((n - minimo) / (massimo - minimo)) : .4
-  const folla = Math.max(.35, Math.min(1, Math.sqrt(LEGAMI_LEGGIBILI / Math.max(1, quante))))
-  return { weight: .7 + 1.8 * t, opacity: (.22 + .26 * t) * folla }
+  const folla = Math.max(.5, Math.min(1, Math.sqrt(LEGAMI_LEGGIBILI / Math.max(1, quante))))
+  return { weight: .7 + 1.8 * t, opacity: (.1 + .15 * t) * folla }
 }
