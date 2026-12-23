@@ -112,10 +112,54 @@ Le possibili sono appunto la coda da rivedere.
 
 **Limiti:**
 - **Copertura non misurata:** manca un campione di coppie vere marcate a mano.
-- **Doppioni dentro i registri:** nei registri angioini ogni persona è una scheda per documento, così la stessa
-  persona compare più volte (per esempio le coppie di Corrado Capece) e i doppioni interni non si cercano, come
-  prima.
+- **Doppioni dentro la stessa fonte:** questo confronto non li guarda; li cerca un controllo a sé (sotto).
 - **Tavola dei nomi:** copre i nomi più frequenti del Duecento meridionale e si allarga senza toccare il codice.
+
+## Doppioni dentro la stessa fonte (REQ-VAL-51, 23 dicembre 2026)
+
+Dove le schede nascono dal testo e non da un indice curato, la stessa persona si divide: «Corrado Capece» e «Corradi
+Capicis» sono due schede dello stesso registro. Il controllo dell'intera base ora le cerca, fonte per fonte, e ne fa
+anomalie `doppione_stessa_fonte`. In revisione si uniscono o si tengono distinte, come i duplicati tra fonti. L'unione
+automatica non le tocca mai.
+
+Il confronto è lo stesso, con ciò che cambia dentro una sola fonte (`rfm/doppioni.py`):
+
+- **Pesi della fonte.** Le *u*, la frequenza dei nomi e la probabilità di partenza si stimano sulle coppie di quella
+  fonte. In un registro il re sta accanto a quasi tutti: averlo in comune pesa poco.
+- **Anni di attestazione.** «Vicini» fino a 15 anni (*m* 0,8), «lontani» fino a 70 (*m* 0,2), valori dichiarati.
+  Pesano solo se nella fonte gli anni distinguono: in un registro di un anno il peso è zero.
+- **Aggiunte una per una.** «Nicolao Rufulo de Ravello» e «Nicolao Campanino de Ravello» hanno in comune solo la città
+  e si scartano; così «de Sancto Severino» e «de Sancto Blasio». «Andreas de Barulo» e «Andreas Bonellus de Barulo»
+  restano al più «possibili».
+- **Coppie impossibili.** Si scartano le schede citate insieme nella stessa frase, attestate a più di 70 anni di
+  distanza, con identificativi diversi dello stesso archivio, e quelle che sono due voci dell'indice curato
+  dell'edizione. I nomi nudi non si confrontano mai.
+- **Luoghi e gruppi.** Si confrontano con i pesi di `rfm/abbinamento_luoghi.py`, qui sotto. Servono coordinate vicine o
+  schede citate accanto in comune.
+
+Per impostazione si segnalano solo le coppie «probabili». Nel pannello «Moduli» (*abbinamento-persone*, «Schede doppie
+dentro la stessa fonte») si aggiungono le «possibili» o si spegne il controllo. Una coppia già proposta come unione, in
+attesa o rifiutata, non si ripete; una tenuta distinta in revisione non torna dal confronto di una fonte con le schede.
+
+**Prova su edizioni vere.** Otto edizioni in una base temporanea: Registri della cancelleria angioina III, IV, VI e
+XXXVIII, Codice aragonese II/1, Dispacci sforzeschi V, Pseudo Iamsilla, Saba Malaspina.
+
+| | |
+|---|---:|
+| Coppie probabili di persone | 443 |
+| Coppie di luoghi | 2 |
+| Nelle due cronache, che hanno un indice curato | 0 |
+| Tempo | 3,4 secondi |
+
+Ho letto 80 coppie di persone scelte a caso tra le probabili, guardando solo i nomi: circa 65 sembrano la stessa
+persona, una quindicina è dubbia («Gaufrido Bovet» / «Gaufridus Bonnet», «Riccardi de Martano» / «Riccardi de Mardano»)
+e almeno una è sbagliata («Guillelmum Pilatum» / «Guillelmum Sillatum de Salerno»). È un giudizio preliminare, da
+rifare con uno storico sui passi. Quante ne sfuggono non è misurato.
+
+**Identificativi in contrasto.** Un altro controllo segnala la scheda che, con le sue varianti, porta due identificativi
+diversi dello stesso archivio (Wikidata, GeoNames, Pleiades, GND): di solito è un'unione sbagliata. VIAF non si
+guarda, perché può avere più voci per la stessa persona. Nella stessa prova non ce n'erano. Codice dei due controlli:
+`apps/quality/doppioni.py`; test in `tests/unit/test_doppioni.py` e `tests/integration/test_doppioni_stessa_fonte.py`.
 
 ## Documenti: concordanze tra edizioni
 
@@ -310,6 +354,7 @@ vere da giudicare: sono un caso peggiore di una base reale. Le anomalie trovate 
 ## Da fare
 
 - Campione di coppie vere marcato a mano, per misurare la copertura; revisione con uno storico.
-- Doppioni dentro la stessa fonte quando le schede sono per documento (registri angioini).
+- Più persone unite in una scheda sola, e quanto cambiano centralità e comunità dopo una correzione (REQ-VAL-22).
+- Doppioni dentro la stessa fonte tra nomi nudi: restano fuori per scelta (REQ-ARR-28).
 - Schermata di revisione per i duplicati tra fonti, oggi visibili nelle anomalie e nell'API (le concordanze sono
   nella casella delle proposte).

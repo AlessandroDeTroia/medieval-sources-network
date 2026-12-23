@@ -9,6 +9,7 @@ problema diventa un'anomalia con la decisione predefinita della politica.
   porta la probabilità stimata e il peso di ogni campo. Luoghi e gruppi per somiglianza del nome
   (Jaro-Winkler, confronto per blocchi: Winkler 1990; Christen 2012), i luoghi solo se vicini quando
   hanno coordinate. Non si confrontano entità che hanno identificativi esterni diversi.
+- ``doppione_stessa_fonte`` e ``identificativi_in_contrasto``: in ``apps.quality.doppioni``.
 - ``identificativo_condiviso_portale``: lo stesso identificativo esterno su entità distinte.
 - ``riconduzione_ciclica`` e ``riconduzione_a_catena``: entità ricondotte in cerchio o a
   un'entità a sua volta ricondotta.
@@ -332,6 +333,7 @@ def portal_findings(policy: dict) -> list[Finding]:
     doppi = duplicates(params)
     if unioni_automatiche(doppi):                      # dopo le unioni le coppie si ricalcolano sulle schede rimaste
         doppi = duplicates(params)
-    return (doppi + shared_identifiers() + merge_chains() + without_mentions() + stale_networks()
-            + incoherent_relations() + wikidata_coherence())
+    from apps.quality.doppioni import identificativi_in_contrasto, stessa_fonte
+    return (doppi + stessa_fonte(params) + shared_identifiers() + identificativi_in_contrasto() + merge_chains()
+            + without_mentions() + stale_networks() + incoherent_relations() + wikidata_coherence())
 
