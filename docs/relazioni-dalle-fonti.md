@@ -73,7 +73,8 @@ dice i livelli semantici (parentela, politico, feudale, economico, luoghi…), l
 Il modulo si applica con `python manage.py applica_relazioni <versione>`. È rieseguibile (REQ-ARR-05):
 
 - toglie ciò che aveva prodotto e nessuno ha ancora rivisto, in qualunque sua versione;
-- conserva ciò che uno studioso ha convalidato, corretto o rifiutato, e non lo ricrea;
+- conserva ciò che uno studioso ha convalidato, corretto o rifiutato, e non lo ricrea (per i tipi corretti vedi i limiti
+  in «Che cosa manca»);
 - `rielabora_versione` lo riapplica da sé e restituisce ai fattoidi ritrovati il loro stato.
 
 Usa solo le menzioni che vengono dalla fonte, non quelle aggiunte da altri moduli del portale.
@@ -125,8 +126,9 @@ Entrambe le anomalie entrano con la decisione «rinviare».
 - **Relazioni delle cronache «chi fa che cosa a chi»** (REQ-ARR-22).
 - **Inferenze su inversi e composizioni** (REQ-ARR-19): fratelli per genitore comune e affinità per matrimonio
   calcolate nell'analisi a più livelli, non salvate (`docs/relazioni-multilivello.md`).
-- **Le relazioni sul grafo di Esplora**: livelli accesi e spenti (REQ-ANA-15). Le misure per livello ci sono già, nel
-  riquadro «Livelli» (`docs/relazioni-multilivello.md`).
+- **Decisioni da conservare** (verifica del 23 dicembre 2026): `rielabora_versione` restituisce solo lo stato, senza nota
+  né autore, e perde le relazioni aggiunte dal Lettore e le correzioni di tipo; se si riapplica il modulo, una
+  relazione corretta ricompare anche col tipo di prima; una versione nuova della fonte parte senza relazioni.
 
 ## Riferimenti
 
