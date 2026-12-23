@@ -526,7 +526,8 @@ licenze.
 ## Icona del portale
 
 Richiesta di Alessandro De Troia del 23 dicembre 2026 (REQ-UI-53). L'icona è in stile 8 bit e unisce rete, mappa e tempo:
-cinque nodi e i loro legami formano una clessidra, con la sabbia che scende, sopra una mappa di terre e mare.
+una clessidra con una mappa di terre e mare nella parte alta e una rete di tre nodi in quella bassa. L'ha scelta
+l'autore tra quattro proposte.
 
 - È un file solo, `frontend/public/favicon.svg`, usato nella scheda del browser e accanto al nome nella testata.
 - Il disegno è una griglia di 16×16 punti: a 16 e a 32 pixel resta nitido, perché ogni punto occupa pixel interi.

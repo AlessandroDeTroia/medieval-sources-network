@@ -5,9 +5,10 @@ import { mount } from '@vue/test-utils'
 import { expect, it } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import App from '../src/App.vue'
+import { routes } from './aiuti'
 
 it('REQ-UI-53 la testata mostra accanto al nome la stessa icona della scheda del browser, decorativa', async () => {
-  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/:resto(.*)*', component: { template: '<i/>' } }] })
+  const router = createRouter({ history: createMemoryHistory(), routes })
   await router.push('/')
   const app = mount(App, { global: { plugins: [router], stubs: { RouterView: true } } })
   const icona = app.find('header .brand img')
