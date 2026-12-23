@@ -9,9 +9,11 @@
 <script setup lang="ts">
 import { Check, CornerDownLeft, Flag, FlagOff, Info, OctagonAlert, TriangleAlert, X } from 'lucide-vue-next'
 import { computed, reactive, ref, type Component } from 'vue'
-import { etichettaDecisione, post, type Anomaly } from '../api'
+import { etichettaDecisione, post, type Anomaly, type GruppoAttestazioni } from '../api'
 import { usaAttesa } from '../attesa'
 import { sessione } from '../sessione'
+import EffettoCorrezione from './EffettoCorrezione.vue'
+import GruppiAttestazioni from './GruppiAttestazioni.vue'
 import IconaAzione from './IconaAzione.vue'
 
 const props = defineProps<{
@@ -38,6 +40,13 @@ const errore = ref('')
 /** dopo «va bene»: le altre anomalie che tengono ancora fuori lo stesso dato (REQ-VAL-D7) */
 const trattenuto = ref<string[]>([])
 const attesa = usaAttesa()
+/** i gruppi di attestazioni di una scheda che forse riunisce più persone (REQ-VAL-22) */
+const gruppi = computed(() => (a.value.rule === 'arco_oltre_una_vita' || a.value.rule === 'attestazioni_separate')
+  ? (a.value.evidence.gruppi as GruppoAttestazioni[] | undefined) ?? [] : [])
+/** dopo aver unito o diviso si può vedere quanto cambia la rete */
+const corretta = computed(() => rivista.value && ((a.value.decision === 'unire' && !!a.value.evidence.unione)
+  || (a.value.decision === 'dividere' && !!a.value.evidence.divisione)))
+const nuove = computed(() => (a.value.evidence.divisione as { nuove: { scheda: number; etichetta: string }[] } | undefined)?.nuove ?? [])
 const effettoDi = (d: string) => scelte.value.find(s => s.decisione === d)?.effetto ?? ''
 const parola = (d: string) => { const e = etichettaDecisione(d); return e.charAt(0).toUpperCase() + e.slice(1) }
 
@@ -90,6 +99,8 @@ const quando = (s: string) => new Date(s).toLocaleString('it-IT', { dateStyle: '
       <span v-if="a.attiva === false" class="tag ok">non più rilevata</span>
     </p>
 
+    <GruppiAttestazioni v-if="gruppi.length > 1" :gruppi="gruppi" :isolate="Number(a.evidence.isolate ?? 0)" :postume="Number(a.evidence.postume ?? 0)" />
+
     <ul v-if="a.segnalazioni?.length" class="segnalazioni" :aria-label="`Segnalazioni sull'anomalia ${a.code}`">
       <li v-for="x in a.segnalazioni" :key="x.id">
         <Flag :size="12" aria-hidden="true" /> <strong>{{ x.autore }}</strong> propone <em>{{ etichettaDecisione(x.decision) }}</em>: «{{ x.reason }}»
@@ -103,6 +114,13 @@ const quando = (s: string) => new Date(s).toLocaleString('it-IT', { dateStyle: '
       <Check :size="14" aria-hidden="true" /> <strong>{{ parola(a.decision) }}</strong>
       <span class="muted"><template v-if="a.decisa_da"> · deciso da {{ a.decisa_da }}</template><template v-if="a.reason">: «{{ a.reason }}»</template></span>
     </p>
+
+    <template v-if="corretta">
+      <p v-if="a.decision === 'dividere'" class="dove">Schede nate dalla divisione:
+        <template v-for="(n, i) in nuove" :key="n.scheda"><template v-if="i">, </template><RouterLink :to="`/schede/${n.scheda}`">{{ n.etichetta }}</RouterLink></template>
+      </p>
+      <EffettoCorrezione :key="`${a.decision}-${a.decided_at}`" :anomalia="a.id" />
+    </template>
 
     <div v-if="puoDecidere || puoSegnalare" class="scelte" role="group" :aria-label="`${puoDecidere ? 'Decidi' : 'Segnala'} l'anomalia ${a.code}`">
       <span class="muted chi">{{ puoDecidere ? (rivista ? 'Cambia:' : 'Decidi:') : (mia ? 'La tua segnalazione:' : 'Segnala:') }}</span>
