@@ -298,8 +298,7 @@ in `frontend/tests/esplora.test.ts`.
   perde tutti i legami: è un esperimento sulla vista, i dati e le misure non cambiano.
 - **Esporta.** Scheda con domanda, indirizzo, fonti e versioni, rete e impronta, scelte, lettura, avvertenze, licenze,
   attribuzione e citazione; la citazione anche in BibTeX, RIS e CSL-JSON (REQ-ESP-09); nodi e legami della rete disegnata in CSV; GraphML e GEXF solo per una rete salvata in passato, aperta dal suo indirizzo.
-- **Ancora da fare.** Immagini PNG e SVG del grafo; i livelli delle relazioni da accendere e spegnere uno per uno;
-  l'asse dell'ordine del racconto per le cronache senza date; la domanda «Racconto e documenti», che richiede le
+- **Ancora da fare.** Immagini PNG e SVG del grafo; l'asse dell'ordine del racconto per le cronache senza date; la domanda «Racconto e documenti», che richiede le
   schede riconciliate tra cronache e registri; la verifica con gli storici (REQ-CMP-11).
 
 ## Riferimenti
