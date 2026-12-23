@@ -145,8 +145,7 @@ class AnomalySerializer(serializers.ModelSerializer):
         """Le decisioni possibili, ciascuna con il suo effetto sui dati (REQ-VAL-G9)."""
         from apps.quality.effetti import ETICHETTE, scelte, spiega
         o = self._oggetto(obj)
-        effetti = spiega(o["tipo"])
-        return [{"decisione": d, "etichetta": ETICHETTE[d], "effetto": effetti[d]} for d in scelte(obj, o)]
+        return [{"decisione": d, "etichetta": ETICHETTE[d], "effetto": spiega(o["tipo"], d)} for d in scelte(obj, o)]
 
 
 class ValidationRunSerializer(serializers.ModelSerializer):
@@ -860,10 +859,9 @@ class AnomalyViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.
         decision = request.data.get("decision")
         reason = (request.data.get("reason") or "").strip()
         prova = bool(request.data.get("prova"))
-        if decision not in (Anomaly.Decision.ACCEPT, Anomaly.Decision.DEFER, Anomaly.Decision.REJECT,
-                            Anomaly.Decision.MERGE):
-            return Response({"errore": "decisione: «accettare» (va bene), «rinviare», «rifiutare» (escludi) o «unire»"},
-                            status=400)
+        if decision not in Anomaly.Decision.values:
+            return Response({"errore": "decisione: «accettare» (va bene), «rinviare», «rifiutare» (escludi), «adattare», "
+                                       "«tenere entrambi» o «unire»"}, status=400)
         if not prova and not reason:
             return Response({"errore": "la motivazione è obbligatoria"}, status=400)
         qs = self._selezione(request.data)
@@ -947,7 +945,9 @@ class AnomalyViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.
     @action(detail=True, methods=["post"], permission_classes=[permissions.IsAdminUser])
     def decide(self, request, pk=None):
         """La decisione finale, solo amministratori, con il suo effetto sui dati (REQ-VAL-G9): «accettare» (va bene),
-        «rinviare» (fuori finché non si decide), «rifiutare» (escludi), «unire» per una coppia di schede. Le segnalazioni restano come storia."""
+        «rinviare» (fuori finché non si decide), «rifiutare» (escludi), «unire» per una coppia di schede,
+        «tenere entrambi» (schede distinte, separate se erano unite), «adattare» (la correzione proposta dal controllo:
+        REQ-VAL-D1). Le segnalazioni restano come storia."""
         from apps.quality.effetti import decidi, scelte
         anomaly = self.get_object()
         decision = request.data.get("decision")
