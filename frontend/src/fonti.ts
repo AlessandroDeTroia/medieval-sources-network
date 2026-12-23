@@ -8,12 +8,22 @@ export type FiltroStato = '' | StatoRevisione | 'disattivate'
 /** Lo stato della revisione della versione in uso, in una parola. */
 export function statoRevisione(f: FonteInElenco): StatoRevisione {
   if (!f.in_uso) return 'non importata'
-  if (f.revisione.da_rivedere > 0) return 'da rivedere'
-  return f.revisione.totale > 0 ? 'rivista' : 'senza anomalie'
+  if ((f.revisione?.da_rivedere ?? 0) > 0) return 'da rivedere'
+  return (f.revisione?.totale ?? 0) > 0 ? 'rivista' : 'senza anomalie'
 }
 
 /** Quota di anomalie riviste (0–1); senza anomalie è 1. */
 export const quotaRivista = (r: { totale: number; riviste: number }) => (r.totale ? r.riviste / r.totale : 1)
+
+/** Una licenza Creative Commons in forma breve («CC BY-NC-SA 4.0») con il suo indirizzo; le altre come sono scritte. */
+export function licenza(testo: string): { nome: string; url: string } {
+  const url = /^https?:\/\//.test(testo) ? testo : ''
+  const cc = /creativecommons\.org\/licenses\/([a-z-]+)\/(\d\.\d)/i.exec(testo)
+  if (cc) return { nome: `CC ${cc[1].toUpperCase()} ${cc[2]}`, url }
+  if (/creativecommons\.org\/publicdomain\/zero/i.test(testo)) return { nome: 'CC0 1.0', url }
+  if (/creativecommons\.org\/publicdomain\//i.test(testo)) return { nome: 'pubblico dominio', url }
+  return { nome: testo, url }
+}
 
 const testoDi = (f: FonteInElenco) => `${f.nome} ${f.titolo_portale} ${f.portale} ${f.tipo} ${f.curatori}`.toLowerCase()
 
@@ -74,8 +84,10 @@ export const ordineNelGruppo = (fonti: FonteInElenco[]) =>
 export function riassunto(fonti: FonteInElenco[]) {
   const r = { fonti: fonti.length, totale: 0, riviste: 0, da_rivedere: 0, segnalate: 0, menzioni: 0 }
   for (const f of fonti) {
+    r.menzioni += f.contenuto.menzioni
+    if (!f.revisione) continue
     r.totale += f.revisione.totale; r.riviste += f.revisione.riviste; r.da_rivedere += f.revisione.da_rivedere
-    r.segnalate += f.revisione.segnalate; r.menzioni += f.contenuto.menzioni
+    r.segnalate += f.revisione.segnalate
   }
   return r
 }

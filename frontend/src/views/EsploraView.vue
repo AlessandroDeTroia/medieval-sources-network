@@ -54,7 +54,7 @@ import LivelliRelazioni from '../components/LivelliRelazioni.vue'
 import LivelliLegenda from '../components/LivelliLegenda.vue'
 import PerSaperneDiPiu from '../components/PerSaperneDiPiu.vue'
 import ProfiloLivelli, { type GruppoProfilo, type VoceProfilo } from '../components/ProfiloLivelli.vue'
-import { caricaSessione, sessione, visitatore } from '../sessione'
+import { aperta, caricaSessione, sessione, visitatore } from '../sessione'
 
 const route = useRoute()
 const router = useRouter()
@@ -1766,7 +1766,7 @@ onBeforeUnmount(() => {
                 <small class="muted">{{ ` · ${ORIGINI_RELAZIONE[r.origine] ?? r.origine}, ${STATO_BREVE[r.status] ?? r.status}` }}</small>
                 <span v-if="inferita(r)" class="inferita">{{ tr('inferita') }}</span>
                 <p class="passo">«{{ r.contesto }}»</p>
-                <span v-if="visitatore" class="apri small muted">{{ r.fonte }}</span>
+                <span v-if="!aperta('lettore')" class="apri small muted">{{ r.fonte }}</span>
                 <RouterLink v-else-if="r.versione && r.documento_id" class="apri small" :to="{ name: 'lettore', params: { version: r.versione }, query: { documento: String(r.documento_id) } }">{{ r.fonte }}</RouterLink>
               </li></ul>
             </template>
@@ -1777,7 +1777,7 @@ onBeforeUnmount(() => {
               <template v-else-if="passiInsieme && typeof passiInsieme === 'object'">
                 <ul class="primi passi-legame"><li v-for="x in passiInsieme.passi" :key="x.segmento">
                   <p class="passo">«{{ x.testo }}»</p>
-                  <span v-if="visitatore" class="apri small muted">{{ x.fonte }} · {{ x.documento }}</span>
+                  <span v-if="!aperta('lettore')" class="apri small muted">{{ x.fonte }} · {{ x.documento }}</span>
                   <RouterLink v-else class="apri small" :to="{ name: 'lettore', params: { version: x.versione }, query: { documento: String(x.documento_id) } }">{{ x.fonte }} · {{ x.documento }}</RouterLink>
                 </li></ul>
                 <p v-if="passiInsieme.totale > passiInsieme.passi.length" class="muted small">{{ tr('E altri {0} passi.', { 0: passiInsieme.totale - passiInsieme.passi.length }) }}</p>
@@ -1820,7 +1820,7 @@ onBeforeUnmount(() => {
             <table v-if="avanzata" class="misure-nodo"><tbody>
               <tr v-for="k in ['menzioni', 'inferite', ...MISURE_NODO, 'comunita']" :key="k"><td>{{ tr(k) }}</td><td class="num">{{ fmt((selectedRow as Record<string, unknown>)[k]) }}</td></tr>
             </tbody></table>
-            <RouterLink v-if="!visitatore" :to="{ name: 'scheda', params: { id: selectedRow.id } }">{{ tr('Apri la scheda') }}</RouterLink>
+            <RouterLink v-if="aperta('scheda')" :to="{ name: 'scheda', params: { id: selectedRow.id } }">{{ tr('Apri la scheda') }}</RouterLink>
           </template>
           <template v-else-if="dettaglioCoppia">
             <h2 class="luogo legame-titolo"><button type="button" class="link" @click="scegliLuogo(dettaglioCoppia.a)">{{ nomeLuogo(dettaglioCoppia.a) }}</button> –
@@ -1850,7 +1850,7 @@ onBeforeUnmount(() => {
             <ProfiloLivelli v-if="profilo.length" :gruppi="profilo" :io="sceltoId" :disegnato="disegnato"
                             :altre="Math.max(0, relazioniSceltaTotale - relazioniScelta.length)" @apri="apriRelazione" />
             <p v-if="tipiLuogoAccesi.has(COPRESENZA_LUOGO)" class="avviso small">{{ tr('Citati {0} non vuol dire presenti nel luogo: l\'autore può nominarli insieme per molte ragioni.', { 0: UNIT_LABEL[q.unita] }) }}</p>
-            <RouterLink v-if="!visitatore" :to="{ name: 'scheda', params: { id: luogoScelto.id } }">{{ tr('Apri la scheda del luogo') }}</RouterLink>
+            <RouterLink v-if="aperta('scheda')" :to="{ name: 'scheda', params: { id: luogoScelto.id } }">{{ tr('Apri la scheda del luogo') }}</RouterLink>
           </template>
           <p v-else class="muted">{{ tr('Tocca una persona nel grafo o un luogo sulla mappa, o un legame per vederne tipi e prove; un clic sullo sfondo toglie la scelta. Grafo e mappa si rispondono: chi scegli da una parte si accende dall\'altra. Chi non è disegnato si cerca con «trova un nodo».') }}</p>
           <button v-if="selectedRow || luogoScelto || dettaglioLegame || dettaglioCoppia" type="button" class="link togli-sel" @click="togliSelezione">{{ tr('Togli la selezione') }}</button>

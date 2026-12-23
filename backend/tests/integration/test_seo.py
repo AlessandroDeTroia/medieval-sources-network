@@ -23,6 +23,7 @@ NS = {"s": "http://www.sitemaps.org/schemas/sitemap/0.9"}
 @pytest.fixture(autouse=True)
 def nomi_di_dominio(settings):
     settings.ALLOWED_HOSTS = ["testserver", "network.cesura.info"]
+    settings.INDICE_MENZIONI = 1                # le fonti di prova sono brevi: la soglia ha un collaudo suo
 
 
 def chiedi_testa(client, percorso, parte=None):
@@ -143,7 +144,7 @@ def test_robots_e_mappe_del_sito(versione, anonimo, settings):
     assert mappe == ["https://network.cesura.info/sitemap-pagine.xml", "https://network.cesura.info/sitemap-schede-1.xml"]
     pagine = [u.text for u in ET.fromstring(anonimo.get("/sitemap-pagine.xml").content).findall("s:url/s:loc", NS)]
     assert pagine[:11] == [f"https://network.cesura.info{p}" for p in (
-        "/", "/en/", "/de/", "/fr/", "/esplora", "/en/esplora", "/de/esplora", "/fr/esplora", "/fonti", "/schede", "/bibliografia")]
+        "/", "/en/", "/de/", "/fr/", "/fonti", "/schede", "/esplora", "/en/esplora", "/de/esplora", "/fr/esplora", "/bibliografia")]
     assert f"https://network.cesura.info/lettore/{versione.pk}" in pagine
     assert anonimo.get("/sitemap-schede-2.xml").status_code == 404
     assert anonimo.get("/sitemap-schede-0.xml").status_code == 404
@@ -152,7 +153,7 @@ def test_robots_e_mappe_del_sito(versione, anonimo, settings):
 @pytest.mark.req("REQ-NF-13")
 def test_mappe_divise_oltre_il_limite_del_protocollo(versione, anonimo, monkeypatch):
     monkeypatch.setattr(seo, "PER_FILE", 2)
-    n = seo._schede_indicizzabili().count()
+    n = len(seo._schede_indicizzabili())
     mappe = ET.fromstring(anonimo.get("/sitemap.xml").content).findall("s:sitemap/s:loc", NS)
     assert len(mappe) == 1 + -(-n // 2)
     assert len(ET.fromstring(anonimo.get("/sitemap-schede-1.xml").content).findall("s:url", NS)) == 2

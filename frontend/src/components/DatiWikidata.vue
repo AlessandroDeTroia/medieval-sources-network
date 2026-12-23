@@ -99,7 +99,7 @@ async function decidi(d: DatoEsterno, esito: 'accettato' | 'rifiutato') {
           <span v-if="d.archivio === 'wikidata'" class="muted small"> · {{ d.riferimenti ? `${d.riferimenti} ${d.riferimenti === 1 ? 'riferimento' : 'riferimenti'}` : 'senza riferimenti' }}<template v-if="d.rango === 'preferred'"> · preferito</template></span>
           <span v-if="d.prevale" class="tag ok" title="Gli archivi in ordine di importanza si scelgono in Amministrazione → Arricchimenti">vale questa</span>
           <span v-if="d.stato === 'proposta'" class="tag attenzione">proposta</span>
-          <span v-else-if="d.stato === 'accettato'" class="tag ok" :title="d.motivazione">accettata da {{ d.decisa_da }}</span>
+          <span v-else-if="d.stato === 'accettato'" class="tag ok" :title="d.motivazione">accettata{{ d.decisa_da ? ` da ${d.decisa_da}` : '' }}</span>
           <span v-else-if="d.stato === 'rifiutato'" class="tag critico" :title="d.motivazione">rifiutata da {{ d.decisa_da }}</span>
           <ul v-if="sessione.amministratore && d.avvisi?.length" class="muted small"><li v-for="a in d.avvisi" :key="a">{{ a }}</li></ul>
           <div v-if="d.stato === 'proposta' && sessione.amministratore" class="decidi">

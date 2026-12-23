@@ -8,7 +8,7 @@ export interface Sessione {
   utente: string | null
   amministratore: boolean
   accesso_riservato: boolean
-  /** sezioni aperte a chi non ha fatto l'accesso quando il portale è riservato (REQ-NF-14) */
+  /** sezioni aperte a chi non ha fatto l'accesso quando il portale è riservato (REQ-NF-14, REQ-NF-23) */
   sezioni_pubbliche?: string[]
 }
 
@@ -16,18 +16,22 @@ const ANONIMA: Sessione = { autenticato: false, utente: null, amministratore: fa
 
 export const sessione = ref<Sessione>({ ...ANONIMA })
 
-/** Visitatore di un portale riservato che consulta una sezione aperta a tutti (REQ-NF-14): vede solo quella,
- *  senza collegamenti alle sezioni riservate e senza ciò che chiede un account. */
+/** Visitatore di un portale riservato che consulta una sezione aperta a tutti (REQ-NF-14, REQ-NF-23): legge e cerca,
+ *  senza collegamenti alle sezioni riservate, senza comandi e senza ciò che riguarda la revisione. */
 export const visitatore = computed(() => !STATIC && sessione.value.accesso_riservato && !sessione.value.autenticato)
 const SEMPRE_APERTE = ['privacy', 'note-legali', 'come-citare']
+/** Le pagine che si aprono con la sezione a cui appartengono (REQ-NF-23): la scheda con le schede, il lettore con le fonti. */
+const SEZIONE_DI: Record<string, string> = { scheda: 'schede', lettore: 'fonti' }
 /** La sezione si apre anche senza accesso. «Il progetto» (REQ-UI-49) non legge dati: si apre insieme a qualunque
  *  sezione pubblica, e resta chiusa nelle installazioni di prova del tutto riservate. Le pagine del piè di
  *  pagina (REQ-UI-51, REQ-UI-52) si leggono sempre: riguardano anche chi arriva alla sola pagina di accesso. */
 export function sezionePubblica(s: Sessione, nome: string): boolean {
   if (SEMPRE_APERTE.includes(nome)) return true
   const aperte = s.sezioni_pubbliche ?? []
-  return !s.accesso_riservato || s.autenticato || aperte.includes(nome) || (nome === 'progetto' && aperte.length > 0)
+  return !s.accesso_riservato || s.autenticato || aperte.includes(SEZIONE_DI[nome] ?? nome) || (nome === 'progetto' && aperte.length > 0)
 }
+/** Chi sta leggendo può aprire questa pagina? Dove non può, al posto del collegamento si mostra il solo testo. */
+export const aperta = (nome: string): boolean => STATIC || sezionePubblica(sessione.value, nome)
 let caricata: Promise<Sessione> | null = null
 
 /** Legge lo stato dal server (una volta; `forza` per rileggerlo; una lettura fallita si ripete alla richiesta

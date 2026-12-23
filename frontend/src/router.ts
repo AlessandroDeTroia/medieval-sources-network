@@ -1,5 +1,5 @@
 // Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516), AGPL-3.0-or-later
-import { createMemoryHistory, createRouter, createWebHistory } from 'vue-router'
+import { START_LOCATION, createMemoryHistory, createRouter, createWebHistory } from 'vue-router'
 import { STATIC, quandoNonAutenticato } from './api'
 import { caricaSessione, sessione, sezionePubblica } from './sessione'
 import { navigando } from './attesa'
@@ -68,7 +68,10 @@ quandoNonAutenticato(() => {
 })
 
 // Testata di ogni pagina (REQ-NF-13); schede e lettore la completano con il nome quando l'hanno caricato
-router.afterEach(to => {
+router.afterEach((to, from) => {
+  // alla prima apertura di una scheda o di un testo la testata l'ha già scritta il server, che sa se vanno negli
+  // indici (REQ-NF-23): la si lascia finché la pagina non ha i suoi dati
+  if (from === START_LOCATION && (to.name === 'scheda' || to.name === 'lettore')) return
   impostaTesta({
     titolo: String(to.meta.title ?? ''),
     descrizione: to.meta.descrizione as string | undefined,

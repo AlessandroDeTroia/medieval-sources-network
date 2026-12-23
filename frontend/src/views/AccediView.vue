@@ -4,7 +4,7 @@ import { tr } from '../lingua'
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ErroreApi } from '../api'
-import { accedi, caricaSessione, sessione } from '../sessione'
+import { accedi, caricaSessione, sessione, sezionePubblica } from '../sessione'
 
 const route = useRoute()
 const router = useRouter()
@@ -18,6 +18,11 @@ const dopo = computed(() => {
   const d = String(route.query.dopo ?? '/fonti')
   return d.startsWith('/') && d !== '/' && !d.startsWith('//') && !d.startsWith('/accedi') ? d : '/fonti'
 })
+
+/** Ciò che si apre senza credenziali (REQ-NF-14, REQ-NF-23): dipende da come è installato il portale. */
+const PUBBLICHE = [{ nome: 'esplora', testo: tr('Esplora') }, { nome: 'schede', testo: tr('Schede') }, { nome: 'fonti', testo: tr('Fonti e corpus') },
+  { nome: 'progetto', testo: tr('Il progetto') }]
+const pubbliche = computed(() => (sessione.value.accesso_riservato ? PUBBLICHE.filter(p => sezionePubblica(sessione.value, p.nome)) : []))
 
 // chi apre direttamente questa pagina non è passato dalla lettura della sessione: serve agli avvisi qui sotto e
 // al cookie CSRF dell'accesso
@@ -46,9 +51,9 @@ async function invia() {
     <p v-if="sessione.accesso_riservato">
       {{ tr('L\'accesso al portale è riservato: per consultarlo per intero servono le credenziali ricevute dall\'amministratore.') }}
     </p>
-    <p v-if="sessione.accesso_riservato && sessione.sezioni_pubbliche?.includes('esplora')" class="pubblica">
-      {{ tr('Senza credenziali si possono esplorare le reti:') }} <RouterLink :to="{ name: 'esplora' }">{{ tr('apri Esplora') }}</RouterLink>{{ tr('. Che cos\'è il portale:') }}
-      <RouterLink :to="{ name: 'progetto' }">{{ tr('Il progetto') }}</RouterLink>.
+    <p v-if="pubbliche.length" class="pubblica">
+      {{ tr('Senza credenziali si possono leggere:') }}
+      <template v-for="(p, i) in pubbliche" :key="p.nome"><template v-if="i">, </template><RouterLink :to="{ name: p.nome }">{{ p.testo }}</RouterLink></template>.
     </p>
     <p v-else>{{ tr('Accedere serve per le decisioni di revisione, i controlli e il salvataggio delle reti.') }}</p>
     <form @submit.prevent="invia">

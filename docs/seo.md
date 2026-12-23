@@ -46,7 +46,7 @@ considera buono fino a 0,1).
 |---|---|---|---|
 | `/` (il progetto) | Medieval Sources Network – reti sociali nelle fonti medievali | `AboutPage`, `WebSite` (autore Alessandro De Troia con ORCID, collaborazione del prof. Fulvio Delle Donne, progetto CESURA), `SoftwareSourceCode` con il DOI di tutte le versioni | sì |
 | `/fonti` | Fonti e corpus – Medieval Sources Network, con il numero delle fonti | `Dataset` con licenza CC BY-NC-SA 4.0 | sì |
-| `/schede/<id>` | *Nome* (persona/luogo/gruppo) – Medieval Sources Network; nella descrizione le fonti che lo citano | `WebPage` con `about`: `Person`, `Place` (con coordinate), `Organization`; varianti del nome; `sameAs` verso Wikidata se la scheda è identificata | sì; una scheda ricondotta a un'altra ha come canonico la principale |
+| `/schede/<id>` | *Nome* (persona/luogo/gruppo) – Medieval Sources Network; nella descrizione le fonti che lo citano | `WebPage` con `about`: `Person`, `Place` (con coordinate), `Organization`; varianti del nome; `sameAs` verso Wikidata se la scheda è identificata | sì, tranne le schede quasi vuote (vedi sotto); una scheda ricondotta a un'altra ha come canonico la principale |
 | `/lettore/<versione>` | *Titolo della fonte* – lettore del testo | `CreativeWork` con curatore, edizione digitale d'origine, licenza, DOI | sì; le versioni precedenti hanno come canonico la versione in uso |
 | `/schede`, `/esplora` | titolo e descrizione propri | – | sì |
 | `/privacy`, `/note-legali`, `/come-citare` | titolo e descrizione propri | – | no (`noindex, follow`) |
@@ -60,18 +60,31 @@ indicizzata.
 **robots.txt** (RFC 9309). Esclude l'API e l'amministrazione di Django e indica la mappa del sito. Non blocca le pagine
 di servizio: un motore che non può leggerle non vede il loro `noindex` e può elencarle lo stesso, se altre pagine le
 collegano ([documentazione di Google](https://developers.google.com/search/docs/crawling-indexing/block-indexing)). Nelle installazioni ad
-accesso riservato (`MSN_ACCESSO_RISERVATO=True`) esclude tutto, e le mappe del sito non esistono. Con Esplora aperta a
-tutti (`MSN_SEZIONI_PUBBLICHE=esplora`, REQ-NF-14) `robots.txt` lascia passare solo la pagina iniziale e `/esplora`, che hanno la loro
+accesso riservato (`MSN_ACCESSO_RISERVATO=True`) esclude tutto, e le mappe del sito non esistono. Con alcune sezioni aperte a
+tutti (`MSN_SEZIONI_PUBBLICHE`, REQ-NF-14, REQ-NF-23) `robots.txt` lascia passare solo la pagina iniziale e quelle sezioni, che hanno la loro
 testata indicizzabile, e le pagine collegate da ogni pagina (`/accedi`, `/privacy`, `/note-legali`, `/come-citare`), che
 si leggono solo per trovarvi il `noindex`; le altre pagine restano fuori dagli indici e senza dati. Lascia passare anche gli script
-(`/assets/`) e le sole letture dell'API già aperte a tutti (sessione, progetto e gli indirizzi di Esplora, confrontati
-per intero): Google esegue il JavaScript e indicizza la pagina come la vede, e con script e dati bloccati vedrebbe una
-pagina vuota. `robots.txt` indica la mappa del sito, che in questo caso contiene solo la pagina iniziale e `/esplora`.
+(`/assets/`) e le sole letture dell'API che servono a disegnare quelle pagine: Google esegue il JavaScript e indicizza la
+pagina come la vede, e con script e dati bloccati vedrebbe una pagina vuota. Di schede e lettore restano fuori gli
+indirizzi con una domanda (`?q=…`, `?pagina=…`): sono combinazioni senza fine degli stessi contenuti, e ognuna è un
+calcolo per il server. `Crawl-delay: 5` chiede ai motori che lo seguono (Google no) di non correre. Le mappe del sito
+contengono solo le pagine aperte, e dei testi solo quelli con una licenza che permette di leggerli.
 
 **Mappe del sito** (protocollo sitemaps.org). `/sitemap.xml` è un indice che rimanda a `sitemap-pagine.xml` (pagine
 principali e lettore di ogni fonte attiva, con la data della versione in uso) e a `sitemap-schede-1.xml`,
-`sitemap-schede-2.xml`… Le schede sono quelle citate in almeno una fonte attiva e non ricondotte ad altre, 50 000 per
-file, il limite del protocollo. Con circa 90 000 schede i file sono due.
+`sitemap-schede-2.xml`… con 50 000 schede per file, il limite del protocollo. L'elenco si ricava dall'indice delle schede già
+in cache, senza ricontare le menzioni.
+
+**Quali schede si propongono ai motori** (REQ-NF-23). Migliaia di schede hanno una sola menzione, un nome e nient'altro: pagine quasi
+uguali e quasi vuote, che peserebbero sul server a ogni passaggio di un motore. Si propongono le schede
+che non sono ricondotte ad altre né escluse dalle reti, citate nelle fonti in uso, e che hanno almeno una di queste cose:
+
+- due o più menzioni, contando le varianti (`MSN_INDICE_MENZIONI`, 2 se non indicato; con 1 si propongono tutte);
+- un archivio di autorità collegato (Wikidata, VIAF, GND…);
+- la revisione di uno studioso.
+
+Le altre si leggono e si raggiungono come prima, ma dicono `noindex` e non stanno nelle mappe. Il criterio è lo stesso
+con il portale aperto e con quello riservato.
 
 ## Indirizzo pubblico
 

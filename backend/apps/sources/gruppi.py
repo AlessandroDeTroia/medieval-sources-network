@@ -159,6 +159,7 @@ def panoramica() -> dict:
                luoghi=Count("entity", distinct=True, filter=Q(entity__kind="place")))}
     versioni = dict(SourceVersion.objects.values_list("source").annotate(n=Count("pk")))
     vuoto = {"totale": 0, "riviste": 0, "da_rivedere": 0, "alta": 0, "media": 0, "bassa": 0, "segnalate": 0}
+    from config.pubblico import licenza, testo_aperto
     righe = []
     for s in fonti:
         v = usate.get(s.pk)
@@ -167,7 +168,8 @@ def panoramica() -> dict:
         righe.append({
             "id": s.pk, "slug": s.slug, "nome": s.title, "titolo_portale": s.titolo_portale or s.title,
             "nome_scelto": s.nome_scelto, "portale": s.portal, "indirizzo": s.portal_url, "tipo": s.kind,
-            "curatori": s.editor, "licenza": s.licence, "corpus": [c.name for c in s.corpora.all()],
+            "curatori": s.editor, "licenza": licenza(v) if v else s.licence, "testo_aperto": bool(v and testo_aperto(v)),
+            "corpus": [c.name for c in s.corpora.all()],
             "copertura": [s.copertura_da, s.copertura_a], "redazione": [s.redazione_da, s.redazione_a],
             "datazione": {"copertura": s.copertura_origine, "redazione": s.redazione_origine, "nota": s.datazione_nota},
             "gruppo": s.gruppo_id, "ordine": s.ordine_nel_gruppo,
@@ -179,6 +181,11 @@ def panoramica() -> dict:
                           "persone": m.get("persone", 0), "luoghi": m.get("luoghi", 0)},
             "revisione": a,
         })
-    gruppi = [{"id": g.pk, "slug": g.slug, "nome": g.nome, "descrizione": g.descrizione}
-              for g in GruppoFonti.objects.order_by("nome")]
-    return {"fonti": righe, "gruppi": gruppi}
+    return {"fonti": righe, "gruppi": gruppi_di()}
+
+
+def gruppi_di(ids=None) -> list[dict]:
+    """I gruppi in ordine di nome: tutti, o quelli indicati."""
+    qs = GruppoFonti.objects.order_by("nome")
+    return [{"id": g.pk, "slug": g.slug, "nome": g.nome, "descrizione": g.descrizione}
+            for g in (qs if ids is None else qs.filter(pk__in=ids))]

@@ -14,7 +14,9 @@ import NuovaRelazione from '../components/NuovaRelazione.vue'
 import ProponiCitazione from '../components/ProponiCitazione.vue'
 import Rotella from '../components/Rotella.vue'
 import { CERTEZZA, PROVENIENZA } from '../etichette'
-import { caricaSessione, sessione } from '../sessione'
+import { licenza } from '../fonti'
+import { impostaTesta } from '../seo'
+import { aperta, caricaSessione, sessione, visitatore } from '../sessione'
 
 const props = defineProps<{ version: string }>()
 const route = useRoute()
@@ -42,6 +44,7 @@ function pieces(text: string, mentions: Mention[]): Piece[] {
   return out
 }
 
+const diritti = computed(() => licenza(data.value?.fonte?.licenza ?? ''))
 const fmtDate = (a?: string | null, b?: string | null) => !a && !b ? '' : a === b || !b ? (a ?? '') : !a ? b : `${a} – ${b}`
 const results = computed(() => {
   const q = search.value.trim().toLowerCase()
@@ -65,10 +68,13 @@ async function load() {
     const r = await get<TextPage>(`versioni/${props.version}/testo/`, doc ? { documento: doc } : page ? { pagina: page } : {})
     if (mia !== richiesta) return
     data.value = r
+    if (r.fonte) impostaTesta({ titolo: `${r.fonte.titolo} – lettore del testo`, canonico: `/lettore/${props.version}`,
+      descrizione: `Testo di ${r.fonte.titolo}${r.fonte.curatori ? `, a cura di ${r.fonte.curatori}` : ''}, con persone e luoghi citati evidenziati e collegati alle schede.` })
     focus.value = doc ? Number(doc) : null
     if (focus.value) { await nextTick(); document.getElementById(`doc-${focus.value}`)?.scrollIntoView?.({ block: 'start' }) }
-  } catch (e) { if (mia === richiesta) error.value = (e as Error).message }
-  finally { if (mia === richiesta) { caricando.value = false; verso.value = '' } }
+  } catch (e) {
+    if (mia === richiesta) { error.value = (e as Error).message; if (!data.value) impostaTesta({ titolo: 'Testo non disponibile', canonico: null }) }
+  } finally { if (mia === richiesta) { caricando.value = false; verso.value = '' } }
 }
 async function loadIndex() {
   const mia = ++richiestaIndice
@@ -136,6 +142,13 @@ watch(() => [route.query.pagina, route.query.documento], load)
 
 <template>
   <h1>Lettore del testo</h1>
+  <!-- di chi è il testo: titolo, curatori, licenza e rimando all'edizione stanno sempre in testa (REQ-NF-23) -->
+  <p v-if="data?.fonte" class="edizione">
+    <strong>{{ data.fonte.titolo }}</strong><template v-if="data.fonte.curatori">, a cura di {{ data.fonte.curatori }}</template><template v-if="data.fonte.portale">.
+      Edizione digitale: <a v-if="data.fonte.indirizzo" :href="data.fonte.indirizzo" target="_blank" rel="noopener">{{ data.fonte.portale }}</a><template v-else>{{ data.fonte.portale }}</template></template><template v-if="diritti.nome">.
+      Licenza: <a v-if="diritti.url" :href="diritti.url" target="_blank" rel="noopener license">{{ diritti.nome }}</a><template v-else>{{ diritti.nome }}</template></template>.
+    <span class="muted">Le evidenziazioni di persone e luoghi sono in parte aggiunte dal portale.</span>
+  </p>
   <p class="muted">
     <span class="m-person">persona</span> · <span class="m-place">luogo</span> ·
     <span class="m-person m-inferred">inferenza</span> – clic su una menzione per i dettagli.
@@ -192,7 +205,7 @@ watch(() => [route.query.pagina, route.query.documento], load)
       <template v-if="proposta" />
       <template v-else-if="active">
         <h2>{{ active.surface }}</h2>
-        <p>Entità: <RouterLink :to="{ name: 'scheda', params: { id: active.entity } }">{{ active.label }}</RouterLink></p>
+        <p>Entità: <template v-if="!aperta('scheda')">{{ active.label }}</template><RouterLink v-else :to="{ name: 'scheda', params: { id: active.entity } }">{{ active.label }}</RouterLink></p>
         <p>Provenienza: {{ PROVENIENZA[active.provenance] ?? active.provenance }}<br>Certezza: {{ CERTEZZA[active.cert] ?? active.cert }}
           <template v-if="active.resp"><br>Responsabile: {{ active.resp }}</template></p>
         <button v-if="puoProporre" type="button" class="secondary proponi-da" @click="daMenzione">Proponi una correzione</button>
@@ -205,7 +218,7 @@ watch(() => [route.query.pagina, route.query.documento], load)
       </div>
       <ProponiCitazione v-if="proposta" :segmento="proposta.seg" :start="proposta.start" :end="proposta.end" :menzione="proposta.menzione"
                         @chiudi="proposta = null" />
-      <p v-if="!STATIC && !sessione.autenticato" class="muted small">
+      <p v-if="!STATIC && !sessione.autenticato && !visitatore" class="muted small">
         <RouterLink :to="{ name: 'accedi', query: { dopo: route.fullPath } }">Accedi</RouterLink> per proporre una marcatura diversa.</p>
     </aside>
   </div>
@@ -218,6 +231,7 @@ watch(() => [route.query.pagina, route.query.documento], load)
 .gemelli .da-decidere { margin-left: .4rem; font-size: .72rem; padding: 0 .4rem; border-radius: 999px; border: 1px solid var(--warn); color: var(--warn); }
 /* nel pannello il modulo delle proposte sta da solo: niente filetto sopra */
 aside .proponi { border-top: 0; margin-top: 0; padding-top: 0; }
+.edizione { max-width: none; margin: 0 0 .5rem; }
 .naviga { margin-bottom: 1rem; }
 .cerca { max-width: 28rem; margin-top: .6rem; }
 .risultati { list-style: none; padding: .6rem 1rem; max-width: 40rem; }

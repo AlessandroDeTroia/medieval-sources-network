@@ -18,6 +18,7 @@ import { identificativi } from '../etichette'
 import {
   PER_PAGINA, anniDi, elencoVisto, identificata, iniziale, ricordaElenco, ricordaIndirizzo, type FaccetteSchede, type FiltriSchede, type StatoScheda,
 } from '../schede'
+import { aperta, visitatore } from '../sessione'
 
 const route = useRoute()
 const router = useRouter()
@@ -180,7 +181,7 @@ const archivi = (e: Entity) => identificativi(e.external_ids).filter(x => !x.ign
             @click="alterna('identificata', 'si')"><Link2 :size="15" aria-hidden="true" />identificate <span class="n">{{ conto(faccette?.identificata.si) }}</span></button>
     <button type="button" class="chip" :aria-pressed="f.identificata === 'no'" title="Senza archivio di autorità: gli omonimi vanno distinti a mano"
             @click="alterna('identificata', 'no')">non identificate <span class="n">{{ conto(faccette?.identificata.no) }}</span></button>
-    <button v-if="faccette?.menzioni?.senza || f.menzioni === 'senza'" type="button" class="chip" :aria-pressed="f.menzioni === 'senza'"
+    <button v-if="!visitatore && (faccette?.menzioni?.senza || f.menzioni === 'senza')" type="button" class="chip" :aria-pressed="f.menzioni === 'senza'"
             title="Restano nella base, ma nessuna fonte in uso le cita: la fonte è stata cancellata o aggiornata, oppure le elenca solo nell'indice"
             @click="alterna('menzioni', 'senza')"><Unlink :size="15" aria-hidden="true" />senza menzioni <span class="n">{{ conto(faccette?.menzioni?.senza) }}</span></button>
     <label class="chip fonte" :class="{ scelta: !!f.fonte }">
@@ -196,7 +197,7 @@ const archivi = (e: Entity) => identificativi(e.external_ids).filter(x => !x.ign
 
   <p v-if="error" class="error" role="alert">{{ error }}</p>
 
-  <p v-if="f.menzioni === 'senza'" class="muted small">Nessuna fonte in uso cita queste schede: la fonte è stata cancellata o aggiornata, oppure
+  <p v-if="f.menzioni === 'senza' && !visitatore" class="muted small">Nessuna fonte in uso cita queste schede: la fonte è stata cancellata o aggiornata, oppure
     le elenca nell'indice senza nominarle nel testo. Tornano nell'elenco se una fonte in uso le cita. Ogni notte si
     eliminano quelle che nessuna versione cita e su cui nessuno ha lavorato.</p>
   <p v-if="carico && !schede.length" class="primo"><Rotella testo="Carico le schede…" /></p>
@@ -224,7 +225,7 @@ const archivi = (e: Entity) => identificativi(e.external_ids).filter(x => !x.ign
         </p>
       </div>
       <div class="azioni">
-        <IconaAzione v-if="e.kind === 'person' && !e.merged_into && !e.attrs?.escluso_dalle_reti" :icona="Network" variante="tenue" lato="destra"
+        <IconaAzione v-if="aperta('esplora') && e.kind === 'person' && !e.merged_into && !e.attrs?.escluso_dalle_reti" :icona="Network" variante="tenue" lato="destra"
                      :etichetta="`Rete intorno a ${e.label} in Esplora`" :to="{ name: 'esplora', query: { persona: String(e.id) } }" />
       </div>
     </li>

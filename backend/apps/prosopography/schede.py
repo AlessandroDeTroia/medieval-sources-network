@@ -350,17 +350,20 @@ def dalle_menzioni(ids: list[int], versioni: list[int]) -> dict:
     return memorizza("schede-profilo", {"ids": ids, "versioni": versioni}, lambda: _dalle_menzioni(ids, versioni))[0]
 
 
-def profilo(entity: Entity) -> dict:
+def profilo(entity: Entity, senza_rifiutate: bool = False) -> dict:
     """Riassunto della scheda per la pagina di profilo (REQ-UI-25).
 
     Ciò che viene dalle menzioni (per una persona citata in migliaia di passi è la parte che costa) sta nella cache
-    finché i dati non cambiano; le relazioni, che si decidono una per una nella revisione, si leggono ogni volta."""
+    finché i dati non cambiano; le relazioni, che si decidono una per una nella revisione, si leggono ogni volta. Con
+    ``senza_rifiutate`` mancano quelle rifiutate o rinviate: è come lo legge chi non ha un account (REQ-NF-23)."""
     versioni = id_versioni_in_uso()
     ids = [entity.pk, *Entity.objects.filter(merged_into=entity).values_list("pk", flat=True)]
     relazioni = []
-    fatti = (Factoid.objects.filter(Q(subject_id__in=ids) | Q(obj_id__in=ids), kind=Factoid.Kind.RELATION,
-                                    segment__document__version_id__in=versioni)
-             .select_related("relation_type", "subject", "obj", "segment__document__version__source")
+    tutte = Factoid.objects.filter(Q(subject_id__in=ids) | Q(obj_id__in=ids), kind=Factoid.Kind.RELATION,
+                                   segment__document__version_id__in=versioni)
+    if senza_rifiutate:
+        tutte = tutte.nelle_reti()
+    fatti = (tutte.select_related("relation_type", "subject", "obj", "segment__document__version__source")
              .order_by("relation_type__label", "pk")[:MASSIMO_RELAZIONI])
     for f in fatti:
         soggetto = f.subject_id in ids
@@ -373,8 +376,7 @@ def profilo(entity: Entity) -> dict:
             "fonte": f.segment.document.version.source.title, "versione": f.segment.document.version_id,
             "documento": f.segment.document_id, "provenienza": f.provenance, "stato": f.status,
         })
-    n_rel = (Factoid.objects.filter(Q(subject_id__in=ids) | Q(obj_id__in=ids), kind=Factoid.Kind.RELATION,
-                                    segment__document__version_id__in=versioni).count())
+    n_rel = tutte.count()
     # cariche ed eventi di un archivio esterno che un amministratore ha accettato (REQ-ARR-21), con la provenienza
     accettati = [{"id": d.pk, "tipo": d.tipo, "etichetta": d.etichetta or d.oggetto_qid, "tempo": d.tempo,
                   "archivio": d.archivio, "elemento": d.elemento}

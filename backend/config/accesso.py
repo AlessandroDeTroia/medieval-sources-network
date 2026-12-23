@@ -6,12 +6,15 @@ L'interfaccia mostra allora la pagina di accesso. L'amministrazione Django ha la
 resta com'è. Senza la variabile il portale si legge liberamente e serve l'accesso solo per scrivere
 (REQ-NF-04).
 
-Con l'accesso riservato si possono aprire a tutti alcune sezioni, in sola lettura, con MSN_SEZIONI_PUBBLICHE (per
-ora solo «esplora», REQ-NF-14). Chi non ha fatto l'accesso può allora chiedere con GET i soli indirizzi
-esatti che quella sezione usa: nessuna scrittura (salvare una rete, decisioni, proposte), nessun altro indirizzo
-(schede, fonti, lettore, versioni, reti salvate, revisione, amministrazione). Gli indirizzi sono confrontati per
-intero, non per prefisso: /api/esplora/ non apre /api/esplora/salva/. Le letture senza accesso sono limitate per
-indirizzo (MSN_LETTURE_PUBBLICHE, 300 al minuto se non indicato): i calcoli di Esplora costano.
+Con l'accesso riservato si possono aprire a tutti alcune sezioni, in sola lettura, con MSN_SEZIONI_PUBBLICHE: «esplora»
+(REQ-NF-14), «schede» e «fonti» (con il lettore, REQ-NF-23). Chi non ha fatto l'accesso può allora chiedere con GET i
+soli indirizzi esatti che quelle sezioni usano: nessuna scrittura (salvare una rete, decisioni, proposte), nessun altro
+indirizzo (versioni, reti salvate, revisione, amministrazione). Gli indirizzi sono confrontati per intero, non per
+prefisso: /api/esplora/ non apre /api/esplora/salva/. Le letture senza accesso sono limitate per indirizzo
+(MSN_LETTURE_PUBBLICHE, 300 al minuto se non indicato): i calcoli di Esplora costano.
+
+Schede e fonti hanno gli stessi indirizzi per tutti, ma a un ``visitatore`` rispondono senza i dati di lavoro (note,
+nomi dei revisori, proposte non decise, stato della revisione): vedi config.pubblico.
 
 La pagina «Il progetto» (REQ-UI-49) si apre insieme alle sezioni pubbliche e le pagine del piè di pagina (privacy, note
 legali, come citare: REQ-UI-51, REQ-UI-52) si leggono sempre, ma non leggono nulla dall'API: qui non compaiono.
@@ -21,6 +24,8 @@ accesso sono limitati per indirizzo (MSN_TENTATIVI_ACCESSO, 10 al minuto se non 
 
 Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516). AGPL-3.0-or-later.
 """
+import re
+
 from django.conf import settings
 from django.contrib.auth import authenticate, login, logout
 from django.core.checks import Warning, register
@@ -37,14 +42,21 @@ from rest_framework.throttling import SimpleRateThrottle
 # (l'API pubblica, REQ-NF-15, non passa dall'accesso: ogni suo indirizzo chiede una chiave, apps/publicapi)
 LIBERI = ("/api/salute/", "/api/progetto/", "/api/sessione/", "/api/seo/testa/", "/api/pubblica/")
 
-# sezioni che si possono aprire a chi non ha fatto l'accesso: indirizzi esatti dell'API, solo in lettura
+# sezioni che si possono aprire a chi non ha fatto l'accesso: indirizzi esatti dell'API, solo in lettura (<id>: un numero)
 PUBBLICABILI = {
     "esplora": frozenset({
         "/api/esplora/", "/api/esplora/ambito/", "/api/esplora/persone/", "/api/esplora/legame/",
         "/api/esplora/relazioni/", "/api/esplora/documentazione/",
         "/api/multilivello/", "/api/livelli/",
     }),
+    "schede": frozenset({
+        "/api/entita/", "/api/entita/faccette/", "/api/entita/<id>/", "/api/entita/<id>/profilo/",
+        "/api/entita/<id>/menzioni/", "/api/entita/<id>/esterni/", "/api/entita/<id>/presenze/",
+    }),
+    "fonti": frozenset({"/api/fonti/panoramica/", "/api/versioni/<id>/testo/", "/api/versioni/<id>/indice/"}),
 }
+_FORME = {s: re.compile("|".join(re.escape(p).replace("<id>", "[0-9]{1,12}") for p in sorted(percorsi)))
+          for s, percorsi in PUBBLICABILI.items()}
 LETTURA = ("GET",)
 
 
@@ -79,7 +91,12 @@ def controlla_sezioni_pubbliche(app_configs=None, **kwargs):
 
 def lettura_pubblica(request) -> bool:
     """La richiesta legge un indirizzo di una sezione aperta a tutti."""
-    return request.method in LETTURA and any(request.path in PUBBLICABILI[s] for s in sezioni_pubbliche())
+    return request.method in LETTURA and any(_FORME[s].fullmatch(request.path) for s in sezioni_pubbliche())
+
+
+def visitatore(request) -> bool:
+    """Chi legge non ha fatto l'accesso e il portale è riservato: vede solo ciò che è aperto a tutti, senza i dati di lavoro."""
+    return bool(getattr(settings, "ACCESSO_RISERVATO", False)) and not request.user.is_authenticated
 
 
 class AccessoRiservatoMiddleware:

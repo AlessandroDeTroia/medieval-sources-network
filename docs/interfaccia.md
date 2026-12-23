@@ -527,7 +527,7 @@ licenze.
   [comprensione-delle-reti.md](comprensione-delle-reti.md) e [rete-o-documentazione.md](rete-o-documentazione.md).
 - Le descrizioni di CESURA, Textor, Mezzogiorno medievale e Gens Capitanatae APS sono ricavate dai loro siti, letti il 23 dicembre 2026. Stanno
   in `frontend/src/crediti.ts` (`PROGETTI_COLLEGATI`), il resto in `frontend/src/views/ProgettoView.vue`.
-- Con il portale riservato si apre senza accesso quando è aperta Esplora, perché non legge dati. I collegamenti alle
+- Con il portale riservato si apre senza accesso quando è aperta almeno una sezione (REQ-NF-14, REQ-NF-23), perché non legge dati. I collegamenti alle
   sezioni chiuse non compaiono. Senza sezioni pubbliche chiede l'accesso come il resto.
 
 ## Icona del portale

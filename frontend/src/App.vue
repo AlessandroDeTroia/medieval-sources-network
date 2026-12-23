@@ -88,7 +88,7 @@ async function chiudiSessione() {
     {{ tr('Versione dimostrativa in sola lettura: un\'istantanea dei dati del portale. Le decisioni di revisione e i controlli sono disattivati; in Esplora si può aprire una selezione di combinazioni precalcolate.') }}
   </div>
   <InvitoLingua v-if="!STATIC" />
-  <p v-if="inItaliano" class="demo">{{ tr('Questa sezione è disponibile solo in italiano.') }}</p>
+  <div v-if="inItaliano" class="demo">{{ tr('Questa sezione è disponibile solo in italiano.') }}</div>
   <main :class="{ largo: route.name === 'esplora' }" :lang="inItaliano ? 'it' : undefined">
     <RouterView />
   </main>
