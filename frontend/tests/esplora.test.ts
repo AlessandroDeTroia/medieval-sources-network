@@ -35,7 +35,7 @@ describe('Domande, viste e indirizzo', () => {
     expect(vistaEffettiva('mappa', 'base', 'ponte')).toBe('mappa')
   })
   it('REQ-UI-14 nella base la misura dei nodi la decide la domanda', () => {
-    expect(misuraDellaDomanda('ponte')).toBe('betweenness')
+    expect(misuraDellaDomanda('ponte')).toBe('ponte')
     expect(misuraDellaDomanda('tempo')).toBe('forza')
     expect(misuraDellaDomanda('centro')).toBe('grado')
   })
@@ -111,21 +111,13 @@ describe('Letture in parole (REQ-CMP-02, REQ-CMP-10)', () => {
       .toEqual(['Al centro c\'è Arrigo di Sicilia: compare nello stesso documento con 5 nodi, il 100% di quelli con almeno un legame.',
         'Nessun altro si avvicina: ha più del doppio dei legami del secondo, Bonifacio (1).'])
   })
-  it('chi fa da ponte: la quota dei cammini, i ponti nascosti dal numero dei legami', () => {
+  it('REQ-ANA-36 chi fa da ponte: chi unisce i gruppi accanto al centro, e il centro a parte', () => {
     const l = lettura('ponte', rete, ctx)
-    expect(l.frasi[0]).toContain('Il ponte principale è Bonifacio: sta sul 60% dei cammini più brevi')
-    expect(l.frasi[1]).toBe('I ponti coincidono con i nodi più collegati: per raggiungere gli altri si passa da loro.')
-    expect(l.primi.map(p => p.label)).toEqual(['Bonifacio', 'Arrigo di Sicilia', 'Corrado'])
-    // dodici nodi: il ponte con pochi legami sta oltre il decimo per grado
-    const nodes = Array.from({ length: 13 }, (_, i) => [i, `N${i}`, 1, 'person', 0] as [number, string, number, string, number])
-    const edges: [number, number, number][] = []
-    for (let a = 0; a < 11; a++) for (let b = a + 1; b < 11; b++) edges.push([a, b, 1])
-    edges.push([0, 11, 1], [11, 12, 1])
-    const measures: Record<string, Record<string, number>> = Object.fromEntries(nodes.map(([i]) => [String(i), { betweenness: 0 }]))
-    measures['0'].betweenness = 0.3; measures['11'].betweenness = 0.2
-    expect(lettura('ponte', { sha256: '', nodes, edges, measures }, ctx).frasi[1]).toMatch(/^N11 ha solo 2 legami, ma sta tra parti/)
-    const piatta = { ...rete, measures: Object.fromEntries(Object.keys(rete.measures).map(k => [k, { betweenness: 0 }])) }
-    expect(lettura('ponte', piatta, ctx).frasi[0]).toMatch(/^Nessun ponte/)
+    expect(l.frasi[0]).toBe('Il primo ponte tra gruppi è Bonifacio: con 2 legami mette in contatto 2 gruppi e sta a un passo da Corrado. '
+      + 'Una coppia di persone di gruppi diversi si raggiunge in due passi solo da lì.')
+    expect(l.frasi).toContain('Bonifacio è anche la prima porta verso il centro: 1 persona arriva a un nodo centrale, in due passi, solo da lì.')
+    expect(l.frasi).toContain("Il nodo centrale (Corrado) resta fuori dall'elenco: collega molti perché ha molti legami.")
+    expect(l.primi).toEqual([{ id: 2, label: 'Bonifacio', valore: '2 gruppi · a un passo da Corrado' }])
   })
   it('quali gruppi: comunità e parti separate', () => {
     const l = lettura('gruppi', rete, ctx)

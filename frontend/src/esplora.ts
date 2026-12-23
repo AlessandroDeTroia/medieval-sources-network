@@ -9,6 +9,7 @@
 //   seguono, niente interpretazione storica automatica;
 // - la cronologia registra passi di significato, non clic (Heer e Shneiderman 2012).
 import type { ArcoStrati, DateVita, Exploration, GraphData, LegameLuogo } from './api'
+import { analisiPonti, centriVicini, descriviPonte, elenca, PONTI_IN_VISTA, type AnalisiPonti } from './ponti'
 import { componenti, type Arco, type Nodo } from './rete'
 
 // ------------------------------------------------------------------ domande, viste, modalità
@@ -24,7 +25,7 @@ export const DOMANDE: VoceDomanda[] = [
   { id: 'centro', etichetta: 'Chi sta al centro', breve: 'Centro', compito: 'trovare il massimo del grado',
     guida: 'Nodi più grandi: più legami. In rosso i primi tre.' },
   { id: 'ponte', etichetta: 'Chi fa da ponte', breve: 'Ponti', compito: 'connettività: intermediazione',
-    guida: 'Nodi più grandi: stanno più spesso sui cammini tra gli altri. In rosso i primi tre.' },
+    guida: 'In rosso i ponti: chi, senza essere al centro, unisce gruppi diversi. Più grandi: più coppie in contatto. Tinte chiare: i gruppi. Scuri: i nodi centrali.' },
   { id: 'gruppi', etichetta: 'Quali gruppi', breve: 'Gruppi', compito: 'connettività: gruppi',
     guida: 'Un colore per gruppo: chi è citato più spesso insieme.' },
   { id: 'legami', etichetta: 'Che relazioni dichiarano le fonti', breve: 'Relazioni', compito: 'attributi dei legami: tipo di relazione',
@@ -49,7 +50,7 @@ export const vistaEffettiva = (mostra: Mostra, modo: Modo, domanda: Domanda): Mo
   (mostra === 'matrice' && !matriceAmmessa(modo, domanda)) || (mostra === 'analisi' && !analisiAmmessa(modo)) ? 'grafo' : mostra
 /** La misura che dà la dimensione dei nodi nella base: la decide la domanda. */
 export function misuraDellaDomanda(domanda: Domanda): string {
-  return domanda === 'ponte' ? 'betweenness' : domanda === 'tempo' ? 'forza' : 'grado'
+  return domanda === 'ponte' ? 'ponte' : domanda === 'tempo' ? 'forza' : 'grado'
 }
 
 /** Che cosa si aggiunge o si toglie passando da una modalità all'altra (REQ-UI-16). */
@@ -296,6 +297,8 @@ export interface ContestoLettura {
   /** per «Che relazioni dichiarano le fonti»: le relazioni dei livelli accesi; «spenti» senza livelli accesi,
    *  «assenti» nella versione dimostrativa, «carico» mentre la rete con i livelli si calcola */
   relazioni?: RelazioniAmbito | 'carico' | 'spenti' | 'assenti' | null
+  /** i ponti già calcolati sulla stessa rete; senza, si calcolano qui */
+  ponti?: AnalisiPonti | null
   /** di che cosa sono fatti i legami disegnati: il testo (predefinito), testo e relazioni, solo relazioni */
   legami?: 'testo' | 'entrambi' | 'relazioni'
 }
@@ -332,23 +335,7 @@ export function lettura(domanda: Domanda, rete: GraphData, c: ContestoLettura): 
     out.titoloPrimi = `${c.persone ? 'Le persone' : 'I nodi'} con più legami`
     out.primi = perGrado.slice(0, 5).map(([id, label]) => ({ id, label, valore: uno(grado(adj, id), chi[0], chi[1]) }))
   } else if (domanda === 'ponte') {
-    const perB = [...visibili].sort((a, b) => misura(b[0], 'betweenness') - misura(a[0], 'betweenness') || a[1].localeCompare(b[1], 'it'))
-    const posGrado = new Map(perGrado.map(([id], i) => [id, i]))
-    const a = perB[0]
-    if (misura(a[0], 'betweenness') <= 0) {
-      out.frasi.push(`Nessun ponte: ogni ${chi[0]} raggiunge le altre senza passare per terzi, oppure le parti della rete non sono collegate.`)
-    } else {
-      out.frasi.push(`Il ponte principale è ${a[1]}: sta sul ${pct(misura(a[0], 'betweenness'))} dei cammini più brevi tra le altre `
-        + `${chi[1]} (un legame ripetuto conta come più corto).`)
-      const nascosto = perB.slice(1, 8).find(([id]) => misura(id, 'betweenness') > 0 && (posGrado.get(id) ?? 0) >= 10)
-      out.frasi.push(nascosto
-        ? `${nascosto[1]} ha solo ${uno(grado(adj, nascosto[0]), 'legame', 'legami')}, ma sta tra parti della rete che altrimenti resterebbero `
-          + 'lontane: un ponte che il numero dei legami non mostra.'
-        : 'I ponti coincidono con i nodi più collegati: per raggiungere gli altri si passa da loro.')
-    }
-    out.titoloPrimi = 'Chi sta più spesso in mezzo'
-    out.primi = perB.filter(([id]) => misura(id, 'betweenness') > 0).slice(0, 5)
-      .map(([id, label]) => ({ id, label, valore: `${pct(misura(id, 'betweenness'))} dei cammini` }))
+    letturaPonti(out, c.ponti ?? analisiPonti(rete), chi)
   } else if (domanda === 'gruppi') {
     const per = new Map<number, Nodo[]>()
     for (const n of visibili) { const k = misura(n[0], 'comunita'); per.set(k, [...(per.get(k) ?? []), n]) }
@@ -365,6 +352,29 @@ export function lettura(domanda: Domanda, rete: GraphData, c: ContestoLettura): 
     out.primi = gruppi.slice(0, 5).map((g, i) => ({ id: g[0][0], label: g[0][1], valore: `gruppo ${i + 1}, ${uno(g.length, chi[0], chi[1])}` }))
   }
   return out
+}
+
+/** Chi unisce gruppi diversi e chi fa da porta verso il centro; i nodi centrali si nominano a parte (REQ-ANA-36). */
+function letturaPonti(out: Lettura, a: AnalisiPonti, chi: string[]): void {
+  const [p] = a.ponti, [porta] = a.porte
+  const mostrati = a.ponti.slice(0, PONTI_IN_VISTA)
+  if (p) {
+    const vicino = centriVicini(a, p)
+    out.frasi.push(`Il primo ponte tra gruppi è ${p.label}: con ${uno(p.grado, 'legame', 'legami')} mette in contatto ${n0(p.gruppi)} gruppi`
+      + `${vicino.length ? ` e sta a un passo da ${elenca(vicino)}` : ''}.`
+      + (p.coppie ? ` ${p.coppie === 1 ? 'Una coppia' : `${n0(p.coppie)} coppie`} di ${chi[1]} di gruppi diversi ${p.coppie === 1 ? 'si raggiunge' : 'si raggiungono'} in due passi solo da lì.` : ''))
+    const accanto = mostrati.filter(x => x.centri.length).length
+    if (mostrati.length > 1) out.frasi.push(`${accanto === mostrati.length ? `Tutti i ${n0(mostrati.length)} ponti elencati stanno` : `${n0(accanto)} dei ${n0(mostrati.length)} ponti elencati ${accanto === 1 ? 'sta' : 'stanno'}`} a un passo da un nodo centrale.`)
+  } else {
+    out.frasi.push(`Nessun ponte tra gruppi: tolti i nodi centrali, nessun altro mette in contatto ${chi[1]} di gruppi diversi.`)
+  }
+  if (porta) out.frasi.push(`${porta.label} ${porta.id === p?.id ? 'è anche' : 'è'} la prima porta verso il centro`
+    + (porta.soli ? `: ${uno(porta.soli, chi[0], chi[1])} ${porta.soli === 1 ? 'arriva' : 'arrivano'} a un nodo centrale, in due passi, solo da lì.` : '.'))
+  if (a.centri.length) out.frasi.push(`${a.centri.length === 1 ? 'Il nodo centrale' : `I ${n0(a.centri.length)} nodi centrali`} (${elenca(a.centri.map(x => x.label), 3)}) `
+    + `${a.centri.length === 1 ? 'resta' : 'restano'} fuori dall'elenco: ${a.centri.length === 1 ? 'collega' : 'collegano'} molti perché ${a.centri.length === 1 ? 'ha' : 'hanno'} molti legami.`)
+  if (p) out.frasi.push('I gruppi sono calcolati dai legami: con altri filtri possono cambiare, e con loro i ponti.')
+  out.titoloPrimi = p ? 'Ponti tra gruppi (in rosso nel grafo)' : porta ? 'Porte verso il centro (in rosso nel grafo)' : ''
+  out.primi = (p ? mostrati : a.porte.slice(0, PONTI_IN_VISTA)).map(x => ({ id: x.id, label: x.label, valore: descriviPonte(a, x) }))
 }
 
 function letturaTempo(out: Lettura, c: ContestoLettura, perGrado: Nodo[], adj: Adiacenze, chi: string[]): Lettura {

@@ -3,6 +3,7 @@
 // grandi e il riquadro «In evidenza». Non chiedono nulla al server; le misure per nodo (grado, forza,
 // betweenness, closeness, eigenvector, comunità) sono quelle calcolate dal server e qui si ordinano soltanto.
 import type { GraphData } from './api'
+import { analisiPonti, centriVicini, elenca, type AnalisiPonti } from './ponti'
 
 export type Nodo = GraphData['nodes'][number]          // [id, etichetta, menzioni, tipo, inferite]
 export type Arco = GraphData['edges'][number]          // [a, b, peso]
@@ -95,7 +96,7 @@ export interface Evidenze {
   transitivita: number | null                     // triangoli chiusi sulle triadi (Wasserman e Faust 1994); null se troppo costosa
   conInferenze: number                            // nodi con almeno una menzione inferita
   primi: Record<string, VoceEvidenza[]>          // i primi 3 per misura
-  ponti: VoceEvidenza[]                           // betweenness alta rispetto al grado
+  ponti: AnalisiPonti                             // ponti tra gruppi e porte verso il centro, senza i nodi centrali (REQ-ANA-36)
   legami: { a: VoceEvidenza; b: VoceEvidenza; peso: number }[]
   comunita: { numero: number; grandi: { comunita: number; nodi: number; guida: VoceEvidenza }[] }
 }
@@ -125,7 +126,7 @@ export function gradiETransitivita(nodi: Nodo[], archi: Arco[]): { gradi: Map<nu
 }
 
 /** Il riquadro «In evidenza»: numeri della rete visibile e i nodi che emergono per ciascuna misura. */
-export function evidenze(rete: GraphData, quanti = 3): Evidenze {
+export function evidenze(rete: GraphData, quanti = 3, ponti: AnalisiPonti = analisiPonti(rete)): Evidenze {
   const n = rete.nodes.length
   const m = rete.edges.length
   const label = new Map(rete.nodes.map(([id, l]) => [id, l]))
@@ -137,11 +138,6 @@ export function evidenze(rete: GraphData, quanti = 3): Evidenze {
     primi[k] = rete.nodes.map(([id]) => voce(id, misura(id, k)))
       .filter(v => v.valore > 0).sort((x, y) => y.valore - x.valore || x.label.localeCompare(y.label)).slice(0, quanti)
   }
-  // ponti: nodi con betweenness alta in proporzione ai loro legami (Burt 1992: chi colma un buco strutturale)
-  const ponti = rete.nodes
-    .filter(([id]) => misura(id, 'grado') >= 2 && misura(id, 'betweenness') > 0)
-    .map(([id]) => voce(id, misura(id, 'betweenness') / misura(id, 'grado')))
-    .sort((x, y) => y.valore - x.valore).slice(0, quanti)
   const legami = [...rete.edges].sort((x, y) => y[2] - x[2]).slice(0, quanti)
     .map(([a, b, w]) => ({ a: voce(a, 0), b: voce(b, 0), peso: w }))
   const perComunita = new Map<number, number[]>()
@@ -199,6 +195,9 @@ export const DEFINIZIONI: Record<string, string> = {
   grado: 'numero di nodi diversi con cui il nodo è legato',
   forza: 'somma dei pesi dei legami: conta anche quante volte i nodi compaiono insieme',
   betweenness: 'quota dei percorsi più brevi tra due altri nodi che passano da questo: misura l\'intermediazione',
+  ponte: 'coppie di nodi di gruppi diversi, non legati tra loro, che il nodo mette in contatto: ognuna vale 1 se c\'è solo lui, meno se ci sono altri tramiti (Gould e Fernandez 1989)',
+  porta: 'nodi a due passi dal centro che ci arrivano passando da qui: ognuno vale 1 se è l\'unico tramite, meno se ce ne sono altri',
+  centrali: 'nodi con molti più legami degli altri, nel loro gruppo o nell\'intera rete (z del grado almeno 2,5: Guimerà e Amaral 2005)',
   closeness: 'quanto il nodo è vicino, in media, a tutti gli altri della sua componente',
   eigenvector: 'centralità di chi è legato a nodi a loro volta centrali: una misura di prestigio (Bonacich 1987)',
   modularita: 'quanto la rete si divide in comunità con molti legami dentro e pochi fuori (Newman 2006): sopra 0,3 la divisione è netta',
@@ -260,12 +259,21 @@ function ponti(e: Evidenze): Spiegazione {
     { t: `${pc(b.valore)} dei percorsi più brevi`, valore: `betweenness ${n2(b.valore)}`, spiega: DEFINIZIONI.betweenness }, ' tra gli altri nodi. ']
   const g = e.primi.grado[0]
   if (g && g.id === b.id) pezzi.push('È lo stesso nodo con più legami: centro e intermediazione coincidono, chi vuole raggiungere altri passa da lì. ')
-  const p = e.ponti.find(x => x.id !== b.id) ?? (g?.id !== b.id ? e.ponti[0] : undefined)
+  const p = e.ponti.ponti[0], porta = e.ponti.porte[0]
   if (p) {
-    pezzi.push(`${p.label} ha pochi legami ma sta tra parti della rete che altrimenti resterebbero lontane: è un `,
-      { t: 'ponte', valore: `betweenness per legame ${n2(p.valore)}`, spiega: 'molta intermediazione per pochi legami: chi colma un «buco strutturale» tra gruppi (Burt 1992)' },
-      '. Figure così controllano il passaggio di informazioni e favori tra gruppi diversi.')
+    const vicino = centriVicini(e.ponti, p)
+    pezzi.push('Tolti i ', { t: 'nodi centrali', valore: elenca(e.ponti.centri.map(x => x.label), 4), spiega: DEFINIZIONI.centrali },
+      `, il primo ponte tra gruppi è ${p.label}: con ${n0(p.grado)} legami `,
+      { t: `mette in contatto ${n0(p.gruppi)} gruppi`, valore: e.ponti.metodo === 'coppie' ? `ponte ${n1(p.valore)}` : `betweenness per legame ${n2(p.valore)}`,
+        spiega: e.ponti.metodo === 'coppie' ? DEFINIZIONI.ponte : 'molta intermediazione per pochi legami (Everett e Valente 2016)' },
+      vicino.length ? ` e sta a un passo da ${elenca(vicino)}. ` : '. ')
   }
+  if (porta) {
+    pezzi.push(porta.id === p?.id ? 'È anche la prima ' : `${porta.label} è la prima `,
+      { t: 'porta verso il centro', valore: `porta ${n1(porta.porta)}`, spiega: DEFINIZIONI.porta },
+      porta.soli ? `: ${porta.soli === 1 ? 'un nodo ci arriva' : `${n0(porta.soli)} nodi ci arrivano`}, in due passi, solo da lì. ` : '. ')
+  }
+  if (p || porta) pezzi.push('Una posizione così può dare influenza o esporre a pressioni dalle due parti: lo dicono le fonti, non la rete.')
   return { tema: 'Chi fa da ponte', pezzi }
 }
 

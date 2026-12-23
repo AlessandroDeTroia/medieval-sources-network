@@ -70,7 +70,8 @@ describe('In evidenza', () => {
     expect(e.primi.grado[0]).toEqual({ id: 3, label: 'Guido', valore: 3 })
     expect(e.primi.betweenness.map(v => v.label)).toEqual(['Guido'])      // gli zeri non si elencano
     expect(e.primi.closeness.map(v => v.label)).toEqual(['Pietro', 'Ugo', 'Guido'])   // a pari valore, in ordine alfabetico
-    expect(e.ponti).toEqual([{ id: 3, label: 'Guido', valore: 0.4 / 3 }])
+    expect(e.ponti.centri.map(v => v.label)).toEqual(['Guido'])            // il più collegato è il centro, non un ponte
+    expect(e.ponti.ponti).toEqual([])
     expect(e.legami.map(l => [l.a.label, l.b.label, l.peso])).toEqual([['Carlo', 'Bertrando', 5], ['Pietro', 'Ugo', 3], ['Carlo', 'Guido', 2]])
     expect(e.comunita.numero).toBe(3)
     expect(e.comunita.grandi[0]).toEqual({ comunita: 0, nodi: 3, guida: { id: 1, label: 'Carlo', valore: 7 } })
@@ -142,10 +143,12 @@ describe('In evidenza', () => {
     // senza intermediari, senza ponti diversi dal primo, con un solo nodo
     expect(testo({ primi: { ...e.primi, betweenness: [] } })).toContain('Nessun nodo fa da intermediario')
     const stessi = { ...e.primi, grado: [e.primi.forza[0]], eigenvector: [e.primi.forza[0]] }
-    const t = testo({ primi: stessi, ponti: [e.primi.betweenness[0]] })
+    const ponte = { id: 1, label: 'Carlo', valore: 2, grado: 3, gruppi: 2, coppie: 2, centri: [3], porta: 2, soli: 2 }
+    const t = testo({ primi: stessi, ponti: { ...e.ponti, ponti: [ponte], porte: [ponte] } })
     expect(t).toContain('Lo stesso nodo è anche il più prestigioso')
     expect(t).not.toContain('emerge invece')
-    expect(t).toContain('Guido ha pochi legami ma sta tra parti della rete')
+    expect(t).toContain('Tolti i nodi centrali, il primo ponte tra gruppi è Carlo: con 3 legami mette in contatto 2 gruppi e sta a un passo da Guido.')
+    expect(t).toContain('È anche la prima porta verso il centro: 2 nodi ci arrivano, in due passi, solo da lì.')
     expect(testo({ primi: { ...e.primi, grado: [], forza: [], eigenvector: [] } })).toContain('La rete è raccolta')
     expect(testo({ comunita: { numero: 1, grandi: e.comunita.grandi } }, { modularita: 0.5 })).toContain('Tutti i nodi stanno in una sola comunità.')
     expect(spiegazioni({ ...e, nodi: 1 }).map(comeTesto)).toEqual(["Con un solo nodo non c'è una rete da descrivere."])

@@ -135,13 +135,13 @@ portale, persone, frase), che compare tra le **Attività in corso**, così chi a
   inferite. Sopra i 5 milioni di passi di calcolo la transitività non si calcola.
 - **Primi per misura**: i tre nodi con il valore più alto di grado, forza, betweenness, closeness ed eigenvector. I
   valori sono quelli del server; a parità di valore, i nodi seguono l'ordine alfabetico.
-- **Ponti**: i nodi con molta betweenness per pochi legami. Sono le figure che colmano un buco strutturale tra parti
-  della rete (Burt 1992; sui ruoli di intermediazione, Gould e Fernandez 1989).
+- **Ponti tra gruppi** e **A un passo dal centro**: tolti i nodi centrali, chi mette in contatto gruppi diversi e chi
+  porta al centro chi non vi è legato (Burt 1992; Gould e Fernandez 1989; REQ-ANA-36, `docs/ponti-tra-gruppi.md`).
 - **Legami più forti** e **comunità maggiori**, ognuna con il suo nodo più forte.
 - **Spiegazioni in parole**, in quattro paragrafi:
   - **Coesione**: densità, grado medio, componenti, e che cosa vogliono dire per l'unità di co-presenza scelta;
   - **Chi sta al centro**: centralizzazione, il nodo con più legami, chi emerge per forza e per prestigio (eigenvector);
-  - **Chi fa da ponte**: l'intermediario principale e i ponti tra parti della rete;
+  - **Chi fa da ponte**: l'intermediario principale, il primo ponte tra gruppi e la prima porta verso il centro;
   - **Gruppi e cerchie**: comunità e modularità, transitività, peso delle menzioni inferite.
 
 Le spiegazioni sono frasi fisse in cui entrano i valori della rete: le soglie scelgono la formulazione (per esempio
