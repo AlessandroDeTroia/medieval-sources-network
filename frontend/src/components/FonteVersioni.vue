@@ -1,6 +1,6 @@
 <!-- Le versioni di una fonte (REQ-AGG-08): quale si usa, chi l'ha scelta e perché, che cosa cambia ciascuna rispetto alla
-     precedente (REQ-VAL-16); un amministratore ne fissa una precedente o disattiva la fonte (REQ-AGG-09), sempre con il
-     motivo. Una versione fissata mostra che ne esiste una più recente: visibilità dello stato e prevenzione degli errori
+     precedente nel testo (REQ-VAL-16) e nella rete (REQ-AGG-07); un amministratore ne fissa una precedente o disattiva
+     la fonte (REQ-AGG-09), sempre con il motivo. Una versione fissata mostra che ne esiste una più recente: visibilità dello stato e prevenzione degli errori
      (Nielsen e Molich 1990, doi:10.1145/97243.97281). Si apre sotto la riga dell'edizione (REQ-UI-39).
      Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516), AGPL-3.0-or-later -->
 <script setup lang="ts">
@@ -9,6 +9,7 @@ import { STATIC, post, type StatoVersioni } from '../api'
 import { sessione } from '../sessione'
 import { cambiamenti, piuRecente } from '../versioni'
 import AttivaFonte from './AttivaFonte.vue'
+import ReteToccata from './ReteToccata.vue'
 
 const props = defineProps<{ fonte: StatoVersioni }>()
 const emit = defineEmits<{ cambiata: [StatoVersioni] }>()
@@ -64,7 +65,9 @@ async function salva(versione: number | null) {
           <td>{{ v.esito }}</td>
           <td class="num">{{ pct(v.conformita_schema) }}</td>
           <td><span v-if="!v.confronto" class="muted">prima versione</span>
-            <ul v-else class="cambiamenti"><li v-for="c in cambiamenti(v.confronto)" :key="c">{{ c }}</li></ul></td>
+            <ul v-else class="cambiamenti"><li v-for="c in cambiamenti(v.confronto)" :key="c">{{ c }}</li></ul>
+            <ReteToccata v-if="v.confronto && !STATIC" :versione="v.id" :fonte="f.fonte" :subito="v.id === f.ultima"
+                         :in-esplora="v.id === f.in_uso && f.attiva !== false" /></td>
         </tr>
       </tbody>
     </table></div>
