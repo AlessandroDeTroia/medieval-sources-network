@@ -1,6 +1,6 @@
 # Schede di persone, luoghi e gruppi
 
-Requisiti: REQ-UI-24 (elenco a carte con faccette), REQ-UI-25 (scheda come profilo), REQ-UI-38 (schede senza menzioni a
+Requisiti: REQ-AGG-11 (pulizia notturna), REQ-UI-24 (elenco a carte con faccette), REQ-UI-25 (scheda come profilo), REQ-UI-38 (schede senza menzioni a
 parte, accesso e caricamento).
 Richiesta di Alessandro De Troia del 14 dicembre 2026: ripensare la pagina delle schede e la scheda singola, con
 icone, in stile social, per una consultazione rapida ed efficace.
@@ -24,9 +24,54 @@ hanno menzioni nelle versioni in uso. Restano così schede nella base in questi 
 - una versione più recente della fonte non le cita più;
 - l'edizione le elenca nell'indice dei nomi senza marcarle nel testo.
 
-Non si cancella niente. Il filtro «senza menzioni» le conta e le mostra; la loro pagina dice perché mancano dall'elenco.
+Il filtro «senza menzioni» le conta e le mostra; la loro pagina dice perché mancano dall'elenco.
 Tornano da sé se una versione in uso le cita. Le schede citate solo in fonti scollegate restano del tutto nascoste finché
 la fonte non si ricollega (REQ-AGG-09). Una variante senza menzioni proprie resta tra le «varianti ricondotte».
+
+## La pulizia notturna
+
+Richiesta del 23 dicembre 2026 (REQ-AGG-11). Ogni notte alle 5:07, dopo l'aggiornamento delle fonti e i controlli, il
+portale elimina le schede che **nessuna versione di nessuna fonte** cita e su cui nessuno ha lavorato: quelle rimaste da
+una fonte cancellata e quelle che un'edizione elenca nell'indice senza marcarle nel testo.
+
+**Restano, anche senza menzioni nelle fonti in uso:**
+
+| Scheda | Perché |
+|---|---|
+| citata in una versione superata, in quarantena o rifiutata | eliminandola sparirebbero quelle menzioni, e non si potrebbe tornare a quella versione com'era |
+| citata in una fonte scollegata | torna quando la fonte si ricollega |
+| con relazioni o eventi, o luogo di redazione di un documento | un'altra parte della base la indica |
+| rivista, corretta, con storia o esclusa con un motivo | lavoro umano |
+| con decisioni personali, proposte (anche rifiutate), regole di corrispondenza, appartenenze | lavoro umano |
+| con dati esterni (Wikidata, Regesta Imperii) | come per «Elimina» in Fonti e corpus |
+| in un'anomalia dell'intera base decisa o segnalata da qualcuno, o al centro di una rete salvata | lavoro umano |
+| unita a una scheda che resta, o che ne ha una unita che resta | un gruppo di schede unite resta o si elimina intero |
+
+Per questo il filtro «senza menzioni», che guarda solo le versioni in uso, può contare ancora delle schede dopo la pulizia.
+
+**Sicurezza.**
+- Se un'importazione, un arricchimento, i controlli o un altro lavoro sui dati è in corso, la pulizia salta e riprova la
+  notte dopo.
+- Tutto avviene in una transazione. Se qualcosa è stato eliminato, i controlli dell'intera base si rifanno subito.
+- L'esito è nelle Attività; gli amministratori ricevono una notifica solo se qualcosa è stato eliminato.
+- Ogni scheda eliminata si conserva con attributi, coordinate, identificativi e forme: `/admin/`, «Schede eliminate».
+
+**Numeri delle schede.** Un numero eliminato non passa mai a un'altra scheda: chi lo chiede, anche dall'API pubblica, riceve
+404. Se un'edizione reimportata o rielaborata cita di nuovo quella voce, nasce una scheda con un numero nuovo. Le voci del
+solo indice rinascono a ogni nuova versione e la pulizia successiva le toglie di nuovo.
+
+**Effetto sul modulo «Nomi e date non marcati».** Il modulo cerca nel testo i nomi delle schede esistenti: dopo la pulizia
+non trova più quelli delle voci del solo indice. Per cercarli va avviato prima della notte, dopo l'importazione: le schede
+a cui trova una menzione restano.
+
+```sh
+docker compose exec web python manage.py pulisci_schede --prova           # che cosa eliminerebbe, senza toccare nulla
+docker compose exec web python manage.py pulisci_schede                   # subito, senza aspettare la notte
+docker compose exec web python manage.py pulisci_schede --ripristina 1234 # la rimette con lo stesso numero
+```
+
+Una scheda ripristinata non viene più eliminata. L'ora si cambia con `MSN_PULIZIA_SCHEDE_ORA` (5); `MSN_PULIZIA_SCHEDE=False`
+spegne la pulizia. Codice: `backend/apps/prosopography/pulizia.py`.
 
 ## L'elenco
 

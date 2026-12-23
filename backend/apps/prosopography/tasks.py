@@ -11,3 +11,13 @@ def esegui_arricchimento(self, lavoro_id: int) -> dict:
     from apps.prosopography.models import Arricchimento
     lavoro = esegui(Arricchimento.objects.get(pk=lavoro_id), self.request.id or "")
     return {"stato": lavoro.stato, "esito": lavoro.esito, "errore": lavoro.errore}
+
+
+@shared_task(bind=True)
+def pulizia_notturna_schede(self) -> dict:
+    """Elimina le schede che nessuna fonte cita e su cui nessuno ha lavorato (REQ-AGG-11), poi rifà i controlli."""
+    from django.conf import settings
+    from apps.prosopography.pulizia import pulisci
+    if not settings.CLEANUP_ENABLED:
+        return {"saltata": "spenta con MSN_PULIZIA_SCHEDE"}
+    return pulisci(self.request.id or "")

@@ -258,7 +258,6 @@ def _chiave_menzioni(qs):
     return out
 
 
-@transaction.atomic
 def _chiave_fattoide(f) -> tuple:
     return (f.segment.document.xml_id, f.segment.index, f.kind, f.subject_id, f.obj_id,
             f.relation_type.code if f.relation_type_id else "", f.role, f.value, f.resp)
@@ -284,6 +283,7 @@ def _ripristina_fattoidi(version: SourceVersion, stati: dict) -> int:
     return n
 
 
+@transaction.atomic
 def rielabora_versione(version: SourceVersion) -> dict:
     """Rilegge l'originale conservato con il connettore attuale e rifà documenti, segmenti e menzioni.
 

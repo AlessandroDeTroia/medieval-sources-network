@@ -177,6 +177,25 @@ class DatoEsterno(models.Model):
         return (self.entita_id, self.archivio, self.elemento, self.proprieta, self.oggetto_qid, self.anno_da, self.anno_a)
 
 
+class SchedaEliminata(models.Model):
+    """Una scheda tolta dalla pulizia notturna (REQ-AGG-11): che cosa conteneva, per ritrovarla o ripristinarla.
+
+    Il numero della scheda non si riusa: chi l'aveva annotato (anche dall'API pubblica) non trova un'altra persona."""
+    scheda = models.BigIntegerField(db_index=True, help_text="Il numero che aveva la scheda")
+    kind = models.CharField(max_length=20, choices=Entity.Kind.choices)
+    label = models.CharField(max_length=300)
+    dati = models.JSONField(default=dict, help_text="Attributi, coordinate, identificativi, forme, unione")
+    eliminata_il = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "scheda eliminata"
+        verbose_name_plural = "schede eliminate"
+        ordering = ["-eliminata_il", "-pk"]
+
+    def __str__(self):
+        return f"{self.label} ({self.scheda})"
+
+
 class Arricchimento(models.Model):
     """Un'esecuzione di un modulo di arricchimento avviata da un amministratore dal pannello (REQ-ARR-25).
 

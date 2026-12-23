@@ -79,6 +79,8 @@ DESCRIZIONI = {
     "apps.prosopography.tasks.esegui_arricchimento": (
         "arricchimento", lambda a: f"Arricchimento: {_arricchimento(a[0])}", lambda a: f"arricchimento:{a[0]}",
         "/amministrazione?scheda=arricchimenti"),
+    "apps.prosopography.tasks.pulizia_notturna_schede": (
+        "pulizia", lambda a: "Pulizia notturna delle schede senza menzioni", lambda a: "schede", "/schede"),
     "apps.networks.tasks.compute_network": (
         "rete", lambda a: "Calcolo di una rete", lambda a: f"specifica:{a[0]}", "/esplora"),
     "apps.networks.tasks.scalda_esplorazione": (
@@ -131,6 +133,11 @@ def riassumi(compito: str, risultato) -> str:
     if compito.endswith("elimina_fonti") and isinstance(risultato, dict):
         return (f"{risultato.get('fonti')} fonti, {risultato.get('versioni')} versioni, {risultato.get('documenti')} documenti; "
                 f"{risultato.get('schede_eliminate')} schede eliminate, {risultato.get('schede_conservate')} conservate")
+    if compito.endswith("pulizia_notturna_schede") and isinstance(risultato, dict):
+        if risultato.get("saltata"):
+            return f"Non fatta: {risultato['saltata']}"
+        return (f"{risultato.get('eliminate')} schede eliminate, {risultato.get('conservate')} senza menzioni conservate"
+                + _controlli(risultato))
     if risultato is None:
         return ""
     return json.dumps(risultato, ensure_ascii=False, default=str)[:500]

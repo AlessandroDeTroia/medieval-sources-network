@@ -157,6 +157,9 @@ CELERY_TIMEZONE = TIME_ZONE
 CONTROLS_HOUR = env.int("MSN_CONTROLLI_ORA", default=3)
 # Aggiornamento delle fonti dai portali (catalogo ed edizioni seguite): ogni notte, prima dei controlli
 SOURCES_UPDATE_HOUR = env.int("MSN_ORA_AGGIORNAMENTO_FONTI", default=2)
+# Pulizia delle schede senza menzioni (REQ-AGG-11): ogni notte, dopo aggiornamento e controlli; False la spegne
+CLEANUP_ENABLED = env.bool("MSN_PULIZIA_SCHEDE", default=True)
+CLEANUP_HOUR = env.int("MSN_PULIZIA_SCHEDE_ORA", default=5)
 CELERY_BEAT_SCHEDULE = {
     "aggiornamento-fonti": {
         "task": "apps.sources.tasks.aggiornamento_notturno_fonti",
@@ -171,6 +174,10 @@ CELERY_BEAT_SCHEDULE = {
         "task": "apps.quality.tasks.run_checks",
         "schedule": crontab(hour=CONTROLS_HOUR, minute=17),
         "kwargs": {"trigger": "pianificata"},
+    },
+    "pulizia-schede": {
+        "task": "apps.prosopography.tasks.pulizia_notturna_schede",
+        "schedule": crontab(hour=CLEANUP_HOUR, minute=7),
     },
 }
 

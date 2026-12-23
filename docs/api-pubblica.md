@@ -80,12 +80,15 @@ redazione; le relazioni rifiutate; le fonti disattivate.
 |---|---|
 | 400 | parametro sbagliato; la risposta dice quale |
 | 401 | chiave mancante, non valida, scaduta o revocata |
-| 404 | la scheda non c'è, o è citata solo in fonti disattivate |
+| 404 | la scheda non c'è (o non c'è più: vedi sotto), o è citata solo in fonti disattivate |
 | 503 | la ricerca nei testi ha superato cinque secondi: va ristretta |
 | 429 | troppe richieste: riprovare dopo i secondi scritti in `Retry-After` |
 
 Le intestazioni `X-RateLimit-Remaining` e `X-RateLimit-Remaining-Day` dicono quante richieste restano. Conviene fare una
 richiesta alla volta e tenere le risposte: restano valide cinque minuti (`Cache-Control`).
+
+**Numeri delle schede.** Una scheda che nessuna fonte cita più può essere eliminata (pulizia notturna, REQ-AGG-11): il suo
+numero dà 404 e non passa mai a un'altra scheda. Le schede citate nelle fonti in uso non si eliminano così.
 
 ## Per gli amministratori
 

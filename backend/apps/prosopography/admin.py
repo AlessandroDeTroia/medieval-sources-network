@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import Arricchimento, DecisionePersonale, Entity, ExternalId, Membership, NameVariant, Proposta
+from .models import Arricchimento, DecisionePersonale, Entity, ExternalId, Membership, NameVariant, Proposta, SchedaEliminata
 
 
 class ExternalIdInline(admin.TabularInline):
@@ -52,6 +52,21 @@ class ArricchimentoAdmin(admin.ModelAdmin):
     list_display = ("modulo", "stato", "avviato_da", "creato_il", "finito_il", "nome_file")
     list_filter = ("modulo", "stato")
     readonly_fields = [f.name for f in Arricchimento._meta.fields]
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(SchedaEliminata)
+class SchedaEliminataAdmin(admin.ModelAdmin):
+    """Registro della pulizia notturna: si legge; una scheda torna con ``pulisci_schede --ripristina`` (REQ-AGG-11)."""
+    list_display = ("scheda", "label", "kind", "eliminata_il")
+    list_filter = ("kind", "eliminata_il")
+    search_fields = ("label", "=scheda")
+    readonly_fields = [f.name for f in SchedaEliminata._meta.fields]
 
     def has_add_permission(self, request):
         return False
