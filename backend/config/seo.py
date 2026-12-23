@@ -26,16 +26,17 @@ from dataclasses import dataclass, field
 from xml.sax.saxutils import escape as xml_escape
 
 from django.conf import settings
-from django.db.models import Exists, OuterRef
+from django.db.models import Q
 from django.http import HttpResponse
 from django.utils.html import escape
 from django.views.decorators.http import require_GET
 
 from apps.factoids.models import Mention
+from apps.prosopography import schede
 from apps.prosopography.models import Entity, ExternalId
 from apps.sources import versioni
 from apps.sources.models import Source, SourceVersion
-from config import presentazione
+from config import presentazione, pubblico
 
 PORTALE = "Medieval Sources Network"
 PER_FILE = 50_000          # limite del protocollo sitemaps.org per ogni file
@@ -51,8 +52,9 @@ LICENZA_DATI = "https://creativecommons.org/licenses/by-nc-sa/4.0/"
 # pagine di servizio: utili a chi lavora, non a chi cerca (e diverse per ogni utente)
 PRIVATE = ("/accedi", "/amministrazione", "/revisione")
 
-# con il portale riservato ed Esplora aperta a tutti, le sole pagine per i motori: la pagina iniziale (REQ-UI-49) non ha dati
-APERTE = ("/", "/esplora")
+# le pagine per i motori e la sezione a cui appartengono; la pagina iniziale (REQ-UI-49) non ha dati e accompagna le altre.
+# Con il portale riservato restano quelle delle sezioni aperte a tutti (REQ-NF-14, REQ-NF-23)
+PAGINE = (("/", ""), ("/fonti", "fonti"), ("/schede", "schede"), ("/esplora", "esplora"), ("/bibliografia", "bibliografia"))
 
 # pagine del piè di pagina (REQ-UI-51, REQ-UI-52): si leggono sempre, anche con il portale riservato, ma non sono da cercare
 SEMPRE_APERTE = {
@@ -100,10 +102,24 @@ def _riservato() -> bool:
     return bool(getattr(settings, "ACCESSO_RISERVATO", False))
 
 
-def _esplora_pubblica() -> bool:
-    """Portale riservato con Esplora aperta a tutti (REQ-NF-14): solo APERTE entra negli indici."""
+def _sezione_aperta(sezione: str) -> bool:
+    """La sezione si legge senza accesso; ``""`` è la pagina iniziale, aperta con qualunque altra."""
     from config.accesso import sezioni_pubbliche
-    return _riservato() and "esplora" in sezioni_pubbliche()
+    if not _riservato():
+        return True
+    return bool(sezioni_pubbliche()) if not sezione else sezione in sezioni_pubbliche()
+
+
+def _aperta(percorso: str) -> bool:
+    if percorso.startswith("/lettore/"):
+        return _sezione_aperta("fonti")
+    if percorso.startswith("/schede/"):
+        return _sezione_aperta("schede")
+    return any(percorso == p and _sezione_aperta(s) for p, s in PAGINE) or not _riservato()
+
+
+def _aperte() -> list[str]:
+    return [p for p, s in PAGINE if _sezione_aperta(s)]
 
 
 def _autore() -> dict:
@@ -157,8 +173,7 @@ def _home(radice: str) -> Testata:
                              "chi compare con chi, dove e quando, in reti da esplorare e citare."), "/",
                    dati=[_sito(radice), pagina, _codice(radice)], intestazione=presentazione.TITOLO,
                    testo=_presentazione(),
-                   # con il portale riservato le altre sezioni non sono aperte: niente collegamenti
-                   collegamenti=[("/esplora", "Esplora le reti"), *([] if _riservato() else altre)])
+                   collegamenti=[("/esplora", "Esplora le reti"), *altre])
 
 
 def _fonti(radice: str) -> Testata:
@@ -179,15 +194,18 @@ def _fonti(radice: str) -> Testata:
 
 
 def _scheda(radice: str, pk: int) -> Testata:
-    e = Entity.objects.filter(pk=pk).only("id", "kind", "label", "merged_into_id", "latitude", "longitude").first()
+    e = Entity.objects.filter(pk=pk).only("id", "kind", "label", "merged_into_id", "latitude", "longitude", "provisional", "attrs").first()
     if e is None:
         return Testata(f"Scheda non trovata – {PORTALE}", "La scheda richiesta non esiste.", indicizza=False)
     if e.merged_into_id:   # la scheda è stata ricondotta a un'altra: quella è l'indirizzo da indicizzare
         dest = Entity.objects.filter(pk=e.merged_into_id).first()
         if dest is not None and dest.merged_into_id is None:
             return _scheda(radice, dest.pk)
+    if _riservato() and e.pk not in pubblico.visibili([e.pk]):     # come per l'API: citata solo da fonti spente o versioni superate
+        return Testata(f"Scheda non disponibile – {PORTALE}", "La scheda richiesta non è consultabile.", indicizza=False)
     tipo = TIPI_NOME.get(e.kind, "scheda")
-    fonti = list(Mention.objects.filter(entity=e, segment__document__version__source__attiva=True)
+    fonti = list(Mention.objects.filter(Q(entity=e) | Q(entity__merged_into=e),
+                                        segment__document__version_id__in=versioni.id_in_uso())
                  .values_list("segment__document__version__source__title", flat=True).distinct()[:4])
     citata = "citata" if e.kind in ("person", "institution") else "citato"
     if fonti:
@@ -210,7 +228,7 @@ def _scheda(radice: str, pk: int) -> Testata:
     pagina = {"@type": "WebPage", "url": f"{radice}/schede/{e.pk}", "name": e.label, "inLanguage": "it",
               "about": cosa, "isPartOf": {"@type": "WebSite", "name": PORTALE, "url": f"{radice}/"},
               "license": LICENZA_DATI, "creator": _autore()}
-    return Testata(f"{e.label} ({tipo}) – {PORTALE}", _accorcia(descr), f"/schede/{e.pk}",
+    return Testata(f"{e.label} ({tipo}) – {PORTALE}", _accorcia(descr), f"/schede/{e.pk}", scheda_da_indicizzare(e),
                    tipo_og="profile" if e.kind == "person" else "article", dati=[pagina],
                    intestazione=f"{e.label} ({tipo})", collegamenti=[("/schede", "Tutte le schede")])
 
@@ -221,6 +239,8 @@ def _lettore(radice: str, pk: int) -> Testata:
         return Testata(f"Fonte non disponibile – {PORTALE}", "La fonte richiesta non è consultabile.", indicizza=False)
     s = v.source
     uso = versioni.in_uso(s)
+    if _riservato() and not (uso and pubblico.testo_aperto(uso)):       # il testo non è aperto a tutti: nessuna promessa
+        return Testata(f"Testo non aperto – {PORTALE}", "Il testo di questa edizione non è aperto a tutti.", indicizza=False)
     canonico = f"/lettore/{uso.pk if uso else v.pk}"   # le versioni precedenti rimandano a quella in uso
     nome = s.title
     parti = [f"Testo di {nome}"]
@@ -235,8 +255,8 @@ def _lettore(radice: str, pk: int) -> Testata:
         opera["editor"] = s.editor
     if s.portal_url:
         opera["isBasedOn"] = s.portal_url
-    if s.licence:
-        opera["license"] = s.licence
+    if licenza := pubblico.licenza(uso or v):
+        opera["license"] = licenza
     if v.doi:
         opera["identifier"] = f"https://doi.org/{v.doi}"
     return Testata(f"{nome} – lettore del testo – {PORTALE}", _accorcia(descr), canonico, tipo_og="article",
@@ -244,13 +264,19 @@ def _lettore(radice: str, pk: int) -> Testata:
 
 
 def testata_per(percorso: str, radice: str) -> Testata:
+    t = _testata(percorso, radice)
+    t.collegamenti = [c for c in t.collegamenti if _aperta(c[0])]    # con il portale riservato, solo verso le sezioni aperte
+    return t
+
+
+def _testata(percorso: str, radice: str) -> Testata:
     percorso = "/" + percorso.strip("/") if percorso.strip("/") else "/"
     if percorso in SEMPRE_APERTE:
         nome, descrizione = SEMPRE_APERTE[percorso]
         return Testata(f"{nome} – {PORTALE}", _accorcia(descrizione), indicizza=False, intestazione=nome)
     if percorso == "/progetto":        # primo indirizzo della presentazione, ora pagina iniziale
         percorso = "/"
-    if _riservato() and not (percorso in APERTE and _esplora_pubblica()):
+    if not _aperta(percorso):
         return Testata(PORTALE, "Portale ad accesso riservato: la consultazione completa richiede un account.", indicizza=False)
     if percorso == "/":
         return _home(radice)
@@ -338,27 +364,43 @@ def testa(request):
     return r
 
 
-def _percorsi_esplora_pubblica() -> list[str]:
-    """Con Esplora aperta a tutti, gli indirizzi che un motore di ricerca deve poter leggere per vedere la pagina.
+#: per sezione, ciò che un motore può chiedere oltre alla pagina: gli indirizzi di ogni scheda e di ogni testo, e le
+#: letture dell'API che servono a disegnarli. Le pagine con una domanda (?q=…, ?pagina=…) no: sono combinazioni senza
+#: fine degli stessi contenuti, e ognuna è un calcolo per il server
+ROBOTS = {
+    "schede": ("Allow: /schede/", "Disallow: /schede/*?", "Allow: /api/entita/?menzioni=con$",
+               "Allow: /api/entita/faccette/?menzioni=con$", "Allow: /api/entita/*/$"),
+    "fonti": ("Allow: /lettore/", "Disallow: /lettore/*?", "Allow: /api/fonti/panoramica/$", "Allow: /api/versioni/*/testo/$",
+              "Allow: /api/versioni/*/indice/$"),
+}
+
+
+def _robots_pubblico() -> str:
+    """Con alcune sezioni aperte a tutti, gli indirizzi che un motore di ricerca deve poter leggere per vederle.
 
     Google esegue il JavaScript e mostra la pagina come la vede: se robots.txt blocca gli script (/assets/) o le
-    letture dell'API che Esplora fa, la pagina che indicizza è vuota. Si aprono la pagina, gli script e le sole
-    letture già aperte a tutti (config.accesso), confrontate per intero come fa il portale.
+    letture dell'API che la pagina fa, quella che indicizza è vuota. Si aprono le pagine, gli script e le sole
+    letture già aperte a tutti (config.accesso). ``Crawl-delay`` non è nella RFC 9309 e Google non lo segue, ma altri
+    motori sì: schede e testi sono decine di migliaia di pagine.
     """
     from config.accesso import PUBBLICABILI
-    return [*APERTE, "/api/sessione/", "/api/progetto/", *sorted(PUBBLICABILI["esplora"])]
+    comuni = ["/", *(["/esplora"] if _sezione_aperta("esplora") else []), "/api/sessione/", "/api/progetto/",
+              *(sorted(PUBBLICABILI["esplora"]) if _sezione_aperta("esplora") else [])]
+    righe = [r for p in comuni for r in (f"Allow: {p}$", f"Allow: {p}?")]
+    for sezione, regole in ROBOTS.items():
+        if _sezione_aperta(sezione):
+            righe += [f"Allow: /{sezione}$", *regole]
+    # si leggono per trovarvi il «noindex»: bloccate, i motori non lo vedrebbero e potrebbero elencarle
+    righe += [r for p in ("/accedi", *SEMPRE_APERTE) for r in (f"Allow: {p}$", f"Allow: {p}?")]
+    return "\n".join(["User-agent: *", "Disallow: /", *righe, "Allow: /assets/", "Allow: /favicon.svg$", f"Allow: {ANTEPRIMA}$",
+                      "Crawl-delay: 5"]) + "\n\n"
 
 
 @require_GET
 def robots_txt(request):
     radice = base(request)
-    if _esplora_pubblica():
-        testo = ("User-agent: *\nDisallow: /\n"
-                 + "".join(f"Allow: {p}$\nAllow: {p}?\n" for p in _percorsi_esplora_pubblica())
-                 # si leggono per trovarvi il «noindex»: bloccate, i motori non lo vedrebbero e potrebbero elencarle
-                 + "".join(f"Allow: {p}$\nAllow: {p}?\n" for p in ("/accedi", *SEMPRE_APERTE))
-                 + f"Allow: /assets/\nAllow: /favicon.svg$\nAllow: {ANTEPRIMA}$\n\n"
-                 + f"Sitemap: {radice}/sitemap.xml\n")
+    if _riservato() and _aperte():
+        testo = _robots_pubblico() + f"Sitemap: {radice}/sitemap.xml\n"
     elif _riservato():
         testo = "User-agent: *\nDisallow: /\n"
     else:
@@ -370,9 +412,33 @@ def robots_txt(request):
     return HttpResponse(testo, content_type="text/plain; charset=utf-8")
 
 
-def _schede_indicizzabili():
-    citate = Mention.objects.filter(entity=OuterRef("pk"), segment__document__version__source__attiva=True)
-    return Entity.objects.filter(merged_into__isnull=True).filter(Exists(citate)).order_by("pk")
+# ---- quali schede proporre ai motori (REQ-NF-23)
+# Migliaia di schede hanno una sola menzione, un nome e nient'altro: pagine quasi uguali e quasi vuote, che peserebbero sul
+# server e sul giudizio di tutto il sito. Si propongono quelle citate almeno MSN_INDICE_MENZIONI volte nelle fonti in uso, o
+# identificate in un archivio di autorità, o riviste da uno studioso. Le altre si leggono lo stesso, ma con «noindex».
+def _soglia() -> int:
+    return max(1, int(getattr(settings, "INDICE_MENZIONI", 2)))
+
+
+def _schede_indicizzabili() -> list[int]:
+    """Gli id delle schede da proporre, dall'indice delle schede già in cache: nessun conto nuovo per i motori."""
+    ind, soglia = schede.indice(versioni.id_in_uso()), _soglia()
+    menzioni = ind["menzioni"]
+    return sorted(pk for pk, _, provvisoria, esclusa, identificata, principale in ind["righe"]
+                  if principale is None and not esclusa and (n := menzioni.get(pk, 0))
+                  and (n >= soglia or identificata or not provvisoria))
+
+
+def scheda_da_indicizzare(e: Entity) -> bool:
+    """Lo stesso criterio per una scheda sola, senza leggere l'indice di tutte."""
+    if e.merged_into_id or (e.attrs or {}).get("escluso_dalle_reti"):
+        return False
+    soglia = _soglia()
+    ids = [e.pk, *e.merged.values_list("pk", flat=True)]
+    n = len(Mention.objects.filter(entity_id__in=ids, segment__document__version_id__in=versioni.id_in_uso())
+            .values_list("pk", flat=True)[:soglia])
+    return n >= soglia or bool(n) and (not e.provisional or e.external_ids.filter(ignored=False)
+                                       .exclude(scheme__in=schede.SCHEMI_DELLA_FONTE).exists())
 
 
 def _xml(corpo: str, radice_tag: str) -> HttpResponse:
@@ -387,12 +453,10 @@ def _url(loc: str, lastmod: str | None = None) -> str:
 
 @require_GET
 def sitemap_indice(request):
-    if _riservato() and not _esplora_pubblica():
+    if not _aperte():
         return HttpResponse(status=404)
     radice = base(request)
-    if _riservato():       # Esplora aperta a tutti: le sole pagine indicizzabili
-        return _xml(f"  <sitemap><loc>{xml_escape(radice)}/sitemap-pagine.xml</loc></sitemap>\n", "sitemapindex")
-    n = _schede_indicizzabili().count()
+    n = len(_schede_indicizzabili()) if _sezione_aperta("schede") else 0
     voci = [f"{radice}/sitemap-pagine.xml"] + [f"{radice}/sitemap-schede-{i}.xml"
                                               for i in range(1, max(1, -(-n // PER_FILE)) + 1) if n]
     return _xml("".join(f"  <sitemap><loc>{xml_escape(v)}</loc></sitemap>\n" for v in voci), "sitemapindex")
@@ -400,23 +464,22 @@ def sitemap_indice(request):
 
 @require_GET
 def sitemap_pagine(request):
-    if _riservato() and not _esplora_pubblica():
+    if not _aperte():
         return HttpResponse(status=404)
     radice = base(request)
-    if _riservato():
-        return _xml("".join(_url(f"{radice}{p}") for p in APERTE), "urlset")
-    corpo = "".join(_url(f"{radice}{p}") for p in ("/", "/fonti", "/schede", "/esplora", "/bibliografia"))
-    for v in sorted(versioni.versioni_in_uso(), key=lambda v: v.pk):
+    corpo = "".join(_url(f"{radice}{p}") for p in _aperte())
+    leggibili = [] if not _sezione_aperta("fonti") else pubblico.versioni_leggibili() if _riservato() else versioni.versioni_in_uso()
+    for v in sorted(leggibili, key=lambda v: v.pk):
         corpo += _url(f"{radice}/lettore/{v.pk}", v.retrieved_at.date().isoformat() if v.retrieved_at else None)
     return _xml(corpo, "urlset")
 
 
 @require_GET
 def sitemap_schede(request, pagina: int):
-    if _riservato() or pagina < 1:
+    if not _sezione_aperta("schede") or pagina < 1:
         return HttpResponse(status=404)
     radice = base(request)
-    ids = list(_schede_indicizzabili().values_list("pk", flat=True)[(pagina - 1) * PER_FILE:pagina * PER_FILE])
+    ids = _schede_indicizzabili()[(pagina - 1) * PER_FILE:pagina * PER_FILE]
     if not ids:
         return HttpResponse(status=404)
     return _xml("".join(_url(f"{radice}/schede/{pk}") for pk in ids), "urlset")

@@ -52,10 +52,13 @@ describe('Il progetto', () => {
     const note = () => wrapper.find('section[aria-labelledby="rilasci"]')
     expect(note().find('h3').text()).toContain(`Versione ${RILASCIO.versione}`)
     expect(note().findAll('h4').map(h => h.text())).toEqual([...RILASCI[0].gruppi.map(g => g.titolo), 'Da sapere'])
-    expect(note().text()).not.toContain('richiedono un account')
+    expect(note().text()).not.toContain('un account')
     sessione.value = VISITATORE
     await flushPromises()
-    expect(note().text()).toContain('richiedono un account')
+    expect(note().text()).toContain('Senza account si leggono questa pagina ed Esplora')
+    sessione.value = { ...VISITATORE, sezioni_pubbliche: ['esplora', 'schede', 'fonti'] }
+    await flushPromises()
+    expect(note().text()).toContain('questa pagina, Esplora, le schede e le fonti con il lettore. Il resto')
   })
 
   it('REQ-UI-49 indice a sinistra: una voce per ogni sezione, nello stesso ordine, e la sezione scelta segnata', async () => {

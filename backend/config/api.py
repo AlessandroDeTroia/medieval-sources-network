@@ -10,7 +10,8 @@ from rest_framework.decorators import action, api_view, permission_classes
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.response import Response
 
-from config import coda
+from config import coda, pubblico, seo
+from config.accesso import visitatore
 
 from apps.networks.models import NetworkCheck, NetworkRun, NetworkSpec
 from apps.notifications.api import AttivitaViewSet, NotificaViewSet
@@ -281,7 +282,7 @@ class SourceViewSet(viewsets.ReadOnlyModelViewSet):
     def panoramica(self, request):
         """Elenco per tutti: informazioni generali e stato della revisione della versione in uso, con i gruppi (REQ-UI-27)."""
         from apps.sources.gruppi import panoramica
-        return Response(panoramica())
+        return Response(pubblico.panoramica() if visitatore(request) else panoramica())
 
     @action(detail=True, methods=["post"], permission_classes=[permissions.IsAdminUser])
     def nome(self, request, pk=None):
@@ -415,6 +416,15 @@ class SourceVersionViewSet(viewsets.ReadOnlyModelViewSet):
     serializer_class = SourceVersionSerializer
 
     TEXT_PAGE = 50
+
+    def _da_leggere(self, request) -> SourceVersion | None:
+        """La versione per il lettore; niente se chi legge non ha un account e il testo non è aperto a tutti (REQ-NF-23)."""
+        v = self.get_object()
+        return v if not visitatore(request) or pubblico.leggibile(v) else None
+
+    @staticmethod
+    def _chiusa() -> Response:
+        return Response({"errore": "Il testo di questa edizione non è aperto a tutti."}, status=404)
 
     @action(detail=True, url_path="rete-cambiata")
     def rete_cambiata(self, request, pk=None):
@@ -626,7 +636,9 @@ class SourceVersionViewSet(viewsets.ReadOnlyModelViewSet):
 
         Ogni documento porta le sue concordanze (REQ-VAL-32) con i documenti delle altre fonti in uso: le accettate
         per tutti, le proposte in attesa solo per chi amministra."""
-        version = self.get_object()
+        version = self._da_leggere(request)
+        if version is None:
+            return self._chiusa()
         docs = version.documents.order_by("pk")
         total = docs.count()
         pages = max(1, -(-total // self.TEXT_PAGE))
@@ -635,7 +647,7 @@ class SourceVersionViewSet(viewsets.ReadOnlyModelViewSet):
         except ValueError:
             return Response({"errore": "«pagina» vuole un numero"}, status=400)
         if doc := request.query_params.get("documento"):
-            if not docs.filter(pk=doc).exists():
+            if not (doc.isascii() and doc.isdecimal() and len(doc) <= 12) or not docs.filter(pk=doc).exists():
                 return Response({"errore": f"documento {doc} non presente nella versione"}, status=404)
             page = docs.filter(pk__lt=doc).count() // self.TEXT_PAGE + 1
         page = min(max(page, 1), pages)
@@ -652,13 +664,21 @@ class SourceVersionViewSet(viewsets.ReadOnlyModelViewSet):
                         "datazione": dz_.come_dict() if dz_ else None, "concordanze": gemelli.get(d.pk, []), "segments": [
                 {"id": s.pk, "index": s.index, "paragraph": s.paragraph, "text": s.text, "mentions": menzioni_del_passo(s)}
                 for s in d.segments.all()]})
+        if visitatore(request):
+            out = pubblico.documenti(out)
+        s = version.source
         return Response({"version": version.pk, "documents": out, "totale_documenti": total,
-                         "pagina": page, "pagine": pages})
+                         "pagina": page, "pagine": pages,
+                         # chi riusa o legge un'edizione ne vede sempre titolo, curatori, licenza e provenienza
+                         "fonte": {"titolo": s.title, "curatori": s.editor, "portale": s.portal, "indirizzo": s.portal_url,
+                                   "licenza": pubblico.licenza(version), "versione": version.label}})
 
     @action(detail=True)
     def indice(self, request, pk=None):
         """Tutti i documenti della versione, con data e pagina del lettore: per cercare e saltare."""
-        version = self.get_object()
+        version = self._da_leggere(request)
+        if version is None:
+            return self._chiusa()
         rows = version.documents.order_by("pk").values_list("pk", "xml_id", "title", "date_not_before", "date_not_after")
         return Response({"version": version.pk, "documents": [
             {"id": pk_, "xml_id": x, "title": t, "date_not_before": a, "date_not_after": b, "pagina": i // self.TEXT_PAGE + 1}
@@ -678,7 +698,7 @@ class EntityViewSet(viewsets.ReadOnlyModelViewSet):
     def list(self, request, *args, **kwargs):
         # l'ordine delle schede viene dalla cache (schede.elenco); dal database si leggono solo quelle della pagina
         versioni = schede.id_versioni_in_uso()
-        ids = schede.elenco(request.query_params, versioni)
+        ids = schede.elenco(pubblico.filtri(request.query_params) if visitatore(request) else request.query_params, versioni)
         pagina = self.paginate_queryset(ids)
         scelte = pagina if pagina is not None else ids
         trovate = Entity.objects.filter(pk__in=scelte).prefetch_related("external_ids").in_bulk()
@@ -688,7 +708,22 @@ class EntityViewSet(viewsets.ReadOnlyModelViewSet):
             e.n_menzioni = conteggi.get(e.pk, 0)
         context = {**self.get_serializer_context(), "riassunti": schede.riassunti([e.pk for e in righe], versioni)}
         data = EntitySerializer(righe, many=True, context=context).data
+        if visitatore(request):
+            data = [pubblico.scheda(d) for d in data]
         return self.get_paginated_response(data) if pagina is not None else Response(data)
+
+    def get_object(self):
+        e = super().get_object()
+        if visitatore(self.request):                 # solo schede citate nelle fonti in uso (REQ-NF-23)
+            pubblico.controlla(e)
+        return e
+
+    def retrieve(self, request, *args, **kwargs):
+        e = self.get_object()
+        dati = EntitySerializer(e, context=self.get_serializer_context()).data
+        if visitatore(request):
+            dati = pubblico.scheda(dati)
+        return Response({**dati, "da_indicizzare": seo.scheda_da_indicizzare(e)})
 
     @action(detail=True, methods=["post"], permission_classes=[permissions.IsAdminUser])
     def separa(self, request, pk=None):
@@ -721,24 +756,29 @@ class EntityViewSet(viewsets.ReadOnlyModelViewSet):
 
     @action(detail=False)
     def faccette(self, request):
+        if visitatore(request):
+            return Response(pubblico.faccette(schede.faccette(pubblico.filtri(request.query_params))))
         return Response(schede.faccette(request.query_params))
 
     @action(detail=True)
     def profilo(self, request, pk=None):
-        return Response(schede.profilo(self.get_object()))
+        return Response(schede.profilo(self.get_object(), senza_rifiutate=visitatore(request)))
 
     @action(detail=True)
     def menzioni(self, request, pk=None):
         """Le menzioni della scheda nelle versioni in uso (`versioni=tutte` per tutte), filtrabili per fonte e forma."""
         entity = self.get_object()
-        if request.query_params.get("vista") == "personale":       # le schede ricondotte nella vista personale
+        ospite = visitatore(request)
+        if request.query_params.get("vista") == "personale" and not ospite:       # le schede ricondotte nella vista personale
             ids = list(Vista.di_utente(request.user).alias({entity.pk}))
         else:
             ids = [entity.pk, *Entity.objects.filter(merged_into=entity).values_list("pk", flat=True)]
         qs = Mention.objects.filter(entity_id__in=ids)
-        if request.query_params.get("versioni") != "tutte":
+        if ospite or request.query_params.get("versioni") != "tutte":
             qs = qs.filter(segment__document__version_id__in=schede.id_versioni_in_uso())
         if fonte := request.query_params.get("fonte"):
+            if not (fonte.isascii() and fonte.isdecimal() and len(fonte) <= 12):
+                return Response({"errore": "«fonte» vuole il numero di una fonte"}, status=400)
             qs = qs.filter(segment__document__version__source_id=fonte)
         if forma := request.query_params.get("forma"):
             qs = qs.filter(surface=forma)
@@ -762,7 +802,8 @@ class EntityViewSet(viewsets.ReadOnlyModelViewSet):
         qs = DatoEsterno.objects.filter(entita_id__in=ids).exclude(tipo=DatoEsterno.Tipo.PRESENZA)
         dati = list(qs.order_by("tipo", "anno_da", "pk"))
         valgono = scelte(dati)                    # quale data si usa, dove la danno più archivi (REQ-ARR-35)
-        return Response([{**x, "prevale": valgono.get(x["id"])} for x in DatoEsternoSerializer(dati, many=True).data])
+        righe = [{**x, "prevale": valgono.get(x["id"])} for x in DatoEsternoSerializer(dati, many=True).data]
+        return Response(pubblico.esterni(righe) if visitatore(request) else righe)
 
     @action(detail=True)
     def presenze(self, request, pk=None):
@@ -780,6 +821,8 @@ class EntityViewSet(viewsets.ReadOnlyModelViewSet):
                         **{k: d.tempo.get(k) for k in ("da", "a", "precisione", "lat", "lon", "geonames", "url",
                                                         "collegamento", "incompatibile_con")}} for d in qs),
                       key=lambda v: (v["da"] or "", v["a"] or "", v["regesto"]))
+        if visitatore(request):
+            voci = pubblico.presenze(voci)
         return Response({"archivio": "regesta-imperii", "presenze": voci, "tappe": tappe_da_presenze(voci)})
 
     def get_queryset(self):

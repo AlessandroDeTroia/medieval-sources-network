@@ -46,6 +46,8 @@ services:
 
   valkey:
     image: valkey/valkey:8-alpine
+    # tetto alla memoria (REQ-NF-23): oltre, si scarta la cache meno usata; i lavori in coda non hanno scadenza e restano
+    command: valkey-server --maxmemory ${MSN_CACHE_MEMORIA:-512mb} --maxmemory-policy volatile-lru
     restart: unless-stopped
 
   migrate:

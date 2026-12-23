@@ -17,7 +17,7 @@ import RimuoviFonti from '../components/RimuoviFonti.vue'
 import { usaAttesa } from '../attesa'
 import { contaStati, filtraFonti, numero, ordinaVolumi, ordineNelGruppo, quotaRivista, riassunto, type FiltroStato } from '../fonti'
 import { PERMESSI_FONTI } from '../permessi'
-import { sessione } from '../sessione'
+import { sessione, visitatore } from '../sessione'
 
 const dati = ref<Panoramica>({ fonti: [], gruppi: [] })
 const proposte = ref<PropostaGruppo[]>([])
@@ -93,15 +93,16 @@ onMounted(carica)
     <h1>Fonti e corpus</h1>
     <p v-if="caricato" class="muted conto">{{ fmt(dati.fonti.length) }} fonti<template v-if="dati.gruppi.length">, {{ dati.gruppi.length }} {{ dati.gruppi.length === 1 ? 'gruppo' : 'gruppi' }}</template></p>
   </div>
-  <p class="muted">Le edizioni importate dai portali: che cosa contengono, quale versione si usa e a che punto è la revisione.</p>
-  <CosaPuoiFare sezione="fonti" :voci="PERMESSI_FONTI" />
+  <p v-if="visitatore" class="muted">Le edizioni digitali da cui vengono schede e reti: che cosa contengono, chi le cura e con quale licenza. Dove la licenza lo permette il testo si legge qui, altrimenti nel portale di origine.</p>
+  <p v-else class="muted">Le edizioni importate dai portali: che cosa contengono, quale versione si usa e a che punto è la revisione.</p>
+  <CosaPuoiFare v-if="!visitatore" sezione="fonti" :voci="PERMESSI_FONTI" />
   <p v-if="errore" class="error" role="alert">{{ errore }}</p>
 
   <div class="cerca">
     <Search :size="18" aria-hidden="true" />
     <input v-model="testo" type="search" placeholder="Cerca per nome, portale, curatore o gruppo" aria-label="Cerca tra le fonti" />
   </div>
-  <div class="barra">
+  <div v-if="!visitatore" class="barra">
     <div class="filtri" role="group" aria-label="Stato della revisione">
       <button v-for="x in FILTRI" v-show="x.valore === '' || conti[x.valore]" :key="x.valore || 'tutte'" type="button" class="chip"
               :aria-pressed="stato === x.valore" @click="stato = x.valore">{{ x.nome }} <span class="n">{{ caricato ? conti[x.valore] : '…' }}</span></button>

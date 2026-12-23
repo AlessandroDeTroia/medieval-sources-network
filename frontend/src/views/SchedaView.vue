@@ -28,7 +28,7 @@ import SigleArchivi from '../components/SigleArchivi.vue'
 import { CERTEZZA, NOMI_ARCHIVIO, PROVENIENZA, TIPO_ENTITA, attributi, identificativi, periodoEsterno, urlArchivio } from '../etichette'
 import { PERMESSI_SCHEDA } from '../permessi'
 import { anniDi, evidenzia, iniziale, schedaVista, ultimoIndirizzo } from '../schede'
-import { caricaSessione, sessione } from '../sessione'
+import { aperta, caricaSessione, sessione, visitatore } from '../sessione'
 import { impostaTesta } from '../seo'
 
 const props = defineProps<{ id: string }>()
@@ -49,20 +49,22 @@ const fonte = ref('')
 const forma = ref('')
 
 type Vista = 'panoramica' | 'menzioni' | 'relazioni' | 'archivi' | 'decisioni'
-const VISTE: { id: Vista; nome: string; icona: Component }[] = [
+const TUTTE: { id: Vista; nome: string; icona: Component }[] = [
   { id: 'panoramica', nome: 'Panoramica', icona: LayoutDashboard }, { id: 'menzioni', nome: 'Menzioni', icona: Quote },
   { id: 'relazioni', nome: 'Relazioni', icona: GitBranch }, { id: 'archivi', nome: 'Archivi esterni', icona: Library },
   { id: 'decisioni', nome: 'Decisioni', icona: Scale },
 ]
-const vista = computed<Vista>(() => VISTE.some(v => v.id === route.query.vista) ? route.query.vista as Vista : 'panoramica')
+/** Chi visita legge la scheda; le decisioni sono di chi ha un account (REQ-NF-23). */
+const VISTE = computed(() => TUTTE.filter(v => v.id !== 'decisioni' || !visitatore.value))
+const vista = computed<Vista>(() => VISTE.value.some(v => v.id === route.query.vista) ? route.query.vista as Vista : 'panoramica')
 function apri(v: Vista, extra: Record<string, string> = {}) {
   void router.replace({ query: { ...(v === 'panoramica' ? {} : { vista: v }), ...extra } })
 }
 function tasti(e: KeyboardEvent, i: number) {
-  const k = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: VISTE.length - 1 }[e.key]
+  const k = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: VISTE.value.length - 1 }[e.key]
   if (k === undefined) return
   e.preventDefault()
-  const v = VISTE[(k + VISTE.length) % VISTE.length]
+  const v = VISTE.value[(k + VISTE.value.length) % VISTE.value.length]
   apri(v.id)
   requestAnimationFrame(() => document.getElementById(`scheda-${v.id}`)?.focus())
 }
@@ -75,7 +77,7 @@ const archiviValidi = computed(() => archivi.value.filter(x => !x.ignorato))
 const chiaviFonte = computed(() => (entity.value?.external_ids ?? []).filter(x => x.scheme === 'source'))
 const NASCOSTI = new Set(['forme', 'chiave', 'identita', 'documento'])
 const attrs = computed(() => attributi(Object.fromEntries(Object.entries(entity.value?.attrs ?? {}).filter(([k]) => !NASCOSTI.has(k)))))
-const vaInEsplora = computed(() => entity.value?.kind === 'person' && !entity.value.merged_into && !entity.value.attrs.escluso_dalle_reti)
+const vaInEsplora = computed(() => aperta('esplora') && entity.value?.kind === 'person' && !entity.value.merged_into && !entity.value.attrs.escluso_dalle_reti)
 /** Correzione delle unioni della base comune: solo amministratori, non nella demo (REQ-MOD-11). */
 const correggeUnioni = computed(() => !STATIC && sessione.value.amministratore)
 function unioneCorretta(e: { azione: 'separa' | 'inverti'; scheda: Entity }) {
@@ -99,7 +101,8 @@ function testataScheda(e: Entity, dest: Entity | null) {
   impostaTesta({
     titolo: `${e.label} (${tipo})`,
     descrizione: `${e.label}: ${tipo} ${citata} nelle fonti medievali. Testi, varianti del nome e legami.`,
-    canonico: dest && !dest.merged_into ? `/schede/${dest.id}` : `/schede/${e.id}`,
+    // le schede quasi vuote si leggono ma non si propongono ai motori: lo decide il server (REQ-NF-23)
+    canonico: (dest ?? e).da_indicizzare === false ? null : dest && !dest.merged_into ? `/schede/${dest.id}` : `/schede/${e.id}`,
   })
 }
 /** Il riassunto della scheda sta arrivando. */
@@ -415,7 +418,7 @@ const gruppiVicini = computed<{ titolo: string; voci: VicinoScheda[]; classe: st
               <span class="muted">forma «{{ m.surface }}»</span>
               <button v-if="puoProporre && m.id !== undefined && proposta?.chiave !== m.id" type="button" class="link correggi" :aria-busy="attesa.di(m.id)" :disabled="attesa.di(m.id)"
                       @click="proponi(m)">Proponi una correzione</button>
-              <RouterLink class="apri" :to="{ name: 'lettore', params: { version: m.versione }, query: m.documento ? { documento: String(m.documento) } : {} }">
+              <RouterLink v-if="aperta('lettore')" class="apri" :to="{ name: 'lettore', params: { version: m.versione }, query: m.documento ? { documento: String(m.documento) } : {} }">
                 Apri nel testo <ArrowUpRight :size="14" aria-hidden="true" /></RouterLink>
             </p>
             <ProponiCitazione v-if="proposta && proposta.chiave === m.id" :segmento="proposta.passo" :start="proposta.start"
@@ -440,7 +443,8 @@ const gruppiVicini = computed<{ titolo: string; voci: VicinoScheda[]; classe: st
               <span class="lettura">{{ r.lettura }}</span>
               <RouterLink v-if="r.altro" :to="{ name: 'scheda', params: { id: r.altro.id } }">{{ r.altro.label }}</RouterLink>
               <span class="muted small">· {{ r.stato }}<template v-if="inferita(r.provenienza)"> · <Sparkles :size="13" class="inferita" aria-hidden="true" /> inferita</template></span>
-              <RouterLink class="apri small" :to="{ name: 'lettore', params: { version: r.versione }, query: { documento: String(r.documento) } }">{{ r.fonte }} <ArrowUpRight :size="13" aria-hidden="true" /></RouterLink>
+              <span v-if="!aperta('lettore')" class="small muted">{{ r.fonte }}</span>
+              <RouterLink v-else class="apri small" :to="{ name: 'lettore', params: { version: r.versione }, query: { documento: String(r.documento) } }">{{ r.fonte }} <ArrowUpRight :size="13" aria-hidden="true" /></RouterLink>
             </li>
           </ul>
         </section>

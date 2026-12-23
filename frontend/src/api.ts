@@ -37,13 +37,16 @@ export interface Source {
 export interface FonteInElenco {
   id: number; slug: string; nome: string; titolo_portale: string; nome_scelto: boolean; portale: string; indirizzo: string
   tipo: string; curatori: string; licenza: string; corpus: string[]
+  /** la licenza dell'edizione permette di mostrare il testo a tutti (REQ-NF-23) */
+  testo_aperto?: boolean
   copertura: [string | null, string | null]; redazione: [string | null, string | null]
   /** da dove vengono le date (REQ-UI-45): '' | manuale | tei | catalogo | documenti | testo; nota con chi lo dice */
   datazione?: { copertura: string; redazione: string; nota: string }
-  gruppo: number | null; ordine: number | null; attiva: boolean; disattivata_motivo: string; versioni: number
-  in_uso: { id: number; etichetta: string; importata: string; esito: string; fissata: boolean } | null
+  gruppo: number | null; ordine: number | null; attiva: boolean; disattivata_motivo?: string; versioni?: number
+  in_uso: { id: number; etichetta: string; importata: string; esito?: string; fissata?: boolean } | null
   contenuto: { documenti: number; menzioni: number; persone: number; luoghi: number }
-  revisione: { totale: number; riviste: number; da_rivedere: number; alta: number; media: number; bassa: number; segnalate: number }
+  /** manca a chi non ha un account: lo stato della revisione non è pubblico (REQ-NF-23) */
+  revisione?: { totale: number; riviste: number; da_rivedere: number; alta: number; media: number; bassa: number; segnalate: number }
 }
 export interface GruppoFonti { id: number; slug: string; nome: string; descrizione: string }
 export interface Panoramica { fonti: FonteInElenco[]; gruppi: GruppoFonti[] }
@@ -149,6 +152,8 @@ export interface Entity {
   latitude: number | null; longitude: number | null; provisional: boolean; merged_into: number | null
   external_ids: ExternalId[]
   mention_count?: number
+  /** falso per le schede quasi vuote, che non si propongono ai motori di ricerca (REQ-NF-23) */
+  da_indicizzare?: boolean
   /** nell'elenco: fonti in cui compare e anni delle date proprie dei documenti (REQ-UI-24) */
   fonti?: { id: number; titolo: string; n: number }[] | null
   anni?: { da: number; a: number } | null
@@ -502,7 +507,9 @@ export interface LegamiLuoghi {
   /** nomi delle persone dei legami, che possono non essere nel grafo */
   persone: Record<string, string>
 }
-export interface TextPage { version: number; documents: TextDocument[]; totale_documenti: number; pagina: number; pagine: number }
+/** L'edizione che si legge: titolo, curatori, provenienza e licenza accompagnano sempre il testo (REQ-NF-23). */
+export interface FonteDelTesto { titolo: string; curatori: string; portale: string; indirizzo: string; licenza: string; versione: string }
+export interface TextPage { version: number; documents: TextDocument[]; totale_documenti: number; pagina: number; pagine: number; fonte?: FonteDelTesto }
 export interface DocIndexEntry { id: number; xml_id: string; title: string; date_not_before: string | null; date_not_after: string | null; pagina: number }
 
 export interface Mention { id?: number; start: number; end: number; surface: string; entity: number; kind: string; label: string; provenance: string; cert: string; resp?: string }
@@ -685,7 +692,10 @@ export async function get<T>(path: string, params: Record<string, string | numbe
   const url = `/api/${path}${qs.size ? `?${qs}` : ''}`
   const res = await fetch(url, { credentials: 'same-origin', headers: { Accept: 'application/json' } })
   controlla401(res)
-  if (!res.ok) throw new Error(`${res.status} ${res.statusText} – ${url}`)
+  if (!res.ok) {                                             // se il server spiega il motivo, si mostra quello
+    const dati = await Promise.resolve().then(() => res.json()).catch(() => null) as { errore?: unknown } | null
+    throw new Error(typeof dati?.errore === 'string' ? dati.errore : `${res.status} ${res.statusText} – ${url}`)
+  }
   return res.json() as Promise<T>
 }
 
