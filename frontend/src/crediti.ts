@@ -14,9 +14,15 @@ export const CREDITI = {
   progettoUrl: 'https://www.cesura.info',
 } as const
 
+/** Gli autori con cui si cita il portale, nell'ordine: gli stessi di CITATION.cff (un test lo verifica). */
+export const AUTORI = [
+  { nome: CREDITI.nome, cognome: CREDITI.cognome },
+  { nome: 'Fulvio', cognome: 'Delle Donne' },
+] as const
+
 /** Come si cita il portale nel piè di pagina, sul modello di Textor (REQ-UI-48). */
 export const CITAZIONE = {
-  autori: 'Alessandro De Troia e Fulvio Delle Donne',
+  autori: AUTORI.map(a => `${a.nome} ${a.cognome}`).join(' e '),
   ente: 'CESURA – Centro Europeo di Studi su Umanesimo e Rinascimento Aragonese',
   descrizione: "Portale per l'analisi delle reti sociali nelle fonti medievali, narrative e documentarie",
   url: 'https://network.cesura.info',

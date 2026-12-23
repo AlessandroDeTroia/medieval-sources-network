@@ -1651,7 +1651,7 @@ describe('Esplora, banco di lavoro', () => {
     expect(voci.Attribuzione).toContain('Alessandro De Troia (alessandrodetroia@gmail.com, ORCID 0009-0004-0661-6516)')
     expect(voci.Attribuzione).toContain('prof. Fulvio Delle Donne (https://www.fulviodelledonne.it)')
     expect(voci.Attribuzione).toContain('progetto CESURA (https://www.cesura.info)')
-    expect(voci.Citazione).toMatch(/^Alessandro De Troia, Medieval Sources Network \(versione [\d.]+\), rete «Chi sta al centro», Pseudo-Iamsilla, Historia · modalità base, fonti: Pseudo-Iamsilla, Historia \(Textor\), versione 7, impronta eeeeeeeeeeeeeeee, /)
+    expect(voci.Citazione).toMatch(/^Alessandro De Troia e Fulvio Delle Donne, Medieval Sources Network \(versione [\d.]+\), rete «Chi sta al centro», Pseudo-Iamsilla, Historia · modalità base, fonti: Pseudo-Iamsilla, Historia \(Textor\), versione 7, impronta eeeeeeeeeeeeeeee, /)
     await bottone(wrapper, 'Copia la citazione').trigger('click')
     await flushPromises()
     expect(scritto).toHaveBeenCalledWith(voci.Citazione)

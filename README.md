@@ -110,6 +110,6 @@ Ogni requisito del [catalogo](docs/requisiti.yml) che è presente nel codice è 
 
 Usa il pulsante *Cite this repository* di GitHub o il file [CITATION.cff](CITATION.cff).
 
-De Troia, A. (2026). *Medieval Sources Network*. https://github.com/AlessandroDeTroia/medieval-sources-network
+De Troia, A., & Delle Donne, F. (2026). *Medieval Sources Network*. https://github.com/AlessandroDeTroia/medieval-sources-network
 
 Copyright © 2026 Alessandro De Troia.
