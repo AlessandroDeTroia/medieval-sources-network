@@ -12,12 +12,14 @@ Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-
 """
 from __future__ import annotations
 
+import hashlib
 from collections import Counter, defaultdict
 
+from django.core.cache import cache
 from django.db.models import Count, Max, Min, Q, QuerySet
 
 from apps.factoids.models import Factoid, Mention, Provenance
-from apps.networks.cache import memorizza
+from apps.networks.cache import CHIAVE_MENZIONI, DURATA, chiave, di_versione, generazioni, memorizza
 from apps.prosopography.models import Entity, ExternalId
 from apps.prosopography.vista import Vista
 from apps.sources.models import Source, SourceVersion
@@ -27,16 +29,51 @@ from apps.sources.versioni import id_in_uso
 SCHEMI_DELLA_FONTE = ("source",)
 STATI = ("rivista", "non-rivista", "ricondotta", "esclusa", "tutte")
 PRIMI_COMPAGNI = 12
+PER_PAGINA = 50                                            # come PAGE_SIZE dell'API
 PRIMI_LUOGHI = 10
 PRIMI_GRUPPI = 6
 PRIMI_FORME = 10
 MASSIMO_RELAZIONI = 60
+#: i conti di una versione restano in cache finché la versione non cambia; poi scadono da soli
+DURATA_CONTI = 30 * 24 * 3600
+#: quante versioni contare con una sola interrogazione: poche, perché su un server piccolo stia nella memoria
+VERSIONI_ALLA_VOLTA = 10
 #: i parametri che scelgono le schede dell'elenco e le faccette (la pagina no: si taglia dopo)
 FILTRI = ("q", "kind", "stato", "identificata", "menzioni", "fonte", "ordine")
 
 
 def id_versioni_in_uso() -> list[int]:
     return id_in_uso()
+
+
+def conti(versioni: list[int]) -> dict[int, dict[int, tuple]]:
+    """Per ogni versione, le sue schede: quante menzioni e gli anni dei documenti (il primo inizio, l'ultima fine).
+
+    È la lettura che costa, perché passa per tutte le menzioni. Una versione importata però non cambia quasi mai: i suoi
+    conti restano in cache finché non cambiano le sue menzioni o i suoi documenti, e una modifica altrove (una scheda, un
+    identificativo, un'altra fonte) non li fa rifare (REQ-NF-20)."""
+    chiavi = _chiavi_dei_conti(versioni)
+    pronti = cache.get_many(chiavi.values())
+    out = {v: pronti[k] for v, k in chiavi.items() if k in pronti}
+    mancano = [v for v in versioni if v not in out]
+    for i in range(0, len(mancano), VERSIONI_ALLA_VOLTA):
+        blocco = mancano[i:i + VERSIONI_ALLA_VOLTA]
+        nuovi: dict[int, dict[int, tuple]] = {v: {} for v in blocco}
+        for vid, eid, n, da, a, a2 in (
+                Mention.objects.filter(segment__document__version_id__in=blocco).order_by()
+                .values_list("segment__document__version_id", "entity_id")
+                .annotate(n=Count("pk"), da=Min("segment__document__date_not_before"),
+                          a=Max("segment__document__date_not_before"), a2=Max("segment__document__date_not_after"))):
+            fine = max((x for x in (a, a2) if x is not None), default=None)
+            nuovi[vid][eid] = (n, da and da.year, fine and fine.year)
+        cache.set_many({chiavi[v]: x for v, x in nuovi.items()}, DURATA_CONTI)
+        out.update(nuovi)
+    return out
+
+
+def _chiavi_dei_conti(versioni: list[int]) -> dict[int, str]:
+    g = generazioni([CHIAVE_MENZIONI, *map(di_versione, versioni)])
+    return {v: f"schede-conti:{v}:{g[CHIAVE_MENZIONI]}:{g[di_versione(v)]}" for v in versioni}
 
 
 def indice(versioni: list[int]) -> dict:
@@ -46,24 +83,78 @@ def indice(versioni: list[int]) -> dict:
     menzioni ha ogni scheda nelle versioni in uso (chi non ne ha manca); ``fonti``: in quali fonti sono. Le menzioni e le
     fonti di una variante contano anche nella scheda principale, come nel profilo. Così ogni combinazione di filtri
     si ricava da qui, senza ricontare centinaia di migliaia di menzioni a ogni clic."""
-    def calcola() -> dict:
-        fonte_di = dict(SourceVersion.objects.filter(pk__in=versioni).values_list("pk", "source_id"))
-        escluse = Vista.esclusi_comuni()
-        identificate = set(ExternalId.objects.filter(ignored=False).exclude(scheme__in=SCHEMI_DELLA_FONTE)
-                           .values_list("entity_id", flat=True))
-        righe = [(pk, kind, provvisoria, pk in escluse, pk in identificate, padre)
-                 for pk, kind, provvisoria, padre in Entity.objects.order_by("label", "pk")
-                 .values_list("pk", "kind", "provisional", "merged_into_id")]
-        padri = {r[0]: r[5] for r in righe if r[5] is not None}
-        menzioni: Counter = Counter()
-        fonti: dict[int, set[int]] = defaultdict(set)
-        for eid, vid, n in (Mention.objects.filter(segment__document__version_id__in=versioni).order_by()
-                            .values_list("entity_id", "segment__document__version_id").annotate(n=Count("pk"))):
-            for pk in {eid, _principale(eid, padri)}:
-                menzioni[pk] += n
-                fonti[pk].add(fonte_di[vid])
-        return {"righe": righe, "menzioni": dict(menzioni), "fonti": {k: tuple(v) for k, v in fonti.items()}}
-    return memorizza("schede-indice", {"versioni": versioni}, calcola, una_volta=20)[0]
+    return memorizza("schede-indice", {"versioni": versioni}, lambda: _calcola(versioni)[0], una_volta=20)[0]
+
+
+def riepiloghi(versioni: list[int]) -> dict[int, tuple]:
+    """Per ogni scheda con menzioni: quante in ciascuna fonte, e gli anni che copre. Nasce insieme all'indice."""
+    trovati = cache.get(chiave("schede-riepiloghi", {"versioni": versioni}))
+    return trovati if trovati is not None else _calcola(versioni)[1]
+
+
+def _calcola(versioni: list[int]) -> tuple[dict, dict]:
+    k = chiave("schede-riepiloghi", {"versioni": versioni})        # prima di leggere: vale per i dati di adesso
+    fonte_di = dict(SourceVersion.objects.filter(pk__in=versioni).values_list("pk", "source_id"))
+    escluse = Vista.esclusi_comuni()
+    identificate = set(ExternalId.objects.filter(ignored=False).exclude(scheme__in=SCHEMI_DELLA_FONTE)
+                       .values_list("entity_id", flat=True))
+    righe = [(pk, kind, provvisoria, pk in escluse, pk in identificate, padre)
+             for pk, kind, provvisoria, padre in Entity.objects.order_by("label", "pk")
+             .values_list("pk", "kind", "provisional", "merged_into_id")]
+    menzioni, per_fonte, anni = _somma(versioni, fonte_di)
+    padri = {r[0]: r[5] for r in righe if r[5] is not None}
+    proprie = {eid: (menzioni[eid], per_fonte[eid], anni[eid]) for eid in padri if eid in menzioni}
+    for eid, (n, fonti, date) in proprie.items():                  # una variante conta anche nella sua scheda principale
+        pk = _principale(eid, padri)
+        if pk == eid:
+            continue
+        menzioni[pk] = menzioni.get(pk, 0) + n
+        per_fonte[pk] = tuple((Counter(dict(per_fonte.get(pk, ()))) + Counter(dict(fonti))).items())
+        anni[pk] = _unisci(anni.get(pk), date)
+    riep = {pk: (f, anni[pk] if anni[pk][0] is not None else None) for pk, f in per_fonte.items()}
+    cache.set(k, riep, DURATA)
+    return {"righe": righe, "menzioni": menzioni, "fonti": {pk: tuple(x for x, _ in f) for pk, f in per_fonte.items()}}, riep
+
+
+def _unisci(a: tuple | None, b: tuple) -> tuple:
+    """Gli anni di due gruppi di menzioni insieme; un estremo che manca non conta."""
+    if a is None:
+        return b
+    return (min((x for x in (a[0], b[0]) if x is not None), default=None),
+            max((x for x in (a[1], b[1]) if x is not None), default=None))
+
+
+def _somma(versioni: list[int], fonte_di: dict[int, int]) -> tuple[dict, dict, dict]:
+    """I conti di tutte le versioni in uso sommati per scheda: menzioni, menzioni in ogni fonte, anni. In cache finché
+    non cambiano le menzioni di una di loro: se cambia solo una scheda si ritrova la somma già fatta."""
+    k = f"schede-somma:{_impronta(_chiavi_dei_conti(versioni).values())}"
+    if (pronta := cache.get(k)) is not None:
+        return pronta
+    menzioni: dict[int, int] = defaultdict(int)
+    per_fonte: dict[int, list] = defaultdict(list)
+    anni: dict[int, tuple] = {}
+    for vid, sue in conti(versioni).items():                       # una versione sola per fonte: le fonti non si ripetono
+        fonte = fonte_di[vid]
+        for eid, (n, da, a) in sue.items():
+            menzioni[eid] += n
+            per_fonte[eid].append((fonte, n))
+            anni[eid] = _unisci(anni.get(eid), (da, a))
+    somma = dict(menzioni), {pk: tuple(f) for pk, f in per_fonte.items()}, anni
+    cache.set(k, somma, DURATA_CONTI)
+    return somma
+
+
+def _impronta(chiavi) -> str:
+    return hashlib.sha256("|".join(chiavi).encode()).hexdigest()
+
+
+def scalda() -> None:
+    """Prepara l'elenco come si apre la prima volta, perché non lo aspetti chi arriva (REQ-NF-20)."""
+    versioni = id_versioni_in_uso()
+    apertura = {"menzioni": "con"}
+    riassunti(elenco(apertura, versioni)[:PER_PAGINA], versioni)
+    faccette(apertura)
+    _testi()
 
 
 def _principale(pk: int, padri: dict[int, int]) -> int:
@@ -85,16 +176,24 @@ def solo_in_fonti_spente(versioni: list[int]) -> list[int]:
     def calcola() -> list[int]:
         if not Source.objects.filter(attiva=False).exists():
             return []
-        spente = set(Mention.objects.filter(segment__document__version__source__attiva=False).order_by()
-                     .values_list("entity_id", flat=True).distinct())
+        ferme = SourceVersion.objects.filter(source__attiva=False).order_by("pk").values_list("pk", flat=True)
+        spente = set().union(*conti(list(ferme)).values())
         return sorted(spente - menzioni_per_scheda(versioni).keys())
     return memorizza("schede-spente", {"versioni": versioni}, calcola)[0]
 
 
+def _testi() -> dict[int, str]:
+    """Il nome preferito e le forme di ogni scheda, in minuscolo: la ricerca li scorre in memoria."""
+    def calcola() -> dict[int, str]:
+        return {pk: "\n".join([label, *(x for x in forme or () if isinstance(x, str))]).lower()
+                for pk, label, forme in Entity.objects.values_list("pk", "label", "attrs__forme")}
+    return memorizza("schede-testi", {}, calcola, una_volta=20)[0]
+
+
 def _con_testo(q: str) -> set[int]:
     """Le schede con ``q`` nel nome preferito o in una delle forme lette nelle fonti."""
-    return memorizza("schede-ricerca", {"q": q}, lambda: set(
-        Entity.objects.filter(Q(label__icontains=q) | Q(attrs__forme__icontains=q)).values_list("pk", flat=True)))[0]
+    q = q.lower()
+    return {pk for pk, testo in _testi().items() if q in testo}
 
 
 def _sceglie(p, versioni: list[int]):
@@ -189,30 +288,12 @@ def riassunti(ids: list[int], versioni: list[int] | None = None) -> dict[int, di
 
 
 def _riassunti(ids: list[int], versioni: list[int]) -> dict[int, dict]:
-    canon = {pk: pk for pk in ids}
-    for pk, verso in Entity.objects.filter(merged_into__in=ids).values_list("pk", "merged_into"):
-        canon[pk] = verso
-    men = Mention.objects.filter(entity_id__in=canon, segment__document__version_id__in=versioni)
-    out: dict[int, dict] = {pk: {"fonti": [], "anni": None} for pk in ids}
-    fonti: dict[int, Counter] = defaultdict(Counter)
-    titoli = {}
-    for eid, sid, tit, n in (men.values_list("entity_id", "segment__document__version__source_id",
-                                             "segment__document__version__source__title")
-                             .annotate(n=Count("pk"))):
-        fonti[canon[eid]][sid] += n
-        titoli[sid] = tit
-    for pk, cont in fonti.items():
-        out[pk]["fonti"] = [{"id": sid, "titolo": titoli[sid], "n": n} for sid, n in cont.most_common()]
-    for eid, da, a, a2 in (men.values_list("entity_id").annotate(da=Min("segment__document__date_not_before"),
-                                                                    a=Max("segment__document__date_not_before"),
-                                                                    a2=Max("segment__document__date_not_after"))):
-        if da is None:
-            continue
-        fine = max(x for x in (a, a2) if x is not None)
-        prima = out[canon[eid]]["anni"]
-        out[canon[eid]]["anni"] = {"da": min(da.year, prima["da"]) if prima else da.year,
-                                   "a": max(fine.year, prima["a"]) if prima else fine.year}
-    return out
+    riep = riepiloghi(versioni)
+    scelti = {pk: riep.get(pk, ((), None)) for pk in ids}
+    titoli = dict(Source.objects.filter(pk__in={f for fonti, _ in scelti.values() for f, _ in fonti}).values_list("pk", "title"))
+    return {pk: {"fonti": [{"id": f, "titolo": titoli.get(f, ""), "n": n} for f, n in sorted(fonti, key=lambda x: (-x[1], x[0]))],
+                 "anni": {"da": anni[0], "a": anni[1]} if anni else None}
+            for pk, (fonti, anni) in scelti.items()}
 
 
 def _vicini(segmenti: QuerySet, ids: list[int], kind: str, quanti: int) -> list[dict]:

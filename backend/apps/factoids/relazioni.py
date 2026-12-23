@@ -166,7 +166,7 @@ def applica(version: SourceVersion, path: str | Path = regole.CONFIG) -> dict:
     Event.objects.filter(document__version=version, resp__startswith=modulo, participations__isnull=True).exclude(
         pk__in=atti_ritrovati).delete()
     from apps.networks.cache import invalida
-    invalida()                                       # bulk_create non manda i segnali
+    invalida(versioni=())                                       # bulk_create non manda i segnali
     version.meta = {**(version.meta or {}), "relazioni": {"modulo": resp, **dict(conteggi)}}
     version.save(update_fields=["meta"])
     return {"modulo": resp, **dict(conteggi)}
