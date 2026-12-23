@@ -310,6 +310,7 @@ sezioni:
       - {id: REQ-UI-50, stato: implementato, titolo: "Periodo, date ereditate e «solo persone in vita» stanno con la linea del tempo, sotto il grafo, e non più nella colonna dei filtri: una riga breve con i due campi per scrivere anni precisi, anche da tastiera, le due scelte e gli avvisi, con le spiegazioni a richiesta (richiesta di Alessandro De Troia, 23 dicembre 2026; docs/esplora-interfaccia.md)"}
       - {id: REQ-UI-51, stato: implementato, titolo: "Informativa sulla privacy (/privacy), con il collegamento nel piè di pagina: titolare e contatto, dati trattati, cookie, servizi esterni, conservazione e diritti, ricavati da ciò che il portale fa nel codice; si legge sempre senza accesso, anche con il portale del tutto riservato, e non entra negli indici (richiesta del 23 dicembre 2026; docs/privacy.md)"}
       - {id: REQ-UI-52, stato: implementato, titolo: "Piè di pagina di una riga, con i collegamenti a CESURA, Come citare, Note legali e Privacy; crediti e licenze di codice, dati, mappe e caratteri stanno in /note-legali, la citazione in /come-citare, leggibili sempre senza accesso e fuori dagli indici (richiesta del 23 dicembre 2026; docs/privacy.md)"}
+      - {id: REQ-UI-53, stato: implementato, titolo: "Icona del portale in stile 8 bit, la stessa nella scheda del browser e accanto al nome nella testata: una clessidra con una mappa nella parte alta e una rete in quella bassa (richiesta di Alessandro De Troia, 23 dicembre 2026; docs/interfaccia.md)"}
 
   - id: NF
     titolo: Requisiti non funzionali

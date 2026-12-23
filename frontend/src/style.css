@@ -91,7 +91,8 @@ header.site {
   display: flex; gap: .6rem 1.5rem; align-items: center; padding: .35rem 1.5rem;
   border-bottom: 1px solid var(--line); background: var(--surface);
 }
-.brand { font-family: var(--font-display); font-size: 1.25rem; font-weight: var(--display-weight); letter-spacing: var(--display-spacing); text-decoration: none; color: var(--ink); white-space: nowrap; }
+.brand { display: inline-flex; align-items: center; gap: .55rem; font-family: var(--font-display); font-size: 1.25rem; font-weight: var(--display-weight); letter-spacing: var(--display-spacing); text-decoration: none; color: var(--ink); white-space: nowrap; }
+.brand-icona { flex: none; width: 32px; height: 32px; image-rendering: pixelated; }   /* disegno di 16×16: a 32 ogni punto è di 2×2 */
 .brand-corto { display: none; }
 nav.principale { display: flex; gap: .2rem; flex: 1; justify-content: center; }
 nav.principale a { display: inline-flex; flex-direction: column; align-items: center; gap: .1rem; min-width: 4.5rem;
