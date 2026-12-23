@@ -65,6 +65,25 @@ describe('Grafo: stile senza ridisegnare', () => {
     expect(s.camera.chiamate).toContain('animate')                 // il nodo scelto da fuori si porta al centro
   })
 
+  it('REQ-ANA-35 chi muore nel periodo ha l\'anno nel nome e un cerchio attorno; tolto il periodo torna com\'era', async () => {
+    const archi: number[][] = []
+    const tela = { scale: vi.fn(), setLineDash: vi.fn(), beginPath: vi.fn(), stroke: vi.fn(), arc: (...a: number[]) => { archi.push(a) } }
+    const spia = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(tela as never)
+    const w = monta(d.rete, { morti: new Map([[12, '1268']]) })
+    const s = ultima(), quante = istanze().length
+    const nome = d.rete.nodes.find(n => n[0] === 12)![1]
+    expect(s.graph.getNodeAttributes('12').label).toBe(`${nome} †1268`)
+    s.handlers.afterRender(undefined)
+    expect(archi).toHaveLength(1)
+    expect(archi[0][2]).toBe(s.graph.getNodeAttributes('12').size + 3)
+    await w.setProps({ morti: new Map() })
+    s.handlers.afterRender(undefined)
+    expect(archi).toHaveLength(1)
+    expect(s.graph.getNodeAttributes('12').label).toBe(nome)
+    expect(istanze().length).toBe(quante)                          // stesso grafo, nessuna nuova disposizione
+    spia.mockRestore()
+  })
+
   it('REQ-ANA-36 ponti in rosso e con il nome, centri scuri di grandezza media, legami tra gruppi in tinta', () => {
     const run: GraphData = { ...d.rete, sha256: 'e'.repeat(64), nodes: [1, 2, 3, 4].map(i => [i, `N${i}`, 1, 'person', 0]), edges: [[1, 2, 1], [2, 3, 1], [1, 4, 1]],
       measures: { 1: { comunita: 1 }, 2: { comunita: 1 }, 3: { comunita: 2 }, 4: { comunita: 1 } } }

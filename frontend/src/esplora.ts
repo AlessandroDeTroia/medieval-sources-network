@@ -247,6 +247,13 @@ export function descriviVita(d: DateVita): string {
   return f ? `attività ${anni(f)}` : ''
 }
 
+/** L'anno della morte se cade di sicuro nel periodo: per intero, quando la data è un intervallo (REQ-ANA-35). */
+export function morteNelPeriodo(d: DateVita, dal: number | null, al: number | null): string {
+  if (!d.morte || (dal === null && al === null)) return ''
+  const [da, a] = d.morte
+  return (dal === null || da >= dal) && (al === null || a <= al) ? (da === a ? `${da}` : `${da}/${a}`) : ''
+}
+
 // ------------------------------------------------------------------ matrice delle adiacenze
 export interface Matrice { righe: { id: number; label: string }[]; celle: number[][]; mostrate: number; totale: number; ordine: OrdineMatrice }
 /** Le persone più collegate, ordinate per gruppo, grado o nome; dice sempre quante su quante (Ren et al. 2019). */

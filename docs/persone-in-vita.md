@@ -20,6 +20,11 @@ periodo scelto**.
 - **Si confronta il documento, non solo il periodo.** Con il periodo 1240–1260, Federico II resta nella rete, ma solo con
   gli atti fino al 1250. Un atto del 1255 che lo nomina non lo lega a nessuno.
 - **Gli anni di nascita e di morte sono compresi.** Il confronto si fa sugli anni, non sui giorni.
+- **Chi muore dentro il periodo resta, con un segno** (scelta del 23 dicembre 2026). Con il periodo 1265–1267 Manfredi,
+  morto nel 1266, è nella rete: nel grafo ha un cerchio tratteggiato e l'anno accanto al nome. Contano gli atti datati fino
+  al 1266; una cronaca con data ereditata conta per intero, perché non si sa a quale anno si riferisca ogni passo. Il segno
+  c'è solo se la data di morte cade per intero nel periodo: con «morto tra il 1265 e il 1270» e il periodo fino al 1267 non
+  si può dire.
 - **Le date imprecise valgono per tutta la loro ampiezza.** «Morto nel XIII secolo» vale fino al 1300. Se Wikidata ha più
   date dello stesso tipo, vale l'intervallo che le contiene tutte. La modalità toglie solo chi le date escludono.
 - **Con una sola data la vita si limita a 100 anni.** È una convenzione larga, non una stima: evita che chi ha solo la
