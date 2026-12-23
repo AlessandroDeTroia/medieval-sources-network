@@ -39,3 +39,18 @@ def test_date_discordi_si_tiene_intervallo_largo_e_contraddittorie_non_valgono()
     assert (v.da, v.a) == (1230, 1266)
     assert vita([("nascita", 1300, 1300), ("morte", 1266, 1266)]) is None
     assert vita([]) is None and vita([("nascita", None, None), ("carica", 1200, 1210)]) is None
+
+
+def test_una_data_aperta_non_chiude_la_vita():
+    """«Morto dopo il 1267» non è «morto nel 1267»; «nato prima del 1200» non è «nato nel 1200»."""
+    v = vita([("morte", 1267, None)])
+    assert (v.da, v.a, v.morte) == (1167, 1367, (1267, None))
+    v = vita([("nascita", 1210, 1210), ("morte", 1267, None)])
+    assert (v.da, v.a) == (1210, 1310) and v.tocca(1268, 1268)
+    assert vita([("nascita", 1150, 1150), ("morte", 1267, None)]).a == 1267       # era vivo nel 1267, oltre il limite
+    v = vita([("nascita", None, 1200), ("morte", 1266, 1266)])
+    assert (v.da, v.a, v.nascita) == (1166, 1266, (None, 1200))
+    assert (vita([("nascita", None, 1200)]).da, vita([("nascita", None, 1200)]).a) == (1100, 1300)
+    assert (vita([("morte", None, 1089)]).da, vita([("morte", None, 1089)]).a) == (989, 1089)
+    assert vita([("morte", 1267, None), ("morte", 1268, 1268)]).a == 1268          # un'altra dichiarazione la chiude
+    assert vita([("nascita", 1300, None), ("morte", None, 1266)]) is None

@@ -106,6 +106,7 @@ describe('Solo persone in vita', () => {
     expect(morteNelPeriodo({ ...galvano, morte: [1265, 1270] }, 1260, 1267)).toBe('')
     expect(morteNelPeriodo({ ...galvano, morte: [1265, 1266] }, 1260, 1267)).toBe('1265/1266')
     expect(morteNelPeriodo({ ...galvano, morte: null }, 1260, 1267)).toBe('')
+    expect(morteNelPeriodo({ ...galvano, morte: [1267, null] }, 1260, 1270)).toBe('')
   })
 
   it('REQ-ANA-35 indirizzo e parole delle date', () => {
@@ -117,5 +118,7 @@ describe('Solo persone in vita', () => {
     expect(descriviVita({ ...galvano, morte: null })).toBe('nascita 1210, morte non nota')
     expect(descriviVita({ ...galvano, nascita: null })).toBe('nascita non nota, morte 1268')
     expect(descriviVita({ ...galvano, nascita: null, morte: null, floruit: [1240, 1240] })).toBe('attività 1240')
+    expect(descriviVita({ ...galvano, morte: [1267, null] })).toBe('nascita 1210, morte non prima del 1267')
+    expect(descriviVita({ ...galvano, nascita: [null, 1200] })).toBe('nascita non oltre il 1200, morte 1268')
   })
 })

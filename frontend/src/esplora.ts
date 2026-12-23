@@ -8,7 +8,7 @@
 // - le letture stanno ai livelli 2 e 3 di Lundgard e Satyanarayan (2022): numeri della rete e schemi che ne
 //   seguono, niente interpretazione storica automatica;
 // - la cronologia registra passi di significato, non clic (Heer e Shneiderman 2012).
-import type { ArcoStrati, DateVita, Exploration, GraphData, LegameLuogo } from './api'
+import type { ArcoStrati, DateVita, Exploration, GraphData, IntervalloAnni, LegameLuogo } from './api'
 import { analisiPonti, centriVicini, descriviPonte, elenca, PONTI_IN_VISTA, type AnalisiPonti } from './ponti'
 import { componenti, type Arco, type Nodo } from './rete'
 
@@ -237,7 +237,7 @@ export function descriviTipi(t: PerTipo, etichette: Record<string, string>, copr
 }
 
 // ------------------------------------------------------------------ date di vita (REQ-ANA-35)
-const anni = (x: [number, number]) => x[0] === x[1] ? String(x[0]) : `tra il ${x[0]} e il ${x[1]}`
+const anni = ([da, a]: IntervalloAnni) => da === null ? `non oltre il ${a}` : a === null ? `non prima del ${da}` : da === a ? String(da) : `tra il ${da} e il ${a}`
 /** «1194–1250», «nascita 1230, morte non nota»: le date come sono state lette, senza gli estremi calcolati. */
 export function descriviVita(d: DateVita): string {
   const { nascita: n, morte: m, floruit: f } = d
@@ -251,6 +251,7 @@ export function descriviVita(d: DateVita): string {
 export function morteNelPeriodo(d: DateVita, dal: number | null, al: number | null): string {
   if (!d.morte || (dal === null && al === null)) return ''
   const [da, a] = d.morte
+  if (da === null || a === null) return ''                 // «dopo il 1267»: non si sa se cade nel periodo
   return (dal === null || da >= dal) && (al === null || a <= al) ? (da === a ? `${da}` : `${da}/${a}`) : ''
 }
 

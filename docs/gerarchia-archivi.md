@@ -46,4 +46,4 @@ dà un riferimento. Una data che conta va controllata sulle fonti e sugli studi.
 
 - L'ordine è uno solo per tutto il portale, non per persona o per epoca.
 - Se nascita e morte vengono da archivi diversi e si contraddicono, in Esplora la persona è trattata come senza date.
-- Una data aperta che nessun altro archivio chiude si comporta come prima: in Esplora «morto dopo il 1267» vale 1267.
+- Una data aperta che nessun altro archivio chiude lascia l'estremo ignoto (`persone-in-vita.md`).
