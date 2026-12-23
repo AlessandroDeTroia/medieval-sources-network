@@ -50,6 +50,8 @@ const emit = defineEmits<{ select: [id: string]; deselect: []; nonTrovato: [test
 const wrap = ref<HTMLDivElement | null>(null)
 const el = ref<HTMLDivElement | null>(null)
 let renderer: Sigma | null = null
+/** Gli archi cambiano anche numero e piano: Sigma va avvisato, altrimenti cerca un arco che non ha ancora in memoria e si ferma. */
+const REINDICIZZA = { attributes: ['zIndex'] }
 let g: Graph | null = null
 
 /** Reti fino a questa dimensione si dispongono subito; oltre, a fette, mostrando l'avanzamento. */
@@ -122,7 +124,7 @@ function stile() {
     const size = a.soloRelazione ? a.size : spessore(Number(a.weight) || 0)
     return passaggio && !a.soloRelazione && (ponti.has(s) || ponti.has(t)) && gruppo(s) !== gruppo(t)
       ? { ...a, color: passaggio, size: Math.max(size, 1.4), zIndex: 1 } : { ...a, color: colore, size, zIndex: 0 }
-  })
+  }, REINDICIZZA)
   // i nomi compaiono per i nodi più grandi di questa rete, qualunque sia la scala; la griglia di Sigma evita che si coprano
   renderer?.setSetting('labelRenderedSizeThreshold', sogliaNomi(massimo))
   massimoRaggio = massimo
@@ -180,21 +182,27 @@ function edgeReducer(e: string, a: Record<string, unknown>) {
   if (!g) return a
   if (senzaArchi.value) return { ...a, hidden: true }
   if (scelto && e === scelto) return { ...a, color: c.accent, size: Math.max(Number(a.size), 4), zIndex: 3 }
-  if (sopra.value) return g.hasExtremity(e, sopra.value) ? { ...a, size: Math.max(Number(a.size), 1.5) } : { ...a, hidden: true }
+  if (sopra.value) {
+    if (!g.hasExtremity(e, sopra.value)) return { ...a, hidden: true }
+    return a.relazione ? { ...a, ...trattoRelazione(a, true), zIndex: 2 } : { ...a, size: Math.max(Number(a.size), 1.5) }
+  }
   if (a.relazione) {                       // con un nodo o un legame scelto restano solo le relazioni dei suoi nodi
     if (scelto && props.legame && !g.hasExtremity(e, String(props.legame[0])) && !g.hasExtremity(e, String(props.legame[1]))) return { ...a, hidden: true }
     if (props.selected && g.hasNode(props.selected) && !g.hasExtremity(e, props.selected)) return { ...a, hidden: true }
-    return a.inferita ? { ...a, color: chiaro(String(a.relazione)), size: Math.max(Number(a.size), 1.6), zIndex: 1 }
-      : { ...a, color: a.relazione, size: Math.max(Number(a.size), 2.5), zIndex: 2 }
+    // colore pieno solo per le relazioni di ciò che si è scelto; le altre leggere, perché si legga anche il contesto
+    const inPrimoPiano = !!props.selected || !!scelto
+    return { ...a, ...trattoRelazione(a, inPrimoPiano), zIndex: a.inferita ? 1 : 2 }
   }
   if (accesi && !(accesi.has(g.source(e)) && accesi.has(g.target(e)))) return { ...a, hidden: true }
   return a
 }
 
-/** Il colore del livello a tinta chiara, per le relazioni inferite e non ancora riviste. */
-function chiaro(colore: string) {
-  const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(colore.trim())
-  return m ? `rgba(${parseInt(m[1], 16)},${parseInt(m[2], 16)},${parseInt(m[3], 16)},0.45)` : colore
+/** Colore e spessore di una relazione (REQ-UI-43): il colore del livello sfumato verso lo sfondo, di più se la relazione è
+ *  inferita e non ancora rivista. In primo piano, con il nodo o il legame scelto, il colore è pieno se dichiarata. */
+function trattoRelazione(a: Record<string, unknown>, inPrimoPiano: boolean) {
+  const sfuma = inPrimoPiano ? (a.inferita ? .45 : 0) : a.inferita ? .6 : .3
+  const [minimo, massimo] = inPrimoPiano ? [2.2, 4] : a.inferita ? [1, 1.6] : [1.3, 2]
+  return { color: mescola(String(a.relazione), c.surface, sfuma), size: Math.min(massimo, Math.max(minimo, Number(a.size))) }
 }
 /** L'arco del legame scelto, se è nel grafo. */
 let scelto: string | null = null
@@ -215,7 +223,7 @@ function applicaRelazioni() {
     if (!a.relazione) return a
     const { relazione: _r, inferita: _i, ...resto } = a
     return resto
-  })
+  }, REINDICIZZA)
   for (const r of props.relazioni ?? []) {
     const ka = String(r.a), kb = String(r.b)
     if (ka === kb || !g.hasNode(ka) || !g.hasNode(kb)) continue
@@ -639,7 +647,11 @@ defineExpose({ forze, fermaForze, daCapo, cerchio, comunita, distanzia, adatta, 
     <slot v-if="trovato === 'nessuno'" name="trovati" :testo="cerca" />
     <p v-if="senzaWebgl" class="avviso-webgl">Questo browser non può disegnare il grafo (manca WebGL, o è disattivato).
       Misure, «In evidenza», linea del tempo e mappa restano disponibili qui sotto.</p>
-    <div ref="el" class="grafo-canvas" tabindex="0" aria-label="Grafo della rete: frecce per spostare, + e − per lo zoom, 0 per adattare" @keydown="tasti"></div>
+    <div class="tela">
+      <div ref="el" class="grafo-canvas" tabindex="0" aria-label="Grafo della rete: frecce per spostare, + e − per lo zoom, 0 per adattare" @keydown="tasti"></div>
+      <!-- ciò che sta sul disegno, come la legenda dei legami -->
+      <slot name="sopra" />
+    </div>
     <p v-if="!riempi || inCorso" class="aiuto muted"><template v-if="!riempi">{{ COME_SI_USA }}</template><template v-if="inCorso"> Disposizione in corso: puoi fermarla quando la figura ti basta.<template v-if="senzaArchi"> Intanto si vedono solo i nodi: i legami ricompaiono quando si ferma.</template></template></p>
   </div>
 </template>
@@ -655,11 +667,14 @@ defineExpose({ forze, fermaForze, daCapo, cerchio, comunita, distanzia, adatta, 
 .cerca input { width: 12rem; font-size: .85rem; }
 .grafo-canvas { height: clamp(320px, 62vh, 560px); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); touch-action: none; }
 .grafo-canvas:focus-visible { outline: 2px solid var(--accent, #7a2e1d); outline-offset: 2px; }
+.tela { position: relative; display: flex; flex-direction: column; min-width: 0; }
+.pieno .tela { flex: 1; min-height: 0; }
 .pieno .grafo-canvas { height: auto; flex: 1; }
 .pieno { height: 100vh; }
 .aiuto { font-size: .78rem; margin: 0; }
 /* a tutto schermo: il riquadro prende l'altezza che resta, e l'aiuto si apre dal «?» sopra il grafo */
 .riempi { height: 100%; min-height: 0; }
+.riempi .tela { flex: 1 1 auto; min-height: 0; }
 .riempi .grafo-canvas { flex: 1 1 auto; height: auto; min-height: 0; }
 .riempi .barra { flex-wrap: wrap; row-gap: .3rem; }  /* una riga sola se ci sta; accanto alla mappa va a capo invece di finirle sotto */
 .riempi .gruppo:not(.cerca) { flex: none; flex-wrap: nowrap; }

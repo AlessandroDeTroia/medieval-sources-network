@@ -193,7 +193,7 @@ describe('Grafo: muovere la rete', () => {
     const g = s.graph as unknown as Grafo & { size: number; getEdgeAttributes: (e: string) => Attr; hasEdge: (a: string, b: string) => boolean }
     expect(g.size).toBe(3)                                                         // 12–21 non è citata insieme: un arco in più
     const gia = s.settings.edgeReducer(g.edge('11', '12'), g.getEdgeAttributes(g.edge('11', '12')))
-    expect([gia.color, gia.size >= 2.5, gia.zIndex]).toEqual(['#123456', true, 2])
+    expect([gia.color, gia.size <= 2, gia.zIndex]).toEqual(['#597189', true, 2])      // leggera: il colore del livello sfumato (REQ-UI-43)
     expect(g.getEdgeAttributes(g.edge('12', '21'))).toMatchObject({ weight: 0, soloRelazione: true })
     expect(s.settings.edgeReducer(g.edge('11', '21'), g.getEdgeAttributes(g.edge('11', '21'))).color).not.toBe('#123456')
     await w.setProps({ accesi: [11, 12] })                                          // le relazioni restano in vista anche fuori dagli accesi
@@ -206,21 +206,41 @@ describe('Grafo: muovere la rete', () => {
     expect(g.getEdgeAttributes(g.edge('11', '12')).relazione).toBeUndefined()
   })
 
+  it('REQ-UI-43 le relazioni sono leggere nella rete intera e a colore pieno per il nodo sotto il puntatore o scelto', async () => {
+    const w = monta(d.rete, { relazioni: [{ a: 11, b: 12, colore: '#123456' }] })
+    const s = ultima()
+    const g = s.graph as unknown as Grafo & { getEdgeAttributes: (e: string) => Attr; on: (e: string, f: (p: { hints?: { attributes?: string[] } }) => void) => void }
+    const arco = () => s.settings.edgeReducer(g.edge('11', '12'), { ...g.getEdgeAttributes(g.edge('11', '12')), size: 9 })
+    expect(arco()).toMatchObject({ color: '#597189', size: 2 })                     // anche se il legame pesa molto
+    s.handlers.enterNode({ node: '11' })
+    expect(arco()).toMatchObject({ color: '#123456', size: 4 })
+    s.handlers.leaveNode({ node: '11' })
+    expect(arco().color).toBe('#597189')
+    await w.setProps({ selected: '11' })
+    expect(arco().color).toBe('#123456')
+    // spegnere le relazioni chiede a Sigma di reindicizzare gli archi: senza, il disegno si fermava con un errore
+    const avvisi: unknown[] = []
+    g.on('eachEdgeAttributesUpdated', p => avvisi.push(p.hints?.attributes))
+    await w.setProps({ relazioni: null })
+    expect(avvisi.length).toBeGreaterThan(0)
+    expect(avvisi.every(x => (x as string[] | undefined)?.includes('zIndex'))).toBe(true)
+  })
+
   it('REQ-ANA-17 un clic su un legame lo sceglie e lo mette in risalto; le relazioni inferite a tinta chiara', async () => {
     const w = monta(d.rete, { relazioni: [{ a: 11, b: 12, colore: '#123456', inferita: true }, { a: 12, b: 21, colore: '#654321' }] })
     const s = ultima()
     const g = s.graph as unknown as Grafo & { getEdgeAttributes: (e: string) => Attr }
     expect((s.settings as unknown as { enableEdgeEvents: boolean }).enableEdgeEvents).toBe(true)
     const arco = (a: string, b: string) => s.settings.edgeReducer(g.edge(a, b), g.getEdgeAttributes(g.edge(a, b)))
-    expect(arco('11', '12').color).toBe('rgba(18,52,86,0.45)')                     // inferita: il colore del livello, più chiaro
-    expect(arco('12', '21').color).toBe('#654321')                                  // dichiarata: il colore pieno
+    expect(arco('11', '12').color).toBe('#a0aebb')                                  // inferita: il colore del livello, più chiaro
+    expect(arco('12', '21').color).toBe('#937b64')                                  // dichiarata: più deciso
     s.handlers.clickEdge({ edge: g.edge('12', '21') })
     expect(w.emitted('selectEdge')).toEqual([[12, 21]])
     await w.setProps({ legame: [21, 12] })                                          // l'ordine non conta
     expect(arco('12', '21')).toMatchObject({ size: 4, zIndex: 3 })
-    expect(arco('12', '21').color).not.toBe('#654321')
+    expect(arco('12', '21').color).not.toBe('#937b64')
     await w.setProps({ legame: [11, 99] })                                          // un legame fuori dal grafo non segna nulla
-    expect(arco('12', '21').color).toBe('#654321')
+    expect(arco('12', '21').color).toBe('#937b64')
     // scelto un legame, restano solo le relazioni dei suoi due nodi
     const quattro: GraphData = { ...d.rete, nodes: [...d.rete.nodes, [13, 'Riccardo Filangieri', 2, 'person', 0]], edges: [...d.rete.edges, [12, 13, 1]] }
     await w.setProps({ run: quattro, relazioni: [{ a: 11, b: 12, colore: '#123456' }, { a: 12, b: 13, colore: '#654321' }], legame: [11, 21] })

@@ -146,7 +146,9 @@ la testata, e ogni colonna scorre da sé (REQ-UI-33):
   altre note sono una voce sola («2 note sulla rete») che si apre sopra il grafo senza spostarlo. Prima queste righe stavano
   sopra il grafo: con quattro filtri, grafo e mappa affiancati e una finestra di 1440×800 il grafo scendeva a 377×161
   punti; ora ne ha 445×322, e 645×451 a tutta pagina;
-- la legenda dei livelli delle relazioni è passata nei filtri;
+- **la legenda dei legami sta dentro la rete** (REQ-UI-43), in alto a destra come quella della mappa: per un periodo è stata
+  tra i filtri, dove si notava poco. Mostra quanti tipi di legame si vedono («Legami · 2 di 3») e li accende o li spegne; è
+  aperta con la sola rete, chiusa accanto alla mappa e sul telefono;
 - **la legenda della mappa sta dentro la mappa**: i tipi di legame persona–luogo, con la guida e il significato di
   ciascuno, sono un pannello in alto a destra sopra la mappa, non una fascia sopra di essa che la schiacciava. Con la
   sola mappa il pannello è aperto; accanto al grafo, dove la mappa è stretta, è chiuso e mostra solo i colori dei tipi
@@ -213,9 +215,8 @@ Il legame disegnato di partenza è la co-presenza: chi è citato con chi. Le rel
 grafo, in entrambe le modalità. La rete diventa così una rete multiplex (Kivelä et al. 2014; riferimenti e scelte in
 `docs/livelli-semantici.md`).
 
-- **La legenda è il comando.** Sotto il grafo, ogni livello con relazioni nell'ambito ha la sua casella, il suo
-  campione (colore e tratto) e il numero di coppie legate. La co-presenza ha un tratto sottile e grigio, le relazioni
-  uno spesso e del colore del livello. La co-presenza si spegne solo se è acceso almeno un livello: la rete non
+- **La legenda è il comando.** Nel riquadro della rete, ogni livello con relazioni nell'ambito ha il suo pulsante, con
+  il colore e il numero di coppie legate. La co-presenza si spegne solo se è acceso almeno un livello: la rete non
   resta mai vuota di legami per scelta.
 - **Un livello che non si applica** resta spento, con il motivo scritto una volta per gruppo di livelli: vocabolario
   senza tipi per quel livello; relazioni che legano persone e luoghi quando la rete mostra solo persone; relazioni
@@ -225,12 +226,15 @@ grafo, in entrambe le modalità. La rete diventa così una rete multiplex (Kivel
   il numero di attestazioni della relazione. I pesi pₗ valgono 1, e nella modalità avanzata si scelgono tra 0,1 e 10.
   Misure, comunità, «In evidenza», colori e dimensioni dei nodi si calcolano su questa rete. Una coppia legata ma mai
   citata insieme entra nella rete con il solo peso delle relazioni.
-- **Avvertenza.** Se la co-presenza è accesa insieme ad altri livelli, il portale dice quanti legami vengono solo dal
+- **Avvertenza.** Se la co-presenza è accesa insieme ad altri livelli, il portale dice, nelle note sulla rete, quanti legami vengono solo dal
   testo, quanti hanno relazioni e quanta parte del peso porta la co-presenza. Sommare i livelli in un solo peso
   perde l'informazione su quale livello regge un legame: per leggere le relazioni da sole si spegne la co-presenza,
   o se ne abbassa il peso.
-- **Dichiarata o inferita.** Le relazioni dichiarate o convalidate hanno il colore pieno del livello; quelle lette
-  dalle formule e non ancora riviste hanno lo stesso colore a tinta chiara, e la legenda lo dice.
+- **Linee leggere** (REQ-UI-43). Nella rete intera le relazioni hanno il colore del livello sfumato verso lo sfondo e al
+  più 2 punti di spessore: prima, spesse e a colore pieno, coprivano i nodi e gli altri legami. Tornano a colore pieno
+  quelle del nodo sotto il puntatore, del nodo o del legame scelto.
+- **Dichiarata o inferita.** Le relazioni lette dalle formule e non ancora riviste hanno lo stesso colore, più tenue e
+  sottile di quelle dichiarate o convalidate, e la legenda lo dice.
 - **Indirizzo e reti salvate.** Livelli, co-presenza e pesi stanno nell'indirizzo citabile
   (`livelli=feudale,parentela&copresenza=0&pesi=parentela:2`, sempre in ordine), nei filtri e nell'impronta della
   rete salvata, e si combinano con ambito, periodo, persone e luoghi. La scelta attiva compare tra le etichette
@@ -271,7 +275,7 @@ in `frontend/tests/esplora.test.ts`.
 | In alto | Base/Avanzata, Tutta pagina, Esporta; Indietro e Avanti | uguale |
 | Sopra il grafo | selettore delle domande; scelta della vista | uguale |
 | Sotto il grafo | filtri attivi come etichette rimovibili; note sulla rete; linea del tempo | anche dimensione, colore, peso minimo, nodi, componente principale |
-| Filtri | una fonte o tutte; legenda dei livelli delle relazioni; periodo | ambito per portale, tipo, raccolta ed edizioni; «Che cosa collegare» (unità e tipi di nodi); inferenze; periodo |
+| Filtri | una fonte o tutte; periodo | ambito per portale, tipo, raccolta ed edizioni; «Che cosa collegare» (unità e tipi di nodi); inferenze; periodo |
 | Grafo | misura e colore decisi dalla domanda; senza comandi di disposizione; «trova un nodo» anche fuori dalla rete disegnata; livelli delle relazioni dalla legenda o con «Relazioni»; clic su un legame | misura, colore, peso minimo, nodi disegnati, componente principale, passi della rete ego; comandi di disposizione; peso di ogni livello |
 | Viste | grafo, grafo e mappa, mappa; matrice solo con «Quali gruppi» | anche la matrice, con l'ordine a scelta, e «Analisi» |
 | Pannello | Lettura, Selezione (con le relazioni della scheda) | anche Misure e Livelli |

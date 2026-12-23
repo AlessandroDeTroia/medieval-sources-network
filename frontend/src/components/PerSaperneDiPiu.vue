@@ -32,6 +32,9 @@ function posiziona() {
   pos.value = { left, top: sopra ? b.top - 4 - h : b.bottom + 4, sopra }
 }
 watch(visibile, async v => {
+  // «popover» porta il riquadro sopra a tutta la pagina: i pannelli vicini non lo coprono. Dove manca resta il piano alto.
+  if (v) riquadro.value?.showPopover?.()
+  else riquadro.value?.hidePopover?.()
   if (v) {
     await nextTick()
     posiziona()
@@ -57,7 +60,7 @@ function chiudi() { aperto.value = false; sopraIl.value = false; aFuoco.value = 
        @mouseenter="sopraIl = true" @mouseleave="sopraIl = false; aperto = false" @focusin="aFuoco = true" @focusout="esce">
     <button ref="pulsante" type="button" class="link" :aria-expanded="visibile" :aria-describedby="id" @click="aperto = !aperto">
       <Info :size="13" aria-hidden="true" />{{ testo }}</button>
-    <div :id="id" ref="riquadro" role="tooltip" class="spiegazione" :class="{ sopra: pos.sopra }"
+    <div :id="id" ref="riquadro" role="tooltip" popover="manual" class="spiegazione" :class="{ sopra: pos.sopra }"
          :style="{ top: `${pos.top}px`, left: `${pos.left}px` }"><slot /></div>
   </div>
 </template>
@@ -67,7 +70,7 @@ function chiudi() { aperto.value = false; sopraIl.value = false; aFuoco.value = 
 .sapere > button { display: inline-flex; align-items: center; gap: .25rem; background: none; border: 0; padding: 0; min-height: 0;
   color: var(--link); font: inherit; font-size: .82rem; cursor: pointer; }
 .spiegazione {
-  visibility: hidden; position: fixed; z-index: 2000;
+  visibility: hidden; position: fixed; z-index: 2000; inset: auto; margin: 0; border: 0; overflow: visible;
   width: max-content; max-width: min(18rem, calc(100vw - 16px)); padding: .5rem .65rem; border-radius: 4px;
   background: var(--ink, #1f1d1a); color: var(--surface, #fff); font-size: .8rem; line-height: 1.4; font-weight: 400;
   text-align: left; white-space: normal; box-shadow: 0 2px 8px rgb(0 0 0 / .2);
