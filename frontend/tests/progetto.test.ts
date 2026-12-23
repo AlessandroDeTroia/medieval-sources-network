@@ -11,7 +11,7 @@ afterEach(() => { sessione.value = { ...APERTO } })
 
 describe('Il progetto', () => {
   it('REQ-UI-49 presenta motivi, autori e collegamenti a CESURA, Textor e Mezzogiorno medievale', async () => {
-    const { wrapper } = await monta(ProgettoView, {}, '/progetto')
+    const { wrapper } = await monta(ProgettoView, {}, '/')
     expect(wrapper.find('h1').text()).toBe('Il progetto')
     expect(wrapper.find('section[aria-labelledby="motivi"]').findAll('strong')).toHaveLength(3)
     expect(wrapper.findAll('.collegati dt a').map(a => [a.text(), a.attributes('href')])).toEqual([
@@ -21,12 +21,12 @@ describe('Il progetto', () => {
     expect(autori).toContain('Alessandro De Troia')
     expect(autori).toContain('Fulvio Delle Donne')
     const interni = wrapper.findAll('a').map(a => a.attributes('href')!).filter(h => h.startsWith('/'))
-    expect(interni).toEqual(['/esplora', '/', '/bibliografia'])
+    expect(interni).toEqual(['/esplora', '/fonti', '/bibliografia'])
   })
 
   it('REQ-UI-49 REQ-NF-14 il visitatore la apre, senza rimandi alle sezioni chiuse', async () => {
     sessione.value = VISITATORE
-    const { wrapper } = await monta(ProgettoView, {}, '/progetto')
+    const { wrapper } = await monta(ProgettoView, {}, '/')
     const interni = wrapper.findAll('a').map(a => a.attributes('href')!).filter(h => h.startsWith('/'))
     expect(interni).toEqual(['/esplora'])
     expect(sezionePubblica(VISITATORE, 'progetto')).toBe(true)

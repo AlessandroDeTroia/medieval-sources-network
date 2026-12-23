@@ -1,4 +1,4 @@
-<!-- Il progetto (REQ-UI-49): che cos'è il portale, perché esiste, come si legge, chi lo fa e a quali progetti è legato.
+<!-- Il progetto (REQ-UI-49), pagina iniziale del portale: che cos'è il portale, perché esiste, come si legge, chi lo fa e a quali progetti è legato.
      Pagina di soli testi, aperta anche ai visitatori quando il portale riservato ha una parte pubblica: per questo i
      collegamenti alle altre sezioni compaiono solo a chi le può aprire.
      Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516), AGPL-3.0-or-later -->

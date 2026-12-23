@@ -12,10 +12,10 @@ const password = ref('')
 const errore = ref('')
 const invio = ref(false)
 
-// si torna solo a percorsi interni del portale
+// si torna solo a percorsi interni del portale; senza una pagina da riaprire, o dalla presentazione, si va alle fonti
 const dopo = computed(() => {
-  const d = String(route.query.dopo ?? '/')
-  return d.startsWith('/') && !d.startsWith('//') && !d.startsWith('/accedi') ? d : '/'
+  const d = String(route.query.dopo ?? '/fonti')
+  return d.startsWith('/') && d !== '/' && !d.startsWith('//') && !d.startsWith('/accedi') ? d : '/fonti'
 })
 
 async function invia() {

@@ -44,8 +44,8 @@ LICENZA_DATI = "https://creativecommons.org/licenses/by-nc-sa/4.0/"
 # pagine di servizio: utili a chi lavora, non a chi cerca (e diverse per ogni utente)
 PRIVATE = ("/accedi", "/amministrazione", "/revisione")
 
-# con il portale riservato ed Esplora aperta a tutti, le sole pagine per i motori: «Il progetto» (REQ-UI-49) non ha dati
-APERTE = ("/esplora", "/progetto")
+# con il portale riservato ed Esplora aperta a tutti, le sole pagine per i motori: la pagina iniziale (REQ-UI-49) non ha dati
+APERTE = ("/", "/esplora")
 
 DESCRIZIONE_PORTALE = ("Reti sociali nelle fonti medievali del Mezzogiorno: persone, luoghi e gruppi citati nelle "
                        "edizioni digitali, con il testo, le schede e le reti esplorabili.")
@@ -112,21 +112,31 @@ def _fonti_attive() -> int:
 
 
 def _home(radice: str) -> Testata:
+    """La pagina iniziale presenta il progetto (REQ-UI-49): nessun dato del portale, si legge anche se è riservato."""
+    pagina = {"@type": "AboutPage", "name": "Il progetto", "url": f"{radice}/", "inLanguage": "it",
+              "about": {"@id": f"{radice}/#sito"}}
+    altre = [("/fonti", "Fonti e corpus"), ("/schede", "Schede di persone, luoghi e gruppi")]
+    return Testata(f"{PORTALE} – reti sociali nelle fonti medievali",
+                   _accorcia("Che cos'è Medieval Sources Network, perché esiste, chi lo fa e come si lega a CESURA, Textor e Mezzogiorno medievale."), "/", dati=[_sito(radice), pagina], intestazione=PORTALE,
+                   # con il portale riservato le altre sezioni non sono aperte: niente collegamenti
+                   collegamenti=[("/esplora", "Esplora le reti"), *([] if _riservato() else altre)])
+
+
+def _fonti(radice: str) -> Testata:
     n = _fonti_attive()
     dataset = {
         "@type": "Dataset", "name": f"{PORTALE}: persone, luoghi e relazioni nelle fonti medievali",
         "description": ("Menzioni di persone, luoghi, gruppi e istituzioni ricavate da edizioni digitali di fonti "
                         "medievali, con le schede che le riuniscono e le reti di co-presenza nei documenti."),
-        "url": f"{radice}/", "inLanguage": "it", "creator": _autore(), "license": LICENZA_DATI,
+        "url": f"{radice}/fonti", "inLanguage": "it", "creator": _autore(), "license": LICENZA_DATI,
         "isAccessibleForFree": True, "keywords": ["storia medievale", "prosopografia", "analisi delle reti sociali",
                                                   "TEI", "Mezzogiorno"],
         "isPartOf": {"@id": f"{radice}/#sito"},
     }
-    return Testata(f"{PORTALE} – reti sociali nelle fonti medievali",
+    return Testata(f"Fonti e corpus – {PORTALE}",
                    _accorcia(f"{DESCRIZIONE_PORTALE} {n} fonti consultabili." if n else DESCRIZIONE_PORTALE),
-                   "/", dati=[_sito(radice), dataset], intestazione=PORTALE,
-                   collegamenti=[("/schede", "Schede di persone, luoghi e gruppi"), ("/esplora", "Esplora le reti"),
-                                 ("/progetto", "Il progetto")])
+                   "/fonti", dati=[dataset], intestazione="Fonti e corpus",
+                   collegamenti=[("/schede", "Schede di persone, luoghi e gruppi"), ("/esplora", "Esplora le reti"), ("/", PORTALE)])
 
 
 def _scheda(radice: str, pk: int) -> Testata:
@@ -191,15 +201,19 @@ def _lettore(radice: str, pk: int) -> Testata:
     if v.doi:
         opera["identifier"] = f"https://doi.org/{v.doi}"
     return Testata(f"{nome} – lettore del testo – {PORTALE}", _accorcia(descr), canonico, tipo_og="article",
-                   dati=[opera], intestazione=nome, collegamenti=[("/", "Tutte le fonti")])
+                   dati=[opera], intestazione=nome, collegamenti=[("/fonti", "Tutte le fonti")])
 
 
 def testata_per(percorso: str, radice: str) -> Testata:
     percorso = "/" + percorso.strip("/") if percorso.strip("/") else "/"
+    if percorso == "/progetto":        # primo indirizzo della presentazione, ora pagina iniziale
+        percorso = "/"
     if _riservato() and not (percorso in APERTE and _esplora_pubblica()):
         return Testata(PORTALE, "Installazione di prova ad accesso riservato.", indicizza=False)
     if percorso == "/":
         return _home(radice)
+    if percorso == "/fonti":
+        return _fonti(radice)
     if percorso == "/schede":
         return Testata(f"Schede di persone, luoghi e gruppi – {PORTALE}",
                        _accorcia("Le schede che riuniscono le menzioni di persone, luoghi, gruppi e istituzioni nelle "
@@ -210,19 +224,12 @@ def testata_per(percorso: str, radice: str) -> Testata:
                        _accorcia("Chi compare con chi nelle fonti medievali: reti di co-presenza nei documenti, per "
                                  "periodo, luogo e fonte, con misure e mappa."), "/esplora",
                        intestazione="Esplora le reti",
-                       # con il portale riservato la pagina iniziale non è aperta: niente collegamento
-                       collegamenti=[*([] if _riservato() else [("/", PORTALE)]), ("/progetto", "Il progetto")])
+                       collegamenti=[("/", PORTALE)])
     if percorso == "/bibliografia":
         return Testata(f"Bibliografia per temi – {PORTALE}",
                        _accorcia("Gli studi su cui si fonda il portale, ordinati per temi: reti e storia, fonti "
                                  "medievali, prosopografia, diplomatica, misure e visualizzazione."), "/bibliografia",
                        intestazione="Bibliografia per temi", collegamenti=[("/", PORTALE)])
-    if percorso == "/progetto":
-        pagina = {"@type": "AboutPage", "name": "Il progetto", "url": f"{radice}/progetto", "inLanguage": "it",
-                  "about": {"@id": f"{radice}/#sito"}}
-        return Testata(f"Il progetto – {PORTALE}",
-                       _accorcia("Che cos'è Medieval Sources Network, perché esiste, chi lo fa e come si lega a CESURA, Textor e Mezzogiorno medievale."), "/progetto", dati=[pagina, _sito(radice)],
-                       intestazione="Il progetto", collegamenti=[("/esplora", "Esplora le reti")])
     if m := re.fullmatch(r"/schede/(\d{1,12})", percorso):
         return _scheda(radice, int(m.group(1)))
     if m := re.fullmatch(r"/lettore/(\d{1,12})", percorso):
@@ -342,7 +349,7 @@ def sitemap_pagine(request):
     radice = base(request)
     if _riservato():
         return _xml("".join(_url(f"{radice}{p}") for p in APERTE), "urlset")
-    corpo = "".join(_url(f"{radice}{p}") for p in ("/", "/schede", "/esplora", "/bibliografia", "/progetto"))
+    corpo = "".join(_url(f"{radice}{p}") for p in ("/", "/fonti", "/schede", "/esplora", "/bibliografia"))
     for v in sorted(versioni.versioni_in_uso(), key=lambda v: v.pk):
         corpo += _url(f"{radice}/lettore/{v.pk}", v.retrieved_at.date().isoformat() if v.retrieved_at else None)
     return _xml(corpo, "urlset")
