@@ -11,8 +11,11 @@ export const CREDITI = {
   collaborazione: 'prof. Fulvio Delle Donne',
   collaborazioneUrl: 'https://www.fulviodelledonne.it',
   progetto: 'CESURA',
-  progettoUrl: 'https://cesura.info',
+  progettoUrl: 'https://www.cesura.info',
 } as const
+
+/** Gli autori con cui si cita il portale nel piè di pagina (REQ-UI-48). */
+export const AUTORI_CITAZIONE = [CREDITI.autore, 'Fulvio Delle Donne'] as const
 
 /** Il rilascio che si cita: versione e data sono quelle di CITATION.cff e di package.json (un test lo verifica). */
 export const RILASCIO = { versione: '0.0.1', data: '2026-12-01' } as const

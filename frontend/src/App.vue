@@ -8,6 +8,7 @@ import { BookMarked, ClipboardCheck, Library, Network, Settings, Users } from 'l
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AttributionBand from './components/AttributionBand.vue'
+import ComeCitare from './components/ComeCitare.vue'
 import CreditiPortale from './components/CreditiPortale.vue'
 import AttivitaInCorso from './components/AttivitaInCorso.vue'
 import CampanellaNotifiche from './components/CampanellaNotifiche.vue'
@@ -82,5 +83,6 @@ async function chiudiSessione() {
       Codice: <a href="https://github.com/AlessandroDeTroia/medieval-sources-network">AGPL-3.0-or-later</a>.
       I dati derivati dalle fonti mantengono la licenza delle edizioni di origine (CC BY-NC-SA).
     </p>
+    <ComeCitare />
   </footer>
 </template>

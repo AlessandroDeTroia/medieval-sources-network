@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from 'vitest'
 import GraphCanvas from '../src/components/GraphCanvas.vue'
 import PlacesMap from '../src/components/PlacesMap.vue'
 import TimeLine from '../src/components/TimeLine.vue'
+import { RILASCIO } from '../src/crediti'
 import * as d from './dati'
 
 type Grafo = { order: number; size: number; getNodeAttributes: (n: string) => Record<string, unknown>; getEdgeAttributes: (a: string, b: string) => Record<string, unknown> }
@@ -132,7 +133,7 @@ describe('Mappa dei luoghi', () => {
 })
 
 describe('Guscio dell\'applicazione', () => {
-  it('REQ-NF-01 attribuzione in testata e piè di pagina, menu delle sette viste', async () => {
+  it('REQ-NF-01 REQ-NF-12 REQ-UI-48 attribuzione in testata e piè di pagina, menu delle sette viste', async () => {
     const { router } = await import('../src/router')
     const App = (await import('../src/App.vue')).default
     await router.push('/amministrazione')
@@ -146,8 +147,13 @@ describe('Guscio dell\'applicazione', () => {
     expect(w.find('.attribution').text()).toContain('CESURA')
     const link = w.findAll('.attribution a').map(a => a.attributes('href'))
     expect(link).toEqual(expect.arrayContaining(['mailto:alessandrodetroia@gmail.com', 'https://orcid.org/0009-0004-0661-6516',
-      'https://www.fulviodelledonne.it', 'https://cesura.info']))
+      'https://www.fulviodelledonne.it', 'https://www.cesura.info']))
     expect(w.find('footer').text()).toContain('AGPL-3.0-or-later')
+    // REQ-UI-48: come citare il portale, con i due autori, il rilascio e l'indirizzo
+    const citazione = w.find('footer .come-citare')
+    expect(citazione.text().replace(/\s+/g, ' ')).toMatch(new RegExp('^Come citare: Alessandro De Troia, Fulvio Delle Donne, '
+      + `Medieval Sources Network, versione ${RILASCIO.versione}, 2026, progetto CESURA, ${window.location.origin} \\(consultato il .+\\)\\.$`))
+    expect(citazione.find('a').attributes('href')).toBe(window.location.origin)
     expect(w.findAll('nav a')).toHaveLength(6)
     expect(w.find('.demo').exists()).toBe(false)
     // REQ-NF-13: pagina di servizio, titolo breve e fuori dagli indici

@@ -108,6 +108,7 @@ main { max-width: 1240px; margin: 0 auto; padding: 1.5rem; min-height: 60vh; }
 main.largo { max-width: none; padding: .7rem 1rem; }   /* Esplora: banco di lavoro a tre zone, largo quanto la finestra */
 footer.site { border-top: 1px solid var(--line); padding: 1rem 1.5rem; font-size: .85rem; color: var(--muted); text-align: center; background: var(--surface); }
 footer.site p { margin: .2rem 0; max-width: 75ch; margin-inline: auto; }
+footer.site .come-citare { margin-top: .5rem; font-size: .75rem; overflow-wrap: anywhere; }
 
 h1, h2, h3, .brand { font-family: var(--font-display); }
 h1 { font-weight: var(--display-weight); letter-spacing: var(--display-spacing); font-size: clamp(1.7rem, 1.2rem + 2vw, 2.3rem); line-height: 1.15; margin: 0 0 1rem; }
