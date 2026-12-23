@@ -41,25 +41,32 @@ watch(visibile, async v => {
     posiziona()
     window.addEventListener('scroll', posiziona, true)
     window.addEventListener('resize', posiziona)
+    document.addEventListener('pointerdown', fuori, true)
   } else {
     window.removeEventListener('scroll', posiziona, true)
     window.removeEventListener('resize', posiziona)
+    document.removeEventListener('pointerdown', fuori, true)
   }
 })
 onBeforeUnmount(() => {
   window.removeEventListener('scroll', posiziona, true)
   window.removeEventListener('resize', posiziona)
+  document.removeEventListener('pointerdown', fuori, true)
 })
+function spegni() { aperto.value = false; sopraIl.value = false; aFuoco.value = false }
+/** Al tocco non c'è un puntatore che esce: il riquadro si chiude toccando altrove, anche la mappa, o di nuovo il pulsante. */
+function fuori(e: Event) { if (!radice.value?.contains(e.target as Node | null)) spegni() }
+function tocca() { if (aperto.value) spegni(); else aperto.value = true }
 function esce(e: FocusEvent) {
   if (!radice.value?.contains(e.relatedTarget as Node | null)) aFuoco.value = false
 }
-function chiudi() { aperto.value = false; sopraIl.value = false; aFuoco.value = false; pulsante.value?.focus() }
+function chiudi() { spegni(); pulsante.value?.focus() }
 </script>
 
 <template>
   <div ref="radice" class="sapere" :class="{ aperto: visibile }" @keydown.esc="chiudi"
        @mouseenter="sopraIl = true" @mouseleave="sopraIl = false; aperto = false" @focusin="aFuoco = true" @focusout="esce">
-    <button ref="pulsante" type="button" class="link" :aria-expanded="visibile" :aria-describedby="id" :aria-label="soloIcona ? testo : undefined" @click="aperto = !aperto">
+    <button ref="pulsante" type="button" class="link" :aria-expanded="visibile" :aria-describedby="id" :aria-label="soloIcona ? testo : undefined" @click="tocca">
       <Info :size="soloIcona ? 15 : 13" aria-hidden="true" /><template v-if="!soloIcona">{{ testo }}</template></button>
     <div :id="id" ref="riquadro" role="tooltip" popover="manual" class="spiegazione" :class="{ sopra: pos.sopra }"
          :style="{ top: `${pos.top}px`, left: `${pos.left}px` }"><slot /></div>

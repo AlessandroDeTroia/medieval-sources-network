@@ -888,6 +888,9 @@ export interface DataNelTesto {
   intorno: { inizio: number; prima: string; data: string; dopo: string }
   not_before: string; not_after: string; precisione: string; certezza: 'high' | 'medium' | 'low'; metodo: string
   evidenza: { indizione?: { citata: number; stile: string; attesa: number | number[]; concorda: boolean }; calendario?: string
+    /** come l'anno scritto è stato ricondotto allo stile moderno (REQ-ARR-15) */
+    stile_anno?: { esito: string; anno_scritto: number; motivo?: string; ambito?: string; scelta?: string; fonti?: string[]
+      possibili?: { da: string; a: string; stili: string[] }[] }
     /** la lettura del modulo, se chi ha deciso l'ha corretta (REQ-UI-41) */
     proposta?: { testo: string; not_before: string; not_after: string }; [k: string]: unknown }
   resp: string; stato: 'proposta' | 'accettata' | 'rifiutata'; motivazione: string

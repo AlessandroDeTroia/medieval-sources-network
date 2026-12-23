@@ -58,7 +58,9 @@ const DATA: api.VoceCoda = {
     contesto: { prima: 'Datum … ', data: 'anno Domini MCCLXVI, indictione nona', dopo: ' apud Fogiam' },
     intorno: { inizio: 0, prima: 'Datum 𝔐 apud ', data: 'anno Domini MCCLXVI, indictione nona', dopo: ' apud Fogiam, regnante' },
     not_before: '1266-01-01', not_after: '1266-12-31', precisione: 'anno', certezza: 'high', metodo: 'rfm.date_nel_testo 0.1',
-    evidenza: { indizione: { citata: 9, stile: 'bizantina', attesa: 9, concorda: true } },
+    evidenza: { indizione: { citata: 9, stile: 'bizantina', attesa: 9, concorda: true },
+      stile_anno: { esito: 'intervallo', anno_scritto: 1266, ambito: 'Puglia', scelta: '', fonti: ['Cappelli 1930'], possibili: [
+        { da: '1265-09-01', a: '1266-08-31', stili: ['bizantino'] }, { da: '1266-01-01', a: '1266-12-31', stili: ['moderno'] }] } },
     resp: 'non-marcati 0.1', stato: 'proposta', motivazione: '', decisa_da: null, decisa_il: null, creata_il: '2026-12-18T10:00:00Z',
   },
 }
@@ -182,6 +184,8 @@ describe('Una casella sola per proposte e relazioni (REQ-UI-36)', () => {
     expect(wrapper.find('.lato-dettaglio mark.data').text()).toBe('anno Domini MCCLXVI, indictione nona')
     expect(wrapper.find('.lato-dettaglio .fatti').text()).toContain('1266-01-01 – 1266-12-31')
     expect(wrapper.find('.lato-dettaglio .fatti').text()).toContain('citata 9, attesa 9 (bizantina): concorda')
+    expect(wrapper.find('.lato-dettaglio .fatti').text()).toContain('incerto, anno scritto 1266: 1265-09-01 – 1266-08-31 (bizantino) oppure 1266-01-01 – 1266-12-31 (moderno) · Puglia')
+    expect(wrapper.find('.lato-dettaglio .fatti').text()).toContain('Fonti: Cappelli 1930')
     expect(wrapper.find('.lato-dettaglio .motivo').text()).toContain('sempre obbligatoria')
 
     // wikidata: l'elemento e la proprietà

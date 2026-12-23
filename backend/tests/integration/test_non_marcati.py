@@ -50,7 +50,8 @@ def test_nomi_inferiti_e_date_proposte(amministratore, fonte, v1):
     assert [(d.not_before, d.precisione, d.certezza) for d in date] == [
         (datetime.date(1258, 8, 10), "giorno", "high"), (datetime.date(1260, 1, 1), "anno", "medium")]
     assert date[0].evidenza["indizione"]["concorda"] is True and date[0].resp.startswith("non-marcati ")
-    assert esito["date"] == {"date_proposte": 2, "per_precisione": {"giorno": 1, "anno": 1}, "indizione_discorde": 0,
+    assert esito["date"] == {"date_proposte": 2, "per_precisione": {"giorno": 1, "anno": 1},
+                             "per_stile_anno": {"come nel testo": 1, "non convertita": 1}, "indizione_discorde": 0,
                              "date_rifatte": 0}
 
 
@@ -142,3 +143,29 @@ def test_una_data_corretta_non_si_ripropone(amministratore, fonte, v1, client_am
     cerca(lavoro(fonte, amministratore))
     # né il tratto corretto né quello letto prima dal modulo tornano tra le proposte
     assert not DataNelTesto.objects.filter(segmento=d.segmento_id, stato=DataNelTesto.Stato.PROPOSTA).exists()
+
+
+@pytest.mark.req("REQ-ARR-15")
+def test_stile_dell_anno_dal_luogo_e_dalla_data_dell_edizione(amministratore, fonte, v1):
+    doc = v1.documents.order_by("pk").first()
+    testo = "Anno Domini millesimo ducentesimo tricesimo, die X octobris, ego Petrus."
+    seg = Segment.objects.create(document=doc, index=1000, text=testo)
+
+    def letta():
+        cerca(lavoro(fonte, amministratore))
+        return DataNelTesto.objects.get(segmento=seg)
+
+    assert letta().evidenza["stile_anno"]["esito"] == "non documentato"
+    doc.attrs = {**(doc.attrs or {}), "luogo_testo": "Barletta"}
+    doc.save()
+    d = letta()
+    assert (d.not_before, d.not_after, d.precisione) == (datetime.date(1229, 10, 10), datetime.date(1230, 10, 10), "intervallo")
+    # la data dell'edizione è già moderna: sceglie la lettura e non si tocca
+    doc.date_not_before = doc.date_not_after = datetime.date(1229, 10, 10)
+    doc.save()
+    d = letta()
+    assert d.not_before == d.not_after == datetime.date(1229, 10, 10) and d.evidenza["stile_anno"]["esito"] == "convertita"
+    doc.refresh_from_db()
+    assert doc.date_not_before == datetime.date(1229, 10, 10)
+    opzioni.salva("enricher", "non-marcati", {"stile_anno": "come-scritto"}, amministratore)
+    assert letta().not_before == datetime.date(1230, 10, 10)
