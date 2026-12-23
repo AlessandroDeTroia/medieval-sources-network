@@ -61,7 +61,7 @@ const periodo = computed<Finestra | null>(() => {
   if (!limiti.value || (props.dal === null && props.al === null)) return null
   return { da: props.dal ?? Math.min(limiti.value.da, props.al!), a: props.al ?? Math.max(limiti.value.a, props.dal!) }
 })
-// un periodo scelto altrove (dai filtri, dall'indirizzo) e fuori dalla finestra: la finestra lo raggiunge
+// un periodo scelto altrove (dai campi, dall'indirizzo) e fuori dalla finestra: la finestra lo raggiunge
 watch(periodo, p => {
   const f = finestra.value
   if (p && f && ingrandita.value && (p.a < f.da || p.da > f.a)) guarda(intorno(p, limiti.value!))
