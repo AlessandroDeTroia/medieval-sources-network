@@ -114,9 +114,18 @@ curatori della fonte, secondo le regole del progetto.
 controlli su nascita e morte sono quindi provati sui dati di prova e non sui dati veri. Scatteranno quando le persone
 dei registri angioini avranno un identificativo Wikidata.
 
+**Cariche, eventi e identificativi.** Prova del 23 dicembre 2026 sulla sola lettura, senza la base: 22 persone del Regno di
+Sicilia e del loro tempo, scelte a mano da Alessandro IV a Tancredi. Wikidata dà 44 cariche, 10 eventi (4 dalla
+proprietà dei conflitti), 26 codici VIAF e 21 GND: circa cinque proposte a persona, se la base non ne ha già. Nessuna
+carica e nessun evento è fuori dalla vita. Galvano Lancia non ha né cariche né identificativi.
+
+Alcune proposte sono da rifiutare o da correggere, ed è il motivo per cui decide una persona: Ruggero II è detto «re di
+Napoli», Manfredi «partecipa» al *De vulgari eloquentia*, che è un'opera, ed Ermanno di Salza è gran maestro solo dal
+1239. Altre sono generiche («cardinale», «re», «signore») e molte non hanno date. La valutazione va ripetuta da uno
+storico.
+
 ## Che cosa manca
 
-- Prova sui dati veri delle proposte di cariche, eventi e identificativi: quella qui sopra riguarda solo le parentele.
 - Altri identificativi, come il Dizionario biografico degli Italiani.
 - Le cariche accettate non sono relazioni con un luogo: non entrano nelle reti né nella mappa.
 - Confronto tra cariche delle fonti (fattoidi «ufficio in») e cariche di Wikidata (resto di REQ-VAL-G7).
