@@ -1,5 +1,6 @@
 <!-- Una fonte nell'elenco di «Fonti e corpus» (REQ-UI-27): le informazioni generali per tutti (portale, tipo, curatori,
      periodo, versione in uso, contenuto) e lo stato della revisione come barra e numeri, con le azioni a icone.
+     Chi visita un portale riservato vede le informazioni e, se la licenza lo permette, apre il testo (REQ-NF-23).
      Le azioni degli amministratori (nome, gruppo, scollegare o eliminare) compaiono solo a loro.
      Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516), AGPL-3.0-or-later -->
 <script setup lang="ts">
@@ -9,7 +10,8 @@ import {
 } from 'lucide-vue-next'
 import { computed, ref } from 'vue'
 import { post, type FonteInElenco, type GruppoFonti } from '../api'
-import { datazione, numero, quotaRivista, statoRevisione } from '../fonti'
+import { datazione, licenza, numero, quotaRivista, statoRevisione } from '../fonti'
+import { visitatore } from '../sessione'
 import IconaAzione from './IconaAzione.vue'
 import RimuoviFonti from './RimuoviFonti.vue'
 import RinominaFonte from './RinominaFonte.vue'
@@ -21,6 +23,7 @@ const emit = defineEmits<{ qualita: [number]; cambiata: [] }>()
 
 const f = computed(() => props.fonte)
 const stato = computed(() => statoRevisione(f.value))
+const diritti = computed(() => licenza(f.value.licenza ?? ''))
 /** Periodo coperto e redazione con l'origine (REQ-ARR-30); la nota completa nel suggerimento. */
 const periodo = computed(() => datazione(f.value))
 const pannello = ref<'' | 'nome' | 'gruppo' | 'rimuovi'>('')
@@ -40,20 +43,20 @@ async function sposta() {
 </script>
 
 <template>
-  <li class="fonte" :class="[stato.replace(' ', '-'), { spenta: !f.attiva }]">
+  <li class="fonte" :class="[f.revisione && stato.replace(' ', '-'), { spenta: !f.attiva }]">
     <div class="principale">
       <h3>
         <span class="nome">{{ f.nome }}</span>
         <span v-if="f.nome_scelto" class="tag tenue" :title="`Nome scelto da un amministratore. Dal portale: «${f.titolo_portale}»`">nome scelto</span>
         <span v-if="!f.attiva" class="tag rifiutato segno" :title="`Disattivata: ${f.disattivata_motivo}`"><PowerOff :size="12" aria-hidden="true" /> disattivata</span>
       </h3>
-      <p class="riga">{{ f.portale }} · {{ f.tipo }}<template v-if="periodo.testo"> · <span class="periodo" :title="periodo.nota || undefined">{{ periodo.testo }}</span></template><template v-if="f.curatori"> · {{ f.curatori }}</template><template v-if="f.licenza"> · {{ f.licenza }}</template></p>
+      <p class="riga">{{ f.portale }} · {{ f.tipo }}<template v-if="periodo.testo"> · <span class="periodo" :title="periodo.nota || undefined">{{ periodo.testo }}</span></template><template v-if="f.curatori"> · {{ f.curatori }}</template><template v-if="f.licenza"> · <a v-if="diritti.url" :href="diritti.url" target="_blank" rel="noopener license">{{ diritti.nome }}</a><template v-else>{{ diritti.nome }}</template></template></p>
       <p v-if="f.in_uso" class="riga">
-        <span class="tag segno" :class="{ accettato: f.in_uso.esito === 'accettato', riserva: f.in_uso.esito === 'accettato con riserva', quarantena: f.in_uso.esito === 'in quarantena', rifiutato: f.in_uso.esito === 'rifiutato' }"
+        <span v-if="f.in_uso.esito" class="tag segno" :class="{ accettato: f.in_uso.esito === 'accettato', riserva: f.in_uso.esito === 'accettato con riserva', quarantena: f.in_uso.esito === 'in quarantena', rifiutato: f.in_uso.esito === 'rifiutato' }"
               title="Esito della versione in uso">{{ f.in_uso.esito }}</span>
         versione <code>{{ f.in_uso.etichetta }}</code>
         <span v-if="f.in_uso.fissata" class="segno" title="Fissata da un amministratore al posto dell'ultima"><Pin :size="12" aria-hidden="true" /> fissata</span>
-        <span v-if="f.versioni > 1" class="muted"> · {{ f.versioni }} versioni</span>
+        <span v-if="(f.versioni ?? 0) > 1" class="muted"> · {{ f.versioni }} versioni</span>
       </p>
       <p v-else class="riga muted">Non ancora importata.</p>
       <p v-if="f.in_uso" class="contenuto" aria-label="Che cosa contiene la versione in uso">
@@ -64,7 +67,7 @@ async function sposta() {
       </p>
     </div>
 
-    <div v-if="f.in_uso" class="revisione" :aria-label="`Revisione: ${stato}`">
+    <div v-if="f.in_uso && f.revisione" class="revisione" :aria-label="`Revisione: ${stato}`">
       <template v-if="f.revisione.totale">
         <div class="barra" role="img" :aria-label="`${f.revisione.riviste} anomalie riviste su ${f.revisione.totale}`">
           <span :style="{ width: `${quotaRivista(f.revisione) * 100}%` }"></span></div>
@@ -82,9 +85,9 @@ async function sposta() {
 
     <div class="azioni">
       <template v-if="f.in_uso">
-        <IconaAzione :icona="Gauge" :etichetta="`Indicatori di qualità: ${f.nome}`" lato="destra" :premuto="!!qualitaAperta" :occupato="qualitaInArrivo" @click="emit('qualita', f.id)" />
-        <IconaAzione :icona="BookOpen" :etichetta="`Leggi il testo: ${f.nome}`" lato="destra" :to="{ name: 'lettore', params: { version: f.in_uso.id } }" />
-        <IconaAzione :icona="ClipboardCheck" :etichetta="`Revisione: ${f.nome}`" lato="destra" :to="{ name: 'revisione', query: { versione: f.in_uso.id } }" />
+        <IconaAzione v-if="!visitatore" :icona="Gauge" :etichetta="`Indicatori di qualità: ${f.nome}`" lato="destra" :premuto="!!qualitaAperta" :occupato="qualitaInArrivo" @click="emit('qualita', f.id)" />
+        <IconaAzione v-if="!visitatore || f.testo_aperto" :icona="BookOpen" :testo="visitatore ? 'Leggi' : undefined" :etichetta="`Leggi il testo: ${f.nome}`" lato="destra" :to="{ name: 'lettore', params: { version: f.in_uso.id } }" />
+        <IconaAzione v-if="!visitatore" :icona="ClipboardCheck" :etichetta="`Revisione: ${f.nome}`" lato="destra" :to="{ name: 'revisione', query: { versione: f.in_uso.id } }" />
       </template>
       <a v-if="f.indirizzo" class="esterno" :href="f.indirizzo" target="_blank" rel="noopener" :title="`Apri nel portale: ${f.portale}`"
          :aria-label="`Apri «${f.nome}» nel portale ${f.portale} (nuova scheda)`"><ExternalLink :size="16" aria-hidden="true" /></a>
@@ -134,7 +137,7 @@ h3::before { content: none; }
 .gravita .alta { color: var(--crit); }
 .gravita .media { color: var(--warn); }
 .gravita.ok { color: var(--ok); align-items: center; gap: .2rem; }
-.azioni { display: flex; gap: .25rem; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+.azioni { grid-column: 3; display: flex; gap: .25rem; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
 .esterno { display: inline-grid; place-items: center; width: 2.2rem; height: 2.2rem; color: var(--link); border-radius: var(--radius); }
 .esterno:hover, .esterno:focus-visible { background: var(--highlight); }
 .sotto { grid-column: 1 / -1; }
@@ -143,6 +146,6 @@ h3::before { content: none; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 @media (max-width: 760px) {
   .fonte { grid-template-columns: minmax(0, 1fr); }
-  .azioni { justify-content: flex-start; }
+  .azioni { grid-column: auto; justify-content: flex-start; }
 }
 </style>

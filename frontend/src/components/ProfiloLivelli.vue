@@ -8,7 +8,7 @@ import { ArrowUpRight } from 'lucide-vue-next'
 import { ORIGINI_RELAZIONE } from '../api'
 import { breve } from '../esplora'
 import { NOMI_ARCHIVIO } from '../etichette'
-import { visitatore } from '../sessione'
+import { aperta } from '../sessione'
 
 export interface SchedaBreve { id: number; label: string; kind: string }
 export interface VoceProfilo {
@@ -41,7 +41,7 @@ const STATO_BREVE: Record<string, string> = { 'non verificato': 'da rivedere', c
               <button v-else-if="disegnato(x.id) || x.kind === 'person' || x.kind === 'place'" type="button" class="link"
                       :title="disegnato(x.id) ? 'Sceglilo nel grafo' : x.kind === 'person' ? `Non è disegnato: stringi la rete intorno a ${x.label}` : 'Sceglilo sulla mappa'"
                       @click="emit('apri', x)">{{ x.label }}</button>
-              <span v-else-if="visitatore">{{ x.label }}</span>
+              <span v-else-if="!aperta('scheda')">{{ x.label }}</span>
               <RouterLink v-else :to="{ name: 'scheda', params: { id: x.id } }">{{ x.label }}</RouterLink>
             </template>
             <template v-if="i === 0">{{ ` ${v.tipo} ` }}</template>
@@ -50,7 +50,7 @@ const STATO_BREVE: Record<string, string> = { 'non verificato': 'da rivedere', c
           <span v-if="v.inferita" class="inferita" title="Letta dalle formule e non ancora rivista: è un'inferenza">inferita</span>
           <template v-if="v.contesto">
             <p class="passo">«{{ v.contesto }}»</p>
-            <span v-if="visitatore" class="apri small muted">{{ v.fonte ?? 'fonte' }}</span>
+            <span v-if="!aperta('lettore')" class="apri small muted">{{ v.fonte ?? 'fonte' }}</span>
             <RouterLink v-else-if="v.versione && v.documento_id" class="apri small" :title="`Apri il passo nel lettore: ${v.fonte ?? ''}`"
                         :to="{ name: 'lettore', params: { version: v.versione }, query: { documento: String(v.documento_id) } }">{{ v.fonte ?? 'fonte' }} <ArrowUpRight :size="12" aria-hidden="true" /></RouterLink>
           </template>

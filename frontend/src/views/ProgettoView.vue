@@ -3,13 +3,20 @@
      collegamenti alle altre sezioni compaiono solo a chi le può aprire.
      Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516), AGPL-3.0-or-later -->
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { CREDITI as C, PROGETTI_COLLEGATI } from '../crediti'
 import { RILASCI } from '../rilasci'
-import { sessione, sezionePubblica } from '../sessione'
+import { aperta, sessione } from '../sessione'
 
-const aperta = (nome: string) => sezionePubblica(sessione.value, nome)
+/** Con il portale riservato, che cosa si legge senza account (REQ-NF-14, REQ-NF-23). */
+const PARTI = [{ sezione: 'esplora', nome: 'Esplora' }, { sezione: 'schede', nome: 'le schede' }, { sezione: 'fonti', nome: 'le fonti con il lettore' }]
+const inFila = (nomi: string[]) => new Intl.ListFormat('it-IT').format(nomi).replace(/ e (?=[Ee])/, ' ed ')
+const accessi = computed(() => {
+  const pubbliche = sessione.value.sezioni_pubbliche ?? []
+  const nomi = ['questa pagina', ...PARTI.filter(p => pubbliche.includes(p.sezione)).map(p => p.nome)]
+  return `Senza account si leggono ${inFila(nomi)}. Il resto, come la revisione, richiede un account.`
+})
 const inGiorno = (data: string) => new Date(`${data}T12:00:00`).toLocaleDateString('it-IT', { dateStyle: 'long' })
 
 // L'indice a sinistra: porta alle sezioni e dice quale si sta leggendo
@@ -151,7 +158,7 @@ onBeforeUnmount(() => window.removeEventListener('scroll', segui))
         </template>
         <h4>Da sapere</h4>
         <ul>
-          <li v-if="sessione.accesso_riservato">Esplora e questa pagina sono aperte a tutti. Fonti, lettore, schede e revisione richiedono un account.</li>
+          <li v-if="sessione.accesso_riservato">{{ accessi }}</li>
           <li v-for="l in r.limiti" :key="l">{{ l }}</li>
         </ul>
       </div>

@@ -95,8 +95,8 @@ def test_sezioni_pubbliche_solo_se_indicate_e_note(db, settings):
     settings.SEZIONI_PUBBLICHE = []
     assert c.get("/api/esplora/").status_code == 401
     assert c.get("/api/sessione/").json()["sezioni_pubbliche"] == []
-    settings.SEZIONI_PUBBLICHE = ["schede", "fonti"]                     # non si possono aprire: ignorate
-    assert c.get("/api/schede/").status_code == 401 and c.get("/api/fonti/").status_code == 401
+    settings.SEZIONI_PUBBLICHE = ["revisione", "amministrazione"]        # non si possono aprire: ignorate
+    assert c.get("/api/anomalie/").status_code == 401 and c.get("/api/fonti/").status_code == 401
     assert c.get("/api/sessione/").json()["sezioni_pubbliche"] == []
     settings.ACCESSO_RISERVATO = False                                   # portale aperto: la variabile non conta
     settings.SEZIONI_PUBBLICHE = ["esplora"]
@@ -163,9 +163,9 @@ def test_variabile_scritta_a_mano_spazi_virgolette_maiuscole(db, settings):
         assert c.get("/api/sessione/").json()["sezioni_pubbliche"] == ["esplora"], scritta
         assert c.get("/api/esplora/ambito/").status_code == 200, scritta
         assert controlla_sezioni_pubbliche() == []
-    settings.SEZIONI_PUBBLICHE = ["esplora", "schede"]
+    settings.SEZIONI_PUBBLICHE = ["esplora", "revisione"]
     assert [a.id for a in controlla_sezioni_pubbliche()] == ["msn.W001"]
-    assert "schede" in controlla_sezioni_pubbliche()[0].msg
+    assert "revisione" in controlla_sezioni_pubbliche()[0].msg
     settings.SEZIONI_PUBBLICHE = ["esplora"]
     settings.ACCESSO_RISERVATO = False
     assert [a.id for a in controlla_sezioni_pubbliche()] == ["msn.W002"]

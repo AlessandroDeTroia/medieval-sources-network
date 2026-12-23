@@ -81,24 +81,36 @@ docker compose exec web python manage.py crea_tester mario --email mario@example
 
 Il comando stampa una password casuale una sola volta: va comunicata al tester per un canale privato. Rieseguito con lo stesso nome, genera una nuova password. Gli account dei tester non entrano nell'amministrazione e si disattivano da `/admin/` (campo «Attivo»).
 
-#### Esplora aperta a tutti
+#### Esplora, schede e fonti aperte a tutti
 
-Con l'accesso riservato si può aprire a tutti la sola sezione Esplora, in lettura (REQ-NF-14):
+Con l'accesso riservato si possono aprire a tutti, in sola lettura, una o più di queste sezioni:
+
+| Sezione | Che cosa apre |
+|---|---|
+| `esplora` | Esplora (REQ-NF-14) |
+| `schede` | l'elenco delle schede e la pagina di ognuna (REQ-NF-23) |
+| `fonti` | «Fonti e corpus» e il lettore del testo (REQ-NF-23) |
+
 
 ```
 MSN_ACCESSO_RISERVATO=True
-MSN_SEZIONI_PUBBLICHE=esplora
+MSN_SEZIONI_PUBBLICHE=esplora,schede,fonti
 ```
 
-poi `docker compose up -d`. Per chiuderla di nuovo basta togliere la riga (o lasciarla vuota) e ripetere il comando.
+poi `docker compose up -d`. Per chiudere una sezione basta toglierla dalla riga e ripetere il comando; con la riga vuota è
+chiuso tutto.
 
 Chi non ha fatto l'accesso:
 
-- arriva alla pagina iniziale, «Il progetto» (la presentazione del portale, REQ-UI-49), e nel menu vede solo quella, Esplora
-  e «Accedi»;
+- arriva alla pagina iniziale, «Il progetto» (la presentazione del portale, REQ-UI-49), e nel menu vede solo quella, le
+  sezioni aperte e «Accedi»;
 - usa Esplora come chi ha un account, nelle due modalità: domande, filtri, grafo, mappa, linea del tempo, livelli delle
   relazioni, passi di un legame, misure ed esportazione di ciò che vede;
-- non vede reti salvate, decisioni personali né collegamenti alle schede e al lettore: i nomi e le fonti restano scritti,
+- cerca e filtra le schede e legge menzioni, relazioni e dati degli archivi esterni; non vede la sezione «Decisioni» né alcun
+  comando per proporre o correggere;
+- vede l'elenco delle fonti con curatori, periodo, contenuto e licenza, e legge il testo delle edizioni la cui licenza lo
+  permette;
+- non vede reti salvate, decisioni personali né collegamenti alle sezioni chiuse: i nomi e le fonti restano scritti,
   senza collegamento; ogni altra pagina porta alla pagina di accesso.
 
 Il server lo garantisce, non solo l'interfaccia. Senza accesso l'API risponde soltanto alle richieste GET di questi
@@ -113,14 +125,37 @@ indirizzi, confrontati per intero (non per prefisso):
 | `/api/esplora/relazioni/` | le relazioni di una scheda, senza le rifiutate, senza chi le ha decise e senza le note della revisione |
 | `/api/esplora/documentazione/` | numero, tipi e archivi dei documenti per periodo, accanto alla rete |
 | `/api/multilivello/`, `/api/livelli/` | i livelli delle relazioni e il loro vocabolario |
+| `/api/entita/`, `/api/entita/faccette/` | con `schede`: l'elenco e i conteggi dei filtri |
+| `/api/entita/<id>/`, con `profilo/`, `menzioni/`, `esterni/`, `presenze/` | con `schede`: una scheda e le sue parti |
+| `/api/fonti/panoramica/` | con `fonti`: l'elenco delle fonti |
+| `/api/versioni/<id>/testo/`, `/api/versioni/<id>/indice/` | con `fonti`: il testo e l'indice dei documenti |
+
+Schede e fonti hanno gli stessi indirizzi di chi ha un account, ma a un visitatore rispondono con meno dati
+(`backend/config/pubblico.py`):
+
+- **schede**: solo quelle citate nelle fonti in uso; degli attributi solo quelli di un elenco chiuso (categoria, ruolo, titolo e il
+  segno «esclusa dalle reti»), quindi niente note, motivi o storia delle correzioni; niente identificativi messi da parte;
+  niente relazioni rifiutate o rinviate; dagli archivi esterni solo i dati letti o accettati, senza proposte né nomi di
+  chi ha deciso. Resta visibile se la scheda è «rivista» o «da rivedere»: dice quanto fidarsi;
+- **fonti**: solo quelle attive e importate, senza stato della revisione, esito dei controlli e motivi;
+- **testi**: solo la versione in uso, e solo se l'edizione dichiara una licenza Creative Commons o il pubblico dominio. Le
+  altre restano nell'elenco con il rimando al portale d'origine. In testa al testo stanno sempre titolo, curatori,
+  licenza e rimando all'edizione. Il nome di chi ha proposto o accettato una marcatura non esce.
+
+La licenza è quella scritta nella scheda della fonte o, se manca, quella dichiarata nel TEI. Le edizioni della biblioteca di Textor
+sono in CC BY-NC-SA 4.0 ([licenza](https://www.cesura.info/textor/licenza); controllate una per una il 23 dicembre 2026);
+[Mezzogiorno medievale](https://mezzogiornomedievale.unina.it/) dichiara CC BY-NC-SA 4.0 per testi e dati, con alcune edizioni in
+CC BY 4.0; openMGH è in CC BY 4.0. Il portale è gratuito e senza pubblicità: chi lo usa per scopi commerciali deve
+rivedere questa scelta.
 
 Ogni scrittura (anche salvare una rete) e ogni altro indirizzo rispondono 401, come prima. Le fonti disattivate e le
 versioni non in uso restano fuori come per tutti. Le letture senza accesso sono limitate per indirizzo, 300 al minuto
 se non indicato (`MSN_LETTURE_PUBBLICHE`, per esempio `120/min`): i calcoli di Esplora costano, e una sola persona ne
-fa poche decine al minuto. Per i motori di ricerca entra negli indici la sola pagina `/esplora` (`robots.txt` e
-testata, vedi `docs/seo.md`).
+fa poche decine al minuto. Le risposte in cache hanno un tetto di memoria (`MSN_CACHE_MEMORIA`, 512 MB): oltre, si scartano le
+meno usate. Nei motori di ricerca entrano la pagina iniziale e le sezioni aperte, tranne le schede quasi vuote (vedi
+`docs/seo.md`).
 
-Se Esplora resta chiusa, `/api/sessione/` dice che cosa legge il server: con `"sezioni_pubbliche":[]` la variabile non
+Se una sezione resta chiusa, `/api/sessione/` dice che cosa legge il server: con `"sezioni_pubbliche":[]` la variabile non
 arriva al servizio `web` o non nomina una sezione che si può aprire. Si controlla con
 
 ```sh

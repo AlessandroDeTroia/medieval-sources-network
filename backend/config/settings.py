@@ -139,11 +139,13 @@ CACHES = {"default": {"BACKEND": "django.core.cache.backends.redis.RedisCache", 
 
 # Installazione di prova: tutto il portale richiede l'accesso (config.accesso, docs/installazione.md)
 ACCESSO_RISERVATO = env.bool("MSN_ACCESSO_RISERVATO", default=False)
-# Con l'accesso riservato, sezioni aperte a tutti in sola lettura (per ora solo «esplora», REQ-NF-14)
+# Con l'accesso riservato, sezioni aperte a tutti in sola lettura: esplora, schede, fonti (REQ-NF-14, REQ-NF-23)
 SEZIONI_PUBBLICHE = env.list("MSN_SEZIONI_PUBBLICHE", default=[])
 # indirizzo pubblico del portale per gli indirizzi canonici e le mappe del sito (REQ-NF-13), es.
 # https://network.cesura.info: con più nomi di dominio tutti rimandano a questo; vuoto = il nome della richiesta
 MSN_URL_PUBBLICO = env("MSN_URL_PUBBLICO", default="")
+# da quante menzioni una scheda non identificata e non rivista si propone ai motori di ricerca (REQ-NF-23, docs/seo.md)
+INDICE_MENZIONI = env.int("MSN_INDICE_MENZIONI", default=2)
 
 # API pubblica delle schede (REQ-NF-15): richieste ammesse a ogni chiave, se non ne ha di sue (docs/api-pubblica.md)
 API_LIMITE_MINUTO = env.int("MSN_API_LIMITE_MINUTO", default=60)
