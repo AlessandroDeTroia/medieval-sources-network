@@ -129,13 +129,14 @@ async function lavoro(chiave: number | 'catalogo', fn: () => Promise<string>) {
 
 function aggiornaCatalogo() {
   return lavoro('catalogo', async () => {
-    const r = await post<{ task?: string; esito?: Record<string, { edizioni: number; nuove: number; cambiate: number; non_piu_elencate: number }> }>('catalogo/aggiorna/', {})
+    const r = await post<{ task?: string; esito?: Record<string, { edizioni: number; nuove: number; cambiate: number; non_piu_elencate: number; errore?: string }> }>('catalogo/aggiorna/', {})
     await carica()
     if (!r.esito) {
       if (r.task) aspetta('catalogo', r.task, 'Aggiornamento del catalogo')
       return 'Aggiornamento del catalogo in coda: l\'esito compare qui quando finisce; intanto puoi fare altro.'
     }
-    return Object.entries(r.esito).map(([p, x]) => `${NOMI_PORTALI[p] ?? p}: ${x.edizioni} edizioni, ${x.nuove} nuove, ${x.cambiate} cambiate, ${x.non_piu_elencate} non più elencate`).join(' · ')
+    return Object.entries(r.esito).map(([p, x]) => x.errore ? `${NOMI_PORTALI[p] ?? p}: non aggiornato, ${x.errore}`
+      : `${NOMI_PORTALI[p] ?? p}: ${x.edizioni} edizioni, ${x.nuove} nuove, ${x.cambiate} cambiate, ${x.non_piu_elencate} non più elencate`).join(' · ')
   })
 }
 

@@ -15,7 +15,7 @@ export interface Edizione {
   controllata_il: string | null; esito: string
 }
 
-export const NOMI_PORTALI: Record<string, string> = { textor: 'Textor', 'mezzogiorno-medievale': 'Mezzogiorno medievale' }
+export const NOMI_PORTALI: Record<string, string> = { textor: 'Textor', 'mezzogiorno-medievale': 'Mezzogiorno medievale', openmgh: 'openMGH' }
 export const PER_PAGINA = 25
 
 const ROMANI: [number, string][] = [[1000, 'M'], [900, 'CM'], [500, 'D'], [400, 'CD'], [100, 'C'], [90, 'XC'], [50, 'L'],

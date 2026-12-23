@@ -161,6 +161,21 @@ register(PluginInfo(
 ))
 
 
+def _openmgh():
+    from rfm.connectors.openmgh import OpenMGHConnector
+    return OpenMGHConnector(CONFIG_DIR / "openmgh.json")
+
+
+register(PluginInfo(
+    kind="connector", name="openmgh", version="0.1.0", factory=_openmgh,
+    description="Volumi openMGH dei Monumenta Germaniae Historica in TEI P5: opere per sezioni e diplomi con data e luogo "
+                "dell'editore, redazioni in colonne parallele separate, pagina e riga della stampa per ogni frase; i file "
+                "non marcano nomi, quindi nessuna menzione",
+    references=["TEI Consortium, P5 Guidelines, cap. 3 e 15", "Library of Congress, EDTF 2019"],
+    documentazione="docs/connettore-openmgh.md",
+))
+
+
 def _coreference():
     from apps.sources.enrichment import apply_coreference_rule   # import tardivo: rfm non dipende da Django
     return apply_coreference_rule

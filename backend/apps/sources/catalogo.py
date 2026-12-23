@@ -19,14 +19,14 @@ from django.db import transaction
 from django.utils import timezone
 
 from rfm.connectors.mezzogiorno import usa_autorita
-from rfm.portali import PORTALI, Fetch, VoceCatalogo, http_fetch
+from rfm.portali import PORTALI, ErrorePortale, Fetch, VoceCatalogo, http_fetch
 
 from .models import Edizione, Source, SourceVersion
 from .services import aggiorna_indici, import_version
 
 log = logging.getLogger(__name__)
 
-NOME_PORTALE = {"textor": "Textor", "mezzogiorno-medievale": "Mezzogiorno medievale"}
+NOME_PORTALE = {"textor": "Textor", "mezzogiorno-medievale": "Mezzogiorno medievale", "openmgh": "openMGH"}
 CAMPI = ("titolo", "url", "gruppo", "curatori", "periodo", "consistenza", "doi", "dimensione", "note", "tipo")
 
 
@@ -38,10 +38,20 @@ def _fonte_esistente(ed: Edizione) -> Source | None:
 
 @transaction.atomic
 def aggiorna_catalogo(portali: list[str] | None = None, fetch: Fetch | None = None, adesso=None) -> dict:
+    """Senza ``portali`` li legge tutti: uno che non risponde resta com'era, con ``{"errore": …}`` nel riepilogo, e non
+    ferma gli altri. Se non ne risponde nessuno, o se il portale è stato chiesto per nome, l'errore si solleva."""
     adesso, fetch = adesso or timezone.now(), fetch or http_fetch
-    riepilogo = {}
+    riepilogo, errori = {}, []
     for nome in portali or list(PORTALI):
-        voci = PORTALI[nome].catalogo(fetch)
+        try:
+            voci = PORTALI[nome].catalogo(fetch)
+        except ErrorePortale as exc:
+            errori.append(exc)
+            if portali or len(errori) == len(PORTALI):
+                raise
+            log.warning("catalogo di %s non aggiornato: %s", nome, exc)
+            riepilogo[nome] = {"errore": str(exc)}
+            continue
         nuove = cambiate = 0
         for v in voci:
             ed, creata = Edizione.objects.get_or_create(portale=nome, codice=v.codice,

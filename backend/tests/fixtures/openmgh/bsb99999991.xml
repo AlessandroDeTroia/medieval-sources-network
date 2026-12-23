@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- File sintetico per i test: riproduce la struttura dei file openMGH, non un testo dei Monumenta. -->
+<TEI xmlns="http://www.tei-c.org/ns/1.0">
+  <teiHeader>
+    <fileDesc>
+      <titleStmt><title>MGH Prova 1: Chronica de prova</title><editor>Rossi, Anna</editor><editor>Bianchi, Bruno</editor></titleStmt>
+      <publicationStmt>
+        <publisher>Monumenta Germaniae Historica (MGH)</publisher>
+        <idno type="BSB">bsb99999991</idno><idno type="MGH">MGH Prova 1</idno><availability><licence target="http://creativecommons.org/licenses/by/4.0/"><p>CC BY 4.0</p></licence></availability>
+        <date when="2020-06-16T12:41:11+01:00">2020-06-16, 12:41:11</date>
+      </publicationStmt>
+      <sourceDesc><biblFull><titleStmt><title>Chronica de prova</title></titleStmt><publicationStmt><pubPlace>Hannover</pubPlace><date>1930</date></publicationStmt><seriesStmt><title>Prova</title><biblScope unit="volume">1</biblScope></seriesStmt></biblFull></sourceDesc>
+    </fileDesc>
+  </teiHeader>
+  <text><body>
+<div type="volume">
+<div n="Chronica" type="work"><ab>
+<pb xml:id="bsb99999991_00010" n="1"/><lb n="1" xml:id="bsb99999991_00010_1"/><hi rend="BOLD">INCIPIT CHRONICA.</hi>
+</ab><div type="part">
+<div type="section"><ab>
+<lb n="2" xml:id="bsb99999991_00010_2"/>Rex venit <w lemma="Capuam" xml:id="w1" corresp="#w1 #w2">Ca-</w>
+<lb n="3" xml:id="bsb99999991_00010_3"/><w lemma="Capuam" xml:id="w2" corresp="#w1 #w2">puam.</w> Dat. Capue per S. Petrum. Inde rediit<pb xml:id="bsb99999991_00011" n="2"/><lb n="1" xml:id="bsb99999991_00011_1"/>Neapolim. Obiit
+<lb n="2" xml:id="bsb99999991_00011_2"/>anno sequenti.
+</ab></div>
+<div type="section"><ab>
+<cb type="parallel" n="1" spanTo="#cb1"/><lb n="3" xml:id="bsb99999991_00011_3"/>Dux pugnavit cum <w lemma="Saracenis" xml:id="w3" corresp="#w3 #w4">Sara-</w>
+<anchor xml:id="cb1"/><cb type="parallel" n="2" spanTo="#cb2"/><lb n="9" xml:id="bsb99999991_00011_9"/>Dux magnus pugnavit
+<anchor xml:id="cb2"/><pb xml:id="bsb99999991_00012" n="3"/><cb type="parallel" n="1" spanTo="#cb3"/><lb n="1" xml:id="bsb99999991_00012_1"/><w lemma="Saracenis" xml:id="w4" corresp="#w3 #w4">cenis</w> et vicit.
+<anchor xml:id="cb3"/><cb type="parallel" n="2" spanTo="#cb4"/><lb n="9" xml:id="bsb99999991_00012_9"/>contra paganos.
+<anchor xml:id="cb4"/><lb n="20" xml:id="bsb99999991_00012_20"/>Finis utriusque.
+</ab></div>
+</div></div>
+<div n="Chronica" type="work"><ab>
+<cb type="sequential" n="1" spanTo="#cb5"/><lb n="1" xml:id="bsb99999991_00013_1"/>Primus versus.
+<anchor xml:id="cb5"/><cb type="sequential" n="2" spanTo="#cb6"/><lb n="2" xml:id="bsb99999991_00013_2"/>Secundus versus.<anchor xml:id="cb6"/>
+</ab></div>
+</div></body></text>
+</TEI>

@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- File sintetico per i test: riproduce la struttura dei file openMGH, non un testo dei Monumenta. -->
+<teiCorpus xmlns="http://www.tei-c.org/ns/1.0">
+  <teiHeader>
+    <fileDesc>
+      <titleStmt><title></title></titleStmt>
+      <publicationStmt>
+        <publisher>Monumenta Germaniae Historica (MGH)</publisher>
+        <availability><licence><p>Distributed under the Creative Commons Attribution 4.0 International (CC BY 4.0) license.</p></licence></availability>
+        <date when="2020-06-16T12:41:11+01:00">2020-06-16, 12:41:11</date>
+      </publicationStmt>
+      <sourceDesc><p/></sourceDesc>
+    </fileDesc>
+  </teiHeader>
+  <TEI>
+    <teiHeader><fileDesc><titleStmt><title>MGH D Pr 1</title></titleStmt>
+      <publicationStmt><distributor>digital MGH</distributor></publicationStmt>
+      <sourceDesc><bibl><ref corresp="http://www.mgh.de/dmgh/diplomata/resolving/D_Pr_1"/><idno type="charternum">1</idno><date>Palermo, 1195 Juni 25</date></bibl></sourceDesc></fileDesc></teiHeader>
+    <text><body><div type="tenor"><ab><pb xml:id="p1" n="3"/><lb n="17" xml:id="bsb99999991_00020_17"/>Regina iusticiariis Terre Bari salutem. Mandamus vobis.</ab></div></body></text>
+  </TEI>
+  <TEI>
+    <teiHeader><fileDesc><titleStmt><title>MGH D Pr 2</title></titleStmt>
+      <publicationStmt><distributor>digital MGH</distributor></publicationStmt>
+      <sourceDesc><bibl><ref corresp="http://www.mgh.de/dmgh/diplomata/resolving/D_Pr_2"/><idno type="charternum">2</idno><date>Palermo, 1197 April (25-31?)</date></bibl></sourceDesc></fileDesc></teiHeader>
+    <text><body><div type="tenor"><ab><lb n="30" xml:id="bsb99999991_00020_30"/>Regina fidelibus suis.</ab></div></body></text>
+  </TEI>
+  <TEI>
+    <teiHeader><fileDesc><titleStmt><title>3</title></titleStmt>
+      <publicationStmt><distributor>digital MGH</distributor></publicationStmt>
+      <sourceDesc><bibl><idno type="charternum">3</idno><date></date></bibl></sourceDesc></fileDesc></teiHeader>
+    <text><body><div type="tenor"><ab><lb n="1" xml:id="bsb99999991_00021_1"/>Regina notum facit.</ab></div></body></text>
+  </TEI>
+  <TEI>
+    <teiHeader><fileDesc><titleStmt><title>MGH D Depp. Pr 1</title></titleStmt>
+      <publicationStmt><distributor>digital MGH</distributor></publicationStmt>
+      <sourceDesc><bibl><ref corresp="http://www.mgh.de/dmgh/diplomata/resolving/D_Depp._Pr_1"/><idno type="charternum">1</idno><date>(1195 Mai – 1198 November 28)</date></bibl></sourceDesc></fileDesc></teiHeader>
+    <text><body><div type="tenor"></div></body></text>
+  </TEI>
+</teiCorpus>

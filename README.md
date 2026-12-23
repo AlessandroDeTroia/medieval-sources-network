@@ -34,8 +34,9 @@ Fonti previste nella prima fase:
 | Distribuzione | Docker Compose |
 
 Connettori, moduli di arricchimento, regole di validazione e misure sono plugin con configurazione dichiarativa.
-Connettori presenti: `textor` (cronache TEI di Textor) e `mezzogiorno-medievale` (documenti TEI P5 di Mezzogiorno
-medievale, con date come intervalli, luoghi georiferiti dal gazetteer, tipologia e tradizione).
+Connettori presenti: `textor` (cronache TEI di Textor), `mezzogiorno-medievale` (documenti TEI P5 di Mezzogiorno
+medievale, con date come intervalli, luoghi georiferiti dal gazetteer, tipologia e tradizione) e `openmgh` (opere e
+diplomi dei Monumenta Germaniae Historica, senza nomi marcati: [docs/connettore-openmgh.md](docs/connettore-openmgh.md)).
 
 ## Avvio
 

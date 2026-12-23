@@ -1,4 +1,4 @@
-"""Cataloghi e scaricamento delle edizioni dai portali (Textor di CESURA, Mezzogiorno medievale).
+"""Cataloghi e scaricamento delle edizioni dai portali (Textor di CESURA, Mezzogiorno medievale, openMGH).
 
 Ogni portale espone una pagina con l'elenco delle edizioni; da lì si ricava un catalogo (titolo, curatori,
 periodo, consistenza, DOI, indirizzo di scaricamento) e si scarica un'edizione nella forma che il
@@ -6,9 +6,10 @@ connettore già legge:
 
 - Textor: il teiCorpus dell'edizione, `sito.php?e=<edizione>&data=tei`;
 - Mezzogiorno medievale: l'archivio `tei_<sigla>.zip` più gli authority file `luoghi.xml` e
-  `persone.xml`, messi nella stessa cartella perché i documenti li citano come `../luoghi.xml`.
+  `persone.xml`, messi nella stessa cartella perché i documenti li citano come `../luoghi.xml`;
+- openMGH: l'archivio `bsb<numero>.zip` del volume, dall'elenco dei Monumenta Germaniae Historica.
 
-Le richieste vanno solo agli indirizzi dei due portali, con un limite di dimensione; il contenuto
+Le richieste vanno solo agli indirizzi dei portali, con un limite di dimensione; il contenuto
 scaricato è trattato come dato e lo valida il connettore all'importazione. La funzione di rete è un
 parametro (`fetch`), così i test lavorano su pagine salvate senza rete.
 
@@ -35,7 +36,9 @@ LIMITE_BYTE = 300 * 1024 * 1024          # un'edizione di Mezzogiorno pesa al pi
 
 TEXTOR_BASE = "https://www.cesura.info/textor/"
 MEZZOGIORNO_BASE = "https://mezzogiornomedievale.unina.it/download/"
-HOST_AMMESSI = {urllib.parse.urlsplit(u).netloc for u in (TEXTOR_BASE, MEZZOGIORNO_BASE)}
+OPENMGH_ELENCO = "https://mgh.de/en/digital-mgh/openmgh/mgh-editions-in-openmgh"
+OPENMGH_BASE = "https://data.mgh.de/openmgh/"
+HOST_AMMESSI = {urllib.parse.urlsplit(u).netloc for u in (TEXTOR_BASE, MEZZOGIORNO_BASE, OPENMGH_ELENCO, OPENMGH_BASE)}
 
 
 class ErrorePortale(ErrorePubblico):
@@ -45,10 +48,10 @@ class ErrorePortale(ErrorePubblico):
 @dataclass
 class VoceCatalogo:
     """Un'edizione elencata da un portale."""
-    portale: str                 # nome del connettore: "textor" o "mezzogiorno-medievale"
-    codice: str                  # identificativo nel portale: "pseudo-iamsilla-historia", "ra04"
+    portale: str                 # nome del connettore: "textor", "mezzogiorno-medievale" o "openmgh"
+    codice: str                  # identificativo nel portale: "pseudo-iamsilla-historia", "ra04", "bsb00000461"
     titolo: str
-    url: str                     # pagina dell'edizione (Textor) o archivio da scaricare (Mezzogiorno)
+    url: str                     # pagina dell'edizione (Textor) o archivio da scaricare (Mezzogiorno, openMGH)
     gruppo: str = ""
     curatori: str = ""
     periodo: str = ""
@@ -64,7 +67,7 @@ class VoceCatalogo:
 
 
 def http_fetch(url: str, attempts: int = 3) -> bytes:   # pragma: no cover - rete
-    """GET verso uno dei due portali, con limite di dimensione e qualche nuovo tentativo sugli errori 5xx."""
+    """GET verso uno dei portali, con limite di dimensione e qualche nuovo tentativo sugli errori 5xx."""
     if urllib.parse.urlsplit(url).netloc not in HOST_AMMESSI or not url.startswith("https://"):
         raise ErrorePortale(f"indirizzo non ammesso: {url}")
     req = urllib.request.Request(url, headers={"User-Agent": user_agent()})
@@ -206,7 +209,48 @@ class Mezzogiorno:
         return dest
 
 
-PORTALI = {p.nome: p for p in (Textor(), Mezzogiorno())}
+# ------------------------------------------------------------------------------------------- openMGH
+class OpenMGH:
+    nome = "openmgh"
+    base = OPENMGH_BASE
+    elenco = OPENMGH_ELENCO
+
+    @staticmethod
+    def _tipo(titolo: str, sezione: str) -> str:
+        if sezione == "Diplomata":
+            return "documentaria"
+        return "epistolare" if EPISTOLARE.search(titolo) else "narrativa"
+
+    def catalogo(self, fetch: Fetch) -> list[VoceCatalogo]:
+        """L'elenco dei volumi per sezione (h2) e collana (h3): titolo con la sigla, archivio da scaricare."""
+        doc = lhtml.fromstring(fetch(self.elenco).decode("utf-8", "replace"))
+        voci: dict[str, VoceCatalogo] = {}
+        for a in doc.xpath("//li/a[@href]"):
+            url = urllib.parse.urljoin(self.elenco, a.get("href").strip())
+            m = re.fullmatch(re.escape(self.base) + r"(bsb\d+)\.zip", url)
+            if not m or m.group(1) in voci:
+                continue
+            h2, h3 = a.xpath("preceding::h2[1]"), a.xpath("preceding::h3[1]")
+            sezione, titolo = _testo(h2[0]) if h2 else "", _testo(a)
+            # gli anni di un volume di diplomi sono il periodo degli atti; nelle altre opere possono essere altro
+            anni = re.search(r"(?<![\d/])(\d{3,4})\s*[-–]\s*(\d{3,4})(?!\d)", titolo) if sezione == "Diplomata" else None
+            voci[m.group(1)] = VoceCatalogo(
+                portale=self.nome, codice=m.group(1), titolo=titolo, url=url, gruppo=_testo(h3[0]) if h3 else sezione,
+                periodo=f"{anni.group(1)}-{anni.group(2)}" if anni else "", tipo=self._tipo(titolo, sezione))
+        if not voci:
+            raise ErrorePortale("openMGH: nessuna edizione riconosciuta nell'elenco dei volumi")
+        return list(voci.values())
+
+    def scarica(self, voce: VoceCatalogo, cartella: Path, fetch: Fetch) -> Path:
+        dati = fetch(voce.url)
+        if not dati.startswith(b"PK"):
+            raise ErrorePortale(f"openMGH: {voce.codice} non ha restituito un archivio zip")
+        dest = cartella / f"{voce.codice}.zip"
+        dest.write_bytes(dati)
+        return dest
+
+
+PORTALI = {p.nome: p for p in (Textor(), Mezzogiorno(), OpenMGH())}
 
 
 def da_dict(d: dict) -> VoceCatalogo:
