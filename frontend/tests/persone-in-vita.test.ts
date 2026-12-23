@@ -72,7 +72,7 @@ describe('Solo persone in vita', () => {
     expect(wrapper.find('.vita-cronache').exists()).toBe(false)
     const { wrapper: w2, router } = await monta(EsploraView, {}, '/esplora?dal=1265&al=1267&vita=possibili')
     expect(w2.text()).not.toContain('Scegli un periodo')
-    await w2.find('.vita-cronache button').trigger('click')
+    await w2.find('.vita-cronache .spiegazione button').trigger('click')
     await vi.waitFor(() => expect(router.currentRoute.value.query.date).toBe('ereditate'))
     await vi.waitFor(() => expect(w2.find('.vita-cronache').exists()).toBe(false))
   })
