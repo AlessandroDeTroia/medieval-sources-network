@@ -525,7 +525,7 @@ licenze.
   test verifica che la prima sia il rilascio in uso e che versioni e date coincidano.
 - I motivi riprendono le note di metodo: [domande-reti-storiche.md](domande-reti-storiche.md),
   [comprensione-delle-reti.md](comprensione-delle-reti.md) e [rete-o-documentazione.md](rete-o-documentazione.md).
-- Le descrizioni di CESURA, Textor e Mezzogiorno medievale sono ricavate dai loro siti, letti il 23 dicembre 2026. Stanno
+- Le descrizioni di CESURA, Textor, Mezzogiorno medievale e Gens Capitanatae APS sono ricavate dai loro siti, letti il 23 dicembre 2026. Stanno
   in `frontend/src/crediti.ts` (`PROGETTI_COLLEGATI`), il resto in `frontend/src/views/ProgettoView.vue`.
 - Con il portale riservato si apre senza accesso quando è aperta Esplora, perché non legge dati. I collegamenti alle
   sezioni chiuse non compaiono. Senza sezioni pubbliche chiede l'accesso come il resto.

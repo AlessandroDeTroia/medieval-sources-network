@@ -21,7 +21,8 @@ describe('Il progetto', () => {
     expect(wrapper.find('section[aria-labelledby="motivi"]').findAll('strong')).toHaveLength(3)
     expect(wrapper.findAll('.collegati dt a').map(a => [a.text(), a.attributes('href')])).toEqual([
       ['CESURA', 'https://www.cesura.info'], ['Textor', 'https://www.cesura.info/textor/'],
-      ['Mezzogiorno medievale', 'https://mezzogiornomedievale.unina.it/']])
+      ['Mezzogiorno medievale', 'https://mezzogiornomedievale.unina.it/'],
+      ['Gens Capitanatae APS', 'https://www.genscapitanatae.it']])
     const autori = wrapper.find('section[aria-labelledby="autori"]').text()
     expect(autori).toContain('Alessandro De Troia')
     expect(autori).toContain('Fulvio Delle Donne')
