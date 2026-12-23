@@ -231,3 +231,11 @@ def test_pagina_del_progetto_negli_indici_solo_se_c_e_una_parte_pubblica(db, ano
     assert 'href="/progetto"' in chiedi_testa(anonimo, "/", parte="corpo")
     settings.ACCESSO_RISERVATO = True                    # del tutto riservato: fuori dagli indici come il resto
     assert "noindex" in chiedi_testa(anonimo, "/progetto")
+
+
+@pytest.mark.req("REQ-UI-51", "REQ-NF-13")
+def test_informativa_privacy_ha_la_sua_testata_anche_riservata_ma_non_si_indicizza(db, anonimo, settings):
+    for riservato in (False, True):
+        settings.ACCESSO_RISERVATO = riservato
+        html = chiedi_testa(anonimo, "/privacy")
+        assert "<title>Informativa sulla privacy – Medieval Sources Network</title>" in html and "noindex" in html

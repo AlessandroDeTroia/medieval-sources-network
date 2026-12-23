@@ -22,6 +22,14 @@ export const CITAZIONE = {
   url: 'https://network.cesura.info',
 } as const
 
+/** Chi risponde dei dati personali di chi usa il portale (REQ-UI-51; scelta del 23 dicembre 2026). «aggiornata» è la data
+ *  del testo in PrivacyView.vue: va cambiata con lui. */
+export const PRIVACY = {
+  titolare: CREDITI.autore,
+  contatto: CREDITI.email,
+  aggiornata: '23 dicembre 2026',
+} as const
+
 /** Il rilascio che si cita: versione e data sono quelle di CITATION.cff e di package.json (un test lo verifica). */
 export const RILASCIO = { versione: '0.0.1', data: '2026-12-01' } as const
 

@@ -85,5 +85,6 @@ async function chiudiSessione() {
       I dati derivati dalle fonti mantengono la licenza delle edizioni di origine (CC BY-NC-SA).
     </p>
     <ComeCitare />
+    <p class="privacy"><RouterLink :to="{ name: 'privacy' }">Privacy</RouterLink></p>
   </footer>
 </template>

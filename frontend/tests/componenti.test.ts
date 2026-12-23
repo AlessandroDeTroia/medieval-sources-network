@@ -197,6 +197,7 @@ describe('Guscio dell\'applicazione', () => {
     expect(testo).toContain('Le edizioni restano dei rispettivi curatori')
     expect(w.findAll('.come-citare a').map(a => a.attributes('href'))).toEqual(['https://www.cesura.info', 'https://network.cesura.info'])
     expect(w.findAll('nav a')).toHaveLength(7)
+    expect(w.find('footer .privacy a').attributes('href')).toBe('/privacy')          // REQ-UI-51
     expect(w.find('.demo').exists()).toBe(false)
     // REQ-NF-13: pagina di servizio, titolo breve e fuori dagli indici
     expect(document.title).toBe('Amministrazione – Medieval Sources Network')
@@ -209,7 +210,7 @@ describe('Router', () => {
     const { router } = await import('../src/router')
     const rotte = router.getRoutes()
     expect(rotte.map(r => r.name).filter(Boolean).sort()).toEqual(
-      ['accedi', 'amministrazione', 'bibliografia', 'esplora', 'fonti', 'lettore', 'progetto', 'revisione', 'scheda', 'schede'])
+      ['accedi', 'amministrazione', 'bibliografia', 'esplora', 'fonti', 'lettore', 'privacy', 'progetto', 'revisione', 'scheda', 'schede'])
     for (const r of rotte.filter(r => r.name)) {
       expect(r.meta.title).toBeTruthy()
       const c = r.components!.default as unknown

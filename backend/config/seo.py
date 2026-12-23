@@ -196,6 +196,11 @@ def _lettore(radice: str, pk: int) -> Testata:
 
 def testata_per(percorso: str, radice: str) -> Testata:
     percorso = "/" + percorso.strip("/") if percorso.strip("/") else "/"
+    if percorso == "/privacy":      # si legge sempre, anche con il portale riservato (REQ-UI-51); non è una pagina da cercare
+        return Testata(f"Informativa sulla privacy – {PORTALE}",
+                       _accorcia("Quali dati personali tratta Medieval Sources Network, perché, per quanto tempo e come "
+                                 "esercitare i propri diritti."), indicizza=False,
+                       intestazione="Informativa sulla privacy")
     if _riservato() and not (percorso in APERTE and _esplora_pubblica()):
         return Testata(PORTALE, "Installazione di prova ad accesso riservato.", indicizza=False)
     if percorso == "/":
