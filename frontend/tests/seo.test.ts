@@ -32,6 +32,19 @@ describe('Testata della pagina', () => {
     expect(metaDi('meta[name="robots"]')).toBeNull()
   })
 
+  it('REQ-NF-13 con più domini il canonico resta quello pubblico scritto dal server', () => {
+    document.head.innerHTML = '<meta name="msn-indirizzo-pubblico" content="https://network.cesura.info">'
+    impostaTesta({ titolo: 'Accesso', canonico: null })                 // anche passando da una pagina senza canonico
+    impostaTesta({ titolo: 'Esplora', canonico: '/esplora' })
+    expect(canonico()).toBe('https://network.cesura.info/esplora')
+    expect(metaDi('meta[property="og:url"]')).toBe('https://network.cesura.info/esplora')
+    impostaTesta({ titolo: 'Il progetto', canonico: '/' })
+    expect(canonico()).toBe('https://network.cesura.info/')
+    // anche le versioni nelle altre lingue, che il server scrive con lo stesso dominio (REQ-NF-22)
+    impostaTesta({ titolo: 'Esplora', canonico: '/esplora', tradotta: true })
+    expect(document.head.querySelector<HTMLLinkElement>('link[hreflang="de"]')?.href).toBe('https://network.cesura.info/de/esplora')
+  })
+
   it('REQ-NF-13 le pagine di servizio non si indicizzano e perdono il canonico', () => {
     impostaTesta({ titolo: 'Scheda', canonico: '/schede/1' })
     impostaTesta({ titolo: 'Amministrazione', canonico: null })

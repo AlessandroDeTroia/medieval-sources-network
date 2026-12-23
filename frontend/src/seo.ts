@@ -49,9 +49,15 @@ function alternative(percorso: string | null) {
   if (percorso === null) return
   for (const [lingua, p] of [...LINGUE.map(l => [l.id, conLingua(percorso, l.id)]), ['x-default', percorso]]) {
     const el = document.createElement('link')
-    el.rel = 'alternate'; el.hreflang = lingua; el.href = new URL(p, window.location.origin).href
+    el.rel = 'alternate'; el.hreflang = lingua; el.href = new URL(p, indirizzoPubblico()).href
     document.head.appendChild(el)
   }
+}
+
+/** L'indirizzo pubblico del portale, che il server scrive nella testata quando i domini sono più d'uno (MSN_URL_PUBBLICO):
+ *  il canonico è quello da qualunque dominio si entri. Altrimenti è il dominio della pagina. */
+function indirizzoPubblico(): string {
+  return document.head.querySelector<HTMLMetaElement>('meta[name="msn-indirizzo-pubblico"]')?.content || window.location.origin
 }
 
 export function impostaTesta(t: Testata) {
@@ -63,7 +69,7 @@ export function impostaTesta(t: Testata) {
   meta('property', 'og:description', descrizione)
   // la versione dimostrativa non ha indirizzi propri: niente canonico, e non si indicizza
   const indicizza = !STATIC && t.canonico != null
-  const url = indicizza ? new URL(t.tradotta ? conLingua(t.canonico!, LINGUA) : t.canonico!, window.location.origin).href : null
+  const url = indicizza ? new URL(t.tradotta ? conLingua(t.canonico!, LINGUA) : t.canonico!, indirizzoPubblico()).href : null
   canonico(url)
   alternative(indicizza && t.tradotta ? t.canonico! : null)
   meta('property', 'og:url', url)
