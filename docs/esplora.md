@@ -118,7 +118,9 @@ Sulla rete mostrata le misure sono calcolate e dichiarate così:
 - comunità di Louvain e modularità come sempre;
 - il coefficiente di aggregazione medio si omette nella rete ridotta.
 
-La **rete salvata** si calcola sempre intera, in un lavoro in coda.
+La **rete salvata** si calcola sempre intera, in un lavoro in coda. Dal 23 dicembre 2026 Esplora non ha più la sezione
+«Reti salvate»: le reti già salvate restano nella base di dati e si riaprono dal loro indirizzo (`/esplora?rete=N`), con
+impronta, verifiche ed esportazione in GraphML e GEXF. Nuove reti si salvano dall'API (`POST /api/esplora/salva/`) o con `manage.py calcola_rete`.
 
 Il risultato di una combinazione resta in cache per sei ore e vale finché i dati non cambiano: ogni modifica a schede,
 fonti, versioni o menzioni lo invalida. Dopo ogni importazione il server prepara l'esplorazione di partenza (tutto il
@@ -146,7 +148,8 @@ Le spiegazioni sono frasi fisse in cui entrano i valori della rete: le soglie sc
 densità da 0,3 «molto densa», da 0,1 «abbastanza densa», da 0,03 «rada»; centralizzazione da 0,5 «accentrata»;
 modularità da 0,4 «ben separate», da 0,3 «riconoscibili»). Non c'è testo generato: la stessa rete dà sempre le stesse
 frasi. Le soglie sono indicative, non test statistici (Newman 2006 indica 0,3 come soglia pratica per la modularità).
-Per dire se una struttura è più marcata del caso servono le verifiche sul modello nullo delle reti salvate.
+Per dire se una struttura è più marcata del caso serve il modello nullo, che si calcola
+sulle reti salvate con `manage.py verifica_rete`.
 
 Ogni parola sottolineata delle spiegazioni, e ogni nome di statistica nelle schede, mostra al passaggio del puntatore,
 al tocco o con il tasto Tab il valore e una definizione breve; un lettore di schermo la legge come descrizione.
@@ -224,7 +227,8 @@ Decisioni del 7 dicembre 2026 (REQ-UI-12…14, REQ-CMP-01, REQ-ESP-06…09):
   domanda. *Aggiornamento del 19 dicembre 2026:* le persone si scelgono dal grafo e non più dai filtri; alle domande si
   è aggiunta «Relazioni» (`docs/esplora-interfaccia.md`).
 - **Modalità avanzata, libera per tutti** con un interruttore e senza account, perché è visualizzazione sui dati. Ha
-  tutti i parametri di oggi; la scelta del tipo di nodi diventa «Che cosa collegare». L'accesso serve solo per salvare.
+  tutti i parametri di oggi; la scelta del tipo di nodi diventa «Che cosa collegare». L'accesso serve solo per le decisioni
+  personali e le segnalazioni.
 - **Banco a tre zone** invece della pagina lunga: barra della domanda con le scelte attive come etichette; filtri in
   una colonna che si apre a richiesta; grafo a tutta altezza con comandi e livelli sul disegno; grafo, mappa e matrice
   come viste della stessa selezione; pannello di lettura con le schede «Lettura», «Nodo», «Misure»; linea del tempo

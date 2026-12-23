@@ -13,8 +13,7 @@ Le due modalità sono due modi di guardare la stessa rete, con lo stesso indiriz
 
 - **Base** parte da domande («chi conta?», «chi collega?», «dove?», «quando cambia?»). Risponde in parole, mostra poche
   scelte e rimanda ai passi delle fonti.
-- **Avanzata** offre tutti i parametri, le misure per nodo, le verifiche di robustezza e il modello nullo,
-  l'esportazione.
+- **Avanzata** offre tutti i parametri, le misure per nodo e l'esportazione.
 
 Si passa da una modalità all'altra senza perdere la rete aperta. Lo schema è quello di Shneiderman (1996): prima la
 visione d'insieme, poi lo zoom e i filtri, infine i dettagli a richiesta.

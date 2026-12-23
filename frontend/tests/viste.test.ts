@@ -663,7 +663,7 @@ describe('Esplora', () => {
     simulaApi(api as never, risposte())
     const { wrapper, router } = await monta(EsploraView, {}, '/esplora?modo=avanzata&mostra=analisi')
     const grafo = () => wrapper.findComponent({ name: 'GraphCanvas' })
-    const analisi = async () => { await wrapper.find('.viste button[aria-label="Analisi: in evidenza, misure per nodo e verifiche della rete"]').trigger('click'); await flushPromises() }
+    const analisi = async () => { await wrapper.find('.viste button[aria-label="Analisi: in evidenza e misure per nodo"]').trigger('click'); await flushPromises() }
     expect(grafo().exists()).toBe(false)                                       // l'analisi prende il posto del grafo
     const ev = wrapper.find('.evidenza')
     expect(ev.text()).toContain('nodi · legami3 · 2')
@@ -710,7 +710,7 @@ describe('Esplora', () => {
     const { wrapper } = await monta(EsploraView, {}, '/esplora?modo=avanzata')
     expect(wrapper.findComponent({ name: 'GraphCanvas' }).props('run').nodes).toHaveLength(1000)
     expect(wrapper.text()).toContain('la rete è grande')
-    await wrapper.find('.viste button[aria-label="Analisi: in evidenza, misure per nodo e verifiche della rete"]').trigger('click')
+    await wrapper.find('.viste button[aria-label="Analisi: in evidenza e misure per nodo"]').trigger('click')
     expect(wrapper.find('.evidenza').text()).toContain('centralizzazione del grado1')
     expect(wrapper.find('.evidenza').text()).toContain('accentrata')
     await wrapper.find('.viste button[aria-label="Grafo: chi è citato con chi"]').trigger('click')
@@ -737,7 +737,7 @@ describe('Esplora', () => {
     expect(wrapper.findAll('.export').map(a => a.attributes('href')))
       .toEqual(['graphml', 'gexf', 'csv-nodi', 'csv-archi'].map(f => `/api/reti/2/esporta/?formato=${f}`))
     expect(wrapper.findComponent({ name: 'GraphCanvas' }).props('run').sha256).toBe('f'.repeat(64))
-    await wrapper.find('.viste button[aria-label="Analisi: in evidenza, misure per nodo e verifiche della rete"]').trigger('click')
+    await wrapper.find('.viste button[aria-label="Analisi: in evidenza e misure per nodo"]').trigger('click')
     expect(wrapper.findComponent({ name: 'NetworkChecks' }).exists()).toBe(true)                  // le verifiche, nell'analisi
     await wrapper.findAll('.pannello input[type=number]')[1].setValue('1260')
     await wrapper.findAll('.pannello input[type=number]')[1].trigger('change')
@@ -746,44 +746,24 @@ describe('Esplora', () => {
     expect(wrapper.findComponent({ name: 'NetworkChecks' }).exists()).toBe(false)
   })
 
-  it('REQ-RET-06 le reti salvate prima di Esplora si riaprono dalle loro versioni', async () => {
+  it('REQ-RET-06 una rete salvata prima di Esplora si riapre dall\'indirizzo con le sue versioni, e si lascia per i dati attuali', async () => {
     simulaApi(api as never, risposte())
-    const { wrapper } = await monta(EsploraView, {}, '/esplora?modo=avanzata')
-    await wrapper.find('select[aria-label="Rete salvata"]').setValue('2')
-    await flushPromises()
+    const { wrapper, router } = await monta(EsploraView, {}, '/esplora?rete=2&modo=avanzata')
     expect(chiamate().at(-1)).toEqual({ fonti: '1', tipi: 'person,place', unita: 'paragraph' })
-    await wrapper.find('select[aria-label="Rete salvata"]').setValue('')
+    expect(wrapper.text()).toContain('Rete salvata «')
+    await wrapper.findAll('button').find(b => b.text() === 'Passa ai dati attuali')!.trigger('click')
     await flushPromises()
     expect(wrapper.text()).not.toContain('Rete salvata «')
+    expect(router.currentRoute.value.query).toEqual({ fonti: '1', tipi: 'person,place', unita: 'paragraph', modo: 'avanzata' })
   })
 
-  it('REQ-UI-04 REQ-RET-06 salva la combinazione come rete riproducibile', async () => {
-    simulaApi(api as never, risposte({ 'reti/9/': { ...d.rete, id: 9, spec_name: 'Manfredi' } }))
-    sessione.value = { autenticato: true, utente: 'studioso', amministratore: false, accesso_riservato: false }   // salvare chiede un account
-    post.mockResolvedValueOnce({ task: 't', run: 9 })
-    const { wrapper, router } = await monta(EsploraView, {}, '/esplora?portale=Textor&modo=avanzata')
-    const salva = wrapper.findAll('button').find(b => b.text() === 'Salva')!
-    expect(salva.attributes('aria-disabled')).toBe('true')                              // senza nome
-    await wrapper.find('.pannello input[placeholder^="es."]').setValue('Manfredi')
-    await salva.trigger('click')
-    await flushPromises()
-    expect(post).toHaveBeenCalledWith('esplora/salva/', { portale: 'Textor', nome: 'Manfredi' })
-    expect(router.currentRoute.value.query.rete).toBe('9')
-    expect(wrapper.text()).toContain('Rete salvata «Manfredi»')
-    azzeraSessione()
-  })
-
-  it('REQ-UI-04 salvataggio accodato ed errore', async () => {
+  it('REQ-UI-04 niente sezione «Reti salvate»: la combinazione sta nell\'indirizzo', async () => {
     simulaApi(api as never, risposte())
     sessione.value = { autenticato: true, utente: 'studioso', amministratore: false, accesso_riservato: false }
-    post.mockResolvedValueOnce({ task: 'abc' }).mockRejectedValueOnce(new Error('Credenziali assenti'))
-    const { wrapper } = await monta(EsploraView, {}, '/esplora?modo=avanzata')
-    await wrapper.find('.pannello input[placeholder^="es."]').setValue('X')
-    const salva = () => wrapper.findAll('button').find(b => b.text() === 'Salva')!
-    await salva().trigger('click'); await flushPromises()
-    expect(wrapper.text()).toContain('lavoro abc')
-    await salva().trigger('click'); await flushPromises()
-    expect(wrapper.find('.error').text()).toBe('Credenziali assenti')
+    const { wrapper } = await monta(EsploraView, {}, '/esplora?portale=Textor&modo=avanzata')
+    expect(wrapper.text()).not.toMatch(/reti salvate/i)
+    expect(wrapper.findAll('button').some(b => b.text() === 'Salva')).toBe(false)
+    expect(get.mock.calls.map(c => c[0])).not.toContain('reti/')
     azzeraSessione()
   })
 
@@ -912,7 +892,7 @@ describe('Esplora, banco di lavoro', () => {
     expect(wrapper.find('.nota-modo').text()).toContain('Modalità avanzata: in più la scelta della misura')
     expect(router.currentRoute.value.query).toEqual({ persona: '11', modo: 'avanzata' })
     expect(wrapper.findAll('.schede button').map(b => b.text())).toEqual(['Lettura', 'Selezione', 'Misure', 'Livelli'])
-    expect(wrapper.find('.viste button[aria-label="Analisi: in evidenza, misure per nodo e verifiche della rete"]').exists()).toBe(true)        // l'analisi è una vista dell'avanzata
+    expect(wrapper.find('.viste button[aria-label="Analisi: in evidenza e misure per nodo"]').exists()).toBe(true)        // l'analisi è una vista dell'avanzata
     expect(wrapper.findComponent({ name: 'GraphCanvas' }).props('semplice')).toBe(false)
     await bottone(wrapper, 'Misure').trigger('click')
     expect(wrapper.find('.primi-misure').text()).toContain('Manfredi di Svevia')
@@ -1179,7 +1159,6 @@ describe('Esplora, banco di lavoro', () => {
       expect(chieste).not.toContain('decisioni/')
       expect(chieste.filter(c => !c.startsWith('esplora/') && !['livelli/', 'multilivello/', 'sessione/', 'progetto/'].includes(c))).toEqual([])
       expect(wrapper.text()).not.toContain('Reti salvate')
-      expect(wrapper.find('input[placeholder^="es. Manfredi"]').exists()).toBe(false)
       const grafo = () => wrapper.findComponent({ name: 'GraphCanvas' })
       grafo().vm.$emit('select', '11')
       await flushPromises()

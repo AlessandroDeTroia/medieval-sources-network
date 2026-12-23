@@ -174,7 +174,7 @@ export function evidenze(rete: GraphData, quanti = 3): Evidenze {
 // Frasi fisse con i valori della rete inseriti: le soglie scelgono la formulazione, non c'è testo generato.
 // Ogni termine tecnico porta con sé il valore e la definizione, che l'interfaccia mostra al passaggio o al tocco.
 // Le soglie sono indicative (Wasserman e Faust 1994; Freeman 1978; Newman 2006 per la modularità): non sono test
-// statistici. Per dire se una struttura è più marcata del caso servono le verifiche sul modello nullo delle reti salvate.
+// statistici. Per dire se una struttura è più marcata del caso serve il modello nullo (manage.py verifica_rete).
 
 /** Un termine con il suo valore e una definizione breve, mostrati insieme. */
 export interface Termine { t: string; valore: string; spiega: string }

@@ -328,7 +328,6 @@ del clic che cosa succederà, e se non succede sa perché
 | Vedere edizioni, qualità, testo, anomalie, statistiche | sì | sì | sì |
 | Costruire, leggere ed esportare le reti in Esplora | sì | sì | sì |
 | Segnalare che cosa fare di un'anomalia, ritirare la segnalazione | no | sì | sì |
-| Salvare una rete in Esplora | no | sì | sì |
 | Decidere un'anomalia, decidere in blocco | no | no | sì |
 | Ricontrollare un'edizione, rieseguire i controlli | no | no | sì |
 | Decidere l'esito di un'edizione | no | no | sì |
