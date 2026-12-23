@@ -158,7 +158,7 @@ describe('confronto di una fonte con le schede', () => {
     const dati = post.mock.calls[0][1] as FormData
     expect(dati.get('modulo')).toBe('confronto-fonte-schede')
     expect(dati.get('fonte')).toBe('3')
-    expect(modulo.find('a[href="/amministrazione?scheda=moduli"]').exists()).toBe(true)
+    expect(modulo.find('a[href="/amministrazione?scheda=moduli&modulo=enricher/confronto-fonte-schede"]').exists()).toBe(true)
   })
 
   it('REQ-ARR-27 le fonti arrivano anche come elenco semplice', async () => {
@@ -170,6 +170,6 @@ describe('confronto di una fonte con le schede', () => {
       return { results: [] }
     })
     const { wrapper } = await monta(ArricchimentiPannello)
-    expect(wrapper.findAll('select option').map(o => o.text())).toEqual(['scegli una fonte', 'Sola'])
+    expect(wrapper.findAll('.modulo select option').map(o => o.text())).toEqual(['scegli una fonte', 'Sola'])
   })
 })

@@ -6,7 +6,7 @@ vi.mock('../src/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../src/api')>()), get: vi.fn(), post: vi.fn(),
 }))
 import * as api from '../src/api'
-import { descriviVita } from '../src/esplora'
+import { descriviVita, morteNelPeriodo } from '../src/esplora'
 import { azzeraSessione } from '../src/sessione'
 import EsploraView from '../src/views/EsploraView.vue'
 import { monta, simulaApi } from './aiuti'
@@ -58,6 +58,24 @@ describe('Solo persone in vita', () => {
     await vi.waitFor(() => expect(wrapper.find('.esito-vita').text()).toContain('41 perché senza date'))
   })
 
+  it('REQ-ANA-35 senza periodo avvisa anche se una parte dei documenti è datata; con il periodo offre le date ereditate', async () => {
+    const eredi = (p: Record<string, string>) => {
+      const e = conVita(p)
+      e.disponibili.documenti = { totale: 5, datati: 3, non_datati: 2, date_ereditate: { origini: { documento: 3, fonte: 2 }, ampiezza_media_ereditate_anni: 9 } }
+      e.esclusi = { documenti_non_datati: p.dal && !p.date ? 2 : 0, documenti_fuori_periodo: 0, periodo: !!p.dal }
+      return e
+    }
+    simulaApi(api as never, { ...risposte(), 'esplora/': eredi })
+    const { wrapper } = await monta(EsploraView, {}, '/esplora?vita=possibili')
+    expect(wrapper.text()).toContain('senza, chi è citato nei 2 documenti senza data resta sempre')
+    expect(wrapper.find('.vita-cronache').exists()).toBe(false)
+    const { wrapper: w2, router } = await monta(EsploraView, {}, '/esplora?dal=1265&al=1267&vita=possibili')
+    expect(w2.text()).not.toContain('Scegli un periodo')
+    await w2.find('.vita-cronache button').trigger('click')
+    await vi.waitFor(() => expect(router.currentRoute.value.query.date).toBe('ereditate'))
+    await vi.waitFor(() => expect(w2.find('.vita-cronache').exists()).toBe(false))
+  })
+
   it('REQ-ANA-35 senza periodo né documenti datati si dice che cosa manca; senza date nell\'ambito la scelta non c\'è', async () => {
     simulaApi(api as never, { ...risposte(), 'esplora/': (p: Record<string, string>) => {
       const e = conVita(p); e.disponibili.anni = null; return e } })
@@ -67,6 +85,27 @@ describe('Solo persone in vita', () => {
     simulaApi(api as never, risposte(0))
     const { wrapper: w2 } = await monta(EsploraView, {}, '/esplora')
     expect(w2.find('.solo-in-vita').exists()).toBe(false)
+  })
+
+  it('REQ-ANA-35 chi muore dentro il periodo resta segnato con l\'anno, solo con la modalità accesa', async () => {
+    simulaApi(api as never, risposte())
+    const { wrapper } = await monta(EsploraView, {}, '/esplora?dal=1265&al=1269&vita=possibili', { GraphCanvas: false })
+    await vi.waitFor(() => expect(wrapper.find('.morti-nel-periodo').text()).toContain('(1268)'))
+    await vi.waitFor(() => expect(wrapper.find('.legenda-morti').text()).toContain('morte nel periodo'))
+    for (const indirizzo of ['/esplora?dal=1265&al=1269', '/esplora?dal=1255&al=1267&vita=possibili', '/esplora?vita=possibili']) {
+      const { wrapper: w } = await monta(EsploraView, {}, indirizzo, { GraphCanvas: false })
+      await vi.waitFor(() => expect(w.find('.grafo-canvas').exists()).toBe(true))
+      expect(w.find('.legenda-morti').exists()).toBe(false)
+    }
+  })
+
+  it('REQ-ANA-35 la morte cade nel periodo solo se vi cade per intero', () => {
+    expect(morteNelPeriodo(galvano, 1268, 1268)).toBe('1268')
+    expect(morteNelPeriodo(galvano, null, 1270)).toBe('1268')
+    expect(morteNelPeriodo(galvano, null, null)).toBe('')
+    expect(morteNelPeriodo({ ...galvano, morte: [1265, 1270] }, 1260, 1267)).toBe('')
+    expect(morteNelPeriodo({ ...galvano, morte: [1265, 1266] }, 1260, 1267)).toBe('1265/1266')
+    expect(morteNelPeriodo({ ...galvano, morte: null }, 1260, 1267)).toBe('')
   })
 
   it('REQ-ANA-35 indirizzo e parole delle date', () => {

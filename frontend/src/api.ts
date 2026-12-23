@@ -38,7 +38,7 @@ export interface FonteInElenco {
   id: number; slug: string; nome: string; titolo_portale: string; nome_scelto: boolean; portale: string; indirizzo: string
   tipo: string; curatori: string; licenza: string; corpus: string[]
   copertura: [string | null, string | null]; redazione: [string | null, string | null]
-  /** da dove vengono le date (REQ-ARR-30): '' | manuale | tei | catalogo | documenti | testo; nota con chi lo dice */
+  /** da dove vengono le date (REQ-UI-45): '' | manuale | tei | catalogo | documenti | testo; nota con chi lo dice */
   datazione?: { copertura: string; redazione: string; nota: string }
   gruppo: number | null; ordine: number | null; attiva: boolean; disattivata_motivo: string; versioni: number
   in_uso: { id: number; etichetta: string; importata: string; esito: string; fissata: boolean } | null
@@ -738,6 +738,8 @@ export interface Presenze { archivio: string; presenze: Presenza[]; tappe: Tappa
 export interface ModuloArricchimento {
   nome: string; titolo: string; descrizione: string; file: string; avviso: string; documentazione: string
   versione: string; riferimenti: string[]
+  /** su che cosa lavora, che cosa fa in una riga, che cosa ne esce (REQ-UI-45) */
+  gruppo?: string; breve?: string; produce?: string; ultimo?: Arricchimento | null
   parametri: { nome: string; tipo: 'anno' | 'si/no' | 'fonte'; etichetta: string; predefinito: number | boolean | null }[]
 }
 /** Un'esecuzione di un modulo, con chi l'ha avviata e com'è andata. */

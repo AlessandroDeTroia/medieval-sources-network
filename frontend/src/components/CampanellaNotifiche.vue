@@ -8,6 +8,7 @@ import { useRouter } from 'vue-router'
 import type { Notifica, TipoNotifica } from '../api'
 import { usaAttesa } from '../attesa'
 import { caricaElenco, elenco, nonLette, quando, segnaLette } from '../notifiche'
+import { vaiAllaRiga } from '../riga'
 import Rotella from './Rotella.vue'
 
 const ICONE: Record<TipoNotifica, Component> = {
@@ -39,7 +40,7 @@ async function tutteLette() {
 async function vai(n: Notifica) {
   aperto.value = false
   if (!n.letta) await segnaLette([n.id]).catch(() => {})
-  if (n.collegamento) await router.push(n.collegamento)
+  if (n.collegamento) await vaiAllaRiga(router, n.collegamento)
 }
 
 function fuori(ev: MouseEvent) {

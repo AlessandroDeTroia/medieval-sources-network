@@ -9,7 +9,7 @@
      basso, che mostra sempre tutto l'arco e dove ci si trova. Trascinando sulle colonne si sceglie il periodo. La
      finestra non cambia la rete: solo il periodo la cambia. -->
 <script setup lang="ts">
-import { ChevronLeft, ChevronRight, Maximize2, ScanSearch, ZoomIn, ZoomOut } from 'lucide-vue-next'
+import { CalendarCheck, ChevronLeft, ChevronRight, Maximize2, ScanSearch, ZoomIn, ZoomOut } from 'lucide-vue-next'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { ANNI_MINIMI, ampiezza, dentro, ingrandisci, intorno, passoTacche, sposta, uguali, type Finestra } from '../tempo'
 import IconaAzione from './IconaAzione.vue'
@@ -221,6 +221,9 @@ const banda = computed(() => {
           <template v-else>In vista <strong>{{ intervallo(finestra!) }}</strong><template v-if="periodo"> · periodo scelto <strong>{{ intervallo(periodo) }}</strong></template></template>
         </p>
         <div v-if="zoomabile" class="zoom" role="group" aria-label="Zoom della linea del tempo">
+          <!-- lo zoom non cambia la rete: chi ha stretto la finestra pensando di sì ha qui il passo che manca (REQ-ANA-31) -->
+          <IconaAzione v-if="ingrandita && !(periodo && uguali(periodo, finestra!))" class="usa-vista" :icona="CalendarCheck" testo="Usa questi anni" lato="destra" variante="tenue"
+                       :etichetta="`Calcola la rete sugli anni in vista: ${intervallo(finestra!)}`" @click="emit('period', finestra!.da, finestra!.a)" />
           <IconaAzione :icona="ChevronLeft" etichetta="Anni precedenti" variante="tenue" lato="destra" :disabilitato="finestra!.da === limiti!.da" @click="scorri(-1)" />
           <IconaAzione :icona="ZoomOut" etichetta="Riduci: più anni in vista" variante="tenue" lato="destra" :disabilitato="!ingrandita" @click="zoom(2)" />
           <IconaAzione :icona="ZoomIn" etichetta="Ingrandisci: meno anni in vista" variante="tenue" lato="destra" :disabilitato="ampiezza(finestra!) <= ANNI_MINIMI" @click="zoom(0.5, periodo && banda ? (Math.max(periodo.da, finestra!.da) + Math.min(periodo.a, finestra!.a)) / 2 : undefined)" />
@@ -272,7 +275,7 @@ const banda = computed(() => {
       Clic su un anno per sceglierlo come periodo; Maiusc+clic per estenderlo; trascina sulle colonne per scegliere più anni.
       <template v-if="zoomabile">Per ingrandire: {{ compatta ? 'la rotellina' : 'Ctrl (o Cmd) e la rotellina' }}, i pulsanti, o la striscia in basso, che mostra tutto l'arco (altezze attenuate):
       trascinane i bordi per stringere gli anni in vista, il centro per spostarti. L'altezza delle colonne si misura sugli anni in vista;
-      lo zoom non cambia la rete, il periodo sì.</template></details>
+      lo zoom non cambia la rete, il periodo sì: «Usa questi anni» sceglie come periodo gli anni in vista.</template></details>
     </figcaption>
   </figure>
 </template>

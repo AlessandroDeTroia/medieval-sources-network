@@ -85,6 +85,24 @@ def test_arricchimento_in_errore(amministratore, client_amministratore):
     assert n.collegamento == "/amministrazione?scheda=arricchimenti"
 
 
+@pytest.mark.req("REQ-UI-44")
+def test_dalla_notifica_e_dall_attivita_alla_riga(amministratore, client_amministratore):
+    from apps.notifications.attivita import alla_riga
+    from apps.prosopography.models import Arricchimento
+    f = SimpleUploadedFile("rotto.rds", b"non e' un file R")
+    client_amministratore.post("/api/arricchimenti/", {"modulo": "regesta-imperii", "file": f}, format="multipart")
+    riga = f"/amministrazione?scheda=arricchimenti&lavoro={Arricchimento.objects.get().pk}"
+    notifiche = client_amministratore.get("/api/notifiche/").json()["notifiche"]
+    assert [n["collegamento"] for n in notifiche if n["tipo"] == "arricchimento"] == [riga]
+    for elenco in ("/api/attivita/", "/api/attivita/registro/?stato=tutte"):
+        voci = client_amministratore.get(elenco).json()["attivita"]
+        assert [a["collegamento"] for a in voci if a["tipo"] == "arricchimento"] == [riga]
+    edizioni = "/amministrazione?scheda=edizioni"
+    assert alla_riga(edizioni, "edizione:12") == f"{edizioni}&edizione=12"
+    assert alla_riga(f"{edizioni}&q=ra04", "edizione:12") == f"{edizioni}&q=ra04"      # già preciso: resta com'è
+    assert alla_riga(edizioni, "catalogo") == edizioni and alla_riga("/", "fonte:3") == "/" and alla_riga("", "") == ""
+
+
 def test_arricchimento_finito_senza_chi_l_ha_avviato(amministratore, versione):
     from apps.prosopography.models import Arricchimento
     lavoro = Arricchimento.objects.create(modulo="sconosciuto")

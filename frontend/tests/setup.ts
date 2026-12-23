@@ -30,6 +30,9 @@ vi.mock('sigma', () => {
     kill() { this.killed = true }
     refresh() { this.refreshes++; return this }
     resize() { return this }
+    getDimensions() { return { width: 800, height: 500 } }
+    scaleSize(n = 1) { return n }
+    createCanvas() { return document.createElement('canvas') }
     setSetting(k: string, v: unknown) { this.impostazioni[k] = v; return this }
     getCamera() { return this.camera }
     getBBox() { return { x: [0, 1], y: [0, 1] } }

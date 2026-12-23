@@ -20,6 +20,11 @@ periodo scelto**.
 - **Si confronta il documento, non solo il periodo.** Con il periodo 1240–1260, Federico II resta nella rete, ma solo con
   gli atti fino al 1250. Un atto del 1255 che lo nomina non lo lega a nessuno.
 - **Gli anni di nascita e di morte sono compresi.** Il confronto si fa sugli anni, non sui giorni.
+- **Chi muore dentro il periodo resta, con un segno** (scelta del 23 dicembre 2026). Con il periodo 1265–1267 Manfredi,
+  morto nel 1266, è nella rete: nel grafo ha un cerchio tratteggiato e l'anno accanto al nome. Contano gli atti datati fino
+  al 1266; una cronaca con data ereditata conta per intero, perché non si sa a quale anno si riferisca ogni passo. Il segno
+  c'è solo se la data di morte cade per intero nel periodo: con «morto tra il 1265 e il 1270» e il periodo fino al 1267 non
+  si può dire.
 - **Le date imprecise valgono per tutta la loro ampiezza.** «Morto nel XIII secolo» vale fino al 1300. Se Wikidata ha più
   date dello stesso tipo, vale l'intervallo che le contiene tutte. La modalità toglie solo chi le date escludono.
 - **Con una sola data la vita si limita a 100 anni.** È una convenzione larga, non una stima: evita che chi ha solo la
@@ -39,7 +44,12 @@ persone con date.
 - **Con un periodo** i documenti senza data restano fuori, come sempre. Con le date ereditate entrano, e la vita si
   confronta con la parte del periodo coperto dall'opera che cade negli anni scelti. In una cronaca questo toglie i legami
   tra persone di generazioni diverse descritti in `docs/date-ereditate.md`, ma solo tra chi ha date.
-- **Senza un periodo** non c'è un tempo con cui confrontare: chi è citato in un documento senza data resta.
+- **Senza un periodo** non c'è un tempo con cui confrontare: chi è citato in un documento senza data resta. La pagina
+  avvisa e chiede di scegliere gli anni.
+- **Gli anni in vista sulla linea del tempo non sono il periodo** (REQ-ANA-31): stringere la finestra non cambia la rete.
+  «Usa questi anni» sceglie come periodo quelli in vista.
+- **Un'opera senza data e senza periodo coperto** non entra in nessun periodo, nemmeno con le date ereditate: il periodo
+  coperto si dichiara nel pannello di amministrazione (`docs/date-ereditate.md`).
 
 ## Dove vale
 
