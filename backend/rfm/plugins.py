@@ -345,17 +345,27 @@ def _non_marcati():
 
 
 register(PluginInfo(
-    kind="enricher", name="non-marcati", version="0.1.0", factory=_non_marcati,
+    kind="enricher", name="non-marcati", version="0.2.0", factory=_non_marcati,
     description="Cerca in una fonte i nomi di persone, luoghi e gruppi già noti al portale ma non marcati, e ne fa "
-                "menzioni inferite da convalidare; cerca le date scritte nel testo e non marcate (anno, mese, giorno, "
+                "menzioni inferite da convalidare; impara dalle edizioni già marcate a riconoscere anche nomi mai visti, "
+                "e li propone; cerca le date scritte nel testo e non marcate (anno, mese, giorno, "
                 "indizione) e le propone come date dei passi",
-    references=["Nadeau e Sekine 2007, doi:10.1075/li.30.1.03nad", "Cappelli 1930", "Pratesi 1979",
+    references=["Nadeau e Sekine 2007, doi:10.1075/li.30.1.03nad", "Collins 2002, doi:10.3115/1118693.1118694",
+                "Cappelli 1930", "Pratesi 1979",
                 "TEI P5 §13.4 (att.datable)"],
     documentazione="docs/non-marcati.md",
     opzioni=[
         Opzione("nomi", "si/no", "Cercare i nomi non marcati", True,
                 "Solo forme già lette nelle fonti, di una sola scheda, di almeno quattro lettere; per le persone solo "
                 "nomi pieni. Diventano menzioni inferite, fuori dalle reti finché non si convalidano."),
+        Opzione("nomi_nuovi", "si/no", "Cercare anche nomi mai visti", True,
+                "Impara dalle edizioni già marcate come si presenta un nome e propone quelli che nessuna fonte ha ancora "
+                "marcato, una proposta per nome, da decidere in Amministrazione → Proposte. Aggiunge da uno a pochi "
+                "minuti."),
+        Opzione("precisione_minima", "numero", "Quota minima di nomi mai visti giusti", 0.7,
+                "Prima di proporre, il modulo si mette alla prova sulle edizioni marcate e tiene solo i punteggi con cui "
+                "almeno questa quota era giusta. Più alta: meno proposte, più sicure. Un tipo che non ci arriva non si "
+                "propone.", minimo=0.5, massimo=0.99),
         Opzione("date", "si/no", "Cercare le date non marcate", True,
                 "Anno dopo una formula («anno Domini», «anno ab incarnatione», «nel»), in cifre, numeri romani o "
                 "parole latine, con giorno, mese e indizione della stessa clausola; date in italiano dei regesti."),

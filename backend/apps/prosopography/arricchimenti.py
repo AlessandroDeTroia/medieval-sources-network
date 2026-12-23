@@ -125,11 +125,12 @@ MODULI: dict[str, Modulo] = {m.nome: m for m in [
            produce="proposte"),
     Modulo("non-marcati", "Nomi e date non marcati",
            "Cerca nella fonte i nomi di persone, luoghi e gruppi già noti al portale ma non marcati, e ne fa menzioni "
-           "inferite da convalidare (fuori dalle reti finché non si convalidano); cerca le date scritte e non marcate "
-           "e le propone come date dei passi, da accettare in Amministrazione → Proposte. Si può rieseguire: ciò che "
+           "inferite da convalidare (fuori dalle reti finché non si convalidano); impara dalle edizioni già marcate a "
+           "riconoscere anche nomi mai visti e li propone, uno per nome; cerca le date scritte e non marcate "
+           "e le propone come date dei passi. Le proposte si decidono in Amministrazione → Proposte. Si può rieseguire: ciò che "
            "è già stato rivisto resta.",
            _non_marcati, parametri=(Parametro("fonte", "fonte", "Fonte"),), documentazione="docs/non-marcati.md",
-           gruppo=UNA_FONTE, breve="Trova nel testo nomi già noti e date che l'edizione non ha marcato.",
+           gruppo=UNA_FONTE, breve="Trova nel testo nomi, noti o mai visti, e date che l'edizione non ha marcato.",
            produce="menzioni inferite e proposte"),
     Modulo("disambiguazione", "Menzioni tra schede omonime",
            "Quando lo stesso nome porta a più schede («Troia» in Puglia o in Asia Minore), sceglie per ogni menzione "
