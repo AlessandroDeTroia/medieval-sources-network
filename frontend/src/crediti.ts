@@ -29,3 +29,22 @@ export const RILASCIO = { versione: '0.0.1', data: '2026-12-01' } as const
 export const CREDITI_TESTO = `${CREDITI.portale}, implementato da ${CREDITI.autore} (${CREDITI.email}, ORCID ${CREDITI.orcid}) `
   + `con la collaborazione del ${CREDITI.collaborazione} (${CREDITI.collaborazioneUrl}) nel contesto del progetto `
   + `${CREDITI.progetto} (${CREDITI.progettoUrl})`
+
+/** I progetti a cui il portale è legato, nella pagina «Il progetto» (REQ-UI-49): testi ricavati dai loro siti. */
+export const PROGETTI_COLLEGATI = [
+  {
+    nome: 'CESURA', url: 'https://www.cesura.info', sottotitolo: 'Centro Europeo di Studi su Umanesimo e Rinascimento Aragonese',
+    descrizione: "Associazione senza scopo di lucro, costituita nel 2017, che promuove convegni, seminari, progetti di ricerca e pubblicazioni sull'Umanesimo, sul Rinascimento e sul Regno di Napoli in età aragonese.",
+    legame: 'Medieval Sources Network nasce nel suo contesto ed è realizzato per il Centro.',
+  },
+  {
+    nome: 'Textor', url: 'https://www.cesura.info/textor/', sottotitolo: 'Edizioni digitali di CESURA',
+    descrizione: "Ambiente per pubblicare edizioni critiche digitali di testi medievali e umanistici in TEI-XML, ideato da Fulvio Delle Donne: testo, traduzione, apparato, commento e manoscritti si leggono affiancati.",
+    legame: 'Da Textor il portale legge soprattutto le cronache. A sua volta la ricerca integrata di Textor interroga le persone e i passi di Medieval Sources Network.',
+  },
+  {
+    nome: 'Mezzogiorno medievale', url: 'https://mezzogiornomedievale.unina.it/', sottotitolo: 'Sistema informativo a cura di Roberto Delle Donne',
+    descrizione: "Raccoglie e rende interrogabile la documentazione sulla storia del Mezzogiorno d'Italia dal secolo VIII al XVI, a partire dalle edizioni che ricostruiscono i documenti angioini distrutti nel 1943.",
+    legame: 'Da qui vengono i documenti: registri, codici diplomatici, cartulari, con date e luoghi già normalizzati.',
+  },
+] as const

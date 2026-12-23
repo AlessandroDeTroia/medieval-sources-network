@@ -96,6 +96,7 @@ header.site {
 nav.principale { display: flex; gap: .2rem; flex: 1; justify-content: center; }
 nav.principale a { display: inline-flex; flex-direction: column; align-items: center; gap: .1rem; min-width: 4.5rem;
   text-decoration: none; color: var(--muted); padding: .35rem .6rem .3rem; border-bottom: 3px solid transparent; font-size: .82rem; border-radius: 6px 6px 0 0; }
+nav.principale .etichetta { white-space: nowrap; }
 nav.principale a:hover { background: var(--highlight); color: var(--ink); }
 nav.principale a.attiva { color: var(--ink); border-color: var(--rubric); }
 /* numero delle proposte da decidere sulla voce del menu (REQ-UI-32), come il contatore della campanella */
@@ -182,12 +183,15 @@ button:disabled { opacity: .5; cursor: default; }
   * { scroll-behavior: auto !important; transition: none !important; animation: none !important; }
 }
 
+/* Con sette sezioni il nome per esteso non ci sta accanto al menu: resta la sigla */
+@media (max-width: 1240px) {
+  .brand-lungo { display: none; }
+  .brand-corto { display: inline; }
+}
 /* Schermi medi: solo icone, con nome accessibile e suggerimento (REQ-UI-19) */
 @media (max-width: 899px) {
   nav.principale .etichetta { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   nav.principale a { min-width: 2.9rem; padding: .5rem .55rem; }
-  .brand-lungo { display: none; }
-  .brand-corto { display: inline; }
 }
 /* Telefono: le sezioni scendono in una barra fissa in basso, a portata di pollice */
 @media (max-width: 640px) {
