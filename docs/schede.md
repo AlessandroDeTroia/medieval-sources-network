@@ -204,8 +204,7 @@ coreferenza, che i segnali di Django non vedono. Le relazioni del profilo, che s
 revisione, si leggono ogni volta.
 
 **Un indice solo (REQ-UI-38).** Per ogni scheda si tengono in cache tipo, stato, identificazione, numero di menzioni e
-fonti. Ogni combinazione di filtri, le faccette e l'ordine si ricavano da lì, senza ricontare le menzioni; solo la ricerca
-nel nome e nelle forme interroga il database. Se elenco e faccette arrivano insieme a cache vuota, il conto lo fa uno solo
+fonti. Ogni combinazione di filtri, le faccette e l'ordine si ricavano da lì, senza ricontare le menzioni. Se elenco e faccette arrivano insieme a cache vuota, il conto lo fa uno solo
 e l'altro lo aspetta. Le schede hanno una generazione della cache loro: decidere una relazione o leggere un dato da
 Wikidata non la fa salire.
 
@@ -257,9 +256,44 @@ fonti con 3 versioni ciascuna, con diagnosi di circa 100 KB per versione (stesso
 | scheda più citata: riassunto | 1.519 | 987 | 444 | 15 |
 | scheda più citata: menzioni | 666 | 190 | 649 | 196 |
 
-La prima richiesta dopo una modifica dei dati costa di più, perché prepara l'indice che serve a tutte le altre.
+A freddo vuol dire subito dopo una modifica dei dati: chi apre l'elenco per primo prepara l'indice che serve a tutti.
 
-A freddo vuol dire subito dopo una modifica dei dati. Il primo che apre l'elenco paga il conto, gli altri no.
+### Mentre si importa o si rilegge (REQ-NF-20)
+
+Le misure qui sopra valgono a base ferma. Durante un'importazione, una rilettura o i controlli le schede si scrivono di
+continuo, e ogni scrittura faceva buttare via l'indice: chi apriva l'elenco o toccava un filtro faceva ricontare ogni volta
+tutte le menzioni. Ora:
+
+- **I conti sono per versione.** Quante volte e in che anni una versione cita ogni scheda si conta una volta e resta in
+  cache 30 giorni. Si riconta solo la versione di cui cambiano menzioni o documenti. Cambiare una scheda, un identificativo
+  o un'altra fonte non tocca i conti.
+- **Prepara chi scrive, non chi legge.** Un compito della coda o un comando calcola l'elenco nuovo e solo dopo lo mette al
+  posto di quello di prima, al più ogni 30 secondi e quando il compito finisce. Intanto chi legge trova pronto quello di
+  prima. Se il lavoro si interrompe, dopo due minuti ci pensa chi apre la pagina. Ciò che si cambia dal portale si vede
+  sempre subito.
+- **La ricerca è in memoria.** Nomi e forme di tutte le schede stanno in cache e si scorrono lì.
+
+Misure del 23 dicembre 2026 sulla stessa base sintetica (54.000 schede, 1.575.000 menzioni), con Redis, tre processi web e
+un programma che intanto salva circa 40 schede al secondo. Ogni apertura chiede insieme elenco e conteggi, cambiando filtro
+o ricerca:
+
+| | Prima | Dopo |
+|---|---|---|
+| tempo mediano | 6.906 ms | 73 ms |
+| il più lento | 7.272 ms | 513 ms |
+| dopo una modifica fatta dal portale | circa 2.300 ms | circa 700 ms |
+
+La prima apertura in assoluto, a cache vuota, conta ancora tutto: 3,8 s sulla stessa base. Succede dopo
+l'installazione di questa modifica o se si svuota la cache.
+
+**Misurare sul server.** Il comando legge soltanto, e dura una decina di secondi più il tempo dei conti:
+
+```bash
+docker compose exec web python manage.py misura_schede
+```
+
+Dice quanto pesano le tabelle, la memoria data a PostgreSQL, i lavori in corso, se l'indice è pronto, quanto costa ogni passo
+da capo e con la cache, e quante volte l'elenco è stato rifatto mentre misurava.
 
 ## API
 

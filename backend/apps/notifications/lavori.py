@@ -35,6 +35,7 @@ class Compito(Task):
     def __call__(self, *args, **kwargs):
         from django.db import transaction
 
+        from apps.networks.cache import chiudi_sospesi
         from apps.notifications import avanzamento as av
         from rfm import avanzamento
 
@@ -51,6 +52,8 @@ class Compito(Task):
                     return risultato
         except avanzamento.Interrotto:
             return {"stato": "interrotto"}
+        finally:                                           # ciò che ha scritto si vede appena finisce (REQ-NF-20)
+            chiudi_sospesi()
 
 
 def _eager() -> bool:

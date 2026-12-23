@@ -556,7 +556,7 @@ def riporta(da: SourceVersion, a: SourceVersion) -> dict:
         relazioni.applica(a)
     a.meta = {**(a.meta or {}), "lavoro_riportato": {"da": da.pk, **esito}}
     a.save(update_fields=["meta"])
-    invalida()
+    invalida(versioni=[a.pk])
     return esito
 
 

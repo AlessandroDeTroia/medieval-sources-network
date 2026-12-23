@@ -246,7 +246,7 @@ def _costruisci(version: SourceVersion, corpus, connector, stored: Path, trigger
                 surface=m.surface[:500], source_key=m.key or "", provenance=m.provenance, resp=m.resp, cert=m.cert)
         for m in corpus.mentions if m.entity_id in entity_map], batch_size=2000)
     esito = letto() if letto else None
-    invalida()                                  # bulk_create non manda i segnali: le cache vanno rifatte
+    invalida(versioni=[version.pk])                                  # bulk_create non manda i segnali: le cache vanno rifatte
 
     # primo controllo della versione: registrato, con le anomalie e le decisioni predefinite
     run = start_run(ValidationRun.Scope.VERSION, trigger, version)

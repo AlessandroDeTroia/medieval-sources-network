@@ -321,7 +321,7 @@ def aggiungi(utente, segmento: int, soggetto: int, oggetto: int, tipo: str, cert
 
 def _invalida() -> None:
     from apps.networks.cache import invalida
-    invalida()
+    invalida(versioni=())
 
 
 def relazioni(filtri: dict):

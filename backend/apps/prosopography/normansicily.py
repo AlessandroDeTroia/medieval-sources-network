@@ -77,5 +77,5 @@ def aggiorna(fetch: ns.Fetch = ns.http_fetch) -> dict:
             conteggi[d["tipo"]] += 1
     DatoEsterno.objects.bulk_create(nuovi, batch_size=1000)
     from apps.networks.cache import invalida
-    invalida()                                       # bulk_create non manda i segnali
+    invalida(versioni=())                                       # bulk_create non manda i segnali
     return dict(conteggi)

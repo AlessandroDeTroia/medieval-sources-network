@@ -93,7 +93,7 @@ def nomi(versione, segmenti) -> dict:
                                  cert=Cert.MEDIUM if t.cert == "medium" else Cert.LOW))
             per_tipo[t.tipo] += 1
     Mention.objects.bulk_create(nuove, batch_size=2000)
-    invalida()                                   # bulk_create non manda i segnali: le cache vanno rifatte
+    invalida(versioni=[versione.pk])             # bulk_create non manda i segnali: le cache vanno rifatte
     return {"forme_nel_dizionario": len(diz), "forme_scartate": diz.scartate, "menzioni_inferite": len(nuove),
             "per_tipo": dict(per_tipo), "inferite_rifatte": rifatte}
 
