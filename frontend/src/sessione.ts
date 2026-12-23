@@ -1,7 +1,7 @@
 // Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516), AGPL-3.0-or-later
 // Stato della sessione: chi è collegato e se il portale è riservato (installazioni di prova).
 import { computed, ref } from 'vue'
-import { STATIC, get, post } from './api'
+import { STATIC, csrf, get, post } from './api'
 
 export interface Sessione {
   autenticato: boolean
@@ -27,18 +27,28 @@ export function sezionePubblica(s: Sessione, nome: string): boolean {
 }
 let caricata: Promise<Sessione> | null = null
 
-/** Legge lo stato dal server (una volta; `forza` per rileggerlo). Nella versione dimostrativa non c'è sessione. */
+/** Legge lo stato dal server (una volta; `forza` per rileggerlo; una lettura fallita si ripete alla richiesta
+ *  successiva). Nella versione dimostrativa non c'è sessione. */
 export function caricaSessione(forza = false): Promise<Sessione> {
   if (STATIC) return Promise.resolve(sessione.value)
   if (!caricata || forza) {
-    caricata = get<Sessione>('sessione/')
+    const lettura: Promise<Sessione> = get<Sessione>('sessione/')
       .then(s => (sessione.value = s))
-      .catch(() => sessione.value)
+      .catch(() => {
+        if (caricata === lettura) caricata = null
+        return sessione.value
+      })
+    caricata = lettura
   }
   return caricata
 }
 
 export async function accedi(utente: string, password: string): Promise<Sessione> {
+  // l'accesso vuole il cookie CSRF, che arriva con la lettura della sessione: in un browser senza cookie, o dove
+  // è stato cancellato dopo, la si aspetta o la si ripete. Una lettura ancora in corso non deve finire dopo
+  // l'accesso, perché rimetterebbe lo stato di prima.
+  await caricaSessione()
+  if (!csrf()) await caricaSessione(true)
   sessione.value = await post<Sessione>('sessione/accedi/', { utente, password })
   caricata = Promise.resolve(sessione.value)
   return sessione.value
