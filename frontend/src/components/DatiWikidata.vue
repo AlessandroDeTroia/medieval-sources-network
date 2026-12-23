@@ -90,7 +90,7 @@ async function decidi(d: DatoEsterno, esito: 'accettato' | 'rifiutato') {
       <a href="https://creativecommons.org/licenses/by/4.0/" rel="noopener" target="_blank">CC BY 4.0</a>), letta il {{ r.lettura }}.
       Date e titoli sono come li scrive il progetto, che non indica la fonte di ogni singolo dato: vanno controllati.
     </p>
-    <p v-if="r.proposte" class="tag attenzione">{{ r.proposte }} {{ r.archivio === 'geonames' ? (r.proposte === 1 ? 'luogo proposto' : 'luoghi proposti') : r.proposte === 1 ? 'parentela proposta' : 'parentele proposte' }} per la base comune: {{ sessione.amministratore ? 'decidi qui sotto' : 'le decide un amministratore' }}</p>
+    <p v-if="r.proposte" class="tag attenzione">{{ r.proposte }} {{ r.archivio === 'geonames' ? (r.proposte === 1 ? 'luogo proposto' : 'luoghi proposti') : r.proposte === 1 ? 'parentela proposta' : 'parentele proposte' }} per la base comune: {{ sessione.amministratore ? 'decidi qui sotto' : r.archivio === 'geonames' ? 'decide un amministratore' : 'le decide un amministratore' }}</p>
     <template v-for="g in r.gruppi" :key="g.tipo">
       <h3>{{ TITOLI[g.tipo] }}</h3>
       <ul class="esterni">
