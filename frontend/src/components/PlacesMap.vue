@@ -20,10 +20,12 @@ const props = defineProps<{
   scelto?: number | null
   /** testo del suggerimento per i luoghi accesi, per esempio «3 frasi con Manfredi» */
   note?: Record<number, string>
-  /** colore dei luoghi accesi secondo il tipo di legame (REQ-UI-15); senza, il rosso della rubrica */
+  /** colore dei luoghi secondo il tipo di legame, lo stesso della legenda (REQ-UI-15, REQ-ANA-37); senza, il blu dei luoghi */
   colori?: Record<number, string>
+  /** luoghi da tenere sopra gli altri e sempre visibili: quelli legati da più di una citazione, che sono pochi */
+  rilievo?: number[]
 }>()
-const emit = defineEmits<{ select: [id: number] }>()
+const emit = defineEmits<{ select: [id: number]; deselect: [] }>()
 const el = ref<HTMLDivElement | null>(null)
 const sfondo = ref<'tessere' | 'semplice'>('tessere')
 const tessereInArrivo = ref(false)
@@ -55,20 +57,22 @@ function draw(inquadra = true) {
   if (!map) return
   layer?.remove()
   const accesi = props.accesi ? new Set(props.accesi) : null
-  const luogo = cssVar('--place', '#1d5b7a'), rubrica = cssVar('--rubric', '#b0391d'), spento = cssVar('--graph-muted', '#c4cad0')
+  const rilievo = new Set(props.rilievo)
+  const luogo = cssVar('--place', '#1d5b7a'), spento = cssVar('--graph-muted', '#c4cad0')
   const bordo = cssVar('--surface', '#ffffff')
-  // sopra il luogo scelto, poi gli accesi; a pari condizione i meno citati, che i grandi altrimenti coprirebbero
-  const piano = (id: number) => (props.scelto === id ? 2 : accesi?.has(id) ? 1 : 0)
+  // sopra il luogo scelto, poi gli accesi e quelli in rilievo; a pari condizione i meno citati, che i grandi altrimenti coprirebbero
+  const piano = (id: number) => (props.scelto === id ? 3 : accesi?.has(id) ? 2 : rilievo.has(id) ? 1 : 0)
   const ordinati = [...props.places].sort((a, b) => piano(a.id) - piano(b.id) || (b.weight ?? 1) - (a.weight ?? 1))
   cerchi = []
   layer = L.layerGroup(ordinati.map(p => {
     const acceso = accesi?.has(p.id), io = props.scelto === p.id
-    const colore = io ? luogo : accesi ? (acceso ? props.colori?.[p.id] ?? rubrica : spento) : luogo
+    const colore = accesi && !acceso && !io ? spento : props.colori?.[p.id] ?? luogo
     const segno = L.circleMarker([p.lat, p.lon], {
-      renderer: tela, pane: PIANO, color: io ? cssVar('--ink', '#1c2127') : bordo, weight: io ? 3 : .8,
+      renderer: tela, pane: PIANO, bubblingMouseEvents: false,       // il clic su un luogo non è anche un clic sullo sfondo
+      color: io ? cssVar('--ink', '#1c2127') : bordo, weight: io ? 3 : .8,
       fillColor: colore, fillOpacity: accesi && !acceso && !io ? .45 : .8,
     })
-    cerchi.push({ segno, peso: p.weight ?? 1, almeno: io ? RAGGIO_SCELTO : acceso ? RAGGIO_ACCESO : 0 })
+    cerchi.push({ segno, peso: p.weight ?? 1, almeno: io ? RAGGIO_SCELTO : acceso || (!accesi && rilievo.has(p.id)) ? RAGGIO_ACCESO : 0 })
     return segno
       .bindTooltip(`${p.label}${p.weight ? ` (${p.weight})` : ''}${props.note?.[p.id] ? ` · ${props.note[p.id]}` : ''}`)
       .on('click', () => emit('select', p.id))
@@ -102,6 +106,7 @@ onMounted(() => {
   map.createPane(PIANO).style.zIndex = '450'
   tela = L.canvas({ pane: PIANO, tolerance: TOLLERANZA })
   map.on('zoomend', ridimensionaCerchi)
+  map.on('click', () => emit('deselect'))           // sullo sfondo: via la scelta, come nel grafo
   if (props.semplice || STATIC) {                 // la versione dimostrativa non può caricare tessere esterne
     void sfondoSemplice()
   } else {
@@ -124,7 +129,7 @@ watch(() => [props.places, tema.value], () => {
   draw(ora !== inquadrati)
   inquadrati = ora
 })
-watch(() => [props.accesi, props.scelto, props.note, props.colori], () => draw(false), { deep: true })
+watch(() => [props.accesi, props.scelto, props.note, props.colori, props.rilievo], () => draw(false), { deep: true })
 /** Dopo un cambio di disposizione (grafo e mappa affiancati) la mappa ricalcola le sue misure. */
 function ridimensiona() { map?.invalidateSize() }
 let osserva: ResizeObserver | null = null

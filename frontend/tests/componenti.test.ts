@@ -80,6 +80,23 @@ describe('Mappa dei luoghi', () => {
     w.unmount()
   })
 
+  it('REQ-ANA-37 ogni luogo ha il colore del suo legame, quelli in rilievo stanno sopra, e un clic sullo sfondo toglie la scelta', async () => {
+    const mappa = (L as unknown as { mappa: Record<string, ReturnType<typeof vi.fn>> }).mappa
+    vi.mocked(L.circleMarker).mockClear()
+    const w = mount(PlacesMap, { props: { places: luoghi, colori: { 1: '#aa0000', 2: '#0000aa' }, rilievo: [1] } })
+    const segni = () => vi.mocked(L.circleMarker).mock.calls.slice(-2).map(c => c[1] as unknown as { fillColor: string; bubblingMouseEvents: boolean })
+    expect(segni().map(s => s.fillColor)).toEqual(['#0000aa', '#aa0000'])            // Lucera sopra, anche se più citata
+    await w.setProps({ scelto: 2 })
+    expect(segni().map(s => s.fillColor)).toEqual(['#aa0000', '#0000aa'])            // il luogo scelto tiene il suo colore
+    await w.setProps({ scelto: null, accesi: [2] })
+    expect(segni()[0].fillColor).not.toBe('#aa0000')                                 // con una persona scelta gli altri si spengono
+    expect(segni()[1].fillColor).toBe('#0000aa')
+    expect(segni().every(s => s.bubblingMouseEvents === false)).toBe(true)           // il clic su un luogo non arriva allo sfondo
+    mappa.on.mock.calls.filter(c => c[0] === 'click').at(-1)![1]()
+    expect(w.emitted('deselect')).toHaveLength(1)
+    w.unmount()
+  })
+
   it('REQ-ANA-04 tessere di OpenStreetMap: server unico e Referer con la sola origine del sito', () => {
     const w = mount(PlacesMap, { props: { places: luoghi } })
     const [url, opzioni] = vi.mocked(L.tileLayer).mock.calls.at(-1)! as unknown as [string, { referrerPolicy: string; attribution: string }]
