@@ -242,7 +242,7 @@ def test_api_del_catalogo(db, portale, monkeypatch):
     assert r.status_code == 502 and "404" in r.json()["errore"]
 
 
-@pytest.mark.req("REQ-CON-08")
+@pytest.mark.req("REQ-CON-08", "REQ-AGG-01")
 def test_aggiornamento_notturno(db, portale, monkeypatch, settings):
     import apps.sources.catalogo as catalogo
     from apps.sources import tasks
