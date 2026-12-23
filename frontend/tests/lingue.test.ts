@@ -130,10 +130,36 @@ describe('Indirizzi e scelta', () => {
 })
 
 describe('Componenti', () => {
-  it('REQ-UI-57 il menu elenca ogni lingua col suo nome e dichiara in che lingua è scritto', () => {
-    const w = mount(SceltaLingua)
-    for (const l of LINGUE) expect(w.html()).toContain(l.nome)
-    expect(w.findAll('[lang]').map(e => e.attributes('lang'))).toEqual(expect.arrayContaining(['en', 'de', 'fr']))
+  it('REQ-UI-57 la tendina elenca ogni lingua col suo nome, segna quella in uso e porta alla stessa pagina con gli stessi filtri', async () => {
+    window.history.replaceState(null, '', '/esplora?vista=rete')
+    const w = mount(SceltaLingua, { attachTo: document.body })
+    const apri = w.find('button')
+    expect(w.find('#menu-lingua').exists()).toBe(false)
+    await apri.trigger('click')
+    expect(apri.attributes('aria-expanded')).toBe('true')
+    const voci = w.findAll('#menu-lingua a')
+    expect(voci.map(v => v.text())).toEqual(LINGUE.map(l => l.nome))
+    expect(voci.map(v => v.attributes('lang'))).toEqual(LINGUE.map(l => l.id))
+    expect(voci.map(v => v.attributes('href'))).toEqual(['/esplora?vista=rete', '/en/esplora?vista=rete', '/de/esplora?vista=rete', '/fr/esplora?vista=rete'])
+    expect(voci.filter(v => v.attributes('aria-current')).map(v => v.text())).toEqual(['Italiano'])
+    await voci[0].trigger('click')                                                         // quella in uso: si chiude e basta
+    expect(w.find('#menu-lingua').exists()).toBe(false)
+    w.unmount()
+    window.history.replaceState(null, '', '/')
+  })
+
+  it('REQ-UI-57 la tendina si chiude con Esc, che riporta al pulsante, e toccando altrove', async () => {
+    const w = mount(SceltaLingua, { attachTo: document.body })
+    const apri = w.find('button')
+    await apri.trigger('click')
+    await w.find('#menu-lingua a').trigger('keydown', { key: 'Escape' })
+    expect(w.find('#menu-lingua').exists()).toBe(false)
+    expect(document.activeElement).toBe(apri.element)
+    await apri.trigger('click')
+    document.body.click()
+    await w.vm.$nextTick()
+    expect(w.find('#menu-lingua').exists()).toBe(false)
+    w.unmount()
   })
 
   it('REQ-UI-57 l\'invito parla la lingua del browser e, se rifiutato, non torna', async () => {
