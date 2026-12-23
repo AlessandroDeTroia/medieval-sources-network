@@ -129,7 +129,9 @@ watch(f, () => {
 }, { deep: true })
 // subito, non al montaggio: l'elenco già visto c'è dal primo disegno e il browser ritrova il punto in cui si era
 void carica()
-onBeforeUnmount(() => { clearTimeout(attesa); ultima++; conti++ })
+// chi apre una scheda appena dopo aver scritto nella ricerca: la ricerca in attesa cambierebbe l'indirizzo e annullerebbe l'apertura
+const smettiDiGuardare = router.beforeEach(to => { if (to.path !== route.path) clearTimeout(attesa) })
+onBeforeUnmount(() => { smettiDiGuardare(); clearTimeout(attesa); ultima++; conti++ })
 
 function alterna<K extends keyof FiltriSchede>(k: K, v: Required<FiltriSchede>[K]) {
   f.value[k] = (f.value[k] === v ? '' : v) as Required<FiltriSchede>[K]
@@ -233,6 +235,8 @@ const archivi = (e: Entity) => e.external_ids.filter(x => !x.ignored && x.scheme
 </template>
 
 <style scoped>
+/* mentre arriva l'elenco nuovo, le schede in vista restano apribili: un clic non deve cadere nel vuoto */
+.attende[aria-busy='true'] > .carte { pointer-events: auto; }
 .testa { display: flex; align-items: baseline; gap: .8rem; flex-wrap: wrap; }
 .testa h1 { margin-bottom: .3rem; }
 .conto { margin: 0; }
