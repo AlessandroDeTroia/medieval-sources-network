@@ -29,7 +29,7 @@ const CATALOGO = [
     periodo: 'sec. XIII', tipo: 'narrativa', esito: 'nessuna novità: il contenuto coincide con la versione 4' }),
   ed({ id: 4, codice: 'ra99', titolo: 'Vol. XCIX', presente: false, periodo: '' }),
 ]
-const righe = (w: ReturnType<typeof mount>) => w.findAll('.righe li')
+const righe = (w: ReturnType<typeof mount>) => w.findAll('.righe > li')
 const codici = (w: ReturnType<typeof mount>) => righe(w).map(r => r.find('code').text())
 const faccetta = (w: ReturnType<typeof mount>, nome: string) => w.findAll('details').find(d => d.find('summary').text() === nome)!
 const valore = (w: ReturnType<typeof mount>, nome: string, testo: string) =>
@@ -244,7 +244,7 @@ describe('Edizioni e versioni insieme', () => {
     await w.find('.righe .versioni').trigger('click')
     expect(w.find('.righe .versioni').attributes('aria-expanded')).toBe('true')
     const dettaglio = () => w.find('.righe .fonte-versioni')
-    expect(dettaglio().findAll('tbody tr')).toHaveLength(2)
+    expect(dettaglio().findAll('.versione')).toHaveLength(2)
     post.mockResolvedValueOnce(fonte({ in_uso: 5, fissata: true, motivo: 'verifica', scelta_da: 'admin' }))
     await dettaglio().findAll('input[type=radio]')[1].setValue(true)
     await dettaglio().find('form.scelta textarea').setValue('verifica')

@@ -406,6 +406,12 @@ class SourceVersionViewSet(viewsets.ReadOnlyModelViewSet):
 
     TEXT_PAGE = 50
 
+    @action(detail=True, url_path="rete-cambiata")
+    def rete_cambiata(self, request, pk=None):
+        """Che cosa cambia nella rete della fonte rispetto alla versione precedente (REQ-AGG-07); ``null`` per la prima."""
+        from apps.networks.aggiornamenti import rete_cambiata
+        return Response({"cambi": rete_cambiata(self.get_object())})
+
     # ------------------------------------------------------------- revisione per edizione (REQ-VAL-G4)
     @staticmethod
     def _revisione(v: SourceVersion, per_gruppo: dict | None = None) -> dict:

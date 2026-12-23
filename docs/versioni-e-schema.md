@@ -1,7 +1,8 @@
 # Versioni di una fonte: quale si usa, che cosa cambia, se rispetta lo schema
 
 Requisiti: REQ-AGG-08 (versione in uso), REQ-VAL-16 (regressioni rispetto alla versione precedente),
-REQ-VAL-11 (validità rispetto allo schema dichiarato dalla fonte), REQ-AGG-02 (confronto tra versioni).
+REQ-VAL-11 (validità rispetto allo schema dichiarato dalla fonte), REQ-AGG-02 (confronto tra versioni),
+REQ-AGG-07 (reti toccate dagli aggiornamenti).
 
 ## Quale versione si usa
 
@@ -91,6 +92,22 @@ dell'importazione e non si confronta. Le tolleranze sono in `parametri.confronto
 Se la versione precedente non si legge più (file conservato mancante), il confronto registra l'errore e non
 blocca nulla.
 
+### Reti toccate (REQ-AGG-07)
+
+Accanto ai cambiamenti di ogni versione si legge che cosa cambia **nella rete della fonte**: persone nuove o in meno,
+legami nuovi, in meno o con un altro peso. Seguono le cinque **reti personali più toccate**, cioè le persone con più
+legami cambiati; se la versione è in uso, ognuna si apre in Esplora.
+
+- La rete è quella con cui parte Esplora: persone, co-presenza nella stessa frase, sola fonte in questione. Con altre
+  scelte (paragrafo, periodo, più fonti) i numeri possono essere diversi.
+- Le due reti si calcolano entrambe con le schede e le decisioni di oggi. Le differenze vengono quindi dalla fonte, non
+  dalle revisioni fatte tra una versione e l'altra.
+- Il confronto vale anche per una versione ferma in quarantena: aiuta a decidere se accettarla.
+- Per l'ultima versione si calcola aprendo le versioni dell'edizione; per le altre a richiesta. Il risultato resta nella
+  cache delle esplorazioni finché i dati non cambiano. Nella versione dimostrativa non c'è.
+
+Non dipende dalle reti salvate. Il codice è in `apps/networks/aggiornamenti.py`.
+
 ### Prova sui dati reali (13 dicembre 2026, base temporanea poi cancellata)
 
 Saba Malaspina, versione 6 rispetto alla 5:
@@ -159,14 +176,15 @@ Le prove sono del 13 dicembre 2026. Conformità: 1,0 per tutte le versioni.
   sostituiti o non verificabili, primi errori) e confronto con la precedente (cifre, passaggi di tipo, gruppi,
   identificativi persi, indicatori peggiorati). L'etichetta «in uso» indica la versione usata da reti ed Esplora.
 - **Amministrazione → Edizioni**, «versioni» sotto ogni edizione importata: tutte le versioni di ogni fonte con l'esito, la conformità allo schema
-  e i cambiamenti rispetto alla precedente; per gli amministratori, la scelta della versione.
+  e i cambiamenti rispetto alla precedente, nel testo e nella rete; per gli amministratori, la scelta della versione.
 - **Revisione**: le anomalie del confronto e dello schema, da decidere come le altre.
 
 API:
 
 - `GET /api/fonti/versioni-in-uso/`;
 - `POST /api/fonti/<id>/versione-in-uso/` con `versione` e `motivo`, solo amministratori;
-- `GET /api/versioni/<id>/`, con i campi `schema` e `confronto`.
+- `GET /api/versioni/<id>/`, con i campi `schema` e `confronto`;
+- `GET /api/versioni/<id>/rete-cambiata/`, i cambiamenti nella rete (`cambi`, vuoto per la prima versione).
 
 ## Che cosa manca
 
@@ -174,4 +192,3 @@ API:
   pyschematron, GPL-3.0-or-later). Va valutato a parte, per peso delle dipendenze.
 - Riancoraggio delle annotazioni ai passi cambiati (REQ-AGG-03).
 - Rielaborazione dei soli documenti cambiati (REQ-AGG-04).
-- Cruscotto delle reti toccate da una nuova versione (REQ-AGG-07).

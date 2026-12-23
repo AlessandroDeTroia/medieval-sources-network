@@ -8,7 +8,9 @@ import zipfile
 import pytest
 
 from apps.networks import explore as exploration
-from apps.quality.controls import revalidate_version, run_all
+from apps.networks.models import NetworkSpec
+from apps.networks.services import compute
+from apps.quality.controls import revalidate_version, run_all, validate_portal
 from apps.quality.models import Anomaly
 from apps.sources import versioni
 from apps.sources.services import import_version
@@ -153,3 +155,37 @@ def test_pannello_versioni_in_uso_api(versione, fonte, fixture_path, tmp_path, a
     assert r.status_code == 200 and r.json()["in_uso"] == v2.pk
     d = anonimo.get(f"/api/versioni/{v2.pk}/").json()
     assert d["confronto"]["precedente"] == versione.pk and "schema" in d
+
+
+@pytest.mark.req("REQ-AGG-07")
+def test_reti_toccate_da_una_nuova_versione(versione, fonte, fixture_path, tmp_path, anonimo):
+    url = "/api/versioni/{}/rete-cambiata/"
+    assert anonimo.get(url.format(versione.pk)).json() == {"cambi": None}    # prima versione: niente da confrontare
+    v2 = import_version(fonte, seconda_versione(fixture_path, tmp_path))      # «Gervasius» non è più una persona
+    c = anonimo.get(url.format(v2.pk)).json()["cambi"]
+    prima, dopo = (exploration._explore(exploration.parse({}), [v]) for v in (versione, v2))
+    coppie = [{(a, b): w for a, b, w in r["edges"]} for r in (prima, dopo)]
+    nodi = [{n[0] for n in r["nodes"]} for r in (prima, dopo)]
+    assert c["precedente"] == versione.pk
+    assert (c["persone"], c["legami"]) == (len(nodi[1]), len(coppie[1]))       # la rete che si apre in Esplora
+    assert (c["persone_nuove"], c["persone_perse"]) == (len(nodi[1] - nodi[0]), len(nodi[0] - nodi[1]))
+    assert (c["legami_nuovi"], c["legami_persi"]) == (len(coppie[1].keys() - coppie[0]), len(coppie[0].keys() - coppie[1]))
+    assert c["legami_persi"] + c["legami_cambiati"] > 0
+    assert 0 < len(c["piu_toccate"]) <= 5 and c["reti_personali"] >= len(c["piu_toccate"])
+    assert "Gervasio de Matino" in {p["nome"] for p in c["piu_toccate"]}
+
+
+@pytest.mark.req("REQ-AGG-07")
+def test_file_diverso_ma_rete_uguale(versione, fonte, fixture_path, tmp_path, anonimo):
+    copia = tmp_path / "v2.xml"
+    copia.write_text(fixture_path.read_text(encoding="utf-8") + "\n<!-- v2 -->\n", encoding="utf-8")
+    c = anonimo.get(f"/api/versioni/{import_version(fonte, copia).pk}/rete-cambiata/").json()["cambi"]
+    assert c["reti_personali"] == c["persone_nuove"] == c["persone_perse"] == 0 and c["piu_toccate"] == []
+
+
+@pytest.mark.req("REQ-VAL-51", "REQ-AGG-09")
+def test_i_controlli_non_si_fermano_con_una_rete_di_una_fonte_disattivata(versione, fonte, amministratore):
+    compute(NetworkSpec.objects.create(name="Persone", kinds=["person"]), [versione.pk])
+    versioni.attiva(fonte, False, "importata per errore", amministratore)
+    assert not validate_portal().error
+    assert not Anomaly.objects.filter(rule="rete_su_versione_superata").exists()

@@ -1,7 +1,7 @@
-// Versioni di una fonte: frasi brevi per dire che cosa cambia rispetto alla precedente (REQ-VAL-16)
-// e quale versione è in uso (REQ-AGG-08).
+// Versioni di una fonte: frasi brevi per dire che cosa cambia rispetto alla precedente, nel testo (REQ-VAL-16)
+// e nella rete (REQ-AGG-07), e quale versione è in uso (REQ-AGG-08).
 // Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516). AGPL-3.0-or-later.
-import type { RiassuntoConfronto, StatoVersioni } from './api'
+import type { ReteCambiata, RiassuntoConfronto, StatoVersioni } from './api'
 
 const n = (x: number | undefined) => x ?? 0
 const plur = (k: number, uno: string, molti: string) => `${k.toLocaleString('it-IT')} ${k === 1 ? uno : molti}`
@@ -30,4 +30,22 @@ export function cambiamenti(r: RiassuntoConfronto | null | undefined): string[] 
 /** La versione più recente quando quella in uso è stata fissata a una precedente. */
 export function piuRecente(s: StatoVersioni) {
   return s.fissata ? s.versioni.find(v => v.id === s.ultima) ?? null : null
+}
+
+type Legami = Pick<ReteCambiata, 'legami_nuovi' | 'legami_persi' | 'legami_cambiati'>
+/** «3 legami nuovi, 1 legame in meno»: i legami toccati, della rete intera o di una persona. */
+export function cambiLegami(c: Legami): string[] {
+  return [
+    ...(c.legami_nuovi ? [plur(c.legami_nuovi, 'legame nuovo', 'legami nuovi')] : []),
+    ...(c.legami_persi ? [plur(c.legami_persi, 'legame in meno', 'legami in meno')] : []),
+    ...(c.legami_cambiati ? [plur(c.legami_cambiati, 'legame con un altro peso', 'legami con un altro peso')] : []),
+  ]
+}
+/** Che cosa cambia nella rete della fonte; vuoto se è la stessa. */
+export function cambiRete(c: ReteCambiata): string[] {
+  return [
+    ...(c.persone_nuove ? [plur(c.persone_nuove, 'persona nuova', 'persone nuove')] : []),
+    ...(c.persone_perse ? [plur(c.persone_perse, 'persona in meno', 'persone in meno')] : []),
+    ...cambiLegami(c),
+  ]
 }

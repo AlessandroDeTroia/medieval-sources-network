@@ -204,7 +204,8 @@ def stale_networks() -> list[Finding]:
     newest: dict[int, SourceVersion] = {v.source_id: v for v in versioni_in_uso()}
     out = []
     for run in NetworkRun.objects.prefetch_related("versions__source").select_related("spec").order_by("pk"):
-        old = [v for v in run.versions.all() if newest[v.source_id].pk != v.pk]
+        # una fonte disattivata o con le sole versioni rifiutate non ha una versione in uso: niente con cui confrontare
+        old = [v for v in run.versions.all() if v.source_id in newest and newest[v.source_id].pk != v.pk]
         if old:
             out.append(Finding(
                 rule="rete_su_versione_superata", level=NETWORKS, target=f"rete-{run.pk}",

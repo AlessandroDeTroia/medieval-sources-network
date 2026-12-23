@@ -8,7 +8,7 @@ import * as api from '../src/api'
 import ConfrontoVersione from '../src/components/ConfrontoVersione.vue'
 import VersioniInUso from '../src/components/VersioniInUso.vue'
 import { azzeraSessione, sessione } from '../src/sessione'
-import { cambiamenti, piuRecente } from '../src/versioni'
+import { cambiRete, cambiamenti, piuRecente } from '../src/versioni'
 import { monta } from './aiuti'
 
 const get = api.get as unknown as ReturnType<typeof vi.fn>
@@ -56,9 +56,9 @@ describe('Pannello «Versioni in uso»', () => {
     expect(wrapper.text()).toContain('In uso l\'ultima versione importata')
     expect(wrapper.text()).toContain('Solo gli amministratori possono cambiarla')
     expect(wrapper.text()).toContain('556 menzioni cambiano tipo')
-    expect(wrapper.text()).toContain('prima versione')
+    expect(wrapper.text()).toContain('È la prima versione')
     expect(wrapper.find('input[type=radio]').exists()).toBe(false)
-    expect(wrapper.find('tr.in-uso').text()).toContain('in uso')
+    expect(wrapper.find('.versione.in-uso').text()).toContain('in uso')
   })
 
   it('REQ-AGG-08 l\'amministratore fissa una versione precedente solo con il motivo, poi torna all\'ultima', async () => {
@@ -188,5 +188,42 @@ describe('Fonti disattivate', () => {
     expect(wrapper.find('.attiva-fonte .avviso').text()).toContain('Fonte disattivata: «da rivedere»')
     expect(wrapper.find('.attiva-fonte button').exists()).toBe(false)
     expect(wrapper.find('.spegni').exists()).toBe(false)
+  })
+})
+
+describe('Reti toccate dagli aggiornamenti', () => {
+  const CAMBI: api.ReteCambiata = { precedente: 5, precedente_etichetta: '5', persone: 40, legami: 90, persone_nuove: 1, persone_perse: 2,
+    legami_nuovi: 0, legami_persi: 3, legami_cambiati: 1, reti_personali: 6, piu_toccate: [
+      { id: 11, nome: 'Manfredi', presente: true, legami_nuovi: 0, legami_persi: 2, legami_cambiati: 1 },
+      { id: 12, nome: 'Gallicus', presente: false, legami_nuovi: 0, legami_persi: 1, legami_cambiati: 0 }] }
+  const tre = () => stato({ versioni: [...stato().versioni.map(v => ({ ...v, confronto: RIASSUNTO })),
+    { id: 4, etichetta: '4', importata: '2026-11-01T10:00:00Z', esito: 'accettato', conformita_schema: null, confronto: null }] })
+  const rispondi = (fonte: api.StatoVersioni, cambi: () => unknown) => get.mockImplementation(async (p: string) =>
+    (p === 'fonti/versioni-in-uso/' ? [fonte] : { cambi: cambi() }))
+
+  it('REQ-AGG-07 per l\'ultima versione si vede subito, per le altre a richiesta; le persone si aprono in Esplora', async () => {
+    rispondi(tre(), () => CAMBI)
+    const { wrapper } = await monta(VersioniInUso)
+    expect(get.mock.calls.map(c => c[0])).toEqual(['fonti/versioni-in-uso/', 'versioni/6/rete-cambiata/'])
+    const [ultima, altra] = wrapper.findAll('.rete-toccata')
+    expect(ultima.findAll('ul')[0].findAll('li').map(x => x.text())).toEqual(['1 persona nuova', '2 persone in meno', '3 legami in meno', '1 legame con un altro peso'])
+    expect(ultima.text()).toContain('le 2 più cambiate su 6')
+    expect(ultima.findAll('details li')[0].text()).toContain('2 legami in meno, 1 legame con un altro peso')
+    expect(ultima.findAll('a').map(a => a.attributes('href'))).toEqual(['/esplora?fonti=3&persona=11'])   // chi è uscito non si apre
+    expect(altra.text()).toBe('Che cosa cambia nella rete')
+    await altra.find('button').trigger('click')
+    await vi.waitFor(() => expect(altra.findAll('details li')).toHaveLength(2))
+    expect(get).toHaveBeenLastCalledWith('versioni/5/rete-cambiata/')
+    expect(altra.find('a').exists()).toBe(false)                                // Esplora usa la versione in uso, non questa
+  })
+
+  it('REQ-AGG-07 rete uguale, errore e nuovo tentativo', async () => {
+    expect(cambiRete({ ...CAMBI, persone_nuove: 0, persone_perse: 0, legami_persi: 0, legami_cambiati: 0 })).toEqual([])
+    const esiti: unknown[] = [new Error('500 – errore'), { ...CAMBI, persone_nuove: 0, persone_perse: 0, legami_persi: 0, legami_cambiati: 0, reti_personali: 0, piu_toccate: [] }]
+    rispondi(stato(), () => { const e = esiti.shift(); if (e instanceof Error) throw e; return e })
+    const { wrapper } = await monta(VersioniInUso)
+    expect(wrapper.find('.rete-toccata .error').text()).toContain('500')
+    await wrapper.find('.rete-toccata button').trigger('click')
+    await vi.waitFor(() => expect(wrapper.find('.rete-toccata').text()).toContain('Resta la stessa'))
   })
 })

@@ -89,6 +89,14 @@ export interface RiassuntoConfronto {
   menzioni_aggiunte?: number; cambio_tipo?: number; cambio_voce?: number; identificativi_persi?: number
   indicatori_peggiorati?: number
 }
+/** Che cosa cambia nella rete di una fonte tra una versione e la precedente (REQ-AGG-07). */
+export interface ReteCambiata {
+  precedente: number; precedente_etichetta: string; persone: number; legami: number
+  persone_nuove: number; persone_perse: number; legami_nuovi: number; legami_persi: number; legami_cambiati: number
+  /** quante persone hanno almeno un legame toccato, e le più toccate; ``presente``: è ancora nella rete */
+  reti_personali: number
+  piu_toccate: { id: number; nome: string; presente: boolean; legami_nuovi: number; legami_persi: number; legami_cambiati: number }[]
+}
 /** Versione in uso di una fonte: l'ultima, o una precedente fissata con il motivo (REQ-AGG-08). */
 export interface StatoVersioni {
   fonte: number; titolo: string; slug: string; portale: string; in_uso: number | null; ultima: number | null
