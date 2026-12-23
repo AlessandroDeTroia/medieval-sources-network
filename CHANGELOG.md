@@ -13,6 +13,8 @@ nelle citazioni di Esplora è quella di [CITATION.cff](CITATION.cff). Lo stato d
 - Con il portale riservato si possono aprire a tutti, in sola lettura, anche le schede e le fonti con il lettore: `MSN_SEZIONI_PUBBLICHE=esplora,schede,fonti`. Ai visitatori non escono note, nomi di revisori, proposte e dati rifiutati; il testo intero si legge solo se la licenza dell'edizione lo permette. Le schede aperte entrano nei motori di ricerca, tranne quelle quasi vuote (`MSN_INDICE_MENZIONI`).
 - Il lettore mostra in testa titolo, curatori, licenza e rimando all'edizione.
 - La cache ha un tetto di memoria (`MSN_CACHE_MEMORIA`, 512 MB).
+- Motori di ricerca: la presentazione del progetto si legge anche senza JavaScript, i collegamenti condivisi hanno un'immagine, il DOI è nei dati strutturati, gli indirizzi inesistenti rispondono 404 e il `noindex` delle pagine di servizio si può leggere. Interfaccia e backend vanno ricostruiti insieme: `docker compose up -d --build`.
+- Le pagine non si spostano più mentre si aprono.
 
 ## 0.5.0 – 23 dicembre 2026
 

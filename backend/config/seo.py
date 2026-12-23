@@ -36,11 +36,17 @@ from apps.prosopography import schede
 from apps.prosopography.models import Entity, ExternalId
 from apps.sources import versioni
 from apps.sources.models import Source, SourceVersion
-from config import pubblico
+from config import presentazione, pubblico
 
 PORTALE = "Medieval Sources Network"
 PER_FILE = 50_000          # limite del protocollo sitemaps.org per ogni file
 DESCRIZIONE_MAX = 160      # oltre, i motori di ricerca di solito tagliano la descrizione nei risultati
+# DOI di tutte le versioni del portale (CITATION.cff): porta sempre alla più recente, quindi non cambia a ogni rilascio
+DOI = "https://doi.org/10.5281/zenodo.25577766"
+CODICE = "https://github.com/AlessandroDeTroia/medieval-sources-network"
+# immagine delle anteprime nei social e nelle chat (frontend/public, disegnata da frontend/scripts/anteprima.mjs)
+ANTEPRIMA = "/anteprima.png"
+ANTEPRIMA_TESTO = "Medieval Sources Network: reti sociali nelle fonti medievali"
 LICENZA_DATI = "https://creativecommons.org/licenses/by-nc-sa/4.0/"
 
 # pagine di servizio: utili a chi lavora, non a chi cerca (e diverse per ogni utente)
@@ -75,6 +81,7 @@ class Testata:
     dati: list[dict] = field(default_factory=list)
     intestazione: str = ""               # titolo visibile senza JavaScript
     collegamenti: list[tuple[str, str]] = field(default_factory=list)
+    testo: str = ""                      # HTML già pronto, per la pagina iniziale: la presentazione del progetto
 
 
 def base(request) -> str:
@@ -132,6 +139,26 @@ def _sito(radice: str) -> dict:
     }
 
 
+def _codice(radice: str) -> dict:
+    """Il software del portale con il suo DOI, come si cita (REQ-UI-52, CITATION.cff)."""
+    sito = _sito(radice)
+    return {"@type": "SoftwareSourceCode", "@id": f"{radice}/#codice", "name": PORTALE, "codeRepository": CODICE,
+            "identifier": {"@type": "PropertyValue", "propertyID": "DOI", "value": DOI.removeprefix("https://doi.org/"),
+                           "url": DOI},
+            **{k: sito[k] for k in ("creator", "contributor", "license")}}
+
+
+def _presentazione() -> str:
+    """La pagina «Il progetto» in HTML semplice, per chi non esegue JavaScript: nessun dato del portale."""
+    pezzi = [f"<p>{PORTALE} {escape(presentazione.APERTURA)}</p>"]
+    for titolo, paragrafi in presentazione.SEZIONI:
+        pezzi.append(f"<h2>{escape(titolo)}</h2>" + "".join(f"<p>{escape(p)}</p>" for p in paragrafi))
+    pezzi.append("<h2>I progetti collegati</h2>")
+    pezzi += [f'<p><a href="{escape(url)}">{escape(nome)}</a>. {escape(descrizione)} {escape(legame)}</p>'
+              for nome, url, descrizione, legame in presentazione.PROGETTI]
+    return "".join(pezzi)
+
+
 def _fonti_attive() -> int:
     return Source.objects.filter(attiva=True).count()
 
@@ -139,10 +166,13 @@ def _fonti_attive() -> int:
 def _home(radice: str) -> Testata:
     """La pagina iniziale presenta il progetto (REQ-UI-49): nessun dato del portale, si legge anche se è riservato."""
     pagina = {"@type": "AboutPage", "name": "Il progetto", "url": f"{radice}/", "inLanguage": "it",
-              "about": {"@id": f"{radice}/#sito"}}
+              "about": {"@id": f"{radice}/#sito"}, "mentions": {"@id": f"{radice}/#codice"}}
     altre = [("/fonti", "Fonti e corpus"), ("/schede", "Schede di persone, luoghi e gruppi")]
     return Testata(f"{PORTALE} – reti sociali nelle fonti medievali",
-                   _accorcia("Che cos'è Medieval Sources Network, perché esiste, chi lo fa e come si lega a CESURA, Textor e Mezzogiorno medievale."), "/", dati=[_sito(radice), pagina], intestazione=PORTALE,
+                   _accorcia("Persone, luoghi e gruppi nelle cronache e nei documenti del Mezzogiorno medievale: "
+                             "chi compare con chi, dove e quando, in reti da esplorare e citare."), "/",
+                   dati=[_sito(radice), pagina, _codice(radice)], intestazione=presentazione.TITOLO,
+                   testo=_presentazione(),
                    collegamenti=[("/esplora", "Esplora le reti"), *altre])
 
 
@@ -298,17 +328,28 @@ def html_testata(t: Testata, radice: str) -> str:
               f'<meta property="og:description" content="{escape(t.descrizione)}" />',
               f'<meta property="og:url" content="{escape(url)}" />',
               '<meta property="og:locale" content="it_IT" />',
-              '<meta name="twitter:card" content="summary" />']
+              f'<meta property="og:image" content="{escape(radice + ANTEPRIMA)}" />',
+              '<meta property="og:image:type" content="image/png" />',
+              '<meta property="og:image:width" content="1200" />',
+              '<meta property="og:image:height" content="630" />',
+              f'<meta property="og:image:alt" content="{ANTEPRIMA_TESTO}" />',
+              '<meta name="twitter:card" content="summary_large_image" />']
     if t.dati:
         righe.append(f'<script type="application/ld+json">{_json_ld(t.dati)}</script>')
     return "\n    ".join(righe)
 
 
 def html_corpo(t: Testata) -> str:
-    """Contenuto per chi legge senza JavaScript: titolo, descrizione e collegamenti scansionabili."""
+    """Contenuto per chi legge senza JavaScript: titolo, descrizione (o testo) e collegamenti scansionabili.
+
+    Sta dentro ``#app``, dove l'interfaccia lo sostituisce con la pagina vera appena parte, e non in ``<noscript>``, che
+    diversi programmi scartano quando estraggono il testo. Con JavaScript attivo non si vede (``.senza-js`` in
+    index.html), così la pagina non cambia aspetto mentre si apre.
+    """
     link = "".join(f'<li><a href="{escape(h)}">{escape(n)}</a></li>' for h, n in t.collegamenti)
-    return (f"<noscript><main><h1>{escape(t.intestazione or t.titolo)}</h1><p>{escape(t.descrizione)}</p>"
-            f"{f'<ul>{link}</ul>' if link else ''}<p>Per consultare il portale serve JavaScript.</p></main></noscript>")
+    testo = t.testo or f"<p>{escape(t.descrizione)}</p>"
+    return (f'<main class="senza-js"><h1>{escape(t.intestazione or t.titolo)}</h1>{testo}'
+            f"{f'<ul>{link}</ul>' if link else ''}<p>Per consultare il portale serve JavaScript.</p></main>")
 
 
 @require_GET
@@ -349,7 +390,10 @@ def _robots_pubblico() -> str:
     for sezione, regole in ROBOTS.items():
         if _sezione_aperta(sezione):
             righe += [f"Allow: /{sezione}$", *regole]
-    return "\n".join(["User-agent: *", "Disallow: /", *righe, "Allow: /assets/", "Allow: /favicon.svg$", "Crawl-delay: 5"]) + "\n\n"
+    # si leggono per trovarvi il «noindex»: bloccate, i motori non lo vedrebbero e potrebbero elencarle
+    righe += [r for p in ("/accedi", *SEMPRE_APERTE) for r in (f"Allow: {p}$", f"Allow: {p}?")]
+    return "\n".join(["User-agent: *", "Disallow: /", *righe, "Allow: /assets/", "Allow: /favicon.svg$", f"Allow: {ANTEPRIMA}$",
+                      "Crawl-delay: 5"]) + "\n\n"
 
 
 @require_GET
@@ -360,8 +404,9 @@ def robots_txt(request):
     elif _riservato():
         testo = "User-agent: *\nDisallow: /\n"
     else:
+        # le pagine di servizio (PRIVATE) non si bloccano: il loro «noindex» si deve poter leggere
         testo = ("User-agent: *\n"
-                 + "".join(f"Disallow: {p}\n" for p in ("/api/", "/api-auth/", "/admin/", *PRIVATE))
+                 + "".join(f"Disallow: {p}\n" for p in ("/api/", "/api-auth/", "/admin/"))
                  + "Allow: /\n\n"
                  + f"Sitemap: {radice}/sitemap.xml\n")
     return HttpResponse(testo, content_type="text/plain; charset=utf-8")

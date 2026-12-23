@@ -67,7 +67,7 @@ onBeforeUnmount(() => window.removeEventListener('scroll', segui))
 <template>
   <article class="progetto">
     <header>
-      <h1>Il progetto</h1>
+      <h1>Reti sociali nelle fonti medievali</h1>
       <p class="apertura-testo">{{ C.portale }} è un portale per studiare le reti sociali nelle fonti medievali. Legge le
         edizioni digitali di cronache e documenti, raccoglie le persone, i luoghi e i gruppi che vi sono citati e mostra
         chi compare con chi, dove e quando.</p>

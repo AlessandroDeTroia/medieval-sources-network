@@ -216,7 +216,8 @@ def test_motori_di_ricerca_trovano_schede_e_fonti_aperte(versione, ospite, setti
     e = _citata()
     robots = ospite.get("/robots.txt").content.decode()
     for riga in ("Allow: /schede$", "Allow: /schede/", "Disallow: /schede/*?", "Allow: /lettore/", "Allow: /api/entita/*/$",
-                 "Allow: /api/fonti/panoramica/$", "Allow: /assets/", "Crawl-delay: 5"):
+                 "Allow: /api/fonti/panoramica/$", "Allow: /assets/", "Allow: /accedi$", "Allow: /privacy$",
+                 "Allow: /anteprima.png$", "Crawl-delay: 5"):
         assert f"\n{riga}\n" in robots, riga
     assert "Allow: /revisione" not in robots and "Allow: /api/versioni/*/$" not in robots
     pagine = ospite.get("/sitemap-pagine.xml").content.decode()

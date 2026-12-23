@@ -75,6 +75,8 @@ grep -q '"database":true' "$LAVORO/salute.json"
 curl -fsS "$URL/api/progetto/" | grep -q "Alessandro De Troia"
 curl -fsS "$URL/" | grep -q "Medieval Sources Network"
 curl -fsSI "$URL/static/admin/css/base.css" >/dev/null
+curl -fsS "$URL/privacy" | grep -q 'class="senza-js"'                      # il testo scritto da Django arriva nella pagina
+test "$(curl -s -o /dev/null -w '%{http_code}' "$URL/pagina-inesistente")" = 404
 
 passo "Accesso riservato: senza accesso l'API risponde 401; account di prova e accesso"
 test "$(curl -s -o /dev/null -w '%{http_code}' "$URL/api/fonti/")" = 401
