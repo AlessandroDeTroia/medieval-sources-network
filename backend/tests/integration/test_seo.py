@@ -286,6 +286,15 @@ def test_la_pagina_iniziale_si_legge_senza_javascript(db, anonimo, settings):
 
 
 @pytest.mark.req("REQ-NF-13")
+def test_l_interfaccia_conosce_l_indirizzo_pubblico(db, anonimo, settings):
+    settings.MSN_URL_PUBBLICO = "https://network.cesura.info/"
+    for percorso in ("/", "/accedi"):                       # anche dalle pagine senza canonico si passa a quelle che l'hanno
+        assert '<meta name="msn-indirizzo-pubblico" content="https://network.cesura.info" />' in chiedi_testa(anonimo, percorso)
+    settings.MSN_URL_PUBBLICO = ""
+    assert "msn-indirizzo-pubblico" not in chiedi_testa(anonimo, "/")
+
+
+@pytest.mark.req("REQ-NF-13")
 def test_immagine_di_anteprima(db, anonimo, settings):
     settings.MSN_URL_PUBBLICO = "https://network.cesura.info"
     html = chiedi_testa(anonimo, "/")

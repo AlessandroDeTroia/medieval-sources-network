@@ -291,6 +291,9 @@ def _json_ld(dati: list[dict]) -> str:
 def html_testata(t: Testata, radice: str) -> str:
     righe = [f"<title>{escape(t.titolo)}</title>",
              f'<meta name="description" content="{escape(t.descrizione)}" />']
+    if getattr(settings, "MSN_URL_PUBBLICO", ""):
+        # l'interfaccia riscrive il canonico mentre si naviga: senza questo userebbe il dominio con cui si è entrati
+        righe.append(f'<meta name="msn-indirizzo-pubblico" content="{escape(radice)}" />')
     if not t.indicizza:
         righe.append('<meta name="robots" content="noindex, follow" />')
         return "\n    ".join(righe)
