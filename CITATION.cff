@@ -1,7 +1,7 @@
 cff-version: 1.2.0
 message: "Se usi questo software o i suoi risultati, citalo come indicato qui. If you use this software or its results, please cite it as below."
 title: "Medieval Sources Network"
-abstract: "Portale e suite di strumenti per l'analisi delle reti sociali nelle fonti medievali, narrative e documentarie. Sito implementato da Alessandro De Troia con la collaborazione del prof. Fulvio Delle Donne (https://www.fulviodelledonne.it) nel contesto del progetto CESURA (https://cesura.info)."
+abstract: "Portale e suite di strumenti per l'analisi delle reti sociali nelle fonti medievali, narrative e documentarie. Sito implementato da Alessandro De Troia con la collaborazione del prof. Fulvio Delle Donne (https://www.fulviodelledonne.it) nel contesto del progetto CESURA (https://www.cesura.info)."
 type: software
 authors:
   - family-names: "De Troia"

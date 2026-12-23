@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from 'vitest'
 import GraphCanvas from '../src/components/GraphCanvas.vue'
 import PlacesMap from '../src/components/PlacesMap.vue'
 import TimeLine from '../src/components/TimeLine.vue'
+import { RILASCIO } from '../src/crediti'
 import * as d from './dati'
 
 type Grafo = { order: number; size: number; getNodeAttributes: (n: string) => Record<string, unknown>; getEdgeAttributes: (a: string, b: string) => Record<string, unknown> }
@@ -132,7 +133,7 @@ describe('Mappa dei luoghi', () => {
 })
 
 describe('Guscio dell\'applicazione', () => {
-  it('REQ-NF-01 attribuzione in testata e piè di pagina, menu delle sette viste', async () => {
+  it('REQ-NF-01 REQ-NF-12 REQ-UI-48 attribuzione in testata e piè di pagina, menu delle sette viste', async () => {
     const { router } = await import('../src/router')
     const App = (await import('../src/App.vue')).default
     await router.push('/amministrazione')
@@ -146,8 +147,17 @@ describe('Guscio dell\'applicazione', () => {
     expect(w.find('.attribution').text()).toContain('CESURA')
     const link = w.findAll('.attribution a').map(a => a.attributes('href'))
     expect(link).toEqual(expect.arrayContaining(['mailto:alessandrodetroia@gmail.com', 'https://orcid.org/0009-0004-0661-6516',
-      'https://www.fulviodelledonne.it', 'https://cesura.info']))
+      'https://www.fulviodelledonne.it', 'https://www.cesura.info']))
     expect(w.find('footer').text()).toContain('AGPL-3.0-or-later')
+    // REQ-UI-48: come citare il portale, nella forma di Textor, con i due autori e l'indirizzo di CESURA
+    const testo = w.find('footer .come-citare').text().replace(/\s+/g, ' ')
+    const ente = 'CESURA – Centro Europeo di Studi su Umanesimo e Rinascimento Aragonese'
+    expect(testo).toMatch(/^Come citare\. Medieval Sources Network\. Portale per l'analisi/)
+    expect(testo).not.toContain('è tenuto a citarne')
+    expect(testo).toContain(`narrative e documentarie, ideato e realizzato per ${ente} da Alessandro De Troia e Fulvio Delle Donne, `
+      + `versione ${RILASCIO.versione}, https://network.cesura.info`)
+    expect(testo).toContain('Le edizioni restano dei rispettivi curatori')
+    expect(w.findAll('.come-citare a').map(a => a.attributes('href'))).toEqual(['https://www.cesura.info', 'https://network.cesura.info'])
     expect(w.findAll('nav a')).toHaveLength(6)
     expect(w.find('.demo').exists()).toBe(false)
     // REQ-NF-13: pagina di servizio, titolo breve e fuori dagli indici

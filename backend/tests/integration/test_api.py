@@ -125,7 +125,7 @@ def test_attribuzione_nell_api_e_nell_amministrazione(anonimo):
 def test_crediti_con_collaborazione_e_progetto(anonimo):
     data = anonimo.get("/api/progetto/").json()
     assert data["collaborazione"] == {"nome": "prof. Fulvio Delle Donne", "url": "https://www.fulviodelledonne.it"}
-    assert data["progetto"] == {"nome": "CESURA", "url": "https://cesura.info"}
+    assert data["progetto"] == {"nome": "CESURA", "url": "https://www.cesura.info"}
     for parte in ("Alessandro De Troia", "alessandrodetroia@gmail.com", "0009-0004-0661-6516",
                   "Fulvio Delle Donne", "CESURA"):
         assert parte in data["crediti"]

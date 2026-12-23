@@ -49,7 +49,7 @@ def test_pagina_iniziale_con_sito_e_dati_e_crediti(versione, anonimo, settings):
     sito = next(d for d in dati if d["@type"] == "WebSite")
     assert sito["creator"]["name"] == "Alessandro De Troia" and "0009-0004-0661-6516" in sito["creator"]["sameAs"]
     assert sito["contributor"]["name"] == "Fulvio Delle Donne" and sito["contributor"]["url"] == "https://www.fulviodelledonne.it"
-    assert sito["isPartOf"] == {"@type": "ResearchProject", "name": "CESURA", "url": "https://cesura.info"}
+    assert sito["isPartOf"] == {"@type": "ResearchProject", "name": "CESURA", "url": "https://www.cesura.info"}
     dataset = next(d for d in dati if d["@type"] == "Dataset")
     assert dataset["license"].endswith("by-nc-sa/4.0/") and len(dataset["description"]) >= 50
 
