@@ -24,6 +24,7 @@ Primo rilascio ufficiale del portale.
 ### Qualità e revisione
 
 - Anomalie della validazione con decisioni motivate; doppioni, schede omonime e metadati mancanti segnalati.
+- Schede che uniscono più persone segnalate, con la decisione «Dividi» ([docs/schede-da-dividere.md](docs/schede-da-dividere.md)).
 - Le decisioni prese a mano restano dopo una rilettura e nelle versioni nuove di una fonte.
 - In revisione si può anche adattare un dato o tenere entrambi.
 - I dati rinviati o rifiutati restano fuori dalle reti.
@@ -39,3 +40,8 @@ Primo rilascio ufficiale del portale.
 
 - Accesso riservato con Esplora e la pagina «Il progetto» aperte a tutti in sola lettura; API pubblica delle schede con chiave.
 - Installazione con Docker su x86_64 e ARM, copia notturna su Google Drive, controlli entro un server da 4 GB.
+
+### Dopo l'aggiornamento
+
+- Le migrazioni della base di dati partono da sé con `docker compose up -d --build`; poi vanno rieseguiti i controlli, perché compaiano le
+  anomalie nuove: `docker compose exec web python manage.py esegui_controlli`.
