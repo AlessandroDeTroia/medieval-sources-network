@@ -39,9 +39,15 @@ export const PRIVACY = {
 /** Il rilascio che si cita: versione e data sono quelle di CITATION.cff e di package.json (un test lo verifica). */
 export const RILASCIO = { versione: '0.5.0', data: '2026-12-23' } as const
 
+/** Il DOI di quel rilascio, assegnato da Zenodo dopo la pubblicazione: per un rilascio nuovo resta vuoto finché non c'è,
+ *  e le citazioni ne fanno a meno. Quello di tutte le versioni è in CITATION.cff. */
+export const DOI: string = 'https://doi.org/10.5281/zenodo.25577767'
+/** La versione con il suo DOI, come si scrive nelle citazioni. */
+export const VERSIONE_CITATA = `versione ${RILASCIO.versione}${DOI && `, ${DOI}`}`
+
 /** La citazione del portale in una riga, da copiare (REQ-UI-55): le stesse parole della pagina «Come citare». */
 export const CITAZIONE_TESTO = `${CREDITI.portale}. ${CITAZIONE.descrizione}, ideato e realizzato per ${CITAZIONE.ente} `
-  + `da ${CITAZIONE.autori}, versione ${RILASCIO.versione}, ${CITAZIONE.url}`
+  + `da ${CITAZIONE.autori}, ${VERSIONE_CITATA}, ${CITAZIONE.url}`
 
 /** I crediti in una frase, per esportazioni, citazioni e testi senza collegamenti. */
 export const CREDITI_TESTO = `${CREDITI.portale}, implementato da ${CREDITI.autore} (${CREDITI.email}, ORCID ${CREDITI.orcid}) `

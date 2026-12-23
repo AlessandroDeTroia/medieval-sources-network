@@ -12,7 +12,7 @@ import {
 } from 'lucide-vue-next'
 import { computed, ref, watch, type Component } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { CITAZIONE } from '../crediti'
+import { CITAZIONE, VERSIONE_CITATA } from '../crediti'
 import { STATIC, get, type Entity, type Menzione, type Page, type Passo, type ProfiloScheda, type VicinoScheda } from '../api'
 import { usaAttesa } from '../attesa'
 import CambiaTipo from '../components/CambiaTipo.vue'
@@ -220,7 +220,7 @@ const massimoFonte = computed(() => Math.max(1, ...(profilo.value?.fonti ?? []).
 // ------------------------------------------------------------------ citazione e indirizzo
 const indirizzo = computed(() => { try { return window.location.href.split('?')[0] } catch { return '' } })
 const citazione = computed(() => entity.value
-  ? `«${entity.value.label}», scheda ${entity.value.id}, in Medieval Sources Network, a cura di ${CITAZIONE.autori}, progetto CESURA, ${indirizzo.value} (consultata il ${new Date().toLocaleDateString('it-IT')}).`
+  ? `«${entity.value.label}», scheda ${entity.value.id}, in Medieval Sources Network, a cura di ${CITAZIONE.autori}, progetto CESURA, ${VERSIONE_CITATA}, ${indirizzo.value} (consultata il ${new Date().toLocaleDateString('it-IT')}).`
   : '')
 async function copia(testo: string, cosa: string) {
   try { await navigator.clipboard.writeText(testo); esito.value = `${cosa} copiata.` } catch { esito.value = `Copia non riuscita: ${testo}` }

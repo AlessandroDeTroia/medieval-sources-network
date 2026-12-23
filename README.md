@@ -1,5 +1,7 @@
 # Medieval Sources Network
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25577766.svg)](https://doi.org/10.5281/zenodo.25577766)
+
 **Ideazione, progettazione e sviluppo: Alessandro De Troia**
 alessandrodetroia@gmail.com · ORCID [0009-0004-0661-6516](https://orcid.org/0009-0004-0661-6516)
 
@@ -115,6 +117,8 @@ Ogni requisito del [catalogo](docs/requisiti.yml) che è presente nel codice è 
 
 Usa il pulsante *Cite this repository* di GitHub o il file [CITATION.cff](CITATION.cff).
 
-De Troia, A., & Delle Donne, F. (2026). *Medieval Sources Network* (versione 0.5.0). CESURA. https://network.cesura.info
+De Troia, A., & Delle Donne, F. (2026). *Medieval Sources Network* (versione 0.5.0). CESURA. https://doi.org/10.5281/zenodo.25577767
+
+Il DOI qui sopra è della versione 0.5.0; [10.5281/zenodo.25577766](https://doi.org/10.5281/zenodo.25577766) vale per tutte le versioni e porta alla più recente. Il portale si consulta su https://network.cesura.info.
 
 Copyright © 2026 Alessandro De Troia.

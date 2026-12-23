@@ -22,4 +22,12 @@ keywords:
   - medieval history
   - multilayer networks
 version: "0.5.0"
+doi: "10.5281/zenodo.25577767"
+identifiers:
+  - type: doi
+    value: "10.5281/zenodo.25577767"
+    description: "Versione 0.5.0"
+  - type: doi
+    value: "10.5281/zenodo.25577766"
+    description: "Tutte le versioni"
 date-released: 2026-12-23
