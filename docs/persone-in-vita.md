@@ -39,7 +39,7 @@ periodo scelto**.
 
 Molte persone delle fonti non sono identificate, o non hanno date in Wikidata: mancano soprattutto le persone attestate
 una volta (Fantoli et al. 2026, in `docs/wikidata.md`). Toglierle vorrebbe dire mostrare solo i personaggi famosi.
-Perciò **restano**, e la pagina dice quante sono. Togliendo la spunta «anche chi non ha date note» si vedono solo le
+Perciò **restano**, e la pagina dice quante sono. Togliendo la spunta «anche senza date» si vedono solo le
 persone con date.
 
 ## Documenti senza data

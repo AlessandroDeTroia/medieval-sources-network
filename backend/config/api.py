@@ -146,7 +146,7 @@ class AnomalySerializer(serializers.ModelSerializer):
         """Le decisioni possibili, ciascuna con il suo effetto sui dati (REQ-VAL-G9)."""
         from apps.quality.effetti import ETICHETTE, scelte, spiega
         o = self._oggetto(obj)
-        return [{"decisione": d, "etichetta": ETICHETTE[d], "effetto": spiega(o["tipo"], d)} for d in scelte(obj, o)]
+        return [{"decisione": d, "etichetta": ETICHETTE[d], "effetto": spiega(o["tipo"], d, obj)} for d in scelte(obj, o)]
 
 
 class ValidationRunSerializer(serializers.ModelSerializer):
@@ -948,7 +948,7 @@ class AnomalyViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.
         """La decisione finale, solo amministratori, con il suo effetto sui dati (REQ-VAL-G9): «accettare» (va bene),
         «rinviare» (fuori finché non si decide), «rifiutare» (escludi), «unire» per una coppia di schede,
         «tenere entrambi» (schede distinte, separate se erano unite), «adattare» (la correzione proposta dal controllo:
-        REQ-VAL-D1). Le segnalazioni restano come storia."""
+        REQ-VAL-D1), «dividere» per una scheda che riunisce più persone. Le segnalazioni restano come storia."""
         from apps.quality.effetti import decidi, scelte
         anomaly = self.get_object()
         decision = request.data.get("decision")
@@ -962,6 +962,15 @@ class AnomalyViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.
         except ValueError as exc:
             return Response({"errore": messaggio(exc)}, status=400)
         return Response({**AnomalySerializer(anomaly).data, "effetto": esito})
+
+    @action(detail=True, url_path="effetto-rete")
+    def effetto_rete(self, request, pk=None):
+        """Dopo «unire» o «dividere»: quanto cambiano centralità e comunità con la correzione (REQ-VAL-22)."""
+        from apps.networks.correzioni import effetto
+        try:
+            return Response(effetto(self.get_object()))
+        except ValueError as exc:
+            return Response({"errore": messaggio(exc)}, status=400)
 
 
 class ValidationRunViewSet(viewsets.ReadOnlyModelViewSet):

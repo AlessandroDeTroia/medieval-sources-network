@@ -126,8 +126,8 @@ volta sola (REQ-VAL-32).
 ## Come si usano
 
 - **Linea del tempo:** le ereditate ci sono sempre, in chiaro e tratteggiate, con la spiegazione nella didascalia.
-- **Periodo:** entrano solo se si spunta «usa anche le date ereditate» (parametro `date=ereditate` nell'indirizzo e
-  nell'impronta delle reti salvate). Con la scelta accesa, i cinque problemi compaiono elencati sotto il periodo.
+- **Periodo:** entrano solo se si sceglie «+ date ereditate», sopra la linea del tempo (parametro `date=ereditate` nell'indirizzo e
+  nell'impronta delle reti salvate). Con la scelta accesa, i cinque problemi si leggono accanto alla scelta.
 - **Rete calcolata:** accanto alla rete, la quota del peso ereditato e da dove viene.
 - **Lettore:** un documento senza data propria mostra la data ereditata, da quale livello e chi la dichiara.
 - **Persona nel tempo:** la linea della persona comprende le ereditate solo se sono accese, e allora è tratteggiata.

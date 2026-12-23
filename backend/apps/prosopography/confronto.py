@@ -180,7 +180,9 @@ def confronta(lavoro: Arricchimento) -> dict:
 
 
 def _gia_decise() -> set[tuple[int, int]]:
-    """Coppie già proposte (in attesa, accettate o rifiutate) o tenute distinte da un amministratore nella revisione."""
+    """Coppie già proposte (in attesa, accettate o rifiutate), tenute distinte da un amministratore nella revisione o
+    nate da una scheda che ha diviso."""
+    from apps.prosopography.divisioni import coppie_divise
     from apps.quality.models import Anomaly
     gia = {(p.entita_id, p.bersaglio_id) for p in Proposta.objects.filter(tipo="unisci")}
     distinte = (Anomaly.objects.filter(rule__in=["duplicato_candidato", "doppione_stessa_fonte"],
@@ -190,6 +192,7 @@ def _gia_decise() -> set[tuple[int, int]]:
         ids = (ev or {}).get("entita") or []
         if len(ids) == 2:
             gia.add((ids[0], ids[1]))
+    gia |= {tuple(c) for c in coppie_divise()}
     return gia | {(b, a) for a, b in gia}
 
 

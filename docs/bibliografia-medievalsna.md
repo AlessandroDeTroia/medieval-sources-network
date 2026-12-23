@@ -68,7 +68,7 @@ probabilmente una sola. Gli autori avvertono che le centralità sono molto sensi
 correggere e rifare l'analisi ([Rossi et al. 2014](https://core.ac.uk/download/50533644.pdf)). Lì persone e atti sono
 nodi di una rete a due modi, che conserva il ruolo di ciascuno.
 
-→ REQ-VAL-22 (nuovo), REQ-RET-05.
+→ REQ-VAL-22 ([schede-da-dividere.md](schede-da-dividere.md)), REQ-RET-05.
 
 ### Un archivio non è una società
 

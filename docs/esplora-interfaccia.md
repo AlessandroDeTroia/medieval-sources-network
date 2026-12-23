@@ -146,6 +146,10 @@ la testata, e ogni colonna scorre da sé (REQ-UI-33):
   altre note sono una voce sola («2 note sulla rete») che si apre sopra il grafo senza spostarlo. Prima queste righe stavano
   sopra il grafo: con quattro filtri, grafo e mappa affiancati e una finestra di 1440×800 il grafo scendeva a 377×161
   punti; ora ne ha 445×322, e 645×451 a tutta pagina;
+- **periodo, date ereditate e «solo persone in vita» stanno con la linea del tempo** (REQ-UI-50), non tra i filtri: agiscono
+  tutti sugli anni. I due campi restano, piccoli, perché su un arco di secoli un anno preciso non si prende dalle colonne,
+  e da tastiera le colonne non si usano. Spiegazioni e avvisi si aprono a richiesta, così la riga resta una; con la colonna
+  centrale stretta diventano due;
 - **la legenda dei legami sta dentro la rete** (REQ-UI-43), in alto a destra come quella della mappa: per un periodo è stata
   tra i filtri, dove si notava poco. Mostra quanti tipi di legame si vedono («Legami · 2 di 3») e li accende o li spegne; è
   aperta con la sola rete, chiusa accanto alla mappa e sul telefono;
@@ -276,8 +280,8 @@ in `frontend/tests/esplora.test.ts`.
 |---|---|---|
 | In alto | Base/Avanzata, Tutta pagina, Esporta; Indietro e Avanti | uguale |
 | Sopra il grafo | selettore delle domande; scelta della vista | uguale |
-| Sotto il grafo | filtri attivi come etichette rimovibili; note sulla rete; linea del tempo | anche dimensione, colore, peso minimo, nodi, componente principale |
-| Filtri | una fonte o tutte; periodo | ambito per portale, tipo, raccolta ed edizioni; «Che cosa collegare» (unità e tipi di nodi); inferenze; periodo |
+| Sotto il grafo | filtri attivi come etichette rimovibili; note sulla rete; periodo, date ereditate, persone in vita e linea del tempo | anche dimensione, colore, peso minimo, nodi, componente principale |
+| Filtri | una fonte o tutte | ambito per portale, tipo, raccolta ed edizioni; «Che cosa collegare» (unità e tipi di nodi); inferenze |
 | Grafo | misura e colore decisi dalla domanda; senza comandi di disposizione; «trova un nodo» anche fuori dalla rete disegnata; livelli delle relazioni dalla legenda o con «Relazioni»; clic su un legame | misura, colore, peso minimo, nodi disegnati, componente principale, passi della rete ego; comandi di disposizione; peso di ogni livello |
 | Viste | grafo, grafo e mappa, mappa; matrice solo con «Quali gruppi» | anche la matrice, con l'ordine a scelta, e «Analisi» |
 | Pannello | Lettura, Selezione (con le relazioni della scheda) | anche Misure e Livelli |
