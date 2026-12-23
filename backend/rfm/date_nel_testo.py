@@ -14,10 +14,12 @@ Come si legge:
 - **giorno e mese** nella stessa clausola, con il computo progressivo o romano (calende, none, idi:
   Cappelli 1930, pp. 11-14), con ``rfm.dates.giorno_e_mese``; in italiano «20 aprile 1239», «aprile 1239»;
 - l'**indizione** citata si confronta con quella della data trovata (stile bizantino per impostazione:
-  Cappelli 1930, pp. 6-8). Se concorda la certezza sale, se discorda scende e lo si dice: l'anno può essere
-  in un altro stile (ab incarnatione, fiorentino o pisano) che qui non si converte.
+  Cappelli 1930, pp. 6-8). Se concorda la certezza sale, se discorda scende e lo si dice;
+- lo **stile dell'anno** (Natività, Incarnazione, bizantino…) si riconduce a quello moderno con
+  ``rfm.stili_anno`` dove uno studio lo attesta per la cancelleria o il luogo; se resta incerto la data è un
+  intervallo. Non si convertono le date in italiano e gli anni in cifre arabe: possono essere già dell'editore.
 
-Calendario giuliano e anno come scritto nel testo, senza conversione di stile: lo dichiara l'evidenza.
+Calendario giuliano; l'evidenza dice se l'anno è come nel testo o ricondotto allo stile moderno.
 
 Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516). AGPL-3.0-or-later.
 """
@@ -28,12 +30,14 @@ import re
 from dataclasses import asdict, dataclass, field
 from datetime import date
 
-from rfm.dates import _MESE_RE, _mese, giorno_e_mese, indiction, indiction_in_text
+from rfm import stili_anno
+from rfm.dates import _MESE_RE, _mese, giorno_e_mese, indiction_in_text, indictions_in
 
 MODULO = "rfm.date_nel_testo"
-VERSIONE = "0.1"
+VERSIONE = "0.2"
 ANNO_MINIMO, ANNO_MASSIMO = 500, 1600
 FINESTRA = 90                    # caratteri dopo l'anno in cui cercare giorno, mese e indizione
+CONTESTO = 200                   # caratteri attorno all'anno in cui cercare luogo e cancelleria dell'atto
 
 # parole latine dei numeri, ordinali e cardinali, per radice; le più lunghe prima («nonagesim» prima di «non»)
 _PAROLE = {
@@ -98,7 +102,7 @@ class DataTrovata:
     testo: str
     not_before: str
     not_after: str
-    precisione: str              # anno, mese o giorno
+    precisione: str              # anno, mese, giorno o intervallo
     certezza: str                # high, medium o low (come le menzioni)
     metodo: str
     evidenza: dict = field(default_factory=dict)
@@ -181,8 +185,13 @@ def _intervallo(anno: int, mese: int | None = None, giorno: int | None = None) -
 
 
 def trova(testo: str, anno_minimo: int = ANNO_MINIMO, anno_massimo: int = ANNO_MASSIMO,
-          stile: str = "bizantina", occupati: list[tuple[int, int]] | None = None) -> list[DataTrovata]:
-    """Le date scritte nel testo, nell'ordine; ``occupati`` sono intervalli già marcati da saltare."""
+          stile: str = "bizantina", occupati: list[tuple[int, int]] | None = None,
+          stile_anno: str = stili_anno.AUTO, luogo: str | None = None,
+          data_editore: tuple[date, date] | None = None) -> list[DataTrovata]:
+    """Le date scritte nel testo, nell'ordine; ``occupati`` sono intervalli già marcati da saltare.
+
+    ``stile`` è quello dell'indizione, ``stile_anno`` quello dell'anno («auto»: dal luogo e dalla cancelleria).
+    ``luogo`` e ``data_editore`` sono il luogo e la data che l'edizione dà al documento."""
     out: list[DataTrovata] = []
     occupati = list(occupati or [])
 
@@ -231,9 +240,25 @@ def trova(testo: str, anno_minimo: int = ANNO_MINIMO, anno_massimo: int = ANNO_M
             mese = mese_solo
             evidenza["computo"] = "solo il mese"
         nb, na, prec = _intervallo(anno, mese, giorno)
+        concorda = None
+        if metodo == "cifre arabe":
+            evidenza["stile_anno"] = {"esito": "non convertita", "anno_scritto": anno,
+                                      "motivo": "anno in cifre arabe: può essere già normalizzato dall'editore"}
+        else:
+            da_qui = max(0, m.start() - CONTESTO)
+            letta = stili_anno.risolvi(anno, mese, giorno, testo=testo[da_qui:fine + CONTESTO],
+                                       punto=m.start() - da_qui, clausola=testo[m.start():fine] + clausola, luogo=luogo, stile=stile_anno,
+                                       indizione=n_ind, stile_indizione=stile, data_editore=data_editore)
+            evidenza["stile_anno"], concorda = letta["evidenza"], letta["indizione_concorda"]
+            if (letta["da"].isoformat(), letta["a"].isoformat()) != (nb, na):
+                nb, na = letta["da"].isoformat(), letta["a"].isoformat()
+                evidenza["calendario"] = "giuliano, anno ricondotto allo stile moderno"
+                if nb != na:
+                    prec = "intervallo"
         if n_ind:
-            attese = {indiction(date.fromisoformat(nb), stile), indiction(date.fromisoformat(na), stile)}
-            concorda = n_ind in attese
+            attese = indictions_in(nb, na, stile)
+            if concorda is None:
+                concorda = n_ind in attese
             evidenza["indizione"] = {"citata": n_ind, "stile": stile, "attesa": sorted(attese),
                                      "concorda": concorda}
             certezza = "high" if concorda else "low"
