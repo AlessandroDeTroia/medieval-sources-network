@@ -31,7 +31,7 @@ from apps.sources.models import Segment
 from rfm import multilivello as mm
 from rfm import relazioni as regole
 
-#: rapporto di Wikidata -> (tipo, la scheda del dato è il soggetto?)
+#: rapporto di un archivio esterno (Wikidata, Norman Sicily Project) -> (tipo, la scheda del dato è il soggetto?)
 WIKIDATA = {"padre": ("figlio-di", True), "madre": ("figlio-di", True), "figlio o figlia": ("figlio-di", False),
             "coniuge": ("coniuge-di", True), "fratello o sorella": ("fratello-di", True)}
 ORIGINE = {Provenance.EDITION: "fonte", Provenance.EDITORIAL: "fonte", Provenance.TRADITION: "fonte",
@@ -149,9 +149,11 @@ def dichiarate(versioni, tipi_schede, inferenze: bool, periodo, vista, esterni: 
             [DatoEsterno.Stato.ACCETTATO, DatoEsterno.Stato.PROPOSTA, DatoEsterno.Stato.INFORMATIVO]
         dati = (DatoEsterno.objects.filter(tipo=DatoEsterno.Tipo.PARENTELA, oggetto__isnull=False, stato__in=stati,
                                            entita__kind="person", oggetto__kind="person")
-                .values_list("pk", "entita_id", "oggetto_id", "rapporto", "stato"))
+                .values_list("pk", "entita_id", "oggetto_id", "rapporto", "stato", "archivio"))
+        # la stessa parentela in due archivi conta una volta: prima quella accettata, a parità quella di Wikidata
+        dati = sorted(dati, key=lambda d: (d[4] != DatoEsterno.Stato.ACCETTATO, d[5] != "wikidata", d[0]))
         visti = set()
-        for pk, e, o, rapporto, stato in dati:
+        for pk, e, o, rapporto, stato, archivio in dati:
             if rapporto not in WIKIDATA:
                 continue
             a, b = scheda(e), scheda(o)
@@ -167,7 +169,7 @@ def dichiarate(versioni, tipi_schede, inferenze: bool, periodo, vista, esterni: 
                 continue
             visti.add(k)
             tipo_scheda[a] = tipo_scheda[b] = "person"
-            legami.append(mm.Legame(a=a, b=b, tipo=codice, livelli=tuple(tipi[codice]["livelli"]), origine="wikidata",
+            legami.append(mm.Legame(a=a, b=b, tipo=codice, livelli=tuple(tipi[codice]["livelli"]), origine=archivio,
                                     certezza=Cert.MEDIUM, simmetrico=tipi[codice]["simmetrico"], prova=(f"w{pk}",),
                                     validato=stato == DatoEsterno.Stato.ACCETTATO))
     return legami, tipo_scheda

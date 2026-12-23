@@ -16,7 +16,7 @@ Il vecchio indirizzo `?scheda=relazioni` porta alla casella con le sole relazion
 | Schede | unire, separare, escludere o rimettere nelle reti una scheda (REQ-MOD-10) | studiosi, dalle decisioni personali | `decisioni-personali.md` |
 | Citazioni | marcare un tratto di un passo come una scheda (REQ-MOD-13) | studiosi, dal Lettore o dalla scheda | `proposte-citazioni.md` |
 | Date | una data scritta nel passo e non marcata (REQ-ARR-32) | il modulo «non-marcati» | `non-marcati.md` |
-| Wikidata | una parentela verso un'altra persona del portale (REQ-ARR-21) | la lettura di Wikidata | `wikidata.md` |
+| Archivi esterni | una parentela verso un'altra persona del portale (REQ-ARR-21, REQ-ARR-34) | la lettura di Wikidata o del Norman Sicily Project | `wikidata.md`, `norman-sicily.md` |
 | Relazioni | una relazione tra due schede letta in un passo (REQ-ARR-17) | moduli, fonti, studiosi | `relazioni-multilivello.md` |
 | Concordanze | lo stesso atto in due edizioni: stesso atto, regesto, copia o inserto, citato (REQ-VAL-32) | `proponi_concordanze`, solo amministratori | `abbinamento.md` |
 
@@ -33,7 +33,7 @@ ci sono i filtri comuni:
 - **stato**: da decidere, accettate, rifiutate, tutte. Per le relazioni, «accettate» vuol dire convalidate o
   corrette;
 - **cerca**: nomi delle schede, testo del passo, tipo di relazione, nota;
-- **fonte**: solo le fonti attive. Le schede e i dati da Wikidata non hanno una fonte, quindi con questo filtro si
+- **fonte**: solo le fonti attive. Le schede e i dati da archivi esterni non hanno una fonte, quindi con questo filtro si
   spengono;
 - **scheda**: si sceglie dal dettaglio di una voce, con l'imbuto accanto al nome. Si sceglie poi se la si vuole come
   scheda proposta (o soggetto), come bersaglio (o oggetto) o in ogni ruolo. Comprende le schede ricondotte a essa;

@@ -51,7 +51,7 @@ const divisi = computed(() => comunita.value ? divisiNotevoli(comunita.value) : 
         <legend class="sr-only">Che cosa raccogliere</legend>
         <label><input v-model="opzioni.copresenza" type="checkbox" /> co-presenza come livello</label>
         <label><input v-model="opzioni.deduzioni" type="checkbox" /> deduzioni di parentela</label>
-        <label>Wikidata <select v-model="opzioni.esterni" aria-label="Parentele di Wikidata">
+        <label>Archivi esterni <select v-model="opzioni.esterni" aria-label="Parentele da Wikidata e dal Norman Sicily Project">
           <option value="accettati">solo accettate</option><option value="tutti">anche da decidere</option><option value="no">nessuna</option>
         </select></label>
       </fieldset>

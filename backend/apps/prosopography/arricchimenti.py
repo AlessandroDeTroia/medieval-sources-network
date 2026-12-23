@@ -116,6 +116,14 @@ MODULI: dict[str, Modulo] = {m.nome: m for m in [
            "Date, cariche, eventi e parentele delle persone con un identificativo Wikidata, come dati esterni; "
            "le parentele nuove diventano proposte per gli amministratori.",
            _plugin("wikidata-biografie"), documentazione="docs/wikidata.md"),
+    Modulo("norman-sicily", "Date, titoli e parentele dal Norman Sicily Project",
+           "Date di nascita e morte, titoli e parentele delle persone che hanno lo stesso identificativo Wikidata nel "
+           "Norman Sicily Project, come dati esterni accanto a quelli di Wikidata; le parentele nuove diventano "
+           "proposte per gli amministratori. L'esito dice quante schede sono coperte.",
+           _plugin("norman-sicily"), documentazione="docs/norman-sicily.md",
+           avviso="Dati del Norman Sicily Project (Dawn Marie Hayes, Joseph Hayes e collaboratori), CC BY 4.0: vanno "
+                  "citati. Il progetto dice che la genealogia è indicativa e non completa, e non dà la fonte di ogni "
+                  "singola data o parentela."),
     Modulo("geo-wikidata", "Coordinate dei luoghi da Wikidata",
            "Coordinate (P625) per i luoghi con un identificativo Wikidata e senza coordinate; non tocca quelle "
            "della fonte.", _plugin("geo-wikidata"), documentazione="docs/installazione.md"),

@@ -75,7 +75,7 @@ class Legame:
     b: int
     tipo: str
     livelli: tuple[str, ...]
-    origine: str                      # fonte, modulo, studioso, wikidata, deduzione, copresenza
+    origine: str                      # fonte, modulo, studioso, wikidata, norman-sicily, deduzione, copresenza
     certezza: str = "high"
     simmetrico: bool = False
     prova: tuple[str, ...] = ()       # «f12» fattoide, «w7» dato esterno, «u…» unità di testo

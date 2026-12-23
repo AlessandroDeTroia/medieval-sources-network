@@ -33,12 +33,14 @@ def test_moduli_solo_per_amministratori(anonimo, client_studioso, client_amminis
     assert client_studioso.get("/api/arricchimenti/").status_code == 403
     moduli = {m["nome"]: m for m in client_amministratore.get("/api/arricchimenti/moduli/").json()}
     assert set(moduli) == {"relazioni-formule", "wikidata-biografie", "geo-wikidata", "geonames-wikidata",
-                           "concordanze-documenti", "regesta-imperii", "confronto-fonte-schede", "non-marcati"}
+                           "concordanze-documenti", "regesta-imperii", "confronto-fonte-schede", "non-marcati",
+                           "norman-sicily"}
     r = moduli["regesta-imperii"]
     assert "licenza" in r["avviso"] and "permesso" in r["avviso"] and r["file"].startswith("regesta_raw.rds")
     assert [p["nome"] for p in r["parametri"]] == ["da", "a", "geonames"] and r["versione"] == "0.1.0"
     assert "Westrich e Weber 2018" in r["riferimenti"] and r["documentazione"] == "docs/regesta-imperii.md"
-    assert all(m["avviso"] == "" for n, m in moduli.items() if n != "regesta-imperii")
+    assert "CC BY 4.0" in moduli["norman-sicily"]["avviso"]
+    assert all(m["avviso"] == "" for n, m in moduli.items() if n not in ("regesta-imperii", "norman-sicily"))
     assert {p.name for p in plugins.available() if p.kind == "enricher"} >= set(moduli)
 
 

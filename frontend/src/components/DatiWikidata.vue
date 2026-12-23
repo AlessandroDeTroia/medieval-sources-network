@@ -1,5 +1,6 @@
-<!-- Dati della scheda letti da Wikidata (REQ-ARR-20, REQ-ARR-21, REQ-UI-11): date, cariche, eventi e parentele, sempre
-     distinti dalle fonti, con elemento, revisione, data di lettura, rango e riferimenti. Le parentele verso altre schede
+<!-- Dati della scheda letti da Wikidata (REQ-ARR-20, REQ-ARR-21, REQ-UI-11) e dal Norman Sicily Project (REQ-ARR-34), un
+     riquadro per archivio: date, cariche, eventi e parentele, sempre distinti dalle fonti, con elemento, data di
+     lettura, rango e riferimenti. Le parentele verso altre schede
      del portale che il portale non conosce sono proposte: le vedono tutti, le decide un amministratore con una
      motivazione. Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516). -->
 <script setup lang="ts">
@@ -7,6 +8,7 @@ import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { get, post, type DatoEsterno, type TempoEsterno } from '../api'
 import { usaAttesa } from '../attesa'
 import { caricaSessione, sessione } from '../sessione'
+import { urlArchivio } from '../etichette'
 import Rotella from './Rotella.vue'
 
 const props = defineProps<{ entita: number }>()
@@ -26,13 +28,21 @@ watch(() => props.entita, carica)
 const ORDINE = ['nascita', 'floruit', 'morte', 'carica', 'evento', 'parentela'] as const
 const TITOLI: Record<string, string> = { nascita: 'Nascita', morte: 'Morte', floruit: 'Floruit', carica: 'Cariche',
   evento: 'Eventi', parentela: 'Parentele' }
-const gruppi = computed(() => ORDINE.map(t => ({ tipo: t, voci: dati.value.filter(d => d.tipo === t) })).filter(g => g.voci.length))
-const proposte = computed(() => dati.value.filter(d => d.stato === 'proposta').length)
-const elemento = computed(() => dati.value[0]?.elemento ?? '')
-const lettura = computed(() => dati.value[0] ? new Date(dati.value[0].letto_il).toLocaleDateString('it-IT') : '')
+const ARCHIVI = ['wikidata', 'norman-sicily'] as const
+/** Un riquadro per archivio, con i suoi dati per tipo: due archivi che non concordano restano visibili entrambi. */
+const riquadri = computed(() => ARCHIVI.map(archivio => {
+  const voci = dati.value.filter(d => d.archivio === archivio)
+  return {
+    archivio, elemento: voci[0]?.elemento ?? '', vuoto: !voci.length,
+    gruppi: ORDINE.map(t => ({ tipo: t, voci: voci.filter(d => d.tipo === t) })).filter(g => g.voci.length),
+    proposte: voci.filter(d => d.stato === 'proposta').length,
+    lettura: voci[0] ? new Date(voci[0].letto_il).toLocaleDateString('it-IT') : '',
+  }
+}).filter(r => !r.vuoto))
 
 function tempo(t?: TempoEsterno): string {
   if (!t) return ''
+  if (!t.calendario) return t.testo                 // Norman Sicily Project: la data come la scrive il progetto
   const anni = t.da === t.a ? String(t.da) : `${t.da}–${t.a}`
   const quando = t.data ? new Date(t.data).toLocaleDateString('it-IT', { day: 'numeric', month: 'long', year: 'numeric' }) : anni
   return `${quando} (${t.precisione}${t.calendario === 'giuliano' ? ', calendario giuliano' : ''})`
@@ -56,17 +66,23 @@ async function decidi(d: DatoEsterno, esito: 'accettato' | 'rifiutato') {
 </script>
 
 <template>
-  <section v-if="dati.length" class="card" aria-labelledby="titolo-wikidata">
-    <h2 id="titolo-wikidata">Da Wikidata</h2>
-    <p class="muted small">
+  <p v-if="errore" class="error">{{ errore }}</p>
+  <section v-for="r in riquadri" :key="r.archivio" class="card" :aria-labelledby="`titolo-${r.archivio}`">
+    <h2 :id="`titolo-${r.archivio}`">{{ r.archivio === 'wikidata' ? 'Da Wikidata' : 'Dal Norman Sicily Project' }}</h2>
+    <p v-if="r.archivio === 'wikidata'" class="muted small">
       Dati di un archivio esterno, distinti dalle fonti: servono a confrontare e a proporre aggiunte, non sostituiscono
       ciò che dicono le fonti. Elemento
-      <a :href="`https://www.wikidata.org/wiki/${elemento}`" rel="noopener" target="_blank">{{ elemento }}</a>,
-      letto il {{ lettura }}. Un dato senza riferimenti non è verificabile su Wikidata; anche con riferimenti va controllato.
+      <a :href="urlArchivio(r.archivio, r.elemento)" rel="noopener" target="_blank">{{ r.elemento }}</a>,
+      letto il {{ r.lettura }}. Un dato senza riferimenti non è verificabile su Wikidata; anche con riferimenti va controllato.
     </p>
-    <p v-if="proposte" class="tag attenzione">{{ proposte }} {{ proposte === 1 ? 'parentela proposta' : 'parentele proposte' }} per la base comune: {{ sessione.amministratore ? 'decidi qui sotto' : 'le decide un amministratore' }}</p>
-    <p v-if="errore" class="error">{{ errore }}</p>
-    <template v-for="g in gruppi" :key="g.tipo">
+    <p v-else class="muted small">
+      Dati di un archivio esterno, distinti dalle fonti: <a :href="urlArchivio(r.archivio, r.elemento)" rel="noopener"
+      target="_blank">scheda {{ r.elemento }}</a> del Norman Sicily Project (D. M. Hayes, J. Hayes e collaboratori,
+      <a href="https://creativecommons.org/licenses/by/4.0/" rel="noopener" target="_blank">CC BY 4.0</a>), letta il {{ r.lettura }}.
+      Date e titoli sono come li scrive il progetto, che non indica la fonte di ogni singolo dato: vanno controllati.
+    </p>
+    <p v-if="r.proposte" class="tag attenzione">{{ r.proposte }} {{ r.proposte === 1 ? 'parentela proposta' : 'parentele proposte' }} per la base comune: {{ sessione.amministratore ? 'decidi qui sotto' : 'le decide un amministratore' }}</p>
+    <template v-for="g in r.gruppi" :key="g.tipo">
       <h3>{{ TITOLI[g.tipo] }}</h3>
       <ul class="esterni">
         <li v-for="d in g.voci" :key="d.id">
@@ -76,7 +92,7 @@ async function decidi(d: DatoEsterno, esito: 'accettato' | 'rifiutato') {
             <span v-else>{{ d.etichetta || d.oggetto_qid }}</span>
           </template>
           <span v-if="periodo(d)">{{ d.tipo === 'nascita' || d.tipo === 'morte' || d.tipo === 'floruit' ? '' : ' · ' }}{{ periodo(d) }}</span>
-          <span class="muted small"> · {{ d.riferimenti ? `${d.riferimenti} ${d.riferimenti === 1 ? 'riferimento' : 'riferimenti'}` : 'senza riferimenti' }}<template v-if="d.rango === 'preferred'"> · preferito</template></span>
+          <span v-if="d.archivio === 'wikidata'" class="muted small"> · {{ d.riferimenti ? `${d.riferimenti} ${d.riferimenti === 1 ? 'riferimento' : 'riferimenti'}` : 'senza riferimenti' }}<template v-if="d.rango === 'preferred'"> · preferito</template></span>
           <span v-if="d.stato === 'proposta'" class="tag attenzione">proposta</span>
           <span v-else-if="d.stato === 'accettato'" class="tag ok" :title="d.motivazione">accettata da {{ d.decisa_da }}</span>
           <span v-else-if="d.stato === 'rifiutato'" class="tag critico" :title="d.motivazione">rifiutata da {{ d.decisa_da }}</span>
@@ -89,7 +105,7 @@ async function decidi(d: DatoEsterno, esito: 'accettato' | 'rifiutato') {
       </ul>
     </template>
   </section>
-  <p v-else-if="attesa.di('dati')"><Rotella testo="Cerco i dati da Wikidata…" /></p>
+  <p v-if="!dati.length && attesa.di('dati')"><Rotella testo="Cerco i dati da Wikidata…" /></p>
 </template>
 
 <style scoped>

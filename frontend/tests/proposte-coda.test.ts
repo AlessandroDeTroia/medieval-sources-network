@@ -159,7 +159,7 @@ describe('Una casella sola per proposte e relazioni (REQ-UI-36)', () => {
   it('REQ-UI-36 REQ-MOD-10 REQ-MOD-13 REQ-ARR-32 REQ-ARR-17 tutti i tipi in un elenco, con i numeri; il dettaglio a fianco dice che cosa si propone', async () => {
     const { wrapper } = await monta(ProposteCoda, {}, AMM)
     expect(ultimaCoda()).toMatchObject({ tipi: '', stato: 'attesa', ordine: 'vecchie', inizio: 0, quante: 40 })
-    expect(wrapper.findAll('.tipi .tipo').map(b => b.text())).toEqual(['Tutte 6', 'Schede 1', 'Citazioni 1', 'Date 1', 'Wikidata 1', 'Concordanze –', 'Relazioni 2'])
+    expect(wrapper.findAll('.tipi .tipo').map(b => b.text())).toEqual(['Tutte 6', 'Schede 1', 'Citazioni 1', 'Date 1', 'Archivi esterni 1', 'Concordanze –', 'Relazioni 2'])
     expect(titoli(wrapper)).toEqual([
       'Carlo I d\'Angiò ricondotta a Karolus', '«Federicus Lancee» → Federico Lancia', '«anno Domini MCCLXVI, indictione nona» → 1266',
       'Davide: padre Alessandro IV papa', 'Galvano Lancia fratello o sorella di Manfredi di Svevia', 'Corrado fratello o sorella di Manfredi di Svevia',
@@ -333,7 +333,7 @@ describe('Una casella sola per proposte e relazioni (REQ-UI-36)', () => {
     await caselle()[4].trigger('click')
     expect(wrapper.find('.barra .tutte').text()).toBe('4 scelte: 1 scheda, 1 citazione, 1 data nel testo, 1 relazione')
     expect(pulsante(wrapper, 'Correggi…')).toBeUndefined()                                   // correggere solo se sono tutte relazioni
-    expect(wrapper.find('.barra').text()).toContain('Date e dati da Wikidata si decidono solo con una motivazione')
+    expect(wrapper.find('.barra').text()).toContain('Date e dati da archivi esterni si decidono solo con una motivazione')
 
     // l'anteprima: nulla cambia ancora
     post.mockResolvedValueOnce(esito(['scheda:5', 'citazione:31'], [

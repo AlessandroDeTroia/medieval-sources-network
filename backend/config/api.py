@@ -735,7 +735,8 @@ class EntityViewSet(viewsets.ReadOnlyModelViewSet):
 
     @action(detail=True)
     def esterni(self, request, pk=None):
-        """Dati letti da Wikidata per la scheda e per quelle ricondotte a lei (REQ-ARR-20, REQ-UI-11)."""
+        """Dati letti da Wikidata e dal Norman Sicily Project per la scheda e per quelle ricondotte a lei
+        (REQ-ARR-20, REQ-ARR-34, REQ-UI-11)."""
         entity = self.get_object()
         ids = [entity.pk, *Entity.objects.filter(merged_into=entity).values_list("pk", flat=True)]
         qs = DatoEsterno.objects.filter(entita_id__in=ids).exclude(tipo=DatoEsterno.Tipo.PRESENZA)
@@ -1415,6 +1416,9 @@ class PropostaMenzioneViewSet(mixins.ListModelMixin, mixins.CreateModelMixin, mi
         return Response(self.get_serializer(p).data)
 
 
+NOMI_ARCHIVI = {"wikidata": "Wikidata", "norman-sicily": "Norman Sicily Project"}
+
+
 class DatoEsternoSerializer(serializers.ModelSerializer):
     entita_scheda = SchedaBreve(source="entita", read_only=True)
     oggetto_scheda = SchedaBreve(source="oggetto", read_only=True)
@@ -1899,7 +1903,7 @@ def voce_coda(tipo: str, o, request, tratti=None, tipi=None) -> dict:
                 "decisa_il": d["decisa_il"], "stato_proprio": d["stato"], "dettaglio": d}
     if tipo == "wikidata":
         d = DatoEsternoSerializer(o, context=ctx).data
-        return {"autore": "Wikidata", "quando": d["letto_il"], "fonte": None, "contesto": None,
+        return {"autore": NOMI_ARCHIVI.get(d["archivio"], d["archivio"]), "quando": d["letto_il"], "fonte": None, "contesto": None,
                 "schede": [x for x in (d["entita_scheda"], d["oggetto_scheda"]) if x], "avvisi": [], "nota": "",
                 "motivazione": d["motivazione"], "decisa_da": d["decisa_da"], "decisa_il": d["decisa_il"],
                 "stato_proprio": d["stato"], "dettaglio": d}

@@ -145,7 +145,7 @@ Le azioni sono icone con suggerimento:
 - **Relazioni.** Sono raggruppate per categoria (parentela, uffici e signorie, origine). Per ciascuna ci sono la lettura
   dal lato della scheda («fratello di», «castellano di», o il loro inverso), lo stato di verifica, la stella delle
   inferenze e il rimando al passo.
-- **Archivi esterni.** Identificatori con i collegamenti, chiavi della fonte, dati di Wikidata, presenze dai Regesta
+- **Archivi esterni.** Identificatori con i collegamenti, chiavi della fonte, dati di Wikidata e del Norman Sicily Project, presenze dai Regesta
   Imperii.
 - **Decisioni.** «Che cosa puoi fare qui» e le decisioni personali sulla scheda (unire, separare, escludere, proporre).
 

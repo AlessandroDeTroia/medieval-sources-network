@@ -685,12 +685,12 @@ const profilo = computed<GruppoProfilo[]>(() => {
     for (const k of r.livelli.length ? r.livelli : ['altro']) metti(k, v)
   }
   for (const l of relazioniDisegnate.value) {
-    if ((l.a !== io && l.b !== io) || !l.origini.wikidata) continue
+    if ((l.a !== io && l.b !== io) || !(l.origini.wikidata || l.origini['norman-sicily'])) continue
     const altro = l.a === io ? l.b : l.a
     const me = { id: io, label: nomeDi(io), kind: 'person' }
     const lui = { id: altro, label: adj.value?.etichetta.get(altro) ?? nomeDi(altro), kind: 'person' }
     for (const k of livelliDi(l)) metti(k, { chiave: `w${l.a}-${l.b}-${k}`, soggetto: me, oggetto: lui, tipo: `— ${l.tipi.map(nomeTipo).join(', ')} —`,
-      origine: 'wikidata', inferita: false })
+      origine: l.origini.wikidata ? 'wikidata' : 'norman-sicily', inferita: false })
   }
   const ordine = [...disponibili.value.map(l => l.codice), 'altro']
   return [...voci.entries()].sort((x, y) => ordine.indexOf(x[0]) - ordine.indexOf(y[0])).map(([k, v]) => ({

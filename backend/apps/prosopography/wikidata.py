@@ -24,9 +24,10 @@ from rfm import geo
 from rfm.avanzamento import ciclo
 from rfm import wikidata as wd
 
-# parentela di Wikidata → tipo di relazione del portale, con il verso: (codice, la scheda è soggetto?)
+# parentela di un archivio esterno → tipo di relazione del portale, con il verso: (codice, la scheda è soggetto?)
 CORRISPONDENZE = {"P22": ("figlio-di", True), "P25": ("figlio-di", True), "P40": ("figlio-di", False),
                   "P26": ("coniuge-di", True), "P3373": ("fratello-di", True)}
+CORRISPONDENZE |= {rapporto: CORRISPONDENZE[p] for p, rapporto in wd.PARENTI.items()}    # e con il nome del rapporto
 
 
 def identificate() -> dict[str, int]:
@@ -41,19 +42,29 @@ def identificate() -> dict[str, int]:
     return out
 
 
-def _chiave_parentela(proprieta: str, entita: int, oggetto: int) -> tuple:
+def chiave_parentela(proprieta: str, entita: int, oggetto: int) -> tuple:
     codice, soggetto = CORRISPONDENZE[proprieta]
     s, o = (entita, oggetto) if soggetto else (oggetto, entita)
     return (codice, *sorted((s, o))) if codice in ("coniuge-di", "fratello-di") else (codice, s, o)
 
 
-def _gia_nota(entita: int, altra: int, codice: str, soggetto: bool) -> bool:
+def gia_nota(entita: int, altra: int, codice: str, soggetto: bool) -> bool:
     """Il portale ha già la relazione tra le due schede (in qualunque verso se simmetrica), non rifiutata."""
     s, o = (entita, altra) if soggetto else (altra, entita)
     qs = Factoid.objects.filter(relation_type__code=codice).exclude(status=ReviewStatus.REJECTED)
     if codice in ("coniuge-di", "fratello-di"):
         return qs.filter(Q(subject_id=s, obj_id=o) | Q(subject_id=o, obj_id=s)).exists()
     return qs.filter(subject_id=s, obj_id=o).exists()
+
+
+def parentele_viste(archivio: str) -> set[tuple]:
+    """Parentele che ``archivio`` non deve riproporre: quelle già decise, da qualunque archivio vengano, e quelle
+    che un altro archivio ha già in attesa (REQ-ARR-21, REQ-ARR-34)."""
+    qs = DatoEsterno.objects.filter(tipo=DatoEsterno.Tipo.PARENTELA, oggetto__isnull=False).filter(
+        Q(stato__in=[DatoEsterno.Stato.ACCETTATO, DatoEsterno.Stato.RIFIUTATO])
+        | (Q(stato=DatoEsterno.Stato.PROPOSTA) & ~Q(archivio=archivio)))
+    return {chiave_parentela(r, e, o) for r, e, o in qs.values_list("rapporto", "entita_id", "oggetto_id")
+            if r in CORRISPONDENZE}
 
 
 @transaction.atomic
@@ -68,10 +79,9 @@ def aggiorna(fetch=wd.http_fetch, pause: float = 1.0) -> dict:
 
     conteggi: Counter = Counter()
     nuovi = []
-    proposte_viste: set[tuple] = set()          # P22 sul figlio e P40 sul padre sono la stessa proposta
-    for dd in decisi.values():                  # una parentela già decisa non torna in coda da nessuna delle due schede
-        if dd.oggetto_id and dd.proprieta in CORRISPONDENZE:
-            proposte_viste.add(_chiave_parentela(dd.proprieta, dd.entita_id, dd.oggetto_id))
+    # P22 sul figlio e P40 sul padre sono la stessa proposta; una parentela già decisa, o già proposta da un altro
+    # archivio, non torna in coda da nessuna delle due schede
+    proposte_viste = parentele_viste("wikidata")
     for q, entita in ciclo(list(schede.items()), fase="schede su Wikidata"):
         letto = letti.get(q)
         if letto is None:
@@ -92,12 +102,12 @@ def aggiorna(fetch=wd.http_fetch, pause: float = 1.0) -> dict:
             chiave = None
             if d["tipo"] == "parentela" and oggetto and d["proprieta"] in CORRISPONDENZE:
                 codice, soggetto = CORRISPONDENZE[d["proprieta"]]
-                chiave = _chiave_parentela(d["proprieta"], entita, oggetto)
+                chiave = chiave_parentela(d["proprieta"], entita, oggetto)
             if dato.chiave() in decisi:
                 conteggi["gia_decisi"] += 1
                 continue
             if chiave:
-                if chiave not in proposte_viste and not _gia_nota(entita, oggetto, codice, soggetto):
+                if chiave not in proposte_viste and not gia_nota(entita, oggetto, codice, soggetto):
                     dato.stato = DatoEsterno.Stato.PROPOSTA
                     conteggi["proposte"] += 1
                 proposte_viste.add(chiave)
