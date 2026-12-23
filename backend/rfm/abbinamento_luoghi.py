@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import math
 from collections import defaultdict
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 
 from rfm import abbinamento
@@ -166,21 +167,24 @@ def _blocchi(voci: list[Voce]) -> dict[tuple[str, str], list[Voce]]:
     return out
 
 
-def candidate(voci: list[Voce], con: set | None = None) -> list[tuple[Voce, Voce]]:
-    """Coppie dello stesso tipo che condividono un blocco; con ``con`` almeno una delle due vi appartiene."""
-    viste, out = set(), []
-    for membri in _blocchi(voci).values():
-        if len(membri) > 2000:                   # una parola comunissima non fa blocco
-            continue
+def candidate(voci: list[Voce], con: set | None = None) -> Iterator[tuple[Voce, Voce]]:
+    """Coppie dello stesso tipo che condividono un blocco; con ``con`` almeno una delle due vi appartiene.
+
+    Escono una alla volta: tenerle tutte costa memoria quanto il quadrato dei blocchi. Una coppia che condivide più
+    blocchi esce solo nel primo, e per saperlo bastano i blocchi delle due voci."""
+    # una parola comunissima non fa blocco
+    blocchi = [membri for membri in _blocchi(voci).values() if len(membri) <= 2000]
+    di: dict[object, set[int]] = defaultdict(set)
+    for n, membri in enumerate(blocchi):
+        for v in membri:
+            di[v.id].add(n)
+    for n, membri in enumerate(blocchi):
         for i, a in enumerate(membri):
             for b in membri[i + 1:]:
                 if a.id == b.id or (con is not None and a.id not in con and b.id not in con):
                     continue
-                k = (a.id, b.id) if str(a.id) < str(b.id) else (b.id, a.id)
-                if k not in viste:
-                    viste.add(k)
-                    out.append((a, b))
-    return out
+                if min(di[a.id] & di[b.id]) == n:
+                    yield a, b
 
 
 def giudica_coppia(a: Voce, b: Voce, pesi: dict | None = None, distanza_massima: float = DISTANZA_MASSIMA

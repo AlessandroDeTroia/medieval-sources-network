@@ -19,7 +19,9 @@ from __future__ import annotations
 import hashlib
 import json
 from collections import Counter
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
+from itertools import islice
 from pathlib import Path
 
 from django.conf import settings
@@ -32,6 +34,8 @@ from rfm.validation import Validator
 
 #: ciò che una decisione scrive tra le prove dell'anomalia, da tenere quando un controllo le aggiorna
 PROVE_DELLA_DECISIONE = ("stato_precedente", "unione")
+#: quante anomalie si confrontano e si scrivono insieme
+BLOCCO = 1000
 
 
 @dataclass
@@ -72,52 +76,72 @@ def apply_policy(f: Finding, policy: dict) -> Finding:
 
 
 @transaction.atomic
-def sync(version: SourceVersion | None, findings: list[Finding], run: ValidationRun) -> dict:
-    """Confronta le anomalie trovate con quelle registrate per la stessa versione (o per il portale)."""
+def sync(version: SourceVersion | None, findings: Iterable[Finding], run: ValidationRun) -> dict:
+    """Confronta le anomalie trovate con quelle registrate per la stessa versione (o per il portale).
+
+    Si procede a blocchi: di quelle registrate si tiene in memoria solo la chiave, perché sull'intera base sono decine
+    di migliaia e ognuna porta le sue prove."""
     policy = load_policy()
-    existing = {a.key: a for a in Anomaly.objects.filter(version=version)}
+    note: dict[str, int] = {}                          # chiave → anomalia registrata
+    attive: set[int] = set()
+    for pk, key, active in (Anomaly.objects.filter(version=version).order_by("pk")
+                            .values_list("pk", "key", "active").iterator(chunk_size=5000)):
+        note[key] = pk
+        if active:
+            attive.add(pk)
+    # se una chiave è registrata due volte conta l'ultima; l'altra resta com'è
+    attive.intersection_update(note.values())
     now = timezone.now()
     stats = Counter()
     per_rule: Counter = Counter()
     seen: set[str] = set()
-    new: list[Anomaly] = []
-    cambiate: list[Anomaly] = []
-    uguali: list[int] = []
-    for i, f in enumerate(findings, start=1):
-        if f.key in seen:                              # la stessa anomalia due volte nello stesso controllo
-            continue
-        seen.add(f.key)
-        apply_policy(f, policy)
-        per_rule[f.rule] += 1
-        a = existing.get(f.key)
-        if a is None:
-            new.append(Anomaly(version=version, code=f.code or f"A{i:04d}", key=f.key, level=f.level, rule=f.rule,
-                               severity=f.severity, target=f.target, message=f.message, evidence=f.evidence,
-                               decision=f.decision, tiene_fuori=f.tiene_fuori, first_run=run, last_run=run))
-            stats["nuove"] += 1
-            continue
-        if not a.active:
-            stats["riapparse"] += 1
-        stats["ancora_presenti"] += 1
-        # ciò che serve ad annullare una decisione resta; una decisione che tiene fuori il dato non si scorda
-        prove = {**f.evidence, **{k: a.evidence[k] for k in PROVE_DELLA_DECISIONE if k in (a.evidence or {})}}
-        fuori = f.tiene_fuori or (a.tiene_fuori and a.decision_status == Anomaly.DecisionStatus.REVIEWED)
-        if (a.level, a.severity, a.message, a.evidence, a.active, a.resolved_at, a.tiene_fuori) == (
-                f.level, f.severity, f.message, prove, True, None, fuori):
-            uguali.append(a.pk)                        # nulla da riscrivere: solo l'ultimo controllo che l'ha vista
-            continue
-        a.level, a.severity, a.message, a.evidence = f.level, f.severity, f.message, prove
-        a.tiene_fuori = fuori
-        a.active, a.resolved_at, a.last_run = True, None, run
-        cambiate.append(a)
-    # in blocco: dopo ogni importazione le anomalie ancora presenti sono migliaia, una scrittura ciascuna era il collo
-    Anomaly.objects.bulk_update(cambiate, ["level", "severity", "message", "evidence", "active", "resolved_at", "last_run",
-                                           "tiene_fuori"], batch_size=500)
-    for k in range(0, len(uguali), 5000):
-        Anomaly.objects.filter(pk__in=uguali[k:k + 5000]).update(last_run=run)
-    Anomaly.objects.bulk_create(new, batch_size=2000)
-    gone = [a.pk for k, a in existing.items() if k not in seen and a.active]
-    Anomaly.objects.filter(pk__in=gone).update(active=False, resolved_at=now, last_run=run)
+    gravi = 0
+    trovate = enumerate(findings, start=1)
+    while blocco := list(islice(trovate, BLOCCO)):
+        da_vedere: list[tuple[int, Finding]] = []
+        for i, f in blocco:
+            if f.key in seen:                          # la stessa anomalia due volte nello stesso controllo
+                continue
+            seen.add(f.key)
+            apply_policy(f, policy)
+            per_rule[f.rule] += 1
+            da_vedere.append((i, f))
+        existing = Anomaly.objects.in_bulk([note[f.key] for _i, f in da_vedere if f.key in note])
+        new: list[Anomaly] = []
+        cambiate: list[Anomaly] = []
+        uguali: list[int] = []
+        for i, f in da_vedere:
+            a = existing.get(note.get(f.key))
+            if a is None:
+                new.append(Anomaly(version=version, code=f.code or f"A{i:04d}", key=f.key, level=f.level, rule=f.rule,
+                                   severity=f.severity, target=f.target, message=f.message, evidence=f.evidence,
+                                   decision=f.decision, tiene_fuori=f.tiene_fuori, first_run=run, last_run=run))
+                stats["nuove"] += 1
+                gravi += f.severity == "alta"
+                continue
+            attive.discard(a.pk)
+            if not a.active:
+                stats["riapparse"] += 1
+            stats["ancora_presenti"] += 1
+            # ciò che serve ad annullare una decisione resta; una decisione che tiene fuori il dato non si scorda
+            prove = {**f.evidence, **{k: a.evidence[k] for k in PROVE_DELLA_DECISIONE if k in (a.evidence or {})}}
+            fuori = f.tiene_fuori or (a.tiene_fuori and a.decision_status == Anomaly.DecisionStatus.REVIEWED)
+            if (a.level, a.severity, a.message, a.evidence, a.active, a.resolved_at, a.tiene_fuori) == (
+                    f.level, f.severity, f.message, prove, True, None, fuori):
+                uguali.append(a.pk)                    # nulla da riscrivere: solo l'ultimo controllo che l'ha vista
+                continue
+            a.level, a.severity, a.message, a.evidence = f.level, f.severity, f.message, prove
+            a.tiene_fuori = fuori
+            a.active, a.resolved_at, a.last_run = True, None, run
+            cambiate.append(a)
+        # in blocco: le anomalie ancora presenti sono migliaia, una scrittura ciascuna era il collo di bottiglia
+        Anomaly.objects.bulk_update(cambiate, ["level", "severity", "message", "evidence", "active", "resolved_at",
+                                               "last_run", "tiene_fuori"], batch_size=500)
+        Anomaly.objects.filter(pk__in=uguali).update(last_run=run)
+        Anomaly.objects.bulk_create(new)
+    gone = sorted(attive)                              # quelle rimaste non le ha più trovate nessuna regola
+    for k in range(0, len(gone), 5000):
+        Anomaly.objects.filter(pk__in=gone[k:k + 5000]).update(active=False, resolved_at=now, last_run=run)
     stats["non_piu_rilevate"] = len(gone)
     result = {"nuove": stats["nuove"], "ancora_presenti": stats["ancora_presenti"],
               "riapparse": stats["riapparse"], "non_piu_rilevate": stats["non_piu_rilevate"],
@@ -125,7 +149,6 @@ def sync(version: SourceVersion | None, findings: list[Finding], run: Validation
     run.stats = result
     run.finished_at = timezone.now()
     run.save(update_fields=["stats", "finished_at"])
-    gravi = sum(1 for a in new if a.severity == "alta")
     if gravi:
         from apps.notifications.models import Notifica
         from apps.notifications.servizi import ad_amministratori
@@ -186,13 +209,24 @@ def validate_portal(trigger: str = ValidationRun.Trigger.REQUEST, user=None) -> 
     return run
 
 
+def esegui(trigger: str = ValidationRun.Trigger.REQUEST, user=None, versions: bool = True,
+           portal: bool = True) -> Iterator[ValidationRun]:
+    """Tutti i controlli, uno alla volta: la versione in uso di ciascuna fonte (l'ultima, o quella fissata), poi
+    l'intera base. Le versioni si leggono una per una, perché ognuna porta diagnosi e metadati anche di centinaia di KB."""
+    if versions:
+        from apps.sources.versioni import id_in_uso
+        for pk in id_in_uso():
+            version = SourceVersion.objects.select_related("source").filter(pk=pk).first()
+            if version is None:                        # eliminata mentre si controllavano le altre
+                continue
+            run = revalidate_version(version, trigger, user)
+            run._state.fields_cache.pop("version", None)    # chi raccoglie le esecuzioni non trattiene le versioni
+            del version
+            yield run
+    if portal:
+        yield validate_portal(trigger, user)
+
+
 def run_all(trigger: str = ValidationRun.Trigger.REQUEST, user=None, versions: bool = True,
             portal: bool = True) -> list[ValidationRun]:
-    """Tutti i controlli: la versione in uso di ciascuna fonte (l'ultima, o quella fissata), poi l'intera base."""
-    runs = []
-    if versions:
-        from apps.sources.versioni import versioni_in_uso
-        runs += [revalidate_version(v, trigger, user) for v in versioni_in_uso()]
-    if portal:
-        runs.append(validate_portal(trigger, user))
-    return runs
+    return list(esegui(trigger, user, versions, portal))

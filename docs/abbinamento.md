@@ -72,6 +72,9 @@ editoriali dichiarati:
 - il valore di ogni campo nelle due menzioni, il livello e il peso;
 - il modulo con la versione (`rfm.abbinamento 0.1`).
 
+Le coppie si confrontano una alla volta e non si conservano: restano solo quelle sopra la soglia del «possibile»
+(memoria: [installazione.md](installazione.md#memoria)).
+
 Il messaggio lo dice in una riga, per esempio: «probabile, probabilità 1.00: nome di battesimo uguale +9.8;
 cognome, soprannome o origine concorda +8.0». È la richiesta di trasparenza della letteratura sul linkage
 nominale ([Mandemakers 2026](https://doi.org/10.1080/1081602X.2026.2659954), non letto per intero).
