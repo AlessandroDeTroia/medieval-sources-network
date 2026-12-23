@@ -107,3 +107,25 @@ def test_comando(versione, monkeypatch, capsys):
     call_command("leggi_norman_sicily")
     assert "schede_coperte 2" in capsys.readouterr().out
     assert ns.URL.startswith("https://www.normansicily.org/")
+
+
+@pytest.mark.req("REQ-UI-47")
+def test_il_codice_del_progetto_e_tra_gli_identificativi_della_scheda(versione, anonimo, django_assert_max_num_queries):
+    def dalla_scheda(e):
+        return [x for x in anonimo.get(f"/api/entita/{e.pk}/").json()["external_ids"] if x["scheme"] == "norman-sicily"]
+    manfredi = scheda("Manfredi di Svevia")
+    assert dalla_scheda(manfredi) == []
+    leggi()
+    atteso = [{"scheme": "norman-sicily", "value": "10", "cert": "high", "ignored": False}]
+    assert dalla_scheda(manfredi) == atteso
+    elenco = {e["id"]: e["external_ids"] for e in anonimo.get("/api/entita/").json()["results"]}
+    assert [x for x in elenco[manfredi.pk] if x["scheme"] == "norman-sicily"] == atteso      # anche nei risultati
+    assert sum(x["scheme"] == "norman-sicily" for ids in elenco.values() for x in ids) == 2  # Manfredi e Galvano
+    with django_assert_max_num_queries(2):                                 # una lettura sola per tutta la pagina
+        modulo.identificativi(list(elenco))
+    # la certezza è quella dell'identificativo Wikidata da cui passa il riconoscimento; messo da parte, cade anche questo
+    wikidata = manfredi.external_ids.filter(scheme="wikidata")
+    wikidata.update(cert="low")
+    assert dalla_scheda(manfredi)[0]["cert"] == "low"
+    wikidata.update(ignored=True)
+    assert dalla_scheda(manfredi) == []

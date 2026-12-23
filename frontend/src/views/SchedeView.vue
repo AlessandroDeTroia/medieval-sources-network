@@ -13,6 +13,8 @@ import { useRoute, useRouter } from 'vue-router'
 import { get, type Entity, type Page } from '../api'
 import IconaAzione from '../components/IconaAzione.vue'
 import Rotella from '../components/Rotella.vue'
+import SigleArchivi from '../components/SigleArchivi.vue'
+import { identificativi } from '../etichette'
 import {
   PER_PAGINA, anniDi, elencoVisto, identificata, iniziale, ricordaElenco, ricordaIndirizzo, type FaccetteSchede, type FiltriSchede, type StatoScheda,
 } from '../schede'
@@ -142,8 +144,7 @@ const quante = computed<number | null>(() => totaleNoto.value ? totale.value
   : faccette.value && !contiInArrivo.value ? contaTipo(f.value.kind ?? '') : null)
 const contaTipo = (id: string) => id ? faccette.value?.tipi[id] ?? 0 : Object.values(faccette.value?.tipi ?? {}).reduce((a, b) => a + b, 0)
 const fonteScelta = computed(() => faccette.value?.fonti.find(x => String(x.id) === String(f.value.fonte)))
-const wikidata = (e: Entity) => e.external_ids.find(x => x.scheme === 'wikidata' && !x.ignored)
-const archivi = (e: Entity) => e.external_ids.filter(x => !x.ignored && x.scheme !== 'source').map(x => x.scheme).join(', ')
+const archivi = (e: Entity) => identificativi(e.external_ids).filter(x => !x.ignorato).map(x => x.nome).join(', ')
 </script>
 
 <template>
@@ -175,7 +176,7 @@ const archivi = (e: Entity) => e.external_ids.filter(x => !x.ignored && x.scheme
     <button v-for="st in STATI" :key="st.id" type="button" class="chip" :aria-pressed="f.stato === st.id" :title="st.spiega"
             :disabled="!faccette?.stati[st.id] && f.stato !== st.id" @click="alterna('stato', st.id)">
       <component :is="st.icona" :size="15" aria-hidden="true" />{{ st.nome }} <span class="n">{{ conto(faccette?.stati[st.id]) }}</span></button>
-    <button type="button" class="chip" :aria-pressed="f.identificata === 'si'" title="Collegate ad almeno un archivio di autorità (Wikidata, VIAF, GeoNames, Pleiades, GND)"
+    <button type="button" class="chip" :aria-pressed="f.identificata === 'si'" title="Collegate ad almeno un archivio di autorità (Wikidata, Norman Sicily Project, VIAF, GeoNames, Pleiades, GND)"
             @click="alterna('identificata', 'si')"><Link2 :size="15" aria-hidden="true" />identificate <span class="n">{{ conto(faccette?.identificata.si) }}</span></button>
     <button type="button" class="chip" :aria-pressed="f.identificata === 'no'" title="Senza archivio di autorità: gli omonimi vanno distinti a mano"
             @click="alterna('identificata', 'no')">non identificate <span class="n">{{ conto(faccette?.identificata.no) }}</span></button>
@@ -214,7 +215,8 @@ const archivi = (e: Entity) => e.external_ids.filter(x => !x.ignored && x.scheme
           <span v-if="e.fonti.length > 2" class="muted">+{{ e.fonti.length - 2 }}</span>
         </p>
         <p class="segni">
-          <span v-if="identificata(e)" class="segno ok" :title="`Identificata: ${archivi(e)}`"><BadgeCheck :size="15" aria-hidden="true" /><span class="sr-only">identificata ({{ archivi(e) }})</span><template v-if="wikidata(e)"> {{ wikidata(e)!.value.split('/').pop() }}</template></span>
+          <span v-if="identificata(e)" class="segno ok" :title="`Identificata: ${archivi(e)}`"><BadgeCheck :size="15" aria-hidden="true" /><span class="sr-only">identificata ({{ archivi(e) }})</span></span>
+          <SigleArchivi class="archivi" :ids="e.external_ids" />
           <span v-if="e.provisional && !e.merged_into" class="segno" title="Creata da un'importazione e non ancora rivista"><CircleDashed :size="15" aria-hidden="true" /><span class="sr-only">da rivedere</span></span>
           <span v-if="e.attrs?.escluso_dalle_reti" class="segno attenzione" title="Esclusa dalle reti"><EyeOff :size="15" aria-hidden="true" /><span class="sr-only">esclusa dalle reti</span></span>
           <RouterLink v-if="e.merged_into" class="segno" :to="{ name: 'scheda', params: { id: e.merged_into } }" title="Variante ricondotta a un'altra scheda">
@@ -284,10 +286,12 @@ const archivi = (e: Entity) => e.external_ids.filter(x => !x.ignored && x.scheme
 .riga strong { color: var(--ink); font-family: var(--font-data); }
 .fonti { margin: .3rem 0 0; display: flex; flex-wrap: wrap; gap: .25rem; font-size: .75rem; align-items: center; }
 .fonte-chip { background: var(--highlight); border-radius: 4px; padding: .05rem .4rem; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.segni { margin: .35rem 0 0; display: flex; gap: .45rem; align-items: center; font-size: .78rem; color: var(--muted); position: relative; }
+.segni { margin: .35rem 0 0; display: flex; flex-wrap: wrap; gap: .45rem; align-items: center; font-size: .78rem; color: var(--muted); position: relative; }
 .segno { display: inline-flex; align-items: center; gap: .15rem; color: var(--muted); }
 .segno.ok { color: var(--ok); }
 .segno.attenzione { color: var(--warn); }
+/* sopra il collegamento che copre tutta la carta */
+.archivi { position: relative; z-index: 1; }
 a.segno { position: relative; z-index: 1; color: var(--link); }
 .azioni { position: relative; z-index: 1; }
 .primo { max-width: none; text-align: center; margin: 2rem 0; }

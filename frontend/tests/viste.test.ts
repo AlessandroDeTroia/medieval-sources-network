@@ -156,7 +156,9 @@ describe('Schede', () => {
     expect(carta.text()).toContain('40 menzioni · 1258–1266')
     expect(carta.findAll('.fonte-chip').map(x => x.text())).toEqual(['Pseudo-Iamsilla, Historia', 'Saba'])
     expect(carta.text()).toContain('+1')
-    expect(carta.find('.segno.ok').text()).toContain('Q1')                              // identificata in Wikidata
+    expect(carta.find('.segno.ok').text()).toContain('Wikidata')
+    const sigla = carta.find('a.sigla')                                                 // REQ-UI-47: apre l'archivio, non la scheda
+    expect([sigla.find('abbr').text(), sigla.attributes('href'), sigla.attributes('target')]).toEqual(['WD', 'https://www.wikidata.org/wiki/Q1', '_blank'])
     expect(carta.text()).toContain('da rivedere')
     expect(carta.find('a[aria-label^="Rete intorno a Manfredi"]').attributes('href')).toBe('/esplora?persona=11')
     expect(wrapper.findAll('li.carta')[1].classes()).toContain('place')
@@ -275,7 +277,8 @@ describe('Schede', () => {
     expect(numeri).toEqual({ menzioni: '40', fonti: '2', anni: '1258–1260', 'citata con': '2' })
     expect(wrapper.find('.numeri').text()).toContain('5 inferite')
     expect(wrapper.findAll('.profilo .azioni a').find(a => a.text() === 'Rete')!.attributes('href')).toBe('/esplora?persona=11')
-    expect(wrapper.find('a.esterno').attributes('href')).toBe('https://www.wikidata.org/wiki/Q1')
+    expect(wrapper.find('.profilo a.sigla').attributes('href')).toBe('https://www.wikidata.org/wiki/Q1')
+    expect(wrapper.find('.profilo a.sigla').text()).toContain('Q1')
     expect(wrapper.findAll('.barre rect')).toHaveLength(3)                              // 1258, 1259 a zero, 1260
     expect(wrapper.find('.fonti').text()).toContain('Saba Malaspina, Chronica')
     expect(wrapper.find('.vicini a').attributes('href')).toBe('/schede/12')

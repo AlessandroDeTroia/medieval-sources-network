@@ -23,7 +23,8 @@ import IconaAzione from '../components/IconaAzione.vue'
 import PresenzeRegesta from '../components/PresenzeRegesta.vue'
 import ProponiCitazione from '../components/ProponiCitazione.vue'
 import Rotella from '../components/Rotella.vue'
-import { CERTEZZA, PROVENIENZA, SCHEMA_ID, TIPO_ENTITA, attributi, valoreId } from '../etichette'
+import SigleArchivi from '../components/SigleArchivi.vue'
+import { CERTEZZA, PROVENIENZA, TIPO_ENTITA, attributi, identificativi } from '../etichette'
 import { PERMESSI_SCHEDA } from '../permessi'
 import { anniDi, evidenzia, iniziale, schedaVista, ultimoIndirizzo } from '../schede'
 import { caricaSessione, sessione } from '../sessione'
@@ -68,10 +69,9 @@ function tasti(e: KeyboardEvent, i: number) {
 const ICONA_TIPO: Record<string, Component> = { person: User, place: MapPin, group: Users }
 const n = (x: number) => x.toLocaleString('it-IT', { maximumFractionDigits: 1 })
 const forme = computed(() => (profilo.value?.forme ?? []).filter(f => f.forma !== entity.value?.label))
-const identificativi = computed(() => (entity.value?.external_ids ?? []).filter(x => x.scheme !== 'source'))
+const archivi = computed(() => identificativi(entity.value?.external_ids))
+const archiviValidi = computed(() => archivi.value.filter(x => !x.ignorato))
 const chiaviFonte = computed(() => (entity.value?.external_ids ?? []).filter(x => x.scheme === 'source'))
-const wikidata = computed(() => identificativi.value.find(x => x.scheme === 'wikidata' && !x.ignored))
-const urlWikidata = computed(() => wikidata.value ? (wikidata.value.value.startsWith('http') ? wikidata.value.value : `https://www.wikidata.org/wiki/${wikidata.value.value}`) : '')
 const NASCOSTI = new Set(['forme', 'chiave', 'identita', 'documento'])
 const attrs = computed(() => attributi(Object.fromEntries(Object.entries(entity.value?.attrs ?? {}).filter(([k]) => !NASCOSTI.has(k)))))
 const vaInEsplora = computed(() => entity.value?.kind === 'person' && !entity.value.merged_into && !entity.value.attrs.escluso_dalle_reti)
@@ -256,14 +256,14 @@ const gruppiVicini = computed<{ titolo: string; voci: VicinoScheda[]; classe: st
         <h1>{{ entity.label }}</h1>
         <p class="sotto">
           <span class="tipo-chip"><component :is="ICONA_TIPO[entity.kind] ?? User" :size="14" aria-hidden="true" /> {{ TIPO_ENTITA[entity.kind] ?? entity.kind }}</span>
-          <span v-if="wikidata" class="segno ok" :title="`Identificata in Wikidata: ${valoreId('wikidata', wikidata.value)}`"><BadgeCheck :size="15" aria-hidden="true" /> identificata</span>
-          <span v-else-if="identificativi.some(x => !x.ignored)" class="segno ok"><BadgeCheck :size="15" aria-hidden="true" /> identificata</span>
+          <span v-if="archiviValidi.length" class="segno ok" :title="`Identificata in ${archiviValidi.map(x => x.nome).join(', ')}`"><BadgeCheck :size="15" aria-hidden="true" /> identificata</span>
           <span v-else class="segno" title="Nessun archivio di autorità: gli omonimi vanno distinti a mano">non identificata</span>
           <span v-if="entity.provisional" class="segno" title="Creata da un'importazione e non ancora rivista"><CircleDashed :size="15" aria-hidden="true" /> da rivedere</span>
           <span v-else class="segno ok"><BadgeCheck :size="15" aria-hidden="true" /> rivista</span>
           <span v-if="entity.attrs.escluso_dalle_reti" class="segno attenzione"><EyeOff :size="15" aria-hidden="true" /> esclusa dalle reti</span>
           <span class="muted">scheda {{ entity.id }}</span>
         </p>
+        <SigleArchivi class="archivi" codici :ids="entity.external_ids" />
         <p v-if="forme.length" class="forme">Nelle fonti anche:
           <button v-for="f in forme.slice(0, 6)" :key="f.forma" type="button" class="forma" :title="`${f.n} menzioni con questa forma: mostrale`"
                   @click="filtraMenzioni('forma', f.forma)">{{ f.forma }}</button><span v-if="forme.length > 6" class="muted"> e altre {{ forme.length - 6 }}</span></p>
@@ -280,8 +280,6 @@ const gruppiVicini = computed<{ titolo: string; voci: VicinoScheda[]; classe: st
                      :etichetta="`Rete e cronologia intorno a ${entity.label} in Esplora`" :to="{ name: 'esplora', query: { persona: String(entity.id) } }" />
         <IconaAzione :icona="Quote" etichetta="Copia la citazione della scheda" lato="destra" @click="copia(citazione, 'Citazione')" />
         <IconaAzione :icona="Link" etichetta="Copia l'indirizzo della scheda" lato="destra" @click="copia(indirizzo, 'Indirizzo')" />
-        <a v-if="urlWikidata" class="esterno" :href="urlWikidata" target="_blank" rel="noopener" :title="`Apri in Wikidata (${valoreId('wikidata', wikidata!.value)})`"
-           :aria-label="`Apri in Wikidata (${valoreId('wikidata', wikidata!.value)})`"><ExternalLink :size="18" aria-hidden="true" /></a>
       </div>
     </header>
     <p v-if="esito" class="esito small" role="status">{{ esito }}</p>
@@ -308,6 +306,7 @@ const gruppiVicini = computed<{ titolo: string; voci: VicinoScheda[]; classe: st
         <component :is="v.icona" :size="17" aria-hidden="true" /><span class="etichetta">{{ v.nome }}</span>
         <span v-if="v.id === 'menzioni' && profilo" class="n">{{ n(profilo.menzioni.totale) }}</span>
         <span v-if="v.id === 'relazioni' && profilo?.relazioni_totale" class="n">{{ profilo.relazioni_totale }}</span>
+        <span v-if="v.id === 'archivi' && archiviValidi.length" class="n">{{ archiviValidi.length }}</span>
       </button>
     </div>
 
@@ -444,17 +443,18 @@ const gruppiVicini = computed<{ titolo: string; voci: VicinoScheda[]; classe: st
       <template v-else-if="vista === 'archivi'">
         <section class="card">
           <h2>Identificatori</h2>
-          <ul class="identificatori">
-            <li v-for="x in identificativi" :key="x.scheme + x.value">
-              <strong>{{ SCHEMA_ID[x.scheme] ?? x.scheme }}</strong>
-              <a v-if="x.value.startsWith('http')" :href="x.value" rel="noopener" target="_blank">{{ valoreId(x.scheme, x.value) }} <ExternalLink :size="13" aria-hidden="true" /></a>
-              <a v-else-if="x.scheme === 'wikidata'" :href="`https://www.wikidata.org/wiki/${x.value}`" rel="noopener" target="_blank">{{ x.value }} <ExternalLink :size="13" aria-hidden="true" /></a>
-              <span v-else>{{ valoreId(x.scheme, x.value) }}</span>
-              <span v-if="x.cert && x.cert !== 'high'" class="muted small"> · certezza {{ CERTEZZA[x.cert] ?? x.cert }}</span>
-              <span v-if="x.ignored" class="tag critico">ignorato dopo la validazione</span>
+          <ul v-if="archivi.length" class="identificatori">
+            <li v-for="x in archivi" :key="x.archivio + x.codice" :class="{ ignorato: x.ignorato }">
+              <abbr class="sigla" :title="x.nome">{{ x.sigla }}</abbr>
+              <strong>{{ x.nome }}</strong>
+              <a v-if="x.url" :href="x.url" rel="noopener" target="_blank" title="Si apre in una nuova finestra">{{ x.codice }} <ExternalLink :size="13" aria-hidden="true" /></a>
+              <span v-else>{{ x.codice }}</span>
+              <span class="muted small note"><template v-if="x.archivio === 'norman-sicily'">riconosciuta dall'identificativo Wikidata</template><template
+                v-if="x.cert && x.cert !== 'high'"><template v-if="x.archivio === 'norman-sicily'"> · </template>certezza {{ CERTEZZA[x.cert] ?? x.cert }}</template>
+                <span v-if="x.ignorato" class="tag critico">ignorato dopo la validazione</span></span>
             </li>
           </ul>
-          <p v-if="!identificativi.length" class="muted small">Nessun archivio di autorità collegato.</p>
+          <p v-else class="muted small">Nessun archivio di autorità collegato.</p>
           <details v-if="chiaviFonte.length" class="small"><summary>Chiavi nella fonte ({{ chiaviFonte.length }})</summary>
             <ul><li v-for="x in chiaviFonte" :key="x.value"><code>{{ x.value }}</code></li></ul></details>
         </section>
@@ -505,8 +505,6 @@ const gruppiVicini = computed<{ titolo: string; voci: VicinoScheda[]; classe: st
 .forma:hover { border-color: var(--accent); color: var(--accent); }
 .avviso-blu { display: flex; align-items: center; gap: .3rem; flex-wrap: wrap; background: var(--place-bg); border-radius: 6px; padding: .35rem .6rem; margin: .5rem 0 0; font-size: .88rem; }
 .azioni { display: flex; gap: .3rem; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
-.esterno { display: inline-grid; place-items: center; width: 2.1rem; height: 2.1rem; border: 1px solid var(--line); border-radius: var(--radius); color: var(--ink); }
-.esterno:hover { border-color: var(--accent); color: var(--accent); }
 .esito { margin: .4rem 0 0; color: var(--ok); }
 .numeri { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .6rem; margin: .8rem 0; }
 .numeri > div { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: .55rem .8rem; display: flex; flex-direction: column; }
@@ -571,9 +569,14 @@ const gruppiVicini = computed<{ titolo: string; voci: VicinoScheda[]; classe: st
 .altre { text-align: center; }
 .link { background: none; border: 0; padding: 0; color: var(--link); cursor: pointer; font: inherit; text-align: left; }
 .link:hover { text-decoration: underline; }
-.identificatori { list-style: none; margin: 0 0 .5rem; padding: 0; display: grid; gap: .3rem; }
-.identificatori li { display: flex; gap: .6rem; flex-wrap: wrap; align-items: baseline; }
-.identificatori a { display: inline-flex; align-items: center; gap: .2rem; }
+.archivi { margin-top: .5rem; }
+.identificatori { list-style: none; margin: 0 0 .6rem; padding: 0; }
+.identificatori li { display: grid; grid-template-columns: 3rem 12rem 10rem minmax(0, 1fr); gap: .2rem .7rem; align-items: baseline; max-width: none;
+  padding: .35rem 0; border-bottom: 1px solid var(--line); }
+.identificatori li:last-child { border-bottom: 0; }
+.identificatori a { display: inline-flex; align-items: center; gap: .25rem; font-family: var(--font-data); font-size: .9rem; }
+.identificatori .sigla { font-family: var(--font-data); font-weight: 700; font-size: .78rem; color: var(--muted); text-decoration: none; }
+.ignorato > :not(.note) { opacity: .6; }
 .small { font-size: .82rem; }
 .correggi { margin-top: .5rem; }
 .varianti ul { list-style: none; margin: 0; padding: 0; display: grid; gap: .6rem; }
@@ -585,6 +588,9 @@ const gruppiVicini = computed<{ titolo: string; voci: VicinoScheda[]; classe: st
   .avatar { width: 3.6rem; height: 3.6rem; font-size: 1.6rem; }
   .numeri { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .griglia { grid-template-columns: minmax(0, 1fr); }
+  .identificatori li { grid-template-columns: 3rem minmax(0, 1fr) auto; }
+  .identificatori .note { grid-column: 2 / -1; }
+  .identificatori .note:empty { display: none; }
   .schede .etichetta { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .schede button { padding: .5rem .7rem; }
 }

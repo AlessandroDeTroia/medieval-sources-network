@@ -10,18 +10,33 @@ Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-
 """
 from __future__ import annotations
 
-from collections import Counter
+from collections import Counter, defaultdict
 
 from django.db import transaction
 from django.utils import timezone
 
-from apps.prosopography.models import DatoEsterno
+from apps.prosopography.models import DatoEsterno, ExternalId
 from apps.prosopography.wikidata import CORRISPONDENZE, chiave_parentela, gia_nota, identificate, parentele_viste
 from rfm import normansicily as ns
 from rfm.avanzamento import ciclo
 
 ARCHIVIO = "norman-sicily"
 DECISI = [DatoEsterno.Stato.ACCETTATO, DatoEsterno.Stato.RIFIUTATO]
+
+
+def identificativi(ids: list[int]) -> dict[int, list[dict]]:
+    """Scheda → identificativi nel progetto, nella forma di ``ExternalId`` (REQ-UI-47).
+
+    Si ricavano dai dati già letti, senza copiarli tra gli identificativi: il riconoscimento passa da Wikidata, quindi
+    ne porta la certezza, e se l'identificativo Wikidata è messo da parte non vale più neanche questo."""
+    codici: dict[int, set[str]] = defaultdict(set)
+    for pk, codice in (DatoEsterno.objects.filter(archivio=ARCHIVIO, entita_id__in=ids).order_by()
+                       .values_list("entita_id", "elemento").distinct()):
+        codici[pk].add(codice)
+    certezze = dict(ExternalId.objects.filter(entity_id__in=codici, scheme__iexact="wikidata", ignored=False)
+                    .order_by("-pk").values_list("entity_id", "cert"))
+    return {pk: [{"scheme": ARCHIVIO, "value": c, "cert": certezze[pk], "ignored": False} for c in sorted(codici[pk])]
+            for pk in certezze}
 
 
 @transaction.atomic
