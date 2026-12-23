@@ -6,9 +6,12 @@ vi.mock('../src/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../src/api')>()), get: vi.fn(), post: vi.fn(),
 }))
 import * as api from '../src/api'
+import { createMemoryHistory, createRouter } from 'vue-router'
+import App from '../src/App.vue'
 import { DESCRIZIONE_PORTALE, accorcia, impostaTesta, titoloCompleto } from '../src/seo'
 import SchedaView from '../src/views/SchedaView.vue'
-import { monta, simulaApi } from './aiuti'
+import { flushPromises, mount } from '@vue/test-utils'
+import { monta, routes, simulaApi } from './aiuti'
 import * as d from './dati'
 
 const get = vi.mocked(api.get) as unknown as ReturnType<typeof vi.fn>
@@ -57,6 +60,16 @@ describe('Testata della pagina', () => {
     expect(document.title).toBe(`${d.manfredi.label} (persona) – Medieval Sources Network`)
     expect(metaDi('meta[name="description"]')).toContain('persona citata nelle fonti medievali')
     expect(canonico()).toBe(`${window.location.origin}/schede/12`)
+  })
+
+  it('REQ-NF-13 il piè di pagina arriva con la prima pagina, così non si sposta mentre si apre', async () => {
+    const router = createRouter({ history: createMemoryHistory(), routes })
+    const app = mount(App, { global: { plugins: [router], stubs: { RouterView: true } } })
+    expect(app.find('footer').exists()).toBe(false)
+    await router.push('/')
+    await flushPromises()
+    expect(app.find('footer a[href="/privacy"]').exists()).toBe(true)
+    app.unmount()
   })
 
   it('REQ-NF-13 scheda inesistente: non si indicizza', async () => {

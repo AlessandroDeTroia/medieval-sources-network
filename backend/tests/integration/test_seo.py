@@ -2,8 +2,10 @@
 
 Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516), AGPL-3.0-or-later
 """
+import html as html_std
 import json
 import re
+import struct
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -11,7 +13,7 @@ import pytest
 
 from apps.prosopography.models import Entity, ExternalId
 from apps.sources.services import import_version
-from config import seo
+from config import presentazione, seo
 
 ROOT = Path(__file__).resolve().parents[3]
 NS = {"s": "http://www.sitemaps.org/schemas/sitemap/0.9"}
@@ -52,6 +54,11 @@ def test_pagina_iniziale_con_sito_e_dati_e_crediti(versione, anonimo, settings):
     assert sito["isPartOf"] == {"@type": "ResearchProject", "name": "CESURA", "url": "https://www.cesura.info"}
     pagina = next(d for d in dati if d["@type"] == "AboutPage")                # presenta il progetto (REQ-UI-49)
     assert pagina["about"]["@id"] == sito["@id"]
+    codice = next(d for d in dati if d["@type"] == "SoftwareSourceCode")       # il DOI con cui si cita il portale
+    assert pagina["mentions"]["@id"] == codice["@id"] and codice["creator"] == sito["creator"]
+    cff = (ROOT / "CITATION.cff").read_text(encoding="utf-8")
+    assert re.search(rf'value: "{re.escape(codice["identifier"]["value"])}"\s+description: "Tutte le versioni"', cff)
+    assert f'repository-code: "{codice["codeRepository"]}"' in cff
     html = chiedi_testa(anonimo, "/fonti")
     assert '<link rel="canonical" href="https://network.cesura.info/fonti" />' in html
     dataset = json_ld(html)
@@ -75,7 +82,7 @@ def test_scheda_con_nome_fonte_e_dati_strutturati(versione, anonimo):
     descr = re.search(r'<meta name="description" content="([^"]*)"', html).group(1)
     assert len(descr) <= seo.DESCRIZIONE_MAX
     corpo = chiedi_testa(anonimo, f"/schede/{e.pk}", "corpo")
-    assert corpo.startswith("<noscript>") and f"<h1>{e.label}" in corpo and 'href="/schede"' in corpo
+    assert corpo.startswith('<main class="senza-js">') and f"<h1>{e.label}" in corpo and 'href="/schede"' in corpo
 
 
 @pytest.mark.req("REQ-NF-13")
@@ -125,7 +132,9 @@ def test_robots_e_mappe_del_sito(versione, anonimo, settings):
     r = anonimo.get("/robots.txt")
     assert r["Content-Type"].startswith("text/plain")
     testo = r.content.decode()
-    assert "Disallow: /admin/" in testo and "Disallow: /amministrazione" in testo
+    assert "Disallow: /admin/\n" in testo and "Disallow: /api/\n" in testo
+    for servizio in ("/accedi", "/amministrazione", "/revisione"):     # bloccate, il loro «noindex» non si leggerebbe
+        assert servizio not in testo and "noindex" in chiedi_testa(anonimo, servizio)
     assert "Sitemap: https://network.cesura.info/sitemap.xml" in testo
     indice = ET.fromstring(anonimo.get("/sitemap.xml").content)
     assert indice.tag.endswith("sitemapindex")
@@ -207,8 +216,11 @@ def test_installazione_riservata_con_esplora_pubblica_solo_esplora_negli_indici(
     assert robots.startswith("User-agent: *\nDisallow: /\nAllow: /$\nAllow: /?\nAllow: /esplora$\nAllow: /esplora?\n")
     # Google esegue il JavaScript: script e letture aperte di Esplora non vanno bloccati, o vede una pagina vuota
     for aperto in ("Allow: /assets/", "Allow: /api/esplora/$", "Allow: /api/esplora/?", "Allow: /api/sessione/$",
-                   "Allow: /api/livelli/$"):
+                   "Allow: /api/livelli/$", "Allow: /anteprima.png$"):
         assert aperto in robots
+    # le pagine collegate da ogni pagina si leggono, per trovarvi il «noindex»
+    for servizio in ("/accedi", "/privacy", "/note-legali", "/come-citare"):
+        assert f"Allow: {servizio}$\nAllow: {servizio}?\n" in robots and "noindex" in chiedi_testa(anonimo, servizio)
     assert "/api/fonti/" not in robots and "Allow: /api/\n" not in robots and "Allow: /schede" not in robots
     assert "Sitemap: https://network.cesura.info/sitemap.xml" in robots
     mappe = [s.text for s in ET.fromstring(anonimo.get("/sitemap.xml").content).findall("s:sitemap/s:loc", NS)]
@@ -237,6 +249,66 @@ def test_pagina_del_progetto_negli_indici_solo_se_c_e_una_parte_pubblica(db, ano
     assert re.search(r'rel="canonical" href="https?://[^/"]+/"', chiedi_testa(anonimo, "/progetto"))
     settings.ACCESSO_RISERVATO = True                    # del tutto riservato: fuori dagli indici come il resto
     assert "noindex" in chiedi_testa(anonimo, "/")
+
+
+def _testo(sorgente: str) -> str:
+    """Il testo di una pagina Vue: senza marcatura, con le variabili dei crediti al loro posto e gli spazi normali."""
+    for variabile, valore in (("portale", seo.PORTALE), ("autore", "Alessandro De Troia"), ("progetto", "CESURA")):
+        sorgente = sorgente.replace("{{ C.%s }}" % variabile, valore)
+    return " ".join(html_std.unescape(re.sub(r"<[^>]*>", "", sorgente)).split())
+
+
+@pytest.mark.req("REQ-NF-13", "REQ-UI-49")
+def test_la_pagina_iniziale_si_legge_senza_javascript(db, anonimo, settings):
+    settings.ACCESSO_RISERVATO = True
+    settings.SEZIONI_PUBBLICHE = ["esplora"]
+    corpo = chiedi_testa(anonimo, "/", "corpo")
+    assert f"<h1>{presentazione.TITOLO}</h1>" in corpo and corpo.count("<h2>") == len(presentazione.SEZIONI) + 1
+    letto = _testo(corpo)
+    # la presentazione è una copia della pagina «Il progetto»: ogni frase dev'essere ancora là
+    sorgenti = ROOT / "frontend" / "src"
+    pagina = _testo((sorgenti / "views" / "ProgettoView.vue").read_text(encoding="utf-8"))
+    crediti = (sorgenti / "crediti.ts").read_text(encoding="utf-8")
+    assert presentazione.TITOLO in pagina
+    for frase in (presentazione.APERTURA, *(p for titolo, paragrafi in presentazione.SEZIONI for p in (titolo, *paragrafi))):
+        assert frase in pagina and frase in letto, frase
+    for nome, url, descrizione, legame in presentazione.PROGETTI:
+        assert all(t in crediti for t in (f"'{nome}'", f"'{url}'", descrizione, legame)), nome
+        assert f'href="{url}"' in corpo and descrizione in letto and legame in letto
+    # la stessa descrizione dal server e mentre si naviga
+    descrizione = re.search(r'name="description" content="([^"]*)"', chiedi_testa(anonimo, "/")).group(1)
+    assert html_std.unescape(descrizione) in (sorgenti / "router.ts").read_text(encoding="utf-8")
+    # del tutto riservato: niente presentazione
+    settings.SEZIONI_PUBBLICHE = []
+    assert "<h2>" not in chiedi_testa(anonimo, "/", "corpo")
+
+
+@pytest.mark.req("REQ-NF-13")
+def test_immagine_di_anteprima(db, anonimo, settings):
+    settings.MSN_URL_PUBBLICO = "https://network.cesura.info"
+    html = chiedi_testa(anonimo, "/")
+    assert '<meta property="og:image" content="https://network.cesura.info/anteprima.png" />' in html
+    assert 'name="twitter:card" content="summary_large_image"' in html
+    png = (ROOT / "frontend" / "public" / "anteprima.png").read_bytes()
+    larghezza, altezza = struct.unpack(">II", png[16:24])                # misure dichiarate = misure del file
+    assert png.startswith(b"\x89PNG") and f'og:image:width" content="{larghezza}"' in html
+    assert f'og:image:height" content="{altezza}"' in html
+
+
+@pytest.mark.req("REQ-NF-13")
+def test_nginx_risponde_404_agli_indirizzi_che_l_interfaccia_non_conosce():
+    nginx = (ROOT / "frontend" / "nginx.conf").read_text(encoding="utf-8")
+    mappa = nginx[nginx.index("map $msn_pagina $msn_sconosciuta {"):]
+    noti = [re.compile(r) for r in re.findall(r'"~(\^[^"]*)"\s+"";', mappa[:mappa.index("}\n")])]
+    percorsi = re.findall(r"path: '([^']+)'", (ROOT / "frontend" / "src" / "router.ts").read_text(encoding="utf-8"))
+    assert len(percorsi) > 10
+    for p in percorsi:                                       # un indirizzo nuovo dell'interfaccia va aggiunto a nginx.conf
+        esempi = [re.sub(r"/:\w+\??", "/12", p)] + ([re.sub(r"/:\w+\?", "", p)] if p.endswith("?") else [])
+        assert all(any(r.search(e) for r in noti) for e in esempi), p
+    for p in ("/qualcosa", "/favicon.ico", "/schede/1/altro", "/fontix", "/wp-login.php"):
+        assert not any(r.search(p) for r in noti), p
+    pagine = nginx[nginx.index("location @interfaccia {"):]
+    assert "if ($msn_sconosciuta) { return 404; }" in pagine and "error_page 404 /index.html;" in pagine
 
 
 @pytest.mark.req("REQ-UI-51", "REQ-UI-52", "REQ-NF-13")

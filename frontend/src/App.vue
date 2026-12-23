@@ -46,6 +46,11 @@ watch(() => sessione.value.amministratore, a => (a ? avviaDaDecidere() : fermaDa
 const conProposte = (a: string) => a === '/amministrazione' && !STATIC && sessione.value.amministratore && daDecidere.value.totale > 0
 const titoloVoce = (v: { a: string; titolo: string }) => conProposte(v.a) ? `${v.titolo}: ${descrivi(daDecidere.value)}` : v.titolo
 
+// il piè di pagina compare insieme alla prima pagina: prima starebbe in alto, sotto un corpo ancora vuoto, e
+// l'arrivo del testo lo farebbe saltare in fondo (REQ-NF-13)
+const pronta = ref(false)
+router.isReady().catch(() => {}).then(() => { pronta.value = true })
+
 const uscendo = ref(false)
 async function chiudiSessione() {
   uscendo.value = true
@@ -79,7 +84,7 @@ async function chiudiSessione() {
   <main :class="{ largo: route.name === 'esplora' }">
     <RouterView />
   </main>
-  <footer class="site">
+  <footer v-if="pronta" class="site">
     <CitazioneRiga />
     <nav aria-label="Informazioni sul portale">
       <a :href="CREDITI.progettoUrl">{{ CREDITI.progetto }}</a>
