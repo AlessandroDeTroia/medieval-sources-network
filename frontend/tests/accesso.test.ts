@@ -23,7 +23,10 @@ beforeEach(() => {
   fetchMock = vi.fn()
   vi.stubGlobal('fetch', fetchMock)
 })
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.unstubAllGlobals()
+  document.cookie = 'csrftoken=; max-age=0'
+})
 
 describe('Sessione e API', () => {
   it('REQ-NF-10 una risposta 401 avvisa il router e lancia NonAutenticato', async () => {
@@ -47,7 +50,11 @@ describe('Sessione e API', () => {
 })
 
 describe('Pagina di accesso', () => {
+  /** Browser che ha già il cookie: la lettura della sessione risponde da sé, a `fetchMock` arrivano gli accessi. */
   async function montaAccedi(path: string) {
+    document.cookie = 'csrftoken=prova'
+    vi.stubGlobal('fetch', (url: string, init?: RequestInit) =>
+      url === '/api/sessione/' ? risposta(200, sessione.value) : fetchMock(url, init))
     const r = createRouter({ history: createMemoryHistory(), routes: [...routes, { path: '/accedi', name: 'accedi', component: AccediView }] })
     await r.push(path)
     await r.isReady()
@@ -91,6 +98,75 @@ describe('Pagina di accesso', () => {
   })
 })
 
+describe('Primo accesso, aprendo /accedi in un browser senza cookie', () => {
+  /** Come il server: la lettura della sessione imposta il cookie, l'accesso senza cookie è rifiutato (403). */
+  function server({ letture = [] as (() => Promise<Response>)[] } = {}) {
+    fetchMock.mockImplementation((url: string, init?: RequestInit) => {
+      if (url === '/api/sessione/') {
+        const prevista = letture.shift()
+        if (prevista) return prevista()
+        document.cookie = 'csrftoken=nuovo'
+        return risposta(200, ANONIMO)
+      }
+      return (init?.headers as Record<string, string>)['X-CSRFToken'] === 'nuovo'
+        ? risposta(200, TESTER) : risposta(403, { detail: 'CSRF Failed: CSRF cookie not set.' })
+    })
+  }
+  const indirizzi = () => fetchMock.mock.calls.map(c => c[0])
+
+  async function apri() {
+    await router.push('/accedi')
+    const w = mount(AccediView, { global: { plugins: [router] } })
+    await flushPromises()
+    return w
+  }
+  async function entra(w: Awaited<ReturnType<typeof apri>>) {
+    await w.find('input[name=utente]').setValue('tester')
+    await w.find('input[name=password]').setValue('segreta')
+    await w.find('form').trigger('submit')
+    await flushPromises()
+  }
+
+  it('REQ-NF-10 la pagina legge la sessione: avviso di portale riservato e accesso accettato', async () => {
+    server()
+    const w = await apri()
+    expect(indirizzi()).toEqual(['/api/sessione/'])
+    expect(w.text()).toContain('credenziali ricevute')
+    await entra(w)
+    expect(w.find('[role=alert]').exists()).toBe(false)
+    expect(sessione.value.autenticato).toBe(true)
+    expect(indirizzi()).toEqual(['/api/sessione/', '/api/sessione/accedi/'])
+  })
+
+  it('REQ-NF-10 se la prima lettura non riesce, o il cookie sparisce, la sessione si rilegge prima di entrare', async () => {
+    server({ letture: [() => Promise.reject(new TypeError('rete assente'))] })
+    const w = await apri()
+    await entra(w)
+    expect(sessione.value.autenticato).toBe(true)
+
+    azzeraSessione()
+    fetchMock.mockClear()
+    const altra = await apri()
+    document.cookie = 'csrftoken=; max-age=0'
+    await entra(altra)
+    expect(sessione.value.autenticato).toBe(true)
+    expect(indirizzi()).toEqual(['/api/sessione/', '/api/sessione/', '/api/sessione/accedi/'])
+  })
+
+  it('REQ-NF-10 una lettura lenta non cancella l\'accesso appena fatto', async () => {
+    let arriva!: () => void
+    server({ letture: [() => new Promise(ok => {
+      arriva = () => { document.cookie = 'csrftoken=nuovo'; ok(new Response(JSON.stringify(ANONIMO), { status: 200 })) }
+    })] })
+    const w = await apri()
+    await entra(w)
+    expect(indirizzi()).toEqual(['/api/sessione/'])               // l'accesso aspetta la lettura
+    arriva()
+    await flushPromises()
+    expect(sessione.value.autenticato).toBe(true)
+  })
+})
+
 describe('Portale riservato', () => {
   it('REQ-NF-10 senza accesso ogni pagina porta alla pagina di accesso; dopo, menu e uscita', async () => {
     fetchMock.mockReturnValueOnce(risposta(200, ANONIMO))
@@ -99,10 +175,10 @@ describe('Portale riservato', () => {
     expect(router.currentRoute.value.query.dopo).toBe('/esplora')
 
     const app = mount(App, { global: { plugins: [router], stubs: { RouterView: true } } })
-    expect(app.find('nav').exists()).toBe(false)                 // niente menu prima dell'accesso
+    expect(app.find('nav.principale').exists()).toBe(false)                 // niente menu prima dell'accesso
     sessione.value = { ...TESTER }
     await flushPromises()
-    expect(app.find('nav').exists()).toBe(true)
+    expect(app.find('nav.principale').exists()).toBe(true)
     expect(app.find('.avatar').attributes('aria-label')).toBe('Menu di tester')
     expect(app.find('.avatar').text()).toBe('T')
     expect(app.find('.campanella').exists()).toBe(true)          // le notifiche, solo con l'accesso
