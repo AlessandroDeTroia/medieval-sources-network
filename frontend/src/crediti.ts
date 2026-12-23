@@ -3,6 +3,8 @@
 export const CREDITI = {
   portale: 'Medieval Sources Network',
   autore: 'Alessandro De Troia',
+  nome: 'Alessandro',
+  cognome: 'De Troia',
   email: 'alessandrodetroia@gmail.com',
   orcid: '0009-0004-0661-6516',
   orcidUrl: 'https://orcid.org/0009-0004-0661-6516',
@@ -11,6 +13,9 @@ export const CREDITI = {
   progetto: 'CESURA',
   progettoUrl: 'https://cesura.info',
 } as const
+
+/** Il rilascio che si cita: versione e data sono quelle di CITATION.cff e di package.json (un test lo verifica). */
+export const RILASCIO = { versione: '0.0.1', data: '2026-12-01' } as const
 
 /** I crediti in una frase, per esportazioni, citazioni e testi senza collegamenti. */
 export const CREDITI_TESTO = `${CREDITI.portale}, implementato da ${CREDITI.autore} (${CREDITI.email}, ORCID ${CREDITI.orcid}) `
