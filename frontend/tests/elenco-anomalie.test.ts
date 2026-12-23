@@ -233,3 +233,33 @@ describe('Rinviare (REQ-VAL-D7)', () => {
     expect(w.find('.trattenuto').text()).toBe('Il dato resta fuori dalle reti: lo trattengono ancora le anomalie A7, A9.')
   })
 })
+
+describe('Adattare e tenere entrambi (REQ-VAL-D1)', () => {
+  it('REQ-VAL-D1 si propongono per tutte le scelte, con l\'anteprima dell\'effetto', async () => {
+    const w = await monta()
+    await caselle(w)[0].trigger('click')
+    for (const [testo, decision] of [['Adattare', 'adattare'], ['Tenere entrambi', 'tenere entrambi']]) {
+      post.mockResolvedValueOnce({ ...ANTEPRIMA, etichetta: decision, per_tipo: [{ tipo: 'coppia', n: 1, effetto: 'le schede cambiano' }] })
+      await bottone(w.find('.barra'), testo).trigger('click')
+      await flushPromises()
+      expect(post).toHaveBeenLastCalledWith('anomalie/selezione/', { ids: [1], decision, prova: true })
+      expect(w.find('.anteprima').text()).toContain('coppie di schede: le schede cambiano')
+    }
+  })
+
+  it('REQ-VAL-D1 su una riga compaiono con le altre scelte e mandano la decisione', async () => {
+    const scelte = ['accettare', 'adattare', 'tenere entrambi'].map(x => ({ decisione: x, etichetta: x, effetto: `effetto di ${x}` }))
+    get.mockResolvedValue({ count: 1, next: null, previous: null, results: [riga(1, { scelte })] })
+    const w = await monta()
+    await w.find('li.anomalia .messaggio').trigger('click')
+    expect(w.findAll('li.anomalia button.scelta').map(b => b.text())).toEqual(['Va bene', 'Adattare', 'Tenere entrambi'])
+    await bottone(w.find('li.anomalia'), 'Tenere entrambi').trigger('click')
+    expect(w.find('.effetto').text()).toContain('effetto di tenere entrambi')
+    await w.find('form.conferma input').setValue('sono due')
+    post.mockResolvedValueOnce(riga(1, { scelte, decision: 'tenere entrambi', decision_status: 'rivista' }))
+    await w.find('form.conferma').trigger('submit')
+    await flushPromises()
+    expect(post).toHaveBeenLastCalledWith('anomalie/1/decide/', { decision: 'tenere entrambi', reason: 'sono due' })
+    expect(w.find('li.anomalia .stato').text()).toBe('Tenere entrambi')
+  })
+})

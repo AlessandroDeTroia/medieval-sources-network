@@ -10,7 +10,7 @@
      Gli amministratori decidono, chi ha un account segnala.
      Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516), AGPL-3.0-or-later -->
 <script setup lang="ts">
-import { Ban, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronRight as Apri, Clock, GitMerge, ListChecks, Rows3, X } from 'lucide-vue-next'
+import { Ban, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronRight as Apri, Clock, Columns2, GitMerge, ListChecks, Rows3, WandSparkles, X } from 'lucide-vue-next'
 import { computed, reactive, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import { get, post, type Anomaly, type Page } from '../api'
@@ -44,6 +44,8 @@ const DECISIONI = [
   { decisione: 'accettare', testo: 'Va bene', icona: Check },
   { decisione: 'rinviare', testo: 'Rinvia', icona: Clock },
   { decisione: 'rifiutare', testo: 'Escludi', icona: Ban },
+  { decisione: 'adattare', testo: 'Adattare', icona: WandSparkles },
+  { decisione: 'tenere entrambi', testo: 'Tenere entrambi', icona: Columns2 },
   { decisione: 'unire', testo: 'Unire', icona: GitMerge },
 ] as const
 
