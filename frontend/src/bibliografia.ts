@@ -16,6 +16,8 @@ export interface VoceBibliografia {
   tema: string
   /** la nota che lo cita dichiara che non è stato letto per intero */
   nonIntero?: boolean
+  /** opera citata da uno studio della bibliografia e aggiunta su richiesta, che nessuno ha letto per il portale */
+  soloCitata?: boolean
   /** file del repository che lo citano: le note di metodo o, se nessuna nota lo cita, il codice */
   note: string[]
 }

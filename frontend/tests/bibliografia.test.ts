@@ -81,6 +81,22 @@ describe('Bibliografia', () => {
     expect(wrapper.text()).toContain('Nessuna voce con questa ricerca in questo tema.')
   })
 
+  it('REQ-UI-40 lo studio su Benevento e le opere che cita, distinte da quelle lette', async () => {
+    const nota = 'docs/bibliografia-benevento.md'
+    // la bibliografia dello studio ha 17 voci, più lo studio stesso
+    expect(VOCI.filter(v => v.note.includes(nota))).toHaveLength(18)
+    const citate = VOCI.filter(v => v.soloCitata)
+    expect(citate).toHaveLength(13)
+    for (const v of citate) {
+      expect(v.note, v.id).toEqual([nota])
+      expect(v.nonIntero, v.id).toBeUndefined()
+    }
+    const { wrapper } = await monta(BibliografiaView, {}, '/bibliografia')
+    expect(wrapper.find('#pispisa-1991').text()).toContain('citato, non letto')
+    expect(wrapper.find('#de-troia-2018').text()).not.toContain('citato, non letto')
+    expect(wrapper.find('#pratesi-1979').text()).not.toContain('citato, non letto')
+  })
+
   it('REQ-UI-40 un tema sconosciuto nell\'indirizzo mostra tutto', async () => {
     const { wrapper } = await monta(BibliografiaView, {}, '/bibliografia?tema=altro')
     expect(wrapper.findAll('.voci li')).toHaveLength(VOCI.length)

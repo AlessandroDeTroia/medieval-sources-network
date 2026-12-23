@@ -520,6 +520,8 @@ Le voci di Medieval SNA non ancora lette restano solo nell'elenco di
 - Ogni voce sta in un tema solo, quello per cui il portale la usa.
 - Sotto la voce ci sono le note che la citano; il codice compare solo se nessuna nota la cita.
 - «Non letto per intero» ripete ciò che dichiara la nota.
+- «Citato, non letto» (`soloCitata`) segna le opere riprese dalla bibliografia di uno studio su richiesta: per ora quelle
+  dello studio sulla battaglia di Benevento ([bibliografia-benevento.md](bibliografia-benevento.md)).
 - Il tema scelto sta nell'indirizzo, per esempio `/bibliografia?tema=diplomatica`.
 - Con il portale riservato la sezione si apre solo dopo l'accesso, come le altre tranne Esplora.
 

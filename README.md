@@ -95,7 +95,7 @@ Le schede si leggono anche da programma, con una chiave rilasciata dagli amminis
 
 Ogni utente può unire, separare ed escludere le schede nella propria vista, senza cambiare la base comune, e proporre le sue decisioni a un amministratore: [docs/decisioni-personali.md](docs/decisioni-personali.md).
 
-Il progetto delle modalità base e avanzata per capire dinamiche di potere, luoghi centrali e date di rottura è in [docs/comprensione-delle-reti.md](docs/comprensione-delle-reti.md). Come Esplora distingue un cambiamento della rete da uno della documentazione è in [docs/rete-o-documentazione.md](docs/rete-o-documentazione.md). Che cosa la letteratura sulle reti medievali chiede al portale è in [docs/bibliografia-medievalsna.md](docs/bibliografia-medievalsna.md).
+Il progetto delle modalità base e avanzata per capire dinamiche di potere, luoghi centrali e date di rottura è in [docs/comprensione-delle-reti.md](docs/comprensione-delle-reti.md). Come Esplora distingue un cambiamento della rete da uno della documentazione è in [docs/rete-o-documentazione.md](docs/rete-o-documentazione.md). Che cosa la letteratura sulle reti medievali chiede al portale è in [docs/bibliografia-medievalsna.md](docs/bibliografia-medievalsna.md). Lo studio sulla battaglia di Benevento (1266) e le opere che cita sono in [docs/bibliografia-benevento.md](docs/bibliografia-benevento.md).
 
 ## Collaudo
 

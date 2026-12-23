@@ -31,8 +31,9 @@ const scegli = (id: string) => router.replace({ query: { ...route.query, tema: i
   <h1>Bibliografia</h1>
   <p class="intro">Gli studi, le edizioni e le norme su cui si fonda il portale, ordinati per temi. Sotto ogni voce ci sono le
     note di metodo che la citano. Il segno <span class="tag">non letto per intero</span> riguarda gli studi di cui la nota
-    dichiara di aver visto solo una parte, il riassunto o la scheda: ciò che se ne riporta va ricontrollato sul testo. Per
-    gli altri, la nota collegata dice come sono stati letti.</p>
+    dichiara di aver visto solo una parte, il riassunto o la scheda: ciò che se ne riporta va ricontrollato sul testo. Il
+    segno <span class="tag">citato, non letto</span> riguarda le opere riprese dalla bibliografia di uno studio: sono qui come
+    rimando, e il portale non ne ricava nulla. Per gli altri, la nota collegata dice come sono stati letti.</p>
 
   <div class="cerca">
     <Search :size="16" aria-hidden="true" />
@@ -55,6 +56,7 @@ const scegli = (id: string) => router.replace({ query: { ...route.query, tema: i
         <span class="autori">{{ v.autori }}</span> ({{ v.anno }}). <cite>{{ v.titolo }}</cite>. {{ v.sede }}.
         <a v-if="indirizzo(v)" :href="indirizzo(v)!" target="_blank" rel="noopener">{{ v.doi ? `doi:${v.doi}` : 'testo o scheda in rete' }}</a>
         <span v-if="v.nonIntero" class="tag">non letto per intero</span>
+        <span v-if="v.soloCitata" class="tag">citato, non letto</span>
         <span class="usata">Citato in:
           <template v-for="(n, i) in v.note" :key="n"><template v-if="i">, </template><a :href="indirizzoNota(n)" target="_blank" rel="noopener">{{ nomeNota(n) }}</a></template></span>
       </li>
