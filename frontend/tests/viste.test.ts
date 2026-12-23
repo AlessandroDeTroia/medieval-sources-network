@@ -449,8 +449,13 @@ describe('Schede', () => {
   })
 })
 
+/** Le richieste della rete. Con la mappa accanto (REQ-UI-56) a ognuna segue quella dei legami con i luoghi, uguale nei filtri
+ *  ma a due tipi di nodi: qui non si conta, tranne quando «persone e luoghi» l'ha scelto chi guarda. */
+const tutteLeChiamate = () => get.mock.calls.filter(([p]) => p === 'esplora/').map(([, params]) => params as Record<string, string>)
+const chiamateRete = () => tutteLeChiamate().filter((p, i, tutte) => !(i && p.tipi === 'person,place' && !tutte[i - 1].tipi))
+
 describe('Esplora', () => {
-  const chiamate = () => get.mock.calls.filter(([p]) => p === 'esplora/').map(([, params]) => params)
+  const chiamate = chiamateRete
   const attendi = async () => { await new Promise(r => setTimeout(r, 300)); await flushPromises() }
   function risposte(extra: Record<string, unknown> = {}) {
     return {
@@ -467,7 +472,7 @@ describe('Esplora', () => {
     expect(wrapper.find('.conteggio').text()).toBe('3 persone con legami, 2 legami')
     expect(wrapper.find('.modo button[aria-pressed=true]').text()).toBe('Base')
     expect(wrapper.findComponent({ name: 'GraphCanvas' }).props('run').sha256).toBe('e'.repeat(64))
-    expect(wrapper.findComponent({ name: 'GraphCanvas' }).props('semplice')).toBe(true)
+    expect(wrapper.findComponent({ name: 'PlacesMap' }).exists()).toBe(true)              // REQ-UI-56: rete e mappa affiancate
     expect(wrapper.findComponent({ name: 'TimeLine' }).props('series')).toHaveLength(3)
     expect(wrapper.text()).toContain('4 documenti datati tra 1250 e 1270; 1 senza data')
     // base: le fonti si cercano per nome e si aggiungono (REQ-UI-26); niente misure né verifiche, che restano all'avanzata
@@ -481,8 +486,7 @@ describe('Esplora', () => {
     expect(wrapper.find('details.misure').exists()).toBe(false)
     expect(wrapper.text()).not.toContain('Robustezza e modello nullo')
     expect(wrapper.find('.riquadro-lettura h2').text()).toBe('Chi sta al centro')
-    // la mappa è una vista della stessa selezione
-    expect(wrapper.findComponent({ name: 'PlacesMap' }).exists()).toBe(false)
+    // la mappa è una vista della stessa selezione, anche da sola
     await wrapper.find('.viste button[aria-label="Mappa dei luoghi citati"]').trigger('click')
     expect(wrapper.findComponent({ name: 'PlacesMap' }).props('places')[0].label).toBe('Lucera')
     expect(wrapper.findComponent({ name: 'GraphCanvas' }).exists()).toBe(false)
@@ -658,7 +662,7 @@ describe('Esplora', () => {
     await unita.setValue('document')
     await wrapper.findAll('.pannello input[type=checkbox]').find(c => c.attributes('value') === 'place')!.setValue(true)
     await attendi()
-    expect(chiamate().at(-1)).toEqual({ inferenze: '1', unita: 'document', tipi: 'person,place' })
+    expect(tutteLeChiamate().at(-1)).toEqual({ inferenze: '1', unita: 'document', tipi: 'person,place' })
   })
 
   it('REQ-RET-09 inferenze incluse da sé: cambiando ambito si torna alla scelta predefinita', async () => {
@@ -697,7 +701,7 @@ describe('Esplora', () => {
     await ev.findAll('a').find(a => a.text() === 'Galvano Lancia')!.trigger('click')
     await flushPromises()
     expect(grafo().props('selected')).toBe('12')                               // il nome scelto, di nuovo sul grafo
-    expect(router.currentRoute.value.query.mostra).toBeUndefined()
+    expect(router.currentRoute.value.query.mostra).toBe('grafo')
     // peso minimo: si disegna meno, statistiche e misure restano della rete intera
     await wrapper.find('input[aria-label="Peso minimo dei legami disegnati"]').setValue('2')
     expect(grafo().props('run').nodes.map((n: unknown[]) => n[0])).toEqual([11, 12])
@@ -798,7 +802,7 @@ describe('Esplora', () => {
 })
 
 describe('Esplora, banco di lavoro', () => {
-  const chiamate = () => get.mock.calls.filter(([p]) => p === 'esplora/').map(([, params]) => params)
+  const chiamate = chiamateRete
   const attendi = async () => { await new Promise(r => setTimeout(r, 300)); await flushPromises() }
   const risposte = (esplora: (p: Record<string, string>) => unknown = () => d.esplorazione()) => ({
     'esplora/ambito/': d.ambito, 'reti/': d.page(d.reti), 'versioni/': d.page(d.versioni), 'esplora/': esplora,
@@ -935,7 +939,6 @@ describe('Esplora, banco di lavoro', () => {
     expect(router.currentRoute.value.query).toEqual({ persona: '11', modo: 'avanzata' })
     expect(wrapper.findAll('.schede button').map(b => b.text())).toEqual(['Lettura', 'Selezione', 'Misure', 'Livelli'])
     expect(wrapper.find('.viste button[aria-label="Analisi: in evidenza e misure per nodo"]').exists()).toBe(true)        // l'analisi è una vista dell'avanzata
-    expect(wrapper.findComponent({ name: 'GraphCanvas' }).props('semplice')).toBe(false)
     await bottone(wrapper, 'Misure').trigger('click')
     expect(wrapper.find('.primi-misure').text()).toContain('Manfredi di Svevia')
     await wrapper.find('.primi-misure button').trigger('click')
@@ -1070,7 +1073,7 @@ describe('Esplora, banco di lavoro', () => {
 
   it('REQ-UI-43 la legenda dei legami sta sul disegno della rete, come sulla mappa: aperta con la sola rete, chiusa accanto alla mappa', async () => {
     simulaApi(api as never, risposte(conLivelli))
-    const { wrapper, router } = await monta(EsploraView, {}, '/esplora', { GraphCanvas: false })
+    const { wrapper, router } = await monta(EsploraView, {}, '/esplora?mostra=grafo', { GraphCanvas: false })
     const legenda = () => wrapper.find('.riquadro-grafo .livelli-legenda')
     const testa = () => legenda().find('.testa')
     expect(wrapper.findAll('.livelli-legenda')).toHaveLength(1)                          // non più tra i filtri
@@ -1235,6 +1238,27 @@ describe('Esplora, banco di lavoro', () => {
     } finally { azzeraSessione() }
   })
 
+  it('REQ-UI-56 rete e mappa affiancate di norma; la vista scelta resta nell\'indirizzo; nella base si riposizionano i nodi', async () => {
+    simulaApi(api as never, risposte())
+    const { wrapper, router } = await monta(EsploraView, {}, '/esplora', { GraphCanvas: false })
+    const viste = () => ['GraphCanvas', 'PlacesMap'].map(name => wrapper.findComponent({ name }).exists())
+    expect(viste()).toEqual([true, true])
+    expect(wrapper.find('.modo button[aria-pressed=true]').text()).toBe('Base')
+    expect(wrapper.findAll('.disposizioni button').map(b => b.text())).toEqual(['Forze', 'Da capo', 'Cerchio', 'Comunità', 'Distanzia'])
+    await wrapper.find('.viste button[aria-label="Grafo: chi è citato con chi"]').trigger('click')
+    await flushPromises()
+    expect(viste()).toEqual([true, false])
+    expect(router.currentRoute.value.query).toEqual({ mostra: 'grafo' })
+    await domanda(wrapper, 'Dove').trigger('click')                                       // «Dove» ha bisogno della mappa
+    await flushPromises()
+    expect(viste()).toEqual([true, true])
+    await router.push('/esplora?mostra=mappa'); await attendi()
+    expect(viste()).toEqual([false, true])
+    await domanda(wrapper, 'Dove').trigger('click')                                       // la sola mappa basta già
+    await flushPromises()
+    expect(viste()).toEqual([false, true])
+  })
+
   it('REQ-UI-17 Indietro e Avanti sui passi di significato', async () => {
     simulaApi(api as never, risposte())
     const { wrapper } = await monta(EsploraView, {}, '/esplora')
@@ -1276,7 +1300,7 @@ describe('Esplora, banco di lavoro', () => {
     simulaApi(api as never, risposte())
     const { wrapper } = await monta(EsploraView, {}, '/esplora?domanda=dove')
     await flushPromises()
-    expect(chiamate().at(-1)).toEqual({ tipi: 'person,place' })                            // legami persona–luogo
+    expect(tutteLeChiamate().at(-1)).toEqual({ tipi: 'person,place' })                            // legami persona–luogo
     const mappa = () => wrapper.findComponent({ name: 'PlacesMap' })
     const grafo = () => wrapper.findComponent({ name: 'GraphCanvas' })
     expect(mappa().props('accesi')).toBeNull()
@@ -1522,7 +1546,7 @@ describe('Esplora, banco di lavoro', () => {
         ? new Promise(r => { lente[p.dal ?? 'tutto'] = r }) as never : d.esplorazione({ legami_luoghi })))
       const { wrapper } = await monta(EsploraView, {}, '/esplora?mostra=mappa&livelli=parentela')
       await flushPromises()
-      expect(chiamate().at(-1)).toEqual({ tipi: 'person,place' })
+      expect(tutteLeChiamate().at(-1)).toEqual({ tipi: 'person,place' })
       wrapper.findComponent({ name: 'TimeLine' }).vm.$emit('period', 1260, 1270)
       await attendi()
       const conta = () => wrapper.findAll('.tipo-luogo')[0].text()
@@ -1536,7 +1560,7 @@ describe('Esplora, banco di lavoro', () => {
     simulaApi(api as never, risposte(p => { if (p.tipi && p.dal) throw new api.NotPrecomputed('x'); return d.esplorazione() }))
     const { wrapper } = await monta(EsploraView, {}, '/esplora?mostra=mappa&dal=1260')
     await flushPromises()
-    expect(chiamate().slice(-2)).toEqual([{ tipi: 'person,place', dal: '1260' }, { tipi: 'person,place' }])
+    expect(tutteLeChiamate().slice(-2)).toEqual([{ tipi: 'person,place', dal: '1260' }, { tipi: 'person,place' }])
     expect(wrapper.find('.nota-mappa').text()).toContain('i legami persona–luogo sono quelli di tutto il periodo')
   })
 
@@ -1594,7 +1618,7 @@ describe('Esplora, banco di lavoro', () => {
     expect(wrapper.find('.riquadro-lettura .avviso').text()).toContain('Senza Manfredi di Svevia la rete passa da 1 a 0 parti separate')
     expect(wrapper.find('.riquadro-lettura .avviso').text()).toContain('e 2 persone restano senza legami')
     expect(wrapper.find('.etichette li.senza').text()).toContain('senza Manfredi')
-    expect(chiamate()).toEqual([{}, { tipi: 'person,place' }])                           // la rete e i suoi luoghi, nessun ricalcolo
+    expect(tutteLeChiamate()).toEqual([{}, { tipi: 'person,place' }])                           // la rete e i suoi luoghi, nessun ricalcolo
     await bottone(wrapper, 'Rimetti Manfredi').trigger('click')
     expect(grafo().props('run').nodes).toHaveLength(3)
     grafo().vm.$emit('select', '12')

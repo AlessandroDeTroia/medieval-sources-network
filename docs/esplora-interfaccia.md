@@ -73,7 +73,8 @@ dense ([doi](https://doi.org/10.1057/palgrave.ivs.9500092), non letto per intero
 
 Per il portale:
 
-- il **grafo** è la vista predefinita in entrambe le modalità;
+- **grafo e mappa affiancati** sono la vista predefinita, per ogni domanda e in entrambe le modalità (REQ-UI-56, richiesta
+  del 23 dicembre 2026; prima era il solo grafo). Chi sceglie un'altra vista la ritrova nell'indirizzo (`mostra=grafo`);
 - nella base la **matrice** compare solo con «Quali gruppi», ordinata per gruppo; nell'avanzata è sempre disponibile,
   con l'ordine a scelta (gruppo, grado, nome);
 - la matrice dice sempre quante persone mostra rispetto al totale, perché l'ordine non faccia sbagliare la grandezza
@@ -282,7 +283,7 @@ in `frontend/tests/esplora.test.ts`.
 | Sopra il grafo | selettore delle domande; scelta della vista | uguale |
 | Sotto il grafo | filtri attivi come etichette rimovibili; note sulla rete; periodo, date ereditate, persone in vita e linea del tempo | anche dimensione, colore, peso minimo, nodi, componente principale |
 | Filtri | una fonte o tutte | ambito per portale, tipo, raccolta ed edizioni; «Che cosa collegare» (unità e tipi di nodi); inferenze |
-| Grafo | misura e colore decisi dalla domanda; senza comandi di disposizione; «trova un nodo» anche fuori dalla rete disegnata; livelli delle relazioni dalla legenda o con «Relazioni»; clic su un legame | misura, colore, peso minimo, nodi disegnati, componente principale, passi della rete ego; comandi di disposizione; peso di ogni livello |
+| Grafo | misura e colore decisi dalla domanda; comandi di disposizione dei nodi (forze, da capo, cerchio, comunità, distanzia; REQ-UI-56); «trova un nodo» anche fuori dalla rete disegnata; livelli delle relazioni dalla legenda o con «Relazioni»; clic su un legame | misura, colore, peso minimo, nodi disegnati, componente principale, passi della rete ego; peso di ogni livello |
 | Viste | grafo, grafo e mappa, mappa; matrice solo con «Quali gruppi» | anche la matrice, con l'ordine a scelta, e «Analisi» |
 | Pannello | Lettura, Selezione (con le relazioni della scheda) | anche Misure e Livelli |
 | Vista «Analisi» | — | «In evidenza», misure per nodo; un nome scelto riporta al grafo |
