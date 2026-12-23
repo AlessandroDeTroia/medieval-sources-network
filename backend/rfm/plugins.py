@@ -262,6 +262,10 @@ register(PluginInfo(
                 "La stessa persona, luogo o gruppo in due schede della stessa edizione: diventano anomalie della "
                 "revisione, da unire o tenere distinte. Le «possibili» sono di più e più spesso sbagliate.",
                 {"probabili": "solo le probabili", "tutte": "anche le possibili", "no": "non cercarle"}),
+        Opzione("piu_persone", "scelta", "Più persone in una scheda sola", "tutti",
+                "Una scheda attestata per più anni di una vita, o con attestazioni divise in gruppi lontani negli anni e "
+                "senza un luogo o una persona in comune: diventa un'anomalia della revisione, da dividere o lasciare com'è.",
+                {"tutti": "arco di anni e gruppi separati", "arco": "solo l'arco di anni", "no": "non cercarle"}),
         Opzione("verso_unione", "ordine", "Quale scheda resta principale quando si uniscono", 
                 ["lingua", "identificativi", "menzioni", "fonti", "anzianita"],
                 "I criteri, nell'ordine: il primo che distingue le due schede decide. Vale quando un amministratore "

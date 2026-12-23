@@ -191,6 +191,27 @@ export interface Anomaly {
   /** dopo una decisione: che cosa è cambiato nei dati */
   effetto?: { tipo: string; ids: number[]; cambiati: number; trattenuto_da?: string[] }
 }
+/** Un gruppo di attestazioni in una scheda che forse riunisce più persone (REQ-VAL-22). */
+export interface GruppoAttestazioni {
+  da: number; a: number; documenti: number; menzioni: number; accanto: string[]; fonti: string[]
+  esempi: { documento: number; titolo: string; versione: number; anno: string }[]
+}
+/** Una scheda corretta nella rete: misure e posto in classifica. */
+export interface SchedaCorretta {
+  id: number; nome: string; grado: number; forza: number; betweenness: number
+  posti: { grado: number; forza: number; betweenness: number }
+}
+/** Quanto cambiano centralità e comunità dopo aver unito o diviso delle schede (REQ-VAL-22). */
+export interface EffettoCorrezione {
+  fonti: { id: number; titolo: string }[]; fonti_totali: number; inferenze: boolean
+  prima: { nodi: number; archi: number; schede: SchedaCorretta[] }
+  dopo: { nodi: number; archi: number; schede: SchedaCorretta[] }
+  altre: { id: number; nome: string; prima: number; dopo: number }[]
+  classifica: Record<'forza' | 'betweenness', { tau: number | null; primi: number | null }>
+  comunita: { prima: number; dopo: number; somiglianza: number; stabilita: number; cambiano: boolean; prove: number
+              insieme_prima: number | null; insieme_dopo: number | null }
+  pivot: number | null; modulo: string
+}
 /** Statistiche di qualità di un'edizione (REQ-VAL-G6). */
 export interface ProfiloSchede {
   schede: number; menzioni: number; identificate: number | null; citate_una_volta: number | null
@@ -862,7 +883,7 @@ export const DECISIONS = ['accettare', 'tenere entrambi', 'adattare', 'rifiutare
 /** Solo per i duplicati candidati, una coppia alla volta: le due schede si uniscono subito (REQ-ARR-28). */
 export const UNIRE = 'unire'
 /** Le parole delle decisioni nella revisione (REQ-VAL-G9); le decisioni di prima restano come si chiamavano. */
-export const ETICHETTE_DECISIONE: Record<string, string> = { accettare: 'va bene', rinviare: 'rinvia', rifiutare: 'escludi', unire: 'unire' }
+export const ETICHETTE_DECISIONE: Record<string, string> = { accettare: 'va bene', rinviare: 'rinvia', rifiutare: 'escludi', unire: 'unire', dividere: 'dividi' }
 export const etichettaDecisione = (d: string) => ETICHETTE_DECISIONE[d] ?? d
 
 /** Un'opzione tarabile di un modulo (REQ-UI-30). */

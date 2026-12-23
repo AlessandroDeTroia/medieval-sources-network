@@ -2,12 +2,12 @@
 
 - ``doppione_stessa_fonte``: due schede della stessa fonte sono forse la stessa persona, lo stesso luogo o lo stesso
   gruppo. Le persone con ``rfm.doppioni``, i luoghi e i gruppi con ``rfm.abbinamento_luoghi``. È la metà «identità
-  divise» di REQ-VAL-22; l'altra metà, più persone in una scheda sola, non si cerca ancora.
+  divise» di REQ-VAL-22; l'altra metà, più persone in una scheda sola, è in ``apps.quality.unite``.
 - ``identificativi_in_contrasto``: una scheda, con le sue varianti, porta due identificativi diversi dello stesso
   archivio. Di solito due persone o due luoghi uniti per errore, o un'identificazione sbagliata.
 
 Contano solo le versioni in uso delle fonti attive e le menzioni non rifiutate. Una coppia già proposta come unione, in
-attesa o rifiutata, non si ripete qui: si decide una volta sola.
+attesa o rifiutata, o nata da una scheda divisa, non si ripete qui: si decide una volta sola.
 
 Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516). AGPL-3.0-or-later.
 """
@@ -16,6 +16,7 @@ from __future__ import annotations
 from collections import defaultdict
 
 from apps.factoids.models import Mention, ReviewStatus
+from apps.prosopography.divisioni import coppie_divise
 from apps.prosopography.models import Entity, ExternalId, Proposta
 from apps.quality.controls import Finding
 from apps.quality.portal import BASE, _canonica
@@ -106,7 +107,7 @@ def stessa_fonte(params: dict) -> list[Finding]:
     nomi = {pk: abbinamento.analizza(e.label) for pk, e in schede.items() if e.kind == "person"}
     gia = {frozenset((_canonica(a, padri), _canonica(b, padri))) for a, b in
            Proposta.objects.filter(tipo="unisci", bersaglio__isnull=False).exclude(stato=Proposta.Stato.ACCETTATA)
-           .values_list("entita_id", "bersaglio_id")}
+           .values_list("entita_id", "bersaglio_id")} | coppie_divise()
     trovate: dict[tuple[int, int], tuple] = {}                   # la stessa coppia in più fonti: la prova più forte
     fonti: dict[tuple[int, int], list[str]] = defaultdict(list)
     for v in versioni_in_uso():

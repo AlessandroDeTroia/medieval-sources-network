@@ -80,9 +80,10 @@ Il portale usa **l'ultima versione ammessa** di ogni fonte, cioè accettata o ac
 Ogni anomalia offre solo le scelte che hanno senso per ciò che indica, e ciascuna dice il suo effetto prima di
 confermare:
 
-| L'anomalia indica | Va bene | Rinvia | Escludi | Unire |
+| L'anomalia indica | Va bene | Rinvia | Escludi | Unire o dividere |
 |---|---|---|---|---|
 | una scheda | la scheda resta e conta | fuori da reti, Esplora e analisi finché non si decide | fuori da reti, Esplora e analisi; resta visibile come «esclusa» | |
+| una scheda che forse riunisce più persone | la scheda resta intera | come sopra | come sopra | «Dividi»: ogni gruppo di attestazioni diventa una scheda sua ([schede-da-dividere.md](schede-da-dividere.md)) |
 | due schede | restano separate | | | le due schede si uniscono subito (si annulla dalla scheda) |
 | la data di un documento | la data resta e conta | la data resta da parte finché non si decide | la data si mette da parte: il documento eredita quella della fonte | |
 | un'affermazione (fattoide) | resta | «rinviata»: in sospeso, fuori dalle relazioni, ancora tra quelle da decidere | rifiutata, fuori dalle relazioni | |

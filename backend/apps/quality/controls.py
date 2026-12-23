@@ -33,7 +33,7 @@ from apps.sources.models import SourceVersion
 from rfm.validation import Validator
 
 #: ciò che una decisione scrive tra le prove dell'anomalia, da tenere quando un controllo le aggiorna
-PROVE_DELLA_DECISIONE = ("stato_precedente", "unione")
+PROVE_DELLA_DECISIONE = ("stato_precedente", "unione", "divisione")
 #: quante anomalie si confrontano e si scrivono insieme
 BLOCCO = 1000
 
