@@ -185,6 +185,26 @@ Il banco si adatta all'altezza della finestra e della testata, che cambia con le
 stretti di 1024 punti o più bassi di 560, come quelli dei telefoni, le colonne tornano una sotto l'altra e la pagina
 scorre: lì non c'è spazio per tenerle insieme.
 
+## Sul telefono (REQ-UI-58)
+
+Richiesta di Alessandro De Troia del 23 dicembre 2026. Prove in Chromium con i profili di iPhone 13 (390 punti, in verticale e in
+orizzontale) e iPhone SE (320 punti) e con la rete pubblica del portale. Prima il disegno cominciava più di 600 punti sotto il
+bordo, la scheda di chi si toccava circa 1000 punti sotto il disegno, e la pagina era più larga dello schermo. Ora, fino a
+760 punti di larghezza, o con un telefono in orizzontale:
+
+- le sei domande stanno su una riga, icona e nome; sotto, «Filtri» e le viste; poi subito il disegno;
+- rete e mappa insieme stanno una sopra l'altra, abbastanza basse da vedersi nella stessa schermata; in orizzontale affiancate;
+- **i filtri** si aprono in un foglio dal basso; **chi si tocca** si legge in un foglio che lascia in vista il disegno, si
+  riduce al solo nome e, chiuso, toglie la scelta. Il nodo o il luogo scelto si sposta nella parte non coperta. Scelto un nome
+  dalla lettura, alla chiusura si torna dove si leggeva;
+- **col dito**: un tocco entro 16 punti da un nodo lo sceglie; un dito che parte da un nodo muove la rete e trascina il nodo solo
+  se è già scelto, perché in una rete fitta si parte quasi sempre da sopra un nodo;
+- il disegno non riempie mai lo schermo, così resta un bordo da cui far scorrere la pagina;
+- i comandi principali sono alti almeno 40 punti; i campi hanno testo di 16 punti, sotto i quali Safari su iPhone ingrandisce la pagina;
+- la spiegazione della linea del tempo e le note sulla rete si aprono a richiesta.
+
+Le soglie (16 punti, altezze) sono scelte di disegno, non misure. Resta da provare su telefoni veri, soprattutto con Safari.
+
 ## Persone: dal grafo, non dai filtri
 
 La rete grande è ridotta ai nodi più legati, e le persone dell'ambito sono decine di migliaia: un campo di ricerca nei

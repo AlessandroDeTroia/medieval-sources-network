@@ -12,6 +12,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import Graph from 'graphology'
 import Sigma from 'sigma'
+import type { MouseCoords } from 'sigma/types'
 import { animateNodes } from 'sigma/utils'
 import forceAtlas2 from 'graphology-layout-forceatlas2'
 import FA2Layout from 'graphology-layout-forceatlas2/worker'
@@ -44,7 +45,11 @@ const props = defineProps<{
   riempi?: boolean
   /** la vista ha già il suo comando «Tutta pagina»: niente schermo intero del solo grafo */
   senzaSchermo?: boolean
+  /** la vista è quella del telefono: l'aiuto parla di dita e non di rotella e puntatore (REQ-UI-58) */
+  tocco?: boolean
 }>()
+const COME_SI_USA_COL_DITO = 'Un dito sposta la rete, due dita la ingrandiscono. Tocca una persona, o un legame, per vedere che cosa ne dicono le fonti; '
+  + 'dopo averla toccata puoi anche trascinarla. Un tocco sullo sfondo toglie la scelta.'
 const COME_SI_USA = 'Trascina un nodo per spostarlo, lo sfondo per muovere la rete; rotella o pizzico per lo zoom. '
   + 'Passando sopra un nodo restano in vista i suoi legami; un clic su un legame ne mostra tipi e prove; un clic sullo sfondo, o Esc, toglie la scelta.'
 const emit = defineEmits<{ select: [id: string]; deselect: []; nonTrovato: [testo: string]; selectEdge: [a: number, b: number] }>()
@@ -364,18 +369,63 @@ function principale(rete: Graph): string[] {
   return maggiore
 }
 
+// ------------------------------------------------------------------ con il dito (REQ-UI-58)
+/** Quanto può essere lontano dal bordo di un nodo il tocco che lo sceglie: un nodo di pochi punti sotto un polpastrello non si centra. */
+const TOLLERANZA_DITO = 16
+type Tocco = { x: number; y: number; original?: Event }
+const colDito = (e?: Tocco) => !!e?.original && 'touches' in e.original
+/** Il nodo più vicino al dito, se è abbastanza vicino; tra quelli in secondo piano solo se non ce n'è un altro. */
+function nodoVicino(r: Sigma, e: Tocco): string | null {
+  let scelto: string | null = null, minima = Infinity
+  g?.forEachNode((n, a) => {
+    const p = r.graphToViewport({ x: a.x, y: a.y }), d = Math.hypot(p.x - e.x, p.y - e.y) - r.scaleSize(a.size)
+    if (d > TOLLERANZA_DITO) return
+    const costo = d + (attenuato(n) ? TOLLERANZA_DITO : 0)
+    if (costo < minima) { minima = costo; scelto = n }
+  })
+  return scelto
+}
+/** Porta un nodo nella parte del disegno che resta in vista, quando un foglio ne copre il fondo o il lato destro. */
+function scopri(nodo: string, libero: { larghezza: number; altezza: number }) {
+  const d = renderer?.getNodeDisplayData(nodo)
+  if (!renderer || !d) return
+  const cam = renderer.getCamera(), s = cam.getState(), margine = 28
+  // se «inquadra» sta già portando il nodo al centro, si parte da dove arriverà
+  const p = renderer.framedGraphToViewport(d, { cameraState: arrivo ?? s })
+  const dx = p.x > libero.larghezza - margine ? p.x - libero.larghezza / 2 : p.x < margine ? p.x - libero.larghezza / 2 : 0
+  const dy = p.y > libero.altezza - margine ? p.y - libero.altezza / 2 : p.y < margine ? p.y - libero.altezza / 2 : 0
+  if (!dx && !dy) return
+  const da = { ...s, ...arrivo }
+  const a = renderer.viewportToFramedGraph({ x: 0, y: 0 }, { cameraState: da }), b = renderer.viewportToFramedGraph({ x: dx, y: dy }, { cameraState: da })
+  void cam.animate({ ...da, x: da.x + b.x - a.x, y: da.y + b.y - a.y }, { duration: durata() })
+}
+/** Dove sta andando la vista mentre «inquadra» la muove. */
+let arrivo: { x: number; y: number; ratio: number; angle: number } | null = null
+
 function collegaEventi(r: Sigma) {
-  r.on('clickNode', ({ node }) => { daQui = node; emit('select', node) })
+  const scegli = (node: string) => { daQui = node; emit('select', node) }
+  r.on('clickNode', ({ node }) => scegli(node))
   // clic sullo sfondo, non dopo un trascinamento (Sigma non lo conta come clic): via la scelta
-  r.on('clickStage', () => emit('deselect'))
+  r.on('clickStage', e => {
+    const vicino = colDito(e?.event) ? nodoVicino(r, e.event) : null
+    if (vicino) scegli(vicino)
+    else emit('deselect')
+  })
   // un legame: tipi, livelli, prove e certezza nel riquadro (REQ-ANA-17)
-  r.on('clickEdge', ({ edge }) => { if (g) emit('selectEdge', Number(g.source(edge)), Number(g.target(edge))) })
+  r.on('clickEdge', ({ edge, event }) => {
+    const vicino = colDito(event) ? nodoVicino(r, event) : null
+    if (vicino) scegli(vicino)
+    else if (g) emit('selectEdge', Number(g.source(edge)), Number(g.target(edge)))
+  })
   r.on('enterEdge', () => { if (el.value) el.value.style.cursor = 'pointer' })
   r.on('leaveEdge', () => { if (el.value) el.value.style.cursor = '' })
-  r.on('enterNode', ({ node }) => { sopra.value = node; vicini = new Set(g?.neighbors(node) ?? []); r.refresh({ skipIndexation: true }) })
+  // il dito non «passa sopra»: senza questo, dopo uno spostamento la rete resterebbe spenta attorno al nodo di partenza
+  r.on('enterNode', ({ node, event }) => { if (colDito(event)) return; sopra.value = node; vicini = new Set(g?.neighbors(node) ?? []); r.refresh({ skipIndexation: true }) })
   r.on('leaveNode', () => { sopra.value = null; vicini = new Set(); r.refresh({ skipIndexation: true }) })
   // trascinare un nodo: la cornice resta ferma mentre lo si sposta
-  r.on('downNode', ({ node }) => {
+  r.on('downNode', ({ node, event }) => {
+    // col dito si parte quasi sempre da sopra un nodo: muove la rete, e trascina il nodo solo se è quello già scelto
+    if (colDito(event) && node !== props.selected) return
     fermaTutto()
     trascinato = node
     if (!r.getCustomBBox()) r.setCustomBBox(r.getBBox())
@@ -394,8 +444,12 @@ function collegaEventi(r: Sigma) {
     r.setCustomBBox(null)
     salvaPosizioni()
   }
-  r.on('upNode', rilascia)
-  r.on('upStage', rilascia)
+  /** Alzato il dito nessun nodo è più «sotto il puntatore»: senza dirlo a Sigma, il nome dell'ultimo toccato resterebbe sul disegno. */
+  const alzaDito = (e?: { event?: Tocco }) => {
+    if (colDito(e?.event)) r.getMouseCaptor?.().emit('mousemove', { ...e!.event, x: -1e4, y: -1e4 } as MouseCoords)
+  }
+  r.on('upNode', e => { rilascia(); alzaDito(e) })
+  r.on('upStage', e => { rilascia(); alzaDito(e) })
 }
 let trascinato: string | null = null
 const senzaWebgl = ref(false)
@@ -593,7 +647,9 @@ function sposta(dx: number, dy: number) {
 function inquadra(nodo: string) {
   const d = renderer?.getNodeDisplayData(nodo)
   if (!d) return
-  renderer!.getCamera().animate({ x: d.x, y: d.y, ratio: Math.min(renderer!.getCamera().getState().ratio, 0.35) }, { duration: durata() * 2 })
+  const cam = renderer!.getCamera(), s = cam.getState()
+  const verso = arrivo = { x: d.x, y: d.y, ratio: Math.min(s.ratio, 0.35), angle: s.angle }
+  void Promise.resolve(cam.animate(verso, { duration: durata() * 2 })).then(() => { if (arrivo === verso) arrivo = null })
 }
 const schermoIntero = ref(false)
 async function alternaSchermo() {
@@ -674,7 +730,7 @@ onBeforeUnmount(() => {
   renderer?.kill()
   document.removeEventListener('fullscreenchange', suSchermo)
 })
-defineExpose({ forze, fermaForze, daCapo, cerchio, comunita, distanzia, adatta, posizioni })
+defineExpose({ forze, fermaForze, daCapo, cerchio, comunita, distanzia, adatta, posizioni, scopri })
 </script>
 
 <template>
@@ -707,7 +763,7 @@ defineExpose({ forze, fermaForze, daCapo, cerchio, comunita, distanzia, adatta, 
       </form>
       <details v-if="riempi" class="come">
         <summary title="Come si muove il grafo" aria-label="Come si muove il grafo"><CircleHelp :size="16" aria-hidden="true" /></summary>
-        <p class="aiuto">{{ COME_SI_USA }}</p>
+        <p class="aiuto">{{ tocco ? COME_SI_USA_COL_DITO : COME_SI_USA }}</p>
       </details>
     </div>
     <!-- chi non è tra i nodi disegnati: la vista che usa il grafo può cercarlo nell'ambito -->
@@ -767,5 +823,11 @@ defineExpose({ forze, fermaForze, daCapo, cerchio, comunita, distanzia, adatta, 
 .come summary:hover, .come[open] summary { color: var(--ink); background: var(--highlight); }
 .come .aiuto { position: absolute; right: 0; top: 100%; z-index: 5; width: min(26rem, 80vw); background: var(--surface); color: var(--ink);
   border: 1px solid var(--line); border-radius: var(--radius); padding: .5rem .7rem; box-shadow: 0 4px 16px rgb(0 0 0 / .12); }
+/* col dito: comandi grandi quanto un polpastrello (WCAG 2.2, 2.5.8), senza togliere altezza al disegno */
+@media (pointer: coarse) {
+  .riempi .zoom button, .riempi .cerca input, .riempi .cerca button { min-height: 40px; }
+  .riempi .zoom .icona { min-width: 40px; }
+  .come summary, .riempi .disposizioni summary { min-height: 40px; min-width: 40px; display: inline-flex; align-items: center; justify-content: center; }
+}
 .avviso-webgl { background: var(--warn-bg); color: var(--warn); border-radius: 4px; padding: .4rem .6rem; font-size: .85rem; margin: 0; }
 </style>
