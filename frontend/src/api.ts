@@ -1014,7 +1014,8 @@ export interface InvioTextor {
   stato: 'inviato' | 'rifiutato' | 'non_inviato'; stato_nome: string; codice_http: number | null; messaggio: string
   tentativi: number; inviato_da: string | null; creato_il: string; inviato_il: string | null; stato_letto_il: string | null
   richiesta: AnteprimaTextor['richieste'][number]['corpo']; risposta: unknown; esiti: Record<string, number>
+  chiusa: boolean
   voci: { posizione: number; origine: OrigineTextor; origine_id: number; tipo: string; descrizione: string; esito: string
-    esito_nome: string; nota_textor: string; esito_il: string | null }[]
+    esito_nome: string; nota_textor: string; esito_il: string | null; modificata: boolean; decisa_il: string }[]
 }
 export interface StatoLettoTextor { letti: number; cambiate: number; applicate: number; reimportate: string[]; non_trovati: number }

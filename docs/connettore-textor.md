@@ -222,11 +222,17 @@ citazione di una riga si cerca solo quando la riga si mostra o si invia.
 Ogni notte, un'ora prima dell'aggiornamento delle fonti, e a richiesta con «Leggi l'esito da Textor», il portale
 chiede le proprie proposte con `GET /proposals?since=` dal giorno del primo invio aperto. Quelle che la risposta
 non contiene si chiedono una per una con `?ext=<id>`. L'esito di ogni voce si registra con l'eventuale nota del
-curatore, e gli amministratori ricevono un avviso. Senza chiave il lavoro notturno non fa nulla.
+curatore, e gli amministratori ricevono un avviso quando almeno una voce è stata decisa. Senza chiave il lavoro notturno non fa nulla.
 
 ```bash
 docker compose exec web python manage.py stato_textor            # la stessa lettura, da riga di comando
+docker compose exec web python manage.py stato_textor --mostra   # com'è fatta la risposta di Textor
 ```
+
+`--mostra` serve a verificare il formato, che Textor non documenta. Stampa la risposta data all'invio e quelle di
+`GET /proposals` con `since`, `ext` e `id`, senza registrare nulla. Restano nomi dei campi, numeri, date, esiti e
+identificativi delle proposte; ogni altro testo diventa «testo, N caratteri». La chiave non compare. Il risultato si
+può quindi copiare e mandare a chi sviluppa il portale.
 
 Quando una voce è `applied`, la nuova versione dell'edizione si reimporta in coda (REQ-CON-08). La marcatura del
 curatore arriva con provenienza editoriale, e l'arricchitore dei nomi non marcati non ripropone ciò che è già
@@ -234,10 +240,27 @@ marcato.
 
 **Limiti.**
 
-- **Il formato della risposta di `GET /proposals` non è documentato.** La lettura è tollerante: riconosce la
-  proposta dal nostro `id` o dal numero che Textor ha restituito all'invio. Riconosce l'esito delle voci dalla
-  posizione dichiarata (da 0 o da 1) o, se manca, dall'ordine della richiesta. La risposta grezza si conserva con
-  l'invio. Va verificata sulla **prima risposta vera**, così come il significato di `?id=`, cioè se indica il
-  nostro identificativo o quello di Textor; per questo il portale usa `?ext=`.
-- **Nessun invio vero è stato fatto durante lo sviluppo.** La chiave è solo nel database di produzione e non si
-  mandano proposte di prova. Le prove simulano Textor.
+- **Il formato della risposta non è documentato da Textor** (ricontrollato il 23 dicembre 2026 su Textor 3.0.0:
+  pagina API, scheda tecnica, presentazione e risposta di `/api/v1/`). Quello qui sotto viene da risposte vere. Se
+  l'elenco `proposals` manca, la lettura si ferma con un errore e non registra nulla.
+- **Esiti mai visti in una risposta vera:** `rejected`, `duplicate`, `already_applied` e `already_present`. Sono nella
+  documentazione di Textor e si leggono dallo stesso campo degli altri.
+- **Le prove automatiche simulano Textor**, con il formato delle risposte vere. Non si mandano proposte di prova.
+
+**Il formato delle risposte.** Letto il 23 dicembre 2026 su dodici proposte vere (55 voci: 29 `applied`, 8 `accepted`,
+18 `pending`), con `stato_textor --mostra`:
+
+```json
+{"version": 1, "system": "…", "count": 1, "proposals": [
+  {"id": 66, "external_id": "msn-…", "status": "open|closed", "received": "2026-12-23 18:03:55", "closed": null,
+   "items": [{"index": 0, "id": 2171, "status": "pending", "type": "…", "document": "…", "ref": "…",
+              "decided_at": null, "note": "", "modified": false}]}]}
+```
+
+- `POST` risponde 201 con la sola proposta, nella stessa forma, più `version` e `already_received`.
+- `?ext=` vuole il nostro identificativo, `?id=` il numero di Textor: con il nostro risponde 404.
+- `index` conta da 0, nell'ordine della richiesta. Le voci si riconoscono da lì, la proposta da `external_id`.
+- `status` della proposta è `closed` quando i curatori hanno finito. Da allora il portale non la chiede più, anche se
+  una voce è `accepted` e non `applied`.
+- `modified` dice che i curatori hanno cambiato la voce prima di approvarla. La scheda «Verso Textor» lo mostra, con
+  il giorno della decisione (`decided_at`, senza fuso orario dichiarato).
