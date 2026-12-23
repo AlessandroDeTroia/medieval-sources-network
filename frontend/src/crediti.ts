@@ -71,4 +71,9 @@ export const PROGETTI_COLLEGATI = [
     descrizione: "Raccoglie e rende interrogabile la documentazione sulla storia del Mezzogiorno d'Italia dal secolo VIII al XVI, a partire dalle edizioni che ricostruiscono i documenti angioini distrutti nel 1943.",
     legame: 'Da qui vengono i documenti: registri, codici diplomatici, cartulari, con date e luoghi già normalizzati.',
   },
+  {
+    nome: 'Gens Capitanatae APS', url: 'https://www.genscapitanatae.it', sottotitolo: 'Associazione di promozione sociale di Lucera',
+    descrizione: "Associazione culturale senza scopo di lucro, costituita nel 2022, che studia e ricostruisce la storia medievale della Capitanata, in particolare il Duecento svevo, con rievocazioni, convegni, mostre e incontri. Si occupa anche di umanistica digitale.",
+    legame: 'Collabora a Medieval Sources Network.',
+  },
 ] as const
