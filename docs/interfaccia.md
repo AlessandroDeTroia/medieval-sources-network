@@ -216,6 +216,24 @@ La prova con un worker vero (Redis e una base temporanea) ha dato:
 - `POST attivita/<id>/interrompi/`, con `subito` facoltativo;
 - `POST attivita/ferma-tutto/`.
 
+### La sezione Arricchimenti (REQ-UI-45)
+
+Richiesta del 23 dicembre 2026: la sezione era scarna e difficile da usare. Prima lo sguardo d'insieme, poi i dettagli a
+richiesta (Shneiderman 1996, doi:10.1109/VL.1996.545307):
+- **In corso adesso**, in alto, solo se qualcosa gira: avanzamento e «Interrompi»;
+- **moduli** raccolti per ciò su cui lavorano, nell'ordine in cui conviene avviarli. Ogni riga dice che cosa fa il
+  modulo, che cosa ne esce e com'è andata l'ultima volta; aperta, mostra descrizione, avviso, parametri e avvio, e dice
+  che cosa manca se non si può ancora avviare;
+- **registro** dei lavori conclusi, accanto ai moduli (sotto, sugli schermi stretti): il titolo della fonte, la durata,
+  tre conteggi in evidenza (prima ciò che è stato aggiunto o proposto, mai gli zeri), gli altri a richiesta, il
+  rimando alle proposte da decidere. Si filtra per stato e modulo, e «Mostra i precedenti» carica i più vecchi.
+
+Gruppo, riga breve e risultato di un modulo stanno nella sua dichiarazione (`gruppo`, `breve`, `produce` in
+`apps/prosopography/arricchimenti.py`).
+
+**API:** `GET arricchimenti/`, con `stato` («attivi», «conclusi» o uno stato), `modulo` e `page`;
+`GET arricchimenti/moduli/`, con l'ultima esecuzione di ciascuno.
+
 ### Arricchimenti lunghi: avanzamento e interruzione (REQ-ARR-29)
 
 Richiesta di Alessandro De Troia del 15 dicembre 2026: un arricchimento lungo non si poteva fermare né si sapeva quando

@@ -114,3 +114,24 @@ def test_esecuzione_diretta_dei_moduli_geografici(monkeypatch):
     for nome in ("geo-wikidata", "geonames-wikidata"):
         lavoro = ar.esegui(Arricchimento.objects.create(modulo=nome))
         assert lavoro.stato == "finito" and lavoro.esito["candidati"] == 0
+
+
+@pytest.mark.req("REQ-UI-45")
+def test_registro_con_filtri_e_moduli_con_l_ultima_esecuzione(client_amministratore):
+    from apps.prosopography.arricchimenti import MODULI
+    crea = Arricchimento.objects.create
+    vecchio = crea(modulo="geo-wikidata", stato="errore", errore="rete")
+    nuovo = crea(modulo="geo-wikidata", stato="finito")
+    vivo = crea(modulo="disambiguazione", stato="in corso")
+
+    def ids(**p):
+        r = client_amministratore.get("/api/arricchimenti/", p).json()
+        assert r["count"] == len(r["results"])
+        return [a["id"] for a in r["results"]]
+    assert ids() == [vivo.pk, nuovo.pk, vecchio.pk]
+    assert ids(stato="attivi") == [vivo.pk] and ids(stato="conclusi") == [nuovo.pk, vecchio.pk]
+    assert ids(stato="errore") == [vecchio.pk] and ids(modulo="disambiguazione") == [vivo.pk]
+    assert client_amministratore.get("/api/arricchimenti/", {"stato": "boh"}).status_code == 400
+    moduli = {m["nome"]: m for m in client_amministratore.get("/api/arricchimenti/moduli/").json()}
+    assert moduli["geo-wikidata"]["ultimo"]["id"] == nuovo.pk and moduli["regesta-imperii"]["ultimo"] is None
+    assert all(m.gruppo and m.breve and m.produce for m in MODULI.values())

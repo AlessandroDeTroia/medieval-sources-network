@@ -78,10 +78,10 @@ describe('Dalla voce alla riga', () => {
   it('REQ-UI-44 un lavoro più vecchio della prima pagina si chiede da solo; se non c\'è, lo si dice', async () => {
     const { w, router } = await apri(ArricchimentiPannello, `${ARR}&lavoro=2`)
     expect(evidenziate()).toEqual(['lavoro-2'])
-    expect(w.findAll('.registro tbody tr')).toHaveLength(3)
+    expect(w.findAll('li.lavoro')).toHaveLength(3)
     await router.push(`${ARR}&lavoro=99`); await flushPromises()
     expect(w.text()).toContain('Il lavoro cercato non è nel registro')
-    expect(w.findAll('.registro tbody tr')).toHaveLength(2)
+    expect(w.findAll('li.lavoro')).toHaveLength(2)
     await router.push(ARR); await flushPromises()
     expect(w.text()).not.toContain('Il lavoro cercato non è nel registro')
   })
