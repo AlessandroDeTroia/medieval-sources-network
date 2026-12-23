@@ -31,6 +31,8 @@ def _clean(s: str | None) -> str:
 
 
 GENERATOR = re.compile(r"Generato da Textor\s+[\d.]+\s+il\s+\d{4}-\d{2}-\d{2}")
+# da Textor 3 la nota sta in <date when="…">, che ripete il giorno: si toglie anche quello, e solo lì
+GIORNO_DELLA_NOTA = re.compile(r'<date when="\d{4}-\d{2}-\d{2}">(?=Generato da Textor\b)')
 
 
 class TextorConnector:
@@ -47,12 +49,15 @@ class TextorConnector:
         quella nota, nel testo grezzo, così ogni altro byte dell'edizione resta nel confronto.
         """
         data = Path(path).read_bytes()
-        return hashlib.sha256(GENERATOR.sub("Generato da Textor", data.decode("utf-8")).encode("utf-8")).hexdigest()
+        testo = GIORNO_DELLA_NOTA.sub("<date>", data.decode("utf-8"))
+        return hashlib.sha256(GENERATOR.sub("Generato da Textor", testo).encode("utf-8")).hexdigest()
 
     # ------------------------------------------------------------------ meta
     def _meta(self, root, path: Path) -> dict:
         x = lambda q: root.xpath(q, namespaces=self.ns)
-        gen = x("string(/tei:teiCorpus/tei:teiHeader//tei:publicationStmt/tei:p)")
+        # la nota di generazione: in un paragrafo fino a Textor 2, in <date> da Textor 3
+        gen = x("string(/tei:teiCorpus/tei:teiHeader//tei:publicationStmt/*[self::tei:p or self::tei:date]"
+                "[contains(., 'Generato da Textor')])")
         m = re.search(r"Textor\s+([\d.]+)\s+il\s+(\d{4}-\d{2}-\d{2})", gen)
         return {
             "title": x("string(/tei:teiCorpus/tei:teiHeader//tei:titleStmt/tei:title)").strip(),

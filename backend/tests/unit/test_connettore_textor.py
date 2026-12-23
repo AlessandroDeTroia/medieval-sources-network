@@ -104,6 +104,29 @@ def test_versione_datata_con_il_giorno_di_generazione(corpus):
     assert corpus.meta["sha256_contenuto"] != corpus.meta["sha256"]
 
 
+@pytest.mark.req("REQ-CON-08", "REQ-CON-01")
+def test_nota_di_generazione_di_textor_3(fixture_path, tmp_path):
+    """Da Textor 3 la nota sta in <date when="…">: il giorno compare due volte e nessuno dei due fa una versione nuova."""
+    testo = fixture_path.read_text(encoding="utf-8")
+    vecchia = "<p>Generato da Textor 1.0.94 il 2026-12-01"
+    inizio = testo.index(vecchia)
+    fine = testo.index("</p>", inizio) + len("</p>")
+
+    def scrivi(nome: str, giorno: str, altra: str = "1258-08-10"):
+        f = tmp_path / nome
+        f.write_text(testo[:inizio] + f'<date when="{giorno}">Generato da Textor 3.0.0 il {giorno}</date>'
+                     f'<date when="{altra}">altra data</date>' + testo[fine:], encoding="utf-8")
+        return f
+
+    oggi, domani = scrivi("oggi.xml", "2026-12-23"), scrivi("domani.xml", "2026-12-24")
+    impronta = TextorConnector.content_fingerprint
+    assert impronta(oggi) == impronta(domani)
+    assert impronta(oggi) != impronta(scrivi("altra.xml", "2026-12-23", "1258-08-11"))      # ogni altra data conta
+    meta = plugins.get("connector", "textor").factory().load(oggi, "prova").meta
+    assert (meta["textor_version"], meta["generated_on"]) == ("3.0.0", "2026-12-23")
+    assert meta["version"] == "stato del 2026-12-23"
+
+
 # ------------------------------------------------- edizioni con più testi, apparato, lettere (REQ-CON-02)
 @pytest.fixture
 def raccolta():
