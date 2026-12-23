@@ -34,7 +34,7 @@ def test_moduli_solo_per_amministratori(anonimo, client_studioso, client_amminis
     moduli = {m["nome"]: m for m in client_amministratore.get("/api/arricchimenti/moduli/").json()}
     assert set(moduli) == {"relazioni-formule", "wikidata-biografie", "geo-wikidata", "geonames-wikidata",
                            "concordanze-documenti", "regesta-imperii", "confronto-fonte-schede", "non-marcati",
-                           "norman-sicily"}
+                           "disambiguazione", "norman-sicily"}
     r = moduli["regesta-imperii"]
     assert "licenza" in r["avviso"] and "permesso" in r["avviso"] and r["file"].startswith("regesta_raw.rds")
     assert [p["nome"] for p in r["parametri"]] == ["da", "a", "geonames"] and r["versione"] == "0.1.0"

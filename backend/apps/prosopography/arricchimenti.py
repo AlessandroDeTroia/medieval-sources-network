@@ -94,6 +94,11 @@ def _non_marcati(lavoro: Arricchimento) -> dict:
     return cerca(lavoro)
 
 
+def _disambiguazione(lavoro: Arricchimento) -> dict:
+    from apps.sources.disambiguazione import disambigua
+    return disambigua(lavoro)
+
+
 MODULI: dict[str, Modulo] = {m.nome: m for m in [
     Modulo("confronto-fonte-schede", "Confronto di una fonte con le schede",
            "Cerca ogni persona, luogo e gruppo della fonte tra tutte le schede del portale (altre fonti e altri "
@@ -108,6 +113,13 @@ MODULI: dict[str, Modulo] = {m.nome: m for m in [
            "e le propone come date dei passi, da accettare in Amministrazione → Proposte. Si può rieseguire: ciò che "
            "è già stato rivisto resta.",
            _non_marcati, parametri=(Parametro("fonte", "fonte", "Fonte"),), documentazione="docs/non-marcati.md"),
+    Modulo("disambiguazione", "Menzioni tra schede omonime",
+           "Quando lo stesso nome porta a più schede («Troia» in Puglia o in Asia Minore), sceglie per ogni menzione "
+           "della fonte la scheda che il contesto indica: data, schede citate accanto, titolo, distanza dagli altri "
+           "luoghi. Ogni scelta ha una certezza e le sue prove, e diventa una proposta da decidere in "
+           "Amministrazione → Proposte. Un nome di battesimo da solo non si disambigua mai. Conviene avviarlo dopo il "
+           "confronto della fonte con le schede, quando le schede doppie sono già unite.",
+           _disambiguazione, parametri=(Parametro("fonte", "fonte", "Fonte"),), documentazione="docs/disambiguazione.md"),
     Modulo("relazioni-formule", "Relazioni dalle formule",
            "Parentele, uffici e signorie, origine e atti con luogo di emissione e destinatario, letti dalle formule "
            "del testo nell'ultima versione di ogni fonte. Conserva ciò che è già stato rivisto.",

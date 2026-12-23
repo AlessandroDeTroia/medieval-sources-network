@@ -101,8 +101,8 @@ function stile() {
     }
   })
   const spessore = spessoreLegami(props.run.edges.map(e => e[2]))
-  // con pochi legami il grigio si fa più scuro, perché si vedano; con molti resta chiaro, perché non coprano i nodi
-  const colore = mescola(c.edge, c.label, g.size <= 300 ? .4 : g.size <= POCHI_ARCHI ? .25 : 0)
+  // il grigio dei legami è quello del tema: con pochi legami appena più scuro, perché le linee sottili non si perdano
+  const colore = mescola(c.edge, c.label, g.size <= POCHI_ARCHI ? RINFORZO : 0)
   g.updateEachEdgeAttributes((_e, a) => ({ ...a, color: colore, size: a.soloRelazione ? a.size : spessore(Number(a.weight) || 0) }))
   // i nomi compaiono per i nodi più grandi di questa rete, qualunque sia la scala; la griglia di Sigma evita che si coprano
   renderer?.setSetting('labelRenderedSizeThreshold', sogliaNomi(massimo))
@@ -112,8 +112,8 @@ function stile() {
 }
 /** Misure del riquadro quando il browser non le dà ancora. */
 const LARGHEZZA = 800, ALTEZZA = 500
-/** Fino a questi legami il disegno regge linee più scure. */
-const POCHI_ARCHI = 1500
+/** Fino a questi legami il grigio del tema si rinforza di poco verso il colore del testo. */
+const POCHI_ARCHI = 1500, RINFORZO = .1
 let massimoRaggio = 0
 const sogliaNomi = (massimo: number) => Math.min(8, massimo * .55)
 /** Due colori esadecimali mescolati; se uno non è esadecimale resta il primo. */

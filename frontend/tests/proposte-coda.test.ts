@@ -10,6 +10,7 @@ vi.mock('../src/api', async (importOriginal) => ({
 import * as api from '../src/api'
 import MieDecisioni from '../src/components/MieDecisioni.vue'
 import ProposteCoda from '../src/components/ProposteCoda.vue'
+import VoceProposta from '../src/components/VoceProposta.vue'
 import * as pr from '../src/proposte'
 import { azzeraSessione, sessione } from '../src/sessione'
 import AmministrazioneView from '../src/views/AmministrazioneView.vue'
@@ -540,5 +541,29 @@ describe('Proposte e relazioni in Amministrazione (REQ-UI-36)', () => {
     expect(post).toHaveBeenCalledWith('proposte/coda/decidi/', { voci: ['concordanza:8'], esito: 'accetta',
       motivazione: 'stesso atto: il regesto è dell\'originale', relazione_concordanza: 'stesso_atto' })
     expect(pr.descrivi({ schede: 0, citazioni: 0, date: 0, concordanze: 2, totale: 2 })).toBe('2 proposte da decidere: 2 di concordanze tra documenti')
+  })
+})
+
+describe('REQ-ARR-11 una menzione tra schede omonime', () => {
+  it('REQ-ARR-11 mostra certezza, candidate con le prove e la probabilità che non sia nessuna', async () => {
+    if (CITAZIONE.tipo !== 'citazione') throw new Error('serve una citazione')
+    const scelta: api.SceltaTraOmonime = {
+      codice: 'disambiguazione', livello: 'info', messaggio: '', modulo: 'disambiguazione 0.1', certezza: 'medium', probabilita: 0.84, nessuna: 0.12,
+      candidate: [
+        { id: 24, label: 'Regno di Sicilia', probabilita: 0.84, prove: [{ nome: 'che cosa è il luogo', valore: 'il testo dice «regno»', peso: 2.5 }] },
+        { id: 111, label: 'Sicilia', probabilita: 0.04, prove: [{ nome: 'frequenza della forma', valore: '3 altre menzioni con questo nome', peso: -1.5 }] }],
+    }
+    const voce: api.VoceCoda = { ...CITAZIONE, avvisi: [], dettaglio: { ...CITAZIONE.dettaglio, avvisi: [scelta] } }
+    const { wrapper } = await monta(VoceProposta, { voce, amministratore: true })
+    const fatti = wrapper.find('.fatti').text()
+    expect(fatti).toContain('media · 84%')
+    expect(fatti).toContain('che cosa è il luogo: il testo dice «regno» (+2,5)')
+    expect(fatti).toContain('(−1,5)')
+    expect(fatti).toContain('Nessuna di queste 12%')
+    expect(wrapper.find('.omonime a').attributes('href')).toContain('/schede/24')
+    expect(wrapper.find('.avvisi').exists()).toBe(false)
+    // una proposta di chi legge non ha candidate
+    const altra = await monta(VoceProposta, { voce: CITAZIONE, amministratore: true })
+    expect(altra.wrapper.find('.omonime').exists()).toBe(false)
   })
 })

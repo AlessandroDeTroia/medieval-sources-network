@@ -87,6 +87,18 @@ describe('Temi tipografici', () => {
     expect(s.graph.getNodeAttributes('11').color).toBe('#ff8f70')
   })
 
+  it('REQ-ANA-32 i legami restano di un grigio chiaro, vicino a quello del tema', async () => {
+    const Sigma = (await import('sigma')).default as unknown as { istanze: { graph: { forEachEdge: (f: (e: string, a: Record<string, unknown>) => void) => void } }[] }
+    const GraphCanvas = (await import('../src/components/GraphCanvas.vue')).default
+    const root = document.documentElement.style
+    root.setProperty('--graph-edge', '#d0d0d0'); root.setProperty('--graph-label', '#000000')
+    mount(GraphCanvas, { props: { run: d.rete, sizeBy: 'forza', colorBy: 'tipo' } })
+    const colori: unknown[] = []
+    Sigma.istanze.at(-1)!.graph.forEachEdge((_e, a) => colori.push(a.color))
+    expect(new Set(colori)).toEqual(new Set(['#bbbbbb']))
+    root.removeProperty('--graph-edge'); root.removeProperty('--graph-label')
+  })
+
   it('REQ-ANA-02 archi con peso aoristico minore di uno restano visibili', async () => {
     const Sigma = (await import('sigma')).default as unknown as { istanze: { graph: { getEdgeAttributes: (a: string, b: string) => Record<string, number> } }[] }
     const GraphCanvas = (await import('../src/components/GraphCanvas.vue')).default

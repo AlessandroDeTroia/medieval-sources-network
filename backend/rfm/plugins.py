@@ -324,6 +324,29 @@ register(PluginInfo(
 ))
 
 
+def _disambiguazione():
+    from apps.sources.disambiguazione import disambigua   # import tardivo: rfm non dipende da Django
+    return disambigua
+
+
+register(PluginInfo(
+    kind="enricher", name="disambiguazione", version="0.1.0", factory=_disambiguazione,
+    description="Quando un nome porta a più schede omonime, sceglie per ogni menzione quella che il contesto indica "
+                "(data, schede citate accanto, titolo, distanza dagli altri luoghi, stesso documento), con probabilità, "
+                "grado di certezza e prove; tutto diventa una proposta da decidere",
+    references=["Shen, Wang e Han 2015, doi:10.1109/TKDE.2014.2327028",
+                "Gale, Church e Yarowsky 1992, https://aclanthology.org/H92-1045/",
+                "Bhattacharya e Getoor 2007, doi:10.1145/1217299.1217304"],
+    documentazione="docs/disambiguazione.md",
+    opzioni=[
+        Opzione("soglia_proposta", "numero", "Probabilità minima per proporre una scheda", 0.75,
+                "Sotto questa probabilità la menzione resta com'è e si conta tra le incerte.", minimo=0.5, massimo=0.999),
+        Opzione("non_marcati", "si/no", "Cercare anche i nomi ambigui non marcati", True,
+                "Sono quelli che «Nomi e date non marcati» scarta perché appartengono a più schede."),
+    ],
+))
+
+
 def _concordanze():
     from apps.sources.concordanze import proponi   # import tardivo: rfm non dipende da Django
     return proponi

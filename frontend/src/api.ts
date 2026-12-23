@@ -327,6 +327,28 @@ export interface Exploration {
   /** con livelli accesi: gli archi che hanno relazioni dichiarate, con peso per livello, tipi, origini e certezza */
   strati?: { archi: ArcoStrati[]; totale: number }
 }
+/** Un fondo di provenienza: registro perduto o archivio dichiarati dall'edizione, altrimenti l'edizione stessa. */
+export interface FondoAtti { nome: string; origine: 'registro' | 'archivio' | 'edizione'; atti: number; quota: number; quota_legami: number }
+interface RetePerPeriodo {
+  atti: number; persone_per_atto: number; tipi: Record<string, number>; fondi: FondoAtti[]
+  nodi: number; legami: number; primi: { id: number; label: string; grado: number }[]
+}
+export interface PeriodoDocumentato extends RetePerPeriodo { dal: number; al: number; anni: number }
+/** Quanto cambiano documentazione e rete tra due periodi, da 0 a 1 per voce, con l'esito. */
+export interface ConfrontoPeriodi {
+  documentazione: Record<string, number>; rete: Record<string, number>
+  esito: 'pochi_atti' | 'stabile' | 'documentazione' | 'entrambe' | 'rete'
+}
+/** La documentazione accanto alla rete (REQ-CMP-13) e la dipendenza dal fondo principale (REQ-QUA-10). */
+export interface Documentazione {
+  insieme: RetePerPeriodo; periodi: PeriodoDocumentato[]; confronti: ConfrontoPeriodi[]
+  concentrazione: {
+    fondo: FondoAtti; fondi: number; quota_legami: number; nido: boolean
+    persone: { id: number; label: string; posto: number; grado: number; fondo: Pick<FondoAtti, 'nome' | 'origine'>; quota: number; posto_senza: number | null; grado_senza: number; dipende: boolean }[]
+    senza: { nodi: number; legami: number; primi: { id: number; label: string; grado: number }[] }
+  } | null
+  non_datati: number; senza_archivio: number; soglie: { nido: number; simile: number; minimo_atti: number }
+}
 export interface LivelloDisponibile { codice: string; etichetta: string; coppie: number; acceso: boolean; motivo: string | null }
 export interface StatoLivelli {
   accesi: string[]; copresenza: boolean; pesi: Record<string, number>; disponibili: LivelloDisponibile[]; avvertenze: string[]
@@ -707,6 +729,11 @@ export interface Proposta {
 /** Una marcatura toccata da una proposta sulla citazione, fotografata. */
 export interface MenzioneFoto { id: number; start: number; end: number; surface: string; entita: number; label: string; kind: string; provenance: string }
 export interface AvvisoCitazione { codice: string; livello: 'info' | 'attenzione'; messaggio: string }
+/** La scelta del modulo «disambiguazione» tra schede omonime (REQ-ARR-11), tra gli avvisi della proposta. */
+export interface SceltaTraOmonime extends AvvisoCitazione {
+  codice: 'disambiguazione'; modulo: string; certezza: string; probabilita: number; nessuna: number
+  candidate: { id: number; label: string; probabilita: number; prove: { nome: string; valore: string; peso: number }[] }[]
+}
 /** Proposta di marcatura su un passo (REQ-MOD-13): un tratto del testo e la scheda, esistente o nuova, a cui ricondurlo. */
 export interface PropostaCitazione {
   id: number; autore_nome: string; mia: boolean; versione: number; fonte: string; documento: number | null; documento_xml_id: string

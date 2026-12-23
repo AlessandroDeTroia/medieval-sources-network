@@ -110,6 +110,7 @@ indirizzi, confrontati per intero (non per prefisso):
 | `/api/esplora/persone/` | la ricerca di una persona nell'ambito |
 | `/api/esplora/legame/` | i passi in cui due schede sono citate insieme |
 | `/api/esplora/relazioni/` | le relazioni di una scheda, senza le rifiutate, senza chi le ha decise e senza le note della revisione |
+| `/api/esplora/documentazione/` | numero, tipi e archivi dei documenti per periodo, accanto alla rete |
 | `/api/multilivello/`, `/api/livelli/` | i livelli delle relazioni e il loro vocabolario |
 
 Ogni scrittura (anche salvare una rete) e ogni altro indirizzo rispondono 401, come prima. Le fonti disattivate e le
