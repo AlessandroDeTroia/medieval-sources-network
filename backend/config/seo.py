@@ -41,6 +41,7 @@ from apps.sources import versioni
 from apps.sources.models import Source, SourceVersion
 from config import presentazione, pubblico
 from config.lingue import LINGUE, SOLO_CANONICO_ITALIANO, TRADOTTE, con_lingua, separa, tr
+from rfm.geo import qid
 
 PORTALE = "Medieval Sources Network"
 PER_FILE = 50_000          # limite del protocollo sitemaps.org per ogni file
@@ -234,8 +235,9 @@ def _scheda(radice: str, pk: int, lingua: str) -> Testata:
         cosa["alternateName"] = varianti
     if e.kind == "place" and e.latitude is not None and e.longitude is not None:
         cosa["geo"] = {"@type": "GeoCoordinates", "latitude": e.latitude, "longitude": e.longitude}
-    wd = [v for v in ExternalId.objects.filter(entity=e, scheme__iexact="wikidata", ignored=False)
-          .values_list("value", flat=True) if re.fullmatch(r"Q\d+", v or "")]
+    # salvati come indirizzo intero o come codice nudo: conta il codice, una volta sola
+    wd = dict.fromkeys(q for v in ExternalId.objects.filter(entity=e, scheme__iexact="wikidata", ignored=False)
+                       .order_by("pk").values_list("value", flat=True) if (q := qid(v)))
     if wd:
         cosa["sameAs"] = [f"https://www.wikidata.org/entity/{q}" for q in wd]
     pagina = {"@type": "WebPage", "url": f"{radice}/schede/{e.pk}", "name": e.label, "inLanguage": lingua,
