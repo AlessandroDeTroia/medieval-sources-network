@@ -32,6 +32,14 @@ const correggendoData = ref(false)
 const correzione = ref<{ corretta: DataCorretta | null; errore: string }>({ corretta: null, errore: '' })
 /** le indizioni attese: una, o due se l'intervallo sta a cavallo del cambio */
 const attese = (x: number | number[]) => [x].flat().join(' o ')
+/** come l'anno scritto è stato ricondotto allo stile moderno, in una frase (REQ-ARR-15) */
+function stileAnno(s: { esito: string; anno_scritto: number; motivo?: string; ambito?: string; scelta?: string; possibili?: { da: string; a: string; stili: string[] }[] }) {
+  if (s.motivo) return `${s.motivo}; anno come nel testo`
+  if (s.esito === 'non documentato') return `nessuno studio noto al portale lo attesta${s.ambito ? ` (${s.ambito})` : ''}: anno come nel testo`
+  const letture = (s.possibili ?? []).map(p => `${p.da === p.a ? p.da : `${p.da} – ${p.a}`} (${p.stili.join(', ')})`).join(' oppure ')
+  const inizio = { convertita: `anno scritto ${s.anno_scritto}, convertito`, intervallo: `incerto, anno scritto ${s.anno_scritto}` }[s.esito] ?? 'anno come nel testo'
+  return [`${inizio}: ${letture}`, s.ambito, s.scelta && `scelto con: ${s.scelta}`].filter(Boolean).join(' · ')
+}
 const campoMotivo = ref<HTMLTextAreaElement | null>(null)
 const sceltaTipo = ref<HTMLSelectElement | null>(null)
 watch(() => props.voce.voce, () => {
@@ -166,6 +174,10 @@ defineExpose({ decidi, correggi, motiva: () => campoMotivo.value?.focus() })
         <template v-if="voce.dettaglio.evidenza.indizione">
           <dt>Indizione</dt><dd>citata {{ voce.dettaglio.evidenza.indizione.citata }}, attesa {{ attese(voce.dettaglio.evidenza.indizione.attesa) }}
             ({{ voce.dettaglio.evidenza.indizione.stile }}): {{ voce.dettaglio.evidenza.indizione.concorda ? 'concorda' : 'non concorda' }}</dd>
+        </template>
+        <template v-if="voce.dettaglio.evidenza.stile_anno">
+          <dt>Stile dell'anno</dt><dd>{{ stileAnno(voce.dettaglio.evidenza.stile_anno) }}<template
+            v-if="voce.dettaglio.evidenza.stile_anno.fonti?.length"><br><span class="muted">Fonti: {{ voce.dettaglio.evidenza.stile_anno.fonti.join('; ') }}</span></template></dd>
         </template>
         <template v-if="voce.dettaglio.evidenza.proposta">
           <dt>Prima</dt><dd>«{{ voce.dettaglio.evidenza.proposta.testo }}», {{ voce.dettaglio.evidenza.proposta.not_before }}<template
