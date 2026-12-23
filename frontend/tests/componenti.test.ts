@@ -98,6 +98,22 @@ describe('Mappa dei luoghi', () => {
     w.unmount()
   })
 
+  it('REQ-ANA-37 un luogo con relazioni molto citato non è più grande degli altri; se lo sono tutti conta il peso', async () => {
+    vi.mocked(L.circleMarker).mockClear()
+    const posti = Array.from({ length: 12 }, (_, i) => ({ id: i + 1, label: `L${i}`, lat: 41 + i * .1, lon: 15, weight: [500, 300][i] ?? 2 }))
+    const w = mount(PlacesMap, { props: { places: posti, rilievo: [1] } })
+    const raggi = () => {
+      const n = vi.mocked(L.circleMarker).mock.calls.length - posti.length
+      return new Map(vi.mocked(L.circleMarker).mock.calls.slice(n).map((c, i) => [Math.round(((c[0] as number[])[0] - 41) * 10) + 1,
+        (vi.mocked(L.circleMarker).mock.results[n + i].value as { setRadius: ReturnType<typeof vi.fn> }).setRadius.mock.calls.at(-1)![0] as number]))
+    }
+    expect(raggi().get(1)!).toBeLessThan(raggi().get(2)!)
+    expect(raggi().get(1)!).toBeGreaterThan(raggi().get(3)!)                          // ma si trova
+    await w.setProps({ rilievo: posti.map(p => p.id) })
+    expect(raggi().get(1)!).toBeGreaterThan(raggi().get(2)!)
+    w.unmount()
+  })
+
   it('REQ-ANA-04 tessere di OpenStreetMap: server unico e Referer con la sola origine del sito', () => {
     const w = mount(PlacesMap, { props: { places: luoghi } })
     const [url, opzioni] = vi.mocked(L.tileLayer).mock.calls.at(-1)! as unknown as [string, { referrerPolicy: string; attribution: string }]

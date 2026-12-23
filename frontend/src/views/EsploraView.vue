@@ -1432,7 +1432,8 @@ onBeforeUnmount(() => {
               {{ volte(result.legami_luoghi.fuori.inferenze_non_riviste, 'legame persona–luogo trovato', 'legami persona–luogo trovati') }}
               dal modulo delle relazioni {{ result.legami_luoghi.fuori.inferenze_non_riviste === 1 ? 'aspetta' : 'aspettano' }} ancora una revisione.
               <button type="button" class="link" @click="scegliInferenze(true)">Includi le menzioni inferite</button></p>
-            <p class="muted small nota-mappa">Cerchi proporzionali {{ contaMenzioni ? 'alle menzioni' : 'ai legami accesi delle persone in vista' }}, adattati allo zoom<template v-if="disegnoFiltrato">
+            <p class="muted small nota-mappa">Cerchi proporzionali {{ contaMenzioni ? 'alle menzioni' : 'ai legami accesi delle persone in vista' }}, adattati allo zoom<template v-if="rilievoMappa.length && rilievoMappa.length < luoghiMappa.length">;
+              quelli con una relazione si riconoscono dal colore e restano piccoli</template><template v-if="disegnoFiltrato">
               · solo i luoghi della rete disegnata</template><template v-if="senzaCoordinate">
               · {{ volte(senzaCoordinate, 'luogo legato non ha', 'luoghi legati non hanno') }} coordinate e non {{ senzaCoordinate === 1 ? 'è' : 'sono' }} sulla mappa</template> · terre emerse: Natural Earth<template v-if="collegamentiSenzaPeriodo">
               · nella versione dimostrativa i legami persona–luogo sono quelli di tutto il periodo</template>.</p>

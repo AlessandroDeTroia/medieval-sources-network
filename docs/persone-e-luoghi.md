@@ -116,7 +116,7 @@ Pseudo-Iamsilla, con i soli legami «citati insieme».
 **Cerchi secondo lo zoom** (REQ-ANA-34, `frontend/src/mappa.ts`). Prima un cerchio aveva lo stesso raggio, da 3 a 18 pixel, a
 ogni zoom: con l'Italia intera i luoghi stanno a pochi pixel l'uno dall'altro e i più citati coprivano tutto. Ora il raggio
 massimo va da circa 7 a 18 pixel secondo la distanza mediana tra un luogo e il più vicino a quello zoom, e si riduce se i pesi
-sono quasi uguali. L'area segue sempre il peso, quindi a uno stesso zoom i luoghi si confrontano; tra zoom diversi no. I
+sono quasi uguali. L'area segue il peso (tranne nei luoghi con relazioni, più sotto), quindi a uno stesso zoom i luoghi si confrontano; tra zoom diversi no. I
 meno citati sono disegnati sopra, con un bordo chiaro, e il clic ha qualche pixel di tolleranza.
 
 **Sulla mappa di Esplora** (domanda «Dove», o la vista mappa) i legami persona–luogo si mostrano per tipo:
@@ -131,7 +131,9 @@ meno citati sono disegnati sopra, con un bordo chiaro, e il clic ha qualche pixe
 - ogni luogo ha **sempre** il colore del legame acceso **che dice di più** (REQ-ANA-37), nell'ordine presenza, ufficio,
   signoria, origine, poi gli altri tipi dichiarati, infine la co-presenza. Prima i colori comparivano solo dopo aver scelto
   una persona, e senza scelta tutti i luoghi erano blu. «Citati insieme» ha ora il blu dei luoghi, perché sono quasi tutti;
-  gli altri tipi, pochi, hanno tinte lontane dal blu e stanno sopra. In grigio i luoghi citati senza persone nella stessa
+  gli altri tipi, pochi, hanno tinte lontane dal blu e stanno sopra. Li distingue il colore, non la grandezza:
+  tra luoghi solo citati restano tutti piccoli, perché un luogo molto citato come la Sicilia, disegnato sopra, copriva i
+  vicini; le menzioni si leggono nel suggerimento. Con le sole relazioni accese la grandezza segue il numero dei legami. In grigio i luoghi citati senza persone nella stessa
   unità, contati sotto la legenda. Scelta una persona, si accendono solo i suoi luoghi. Il suggerimento sul luogo e il
   pannello elencano tutti i tipi, con il numero di attestazioni;
 - un clic sullo sfondo della mappa toglie la scelta, come nel grafo;
