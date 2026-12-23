@@ -96,7 +96,7 @@ def rete(request, pk: int):
 
 def _rete(pk: int, versioni: list[int], periodo: dict) -> dict:
     vista = Vista.comune()
-    dal_testo = (Mention.objects.filter(segment__document__version_id__in=versioni)
+    dal_testo = (Mention.objects.filter(segment__document__version_id__in=versioni).nelle_reti()
                  .exclude(provenance=Provenance.INFERENCE))
     vicini = dal_testo.filter(segment_id__in=dal_testo.filter(entity_id__in=vista.alias({pk})).values("segment_id"),
                               entity__kind=Entity.Kind.PERSON).values_list("entity_id", flat=True).distinct()
@@ -128,7 +128,7 @@ def insieme(request, pk: int, altra: int):
     ids = [p["segmento"] for p in r["passi"]]
     segmenti = _segmenti(ids)
     inizio: dict[int, int] = {}
-    for s, da in (Mention.objects.filter(segment_id__in=ids, entity_id__in=vista.alias({a.pk, b.pk}))
+    for s, da in (Mention.objects.filter(segment_id__in=ids, entity_id__in=vista.alias({a.pk, b.pk})).nelle_reti()
                   .exclude(provenance=Provenance.INFERENCE).values_list("segment_id", "start")):
         inizio[s] = min(da, inizio.get(s, da))
     return Response({"a": {"id": a.pk, "nome": a.label}, "b": {"id": b.pk, "nome": b.label}, "totale": r["totale"],

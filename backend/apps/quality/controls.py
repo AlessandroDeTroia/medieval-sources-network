@@ -30,6 +30,9 @@ from apps.quality.models import Anomaly, ValidationRun
 from apps.sources.models import SourceVersion
 from rfm.validation import Validator
 
+#: ciò che una decisione scrive tra le prove dell'anomalia, da tenere quando un controllo le aggiorna
+PROVE_DELLA_DECISIONE = ("stato_precedente", "unione")
+
 
 @dataclass
 class Finding:
@@ -42,6 +45,7 @@ class Finding:
     decision: str = ""
     evidence: dict = field(default_factory=dict)
     code: str = ""
+    tiene_fuori: bool = False
 
     @property
     def key(self) -> str:
@@ -89,22 +93,26 @@ def sync(version: SourceVersion | None, findings: list[Finding], run: Validation
         if a is None:
             new.append(Anomaly(version=version, code=f.code or f"A{i:04d}", key=f.key, level=f.level, rule=f.rule,
                                severity=f.severity, target=f.target, message=f.message, evidence=f.evidence,
-                               decision=f.decision, first_run=run, last_run=run))
+                               decision=f.decision, tiene_fuori=f.tiene_fuori, first_run=run, last_run=run))
             stats["nuove"] += 1
             continue
         if not a.active:
             stats["riapparse"] += 1
         stats["ancora_presenti"] += 1
-        if (a.level, a.severity, a.message, a.evidence, a.active, a.resolved_at) == (
-                f.level, f.severity, f.message, f.evidence, True, None):
+        # ciò che serve ad annullare una decisione resta; una decisione che tiene fuori il dato non si scorda
+        prove = {**f.evidence, **{k: a.evidence[k] for k in PROVE_DELLA_DECISIONE if k in (a.evidence or {})}}
+        fuori = f.tiene_fuori or (a.tiene_fuori and a.decision_status == Anomaly.DecisionStatus.REVIEWED)
+        if (a.level, a.severity, a.message, a.evidence, a.active, a.resolved_at, a.tiene_fuori) == (
+                f.level, f.severity, f.message, prove, True, None, fuori):
             uguali.append(a.pk)                        # nulla da riscrivere: solo l'ultimo controllo che l'ha vista
             continue
-        a.level, a.severity, a.message, a.evidence = f.level, f.severity, f.message, f.evidence
+        a.level, a.severity, a.message, a.evidence = f.level, f.severity, f.message, prove
+        a.tiene_fuori = fuori
         a.active, a.resolved_at, a.last_run = True, None, run
         cambiate.append(a)
     # in blocco: dopo ogni importazione le anomalie ancora presenti sono migliaia, una scrittura ciascuna era il collo
-    Anomaly.objects.bulk_update(cambiate, ["level", "severity", "message", "evidence", "active", "resolved_at", "last_run"],
-                                batch_size=500)
+    Anomaly.objects.bulk_update(cambiate, ["level", "severity", "message", "evidence", "active", "resolved_at", "last_run",
+                                           "tiene_fuori"], batch_size=500)
     for k in range(0, len(uguali), 5000):
         Anomaly.objects.filter(pk__in=uguali[k:k + 5000]).update(last_run=run)
     Anomaly.objects.bulk_create(new, batch_size=2000)
@@ -136,7 +144,7 @@ def start_run(scope: str, trigger: str, version: SourceVersion | None = None, us
 
 def findings_from_validator(validator: Validator) -> list[Finding]:
     return [Finding(rule=a.rule, level=a.level, target=a.target, message=a.message, severity=a.severity,
-                    decision=a.decision, evidence=a.evidence, code=a.id) for a in validator.anomalies]
+                    decision=a.decision, evidence=a.evidence, code=a.id, tiene_fuori=a.tiene_fuori) for a in validator.anomalies]
 
 
 def revalidate_version(version: SourceVersion, trigger: str = ValidationRun.Trigger.REQUEST, user=None) -> ValidationRun:

@@ -48,6 +48,12 @@ class Validator:
         ))
         return p["decision"]
 
+    def _fuori(self, insieme: set[str], target: str) -> None:
+        """L'ultima anomalia tiene ``target`` fuori dalle reti (o la sua data fuori dalle analisi): lo si ricorda anche
+        sull'anomalia, perché il dato rientri solo quando nessuna lo trattiene più (REQ-VAL-D7)."""
+        insieme.add(target)
+        self.anomalies[-1].tiene_fuori = True
+
     def run(self, corpus) -> "Validator":
         ents = corpus.entities
         by_label = {e.label: e.id for e in ents.values()}
@@ -56,9 +62,9 @@ class Validator:
         for issue in getattr(corpus, "issues", []):
             d = self._add(issue["level"], issue["rule"], issue["target"], issue["message"], **issue.get("evidence", {}))
             if d == "rinviare" and issue["target"] in ents:
-                self.excluded.add(issue["target"])
+                self._fuori(self.excluded, issue["target"])
             if d in ("rinviare", "rifiutare") and issue["rule"] in self.DATE_RULES:
-                self.dates_held.add(issue["target"])
+                self._fuori(self.dates_held, issue["target"])
 
         # 1. voci di rinvio ("X vd. Y")
         for e in ents.values():
@@ -108,7 +114,7 @@ class Validator:
                 if self._add("dati estratti", "figura_non_storica", e.id,
                              f"«{e.label}» non è un attore storico del racconto",
                              categoria=e.attrs.get("categoria")) == "rinviare":
-                    self.excluded.add(e.id)
+                    self._fuori(self.excluded, e.id)
 
         # 4. menzioni: riferimenti rotti e sameAs mancanti
         missing = collections.Counter()
@@ -161,14 +167,14 @@ class Validator:
                 if self._add("dati estratti", "intervallo_date_invertito", key,
                              f"La data iniziale {nb} segue quella finale {na}", inizio=str(nb), fine=str(na)) \
                         in ("rifiutare", "rinviare"):
-                    self.dates_held.add(key)
+                    self._fuori(self.dates_held, key)
                 continue
             years = [x.year for x in (nb, na) if x]
             if (lo and min(years) < lo) or (hi and max(years) > hi):
                 if self._add("dati estratti", "data_implausibile", key,
                              f"Anno {min(years)}–{max(years)} fuori dall'intervallo plausibile {lo}–{hi}",
                              anni=years, limiti=[lo, hi]) in ("rifiutare", "rinviare"):
-                    self.dates_held.add(key)
+                    self._fuori(self.dates_held, key)
                 continue
             if arc and (min(years) < arc[0] or max(years) > arc[1]):
                 outside_arc.append(d.get("xml_id", key))

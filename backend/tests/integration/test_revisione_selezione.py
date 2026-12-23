@@ -77,7 +77,7 @@ def test_selezione_controlli(scelte, client_amministratore, anonimo, monkeypatch
     url = "/api/anomalie/selezione/"
     assert anonimo.post(url, {"ids": [schede[0].pk], "decision": "accettare", "reason": "x"}, format="json").status_code in (401, 403)
     assert client_amministratore.post(url, {"decision": "accettare", "reason": "x"}, format="json").status_code == 400
-    assert client_amministratore.post(url, {"ids": [schede[0].pk], "decision": "rinviare", "reason": "x"},
+    assert client_amministratore.post(url, {"ids": [schede[0].pk], "decision": "tenere entrambi", "reason": "x"},
                                       format="json").status_code == 400
     from config.api import AnomalyViewSet
     monkeypatch.setattr(AnomalyViewSet, "MASSIMO_SELEZIONE", 2)

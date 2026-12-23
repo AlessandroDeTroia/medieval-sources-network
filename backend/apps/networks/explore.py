@@ -218,7 +218,7 @@ def facets(versions: list[SourceVersion], p: dict) -> dict:
     span = docs.aggregate(a=Min("date_not_before"), b=Max("date_not_after"), c=Min("date_not_after"), d=Max("date_not_before"))
     years = [d.year for d in (span["a"], span["b"], span["c"], span["d"]) if d]
     series, doc_counts = timeline(docs)
-    mentions = Mention.objects.filter(segment__document__version__in=versions)
+    mentions = Mention.objects.filter(segment__document__version__in=versions).nelle_reti()
     inferred = mentions.filter(provenance=Provenance.INFERENCE).count()
     total = mentions.count()
     if not p["inferenze"]:
@@ -295,7 +295,7 @@ def person_timeline(versions, p: dict) -> list[dict]:
     ids = p["vista"].alias(p["persone"])
     per_year: dict[int, float] = defaultdict(float)
     inherited: dict[int, float] = defaultdict(float)
-    mentions = Mention.objects.filter(segment__document__version__in=versions, entity_id__in=ids)
+    mentions = Mention.objects.filter(segment__document__version__in=versions, entity_id__in=ids).nelle_reti()
     if not p["inferenze"]:
         mentions = mentions.exclude(provenance=Provenance.INFERENCE)
     rows = dict(mentions.values("segment__document").annotate(n=Count("pk")).values_list("segment__document", "n"))
@@ -410,7 +410,7 @@ def search_persons(query, utente=None) -> list[dict]:
         return []
     p = parse(query, utente)
     versions = latest_versions(scope_sources(p))
-    mentions = Mention.objects.filter(segment__document__version__in=versions, entity__kind="person")
+    mentions = Mention.objects.filter(segment__document__version__in=versions, entity__kind="person").nelle_reti()
     if not p["inferenze"]:
         mentions = mentions.exclude(provenance=Provenance.INFERENCE)
     counts = dict(mentions.values("entity_id").annotate(n=Count("pk")).values_list("entity_id", "n"))

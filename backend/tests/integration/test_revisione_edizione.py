@@ -70,7 +70,7 @@ def test_decisioni_in_blocco_sull_edizione(due_edizioni, studioso, amministrator
         assert a.decision == predefinite[a.pk]                          # «conferma» tiene la predefinita
     assert not Anomaly.objects.filter(version=v2, decision_status="rivista").exists()
     # le altre gravità con una decisione esplicita; quelle già riviste non si toccano
-    assert c.post("/api/anomalie/decidi-in-blocco/", {"version": v1.pk, "decision": "rinviare", "reason": "x"}).status_code == 400
+    assert c.post("/api/anomalie/decidi-in-blocco/", {"version": v1.pk, "decision": "tenere entrambi", "reason": "x"}).status_code == 400
     r = c.post("/api/anomalie/decidi-in-blocco/", {"version": v1.pk, "decision": "accettare", "reason": "vanno bene"})
     assert r.json()["decise"] == Anomaly.objects.filter(version=v1, active=True).exclude(severity=sev).count()
     assert set(Anomaly.objects.filter(version=v1).exclude(severity=sev).values_list("decision", flat=True)) <= {"accettare"}

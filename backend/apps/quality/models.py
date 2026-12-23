@@ -68,6 +68,8 @@ class Anomaly(models.Model):
     decided_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL)
     decided_at = models.DateTimeField(null=True, blank=True)
     reason = models.TextField(blank=True)
+    tiene_fuori = models.BooleanField(
+        default=False, help_text="Il controllo all'importazione o la decisione ha messo il dato fuori dalle reti (REQ-VAL-D7)")
 
     class Meta:
         verbose_name_plural = "anomalies"

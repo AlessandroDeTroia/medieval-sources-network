@@ -23,7 +23,7 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.renderers import JSONRenderer
 from rest_framework.response import Response
 
-from apps.factoids.models import Factoid, Mention, ReviewStatus
+from apps.factoids.models import Factoid, Mention
 from apps.prosopography import schede
 from apps.prosopography.models import Entity, ExternalId
 from apps.sources.models import Document, Source
@@ -186,7 +186,7 @@ def scheda(request, pk: int):
 
 def _relazioni(ids: list[int], versioni: list[int]) -> dict:
     qs = (Factoid.objects.filter(Q(subject_id__in=ids) | Q(obj_id__in=ids), kind=Factoid.Kind.RELATION,
-                                 segment__document__version_id__in=versioni).exclude(status=ReviewStatus.REJECTED))
+                                 segment__document__version_id__in=versioni).nelle_reti())
     righe = []
     for f in (qs.select_related("relation_type", "subject", "obj", "segment__document__version")
               .order_by("relation_type__label", "pk")[:MASSIMO_RELAZIONI]):

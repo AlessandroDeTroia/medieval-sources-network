@@ -123,7 +123,8 @@ class Vista:
             return True
         if entity.pk in self.includi or c in self.includi:
             return False
-        return bool(entity.attrs.get("escluso_dalle_reti"))
+        return bool(entity.attrs.get("escluso_dalle_reti")) or (
+            c != entity.pk and Entity.objects.filter(pk=c, attrs__escluso_dalle_reti=True).exists())
 
     @staticmethod
     def esclusi_comuni() -> set[int]:
@@ -131,12 +132,13 @@ class Vista:
         return set(Entity.objects.filter(attrs__escluso_dalle_reti=True).values_list("pk", flat=True))
 
     def esclusa_id(self, eid: int, canonico: int, esclusi_comuni: set[int]) -> bool:
-        """Come :meth:`esclusa`, con le esclusioni comuni già lette."""
+        """Come :meth:`esclusa`, con le esclusioni comuni già lette. Se è esclusa la scheda principale restano fuori
+        anche le varianti ricondotte a lei, altrimenti rientrerebbe nelle reti con le loro menzioni (REQ-VAL-D7)."""
         if eid in self.escludi or canonico in self.escludi:
             return True
         if eid in self.includi or canonico in self.includi:
             return False
-        return eid in esclusi_comuni
+        return eid in esclusi_comuni or canonico in esclusi_comuni
 
     def alias(self, canonici) -> set[int]:
         """Tutte le schede che in questa vista sono ricondotte a una delle schede date (comprese)."""
@@ -231,6 +233,7 @@ def applica_proposta(proposta: Proposta, amministratore, accetta: bool, motivazi
         else:
             e.attrs.pop("escluso_dalle_reti", None)
             e.attrs.pop("motivo_esclusione", None)
+            e.attrs.pop("esclusa_da_anomalia", None)
         storia = e.attrs.setdefault("storia", [])
         storia.append({"proposta": proposta.pk, "tipo": proposta.tipo, "bersaglio": proposta.bersaglio_id,
                        "da": proposta.autore.get_username(), "accettata_da": amministratore.get_username(),
