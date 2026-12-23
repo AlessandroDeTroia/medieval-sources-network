@@ -36,6 +36,12 @@ class Command(BaseCommand):
             r = rielabora_versione(v)
             p, d = r["prima"], r["dopo"]
             extra = f"; coreferenza riapplicata: {r['coreferenza']}" if r["coreferenza"] else ""
+            lavoro = r["lavoro"]
+            if lavoro["conservati"]:
+                extra += "; decisioni conservate: " + ", ".join(f"{k} {n}" for k, n in lavoro["conservati"].items())
+            if lavoro["non_ritrovati"]:
+                extra += ("; NON RITROVATE nel testo nuovo: " + ", ".join(f"{k} {n}" for k, n in lavoro["non_ritrovati"].items())
+                          + " (elenco nel pannello Django, «Decisioni non ritrovate»)")
             self.stdout.write(f"{v.source.slug} v{v.pk} ({r['connettore']}): documenti {p['documenti']} → {d['documenti']}, "
                               f"menzioni {p['menzioni']} → {d['menzioni']}, entità {p['entita']} → {d['entita']}, "
                               f"esito «{v.outcome}»{extra}")

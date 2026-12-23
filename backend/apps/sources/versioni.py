@@ -112,11 +112,13 @@ def fissa(source: Source, version: SourceVersion | None, motivo: str, user=None)
         version = None                               # scegliere quella della regola equivale a seguirla
     if version is not None and not (motivo or "").strip():
         raise DatiNonValidi("serve il motivo per usare una versione diversa dall'ultima")
-    source.versione_in_uso = version
-    source.versione_motivo = (motivo or "").strip() if version else ""
-    source.versione_scelta_da = user if getattr(user, "is_authenticated", False) else None
-    source.versione_scelta_il = timezone.now()
-    source.save(update_fields=["versione_in_uso", "versione_motivo", "versione_scelta_da", "versione_scelta_il"])
+    from apps.sources.conservazione import segue_la_versione_in_uso
+    with segue_la_versione_in_uso([source]):         # le decisioni già prese passano alla versione che si userà
+        source.versione_in_uso = version
+        source.versione_motivo = (motivo or "").strip() if version else ""
+        source.versione_scelta_da = user if getattr(user, "is_authenticated", False) else None
+        source.versione_scelta_il = timezone.now()
+        source.save(update_fields=["versione_in_uso", "versione_motivo", "versione_scelta_da", "versione_scelta_il"])
     return source
 
 

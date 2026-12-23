@@ -31,6 +31,7 @@ from apps.prosopography.vista import Vista, applica_proposta, inverti_unione, se
 from apps.quality.models import Anomaly, Segnalazione, ValidationRun
 from apps.quality.tasks import run_checks
 from apps.notifications.attivita import avviata_da
+from apps.sources.conservazione import segue_la_versione_in_uso
 from apps.sources.concordanze import decidi as decidi_concordanza
 from apps.sources.non_marcate import decidi_data
 from apps.sources.models import Concordanza, Corpus, DataNelTesto, Edizione, GruppoFonti, Segment, Source, SourceVersion
@@ -586,8 +587,9 @@ class SourceVersionViewSet(viewsets.ReadOnlyModelViewSet):
             return Response({"errore": "la motivazione è obbligatoria"}, status=400)
         tutte = _del_gruppo(version) if request.data.get("gruppo") else [version]
         adesso = timezone.now()
-        SourceVersion.objects.filter(pk__in=[v.pk for v in tutte]).update(
-            outcome=esito, outcome_reason=motivazione, outcome_decided_by=request.user, outcome_decided_at=adesso)
+        with segue_la_versione_in_uso([v.source_id for v in tutte]):
+            SourceVersion.objects.filter(pk__in=[v.pk for v in tutte]).update(
+                outcome=esito, outcome_reason=motivazione, outcome_decided_by=request.user, outcome_decided_at=adesso)
         version.refresh_from_db()
         return Response({**self._revisione(version), "edizioni_decise": len(tutte)})
 
@@ -604,8 +606,10 @@ class SourceVersionViewSet(viewsets.ReadOnlyModelViewSet):
             return Response({"errore": "la motivazione è obbligatoria"}, status=400)
         if not ids:
             return Response({"errore": "nessuna versione scelta"}, status=400)
-        n = SourceVersion.objects.filter(pk__in=ids).update(
-            outcome=esito, outcome_reason=motivazione, outcome_decided_by=request.user, outcome_decided_at=timezone.now())
+        scelte = SourceVersion.objects.filter(pk__in=ids)
+        with segue_la_versione_in_uso(scelte.values_list("source_id", flat=True)):
+            n = scelte.update(outcome=esito, outcome_reason=motivazione, outcome_decided_by=request.user,
+                              outcome_decided_at=timezone.now())
         return Response({"edizioni_decise": n, "esito": esito})
 
     @action(detail=True)

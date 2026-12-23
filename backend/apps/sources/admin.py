@@ -1,7 +1,7 @@
 from django import forms
 from django.contrib import admin
 
-from .models import Corpus, Document, Edizione, Source, SourceVersion
+from .models import Corpus, Document, Edizione, LavoroNonRitrovato, Source, SourceVersion
 
 
 class SourceVersionForm(forms.ModelForm):
@@ -93,6 +93,25 @@ class SourceVersionAdmin(admin.ModelAdmin):
                        "schema", "confronto"]
     fields = ["source", "label", "doi", "outcome", "outcome_reason", "sha256", "file_path", "retrieved_at",
               "meta", "diagnosis", "indicators", "evaluation", "schema", "confronto"]
+
+    def save_model(self, request, obj, form, change):
+        """L'esito può cambiare la versione in uso: le decisioni già prese la seguono."""
+        from .conservazione import segue_la_versione_in_uso
+        with segue_la_versione_in_uso([obj.source_id]):
+            super().save_model(request, obj, form, change)
+
+
+@admin.register(LavoroNonRitrovato)
+class LavoroNonRitrovatoAdmin(admin.ModelAdmin):
+    """Decisioni che una rilettura o una versione nuova non hanno ritrovato nel testo: si leggono, per rifarle a mano,
+    e si eliminano una volta sistemate."""
+    list_display = ["creato_il", "tipo", "descrizione", "motivo", "versione"]
+    list_filter = ["tipo", "versione"]
+    search_fields = ["descrizione", "passo"]
+    readonly_fields = [f.name for f in LavoroNonRitrovato._meta.fields]
+
+    def has_add_permission(self, request):
+        return False
 
 
 @admin.register(Document)

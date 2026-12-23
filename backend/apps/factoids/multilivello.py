@@ -283,9 +283,11 @@ def decidi(f: Factoid, utente, esito: str, nota: str, tipo: str | None = None) -
         _deve(bool(tipo), "per correggere serve il nuovo tipo")
         rt = RelationType.objects.filter(code=tipo).first()
         _deve(rt is not None, f"tipo di relazione sconosciuto: {tipo}")
+        if f.tipo_proposto_id is None:               # il primo tipo, quello del modulo: così non lo ripropone
+            f.tipo_proposto = f.relation_type
         f.relation_type = rt
     f.status, f.nota, f.decisa_da, f.decisa_il = esito, nota, utente, timezone.now()
-    f.save(update_fields=["status", "nota", "decisa_da", "decisa_il", "relation_type"])
+    f.save(update_fields=["status", "nota", "decisa_da", "decisa_il", "relation_type", "tipo_proposto"])
     _invalida()
     return f
 

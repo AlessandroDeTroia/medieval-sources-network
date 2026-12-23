@@ -33,6 +33,7 @@ from dataclasses import dataclass, field
 
 from django.db import transaction
 from django.db.models import Q
+from django.db.models.functions import Coalesce
 from django.utils import timezone
 
 from apps.factoids import citazioni, multilivello
@@ -416,6 +417,7 @@ class Decisione:
                  "decisa_il": timezone.now()}
         if self.rt is not None:
             campi["relation_type"] = self.rt
+            campi["tipo_proposto"] = Coalesce("tipo_proposto", "relation_type")      # il modulo non lo ripropone
         with transaction.atomic():
             Factoid.objects.filter(pk__in=buone, status__in=_STATI_DI["relazione"]["attesa"]).update(**campi)
         return True

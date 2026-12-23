@@ -22,7 +22,7 @@ from apps.networks.cache import invalida
 from apps.prosopography.models import Entity, ExternalId
 from apps.quality.controls import findings_from_validator, start_run, sync
 from apps.quality.models import MappingRule, Threshold, ThresholdProfile, ValidationRun
-from apps.sources import opzioni, versioni
+from apps.sources import conservazione, opzioni, versioni
 from apps.sources.models import Document, Segment, Source, SourceVersion
 from rfm import plugins
 from rfm.diagnosis import diagnose
@@ -125,7 +125,10 @@ def import_version(source: Source, path: str | Path) -> SourceVersion:
     corpus = connector.load(stored, source.slug)
     corpus.meta["file"] = path.name
     version = SourceVersion(source=source, sha256=sha, file_path=str(stored.relative_to(settings.SOURCE_STORE)))
+    in_uso_prima = versioni.in_uso(source)
     _costruisci(version, corpus, connector, stored, ValidationRun.Trigger.IMPORT)
+    if in_uso_prima is not None:                 # ciò che è stato deciso sulla versione di prima vale anche in questa
+        conservazione.riporta(in_uso_prima, version)
     return version
 
 
@@ -147,9 +150,15 @@ def _analizza(version: SourceVersion, corpus, connector, stored: Path):
     return profile_rows, validator, indicators, evaluation
 
 
-def _costruisci(version: SourceVersion, corpus, connector, stored: Path, trigger: str) -> None:
+def _decisa_a_mano(e: Entity, tipi: set[str]) -> str:
+    """L'ultima decisione di una persona sulla scheda, tra quelle dei tipi dati (la storia della scheda la ricorda)."""
+    return next((v["tipo"] for v in reversed(e.attrs.get("storia") or []) if v.get("tipo") in tipi), "")
+
+
+def _costruisci(version: SourceVersion, corpus, connector, stored: Path, trigger: str, letto=None) -> dict | None:
     """Salva (o risalva) una versione: metadati e indicatori, entità, documenti, segmenti, menzioni e il
-    primo controllo. Serve all'importazione e alla rielaborazione (rielabora_versione)."""
+    primo controllo. Serve all'importazione e alla rielaborazione (rielabora_versione), che con ``letto`` porta le
+    decisioni sui passi nuovi prima dei controlli: restituisce ciò che ``letto`` restituisce."""
     source = version.source
     profile_rows, validator, indicators, evaluation = _analizza(version, corpus, connector, stored)
     version.label = corpus.meta.get("version") or corpus.meta.get("textor_version") or ""
@@ -170,7 +179,8 @@ def _costruisci(version: SourceVersion, corpus, connector, stored: Path, trigger
     for e in corpus.entities.values():
         ignored = validator.ignored_ids.get(e.id, set())
         obj, created = _resolve_entity(e, source.connector, existing_by_source, existing_by_wikidata, ignored)
-        if e.id in validator.excluded:
+        # chi ha rimesso la scheda nelle reti, o ne ha deciso le unioni, prevale sulla regola che la rilegge
+        if e.id in validator.excluded and _decisa_a_mano(obj, {"includi", "escludi"}) != "includi":
             obj.attrs["escluso_dalle_reti"] = True
         if obj.latitude is None and e.attrs.get("lat") is not None:
             obj.latitude, obj.longitude = e.attrs["lat"], e.attrs["lon"]
@@ -191,7 +201,7 @@ def _costruisci(version: SourceVersion, corpus, connector, stored: Path, trigger
                 ext.save(update_fields=["ignored"])
     for child, parent in validator.canonical.items():
         a, b = entity_map[child], entity_map[validator.canonical_id(parent)]
-        if a.pk != b.pk:
+        if a.pk != b.pk and a.merged_into_id != b.pk and not _decisa_a_mano(a, {"unisci", "separa", "inverti", "sposta"}):
             a.merged_into = b
             a.save(update_fields=["merged_into"])
 
@@ -235,6 +245,7 @@ def _costruisci(version: SourceVersion, corpus, connector, stored: Path, trigger
         Mention(segment=seg_map[m.segment_id], entity=entity_map[m.entity_id], start=m.start, end=m.end,
                 surface=m.surface[:500], source_key=m.key or "", provenance=m.provenance, resp=m.resp, cert=m.cert)
         for m in corpus.mentions if m.entity_id in entity_map], batch_size=2000)
+    esito = letto() if letto else None
     invalida()                                  # bulk_create non manda i segnali: le cache vanno rifatte
 
     # primo controllo della versione: registrato, con le anomalie e le decisioni predefinite
@@ -248,81 +259,47 @@ def _costruisci(version: SourceVersion, corpus, connector, stored: Path, trigger
     # periodo coperto e redazione della fonte inferiti dal connettore (REQ-ARR-30), se è la versione in uso
     from apps.sources.datazione import dalla_versione
     dalla_versione(version)
+    return esito
 
 
 # ------------------------------------------------------------------ rielaborazione (REQ-ARR-05)
-def _chiave_menzioni(qs):
-    """Chiave stabile di una menzione tra due elaborazioni: documento, forma, chiave della fonte, occorrenza."""
-    occ: defaultdict = defaultdict(int)
-    out = {}
-    for m in qs.order_by("segment__document__xml_id", "segment__index", "start").select_related("segment__document"):
-        base = (m.segment.document.xml_id, m.surface, m.source_key)
-        occ[base] += 1
-        out[m.pk] = (*base, occ[base])
-    return out
-
-
-def _chiave_fattoide(f) -> tuple:
-    return (f.segment.document.xml_id, f.segment.index, f.kind, f.subject_id, f.obj_id,
-            f.relation_type.code if f.relation_type_id else "", f.role, f.value, f.resp)
-
-
-def _fattoidi_rivisti(version: SourceVersion) -> dict:
-    """Stato di revisione dei fattoidi del modulo delle relazioni, per ritrovarli dopo la rielaborazione."""
-    from apps.factoids.models import Factoid, ReviewStatus
-    qs = (Factoid.objects.filter(segment__document__version=version).exclude(status=ReviewStatus.UNREVIEWED)
-          .select_related("segment__document", "relation_type"))
-    return {_chiave_fattoide(f): f.status for f in qs}
-
-
-def _ripristina_fattoidi(version: SourceVersion, stati: dict) -> int:
-    from apps.factoids.models import Factoid
-    n = 0
-    for f in (Factoid.objects.filter(segment__document__version=version)
-              .select_related("segment__document", "relation_type")):
-        st = stati.get(_chiave_fattoide(f))
-        if st and st != f.status:
-            Factoid.objects.filter(pk=f.pk).update(status=st)
-            n += 1
-    return n
-
-
 @transaction.atomic
 def rielabora_versione(version: SourceVersion) -> dict:
     """Rilegge l'originale conservato con il connettore attuale e rifà documenti, segmenti e menzioni.
 
     Restano: la versione (stessa impronta, stesso originale), le anomalie con le decisioni prese (la
-    chiave è regola + bersaglio e il nuovo controllo le ritrova), l'esito cambiato a mano, lo stato di
-    revisione delle menzioni che si ritrovano, le entità del portale. Le menzioni prodotte dalle regole
-    di coreferenza si riapplicano con la stessa regola; se la versione aveva il modulo delle relazioni, lo si
-    riapplica e i fattoidi già rivisti ritrovano il loro stato. Le reti già calcolate restano come sono state
-    calcolate: la versione registra quando è stata rielaborata.
+    chiave è regola + bersaglio e il nuovo controllo le ritrova), l'esito cambiato a mano, le entità del portale con le
+    loro unioni, e tutto ciò che è stato deciso sui passi: relazioni riviste o aggiunte, menzioni riviste, date,
+    concordanze, proposte (``apps.sources.conservazione``). Le regole di coreferenza e il modulo delle relazioni, se la
+    versione li aveva, si riapplicano. Le reti già calcolate restano come sono state calcolate: la versione registra
+    quando è stata rielaborata.
     """
-    from apps.factoids.models import Provenance, ReviewStatus
+    from apps.factoids import relazioni as modulo_relazioni
+    from apps.factoids.citazioni import riapplica as riapplica_proposte
+    from apps.factoids.models import Provenance
     from apps.sources.enrichment import apply_coreference_rule
 
     source = version.source
     connector = opzioni.connettore(source.connector)
     stored = version.stored_path
     mentions = Mention.objects.filter(segment__document__version=version)
-    prima = {"documenti": version.documents.count(), "menzioni": mentions.count(),
+    vecchi = list(version.documents.values_list("pk", flat=True))
+    prima = {"documenti": len(vecchi), "menzioni": mentions.count(),
              "entita": mentions.values("entity").distinct().count()}
-    chiavi = _chiave_menzioni(mentions.exclude(status=ReviewStatus.UNREVIEWED))
-    stati = {chiavi[m.pk]: m.status for m in mentions.exclude(status=ReviewStatus.UNREVIEWED)}
     regole = set(mentions.filter(provenance=Provenance.INFERENCE, resp__startswith="rfm.coref")
                  .values_list("resp", flat=True).distinct())
-    from apps.factoids import relazioni as modulo_relazioni
     relazioni_applicate = bool((version.meta or {}).get("relazioni"))
-    fattoidi_rivisti = _fattoidi_rivisti(version)
 
     corpus = connector.load(stored, source.slug)
-    for k in ("file", "imported_on"):                      # dati della prima importazione
+    for k in ("file", "imported_on", "lavoro_riportato"):  # dati della prima importazione
         if version.meta.get(k):
             corpus.meta[k] = version.meta[k]
     storia = list(version.meta.get("rielaborazioni", []))
-    version.documents.all().delete()                       # segmenti e menzioni con loro
-    _costruisci(version, corpus, connector, stored, ValidationRun.Trigger.REPROCESS)
+    # i documenti di prima si tolgono solo quando le decisioni sono passate ai nuovi
+    lavoro = _costruisci(version, corpus, connector, stored, ValidationRun.Trigger.REPROCESS,
+                         letto=lambda: conservazione.sposta(version, vecchi))
 
+    proposte = riapplica_proposte(version)              # le marcature accettate dagli amministratori (REQ-MOD-13)
     riapplicate = {}
     for path in sorted(Path(settings.RFM_CONFIG_DIR).glob("coref_*.json")):
         rule = json.loads(path.read_text(encoding="utf-8"))
@@ -332,24 +309,18 @@ def rielabora_versione(version: SourceVersion) -> dict:
     relazioni = {}
     if relazioni_applicate:
         relazioni = modulo_relazioni.applica(version)
-        relazioni["stati_ripristinati"] = _ripristina_fattoidi(version, fattoidi_rivisti)
+        relazioni["stati_ripristinati"] = lavoro["conservati"].get("relazioni", 0)
 
     nuove = Mention.objects.filter(segment__document__version=version)
-    ripristinati = 0
-    if stati:
-        for pk, chiave in _chiave_menzioni(nuove).items():
-            if chiave in stati:
-                Mention.objects.filter(pk=pk).update(status=stati[chiave])
-                ripristinati += 1
-    from apps.factoids.citazioni import riapplica as riapplica_proposte
-    proposte = riapplica_proposte(version)              # le marcature accettate dagli amministratori (REQ-MOD-13)
     dopo = {"documenti": version.documents.count(), "menzioni": nuove.count(),
             "entita": nuove.values("entity").distinct().count()}
     plugin = plugins.get("connector", source.connector)
     voce = {"quando": date.today().isoformat(), "connettore": f"{plugin.name} {plugin.version}",
             "opzioni": opzioni.valori("connector", plugin.name) if plugin.opzioni else {}, "prima": prima,
-            "dopo": dopo, "coreferenza": riapplicate, "relazioni": relazioni, "stati_ripristinati": ripristinati,
-            "stati_non_ritrovati": len(stati) - ripristinati, "proposte_citazioni": proposte}
+            "dopo": dopo, "coreferenza": riapplicate, "relazioni": relazioni,
+            "stati_ripristinati": lavoro["conservati"].get("menzioni", 0),
+            "stati_non_ritrovati": lavoro["non_ritrovati"].get("menzione", 0), "proposte_citazioni": proposte,
+            "lavoro": lavoro}
     version.meta = {**version.meta, "rielaborazioni": storia + [voce], "rielaborata_il": voce["quando"]}
     version.save(update_fields=["meta"])
     return voce
