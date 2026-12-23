@@ -300,3 +300,27 @@ def test_un_solo_lavoro_sui_riferimenti_alla_volta(decise, client_amministratore
                             titolo="Riferimenti", oggetto="riferimenti:tutte", stato=Attivita.Stato.IN_CORSO)
     r = client_amministratore.post("/api/textor/riferimenti/", {"fonte": "cronaca-prova"}, format="json")
     assert r.status_code == 409 and r.json()["task"] == "t1"
+
+
+@pytest.mark.req("REQ-CON-13")
+def test_mostra_la_forma_della_risposta_senza_chiave_ne_testi(decise, amministratore, textor, capsys):
+    from django.core.management import call_command
+    call_command("stato_textor", "--mostra")
+    assert "Invii arrivati a Textor: 0" in capsys.readouterr().out and textor.richieste == []
+    invio = InvioTextor.objects.create(edizione="cronaca", id_esterno="msn-0a1b", id_textor="7", stato="inviato",
+                                       richiesta={}, risposta={"id": 7, "ext": "msn-0a1b", "message": "Grazie, Mario Rossi"})
+    VoceTextor.objects.create(invio=invio, edizione="cronaca", posizione=0, origine="data", origine_id=1,
+                              tipo="suggestion", voce={})
+    risposta = {"proposals": [{"id": 7, "ext": "msn-0a1b", "created": "2026-12-20 10:11:12", "curator": "rossi",
+                               "mario@example.org": 1, "key": CHIAVE, "decision": "Vista da Mario Rossi",
+                               "items": [{"n": i, "status": "applied", "note": "di Mario Rossi, 333 1234567"} for i in range(5)]}]}
+    textor.risposte = [(200, risposta), (200, risposta), (404, {"error": "non trovata"}), OSError("rete")]
+    call_command("stato_textor", "--mostra")
+    out = capsys.readouterr().out
+    for segreto in (CHIAVE, "Rossi", "rossi", "mario", "333"):
+        assert segreto not in out
+    for utile in ("msn-0a1b", "2026-12-20 10:11:12", "'status=applied': 5", "‹altri 2›", "‹testo, 11 caratteri›", "OSError"):
+        assert utile in out
+    assert [r[2] for r in textor.richieste][1:] == [{"ext": "msn-0a1b"}, {"id": "msn-0a1b"}, {"id": "7"}]
+    assert {r[0] for r in textor.richieste} == {"GET"}
+    assert VoceTextor.objects.get().esito == "" and InvioTextor.objects.get().risposta_stato is None

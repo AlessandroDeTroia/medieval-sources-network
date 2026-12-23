@@ -226,7 +226,13 @@ curatore, e gli amministratori ricevono un avviso. Senza chiave il lavoro nottur
 
 ```bash
 docker compose exec web python manage.py stato_textor            # la stessa lettura, da riga di comando
+docker compose exec web python manage.py stato_textor --mostra   # com'è fatta la risposta di Textor
 ```
+
+`--mostra` serve a verificare il formato, che Textor non documenta. Stampa la risposta data all'invio e quelle di
+`GET /proposals` con `since`, `ext` e `id`, senza registrare nulla. Restano nomi dei campi, numeri, date, esiti e
+identificativi delle proposte; ogni altro testo diventa «testo, N caratteri». La chiave non compare. Il risultato si
+può quindi copiare e mandare a chi sviluppa il portale.
 
 Quando una voce è `applied`, la nuova versione dell'edizione si reimporta in coda (REQ-CON-08). La marcatura del
 curatore arriva con provenienza editoriale, e l'arricchitore dei nomi non marcati non ripropone ciò che è già
@@ -234,7 +240,8 @@ marcato.
 
 **Limiti.**
 
-- **Il formato della risposta di `GET /proposals` non è documentato.** La lettura è tollerante: riconosce la
+- **Il formato della risposta di `GET /proposals` non è documentato** (ricontrollato il 23 dicembre 2026 su Textor
+  3.0.0: pagina API, scheda tecnica, presentazione e risposta di `/api/v1/`). La lettura è tollerante: riconosce la
   proposta dal nostro `id` o dal numero che Textor ha restituito all'invio. Riconosce l'esito delle voci dalla
   posizione dichiarata (da 0 o da 1) o, se manca, dall'ordine della richiesta. La risposta grezza si conserva con
   l'invio. Va verificata sulla **prima risposta vera**, così come il significato di `?id=`, cioè se indica il
