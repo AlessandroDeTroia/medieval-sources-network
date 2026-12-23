@@ -160,5 +160,7 @@ jobs:
           docker compose version
       - name: Configurazione valida
         run: cp .env.example .env && docker compose config -q
+      - name: rclone, per provare la copia notturna
+        run: sudo apt-get update -q && sudo apt-get install -yq rclone
       - name: Installazione, dati di prova, copia e ripristino (scripts/prova_installazione.sh)
         run: bash scripts/prova_installazione.sh

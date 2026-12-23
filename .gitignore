@@ -27,6 +27,10 @@ npm-debug.log*
 /data/
 /output/
 
+# Copie della base di dati fatte sul server (scripts/copia_notturna.sh): contengono gli account
+/copie/
+*.dump
+
 # Editor e sistema
 .vscode/
 .idea/

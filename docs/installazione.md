@@ -258,7 +258,7 @@ e costa molto di più. Sulle macchine x86_64 va bene l'immagine predefinita `pos
    Per una prova senza dominio si può usare un nome che rimanda all'IP, per esempio `80-211-93-156.sslip.io`
    per l'indirizzo 80.211.93.156: Caddy ottiene comunque un certificato valido.
 5. **HTTPS.** In `/etc/caddy/Caddyfile` il blocco del passo 3 con il nome scelto, poi `sudo systemctl reload caddy`.
-6. **Copie.** Il Cloud VPS non include backup: copie periodiche (vedi sotto) fuori dal server, ed eventualmente il
+6. **Copie.** Il Cloud VPS non include backup: copia notturna su Google Drive (vedi «Copia automatica ogni notte»), ed eventualmente il
    servizio di backup di Aruba.
 
 ## 3quater. Aggiungere un nome di dominio (REQ-NF-11)
@@ -366,6 +366,71 @@ I due file vanno conservati lontano dal server. Contengono anche gli utenti, con
 Textor, cifrata con una chiave che sta nel `.env` (`MSN_CHIAVE_CIFRATURA`, o la `DJANGO_SECRET_KEY` se manca), non
 nella copia. Per ripristinare la chiave di Textor in un'altra installazione serve anche quel valore; senza, la chiave
 si reinserisce dal connettore «textor» nella scheda «Moduli» dell'Amministrazione.
+
+### Copia automatica ogni notte, su Google Drive
+
+`scripts/copia_notturna.sh` (REQ-NF-18) fa le due parti della copia e le carica in una cartella dedicata di Google
+Drive. Parte da cron alle 0:45 (ora del server), prima dei lavori notturni di `beat`, e funziona anche se `worker` e
+`beat` sono spenti.
+
+- **Base di dati**: ogni notte. La copia si rilegge per intero prima di caricarla.
+- **Originali**: solo quando ce ne sono di nuovi; su Drive restano gli ultimi due archivi.
+- **Quanto restano**: le copie degli ultimi 14 giorni e la prima di ogni mese per 12 mesi. Le vecchie si tolgono solo
+  dopo un caricamento riuscito e restano altri 30 giorni nel cestino di Drive. Sul server restano le ultime tre, in
+  `copie/`.
+- **Permessi**: il server usa il permesso `drive.file`, con cui vede e cancella solo i file caricati da lui. Chi
+  entrasse nel server non leggerebbe il resto del Drive, ma potrebbe cancellare le copie (recuperabili dal cestino
+  per 30 giorni).
+- **Riservatezza**: le copie non sono cifrate e contengono gli account. La cartella non va condivisa.
+
+Si attiva una volta sola.
+
+**1. Sul sito di Google**, con l'account dell'associazione, nella [console di Google Cloud](https://console.cloud.google.com/):
+
+1. creare un progetto, per esempio «Copie MSN»;
+2. in «API e servizi» → «Libreria», cercare **Google Drive API** e abilitarla;
+3. in «Schermata consenso OAuth» (nella console recente «Google Auth Platform», con le voci «Branding», «Pubblico» e
+   «Client»), dare un nome all'app e scegliere il pubblico **Interno**. Se «Interno» non si può
+   scegliere (account senza Google Workspace), scegliere «Esterno» e poi premere **Pubblica app**: in modalità di prova
+   Google fa scadere l'accesso dopo una settimana e le copie si fermerebbero. Per pubblicarla Google può chiedere gli
+   indirizzi di una pagina iniziale e di un'informativa sulla privacy;
+4. in «Credenziali» → «Crea credenziali» → «ID client OAuth», tipo **App desktop**. Tenere aperta la pagina con
+   l'ID client e il client secret.
+
+**2. Dal proprio computer**, collegarsi al server aggiungendo `-L`, che serve a dare il consenso dal proprio browser:
+
+```sh
+ssh -L 53682:localhost:53682 msn@INDIRIZZO-DEL-SERVER
+```
+
+**3. Sul server**:
+
+```sh
+cd /home/msn/medieval-sources-network
+git pull
+sudo apt install -y rclone cron
+scripts/copia_notturna.sh configura
+```
+
+Lo script chiede l'ID client e il client secret e scrive un indirizzo `http://127.0.0.1:53682/…` da aprire nel browser
+del proprio computer per dare il consenso. Poi crea la cartella «Copie Medieval Sources Network», fa subito una copia e
+attiva quella notturna. Se si interrompe, si rilancia: riprende da dove era.
+
+**4. Su Drive**, la cartella nasce in «Il mio Drive»: si può trascinare dentro un'altra o rinominare, le copie
+continuano ad arrivarci.
+
+Per controllare:
+
+```sh
+tail copie/copia.log          # l'ultima riga deve essere «COPIA RIUSCITA»
+rclone lsl msn-drive:         # le copie su Drive
+scripts/copia_notturna.sh     # una copia adesso, per esempio prima di un aggiornamento
+```
+
+Per ripristinare, si scaricano da Drive l'ultimo `msn-db-….dump` e l'ultimo `msn-originali-….tar.gz` (o, dal server,
+`rclone copy msn-drive:NOME-DEL-FILE .`) e si segue la sezione qui sotto. Il file `.env` non è nella copia: conviene
+conservarne una copia a parte, in un posto sicuro. Per togliere la copia automatica si cancella la sua riga con
+`crontab -e`.
 
 ### Ripristinare una copia
 

@@ -104,6 +104,19 @@ dc exec -T db sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc --no-owne
 dc exec -T web tar -czf - -C /data/fonti . > "$LAVORO/originali.tar.gz"
 ls -l "$LAVORO"
 
+# La copia notturna vera e propria, con una cartella locale al posto di Drive; il ripristino parte dai suoi file
+if command -v rclone >/dev/null; then
+  passo "Copia notturna (scripts/copia_notturna.sh)"
+  mkdir "$LAVORO/drive"
+  printf '[prova]\ntype = alias\nremote = %s\n' "$LAVORO/drive" > "$LAVORO/rclone.conf"
+  RCLONE_CONFIG="$LAVORO/rclone.conf" MSN_COPIA_REMOTO=prova MSN_COPIA_LOCALE="$LAVORO/copie" \
+    bash scripts/copia_notturna.sh
+  mv "$LAVORO"/drive/msn-db-*.dump "$LAVORO/msn.dump"
+  mv "$LAVORO"/drive/msn-originali-*.tar.gz "$LAVORO/originali.tar.gz"
+else
+  echo "rclone non c'è: la copia notturna non viene provata"
+fi
+
 passo "Installazione nuova già avviata (volumi cancellati, migrazioni applicate), poi ripristino come nella guida"
 dc down -v
 dc up -d
