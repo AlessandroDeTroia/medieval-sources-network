@@ -16,11 +16,11 @@ import hashlib
 from collections import Counter, defaultdict
 
 from django.core.cache import cache
-from django.db.models import Count, Max, Min, Q, QuerySet
+from django.db.models import Count, F, Max, Min, Q, QuerySet
 
 from apps.factoids.models import Factoid, Mention, Provenance
 from apps.networks.cache import CHIAVE_MENZIONI, DURATA, chiave, di_versione, generazioni, memorizza
-from apps.prosopography.models import Entity, ExternalId
+from apps.prosopography.models import DatoEsterno, Entity, ExternalId
 from apps.prosopography.vista import Vista
 from apps.sources.models import Source, SourceVersion
 from apps.sources.versioni import id_in_uso
@@ -375,9 +375,15 @@ def profilo(entity: Entity) -> dict:
         })
     n_rel = (Factoid.objects.filter(Q(subject_id__in=ids) | Q(obj_id__in=ids), kind=Factoid.Kind.RELATION,
                                     segment__document__version_id__in=versioni).count())
+    # cariche ed eventi di un archivio esterno che un amministratore ha accettato (REQ-ARR-21), con la provenienza
+    accettati = [{"id": d.pk, "tipo": d.tipo, "etichetta": d.etichetta or d.oggetto_qid, "tempo": d.tempo,
+                  "archivio": d.archivio, "elemento": d.elemento}
+                 for d in DatoEsterno.objects.filter(
+                     entita_id__in=ids, tipo__in=[DatoEsterno.Tipo.CARICA, DatoEsterno.Tipo.EVENTO],
+                     stato=DatoEsterno.Stato.ACCETTATO).order_by(F("anno_da").asc(nulls_last=True), "pk")]
     return {
         "scheda": entity.pk,
         "ricondotte": [{"id": pk, "label": lab} for pk, lab in Entity.objects.filter(pk__in=ids[1:]).order_by("label").values_list("pk", "label")],
         **dalle_menzioni(ids, versioni),
-        "relazioni": relazioni, "relazioni_totale": n_rel,
+        "relazioni": relazioni, "relazioni_totale": n_rel, "accettati": accettati,
     }

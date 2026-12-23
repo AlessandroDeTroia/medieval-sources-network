@@ -26,6 +26,7 @@ from apps.prosopography.models import (Arricchimento, DatoEsterno, DecisionePers
                                          Proposta)
 from apps.prosopography.regesta import tappe_da_presenze
 from apps.sources.datazione import per_documento
+from apps.prosopography.wikidata import avvisi as avvisi_dato
 from apps.prosopography.wikidata import decidi as decidi_dato
 from apps.prosopography.tipo import cambia_tipo
 from apps.prosopography.vista import Vista, applica_proposta, inverti_unione, separa_comune, verifica
@@ -1299,7 +1300,8 @@ class PropostaViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
         concordanze tra documenti e relazioni da rivedere, in un elenco solo. Filtri: ``tipi``
         (scheda,citazione,data,wikidata,concordanza,relazione),
         ``stato`` (attesa, accettata, rifiutata, tutte), ``scheda``, ``fonte``, ``q``, e per le relazioni ``livello``,
-        ``origine``, ``tipo_relazione``; ``ordine`` vecchie o recenti; ``inizio`` e ``quante`` (al più 100). Chi non
+        ``origine``, ``tipo_relazione``, per gli archivi esterni ``dato`` (parentela, carica, evento, identificativo,
+        luogo); ``ordine`` vecchie o recenti; ``inizio`` e ``quante`` (al più 100). Chi non
         amministra vede solo le sue proposte."""
         f = coda.Filtri.da(request.query_params)
         if f.errori:
@@ -1459,12 +1461,16 @@ class DatoEsternoSerializer(serializers.ModelSerializer):
     entita_scheda = SchedaBreve(source="entita", read_only=True)
     oggetto_scheda = SchedaBreve(source="oggetto", read_only=True)
     decisa_da = serializers.SlugRelatedField(slug_field="username", read_only=True)
+    avvisi = serializers.SerializerMethodField()
+
+    def get_avvisi(self, d) -> list[str]:
+        return avvisi_dato(d)
 
     class Meta:
         model = DatoEsterno
         fields = ["id", "entita", "entita_scheda", "archivio", "elemento", "revisione", "letto_il", "proprieta",
                   "tipo", "rapporto", "oggetto_qid", "oggetto", "oggetto_scheda", "etichetta", "anno_da", "anno_a",
-                  "tempo", "rango", "riferimenti", "stato", "motivazione", "decisa_da", "decisa_il"]
+                  "tempo", "rango", "riferimenti", "stato", "motivazione", "decisa_da", "decisa_il", "avvisi"]
 
 
 class DatoEsternoViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
@@ -1492,7 +1498,11 @@ class DatoEsternoViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
             return Response({"errore": "esito: accettato o rifiutato"}, status=400)
         if not motivazione:
             return Response({"errore": "serve una motivazione"}, status=400)
-        return Response(DatoEsternoSerializer(decidi_dato(dato, request.user, esito == "accettato", motivazione)).data)
+        try:
+            dato = decidi_dato(dato, request.user, esito == "accettato", motivazione)
+        except DatiNonValidi as exc:
+            return Response({"errore": messaggio(exc)}, status=400)
+        return Response(DatoEsternoSerializer(dato).data)
 
 
 class DocumentoBreve(serializers.Serializer):
@@ -1964,7 +1974,7 @@ def voce_coda(tipo: str, o, request, tratti=None, tipi=None) -> dict:
     if tipo == "wikidata":
         d = DatoEsternoSerializer(o, context=ctx).data
         return {"autore": NOMI_ARCHIVI.get(d["archivio"], d["archivio"]), "quando": d["letto_il"], "fonte": None, "contesto": None,
-                "schede": [x for x in (d["entita_scheda"], d["oggetto_scheda"]) if x], "avvisi": [], "nota": "",
+                "schede": [x for x in (d["entita_scheda"], d["oggetto_scheda"]) if x], "avvisi": d["avvisi"], "nota": "",
                 "motivazione": d["motivazione"], "decisa_da": d["decisa_da"], "decisa_il": d["decisa_il"],
                 "stato_proprio": d["stato"], "dettaglio": d}
     if tipo == "concordanza":

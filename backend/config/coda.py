@@ -6,8 +6,8 @@ delle code separate):
 - ``scheda``: proposte per la base comune (unire, separare, cambiare tipo… REQ-MOD-10);
 - ``citazione``: proposte sulla marcatura di un passo (REQ-MOD-13);
 - ``data``: date scritte nel testo e non marcate (REQ-ARR-32);
-- ``wikidata``: parentele da Wikidata o dal Norman Sicily Project assenti dalla base (REQ-ARR-21, REQ-ARR-34) e luoghi
-  riconosciuti su GeoNames (REQ-ARR-16), senza le presenze dei Regesta, che sono un'altra cosa;
+- ``wikidata``: parentele da Wikidata o dal Norman Sicily Project assenti dalla base (REQ-ARR-21, REQ-ARR-34),
+  cariche, eventi e identificativi VIAF e GND da Wikidata (REQ-ARR-21) e luoghi riconosciuti su GeoNames (REQ-ARR-16), senza le presenze dei Regesta, che sono un'altra cosa;
 - ``concordanza``: due documenti di edizioni diverse che il portale propone come lo stesso atto, una copia o un
   regesto (REQ-VAL-32), solo tra versioni in uso; chi decide può cambiare la relazione proposta;
 - ``relazione``: relazioni dei passi ancora da rivedere (REQ-ARR-17), di ogni origine, solo delle versioni in uso.
@@ -47,10 +47,13 @@ from apps.sources.non_marcate import decidi_data, leggi_correzione
 from apps.sources.versioni import id_in_uso
 from rfm.errori import DatiNonValidi, messaggio
 
-#: archivi che danno proposte: parentele i primi due, luoghi GeoNames
+#: archivi che danno proposte: parentele i primi due, cariche, eventi e identificativi Wikidata, luoghi GeoNames
 ARCHIVI_ESTERNI = ("wikidata", "norman-sicily", "geonames")
 TIPI = ("scheda", "citazione", "data", "wikidata", "concordanza", "relazione")
 STATI = ("attesa", "accettata", "rifiutata")
+#: che cosa propone un archivio esterno: si sceglie con ``dato``
+DATI = tuple(str(t) for t in (DatoEsterno.Tipo.PARENTELA, DatoEsterno.Tipo.CARICA, DatoEsterno.Tipo.EVENTO,
+                              DatoEsterno.Tipo.IDENTIFICATIVO, DatoEsterno.Tipo.LUOGO))
 ESITI = ("accetta", "rifiuta", "correggi")
 #: oltre questo numero una scelta «tutte quelle dei filtri» si restringe prima di decidere
 MASSIMO_IN_BLOCCO = 20_000
@@ -94,6 +97,7 @@ class Filtri:
     livello: str = ""                     # solo relazioni
     origine: str = ""                     # solo relazioni: fonte, modulo, studioso
     tipo_relazione: str = ""              # solo relazioni
+    dato: str = ""                        # solo archivi esterni: parentela, carica, evento…
     ordine: str = "vecchie"               # vecchie o recenti
     errori: list[str] = field(default_factory=list)
 
@@ -133,6 +137,9 @@ class Filtri:
         f.tipo_relazione = str(get("tipo_relazione") or "")
         if f.origine and f.origine not in set(multilivello.ORIGINE.values()):
             f.errori.append(f"origine: {', '.join(sorted(set(multilivello.ORIGINE.values())))}")
+        f.dato = str(get("dato") or "")
+        if f.dato and f.dato not in DATI:
+            f.errori.append(f"dato: {', '.join(DATI)}")
         ordine = str(get("ordine") or "vecchie")
         f.ordine = ordine if ordine in ("vecchie", "recenti") else "vecchie"
         return f
@@ -142,6 +149,8 @@ class Filtri:
         if tipo not in self.tipi:
             return False
         if (self.livello or self.origine or self.tipo_relazione) and tipo != "relazione":
+            return False
+        if self.dato and tipo != "wikidata":
             return False
         return not (self.fonte is not None and tipo in ("scheda", "wikidata"))
 
@@ -207,6 +216,8 @@ def queryset(tipo: str, f: Filtri, utente):
         ).select_related("entita", "oggetto", "decisa_da")
         if ids is not None:
             qs = qs.filter(ruolo("entita_id", "oggetto_id"))
+        if f.dato:
+            qs = qs.filter(tipo=f.dato)
         if t:
             qs = qs.filter(Q(entita__label__icontains=t) | Q(etichetta__icontains=t) | Q(oggetto__label__icontains=t))
     else:

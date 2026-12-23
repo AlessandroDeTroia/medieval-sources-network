@@ -1,6 +1,6 @@
 // Etichette italiane per i valori codificati che l'API restituisce.
 // Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516), AGPL-3.0-or-later
-import type { ExternalId } from './api'
+import type { DatoEsterno, ExternalId, TempoEsterno } from './api'
 export const TIPO_ENTITA: Record<string, string> = { person: 'persona', place: 'luogo', group: 'gruppo' }
 export const TIPI_ENTITA: Record<string, string> = { person: 'persone', place: 'luoghi', group: 'gruppi' }
 export const SCHEMA_ID: Record<string, string> = {
@@ -46,6 +46,22 @@ export const urlArchivio = (archivio: string, elemento: string): string =>
 const PAGINA_ID: Record<string, (codice: string) => string> = {
   wikidata: c => urlArchivio('wikidata', c), geonames: c => urlArchivio('geonames', c), 'norman-sicily': c => urlArchivio('norman-sicily', c),
   viaf: c => `https://viaf.org/viaf/${c}`, gnd: c => `https://d-nb.info/gnd/${c}`, pleiades: c => `https://pleiades.stoa.org/places/${c}`,
+}
+/** La pagina di un codice VIAF, GND… nel suo archivio; vuota se l'archivio non è noto. */
+export const urlIdentificativo = (archivio: string, codice: string): string => PAGINA_ID[archivio]?.(codice) ?? ''
+
+/** Un intervallo letto da un archivio esterno, con precisione e calendario. */
+function tempoEsterno(t: TempoEsterno): string {
+  if (!t.calendario) return t.testo                 // Norman Sicily Project: la data come la scrive il progetto
+  const anni = t.da === t.a ? String(t.da) : `${t.da}–${t.a}`
+  const quando = t.data ? new Date(t.data).toLocaleDateString('it-IT', { day: 'numeric', month: 'long', year: 'numeric' }) : anni
+  return `${quando} (${t.precisione}${t.calendario === 'giuliano' ? ', calendario giuliano' : ''})`
+}
+/** Quando vale un dato esterno: un momento, oppure «inizio → fine» con «?» dove l'archivio tace. */
+export function periodoEsterno(t: DatoEsterno['tempo']): string {
+  if (t.tempo) return tempoEsterno(t.tempo)
+  if (!t.inizio && !t.fine) return ''
+  return `${t.inizio ? tempoEsterno(t.inizio) : '?'} → ${t.fine ? tempoEsterno(t.fine) : '?'}`
 }
 export interface Identificativo { archivio: string; nome: string; sigla: string; codice: string; url: string; cert: string; ignorato: boolean }
 /** Gli identificativi di una scheda negli archivi esterni, senza le chiavi della fonte, pronti da mostrare. */
