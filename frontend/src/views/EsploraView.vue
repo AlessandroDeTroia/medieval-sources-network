@@ -11,6 +11,7 @@
      indirizzo (?rete=N), con impronta, verifiche ed esportazioni.
      Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516). -->
 <script setup lang="ts">
+import { decimali, LOCALE, percento, tr } from '../lingua'
 import {
   BookOpenText, ChevronDown, ChevronUp, CircleCheck, Columns2, Download, Grid3x3, Info, Layers, LoaderCircle, Map as IconaMappa, Maximize2, Minimize2, MousePointerClick, Network,
   PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, Redo2, RotateCw, Shrink, Sigma, SlidersHorizontal, Table2, TriangleAlert, Undo2, X,
@@ -118,25 +119,25 @@ onMounted(() => mediaTelefono?.addEventListener?.('change', seTelefono))
 onBeforeUnmount(() => mediaTelefono?.removeEventListener?.('change', seTelefono))
 watch(telefono, si => { if (si) filtersOpen.value = false })          // girando il telefono i filtri non coprono il grafo da soli
 
-const KIND_LABEL: Record<string, string> = { person: 'persone', place: 'luoghi', group: 'gruppi' }
-const KIND_ONE: Record<string, string> = { person: 'persona', place: 'luogo', group: 'gruppo' }
-const UNIT_LABEL: Record<string, string> = { sentence: 'nella stessa frase', paragraph: 'nello stesso paragrafo', document: 'nello stesso documento' }
-const UNIT_SHORT: Record<string, string> = { sentence: 'frase', paragraph: 'paragrafo', document: 'documento' }
+const KIND_LABEL: Record<string, string> = { person: tr('persone'), place: tr('luoghi'), group: tr('gruppi') }
+const KIND_ONE: Record<string, string> = { person: tr('persona'), place: tr('luogo'), group: tr('gruppo') }
+const UNIT_LABEL: Record<string, string> = { sentence: tr('nella stessa frase'), paragraph: tr('nello stesso paragrafo'), document: tr('nello stesso documento') }
+const UNIT_SHORT: Record<string, string> = { sentence: tr('frase'), paragraph: tr('paragrafo'), document: tr('documento') }
 const MEASURES = ['grado', 'forza', 'betweenness', 'closeness', 'eigenvector']
 /** Le misure del server più quella dei ponti, calcolata nel browser sulla rete disegnata (REQ-ANA-36). */
 const MISURE_NODO = [...MEASURES, 'ponte']
 const EXPORTS = [
   { code: 'graphml', label: 'GraphML' }, { code: 'gexf', label: 'GEXF (Gephi)' },
-  { code: 'csv-nodi', label: 'CSV nodi' }, { code: 'csv-archi', label: 'CSV archi' },
+  { code: 'csv-nodi', label: tr('CSV nodi') }, { code: 'csv-archi', label: tr('CSV archi') },
 ]
 /** Nomi leggibili delle statistiche della rete (le chiavi del server sono senza accenti). */
 const NOMI_STATISTICHE: Record<string, string> = {
-  nodi: 'nodi', archi: 'legami', densita: 'densità', componenti: 'componenti', nodi_componente_principale: 'nella componente principale',
-  clustering_medio: 'clustering medio', comunita: 'comunità', modularita: 'modularità',
+  nodi: tr('nodi'), archi: tr('legami'), densita: tr('densità'), componenti: tr('componenti'), nodi_componente_principale: tr('nella componente principale'),
+  clustering_medio: tr('clustering medio'), comunita: tr('comunità'), modularita: tr('modularità'),
 }
 const nomeStatistica = (k: string) => NOMI_STATISTICHE[k] ?? k.replace(/_/g, ' ')
-const fmt = (v: unknown) => typeof v === 'number' ? (Number.isInteger(v) ? String(v) : v.toFixed(4)) : String(v ?? '–')
-const num = (v: number) => v.toLocaleString('it-IT', { maximumFractionDigits: 2 })
+const fmt = (v: unknown) => typeof v === 'number' ? (Number.isInteger(v) ? String(v) : decimali(v, 4)) : String(v ?? '–')
+const num = (v: number) => v.toLocaleString(LOCALE, { maximumFractionDigits: 2 })
 const volte = (w: number, s: string, p: string) => `${num(w)} ${w === 1 ? s : p}`
 
 // ------------------------------------------------------------------ ambito
@@ -147,11 +148,11 @@ const editions = computed(() => tutteLeEdizioni.value
 const kindName = (v: string) => options.value?.tipi_fonte.find(t => t.valore === v)?.nome ?? v
 const scopeLabel = computed(() => {
   const parts: string[] = []
-  if (q.fonti.length) parts.push(q.fonti.map(id => tutteLeEdizioni.value.find(e => e.id === id)?.titolo ?? `edizione ${id}`).join(', '))
-  if (q.portale) parts.push(`portale ${q.portale}`)
-  if (q.tipo_fonte) parts.push(`fonti ${kindName(q.tipo_fonte).toLowerCase()}`)
-  if (q.raccolta) parts.push(`raccolta ${options.value?.raccolte.find(r => r.slug === q.raccolta)?.nome ?? q.raccolta}`)
-  return parts.length ? parts.join(' · ') : 'tutto il portale'
+  if (q.fonti.length) parts.push(q.fonti.map(id => tutteLeEdizioni.value.find(e => e.id === id)?.titolo ?? tr('edizione {id}', { id })).join(', '))
+  if (q.portale) parts.push(tr('portale {0}', { 0: q.portale }))
+  if (q.tipo_fonte) parts.push(tr('fonti {0}', { 0: kindName(q.tipo_fonte).toLowerCase() }))
+  if (q.raccolta) parts.push(tr('raccolta {0}', { 0: options.value?.raccolte.find(r => r.slug === q.raccolta)?.nome ?? q.raccolta }))
+  return parts.length ? parts.join(' · ') : tr('tutto il portale')
 })
 // cambiando portale o tipo, restano scelte solo le edizioni che vi appartengono
 watch(() => [q.portale, q.tipo_fonte], () => {
@@ -177,7 +178,7 @@ const avail = computed(() => result.value?.disponibili)
 // conosce; scelta, la rete si stringe intorno a lei.
 const nomi = ref(new Map<number, string>())
 const nomeDi = (id: number) => nomi.value.get(id) ?? result.value?.persone?.find(p => p.id === id)?.label
-  ?? graph.value?.nodes.find(n => n[0] === id)?.[1] ?? result.value?.legami_luoghi?.persone[String(id)] ?? `persona ${id}`
+  ?? graph.value?.nodes.find(n => n[0] === id)?.[1] ?? result.value?.legami_luoghi?.persone[String(id)] ?? tr('persona {id}', { id })
 let cercaTimer: ReturnType<typeof setTimeout> | undefined
 let cercaId = 0
 watch(personFilter, testo => {
@@ -222,15 +223,13 @@ const annoScritto = (ev: Event) => { const v = (ev.target as HTMLInputElement).v
 const riepilogoDate = computed(() => avail.value?.documenti.date_ereditate)
 const conEreditate = computed(() => (riepilogoDate.value?.origini.fonte ?? 0) + (riepilogoDate.value?.origini.raccolta ?? 0))
 const anniPeriodo = computed(() => (q.ereditate && avail.value?.anni_con_ereditate) || avail.value?.anni || avail.value?.anni_con_ereditate || null)
-const DEFINIZIONE_EREDITATE = "Un documento senza data propria prende quella del livello sopra: il periodo coperto dalla " +
-  "fonte (i fatti narrati o gli atti registrati, mai l'anno di redazione o dell'edizione moderna), altrimenti quello " +
-  "della raccolta. Vale per tutta l'opera, non per il singolo passo."
+const DEFINIZIONE_EREDITATE = tr('Un documento senza data propria prende quella del livello sopra: il periodo coperto dalla fonte (i fatti narrati o gli atti registrati, mai l\'anno di redazione o dell\'edizione moderna), altrimenti quello della raccolta. Vale per tutta l\'opera, non per il singolo passo.')
 const PROBLEMI_EREDITATE = [
-  "La data di un'opera si spalma uniforme su tutti i suoi anni: una cronaca di cinquant'anni mette le stesse persone in ogni anno e appiattisce i picchi.",
-  "Chi è citato insieme nell'opera finisce nello stesso periodo anche se è vissuto in tempi diversi: nella rete compaiono legami fuori dal tempo.",
-  "È il tempo dei fatti secondo il curatore o il catalogo: un passo può raccontare anni prima o dopo (antefatti, ricordi), e l'opera può essere stata scritta molto dopo.",
-  "Le date ereditate sono molte e larghe, quelle proprie poche e strette: quando si mescolano, le ereditate decidono la forma della rete.",
-  "Non servono a datare nulla: i controlli (menzioni fuori dalla vita, concordanze) usano solo le date proprie.",
+  tr('La data di un\'opera si spalma uniforme su tutti i suoi anni: una cronaca di cinquant\'anni mette le stesse persone in ogni anno e appiattisce i picchi.'),
+  tr('Chi è citato insieme nell\'opera finisce nello stesso periodo anche se è vissuto in tempi diversi: nella rete compaiono legami fuori dal tempo.'),
+  tr('È il tempo dei fatti secondo il curatore o il catalogo: un passo può raccontare anni prima o dopo (antefatti, ricordi), e l\'opera può essere stata scritta molto dopo.'),
+  tr('Le date ereditate sono molte e larghe, quelle proprie poche e strette: quando si mescolano, le ereditate decidono la forma della rete.'),
+  tr('Non servono a datare nulla: i controlli (menzioni fuori dalla vita, concordanze) usano solo le date proprie.'),
 ]
 
 // ------------------------------------------------------------------ solo persone in vita (REQ-ANA-35)
@@ -265,7 +264,7 @@ const vitaScelta = computed(() => {
 /** Da quali archivi vengono le date della persona scelta (REQ-ARR-35). */
 const archiviVita = computed(() => {
   const d = selectedRow.value && vitaRete.value?.date[String(selectedRow.value.id)]
-  return ((d && d.archivi) || []).map(a => NOMI_ARCHIVIO[a] ?? a).join(' e ') || 'gli archivi esterni'
+  return ((d && d.archivi) || []).map(a => NOMI_ARCHIVIO[a] ?? a).join(` ${tr('e')} `) || tr('gli archivi esterni')
 })
 
 // Menzioni inferite (REQ-RET-09): nei registri le persone sono tutte identificate dalla conversione TEI della fonte,
@@ -464,8 +463,8 @@ const legamiTipizzati = computed(() => {
   return chi ? tutti.filter(([p]) => chi.has(p)) : tutti
 })
 const tipiLuogo = computed(() => [
-  { codice: COPRESENZA_LUOGO, etichetta: `citati insieme ${UNIT_LABEL[q.unita]}`, origine: 'fonte' as const, coppie: legamiPL.value.length,
-    significato: `persona e luogo nominati ${UNIT_LABEL[q.unita]}: non dice che la persona vi sia stata, l'autore può nominarli insieme per molte ragioni` },
+  { codice: COPRESENZA_LUOGO, etichetta: tr('citati insieme {0}', { 0: UNIT_LABEL[q.unita] }), origine: 'fonte' as const, coppie: legamiPL.value.length,
+    significato: tr('persona e luogo nominati {0}: non dice che la persona vi sia stata, l\'autore può nominarli insieme per molte ragioni', { 0: UNIT_LABEL[q.unita] }) },
   ...(result.value?.legami_luoghi?.tipi ?? []).map(t => personeInVista.value
     ? { ...t, coppie: legamiTipizzati.value.filter(l => l[2] === t.codice).length } : t),
 ])
@@ -487,13 +486,13 @@ function alternaTipoLuogo(codice: string) {
   vs.tipiLuogo = tutti.every(k => accesi.has(k)) ? null : tutti.filter(k => accesi.has(k))
   void vai()
 }
-const SIGNIFICATO_RETE_LUOGHI = 'Due luoghi sono uniti se le stesse persone sono legate a entrambi, con i tipi di legame accesi: non dice che tra i luoghi ci fosse una strada, un viaggio o un rapporto.'
+const SIGNIFICATO_RETE_LUOGHI = tr('Due luoghi sono uniti se le stesse persone sono legate a entrambi, con i tipi di legame accesi: non dice che tra i luoghi ci fosse una strada, un viaggio o un rapporto.')
 /** Il pannello dei legami dentro la mappa: aperto con la sola mappa, chiuso accanto al grafo (dove la mappa è stretta);
  *  chi lo apre o lo chiude decide per quella vista. */
 const pannelloMappa = reactive<Record<string, boolean>>({})
 const pannelloMappaAperto = computed(() => pannelloMappa[vistaEff.value] ?? (vistaEff.value === 'mappa' && !telefono.value))
 const significatiAccesi = computed(() => tipiLuogo.value.filter(t => tipiLuogoAccesi.value.has(t.codice) && t.coppie > 0))
-const descrivi = (t: PerTipo) => descriviTipi(t, etichetteTipiLuogo.value, w => `citati insieme in ${pesoUnita(w)}`)
+const descrivi = (t: PerTipo) => descriviTipi(t, etichetteTipiLuogo.value, w => tr('citati insieme in {0}', { 0: pesoUnita(w) }))
 const coordinateNote = computed(() => [...(result.value?.legami_luoghi?.luoghi ?? []), ...(collegamenti.value?.luoghi ?? [])])
 /** I cerchi contano le menzioni dei luoghi; con i filtri del disegno, o senza «citati insieme», contano i legami accesi. */
 const contaMenzioni = computed(() => tipiLuogoAccesi.value.has(COPRESENZA_LUOGO) && !(disegnoFiltrato.value && !!collegamenti.value))
@@ -586,7 +585,7 @@ const graph = computed(() => saved.value ?? result.value)
 const ridotta = computed(() => (saved.value ? null : result.value?.ridotta ?? null))
 const sameAsSaved = computed(() => !saved.value || !result.value || saved.value.sha256 === result.value.sha256)
 const soloPersone = computed(() => q.tipi.length === 1 && q.tipi[0] === 'person')
-const nomeNodi = computed(() => soloPersone.value ? ['persona', 'persone'] : ['nodo', 'nodi'])
+const nomeNodi = computed(() => soloPersone.value ? [tr('persona'), tr('persone')] : [tr('nodo'), tr('nodi')])
 type Row = { id: number; label: string; menzioni: number; tipo: string; inferite: number } & Record<string, number | string>
 const rows = computed<Row[]>(() => graph.value
   ? graph.value.nodes.map(([id, label, menzioni, tipo, inferite]) =>
@@ -618,7 +617,7 @@ const ev = computed(() => visibile.value?.nodes.length ? evidenze(visibile.value
 const letture = computed(() => ev.value
   ? spiegazioni(ev.value, { unita: q.unita, modularita: visibile.value?.nascosti ? undefined : stats.value.modularita })
   : [])
-const pct = (v: number) => `${(100 * v).toLocaleString('it-IT', { maximumFractionDigits: 0 })}%`
+const pct = percento
 const selectedRow = computed(() => rows.value.find(r => String(r.id) === selected.value))
 const stats = computed(() => graph.value?.stats ?? {})
 const archiVisibili = computed(() => visibile.value?.edges.length ?? 0)
@@ -746,7 +745,7 @@ function apriRelazione(x: { id: number; label: string; kind: string }) {
   else if (x.kind === 'person') focusPerson(x.id, x.label)
   else scegliLuogo(x.id)
 }
-const STATO_BREVE: Record<string, string> = { 'non verificato': 'da rivedere', convalidato: 'convalidata', corretto: 'corretta' }
+const STATO_BREVE: Record<string, string> = { 'non verificato': tr('da rivedere'), convalidato: tr('convalidata'), corretto: tr('corretta') }
 const inferita = (r: Relazione) => r.origine === 'modulo' && r.status === 'non verificato'
 /** Profilo per livello della scheda scelta (REQ-ANA-17): le relazioni dei passi, con il passo, e le parentele di
  *  Wikidata degli archi disegnati; un tipo che sta in due livelli (erede: parentela ed economico) compare in entrambi. */
@@ -770,7 +769,7 @@ const profilo = computed<GruppoProfilo[]>(() => {
   }
   const ordine = [...disponibili.value.map(l => l.codice), 'altro']
   return [...voci.entries()].sort((x, y) => ordine.indexOf(x[0]) - ordine.indexOf(y[0])).map(([k, v]) => ({
-    codice: k, etichetta: etichetteLivelli.value[k] ?? (k === 'altro' ? 'altre relazioni' : k), colore: coloriLivello.value[k] ?? '#888',
+    codice: k, etichetta: etichetteLivelli.value[k] ?? (k === 'altro' ? tr('altre relazioni') : k), colore: coloriLivello.value[k] ?? '#888',
     acceso: (q.livelli ?? []).includes(k), voci: v,
   }))
 })
@@ -785,7 +784,7 @@ function scegliLegame(a: number, b: number) {
   selected.value = null; luogo.value = null; coppiaLuoghi.value = null
   pannello.value = 'nodo'
 }
-const CERTEZZA: Record<string, string> = { low: 'bassa', medium: 'media', high: 'alta' }
+const CERTEZZA: Record<string, string> = { low: tr('bassa'), medium: tr('media'), high: tr('alta') }
 const dettaglioLegame = computed(() => {
   const l = legameScelto.value
   const v = visibile.value
@@ -897,33 +896,31 @@ const accesiMappa = computed<number[] | null>(() => {
   if (luogo.value !== null && reteLuoghi.value.legami.length) return [...new Set(reteLuoghi.value.legami.flatMap(([a, b]) => [a, b]))]
   return null
 })
-const unitaPlurale = computed(() => ({ sentence: 'frasi', paragraph: 'paragrafi', document: 'documenti' } as Record<string, string>)[q.unita])
+const unitaPlurale = computed(() => ({ sentence: tr('frasi'), paragraph: tr('paragrafi'), document: tr('documenti') } as Record<string, string>)[q.unita])
 const pesoUnita = (w: number) => volte(w, UNIT_SHORT[q.unita], unitaPlurale.value)
 const noteMappa = computed(() => {
-  if (!chiSullaMappa.value.length) return Object.fromEntries([...legamiDeiLuoghi.value.entries()].map(([id, t]) => [id, `con le persone in vista: ${descrivi(t)}`]))
-  const chi = chiSullaMappa.value.length === 1 ? breve(nomeDi(chiSullaMappa.value[0])) : 'le persone scelte'
+  if (!chiSullaMappa.value.length) return Object.fromEntries([...legamiDeiLuoghi.value.entries()].map(([id, t]) => [id, tr('con le persone in vista: {0}', { 0: descrivi(t) })]))
+  const chi = chiSullaMappa.value.length === 1 ? breve(nomeDi(chiSullaMappa.value[0])) : tr('le persone scelte')
   return Object.fromEntries([...luoghiLegati.value.entries()].map(([id, t]) => [id, `${chi}: ${descrivi(t)}`]))
 })
 const soloCopresenza = computed(() => [...tipiLuogoAccesi.value].every(k => k === COPRESENZA_LUOGO || !tipiLuogo.value.find(t => t.codice === k)?.coppie))
 const guidaMappa = computed(() => {
-  if (dettaglioCoppia.value) return `${nomeLuogo(dettaglioCoppia.value.a)} – ${nomeLuogo(dettaglioCoppia.value.b)}: nel grafo restano accese le persone legate a entrambi.`
-  if (tipiLuogoAccesi.value.size && !luoghiMappa.value.length) return 'Nessun luogo con i filtri e i tipi di legame accesi.'
-  if (!tipiLuogoAccesi.value.size) return 'Nessun tipo di legame acceso: accendine uno nella legenda per vedere i luoghi delle persone.'
+  if (dettaglioCoppia.value) return tr('{0} – {1}: nel grafo restano accese le persone legate a entrambi.', { 0: nomeLuogo(dettaglioCoppia.value.a), 1: nomeLuogo(dettaglioCoppia.value.b) })
+  if (tipiLuogoAccesi.value.size && !luoghiMappa.value.length) return tr('Nessun luogo con i filtri e i tipi di legame accesi.')
+  if (!tipiLuogoAccesi.value.size) return tr('Nessun tipo di legame acceso: accendine uno nella legenda per vedere i luoghi delle persone.')
   const uno = luoghiLegati.value.size === 1
-  const come = soloCopresenza.value ? `${uno ? 'citato' : 'citati'} ${UNIT_LABEL[q.unita]} con` : (uno ? 'legato a' : 'legati a')
+  const come = soloCopresenza.value ? tr('{0} {1} con', { 0: uno ? tr('citato') : tr('citati'), 1: UNIT_LABEL[q.unita] }) : (uno ? tr('legato a') : tr('legati a'))
   if (chiSullaMappa.value.length && selected.value)
-    return `${volte(luoghiLegati.value.size, 'luogo', 'luoghi')} ${come} ${nomeDi(chiSullaMappa.value[0])}, ${uno ? 'colorato' : 'colorati'} per tipo di legame.`
-      + (soloCopresenza.value ? ' Non dice che la persona vi sia stata.' : '')
-  if (luogoScelto.value) return `${luogoScelto.value.label}: nel grafo restano accese le ${[...personeDelLuogo.value.keys()].filter(disegnato).length} persone ${soloCopresenza.value ? `citate con esso ${UNIT_LABEL[q.unita]}` : 'legate al luogo'}.`
-  if (chiSullaMappa.value.length) return `Colorati per tipo di legame i luoghi ${soloCopresenza.value ? `citati ${UNIT_LABEL[q.unita]} con` : 'legati a'} le persone scelte.`
-  return 'Tocca un luogo per vedere nel grafo chi gli è legato; tocca una persona per vedere qui solo i suoi luoghi. Il colore dice il tipo di legame.'
+    return tr('{0} {come} {2}, {3} per tipo di legame.{4}', { 0: volte(luoghiLegati.value.size, tr('luogo'), tr('luoghi')), come, 2: nomeDi(chiSullaMappa.value[0]), 3: uno ? tr('colorato') : tr('colorati'), 4: (soloCopresenza.value ? ` ${tr('Non dice che la persona vi sia stata.')}` : '') })
+  if (luogoScelto.value) return tr('{0}: nel grafo restano accese le {1} persone {2}.', { 0: luogoScelto.value.label, 1: [...personeDelLuogo.value.keys()].filter(disegnato).length, 2: soloCopresenza.value ? tr('citate con esso {0}', { 0: UNIT_LABEL[q.unita] }) : tr('legate al luogo') })
+  if (chiSullaMappa.value.length) return tr('Colorati per tipo di legame i luoghi {0} le persone scelte.', { 0: soloCopresenza.value ? tr('citati {0} con', { 0: UNIT_LABEL[q.unita] }) : tr('legati a') })
+  return tr('Tocca un luogo per vedere nel grafo chi gli è legato; tocca una persona per vedere qui solo i suoi luoghi. Il colore dice il tipo di legame.')
 })
 const avvisoGrafo = computed(() => {
-  if (luogoScelto.value) return `${volte(personeDelLuogo.value.size, 'persona legata', 'persone legate')} a ${luogoScelto.value.label}; le altre sono attenuate.`
+  if (luogoScelto.value) return tr('{0} a {1}; le altre sono attenuate.', { 0: volte(personeDelLuogo.value.size, tr('persona legata'), tr('persone legate')), 1: luogoScelto.value.label })
   if (q.persone.length >= 2) return comuni.value.length
-    ? `${comuni.value.length === 1 ? '1 persona compare' : `${comuni.value.length} persone compaiono`} con tutte le persone scelte, `
-      + `in evidenza nel grafo: ${comuni.value.slice(0, 4).map(id => breve(nomeDi(id))).join(', ')}${comuni.value.length > 4 ? ` e altre ${comuni.value.length - 4}` : ''}.`
-    : 'Nessuno compare con tutte le persone scelte: le loro reti si toccano solo attraverso di loro.'
+    ? tr('{0} con tutte le persone scelte, in evidenza nel grafo: {1}{2}.', { 0: comuni.value.length === 1 ? tr('1 persona compare') : tr('{0} persone compaiono', { 0: comuni.value.length }), 1: comuni.value.slice(0, 4).map(id => breve(nomeDi(id))).join(', '), 2: comuni.value.length > 4 ? ` ${tr('e altre {0}', { 0: comuni.value.length - 4 })}` : '' })
+    : tr('Nessuno compare con tutte le persone scelte: le loro reti si toccano solo attraverso di loro.')
   return ''
 })
 
@@ -941,7 +938,7 @@ const luoghiScelto = computed(() => selected.value
   ? [...luoghiPerTipo(legamiPL.value, legamiTipizzati.value, [Number(selected.value)], tipiLuogoAccesi.value).entries()].slice(0, 8) : [])
 const nomeLuogo = (id: number) => (collegamenti.value?.luoghi ?? []).find(l => l.id === id)?.label
   ?? luoghiMappa.value.find(l => l.id === id)?.label
-  ?? collegamenti.value?.nodes.find(n => n[0] === id)?.[1] ?? `luogo ${id}`
+  ?? collegamenti.value?.nodes.find(n => n[0] === id)?.[1] ?? tr('luogo {id}', { id })
 const nomePersona = (id: number) => collegamenti.value?.nodes.find(n => n[0] === id)?.[1] ?? nomeDi(id)
 const effetto = computed(() => senza.value !== null && disegnabile.value ? effettoSenza(disegnabile.value, senza.value) : null)
 function alternaSenza(id: number) { senza.value = senza.value === id ? null : id }
@@ -955,28 +952,28 @@ const narrativa = computed(() => {
 // ------------------------------------------------------------------ etichette delle scelte attive (REQ-UI-12)
 interface Etichetta { testo: string; togli?: () => void; aria?: string; tipo?: string }
 const etichette = computed<Etichetta[]>(() => {
-  const out: Etichetta[] = [{ testo: scopeLabel.value, togli: scopeLabel.value === 'tutto il portale' ? undefined : togliAmbito, aria: 'Torna a tutte le fonti' }]
-  if (q.dal !== null || q.al !== null) out.push({ testo: `${q.dal ?? '…'}–${q.al ?? '…'}`, togli: () => setPeriod(null, null), aria: 'Togli il periodo' })
-  if (q.unita !== 'sentence') out.push({ testo: `legame ${UNIT_LABEL[q.unita]}`, togli: () => { q.unita = 'sentence' }, aria: 'Torna alla frase' })
-  if (!soloPersone.value) out.push({ testo: q.tipi.map(t => KIND_LABEL[t]).join(' e '), togli: () => { q.tipi = ['person'] }, aria: 'Solo persone' })
-  for (const id of q.persone) out.push({ testo: `intorno a ${breve(nomeDi(id))}`, togli: () => togliPersona(id), aria: `Togli ${nomeDi(id)}`, tipo: 'persona' })
-  if (q.persone.length && q.raggio !== 1) out.push({ testo: `${q.raggio} passi`, togli: () => { q.raggio = 1 }, aria: 'Un passo solo' })
-  if (luogoScelto.value) out.push({ testo: `luogo: ${luogoScelto.value.label}`, togli: () => { luogo.value = null }, aria: `Togli il luogo ${luogoScelto.value.label}`, tipo: 'luogo' })
-  if (senza.value !== null) out.push({ testo: `senza ${breve(nomeDi(senza.value))}`, togli: () => { senza.value = null }, aria: `Rimetti ${nomeDi(senza.value)}`, tipo: 'senza' })
-  if (q.inferenze) out.push({ testo: 'con menzioni inferite', togli: () => scegliInferenze(false), aria: 'Togli le menzioni inferite', tipo: 'inferite' })
-  if (q.ereditate) out.push({ testo: 'con date ereditate', togli: () => { q.ereditate = false }, aria: 'Solo date proprie', tipo: 'ereditate' })
-  if (q.vita) out.push({ testo: q.vita === 'note' ? 'solo persone in vita, con date note' : 'solo persone in vita', togli: () => { q.vita = '' },
-    aria: 'Tieni anche chi non era in vita', tipo: 'vita' })
-  if (q.edizioniSeparate) out.push({ testo: 'edizioni contate da sé', togli: () => { q.edizioniSeparate = false },
-    aria: 'Conta una volta lo stesso atto in più edizioni', tipo: 'concordanze' })
+  const out: Etichetta[] = [{ testo: scopeLabel.value, togli: scopeLabel.value === tr('tutto il portale') ? undefined : togliAmbito, aria: tr('Torna a tutte le fonti') }]
+  if (q.dal !== null || q.al !== null) out.push({ testo: `${q.dal ?? '…'}–${q.al ?? '…'}`, togli: () => setPeriod(null, null), aria: tr('Togli il periodo') })
+  if (q.unita !== 'sentence') out.push({ testo: tr('legame {0}', { 0: UNIT_LABEL[q.unita] }), togli: () => { q.unita = 'sentence' }, aria: tr('Torna alla frase') })
+  if (!soloPersone.value) out.push({ testo: q.tipi.map(t => KIND_LABEL[t]).join(` ${tr('e')} `), togli: () => { q.tipi = ['person'] }, aria: tr('Solo persone') })
+  for (const id of q.persone) out.push({ testo: tr('intorno a {0}', { 0: breve(nomeDi(id)) }), togli: () => togliPersona(id), aria: tr('Togli {0}', { 0: nomeDi(id) }), tipo: 'persona' })
+  if (q.persone.length && q.raggio !== 1) out.push({ testo: tr('{0} passi', { 0: q.raggio }), togli: () => { q.raggio = 1 }, aria: tr('Un passo solo') })
+  if (luogoScelto.value) out.push({ testo: tr('luogo: {0}', { 0: luogoScelto.value.label }), togli: () => { luogo.value = null }, aria: tr('Togli il luogo {0}', { 0: luogoScelto.value.label }), tipo: 'luogo' })
+  if (senza.value !== null) out.push({ testo: tr('senza {0}', { 0: breve(nomeDi(senza.value)) }), togli: () => { senza.value = null }, aria: tr('Rimetti {0}', { 0: nomeDi(senza.value) }), tipo: 'senza' })
+  if (q.inferenze) out.push({ testo: tr('con menzioni inferite'), togli: () => scegliInferenze(false), aria: tr('Togli le menzioni inferite'), tipo: 'inferite' })
+  if (q.ereditate) out.push({ testo: tr('con date ereditate'), togli: () => { q.ereditate = false }, aria: tr('Solo date proprie'), tipo: 'ereditate' })
+  if (q.vita) out.push({ testo: q.vita === 'note' ? tr('solo persone in vita, con date note') : tr('solo persone in vita'), togli: () => { q.vita = '' },
+    aria: tr('Tieni anche chi non era in vita'), tipo: 'vita' })
+  if (q.edizioniSeparate) out.push({ testo: tr('edizioni contate da sé'), togli: () => { q.edizioniSeparate = false },
+    aria: tr('Conta una volta lo stesso atto in più edizioni'), tipo: 'concordanze' })
   if (q.livelli?.length) out.push({
-    testo: `con ${[...q.livelli].sort((a, b) => ordineLivelli(a) - ordineLivelli(b)).map(k => etichetteLivelli.value[k] ?? k).join(', ')}${q.copresenza === false ? ', senza co-presenza' : ''}`,
-    togli: () => cambiaLivelli({ livelli: [], copresenza: true, pesi: {} }), aria: 'Spegni i livelli delle relazioni', tipo: 'livelli' })
-  if (vista.pesoMinimo > 0) out.push({ testo: `peso almeno ${num(vista.pesoMinimo)}`, togli: () => { vista.pesoMinimo = 0 }, aria: 'Togli il peso minimo', tipo: 'disegno' })
-  if (massimoScelto.value) out.push({ testo: `i ${num(massimoScelto.value)} nodi più forti`, togli: () => { massimoScelto.value = null }, aria: 'Togli il limite ai nodi disegnati', tipo: 'disegno' })
-  if (vista.soloComponentePrincipale) out.push({ testo: 'solo la componente principale', togli: () => { vista.soloComponentePrincipale = false }, aria: 'Tutte le componenti', tipo: 'disegno' })
-  if (q.personale) out.push({ testo: result.value?.vista?.tipo === 'personale' ? `con le mie ${result.value.vista.decisioni} decisioni` : 'con le mie decisioni',
-    togli: () => { q.personale = false }, aria: 'Senza le mie decisioni', tipo: 'personale' })
+    testo: tr('con {0}{1}', { 0: [...q.livelli].sort((a, b) => ordineLivelli(a) - ordineLivelli(b)).map(k => etichetteLivelli.value[k] ?? k).join(', '), 1: q.copresenza === false ? tr(', senza co-presenza') : '' }),
+    togli: () => cambiaLivelli({ livelli: [], copresenza: true, pesi: {} }), aria: tr('Spegni i livelli delle relazioni'), tipo: 'livelli' })
+  if (vista.pesoMinimo > 0) out.push({ testo: tr('peso almeno {0}', { 0: num(vista.pesoMinimo) }), togli: () => { vista.pesoMinimo = 0 }, aria: tr('Togli il peso minimo'), tipo: 'disegno' })
+  if (massimoScelto.value) out.push({ testo: tr('i {0} nodi più forti', { 0: num(massimoScelto.value) }), togli: () => { massimoScelto.value = null }, aria: tr('Togli il limite ai nodi disegnati'), tipo: 'disegno' })
+  if (vista.soloComponentePrincipale) out.push({ testo: tr('solo la componente principale'), togli: () => { vista.soloComponentePrincipale = false }, aria: tr('Tutte le componenti'), tipo: 'disegno' })
+  if (q.personale) out.push({ testo: result.value?.vista?.tipo === 'personale' ? tr('con le mie {0} decisioni', { 0: result.value.vista.decisioni }) : tr('con le mie decisioni'),
+    togli: () => { q.personale = false }, aria: tr('Senza le mie decisioni'), tipo: 'personale' })
   return out
 })
 
@@ -1023,37 +1020,37 @@ const indirizzoCompleto = computed(() => {
   try { return new URL(r.href, window.location.href).href } catch { return r.href }
 })
 const descrizioneScelte = computed(() => [
-  ...etichette.value.map(e => e.testo), `modalità ${vs.modo}`,
-  q.persone.length >= 2 ? `connessione comune: ${comuni.value.length} persone` : '',
+  ...etichette.value.map(e => e.testo), tr('modalità {0}', { 0: tr(vs.modo === 'base' ? 'Base' : 'Avanzata').toLowerCase() }),
+  q.persone.length >= 2 ? tr('connessione comune: {0} persone', { 0: comuni.value.length }) : '',
 ].filter(Boolean).join(' · '))
 const fontiUsate = computed(() => (avail.value?.edizioni ?? [])
-  .map(e => `${e.titolo} (${e.portale}), versione ${e.versione}${e.etichetta ? ` «${e.etichetta}»` : ''}`))
+  .map(e => tr('{0} ({1}), versione {2}{3}', { 0: e.titolo, 1: e.portale, 2: e.versione, 3: e.etichetta ? ` «${e.etichetta}»` : '' })))
 const vistaCitata = computed<VistaCitata>(() => ({
-  titolo: letturaDomanda.value?.titolo ?? 'Esplora', scelte: descrizioneScelte.value, fonti: fontiUsate.value,
+  titolo: letturaDomanda.value?.titolo ?? tr('Esplora'), scelte: descrizioneScelte.value, fonti: fontiUsate.value,
   impronta: graph.value?.sha256 ?? '', indirizzo: indirizzoCompleto.value, consultata: new Date(),
 }))
 const citazione = computed(() => cita(vistaCitata.value, 'testo'))
 const formato = ref<FormatoCitazione>('testo')
 const citazioneScelta = computed(() => cita(vistaCitata.value, formato.value))
 const scheda = computed(() => [
-  ['Domanda', letturaDomanda.value?.titolo ?? ''],
-  ['Esportata il', new Date().toLocaleString('it-IT', { dateStyle: 'long', timeStyle: 'short' })],
-  ['Indirizzo', indirizzoCompleto.value],
-  ['Fonti', fontiUsate.value.join('; ') || scopeLabel.value],
-  ['Rete', `${KIND_LABEL[q.tipi[0]] ?? 'nodi'}${q.tipi.length > 1 ? ' e altri tipi' : ''} citati ${UNIT_LABEL[q.unita]}; ${nodiConLegami.value} con legami, ${archiVisibili.value} legami disegnati; impronta ${graph.value?.sha256 ?? '–'}`],
-  ['Scelte', descrizioneScelte.value],
-  ['Lettura', (letturaDomanda.value?.frasi ?? []).join(' ')],
+  [tr('Domanda'), letturaDomanda.value?.titolo ?? ''],
+  [tr('Esportata il'), new Date().toLocaleString(LOCALE, { dateStyle: 'long', timeStyle: 'short' })],
+  [tr('Indirizzo'), indirizzoCompleto.value],
+  [tr('Fonti'), fontiUsate.value.join('; ') || scopeLabel.value],
+  [tr('Rete'), tr('{0}{1} citati {2}; {3} con legami, {4} legami disegnati; impronta {5}', { 0: KIND_LABEL[q.tipi[0]] ?? tr('nodi'), 1: q.tipi.length > 1 ? ` ${tr('e altri tipi')}` : '', 2: UNIT_LABEL[q.unita], 3: nodiConLegami.value, 4: archiVisibili.value, 5: graph.value?.sha256 ?? '–' })],
+  [tr('Scelte'), descrizioneScelte.value],
+  [tr('Lettura'), (letturaDomanda.value?.frasi ?? []).join(' ')],
   ...(conMappa.value && significatiAccesi.value.length
-    ? [['Legami persona–luogo', significatiAccesi.value.map(t => `${t.etichetta}${t.origine === 'esterno' ? ' (dato esterno)' : ''}: ${t.significato}`).join('; ')]] : []),
-  ...(conMappa.value && conReteLuoghi.value ? [['Rete tra luoghi', `${SIGNIFICATO_RETE_LUOGHI} Disegnati ${volte(reteLuoghi.value.legami.length, 'legame', 'legami')} su ${num(reteLuoghi.value.totale)}, con almeno ${volte(reteLuoghi.value.soglia, 'persona', 'persone')} in comune.`]] : []),
-  ['Avvertenze', `${narrativa.value ? 'Rete secondo l\'autore della fonte narrativa. ' : ''}La co-presenza dice chi è citato con chi, non che rapporto c'era.${q.inferenze ? ' Comprende menzioni inferite.' : ''}${vitaAttiva.value ? ` Solo persone in vita secondo le date degli archivi esterni: ${num(vitaAttiva.value.tolte_totale ?? 0)} tolte; ${num(vitaAttiva.value.senza_date)} mostrate senza date note.` : ''}${q.ereditate && result.value?.date?.documenti_con_data_ereditata ? ` Nel periodo il ${pct(result.value.date.quota_peso_ereditato)} del peso viene da date ereditate dalla fonte o dalla raccolta (${result.value.date.documenti_con_data_ereditata} documenti): vale per tutta l'opera, non per il passo, e può mettere insieme persone di tempi diversi.` : ''}`],
-  ['Licenze', 'dati derivati CC BY-NC-SA 4.0 · software AGPL-3.0-or-later'],
-  ['Attribuzione', CREDITI_TESTO],
-  ['Citazione', citazione.value],
+    ? [[tr('Legami persona–luogo'), significatiAccesi.value.map(t => `${t.etichetta}${t.origine === 'esterno' ? ` ${tr('(dato esterno)')}` : ''}: ${t.significato}`).join('; ')]] : []),
+  ...(conMappa.value && conReteLuoghi.value ? [[tr('Rete tra luoghi'), tr('{SIGNIFICATO_RETE_LUOGHI} Disegnati {1} su {2}, con almeno {3} in comune.', { SIGNIFICATO_RETE_LUOGHI, 1: volte(reteLuoghi.value.legami.length, tr('legame'), tr('legami')), 2: num(reteLuoghi.value.totale), 3: volte(reteLuoghi.value.soglia, tr('persona'), tr('persone')) })]] : []),
+  [tr('Avvertenze'), tr('{0}La co-presenza dice chi è citato con chi, non che rapporto c\'era.{1}{2}{3}', { 0: narrativa.value ? `${tr('Rete secondo l\'autore della fonte narrativa.')} ` : '', 1: q.inferenze ? ` ${tr('Comprende menzioni inferite.')}` : '', 2: vitaAttiva.value ? ` ${tr('Solo persone in vita secondo le date degli archivi esterni: {0} tolte; {1} mostrate senza date note.', { 0: num(vitaAttiva.value.tolte_totale ?? 0), 1: num(vitaAttiva.value.senza_date) })}` : '', 3: q.ereditate && result.value?.date?.documenti_con_data_ereditata ? ` ${tr('Nel periodo il {0} del peso viene da date ereditate dalla fonte o dalla raccolta ({1} documenti): vale per tutta l\'opera, non per il passo, e può mettere insieme persone di tempi diversi.', { 0: pct(result.value.date.quota_peso_ereditato), 1: result.value.date.documenti_con_data_ereditata })}` : '' })],
+  [tr('Licenze'), tr('dati derivati CC BY-NC-SA 4.0 · software AGPL-3.0-or-later')],
+  [tr('Attribuzione'), CREDITI_TESTO],
+  [tr('Citazione'), citazione.value],
 ] as [string, string][])
 async function copia(testo: string, cosa: string) {
-  try { await navigator.clipboard.writeText(testo); esito.value = `${cosa} copiata.` }
-  catch { esito.value = `Non è stato possibile copiare: seleziona il testo della ${cosa.toLowerCase()} qui sotto.` }
+  try { await navigator.clipboard.writeText(testo); esito.value = tr('{cosa} copiata.', { cosa }) }
+  catch { esito.value = tr('Non è stato possibile copiare: seleziona il testo della {0} qui sotto.', { 0: cosa.toLowerCase() }) }
 }
 const csv = (righe: (string | number)[][]) => righe.map(r => r.map(v => typeof v === 'number' ? String(v) : `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n') + '\n'
 function scarica(nome: string, testo: string, tipo: string) {
@@ -1062,8 +1059,8 @@ function scarica(nome: string, testo: string, tipo: string) {
     const a = document.createElement('a')
     a.href = url; a.download = nome; a.click()
     setTimeout(() => URL.revokeObjectURL(url), 1000)
-    esito.value = `Scaricato ${nome}.`
-  } catch { esito.value = 'Questo browser non permette di scaricare il file.' }
+    esito.value = tr('Scaricato {nome}.', { nome })
+  } catch { esito.value = tr('Questo browser non permette di scaricare il file.') }
 }
 const nomeFile = computed(() => `msn-${(graph.value?.sha256 ?? 'rete').slice(0, 12)}`)
 function scaricaNodi() {
@@ -1076,7 +1073,7 @@ function scaricaLegami() {
   const v = visibile.value
   if (!v) return
   const l = new Map(v.nodes.map(([id, e]) => [id, e]))
-  scarica(`${nomeFile.value}-legami.csv`, csv([['sorgente', 'destinazione', 'etichetta sorgente', 'etichetta destinazione', 'peso'],
+  scarica(`${nomeFile.value}-legami.csv`, csv([['sorgente', 'destinazione', tr('etichetta sorgente'), tr('etichetta destinazione'), 'peso'],
     ...v.edges.map(([a, b, w]) => [a, b, l.get(a) ?? '', l.get(b) ?? '', w])]), 'text/csv')
 }
 function scaricaCitazione() {
@@ -1107,9 +1104,9 @@ let pronto = false
 const superata = computed(() => reteSuperata(fase.value) && !!graph.value)
 const ICONE_VISTE: Record<Mostra, Component> = { grafo: Network, insieme: Columns2, mappa: IconaMappa, matrice: Grid3x3, analisi: Table2 }
 const SPIEGA_VISTE: Record<Mostra, string> = {
-  grafo: 'Grafo: chi è citato con chi', insieme: 'Grafo e mappa affiancati, collegati nei due sensi',
-  mappa: 'Mappa dei luoghi citati', matrice: 'Matrice dei legami, per gruppi',
-  analisi: 'Analisi: in evidenza e misure per nodo',
+  grafo: tr('Grafo: chi è citato con chi'), insieme: tr('Grafo e mappa affiancati, collegati nei due sensi'),
+  mappa: tr('Mappa dei luoghi citati'), matrice: tr('Matrice dei legami, per gruppi'),
+  analisi: tr('Analisi: in evidenza e misure per nodo'),
 }
 /** Dall'analisi un clic su un nome lo sceglie e torna al grafo, dove lo si vede al centro. */
 function dalLAnalisi(id: string) { scegliNodo(id); vs.mostra = 'grafo' }
@@ -1280,72 +1277,72 @@ onBeforeUnmount(() => {
        grafo, dove non gli tolgono altezza quando sono tante -->
   <div class="esplora-testa">
   <div class="testata">
-    <h1>Esplora</h1>
+    <h1>{{ tr('Esplora') }}</h1>
     <div class="passi">
-      <IconaAzione :icona="Undo2" etichetta="Indietro: torna al passo precedente" lato="sinistra" :disabilitato="!quantiIndietro" @click="indietro" />
-      <IconaAzione :icona="Redo2" etichetta="Avanti: rifai il passo annullato" lato="sinistra" :disabilitato="!quantiAvanti" @click="avanti" />
-      <span v-if="graph" class="muted conteggio" :class="{ appena: appenaAggiornato, superato: superata }">{{ num(nodiConLegami) }} {{ nodiConLegami === 1 ? nomeNodi[0] : nomeNodi[1] }} con legami, {{ num(archiVisibili) }} legami</span>
-      <span v-if="loading" class="muted aggiorno"><LoaderCircle class="gira" :size="14" aria-hidden="true" /> aggiorno</span>
+      <IconaAzione :icona="Undo2" :etichetta="tr('Indietro: torna al passo precedente')" lato="sinistra" :disabilitato="!quantiIndietro" @click="indietro" />
+      <IconaAzione :icona="Redo2" :etichetta="tr('Avanti: rifai il passo annullato')" lato="sinistra" :disabilitato="!quantiAvanti" @click="avanti" />
+      <span v-if="graph" class="muted conteggio" :class="{ appena: appenaAggiornato, superato: superata }">{{ tr('{0} {1} con legami, {2} legami', { 0: num(nodiConLegami), 1: nodiConLegami === 1 ? nomeNodi[0] : nomeNodi[1], 2: num(archiVisibili) }) }}</span>
+      <span v-if="loading" class="muted aggiorno"><LoaderCircle class="gira" :size="14" aria-hidden="true" /> {{ tr('aggiorno') }}</span>
     </div>
     <div class="destra">
-      <div class="modo" role="group" aria-label="Modalità">
-        <button type="button" :class="{ scelto: !avanzata }" :aria-pressed="!avanzata" @click="scegliModo('base')">Base</button>
-        <button type="button" :class="{ scelto: avanzata }" :aria-pressed="avanzata" @click="scegliModo('avanzata')">Avanzata</button>
+      <div class="modo" role="group" :aria-label="tr('Modalità')">
+        <button type="button" :class="{ scelto: !avanzata }" :aria-pressed="!avanzata" @click="scegliModo('base')">{{ tr('Base') }}</button>
+        <button type="button" :class="{ scelto: avanzata }" :aria-pressed="avanzata" @click="scegliModo('avanzata')">{{ tr('Avanzata') }}</button>
       </div>
       <IconaAzione :icona="tuttaPagina ? Minimize2 : Maximize2" lato="destra" :premuto="tuttaPagina" class="tutta-pagina"
-                   :etichetta="tuttaPagina ? 'Esci da tutta pagina (Esc)' : 'Tutta pagina: solo grafo e mappa, con i filtri a richiesta'"
+                   :etichetta="tuttaPagina ? tr('Esci da tutta pagina (Esc)') : tr('Tutta pagina: solo grafo e mappa, con i filtri a richiesta')"
                    @click="tuttaPagina ? lasciaTuttaPagina() : entraTuttaPagina()" />
-      <IconaAzione :icona="Download" etichetta="Esporta ciò che vedi: citazione, indirizzo, nodi e legami" lato="destra"
+      <IconaAzione :icona="Download" :etichetta="tr('Esporta ciò che vedi: citazione, indirizzo, nodi e legami')" lato="destra"
                    :disabilitato="!graph" @click="apriEsporta" />
     </div>
   </div>
   <p v-if="notaModo" class="nota-modo" role="status"><span>{{ notaModo }}</span>
-    <button type="button" class="togli" aria-label="Chiudi l'avviso" @click="notaModo = ''">×</button></p>
+    <button type="button" class="togli" :aria-label="tr('Chiudi l\'avviso')" @click="notaModo = ''">×</button></p>
 
   </div>
   <div v-if="telefono && filtersOpen" class="velo-filtri" @click="filtersOpen = false"></div>
 
   <div ref="banco" class="banco" :class="{ chiuso: !filtersOpen, 'senza-lettura': aSchermo && !letturaAperta, 'a-schermo': aSchermo, telefono }" :style="altezzaBanco ? { height: `${altezzaBanco}px` } : undefined">
-    <aside class="pannello" aria-label="Filtri">
-      <div v-if="telefono && filtersOpen" class="testa-foglio"><h2>Filtri</h2>
-        <button ref="chiudiFiltri" type="button" class="secondary" @click="filtersOpen = false">Mostra la rete</button></div>
-      <button v-if="!telefono" type="button" class="apri-filtri" :aria-expanded="filtersOpen" :aria-label="filtersOpen ? 'Chiudi i filtri' : 'Apri i filtri'"
-              :title="filtersOpen ? 'Chiudi i filtri' : 'Apri i filtri'" @click="filtersOpen = !filtersOpen">
-        <component :is="filtersOpen ? PanelLeftClose : PanelLeftOpen" :size="18" aria-hidden="true" /><span v-if="filtersOpen" aria-hidden="true">Filtri</span></button>
+    <aside class="pannello" :aria-label="tr('Filtri')">
+      <div v-if="telefono && filtersOpen" class="testa-foglio"><h2>{{ tr('Filtri') }}</h2>
+        <button ref="chiudiFiltri" type="button" class="secondary" @click="filtersOpen = false">{{ tr('Mostra la rete') }}</button></div>
+      <button v-if="!telefono" type="button" class="apri-filtri" :aria-expanded="filtersOpen" :aria-label="filtersOpen ? tr('Chiudi i filtri') : tr('Apri i filtri')"
+              :title="filtersOpen ? tr('Chiudi i filtri') : tr('Apri i filtri')" @click="filtersOpen = !filtersOpen">
+        <component :is="filtersOpen ? PanelLeftClose : PanelLeftOpen" :size="18" aria-hidden="true" /><span v-if="filtersOpen" aria-hidden="true">{{ tr('Filtri') }}</span></button>
       <template v-if="filtersOpen">
       <!-- fonti: un campo che cerca tra le edizioni, le scelte come etichette con la × (REQ-UI-26) -->
       <section class="card">
-        <h2>{{ avanzata ? 'Ambito' : 'Fonti' }}</h2>
+        <h2>{{ avanzata ? tr('Ambito') : tr('Fonti') }}</h2>
         <template v-if="avanzata">
-          <label>Portale di provenienza
-            <select v-model="q.portale" :aria-busy="ambitoInArrivo"><option value="">tutti</option>
+          <label>{{ tr('Portale di provenienza') }}
+            <select v-model="q.portale" :aria-busy="ambitoInArrivo"><option value="">{{ tr('tutti') }}</option>
               <option v-for="p in options?.portali ?? []" :key="p.nome" :value="p.nome">{{ p.nome }} ({{ p.edizioni.length }})</option></select>
           </label>
-          <label>Tipo di fonte
-            <select v-model="q.tipo_fonte" :aria-busy="ambitoInArrivo"><option value="">tutti</option>
+          <label>{{ tr('Tipo di fonte') }}
+            <select v-model="q.tipo_fonte" :aria-busy="ambitoInArrivo"><option value="">{{ tr('tutti') }}</option>
               <option v-for="t in options?.tipi_fonte ?? []" :key="t.valore" :value="t.valore">{{ t.nome }} ({{ t.edizioni }})</option></select>
           </label>
-          <label v-if="options?.raccolte.length">Raccolta
-            <select v-model="q.raccolta"><option value="">tutte</option>
+          <label v-if="options?.raccolte.length">{{ tr('Raccolta') }}
+            <select v-model="q.raccolta"><option value="">{{ tr('tutte') }}</option>
               <option v-for="r in options.raccolte" :key="r.slug" :value="r.slug">{{ r.nome }} ({{ r.edizioni }})</option></select>
           </label>
-          <p class="etichetta-campo">Edizioni <span class="muted">(nessuna scelta: tutte quelle sopra)</span></p>
+          <p class="etichetta-campo">{{ tr('Edizioni') }} <span class="muted">{{ tr('(nessuna scelta: tutte quelle sopra)') }}</span></p>
         </template>
         <ScegliFonti :in-arrivo="ambitoInArrivo" :edizioni="editions" :scelte="q.fonti" :gruppi="options?.gruppi" :nome-tipo="kindName" @aggiungi="aggiungiFonte" @togli="togliFonte" />
-        <p v-if="!avanzata && (q.portale || q.tipo_fonte || q.raccolta)" class="muted small">Ambito scelto nella modalità avanzata: {{ scopeLabel }}.
-          <a href="#" @click.prevent="togliAmbito">Tutte le fonti</a>.</p>
+        <p v-if="!avanzata && (q.portale || q.tipo_fonte || q.raccolta)" class="muted small">{{ tr('Ambito scelto nella modalità avanzata: {scopeLabel}.', { scopeLabel }) }}
+          <a href="#" @click.prevent="togliAmbito">{{ tr('Tutte le fonti') }}</a>.</p>
       </section>
 
       <section v-if="avanzata" class="card">
-        <h2>Che cosa collegare</h2>
-        <label>Legame: co-presenza nella stessa unità
-          <select v-model="q.unita"><option value="sentence">frase</option><option value="paragraph">paragrafo</option><option value="document">documento (atto, lettera)</option></select>
+        <h2>{{ tr('Che cosa collegare') }}</h2>
+        <label>{{ tr('Legame: co-presenza nella stessa unità') }}
+          <select v-model="q.unita"><option value="sentence">{{ tr('frase') }}</option><option value="paragraph">{{ tr('paragrafo') }}</option><option value="document">{{ tr('documento (atto, lettera)') }}</option></select>
         </label>
         <fieldset>
-          <legend>Nodi</legend>
+          <legend>{{ tr('Nodi') }}</legend>
           <label v-for="k in ['person', 'place', 'group']" :key="k" class="check">
             <input v-model="q.tipi" type="checkbox" :value="k" :disabled="q.tipi.length === 1 && q.tipi[0] === k" />
-            <span>{{ KIND_LABEL[k] }} <small v-if="avail?.tipi[k]" class="muted">({{ avail.tipi[k] }} menzioni)</small></span>
+            <span>{{ KIND_LABEL[k] }} <small v-if="avail?.tipi[k]" class="muted">{{ tr('({0} menzioni)', { 0: avail.tipi[k] }) }}</small></span>
           </label>
         </fieldset>
       </section>
@@ -1353,27 +1350,24 @@ onBeforeUnmount(() => {
       <div class="avvisi">
         <label v-if="!STATIC && sessione.autenticato && (mieDecisioni || q.personale)" class="check">
           <input v-model="q.personale" type="checkbox" />
-          <span>con le mie decisioni sulle schede <small class="muted">({{ mieDecisioni }})</small></span></label>
+          <span>{{ tr('con le mie decisioni sulle schede') }} <small class="muted">({{ mieDecisioni }})</small></span></label>
         <p v-if="q.personale && result?.vista?.tipo === 'comune'" class="avviso small">
-          Non ci sono decisioni personali da applicare: la rete è quella della base comune.</p>
-        <SceltaInFiltro v-if="(avail && avail.menzioni.inferite) || q.inferenze" :attiva="q.inferenze" testo="con menzioni inferite"
-                        aggiungi="menzioni inferite" togli="Togli le menzioni inferite" @cambia="scegliInferenze" />
-        <div v-if="avail && avail.menzioni.inferite && !q.inferenze" :class="inferredShare === 1 ? 'avviso forte' : 'breve'">
-          <template v-if="inferredShare === 1">Tutte le menzioni nell'ambito sono inferenze, escluse: senza di esse la rete è vuota.</template>
-          <template v-else>{{ num(avail.menzioni.inferite) }} menzioni inferite escluse.</template>
-          {{ ' ' }}<PerSaperneDiPiu testo="Perché">{{ num(avail.menzioni.inferite) }} delle {{ num(avail.menzioni.totali) }} menzioni nell'ambito sono
-            inferenze, dichiarate dalla fonte o ricavate dal portale: non entrano nella rete finché non si aggiungono con
-            «+ menzioni inferite» o uno studioso non le convalida.</PerSaperneDiPiu>
+          {{ tr('Non ci sono decisioni personali da applicare: la rete è quella della base comune.') }}</p>
+        <SceltaInFiltro v-if="(avail && avail.menzioni.inferite) || q.inferenze" :attiva="q.inferenze" :testo="tr('con menzioni inferite')"
+                        :aggiungi="tr('menzioni inferite')" :togli="tr('Togli le menzioni inferite')" @cambia="scegliInferenze" />
+        <div v-if="avail && avail.menzioni.inferite && !q.inferenze" :class="inferredShare === 1 ? tr('avviso forte') : 'breve'">
+          <template v-if="inferredShare === 1">{{ tr('Tutte le menzioni nell\'ambito sono inferenze, escluse: senza di esse la rete è vuota.') }}</template>
+          <template v-else>{{ tr('{0} menzioni inferite escluse.', { 0: num(avail.menzioni.inferite) }) }}</template>
+          {{ ' ' }}<PerSaperneDiPiu :testo="tr('Perché')">{{ tr('{0} delle {1} menzioni nell\'ambito sono inferenze, dichiarate dalla fonte o ricavate dal portale: non entrano nella rete finché non si aggiungono con «+ menzioni inferite» o uno studioso non le convalida.', { 0: num(avail.menzioni.inferite), 1: num(avail.menzioni.totali) }) }}</PerSaperneDiPiu>
         </div>
         <div v-if="inferenzeAutomatiche && q.inferenze && avail" class="avviso automatico">
-          Menzioni inferite incluse: senza di esse la rete delle persone sarebbe vuota.
-          <PerSaperneDiPiu testo="Perché">Qui {{ pct(inferredShare) }} delle menzioni sono inferenze dichiarate dalla fonte (nei
-            registri, le identificazioni delle persone fatte dalla conversione in TEI), perciò sono incluse.</PerSaperneDiPiu>
+          {{ tr('Menzioni inferite incluse: senza di esse la rete delle persone sarebbe vuota.') }}
+          <PerSaperneDiPiu :testo="tr('Perché')">{{ tr('Qui {0} delle menzioni sono inferenze dichiarate dalla fonte (nei registri, le identificazioni delle persone fatte dalla conversione in TEI), perciò sono incluse.', { 0: pct(inferredShare) }) }}</PerSaperneDiPiu>
         </div>
       </div>
 
-      <p v-if="!avanzata" class="small altro">Misure per nodo e analisi:
-        <a href="#" @click.prevent="scegliModo('avanzata')">modalità avanzata</a>.</p>
+      <p v-if="!avanzata" class="small altro">{{ tr('Misure per nodo e analisi:') }}
+        <a href="#" @click.prevent="scegliModo('avanzata')">{{ tr('modalità avanzata') }}</a>.</p>
       </template>
     </aside>
 
@@ -1382,8 +1376,8 @@ onBeforeUnmount(() => {
         <!-- le domande stanno sopra il grafo e la mappa a cui rispondono -->
         <SceltaDomanda class="domande" :model-value="vs.domanda" @update:model-value="scegliDomanda" />
         <button v-if="telefono" ref="apriFiltri" type="button" class="secondary filtri-telefono" :aria-expanded="filtersOpen" @click="filtersOpen = true">
-          <SlidersHorizontal :size="17" aria-hidden="true" />Filtri</button>
-        <div class="viste" role="tablist" aria-label="Vista">
+          <SlidersHorizontal :size="17" aria-hidden="true" />{{ tr('Filtri') }}</button>
+        <div class="viste" role="tablist" :aria-label="tr('Vista')">
           <IconaAzione v-for="v in visteDisponibili" :key="v.id" ruolo="tab" :icona="ICONE_VISTE[v.id]" :etichetta="SPIEGA_VISTE[v.id]"
                        :premuto="vistaEff === v.id" lato="destra" @click="vs.mostra = v.id" />
         </div>
@@ -1393,24 +1387,23 @@ onBeforeUnmount(() => {
       <div class="stato-calcolo" :class="fase" role="status" aria-live="polite">
         <template v-if="fase === 'in-attesa' || fase === 'calcolo'">
           <LoaderCircle class="gira" :size="18" aria-hidden="true" />
-          <span><strong>Ricalcolo la rete</strong><template v-if="graph"> · grafo, mappa e lettura mostrano ancora quella di prima</template>.</span>
+          <span><strong>{{ tr('Ricalcolo la rete') }}</strong><template v-if="graph">{{ ` ${tr('· grafo, mappa e lettura mostrano ancora quella di prima')}` }}</template>.</span>
           <span class="barra" aria-hidden="true"></span>
         </template>
         <template v-else-if="fase === 'fatto'"><CircleCheck :size="18" aria-hidden="true" /><span>{{ esitoAgg }}</span></template>
         <template v-else-if="fase === 'uguale'"><Info :size="18" aria-hidden="true" /><span>{{ esitoAgg }}</span></template>
         <template v-else-if="fase === 'errore'"><TriangleAlert :size="18" aria-hidden="true" />
-          <span><strong>Rete non aggiornata</strong>: {{ error }}<template v-if="graph"> Si vede ancora quella di prima.</template></span>
-          <IconaAzione :icona="RotateCw" testo="Riprova" etichetta="Ricalcola la rete con le scelte attuali" lato="destra" @click="explore" />
+          <span><strong>{{ tr('Rete non aggiornata') }}</strong>: {{ error }}<template v-if="graph">{{ ` ${tr('Si vede ancora quella di prima.')}` }}</template></span>
+          <IconaAzione :icona="RotateCw" :testo="tr('Riprova')" :etichetta="tr('Ricalcola la rete con le scelte attuali')" lato="destra" @click="explore" />
         </template>
       </div>
-      <p v-if="aprendoRete || (ambitoInArrivo && !graph && fase === 'fermo')"><Rotella :testo="aprendoRete ? 'Apro la rete salvata…' : 'Preparo le fonti e i filtri…'" /></p>
+      <p v-if="aprendoRete || (ambitoInArrivo && !graph && fase === 'fermo')"><Rotella :testo="aprendoRete ? tr('Apro la rete salvata…') : tr('Preparo le fonti e i filtri…')" /></p>
       <p v-if="error && fase !== 'errore'" class="error" role="alert">{{ error }}</p>
       <div v-if="missing" class="card avviso">
-        <p><strong>Combinazione non precalcolata nella versione dimostrativa.</strong>
-          La versione dimostrativa non ha il server che calcola al volo: contiene una selezione di combinazioni.
-          Per quest'ambito sono disponibili:</p>
+        <p><strong>{{ tr('Combinazione non precalcolata nella versione dimostrativa.') }}</strong>
+          {{ tr('La versione dimostrativa non ha il server che calcola al volo: contiene una selezione di combinazioni. Per quest\'ambito sono disponibili:') }}</p>
         <p class="chips"><button v-for="a in demoAlternatives" :key="a.k" class="secondary" @click="openDemo(a.k)">{{ a.l }}</button></p>
-        <p v-if="!demoAlternatives.length" class="muted">nessuna per quest'ambito.</p>
+        <p v-if="!demoAlternatives.length" class="muted">{{ tr('nessuna per quest\'ambito.') }}</p>
       </div>
 
       <template v-if="graph">
@@ -1421,24 +1414,24 @@ onBeforeUnmount(() => {
                          :fissa="fissa" :legame="legameScelto" :morti="mortiNelPeriodo" @select="scegliNodo" @deselect="sfondo" @non-trovato="cercaFuori" @select-edge="scegliLegame">
               <!-- i tipi di legame si accendono e si spengono sul disegno, come sulla mappa -->
               <template #sopra><LivelliLegenda v-if="legendaRete" v-bind="legendaRete" @cambia="cambiaLivelli" @apri="apriLegendaRete" />
-                <p v-if="mortiNelPeriodo.size" class="legenda-morti small"><span class="cerchio" aria-hidden="true"></span>† morte nel periodo</p></template>
+                <p v-if="mortiNelPeriodo.size" class="legenda-morti small"><span class="cerchio" aria-hidden="true"></span>{{ tr('† morte nel periodo') }}</p></template>
               <template #trovati>
                 <div class="fuori-rete small" role="status">
-                  <template v-if="cercando"><LoaderCircle class="gira" :size="14" aria-hidden="true" /> Non è tra i nodi disegnati: cerco nell'ambito…</template>
+                  <template v-if="cercando"><LoaderCircle class="gira" :size="14" aria-hidden="true" /> {{ tr('Non è tra i nodi disegnati: cerco nell\'ambito…') }}</template>
                   <template v-else-if="trovate.length">
-                    <span>Non è tra i nodi disegnati. Nell'ambito{{ STATIC ? ' (tra i più citati)' : '' }}:</span>
-                    <ul aria-label="Persone trovate nell'ambito">
+                    <span>{{ tr('Non è tra i nodi disegnati. Nell\'ambito{0}:', { 0: STATIC ? ` ${tr('(tra i più citati)')}` : '' }) }}</span>
+                    <ul :aria-label="tr('Persone trovate nell\'ambito')">
                       <li v-for="p in trovate.slice(0, 6)" :key="p.id">
-                        <button type="button" class="link" :title="`Stringi la rete intorno a ${p.label}`" @click="aggiungiPersona(p)">{{ p.label }}</button> <small class="muted">{{ volte(p.menzioni, 'menzione', 'menzioni') }}</small></li>
+                        <button type="button" class="link" :title="tr('Stringi la rete intorno a {0}', { 0: p.label })" @click="aggiungiPersona(p)">{{ p.label }}</button> <small class="muted">{{ volte(p.menzioni, tr('menzione'), tr('menzioni')) }}</small></li>
                     </ul>
-                    <span class="muted">Scegline una: la rete si stringe intorno a lei.</span>
+                    <span class="muted">{{ tr('Scegline una: la rete si stringe intorno a lei.') }}</span>
                   </template>
-                  <template v-else>Nessuna persona con questo nome nell'ambito.</template>
+                  <template v-else>{{ tr('Nessuna persona con questo nome nell\'ambito.') }}</template>
                 </div>
               </template>
             </GraphCanvas>
-            <p v-else-if="graph.nodes.length" class="card muted">Nessun legame con il peso minimo scelto. <a href="#" @click.prevent="mostraTutto">Disegna tutto</a>.</p>
-            <p v-else class="card muted">Nessun legame con questi filtri.</p>
+            <p v-else-if="graph.nodes.length" class="card muted">{{ tr('Nessun legame con il peso minimo scelto.') }} <a href="#" @click.prevent="mostraTutto">{{ tr('Disegna tutto') }}</a>.</p>
+            <p v-else class="card muted">{{ tr('Nessun legame con questi filtri.') }}</p>
             <!-- senza disegno la legenda resta: da qui si riaccende ciò che si è spento -->
             <LivelliLegenda v-if="!visibile?.nodes.length && legendaRete" v-bind="legendaRete" @cambia="cambiaLivelli" @apri="apriLegendaRete" />
           </div>
@@ -1455,130 +1448,119 @@ onBeforeUnmount(() => {
                         @click="pannelloMappa[vistaEff] = !pannelloMappaAperto">
                   <span class="freccia" aria-hidden="true">{{ pannelloMappaAperto ? '▾' : '▸' }}</span><span class="pallini" aria-hidden="true"><span
                     v-for="t in tipiLuogo.filter(x => tipiLuogoAccesi.has(x.codice) && x.coppie)" :key="t.codice"
-                    class="campione" :style="{ background: coloriTipiLuogo[t.codice] }"></span></span>Legami
-                  <small class="muted">{{ tipiLuogo.filter(x => tipiLuogoAccesi.has(x.codice) && x.coppie).length }} di {{ tipiLuogo.filter(x => x.coppie).length }}</small></button>
+                    class="campione" :style="{ background: coloriTipiLuogo[t.codice] }"></span></span>{{ tr('Legami') }}
+                  <small class="muted">{{ tr('{0} di {1}', { 0: tipiLuogo.filter(x => tipiLuogoAccesi.has(x.codice) && x.coppie).length, 1: tipiLuogo.filter(x => x.coppie).length }) }}</small></button>
                 <!-- sempre visibile, anche a pannello chiuso: accende le linee tra i luoghi (REQ-ANA-04) -->
                 <div class="rete-luoghi">
                   <button type="button" class="accendi-rete" :aria-pressed="conReteLuoghi" :title="SIGNIFICATO_RETE_LUOGHI" @click="alternaReteLuoghi">
-                    <span class="linea" aria-hidden="true"></span>Rete tra luoghi</button>
+                    <span class="linea" aria-hidden="true"></span>{{ tr('Rete tra luoghi') }}</button>
                   <template v-if="conReteLuoghi">
-                    <label class="soglia">almeno <input type="number" min="1" :max="tuttiLegamiLuoghi[0]?.[2] ?? 1" :value="reteLuoghi.soglia"
-                      aria-label="Persone in comune, almeno" @change="cambiaSoglia" /> {{ reteLuoghi.soglia === 1 ? 'persona' : 'persone' }} in comune</label>
-                    <small class="muted conta-luoghi" role="status">{{ num(reteLuoghi.legami.length) }} di {{ volte(reteLuoghi.totale, 'legame', 'legami') }}<template
-                      v-if="reteLuoghi.tagliati">, i più forti</template><template v-if="typeof vs.reteLuoghi === 'number'"> · <button type="button" class="link"
-                      @click="vs.reteLuoghi = 'auto'; vai()">soglia automatica</button></template></small>
+                    <label class="soglia">{{ tr('almeno') }} <input type="number" min="1" :max="tuttiLegamiLuoghi[0]?.[2] ?? 1" :value="reteLuoghi.soglia"
+                      :aria-label="tr('Persone in comune, almeno')" @change="cambiaSoglia" /> {{ tr('{0} in comune', { 0: reteLuoghi.soglia === 1 ? tr('persona') : tr('persone') }) }}</label>
+                    <small class="muted conta-luoghi" role="status">{{ tr('{0} di {1}', { 0: num(reteLuoghi.legami.length), 1: volte(reteLuoghi.totale, tr('legame'), tr('legami')) }) }}<template
+                      v-if="reteLuoghi.tagliati">{{ tr(', i più forti') }}</template><template v-if="typeof vs.reteLuoghi === 'number'"> · <button type="button" class="link"
+                      @click="vs.reteLuoghi = 'auto'; vai()">{{ tr('soglia automatica') }}</button></template></small>
                   </template>
                 </div>
                 <div v-show="pannelloMappaAperto" id="pannello-mappa-corpo" class="corpo-pannello">
                 <p class="guida-mappa">{{ guidaMappa }}</p>
-                <div v-if="tipiLuogo.length > 1" class="tipi-luogo" role="group" aria-label="Tipi di legame tra persone e luoghi">
+                <div v-if="tipiLuogo.length > 1" class="tipi-luogo" role="group" :aria-label="tr('Tipi di legame tra persone e luoghi')">
                   <button v-for="t in tipiLuogo" :key="t.codice" type="button" class="tipo-luogo" :aria-pressed="tipiLuogoAccesi.has(t.codice)"
-                          :disabled="!t.coppie" :title="t.coppie ? t.significato : 'Nessun legame di questo tipo nelle fonti e nel periodo scelti'"
+                          :disabled="!t.coppie" :title="t.coppie ? t.significato : tr('Nessun legame di questo tipo nelle fonti e nel periodo scelti')"
                           @click="alternaTipoLuogo(t.codice)">
                     <span class="campione" :style="{ background: coloriTipiLuogo[t.codice] }" aria-hidden="true"></span>{{ t.etichetta }}
                     <small class="muted">{{ num(t.coppie) }}</small>
                   </button>
                 </div>
-                <p v-if="luoghiSenzaPersone.length" class="senza-persone"><span class="campione" :style="{ background: coloreSenzaPersone }" aria-hidden="true"></span>{{
-                  volte(luoghiSenzaPersone.length, 'luogo citato', 'luoghi citati') }} senza persone {{ UNIT_LABEL[q.unita] }}</p>
+                <p v-if="luoghiSenzaPersone.length" class="senza-persone"><span class="campione" :style="{ background: coloreSenzaPersone }" aria-hidden="true"></span>{{ tr('{0} senza persone {1}', { 0: volte(luoghiSenzaPersone.length, tr('luogo citato'), tr('luoghi citati')), 1: UNIT_LABEL[q.unita] }) }}</p>
                 <PerSaperneDiPiu v-if="significatiAccesi.length" class="significati-mappa">
-                  <p v-if="conReteLuoghi" class="significato-rete-luoghi"><strong>Rete tra luoghi</strong>. {{ SIGNIFICATO_RETE_LUOGHI }} Chi è legato a molti luoghi
-                    li unisce tutti tra loro: per questo si parte dai legami con più persone in comune. Una regione è disegnata come un punto.</p>
-                  <p>Un luogo legato in più modi ha il colore del legame che dice di più: presenza, ufficio, signoria, origine, poi la citazione.</p>
+                  <p v-if="conReteLuoghi" class="significato-rete-luoghi"><strong>{{ tr('Rete tra luoghi') }}</strong>{{ tr('. {SIGNIFICATO_RETE_LUOGHI} Chi è legato a molti luoghi li unisce tutti tra loro: per questo si parte dai legami con più persone in comune. Una regione è disegnata come un punto.', { SIGNIFICATO_RETE_LUOGHI }) }}</p>
+                  <p>{{ tr('Un luogo legato in più modi ha il colore del legame che dice di più: presenza, ufficio, signoria, origine, poi la citazione.') }}</p>
                   <ul class="significati">
                     <li v-for="t in significatiAccesi" :key="t.codice"><strong>{{ t.etichetta }}</strong>: {{ t.significato }}<template
-                      v-if="t.origine === 'esterno'">{{ ' ' }}<span class="esterno">dato esterno</span></template></li>
+                      v-if="t.origine === 'esterno'">{{ ' ' }}<span class="esterno">{{ tr('dato esterno') }}</span></template></li>
                   </ul>
                 </PerSaperneDiPiu>
                 </div>
               </div>
-              <p v-if="caricandoCollegamenti" class="muted small aggiorno caricando-mappa"><LoaderCircle class="gira" :size="14" aria-hidden="true" /> Carico i legami tra persone e luoghi…</p>
+              <p v-if="caricandoCollegamenti" class="muted small aggiorno caricando-mappa"><LoaderCircle class="gira" :size="14" aria-hidden="true" /> {{ tr('Carico i legami tra persone e luoghi…') }}</p>
             </div>
-            <p v-else-if="caricandoCollegamenti" class="small"><Rotella testo="Carico i legami tra persone e luoghi…" /></p>
+            <p v-else-if="caricandoCollegamenti" class="small"><Rotella :testo="tr('Carico i legami tra persone e luoghi…')" /></p>
             <p v-else class="muted small">
-              Nessun luogo con coordinate nell'ambito{{ q.persone.length ? ` citato insieme ${q.persone.length === 1 ? 'alla persona' : 'alle persone scelte'}` : '' }}{{ q.dal !== null || q.al !== null ? ' nel periodo' : '' }}.
-              <template v-if="avail?.tipi.place"> Le fonti dell'ambito hanno {{ num(avail.tipi.place) }} menzioni di luoghi, ma i luoghi non hanno ancora coordinate:
-                arrivano dal repertorio dei luoghi dell'edizione (come <code>luoghi.xml</code> di Mezzogiorno medievale) o dall'arricchimento da Wikidata e GeoNames.</template>
+              {{ tr('Nessun luogo con coordinate nell\'ambito{0}{1}.', { 0: q.persone.length ? ` ${tr('citato insieme {0}', { 0: q.persone.length === 1 ? tr('alla persona') : tr('alle persone scelte') })}` : '', 1: q.dal !== null || q.al !== null ? ` ${tr('nel periodo')}` : '' }) }}
+              <template v-if="avail?.tipi.place">{{ ` ${tr('Le fonti dell\'ambito hanno {0} menzioni di luoghi, ma i luoghi non hanno ancora coordinate: arrivano dal repertorio dei luoghi dell\'edizione (come', { 0: num(avail.tipi.place) })}` }} <code>luoghi.xml</code> {{ tr('di Mezzogiorno medievale) o dall\'arricchimento da Wikidata e GeoNames.') }}</template>
             </p>
             <p v-if="result?.legami_luoghi?.fuori?.inferenze_non_riviste && !q.inferenze" class="small nota-inferenze">
-              {{ volte(result.legami_luoghi.fuori.inferenze_non_riviste, 'legame persona–luogo trovato', 'legami persona–luogo trovati') }}
-              dal modulo delle relazioni {{ result.legami_luoghi.fuori.inferenze_non_riviste === 1 ? 'aspetta' : 'aspettano' }} ancora una revisione.
-              <button type="button" class="link" @click="scegliInferenze(true)">Includi le menzioni inferite</button></p>
-            <p class="muted small nota-mappa">Cerchi proporzionali {{ contaMenzioni ? 'alle menzioni' : 'ai legami accesi delle persone in vista' }}, adattati allo zoom<template v-if="rilievoMappa.length && rilievoMappa.length < luoghiMappa.length">;
-              quelli con una relazione si riconoscono dal colore e restano piccoli</template><template v-if="disegnoFiltrato">
-              · solo i luoghi della rete disegnata</template><template v-if="senzaCoordinate">
-              · {{ volte(senzaCoordinate, 'luogo legato non ha', 'luoghi legati non hanno') }} coordinate e non {{ senzaCoordinate === 1 ? 'è' : 'sono' }} sulla mappa</template> · terre emerse: Natural Earth<template v-if="collegamentiSenzaPeriodo">
-              · nella versione dimostrativa i legami persona–luogo sono quelli di tutto il periodo</template>.</p>
+              {{ tr('{0} dal modulo delle relazioni {1} ancora una revisione.', { 0: volte(result.legami_luoghi.fuori.inferenze_non_riviste, tr('legame persona–luogo trovato'), tr('legami persona–luogo trovati')), 1: result.legami_luoghi.fuori.inferenze_non_riviste === 1 ? tr('aspetta') : tr('aspettano') }) }}
+              <button type="button" class="link" @click="scegliInferenze(true)">{{ tr('Includi le menzioni inferite') }}</button></p>
+            <p class="muted small nota-mappa">{{ tr('Cerchi proporzionali {0}, adattati allo zoom', { 0: contaMenzioni ? tr('alle menzioni') : tr('ai legami accesi delle persone in vista') }) }}<template v-if="rilievoMappa.length && rilievoMappa.length < luoghiMappa.length">{{ tr('; quelli con una relazione si riconoscono dal colore e restano piccoli') }}</template><template v-if="disegnoFiltrato">{{ ` ${tr('· solo i luoghi della rete disegnata')}` }}</template><template v-if="senzaCoordinate">{{ ` ${tr('· {0} coordinate e non {1} sulla mappa', { 0: volte(senzaCoordinate, tr('luogo legato non ha'), tr('luoghi legati non hanno')), 1: senzaCoordinate === 1 ? tr('è') : tr('sono') })}` }}</template> {{ tr('· terre emerse: Natural Earth') }}<template v-if="collegamentiSenzaPeriodo">{{ ` ${tr('· nella versione dimostrativa i legami persona–luogo sono quelli di tutto il periodo')}` }}</template>.</p>
           </div>
           <MatriceRete v-if="vistaEff === 'matrice' && visibile" :run="visibile" :ordine="ordineMatrice" :scegli-ordine="avanzata" :selected="selected"
                        @ordine="ordineMatrice = $event" @select="scegliNodo" />
           <!-- analisi (solo avanzata): ciò che prima stava sotto il banco, qui scorre dentro il riquadro -->
           <div v-if="vistaEff === 'analisi'" class="riquadro-analisi">
             <section v-if="ev" class="evidenza" aria-labelledby="evidenza-titolo">
-              <h2 id="evidenza-titolo">In evidenza</h2>
-              <p class="muted small">Calcolato nel tuo browser sulla rete disegnata, a ogni cambio di filtro; un clic su un nome lo porta al centro del grafo.
-                <template v-if="(visibile as { nascosti?: number } | null)?.nascosti"> Le misure per nodo sono quelle della rete intera.</template></p>
+              <h2 id="evidenza-titolo">{{ tr('In evidenza') }}</h2>
+              <p class="muted small">{{ tr('Calcolato nel tuo browser sulla rete disegnata, a ogni cambio di filtro; un clic su un nome lo porta al centro del grafo.') }}
+                <template v-if="(visibile as { nascosti?: number } | null)?.nascosti">{{ ` ${tr('Le misure per nodo sono quelle della rete intera.')}` }}</template></p>
               <div class="spiegazioni">
                 <div v-for="sp in letture" :key="sp.tema" class="spiegazione">
                   <h3>{{ sp.tema }}</h3>
                   <p><template v-for="(pz, i) in sp.pezzi" :key="i"><template v-if="typeof pz === 'string'">{{ pz }}</template><TermineSpiegato v-else v-bind="pz" /></template></p>
                 </div>
               </div>
-              <p class="muted small">Frasi fisse con i valori di questa rete; le soglie sono indicative. Passa sopra le parole sottolineate,
-                o toccale, per vedere il valore e che cosa misura.</p>
+              <p class="muted small">{{ tr('Frasi fisse con i valori di questa rete; le soglie sono indicative. Passa sopra le parole sottolineate, o toccale, per vedere il valore e che cosa misura.') }}</p>
               <div class="evidenza-griglia">
                 <div class="card">
-                  <h3>La rete</h3>
+                  <h3>{{ tr('La rete') }}</h3>
                   <table><tbody>
-                    <tr><td>nodi · legami</td><td class="num">{{ num(ev.nodi) }} · {{ num(ev.archi) }}</td></tr>
-                    <tr><td><TermineSpiegato t="densità" :valore="fmt(ev.densita)" :spiega="DEFINIZIONI.densita" /></td><td class="num">{{ fmt(ev.densita) }}</td></tr>
-                    <tr><td><TermineSpiegato t="grado medio" :valore="num(ev.gradoMedio)" :spiega="DEFINIZIONI.gradoMedio" /></td><td class="num">{{ num(ev.gradoMedio) }}</td></tr>
-                    <tr><td><TermineSpiegato t="centralizzazione del grado" :valore="fmt(ev.centralizzazione)" :spiega="DEFINIZIONI.centralizzazione" /></td><td class="num">{{ fmt(ev.centralizzazione) }}</td></tr>
-                    <tr v-if="ev.transitivita !== null"><td><TermineSpiegato t="transitività" :valore="fmt(ev.transitivita)" :spiega="DEFINIZIONI.transitivita" /></td><td class="num">{{ fmt(ev.transitivita) }}</td></tr>
-                    <tr><td><TermineSpiegato t="componenti" :valore="String(ev.componenti)" :spiega="DEFINIZIONI.componenti" /></td><td class="num">{{ ev.componenti }}<template v-if="ev.componenti > 1"> · la maggiore ha il {{ pct(ev.quotaPrincipale) }}</template></td></tr>
-                    <tr v-if="ev.conInferenze"><td><TermineSpiegato t="nodi con menzioni inferite" :valore="num(ev.conInferenze)" :spiega="DEFINIZIONI.inferite" /></td><td class="num">{{ pct(ev.conInferenze / ev.nodi) }}</td></tr>
+                    <tr><td>{{ tr('nodi · legami') }}</td><td class="num">{{ num(ev.nodi) }} · {{ num(ev.archi) }}</td></tr>
+                    <tr><td><TermineSpiegato :t="tr('densità')" :valore="fmt(ev.densita)" :spiega="DEFINIZIONI.densita" /></td><td class="num">{{ fmt(ev.densita) }}</td></tr>
+                    <tr><td><TermineSpiegato :t="tr('grado medio')" :valore="num(ev.gradoMedio)" :spiega="DEFINIZIONI.gradoMedio" /></td><td class="num">{{ num(ev.gradoMedio) }}</td></tr>
+                    <tr><td><TermineSpiegato :t="tr('centralizzazione del grado')" :valore="fmt(ev.centralizzazione)" :spiega="DEFINIZIONI.centralizzazione" /></td><td class="num">{{ fmt(ev.centralizzazione) }}</td></tr>
+                    <tr v-if="ev.transitivita !== null"><td><TermineSpiegato :t="tr('transitività')" :valore="fmt(ev.transitivita)" :spiega="DEFINIZIONI.transitivita" /></td><td class="num">{{ fmt(ev.transitivita) }}</td></tr>
+                    <tr><td><TermineSpiegato :t="tr('componenti')" :valore="String(ev.componenti)" :spiega="DEFINIZIONI.componenti" /></td><td class="num">{{ ev.componenti }}<template v-if="ev.componenti > 1">{{ ` ${tr('· la maggiore ha il {0}', { 0: pct(ev.quotaPrincipale) })}` }}</template></td></tr>
+                    <tr v-if="ev.conInferenze"><td><TermineSpiegato :t="tr('nodi con menzioni inferite')" :valore="num(ev.conInferenze)" :spiega="DEFINIZIONI.inferite" /></td><td class="num">{{ pct(ev.conInferenze / ev.nodi) }}</td></tr>
                   </tbody></table>
                 </div>
                 <div v-for="m in MISURE_EVIDENZA" :key="m" class="card">
-                  <h3>Primi per <TermineSpiegato :t="m" :valore="m" :spiega="DEFINIZIONI[m]" /></h3>
+                  <h3>{{ tr('Primi per') }} <TermineSpiegato :t="tr(m)" :valore="tr(m)" :spiega="DEFINIZIONI[m]" /></h3>
                   <ol v-if="ev.primi[m].length"><li v-for="v in ev.primi[m]" :key="v.id"><a href="#" @click.prevent="dalLAnalisi(String(v.id))">{{ v.label }}</a> <span class="muted">{{ fmt(v.valore) }}</span></li></ol>
-                  <p v-else class="muted small">tutti a zero</p>
+                  <p v-else class="muted small">{{ tr('tutti a zero') }}</p>
                 </div>
                 <div v-if="ev.ponti.ponti.length" class="card ponti-gruppi">
-                  <h3><TermineSpiegato t="Ponti tra gruppi" valore="ponte" :spiega="DEFINIZIONI.ponte" /></h3>
-                  <p class="muted small">Uniscono gruppi diversi senza essere tra i <TermineSpiegato t="nodi centrali" :valore="String(ev.ponti.centri.length)" :spiega="DEFINIZIONI.centrali" />.</p>
+                  <h3><TermineSpiegato :t="tr('Ponti tra gruppi')" :valore="tr('ponte')" :spiega="DEFINIZIONI.ponte" /></h3>
+                  <p class="muted small">{{ tr('Uniscono gruppi diversi senza essere tra i') }} <TermineSpiegato :t="tr('nodi centrali')" :valore="String(ev.ponti.centri.length)" :spiega="DEFINIZIONI.centrali" />.</p>
                   <ol><li v-for="v in ev.ponti.ponti.slice(0, 5)" :key="v.id"><a href="#" @click.prevent="dalLAnalisi(String(v.id))">{{ v.label }}</a> <span class="muted">{{ descriviPonte(ev.ponti, v) }}</span></li></ol>
                 </div>
                 <div v-if="ev.ponti.porte.length" class="card porte-centro">
-                  <h3><TermineSpiegato t="A un passo dal centro" valore="porta" :spiega="DEFINIZIONI.porta" /></h3>
-                  <p class="muted small">Portano ai nodi centrali chi non è legato direttamente a nessuno di loro.</p>
+                  <h3><TermineSpiegato :t="tr('A un passo dal centro')" :valore="tr('porta')" :spiega="DEFINIZIONI.porta" /></h3>
+                  <p class="muted small">{{ tr('Portano ai nodi centrali chi non è legato direttamente a nessuno di loro.') }}</p>
                   <ol><li v-for="v in ev.ponti.porte.slice(0, 5)" :key="v.id"><a href="#" @click.prevent="dalLAnalisi(String(v.id))">{{ v.label }}</a>{{ ' ' }}
-                    <span class="muted">{{ v.soli ? `${volte(v.soli, 'nodo', 'nodi')} solo da qui` : 'insieme ad altri' }}</span></li></ol>
+                    <span class="muted">{{ v.soli ? tr('{0} solo da qui', { 0: volte(v.soli, tr('nodo'), tr('nodi')) }) : tr('insieme ad altri') }}</span></li></ol>
                 </div>
                 <div v-if="ev.legami.length" class="card">
-                  <h3>Legami più forti</h3>
+                  <h3>{{ tr('Legami più forti') }}</h3>
                   <ol><li v-for="l in ev.legami" :key="`${l.a.id}-${l.b.id}`">
                     <a href="#" @click.prevent="dalLAnalisi(String(l.a.id))">{{ l.a.label }}</a> – <a href="#" @click.prevent="dalLAnalisi(String(l.b.id))">{{ l.b.label }}</a>
                     <span class="muted">{{ num(l.peso) }}</span></li></ol>
                 </div>
                 <div class="card">
-                  <h3>Comunità</h3>
-                  <p class="small">{{ ev.comunita.numero }} comunità<template v-if="stats.modularita !== undefined">, modularità {{ fmt(stats.modularita) }}</template>.</p>
-                  <ol><li v-for="cm in ev.comunita.grandi" :key="cm.comunita">{{ cm.nodi }} nodi, attorno a
+                  <h3>{{ tr('Comunità') }}</h3>
+                  <p class="small">{{ tr('{0} comunità', { 0: ev.comunita.numero }) }}<template v-if="stats.modularita !== undefined">{{ tr(', modularità {0}', { 0: fmt(stats.modularita) }) }}</template>.</p>
+                  <ol><li v-for="cm in ev.comunita.grandi" :key="cm.comunita">{{ tr('{0} nodi, attorno a', { 0: cm.nodi }) }}
                     <a href="#" @click.prevent="dalLAnalisi(String(cm.guida.id))">{{ cm.guida.label }}</a></li></ol>
                 </div>
               </div>
             </section>
 
             <details v-if="graph" class="misure" :open="misureAperte" @toggle="misureAperte = ($event.target as HTMLDetailsElement).open">
-              <summary><h2>Misure per nodo</h2> <span class="muted small">{{ num(graph.nodes.length) }} nodi · {{ misureAperte ? 'chiudi' : 'apri la tabella' }}</span></summary>
+              <summary><h2>{{ tr('Misure per nodo') }}</h2> <span class="muted small">{{ tr('{0} nodi · {1}', { 0: num(graph.nodes.length), 1: misureAperte ? tr('chiudi') : tr('apri la tabella') }) }}</span></summary>
               <template v-if="misureAperte">
-              <p class="muted small">Betweenness e closeness sulla distanza 1/peso (Newman 2001; Opsahl et al. 2010); comunità con Louvain (Blondel et al. 2008).
-                «Ponte» conta le coppie di gruppi diversi messe in contatto nella rete disegnata (Gould e Fernandez 1989).
-                Nella rete ego le misure sono calcolate sulla sola rete ego (Crossley et al. 2015). Si mostrano i primi 100 per la misura scelta.</p>
+              <p class="muted small">{{ tr('Betweenness e closeness sulla distanza 1/peso (Newman 2001; Opsahl et al. 2010); comunità con Louvain (Blondel et al. 2008). «Ponte» conta le coppie di gruppi diversi messe in contatto nella rete disegnata (Gould e Fernandez 1989). Nella rete ego le misure sono calcolate sulla sola rete ego (Crossley et al. 2015). Si mostrano i primi 100 per la misura scelta.') }}</p>
               <div class="scorri"><table>
-                <thead><tr><th>Nome</th><th>Tipo</th><th class="num">Menzioni</th><th class="num">di cui inferite</th>
-                  <th v-for="m in MISURE_NODO" :key="m" class="num sortable" @click="sortBy = m">{{ m }}{{ sortBy === m ? ' ▾' : '' }}</th><th class="num">Comunità</th></tr></thead>
+                <thead><tr><th>{{ tr('Nome') }}</th><th>{{ tr('Tipo') }}</th><th class="num">{{ tr('Menzioni') }}</th><th class="num">{{ tr('di cui inferite') }}</th>
+                  <th v-for="m in MISURE_NODO" :key="m" class="num sortable" @click="sortBy = m">{{ tr(m) }}{{ sortBy === m ? ' ▾' : '' }}</th><th class="num">{{ tr('Comunità') }}</th></tr></thead>
                 <tbody>
                   <tr v-for="r in rows.slice(0, 100)" :key="r.id" :class="{ scelta: String(r.id) === selected }" @click="dalLAnalisi(String(r.id))">
                     <td>{{ r.label }}</td><td>{{ KIND_ONE[r.tipo] ?? r.tipo }}</td><td class="num">{{ r.menzioni }}</td><td class="num">{{ r.inferite || '' }}</td>
@@ -1601,8 +1583,8 @@ onBeforeUnmount(() => {
       <!-- tutto ciò che cresce con i filtri sta qui sotto, in righe di altezza fissa: grafo e mappa non si stringono -->
       <div class="piede">
         <div class="riga-scelte">
-          <span class="muted">Filtri attivi</span>
-          <ul class="etichette" aria-label="Scelte attive">
+          <span class="muted">{{ tr('Filtri attivi') }}</span>
+          <ul class="etichette" :aria-label="tr('Scelte attive')">
         <li v-for="e in etichette" :key="e.testo" :class="e.tipo">
           <span>{{ e.testo }}</span>
           <button v-if="e.togli" type="button" class="togli" :aria-label="e.aria" :title="e.aria" @click="e.togli">×</button>
@@ -1610,145 +1592,132 @@ onBeforeUnmount(() => {
       </ul>
           <button v-if="(aSchermo || telefono) && graph && note.quante" type="button" class="apri-note" :class="{ forti: note.forti }" :aria-expanded="noteAperte" aria-controls="note-rete"
                   @click="noteAperte = !noteAperte"><component :is="note.forti ? TriangleAlert : Info" :size="14" aria-hidden="true" />
-            {{ note.quante === 1 ? '1 nota sulla rete' : `${note.quante} note sulla rete` }}</button>
-          <button v-if="aSchermo" type="button" class="apri-tempo" :aria-expanded="tempoAperto" @click="tempoAperto = !tempoAperto">{{ tempoAperto ? '▾' : '▸' }} Linea del tempo</button>
+            {{ note.quante === 1 ? tr('1 nota sulla rete') : tr('{0} note sulla rete', { 0: note.quante }) }}</button>
+          <button v-if="aSchermo" type="button" class="apri-tempo" :aria-expanded="tempoAperto" @click="tempoAperto = !tempoAperto">{{ tr('{0} Linea del tempo', { 0: tempoAperto ? '▾' : '▸' }) }}</button>
         </div>
         <div v-if="graph" v-show="!(aSchermo || telefono) || (noteAperte && note.quante)" id="note-rete" class="sintesi">
           <div v-if="ridotta" class="ridotta" role="note">
             <Shrink :size="18" aria-hidden="true" />
-            <p><strong>Rete ridotta</strong>: si vedono i {{ numero(ridotta.nodi) }} nodi più legati su {{ numero(ridotta.nodi_totali) }} · mostrane
+            <p><strong>{{ tr('Rete ridotta') }}</strong>{{ tr(': si vedono i {0} nodi più legati su {1} · mostrane', { 0: numero(ridotta.nodi), 1: numero(ridotta.nodi_totali) }) }}
               <template v-for="(l, i) in LIMITI_NODI" :key="l"><button type="button" class="link limite" :aria-pressed="(q.limite ?? LIMITE_NODI) === l"
                 :disabled="(q.limite ?? LIMITE_NODI) === l" @click="q.limite = l === LIMITE_NODI ? undefined : l">{{ numero(l) }}</button>{{ i < LIMITI_NODI.length - 1 ? ' · ' : '' }}</template>
-              <details class="perche"><summary>perché?</summary>
-                {{ numero(ridotta.archi) }} archi su {{ numero(ridotta.archi_totali) }}; le misure sono calcolate su quelli mostrati.
-                Per il resto restringi le fonti o il periodo, oppure cerca una persona con «trova un nodo» e stringi la rete intorno a lei.</details></p>
+              <details class="perche"><summary>{{ tr('perché?') }}</summary>
+                {{ tr('{0} archi su {1}; le misure sono calcolate su quelli mostrati. Per il resto restringi le fonti o il periodo, oppure cerca una persona con «trova un nodo» e stringi la rete intorno a lei.', { 0: numero(ridotta.archi), 1: numero(ridotta.archi_totali) }) }}</details></p>
           </div>
           <p v-for="a in avvertenzeLivelli" :key="a" class="small avvertenza-livelli">{{ a }}</p>
-          <p v-if="avanzata" class="small">{{ stats.nodi ?? 0 }} nodi, {{ stats.archi ?? 0 }} archi nella rete calcolata · co-presenza {{ UNIT_LABEL[q.unita] }}
-            <template v-if="result?.vista?.tipo === 'personale'"> · <span class="tag personale" title="Le tue decisioni sulle schede, sopra la base comune">con le mie {{ result.vista.decisioni }} decisioni</span></template>
+          <p v-if="avanzata" class="small">{{ tr('{0} nodi, {1} archi nella rete calcolata · co-presenza {2}', { 0: stats.nodi ?? 0, 1: stats.archi ?? 0, 2: UNIT_LABEL[q.unita] }) }}
+            <template v-if="result?.vista?.tipo === 'personale'"> · <span class="tag personale" :title="tr('Le tue decisioni sulle schede, sopra la base comune')">{{ tr('con le mie {0} decisioni', { 0: result.vista.decisioni }) }}</span></template>
           </p>
-          <p v-if="result?.esclusi.periodo" class="muted small">Esclusi {{ result.esclusi.documenti_non_datati }} documenti senza data e
-            {{ result.esclusi.documenti_fuori_periodo }} fuori periodo; gli atti datati a un intervallo pesano per la parte che cade nel periodo.<template
-              v-if="!q.ereditate && conEreditate && result.esclusi.documenti_non_datati"> Con le date ereditate ne entrerebbero alcuni, con le avvertenze del periodo.</template></p>
+          <p v-if="result?.esclusi.periodo" class="muted small">{{ tr('Esclusi {0} documenti senza data e {1} fuori periodo; gli atti datati a un intervallo pesano per la parte che cade nel periodo.', { 0: result.esclusi.documenti_non_datati, 1: result.esclusi.documenti_fuori_periodo }) }}<template
+              v-if="!q.ereditate && conEreditate && result.esclusi.documenti_non_datati">{{ ` ${tr('Con le date ereditate ne entrerebbero alcuni, con le avvertenze del periodo.')}` }}</template></p>
           <p v-if="result?.esclusi.periodo && q.ereditate && result.date?.documenti_con_data_ereditata"
-             :class="result.date.quota_peso_ereditato >= 0.5 ? 'avviso forte' : 'avviso'">
-            Il {{ pct(result.date.quota_peso_ereditato) }} del peso nel periodo viene da date ereditate
-            ({{ result.date.documenti_con_data_ereditata }} documenti, dalla {{ Object.keys(result.date.origini).map(o => o === 'fonte' ? 'fonte' : 'raccolta').join(' e dalla ') }}):
-            <template v-if="result.date.quota_peso_ereditato >= 0.5">è soprattutto la forma delle opere, non del periodo.</template>
-            <template v-else>legami e misure ne dipendono in parte.</template></p>
-          <div v-if="vitaAttiva" class="muted small nota-vita">Solo persone in vita, secondo le date degli archivi esterni: {{ volte(vitaAttiva.tolte_totale ?? 0, 'persona tolta', 'persone tolte') }}<template
-              v-if="vitaAttiva.tolte_senza_date">, più {{ num(vitaAttiva.tolte_senza_date) }} senza date note</template><template
-              v-if="vitaAttiva.tolte_in_parte">; {{ volte(vitaAttiva.tolte_in_parte, 'persona conta', 'persone contano') }} solo nei documenti degli anni in cui {{ vitaAttiva.tolte_in_parte === 1 ? 'era' : 'erano' }} in vita</template><template
-              v-if="vitaAttiva.senza_date">; {{ vitaAttiva.senza_date === 1 ? '1 persona mostrata non ha' : `${num(vitaAttiva.senza_date)} persone mostrate non hanno` }} date note</template>.
-            <details v-if="vitaAttiva.tolte?.length" class="perche"><summary>chi è stato tolto?</summary>
+             :class="result.date.quota_peso_ereditato >= 0.5 ? tr('avviso forte') : 'avviso'">
+            {{ tr('Il {0} del peso nel periodo viene da date ereditate ({1} documenti, dalla {2}):', { 0: pct(result.date.quota_peso_ereditato), 1: result.date.documenti_con_data_ereditata, 2: Object.keys(result.date.origini).map(o => o === 'fonte' ? tr('fonte') : tr('raccolta')).join(` ${tr('e dalla')} `) }) }}
+            <template v-if="result.date.quota_peso_ereditato >= 0.5">{{ tr('è soprattutto la forma delle opere, non del periodo.') }}</template>
+            <template v-else>{{ tr('legami e misure ne dipendono in parte.') }}</template></p>
+          <div v-if="vitaAttiva" class="muted small nota-vita">{{ tr('Solo persone in vita, secondo le date degli archivi esterni: {0}', { 0: volte(vitaAttiva.tolte_totale ?? 0, tr('persona tolta'), tr('persone tolte')) }) }}<template
+              v-if="vitaAttiva.tolte_senza_date">{{ tr(', più {0} senza date note', { 0: num(vitaAttiva.tolte_senza_date) }) }}</template><template
+              v-if="vitaAttiva.tolte_in_parte">{{ tr('; {0} solo nei documenti degli anni in cui {1} in vita', { 0: volte(vitaAttiva.tolte_in_parte, tr('persona conta'), tr('persone contano')), 1: vitaAttiva.tolte_in_parte === 1 ? tr('era') : tr('erano') }) }}</template><template
+              v-if="vitaAttiva.senza_date">{{ tr('; {0} date note', { 0: vitaAttiva.senza_date === 1 ? tr('1 persona mostrata non ha') : tr('{0} persone mostrate non hanno', { 0: num(vitaAttiva.senza_date) }) }) }}</template>.
+            <details v-if="vitaAttiva.tolte?.length" class="perche"><summary>{{ tr('chi è stato tolto?') }}</summary>
               {{ vitaAttiva.tolte.map(x => `${x.label} (${descriviVita(x)})`).join('; ') }}<template
-                v-if="(vitaAttiva.tolte_totale ?? 0) > vitaAttiva.tolte.length"> e altre {{ num((vitaAttiva.tolte_totale ?? 0) - vitaAttiva.tolte.length) }}</template>.</details>
-            <details v-if="elencoMorti.length" class="perche morti-nel-periodo"><summary>chi muore nel periodo? ({{ num(elencoMorti.length) }})</summary>
-              {{ elencoMorti.join('; ') }}. Restano perché in quegli anni sono stati in vita; nel grafo hanno un cerchio tratteggiato e l'anno della morte.</details></div>
+                v-if="(vitaAttiva.tolte_totale ?? 0) > vitaAttiva.tolte.length">{{ ` ${tr('e altre {0}', { 0: num((vitaAttiva.tolte_totale ?? 0) - vitaAttiva.tolte.length) })}` }}</template>.</details>
+            <details v-if="elencoMorti.length" class="perche morti-nel-periodo"><summary>{{ tr('chi muore nel periodo? ({0})', { 0: num(elencoMorti.length) }) }}</summary>
+              {{ tr('{0}. Restano perché in quegli anni sono stati in vita; nel grafo hanno un cerchio tratteggiato e l\'anno della morte.', { 0: elencoMorti.join('; ') }) }}</details></div>
           <p v-if="stats.atti_concordanti" class="muted small concordanti">
-            {{ stats.documenti_concordanti }} documenti di edizioni diverse sono {{ stats.atti_concordanti }}
-            {{ stats.atti_concordanti === 1 ? 'atto' : 'atti' }} secondo le concordanze accettate: la co-presenza che attestano conta una volta.
-            <button type="button" class="link" @click="q.edizioniSeparate = true">Conta ogni edizione da sé</button></p>
-          <p v-for="p in (result?.persone ?? []).filter(x => !x.nella_rete)" :key="p.id" class="avviso">{{ p.label }} non ha legami con questi filtri.</p>
+            {{ tr('{0} documenti di edizioni diverse sono {1} {2} secondo le concordanze accettate: la co-presenza che attestano conta una volta.', { 0: stats.documenti_concordanti, 1: stats.atti_concordanti, 2: stats.atti_concordanti === 1 ? tr('atto') : tr('atti') }) }}
+            <button type="button" class="link" @click="q.edizioniSeparate = true">{{ tr('Conta ogni edizione da sé') }}</button></p>
+          <p v-for="p in (result?.persone ?? []).filter(x => !x.nella_rete)" :key="p.id" class="avviso">{{ tr('{0} non ha legami con questi filtri.', { 0: p.label }) }}</p>
           <p v-if="saved" class="small">
-            Rete salvata «{{ saved.spec_name }}», calcolata il {{ new Date(saved.created_at).toLocaleString('it-IT') }} · impronta <code>{{ saved.sha256.slice(0, 16) }}…</code>
-            <span v-if="!sameAsSaved" class="avviso"> · Con i dati attuali la stessa combinazione dà un risultato diverso (fonti aggiornate o revisioni intervenute): si mostra la rete salvata.</span>
-            <template v-if="!STATIC"> · Esporta:
+            {{ tr('Rete salvata «{0}», calcolata il {1} · impronta', { 0: saved.spec_name, 1: new Date(saved.created_at).toLocaleString(LOCALE) }) }} <code>{{ saved.sha256.slice(0, 16) }}…</code>
+            <span v-if="!sameAsSaved" class="avviso">{{ ` ${tr('· Con i dati attuali la stessa combinazione dà un risultato diverso (fonti aggiornate o revisioni intervenute): si mostra la rete salvata.')}` }}</span>
+            <template v-if="!STATIC">{{ ` ${tr('· Esporta:')}` }}
               <a v-for="f in EXPORTS" :key="f.code" :href="`/api/reti/${saved.id}/esporta/?formato=${f.code}`" class="export">{{ f.label }}</a></template>
-            · <button type="button" class="link" @click="chiudiSalvata">Passa ai dati attuali</button>
+            · <button type="button" class="link" @click="chiudiSalvata">{{ tr('Passa ai dati attuali') }}</button>
           </p>
           <p v-if="visibile && (visibile as { nascosti?: number }).nascosti" class="avviso small">
-            Si disegnano {{ num(visibile.nodes.length) }} nodi su {{ num(graph.nodes.length) }}<template v-if="massimoScelto === null"> (la rete è grande:
-            si parte dai più forti, per forza)</template>. Statistiche e misure restano quelle della rete intera.
-            <a href="#" @click.prevent="mostraTutto">Disegna tutto</a>.
+            {{ tr('Si disegnano {0} nodi su {1}', { 0: num(visibile.nodes.length), 1: num(graph.nodes.length) }) }}<template v-if="massimoScelto === null">{{ ` ${tr('(la rete è grande: si parte dai più forti, per forza)')}` }}</template>{{ tr('. Statistiche e misure restano quelle della rete intera.') }}
+            <a href="#" @click.prevent="mostraTutto">{{ tr('Disegna tutto') }}</a>.
           </p>
           <p v-if="avvisoGrafo" class="avviso-blu small">{{ avvisoGrafo }}</p>
-          <p v-if="narrativa" class="small"><span class="tag secondo">rete secondo l'autore della fonte</span></p>
+          <p v-if="narrativa" class="small"><span class="tag secondo">{{ tr('rete secondo l\'autore della fonte') }}</span></p>
         </div>
-        <div v-if="avanzata && graph" class="riga-disegno" role="group" aria-label="Disegno della rete">
-          <label>Dimensione<select v-model="sizeBy" aria-label="Dimensione dei nodi"><option v-for="m in MISURE_NODO" :key="m">{{ m }}</option></select></label>
-          <label>Colore<select v-model="colorBy" aria-label="Colore dei nodi"><option value="comunita">comunità</option><option value="tipo">tipo</option>
-            <option value="inferenze">con menzioni inferite</option><option value="ponti">ponti tra gruppi</option><option value="evidenza">primi per la domanda</option></select></label>
-          <label>Peso almeno<input v-model.number="vista.pesoMinimo" type="number" min="0" :max="pesoMassimo" step="1" aria-label="Peso minimo dei legami disegnati" /></label>
-          <label>Nodi<select :value="massimoNodi" aria-label="Nodi disegnati" @change="massimoScelto = Number(($event.target as HTMLSelectElement).value)">
-            <option :value="0">tutti</option><option v-for="n in [100, 250, 500, 1000, 2000]" :key="n" :value="n">i {{ n }} più forti</option></select></label>
-          <label v-if="q.persone.length" title="Rete ego: 1 passo, chi compare con le persone scelte e i legami tra loro; 2 passi, anche chi compare con questi">Intorno
-            <select v-model.number="q.raggio" aria-label="Rete ego: quanti passi"><option :value="1">1 passo</option><option :value="2">2 passi</option></select></label>
-          <label class="check vista-check"><input v-model="vista.soloComponentePrincipale" type="checkbox" /> <span>solo la componente principale</span></label>
+        <div v-if="avanzata && graph" class="riga-disegno" role="group" :aria-label="tr('Disegno della rete')">
+          <label>{{ tr('Dimensione') }}<select v-model="sizeBy" :aria-label="tr('Dimensione dei nodi')"><option v-for="m in MISURE_NODO" :key="m" :value="m">{{ tr(m) }}</option></select></label>
+          <label>{{ tr('Colore') }}<select v-model="colorBy" :aria-label="tr('Colore dei nodi')"><option value="comunita">{{ tr('comunità') }}</option><option value="tipo">{{ tr('tipo') }}</option>
+            <option value="inferenze">{{ tr('con menzioni inferite') }}</option><option value="ponti">{{ tr('ponti tra gruppi') }}</option><option value="evidenza">{{ tr('primi per la domanda') }}</option></select></label>
+          <label>{{ tr('Peso almeno') }}<input v-model.number="vista.pesoMinimo" type="number" min="0" :max="pesoMassimo" step="1" :aria-label="tr('Peso minimo dei legami disegnati')" /></label>
+          <label>{{ tr('Nodi') }}<select :value="massimoNodi" :aria-label="tr('Nodi disegnati')" @change="massimoScelto = Number(($event.target as HTMLSelectElement).value)">
+            <option :value="0">{{ tr('tutti') }}</option><option v-for="n in [100, 250, 500, 1000, 2000]" :key="n" :value="n">{{ tr('i {n} più forti', { n }) }}</option></select></label>
+          <label v-if="q.persone.length" :title="tr('Rete ego: 1 passo, chi compare con le persone scelte e i legami tra loro; 2 passi, anche chi compare con questi')">{{ tr('Intorno') }}
+            <select v-model.number="q.raggio" :aria-label="tr('Rete ego: quanti passi')"><option :value="1">{{ tr('1 passo') }}</option><option :value="2">{{ tr('2 passi') }}</option></select></label>
+          <label class="check vista-check"><input v-model="vista.soloComponentePrincipale" type="checkbox" /> <span>{{ tr('solo la componente principale') }}</span></label>
         </div>
         <div v-show="!aSchermo || tempoAperto" class="striscia-tempo" :class="{ superata }">
           <!-- periodo, date ereditate e persone in vita stanno con la linea del tempo su cui agiscono (REQ-UI-50): i campi servono
                a scrivere anni precisi, che su un arco lungo o da tastiera non si scelgono dalle colonne -->
-          <div v-if="avail" class="comandi-tempo" role="group" aria-label="Periodo e date">
+          <div v-if="avail" class="comandi-tempo" role="group" :aria-label="tr('Periodo e date')">
             <template v-if="anniPeriodo">
-              <span class="campi-periodo"><strong>Periodo</strong>
-                <input :value="q.dal ?? ''" type="number" aria-label="Periodo: dal" :min="anniPeriodo.min" :max="anniPeriodo.max" :placeholder="String(anniPeriodo.min)"
-                       @change="q.dal = annoScritto($event)" /><span aria-hidden="true">–</span><input :value="q.al ?? ''" type="number" aria-label="Periodo: al"
+              <span class="campi-periodo"><strong>{{ tr('Periodo') }}</strong>
+                <input :value="q.dal ?? ''" type="number" :aria-label="tr('Periodo: dal')" :min="anniPeriodo.min" :max="anniPeriodo.max" :placeholder="String(anniPeriodo.min)"
+                       @change="q.dal = annoScritto($event)" /><span aria-hidden="true">–</span><input :value="q.al ?? ''" type="number" :aria-label="tr('Periodo: al')"
                        :min="anniPeriodo.min" :max="anniPeriodo.max" :placeholder="String(anniPeriodo.max)" @change="q.al = annoScritto($event)" />
-                <button v-if="conPeriodo" type="button" class="link" title="Togli il periodo: tutti gli anni" @click="setPeriod(null, null)">tutto</button></span>
+                <button v-if="conPeriodo" type="button" class="link" :title="tr('Togli il periodo: tutti gli anni')" @click="setPeriod(null, null)">{{ tr('tutto') }}</button></span>
             </template>
-            <PerSaperneDiPiu class="spiega-documenti" solo-icona :testo="avail.anni ? `${num(avail.documenti.datati)} documenti datati su ${num(avail.documenti.totale)}` : 'Nessun documento datato'">
-              <template v-if="avail.anni">{{ num(avail.documenti.datati) }} documenti datati tra {{ avail.anni.min }} e {{ avail.anni.max }};
-                {{ num(avail.documenti.non_datati) }} senza data<template v-if="conPeriodo && !q.ereditate">, esclusi dal periodo</template>.</template>
-              <template v-else>Nessun documento con data propria nell'ambito<template v-if="!conEreditate">: il periodo non
-                si può applicare. Le cronache di Textor non hanno date per capitolo</template>.</template></PerSaperneDiPiu>
+            <PerSaperneDiPiu class="spiega-documenti" solo-icona :testo="avail.anni ? tr('{0} documenti datati su {1}', { 0: num(avail.documenti.datati), 1: num(avail.documenti.totale) }) : tr('Nessun documento datato')">
+              <template v-if="avail.anni">{{ tr('{0} documenti datati tra {1} e {2}; {3} senza data', { 0: num(avail.documenti.datati), 1: avail.anni.min, 2: avail.anni.max, 3: num(avail.documenti.non_datati) }) }}<template v-if="conPeriodo && !q.ereditate">{{ tr(', esclusi dal periodo') }}</template>.</template>
+              <template v-else>{{ tr('Nessun documento con data propria nell\'ambito') }}<template v-if="!conEreditate">{{ tr(': il periodo non si può applicare. Le cronache di Textor non hanno date per capitolo') }}</template>.</template></PerSaperneDiPiu>
             <span v-if="conEreditate" class="gruppo-tempo">
-              <SceltaInFiltro class="periodo-ereditate" :attiva="!!q.ereditate" testo="con date ereditate" aggiungi="date ereditate" togli="Togli le date ereditate: solo date proprie"
-                              @cambia="q.ereditate = $event">con <TermineSpiegato t="date ereditate" :valore="`${conEreditate} documenti`" :spiega="DEFINIZIONE_EREDITATE" /></SceltaInFiltro>
-              <PerSaperneDiPiu class="spiega-ereditate" solo-icona :testo="q.ereditate ? 'Che cosa cambia con le date ereditate' : 'Che cosa sono le date ereditate'">
-                <p>{{ conEreditate }} documenti senza data propria hanno la data della fonte o della raccolta<template
-                  v-if="riepilogoDate?.ampiezza_media_ereditate_anni">, larga in media {{ riepilogoDate.ampiezza_media_ereditate_anni.toLocaleString('it-IT') }} anni</template>.
-                  <template v-if="!q.ereditate">Nella linea del tempo sono in chiaro; nel periodo non entrano.</template></p>
+              <SceltaInFiltro class="periodo-ereditate" :attiva="!!q.ereditate" :testo="tr('con date ereditate')" :aggiungi="tr('date ereditate')" :togli="tr('Togli le date ereditate: solo date proprie')"
+                              @cambia="q.ereditate = $event">{{ tr('con') }} <TermineSpiegato :t="tr('date ereditate')" :valore="tr('{conEreditate} documenti', { conEreditate })" :spiega="DEFINIZIONE_EREDITATE" /></SceltaInFiltro>
+              <PerSaperneDiPiu class="spiega-ereditate" solo-icona :testo="q.ereditate ? tr('Che cosa cambia con le date ereditate') : tr('Che cosa sono le date ereditate')">
+                <p>{{ tr('{conEreditate} documenti senza data propria hanno la data della fonte o della raccolta', { conEreditate }) }}<template
+                  v-if="riepilogoDate?.ampiezza_media_ereditate_anni">{{ tr(', larga in media {0} anni', { 0: riepilogoDate.ampiezza_media_ereditate_anni.toLocaleString(LOCALE) }) }}</template>.
+                  <template v-if="!q.ereditate">{{ tr('Nella linea del tempo sono in chiaro; nel periodo non entrano.') }}</template></p>
                 <ul v-if="q.ereditate" class="problemi-date"><li v-for="(t, i) in PROBLEMI_EREDITATE" :key="i">{{ t }}</li></ul>
-                <p><a href="https://github.com/AlessandroDeTroia/medieval-sources-network/blob/main/docs/date-ereditate.md" rel="noopener" target="_blank">Perché, con gli esempi</a></p>
+                <p><a href="https://github.com/AlessandroDeTroia/medieval-sources-network/blob/main/docs/date-ereditate.md" rel="noopener" target="_blank">{{ tr('Perché, con gli esempi') }}</a></p>
               </PerSaperneDiPiu>
             </span>
             <!-- solo persone in vita (REQ-ANA-35): le date sono degli archivi esterni, chi non le ha resta finché non si chiede altro -->
             <span v-if="!STATIC && (conDateVita || q.vita)" class="gruppo-tempo">
-              <SceltaInFiltro class="solo-in-vita" :attiva="!!q.vita" testo="solo persone in vita" aggiungi="solo persone in vita"
-                              togli="Tieni anche chi non era in vita" @cambia="q.vita = $event ? 'possibili' : ''" />
+              <SceltaInFiltro class="solo-in-vita" :attiva="!!q.vita" :testo="tr('solo persone in vita')" :aggiungi="tr('solo persone in vita')"
+                              :togli="tr('Tieni anche chi non era in vita')" @cambia="q.vita = $event ? 'possibili' : ''" />
               <label v-if="q.vita" class="check"><input type="checkbox" :checked="q.vita === 'possibili'"
                      @change="q.vita = ($event.target as HTMLInputElement).checked ? 'possibili' : 'note'" />
-                <span>anche senza date<template v-if="vitaAttiva?.senza_date"> ({{ num(vitaAttiva.senza_date) }})</template></span></label>
-              <span v-if="vitaAttiva && (conPeriodo || avail.anni)" class="muted esito-vita" title="Persone tolte dalla rete">{{ tolteVita === 1 ? '1 tolta' : `${num(tolteVita)} tolte` }}</span>
-              <PerSaperneDiPiu class="spiega-vita" solo-icona testo="Come si decide chi è in vita">
-                <p>{{ num(conDateVita) }} persone su {{ num(avail.persone_totali) }} dell'ambito hanno nascita, morte o periodo di attività letti da Wikidata o dal Norman Sicily
-                  Project, che sono archivi di confronto e non fonti. Se non concordano vale il primo nell'ordine scelto dagli amministratori.</p>
-                <p>Una persona conta in un documento solo se poteva essere in vita negli anni del documento che cadono nel periodo. Gli anni di
-                  nascita e di morte sono compresi e le date incerte valgono per tutta la loro ampiezza. Se si conosce una sola data, la vita
-                  si considera lunga al massimo {{ vitaRete?.durata_massima ?? 100 }} anni.</p>
-                <p>Chi muore dentro il periodo resta, con un cerchio tratteggiato nel grafo e l'anno della morte: contano gli atti datati fino a
-                  quell'anno. Una cronaca con data ereditata conta per intero, perché non si sa a quale anno si riferisca ogni passo.</p>
-                <p>Senza questa scelta restano tutti: di una persona si parla, e la sua influenza dura, anche dopo la morte.</p>
+                <span>{{ tr('anche senza date') }}<template v-if="vitaAttiva?.senza_date"> ({{ num(vitaAttiva.senza_date) }})</template></span></label>
+              <span v-if="vitaAttiva && (conPeriodo || avail.anni)" class="muted esito-vita" :title="tr('Persone tolte dalla rete')">{{ tolteVita === 1 ? tr('1 tolta') : tr('{0} tolte', { 0: num(tolteVita) }) }}</span>
+              <PerSaperneDiPiu class="spiega-vita" solo-icona :testo="tr('Come si decide chi è in vita')">
+                <p>{{ tr('{0} persone su {1} dell\'ambito hanno nascita, morte o periodo di attività letti da Wikidata o dal Norman Sicily Project, che sono archivi di confronto e non fonti. Se non concordano vale il primo nell\'ordine scelto dagli amministratori.', { 0: num(conDateVita), 1: num(avail.persone_totali) }) }}</p>
+                <p>{{ tr('Una persona conta in un documento solo se poteva essere in vita negli anni del documento che cadono nel periodo. Gli anni di nascita e di morte sono compresi e le date incerte valgono per tutta la loro ampiezza. Se si conosce una sola data, la vita si considera lunga al massimo {0} anni.', { 0: vitaRete?.durata_massima ?? 100 }) }}</p>
+                <p>{{ tr('Chi muore dentro il periodo resta, con un cerchio tratteggiato nel grafo e l\'anno della morte: contano gli atti datati fino a quell\'anno. Una cronaca con data ereditata conta per intero, perché non si sa a quale anno si riferisca ogni passo.') }}</p>
+                <p>{{ tr('Senza questa scelta restano tutti: di una persona si parla, e la sua influenza dura, anche dopo la morte.') }}</p>
               </PerSaperneDiPiu>
-              <span v-if="vitaSenzaTempo" class="avviso"><PerSaperneDiPiu testo="Scegli un periodo">Senza un periodo, chi è citato nei {{ num(avail.documenti.non_datati) }}
-                documenti senza data resta sempre, anche se è morto da tempo. Stringere gli anni in vista sulla linea del tempo non basta.</PerSaperneDiPiu></span>
-              <span v-if="vitaSenzaCronache" class="avviso vita-cronache"><PerSaperneDiPiu :testo="`${num(result!.esclusi.documenti_non_datati)} testi fuori`">Documenti senza data, fuori dal
-                periodo con le persone che citano. <button type="button" class="link" @click="q.ereditate = true">Aggiungi le date ereditate</button> per far entrare quelli che ne hanno una.</PerSaperneDiPiu></span>
+              <span v-if="vitaSenzaTempo" class="avviso"><PerSaperneDiPiu :testo="tr('Scegli un periodo')">{{ tr('Senza un periodo, chi è citato nei {0} documenti senza data resta sempre, anche se è morto da tempo. Stringere gli anni in vista sulla linea del tempo non basta.', { 0: num(avail.documenti.non_datati) }) }}</PerSaperneDiPiu></span>
+              <span v-if="vitaSenzaCronache" class="avviso vita-cronache"><PerSaperneDiPiu :testo="tr('{0} testi fuori', { 0: num(result!.esclusi.documenti_non_datati) })">{{ tr('Documenti senza data, fuori dal periodo con le persone che citano.') }} <button type="button" class="link" @click="q.ereditate = true">{{ tr('Aggiungi le date ereditate') }}</button> {{ tr('per far entrare quelli che ne hanno una.') }}</PerSaperneDiPiu></span>
             </span>
           </div>
         <TimeLine v-if="avail?.anni || avail?.anni_con_ereditate" :series="avail.linea_del_tempo" :persona="result?.persona_nel_tempo" :quante="q.persone.length" :dal="q.dal" :al="q.al" :ereditate="q.ereditate" :compatta="aSchermo && !telefono" :tocco="telefono" :fonti="avail.edizioni?.length" @period="setPeriod" />
-        <p v-else-if="avail" class="muted small">Linea del tempo: le fonti scelte non hanno documenti datati. Nelle cronache il tempo è l'ordine del racconto.</p>
+        <p v-else-if="avail" class="muted small">{{ tr('Linea del tempo: le fonti scelte non hanno documenti datati. Nelle cronache il tempo è l\'ordine del racconto.') }}</p>
         </div>
       </div>
     </section>
 
-    <aside ref="riquadroLettura" class="riquadro-lettura" :class="{ foglio, ridotto: foglio && foglioRidotto, 'dalla-mappa': foglio && vistaEff === 'insieme' && (luogoScelto || dettaglioCoppia) }" aria-label="Lettura">
+    <aside ref="riquadroLettura" class="riquadro-lettura" :class="{ foglio, ridotto: foglio && foglioRidotto, 'dalla-mappa': foglio && vistaEff === 'insieme' && (luogoScelto || dettaglioCoppia) }" :aria-label="tr('Lettura')">
       <div v-if="foglio" class="comandi-foglio">
-        <button type="button" :aria-expanded="!foglioRidotto" :aria-label="foglioRidotto ? 'Allarga il riquadro' : 'Riduci il riquadro'" @click="foglioRidotto = !foglioRidotto">
+        <button type="button" :aria-expanded="!foglioRidotto" :aria-label="foglioRidotto ? tr('Allarga il riquadro') : tr('Riduci il riquadro')" @click="foglioRidotto = !foglioRidotto">
           <component :is="foglioRidotto ? ChevronUp : ChevronDown" :size="20" aria-hidden="true" /></button>
-        <button type="button" aria-label="Chiudi e togli la selezione" @click="sfondo"><X :size="20" aria-hidden="true" /></button>
+        <button type="button" :aria-label="tr('Chiudi e togli la selezione')" @click="sfondo"><X :size="20" aria-hidden="true" /></button>
       </div>
       <button v-if="aSchermo && !telefono" type="button" class="apri-lettura" :aria-expanded="letturaAperta" :class="{ 'con-scelta': !letturaAperta && (selectedRow || luogoScelto || dettaglioLegame) }"
-              :aria-label="letturaAperta ? 'Chiudi la lettura' : 'Apri la lettura'"
-              :title="letturaAperta ? 'Chiudi la lettura' : `Apri la lettura${selectedRow ? `: ${selectedRow.label}` : luogoScelto ? `: ${luogoScelto.label}` : ''}`"
+              :aria-label="letturaAperta ? tr('Chiudi la lettura') : tr('Apri la lettura')"
+              :title="letturaAperta ? tr('Chiudi la lettura') : tr('Apri la lettura{0}', { 0: selectedRow ? `: ${selectedRow.label}` : luogoScelto ? `: ${luogoScelto.label}` : '' })"
               @click="letturaAperta = !letturaAperta"><component :is="letturaAperta ? PanelRightClose : PanelRightOpen" :size="18" aria-hidden="true" /></button>
       <template v-if="!aSchermo || letturaAperta || foglio">
-      <div class="schede" role="tablist" aria-label="Pannello">
-        <button type="button" role="tab" :aria-selected="pannello === 'lettura'" :class="{ scelto: pannello === 'lettura' }" title="Lettura in parole della rete" @click="pannello = 'lettura'"><BookOpenText :size="16" aria-hidden="true" /> Lettura</button>
-        <button type="button" role="tab" :aria-selected="pannello === 'nodo'" :class="{ scelto: pannello === 'nodo' }" title="La persona o il luogo scelto" @click="pannello = 'nodo'"><MousePointerClick :size="16" aria-hidden="true" /> Selezione</button>
-        <button v-if="avanzata" type="button" role="tab" :aria-selected="pannello === 'misure'" :class="{ scelto: pannello === 'misure' }" title="Statistiche e primi per misura" @click="pannello = 'misure'"><Sigma :size="16" aria-hidden="true" /> Misure</button>
-        <button v-if="avanzata" type="button" role="tab" :aria-selected="pannello === 'livelli'" :class="{ scelto: pannello === 'livelli' }" title="Relazioni per livello: parentela, uffici, signorie, co-presenza" @click="pannello = 'livelli'"><Layers :size="16" aria-hidden="true" /> Livelli</button>
+      <div class="schede" role="tablist" :aria-label="tr('Pannello')">
+        <button type="button" role="tab" :aria-selected="pannello === 'lettura'" :class="{ scelto: pannello === 'lettura' }" :title="tr('Lettura in parole della rete')" @click="pannello = 'lettura'"><BookOpenText :size="16" aria-hidden="true" /> {{ tr('Lettura') }}</button>
+        <button type="button" role="tab" :aria-selected="pannello === 'nodo'" :class="{ scelto: pannello === 'nodo' }" :title="tr('La persona o il luogo scelto')" @click="pannello = 'nodo'"><MousePointerClick :size="16" aria-hidden="true" /> {{ tr('Selezione') }}</button>
+        <button v-if="avanzata" type="button" role="tab" :aria-selected="pannello === 'misure'" :class="{ scelto: pannello === 'misure' }" :title="tr('Statistiche e primi per misura')" @click="pannello = 'misure'"><Sigma :size="16" aria-hidden="true" /> {{ tr('Misure') }}</button>
+        <button v-if="avanzata" type="button" role="tab" :aria-selected="pannello === 'livelli'" :class="{ scelto: pannello === 'livelli' }" :title="tr('Relazioni per livello: parentela, uffici, signorie, co-presenza')" @click="pannello = 'livelli'"><Layers :size="16" aria-hidden="true" /> {{ tr('Livelli') }}</button>
       </div>
       <div class="corpo" :class="{ superata }" :inert="superata || undefined">
         <template v-if="pannello === 'lettura'">
@@ -1766,151 +1735,144 @@ onBeforeUnmount(() => {
                   <small class="muted"> {{ p.valore }}</small></li>
               </ol>
             </template>
-            <p class="muted small">Frasi fisse riempite con i numeri della rete disegnata; le soglie sono indicative. L'interpretazione storica spetta a chi legge.</p>
+            <p class="muted small">{{ tr('Frasi fisse riempite con i numeri della rete disegnata; le soglie sono indicative. L\'interpretazione storica spetta a chi legge.') }}</p>
           </template>
-          <p v-else-if="ambitoInArrivo || aprendoRete || loading"><Rotella testo="Aspetto la rete…" /></p>
-          <p v-else class="muted">Nessuna rete da leggere con queste scelte.</p>
+          <p v-else-if="ambitoInArrivo || aprendoRete || loading"><Rotella :testo="tr('Aspetto la rete…')" /></p>
+          <p v-else class="muted">{{ tr('Nessuna rete da leggere con queste scelte.') }}</p>
         </template>
 
         <template v-else-if="pannello === 'nodo'">
           <template v-if="dettaglioLegame">
             <h2 class="legame-titolo"><button type="button" class="link" @click="scegliNodo(String(dettaglioLegame.a))">{{ dettaglioLegame.nomeA }}</button>
               <span class="muted">{{ ' — ' }}</span><button type="button" class="link" @click="scegliNodo(String(dettaglioLegame.b))">{{ dettaglioLegame.nomeB }}</button></h2>
-            <p>Peso del legame nella rete: {{ num(dettaglioLegame.peso) }}<template v-if="dettaglioLegame.livelli.length && dettaglioLegame.testo > 0">,
-              somma dei livelli<template v-if="avanzata"> per il loro peso</template></template>.</p>
+            <p>{{ tr('Peso del legame nella rete: {0}', { 0: num(dettaglioLegame.peso) }) }}<template v-if="dettaglioLegame.livelli.length && dettaglioLegame.testo > 0">{{ tr(', somma dei livelli') }}<template v-if="avanzata">{{ ` ${tr('per il loro peso')}` }}</template></template>.</p>
             <ul class="strati-legame">
-              <li v-if="dettaglioLegame.testo > 0"><span class="campione" aria-hidden="true"></span> co-presenza: citati insieme in {{ pesoUnita(dettaglioLegame.testo) }}</li>
+              <li v-if="dettaglioLegame.testo > 0"><span class="campione" aria-hidden="true"></span> {{ tr('co-presenza: citati insieme in {0}', { 0: pesoUnita(dettaglioLegame.testo) }) }}</li>
               <li v-for="l in dettaglioLegame.livelli" :key="l.codice"><span class="campione forte" :style="{ background: l.colore }" aria-hidden="true"></span>
-                {{ l.etichetta }}: {{ volte(l.n, 'attestazione', 'attestazioni') }}<small v-if="avanzata && l.peso !== 1" class="muted">{{ ` · peso ${num(l.peso)}` }}</small></li>
+                {{ l.etichetta }}: {{ volte(l.n, tr('attestazione'), tr('attestazioni')) }}<small v-if="avanzata && l.peso !== 1" class="muted">{{ ` ${tr('· peso {0}', { 0: num(l.peso) })}` }}</small></li>
             </ul>
             <dl v-if="dettaglioLegame.conRelazioni" class="prove-legame small">
-              <dt>Tipi</dt><dd>{{ dettaglioLegame.tipi.join(', ') }}</dd>
-              <dt>Origine</dt><dd>{{ dettaglioLegame.origini.join(', ') }}<template v-if="!dettaglioLegame.validato"> · inferita, da rivedere</template></dd>
-              <dt>Certezza</dt><dd>{{ dettaglioLegame.certezze.join(', ') || '–' }}</dd>
+              <dt>{{ tr('Tipi') }}</dt><dd>{{ dettaglioLegame.tipi.join(', ') }}</dd>
+              <dt>{{ tr('Origine') }}</dt><dd>{{ dettaglioLegame.origini.join(', ') }}<template v-if="!dettaglioLegame.validato">{{ ` ${tr('· inferita, da rivedere')}` }}</template></dd>
+              <dt>{{ tr('Certezza') }}</dt><dd>{{ dettaglioLegame.certezze.join(', ') || '–' }}</dd>
             </dl>
             <p v-if="dettaglioLegame.conRelazioni && dettaglioLegame.testo === 0 && q.copresenza !== false" class="avviso-blu small">
-              Mai citati insieme {{ UNIT_LABEL[q.unita] }}: la sola co-presenza non vedrebbe questo legame.</p>
-            <p v-if="proveInArrivo" class="small"><Rotella testo="Cerco i passi delle relazioni…" /></p>
+              {{ tr('Mai citati insieme {0}: la sola co-presenza non vedrebbe questo legame.', { 0: UNIT_LABEL[q.unita] }) }}</p>
+            <p v-if="proveInArrivo" class="small"><Rotella :testo="tr('Cerco i passi delle relazioni…')" /></p>
             <template v-if="proveRelazioni.length">
-              <p class="muted small titolo-primi">Passi delle relazioni</p>
+              <p class="muted small titolo-primi">{{ tr('Passi delle relazioni') }}</p>
               <ul class="primi passi-legame"><li v-for="r in proveRelazioni" :key="r.id">
                 <strong>{{ r.soggetto.label }}</strong>{{ ` ${r.tipo_etichetta} ` }}<strong>{{ r.oggetto.label }}</strong>
                 <small class="muted">{{ ` · ${ORIGINI_RELAZIONE[r.origine] ?? r.origine}, ${STATO_BREVE[r.status] ?? r.status}` }}</small>
-                <span v-if="inferita(r)" class="inferita">inferita</span>
+                <span v-if="inferita(r)" class="inferita">{{ tr('inferita') }}</span>
                 <p class="passo">«{{ r.contesto }}»</p>
                 <span v-if="visitatore" class="apri small muted">{{ r.fonte }}</span>
                 <RouterLink v-else-if="r.versione && r.documento_id" class="apri small" :to="{ name: 'lettore', params: { version: r.versione }, query: { documento: String(r.documento_id) } }">{{ r.fonte }}</RouterLink>
               </li></ul>
             </template>
             <template v-if="dettaglioLegame.testo > 0">
-              <p class="muted small titolo-primi">Citati insieme {{ UNIT_LABEL[q.unita] }}</p>
-              <p v-if="passiInsieme === 'carico'" class="muted small aggiorno"><LoaderCircle class="gira" :size="14" aria-hidden="true" /> Cerco i passi…</p>
-              <p v-else-if="passiInsieme === 'errore'" class="muted small">I passi non si possono leggere ora.</p>
+              <p class="muted small titolo-primi">{{ tr('Citati insieme {0}', { 0: UNIT_LABEL[q.unita] }) }}</p>
+              <p v-if="passiInsieme === 'carico'" class="muted small aggiorno"><LoaderCircle class="gira" :size="14" aria-hidden="true" /> {{ tr('Cerco i passi…') }}</p>
+              <p v-else-if="passiInsieme === 'errore'" class="muted small">{{ tr('I passi non si possono leggere ora.') }}</p>
               <template v-else-if="passiInsieme && typeof passiInsieme === 'object'">
                 <ul class="primi passi-legame"><li v-for="x in passiInsieme.passi" :key="x.segmento">
                   <p class="passo">«{{ x.testo }}»</p>
                   <span v-if="visitatore" class="apri small muted">{{ x.fonte }} · {{ x.documento }}</span>
                   <RouterLink v-else class="apri small" :to="{ name: 'lettore', params: { version: x.versione }, query: { documento: String(x.documento_id) } }">{{ x.fonte }} · {{ x.documento }}</RouterLink>
                 </li></ul>
-                <p v-if="passiInsieme.totale > passiInsieme.passi.length" class="muted small">E altri {{ passiInsieme.totale - passiInsieme.passi.length }} passi.</p>
+                <p v-if="passiInsieme.totale > passiInsieme.passi.length" class="muted small">{{ tr('E altri {0} passi.', { 0: passiInsieme.totale - passiInsieme.passi.length }) }}</p>
               </template>
-              <p v-else-if="STATIC" class="muted small">I passi si leggono nel portale.</p>
+              <p v-else-if="STATIC" class="muted small">{{ tr('I passi si leggono nel portale.') }}</p>
             </template>
           </template>
           <template v-else-if="selectedRow">
             <h2>{{ selectedRow.label }}</h2>
-            <p>{{ KIND_ONE[selectedRow.tipo] ?? selectedRow.tipo }} · citata {{ volte(selectedRow.menzioni, 'volta', 'volte') }}<template v-if="selectedRow.inferite">
-              ({{ selectedRow.inferite }} inferite)</template>.
-              <template v-if="gradoScelto"> Compare {{ UNIT_LABEL[q.unita] }} con {{ volte(gradoScelto, nomeNodi[0], nomeNodi[1]) }}.</template>
-              <template v-else> Con le scelte attuali non ha legami disegnati.</template></p>
-            <p v-if="vitaScelta" class="small date-vita">{{ vitaScelta }} <span class="muted">secondo {{ archiviVita }}<template v-if="mortiNelPeriodo.has(selectedRow.id)">; muore nel periodo scelto</template></span></p>
-            <p v-else-if="q.vita && selectedRow.tipo === 'person'" class="muted small date-vita">Date di vita non note: resta in ogni periodo.</p>
+            <p>{{ tr('{0} · citata {1}', { 0: KIND_ONE[selectedRow.tipo] ?? selectedRow.tipo, 1: volte(selectedRow.menzioni, tr('volta'), tr('volte')) }) }}<template v-if="selectedRow.inferite">{{ ` ${tr('({0} inferite)', { 0: selectedRow.inferite })}` }}</template>.
+              <template v-if="gradoScelto">{{ ` ${tr('Compare {0} con {1}.', { 0: UNIT_LABEL[q.unita], 1: volte(gradoScelto, nomeNodi[0], nomeNodi[1]) })}` }}</template>
+              <template v-else>{{ ` ${tr('Con le scelte attuali non ha legami disegnati.')}` }}</template></p>
+            <p v-if="vitaScelta" class="small date-vita">{{ vitaScelta }} <span class="muted">{{ tr('secondo {archiviVita}', { archiviVita }) }}<template v-if="mortiNelPeriodo.has(selectedRow.id)">{{ tr('; muore nel periodo scelto') }}</template></span></p>
+            <p v-else-if="q.vita && selectedRow.tipo === 'person'" class="muted small date-vita">{{ tr('Date di vita non note: resta in ogni periodo.') }}</p>
             <template v-if="viciniScelto.length">
-              <p class="muted small titolo-primi">Compare più spesso con</p>
+              <p class="muted small titolo-primi">{{ tr('Compare più spesso con') }}</p>
               <ul class="primi"><li v-for="[id, w] in viciniScelto" :key="id">
                 <button type="button" class="link" @click="scegliNodo(String(id))">{{ adj?.etichetta.get(id) }}</button> <small class="muted">{{ pesoUnita(w) }}</small></li></ul>
             </template>
             <template v-if="luoghiScelto.length">
-              <p class="muted small titolo-primi">Luoghi legati</p>
+              <p class="muted small titolo-primi">{{ tr('Luoghi legati') }}</p>
               <ul class="primi"><li v-for="[id, t] in luoghiScelto" :key="id">
                 <span class="campione" :style="{ background: coloriTipiLuogo[tipoPrincipale(t)] }" aria-hidden="true"></span>
                 <button type="button" class="link" @click="scegliLuogo(id)">{{ nomeLuogo(id) }}</button> <small class="muted">{{ descrivi(t) }}</small></li></ul>
             </template>
-            <p v-if="relazioniInArrivo" class="small"><Rotella testo="Cerco le relazioni…" /></p>
+            <p v-if="relazioniInArrivo" class="small"><Rotella :testo="tr('Cerco le relazioni…')" /></p>
             <ProfiloLivelli v-if="profilo.length" :gruppi="profilo" :io="sceltoId" :disegnato="disegnato"
                             :altre="Math.max(0, relazioniSceltaTotale - relazioniScelta.length)" @apri="apriRelazione" />
             <div class="azioni">
               <button v-if="selectedRow.tipo === 'person' && !q.persone.includes(selectedRow.id)" type="button" class="secondary"
-                      :title="q.persone.length ? 'Unisci la sua rete a quella delle persone già scelte: chi compare con tutte è messo in evidenza'
-                        : 'Stringi la rete a questa persona, a chi compare con lei e ai legami tra loro'"
-                      @click="focusPerson(selectedRow.id, selectedRow.label)">{{ q.persone.length ? `Aggiungi ${breve(selectedRow.label)}` : `Intorno a ${breve(selectedRow.label)}` }}</button>
+                      :title="q.persone.length ? tr('Unisci la sua rete a quella delle persone già scelte: chi compare con tutte è messo in evidenza')
+                        : tr('Stringi la rete a questa persona, a chi compare con lei e ai legami tra loro')"
+                      @click="focusPerson(selectedRow.id, selectedRow.label)">{{ q.persone.length ? tr('Aggiungi {0}', { 0: breve(selectedRow.label) }) : tr('Intorno a {0}', { 0: breve(selectedRow.label) }) }}</button>
               <button v-else-if="q.persone.includes(selectedRow.id)" type="button" class="secondary"
-                      @click="togliPersona(selectedRow.id)">Allarga: togli {{ breve(selectedRow.label) }}</button>
-              <button type="button" class="secondary" @click="alternaSenza(selectedRow.id)">{{ senza === selectedRow.id ? `Rimetti ${breve(selectedRow.label)}` : `Che cosa succede senza ${breve(selectedRow.label)}` }}</button>
+                      @click="togliPersona(selectedRow.id)">{{ tr('Allarga: togli {0}', { 0: breve(selectedRow.label) }) }}</button>
+              <button type="button" class="secondary" @click="alternaSenza(selectedRow.id)">{{ senza === selectedRow.id ? tr('Rimetti {0}', { 0: breve(selectedRow.label) }) : tr('Che cosa succede senza {0}', { 0: breve(selectedRow.label) }) }}</button>
             </div>
-            <p v-if="effetto && senza === selectedRow.id" class="avviso">Senza {{ selectedRow.label }} la rete passa da {{ effetto.prima.parti }} a
-              {{ effetto.dopo.parti }} parti separate; la parte maggiore da {{ effetto.prima.maggiore }} a {{ effetto.dopo.maggiore }}
-              {{ nomeNodi[1] }}<template v-if="effetto.isolati">, e {{ volte(effetto.isolati, nomeNodi[0], nomeNodi[1]) }} restano senza legami</template>.
-              Esperimento sulla vista: i dati non cambiano.</p>
-            <p v-if="ponti && ponteScelto" class="ruolo-ponte">{{ ponteScelto.valore > 0 ? 'Fa da ponte' : 'Fa da porta verso il centro' }}: {{ descriviPonte(ponti, ponteScelto) }}.</p>
+            <p v-if="effetto && senza === selectedRow.id" class="avviso">{{ tr('Senza {0} la rete passa da {1} a {2} parti separate; la parte maggiore da {3} a {4} {5}', { 0: selectedRow.label, 1: effetto.prima.parti, 2: effetto.dopo.parti, 3: effetto.prima.maggiore, 4: effetto.dopo.maggiore, 5: nomeNodi[1] }) }}<template v-if="effetto.isolati">{{ tr(', e {0} restano senza legami', { 0: volte(effetto.isolati, nomeNodi[0], nomeNodi[1]) }) }}</template>{{ tr('. Esperimento sulla vista: i dati non cambiano.') }}</p>
+            <p v-if="ponti && ponteScelto" class="ruolo-ponte">{{ ponteScelto.valore > 0 ? tr('Fa da ponte') : tr('Fa da porta verso il centro') }}: {{ descriviPonte(ponti, ponteScelto) }}.</p>
             <table v-if="avanzata" class="misure-nodo"><tbody>
-              <tr v-for="k in ['menzioni', 'inferite', ...MISURE_NODO, 'comunita']" :key="k"><td>{{ k }}</td><td class="num">{{ fmt((selectedRow as Record<string, unknown>)[k]) }}</td></tr>
+              <tr v-for="k in ['menzioni', 'inferite', ...MISURE_NODO, 'comunita']" :key="k"><td>{{ tr(k) }}</td><td class="num">{{ fmt((selectedRow as Record<string, unknown>)[k]) }}</td></tr>
             </tbody></table>
-            <RouterLink v-if="!visitatore" :to="{ name: 'scheda', params: { id: selectedRow.id } }">Apri la scheda</RouterLink>
+            <RouterLink v-if="!visitatore" :to="{ name: 'scheda', params: { id: selectedRow.id } }">{{ tr('Apri la scheda') }}</RouterLink>
           </template>
           <template v-else-if="dettaglioCoppia">
             <h2 class="luogo legame-titolo"><button type="button" class="link" @click="scegliLuogo(dettaglioCoppia.a)">{{ nomeLuogo(dettaglioCoppia.a) }}</button> –
               <button type="button" class="link" @click="scegliLuogo(dettaglioCoppia.b)">{{ nomeLuogo(dettaglioCoppia.b) }}</button></h2>
-            <p>{{ volte(dettaglioCoppia.persone.length, 'persona legata', 'persone legate') }} a entrambi i luoghi con i tipi di legame accesi.</p>
-            <p class="muted small titolo-primi">Chi li unisce, da chi è legato a meno luoghi</p>
+            <p>{{ tr('{0} a entrambi i luoghi con i tipi di legame accesi.', { 0: volte(dettaglioCoppia.persone.length, tr('persona legata'), tr('persone legate')) }) }}</p>
+            <p class="muted small titolo-primi">{{ tr('Chi li unisce, da chi è legato a meno luoghi') }}</p>
             <ul class="primi persone-coppia"><li v-for="p in dettaglioCoppia.persone.slice(0, 20)" :key="p.id">
-              <button type="button" class="link" @click="scegliNodo(String(p.id))">{{ nomePersona(p.id) }}</button>{{ ' ' }}<small class="muted">{{ volte(p.luoghi, 'luogo', 'luoghi') }}</small></li></ul>
-            <p v-if="dettaglioCoppia.persone.length > 20" class="muted small">E altre {{ dettaglioCoppia.persone.length - 20 }}.</p>
+              <button type="button" class="link" @click="scegliNodo(String(p.id))">{{ nomePersona(p.id) }}</button>{{ ' ' }}<small class="muted">{{ volte(p.luoghi, tr('luogo'), tr('luoghi')) }}</small></li></ul>
+            <p v-if="dettaglioCoppia.persone.length > 20" class="muted small">{{ tr('E altre {0}.', { 0: dettaglioCoppia.persone.length - 20 }) }}</p>
             <p class="avviso small">{{ SIGNIFICATO_RETE_LUOGHI }}</p>
           </template>
           <template v-else-if="luogoScelto">
             <h2 class="luogo">{{ luogoScelto.label }}</h2>
-            <p><template v-if="contaMenzioni && 'weight' in luogoScelto && luogoScelto.weight">Citato {{ volte(luogoScelto.weight, 'volta', 'volte') }} {{ q.persone.length ? 'con le persone scelte' : 'nell\'ambito' }}; </template>{{ volte(personeDelLuogo.size, 'persona legata', 'persone legate') }}
-              con i tipi di legame accesi.</p>
+            <p><template v-if="contaMenzioni && 'weight' in luogoScelto && luogoScelto.weight">{{ `${tr('Citato {0} {1};', { 0: volte(luogoScelto.weight, tr('volta'), tr('volte')), 1: q.persone.length ? tr('con le persone scelte') : tr('nell\'ambito') })} ` }}</template>{{ tr('{0} con i tipi di legame accesi.', { 0: volte(personeDelLuogo.size, tr('persona legata'), tr('persone legate')) }) }}</p>
             <template v-if="personeDelLuogo.size">
-              <p class="muted small titolo-primi">Persone legate</p>
+              <p class="muted small titolo-primi">{{ tr('Persone legate') }}</p>
               <ul class="primi"><li v-for="[id, t] in [...personeDelLuogo.entries()].slice(0, 10)" :key="id">
                 <span class="campione" :style="{ background: coloriTipiLuogo[tipoPrincipale(t)] }" aria-hidden="true"></span>
                 <button type="button" class="link" @click="scegliNodo(String(id))">{{ nomePersona(id) }}</button>{{ ' ' }}<small class="muted">{{ descrivi(t) }}</small></li></ul>
             </template>
             <template v-if="luoghiUniti.length">
-              <p class="muted small titolo-primi">Luoghi con più persone in comune</p>
+              <p class="muted small titolo-primi">{{ tr('Luoghi con più persone in comune') }}</p>
               <ul class="primi luoghi-uniti"><li v-for="[id, n] in luoghiUniti.slice(0, 8)" :key="id">
-                <button type="button" class="link" @click="scegliCoppia(luogoScelto.id, id)">{{ nomeLuogo(id) }}</button>{{ ' ' }}<small class="muted">{{ volte(n, 'persona', 'persone') }}</small></li></ul>
+                <button type="button" class="link" @click="scegliCoppia(luogoScelto.id, id)">{{ nomeLuogo(id) }}</button>{{ ' ' }}<small class="muted">{{ volte(n, tr('persona'), tr('persone')) }}</small></li></ul>
             </template>
-            <p v-if="relazioniInArrivo" class="small"><Rotella testo="Cerco le relazioni…" /></p>
+            <p v-if="relazioniInArrivo" class="small"><Rotella :testo="tr('Cerco le relazioni…')" /></p>
             <ProfiloLivelli v-if="profilo.length" :gruppi="profilo" :io="sceltoId" :disegnato="disegnato"
                             :altre="Math.max(0, relazioniSceltaTotale - relazioniScelta.length)" @apri="apriRelazione" />
-            <p v-if="tipiLuogoAccesi.has(COPRESENZA_LUOGO)" class="avviso small">Citati {{ UNIT_LABEL[q.unita] }} non vuol dire presenti nel luogo: l'autore può nominarli insieme per molte ragioni.</p>
-            <RouterLink v-if="!visitatore" :to="{ name: 'scheda', params: { id: luogoScelto.id } }">Apri la scheda del luogo</RouterLink>
+            <p v-if="tipiLuogoAccesi.has(COPRESENZA_LUOGO)" class="avviso small">{{ tr('Citati {0} non vuol dire presenti nel luogo: l\'autore può nominarli insieme per molte ragioni.', { 0: UNIT_LABEL[q.unita] }) }}</p>
+            <RouterLink v-if="!visitatore" :to="{ name: 'scheda', params: { id: luogoScelto.id } }">{{ tr('Apri la scheda del luogo') }}</RouterLink>
           </template>
-          <p v-else class="muted">Tocca una persona nel grafo o un luogo sulla mappa, o un legame per vederne tipi e prove; un clic sullo sfondo toglie
-            la scelta. Grafo e mappa si rispondono: chi scegli da una parte si accende dall'altra. Chi non è disegnato si cerca con «trova un nodo».</p>
-          <button v-if="selectedRow || luogoScelto || dettaglioLegame || dettaglioCoppia" type="button" class="link togli-sel" @click="togliSelezione">Togli la selezione</button>
+          <p v-else class="muted">{{ tr('Tocca una persona nel grafo o un luogo sulla mappa, o un legame per vederne tipi e prove; un clic sullo sfondo toglie la scelta. Grafo e mappa si rispondono: chi scegli da una parte si accende dall\'altra. Chi non è disegnato si cerca con «trova un nodo».') }}</p>
+          <button v-if="selectedRow || luogoScelto || dettaglioLegame || dettaglioCoppia" type="button" class="link togli-sel" @click="togliSelezione">{{ tr('Togli la selezione') }}</button>
         </template>
 
         <template v-else-if="pannello === 'misure' && avanzata">
-          <table class="statistiche"><caption class="sr-only">Statistiche della rete</caption>
+          <table class="statistiche"><caption class="sr-only">{{ tr('Statistiche della rete') }}</caption>
             <tbody><tr v-for="(v, k) in stats" :key="k"><td>{{ nomeStatistica(String(k)) }}</td><td class="num">{{ fmt(v) }}</td></tr></tbody></table>
           <table class="primi-misure">
-            <thead><tr><th>{{ soloPersone ? 'Persona' : 'Nodo' }}</th><th class="num">grado</th><th class="num">forza</th><th class="num">betw.</th></tr></thead>
+            <thead><tr><th>{{ soloPersone ? tr('Persona') : tr('Nodo') }}</th><th class="num">{{ tr('grado') }}</th><th class="num">{{ tr('forza') }}</th><th class="num">{{ tr('betw.') }}</th></tr></thead>
             <tbody><tr v-for="r in rows.slice(0, 15)" :key="r.id">
               <td><button type="button" class="link" @click="scegliNodo(String(r.id))">{{ r.label }}</button></td>
-              <td class="num">{{ fmt(r.grado) }}</td><td class="num">{{ fmt(r.forza) }}</td><td class="num">{{ Number(r.betweenness ?? 0).toFixed(3) }}</td></tr></tbody>
+              <td class="num">{{ fmt(r.grado) }}</td><td class="num">{{ fmt(r.forza) }}</td><td class="num">{{ decimali(Number(r.betweenness ?? 0), 3) }}</td></tr></tbody>
           </table>
           <template v-if="ponti?.ponti.length">
-            <p class="muted small titolo-primi">Ponti tra gruppi</p>
+            <p class="muted small titolo-primi">{{ tr('Ponti tra gruppi') }}</p>
             <ol class="primi ponti-gruppi"><li v-for="p in ponti.ponti.slice(0, 5)" :key="p.id">
               <button type="button" class="link" @click="scegliNodo(String(p.id))">{{ p.label }}</button>
               <small class="muted"> {{ descriviPonte(ponti, p) }}</small></li></ol>
           </template>
-          <p class="muted small">I primi 15 per {{ sortBy }}; la tabella completa è nella vista
-            <button type="button" class="link" @click="vs.mostra = 'analisi'">«Analisi»</button>.</p>
+          <p class="muted small">{{ tr('I primi 15 per {0}; la tabella completa è nella vista', { 0: tr(sortBy) }) }}
+            <button type="button" class="link" @click="vs.mostra = 'analisi'">{{ tr('«Analisi»') }}</button>.</p>
         </template>
         <LivelliRelazioni v-else-if="pannello === 'livelli' && avanzata" :parametri="exploreParams(q)" @scegli="scegliNodo(String($event))" />
       </div>
@@ -1921,28 +1883,27 @@ onBeforeUnmount(() => {
 
   <div v-if="esporta" class="velo" @click.self="esporta = false">
     <div class="dialogo" role="dialog" aria-modal="true" aria-labelledby="titolo-esporta">
-      <div class="testa-dialogo"><h2 id="titolo-esporta">Esporta ciò che vedi</h2>
-        <button ref="chiudiEsporta" type="button" class="togli" aria-label="Chiudi" @click="esporta = false">×</button></div>
+      <div class="testa-dialogo"><h2 id="titolo-esporta">{{ tr('Esporta ciò che vedi') }}</h2>
+        <button ref="chiudiEsporta" type="button" class="togli" :aria-label="tr('Chiudi')" @click="esporta = false">×</button></div>
       <section class="citazione" aria-labelledby="titolo-citazione">
-        <h3 id="titolo-citazione">Citazione</h3>
+        <h3 id="titolo-citazione">{{ tr('Citazione') }}</h3>
         <div class="azioni">
-          <label>Formato <select v-model="formato"><option v-for="f in FORMATI" :key="f.id" :value="f.id">{{ f.nome }}</option></select></label>
-          <button type="button" @click="copia(citazioneScelta, 'Citazione')">Copia la citazione</button>
-          <button type="button" class="secondary" @click="scaricaCitazione">Scarica la citazione</button>
+          <label>{{ tr('Formato') }} <select v-model="formato"><option v-for="f in FORMATI" :key="f.id" :value="f.id">{{ f.nome }}</option></select></label>
+          <button type="button" @click="copia(citazioneScelta, tr('Citazione'))">{{ tr('Copia la citazione') }}</button>
+          <button type="button" class="secondary" @click="scaricaCitazione">{{ tr('Scarica la citazione') }}</button>
         </div>
-        <pre tabindex="0" aria-label="Testo della citazione">{{ citazioneScelta }}</pre>
-        <p v-if="formato !== 'testo'" class="muted small">Si importa in Zotero e negli altri programmi di bibliografia che leggono {{ FORMATI.find(f => f.id === formato)?.nome }}.</p>
+        <pre tabindex="0" :aria-label="tr('Testo della citazione')">{{ citazioneScelta }}</pre>
+        <p v-if="formato !== 'testo'" class="muted small">{{ tr('Si importa in Zotero e negli altri programmi di bibliografia che leggono {0}.', { 0: FORMATI.find(f => f.id === formato)?.nome }) }}</p>
       </section>
       <div class="azioni">
-        <button type="button" @click="copia(indirizzoCompleto, 'Indirizzo')">Copia l'indirizzo</button>
-        <button type="button" class="secondary" @click="scaricaScheda">Scheda (testo)</button>
-        <button type="button" class="secondary" @click="scaricaNodi">Nodi (CSV)</button>
-        <button type="button" class="secondary" @click="scaricaLegami">Legami (CSV)</button>
+        <button type="button" @click="copia(indirizzoCompleto, tr('Indirizzo'))">{{ tr('Copia l\'indirizzo') }}</button>
+        <button type="button" class="secondary" @click="scaricaScheda">{{ tr('Scheda (testo)') }}</button>
+        <button type="button" class="secondary" @click="scaricaNodi">{{ tr('Nodi (CSV)') }}</button>
+        <button type="button" class="secondary" @click="scaricaLegami">{{ tr('Legami (CSV)') }}</button>
         <template v-if="saved && !STATIC"><a v-for="f in EXPORTS.slice(0, 2)" :key="f.code" :href="`/api/reti/${saved.id}/esporta/?formato=${f.code}`" class="export">{{ f.label }}</a></template>
       </div>
       <p v-if="esito" class="small" role="status">{{ esito }}</p>
-      <p class="muted small">Si esporta la rete disegnata, con le scelte attive. L'indirizzo riapre questa vista; versioni delle fonti e
-        impronta dicono su quali dati è stata calcolata.</p>
+      <p class="muted small">{{ tr('Si esporta la rete disegnata, con le scelte attive. L\'indirizzo riapre questa vista; versioni delle fonti e impronta dicono su quali dati è stata calcolata.') }}</p>
       <dl class="scheda">
         <template v-for="[k, v] in scheda" :key="k"><dt>{{ k }}</dt><dd>{{ v }}</dd></template>
       </dl>

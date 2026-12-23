@@ -1,6 +1,7 @@
 // Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516), AGPL-3.0-or-later
 // Temi tipografici dell'interfaccia: caratteri liberi (SIL Open Font License) inclusi nel portale,
 // nessun servizio esterno. Il tema scelto resta nel browser di chi consulta.
+import { tr } from './lingua'
 import { ref } from 'vue'
 
 // solo alfabeto latino ed esteso (lingue romanze, latino medievale, nomi tedeschi e slavi): file più leggeri
@@ -32,10 +33,10 @@ import '@fontsource/ibm-plex-mono/latin-400.css'
 import '@fontsource/ibm-plex-mono/latin-ext-400.css'
 
 export const TEMI = [
-  { id: 'rubrica', nome: 'Rubrica', descrizione: 'Alegreya Sans; titoli in maiuscoletto rubricati' },
-  { id: 'leggibile', nome: 'Leggibile', descrizione: 'Atkinson Hyperlegible Next, corpo grande, collegamenti sottolineati' },
-  { id: 'notturno', nome: 'Notturno', descrizione: 'Fondo scuro, Source Sans 3' },
-  { id: 'classico', nome: 'Classico', descrizione: 'Georgia per i titoli, caratteri di sistema' },
+  { id: 'rubrica', nome: tr('Rubrica'), descrizione: tr('Alegreya Sans; titoli in maiuscoletto rubricati') },
+  { id: 'leggibile', nome: tr('Leggibile'), descrizione: tr('Atkinson Hyperlegible Next, corpo grande, collegamenti sottolineati') },
+  { id: 'notturno', nome: tr('Notturno'), descrizione: tr('Fondo scuro, Source Sans 3') },
+  { id: 'classico', nome: tr('Classico'), descrizione: tr('Georgia per i titoli, caratteri di sistema') },
 ] as const
 export type Tema = (typeof TEMI)[number]['id']
 

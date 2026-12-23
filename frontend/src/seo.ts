@@ -3,10 +3,10 @@
 // backend/config/seo.py); qui la si tiene coerente quando si passa da una pagina all'altra senza ricaricare.
 // Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516), AGPL-3.0-or-later
 import { STATIC } from './api'
+import { LINGUA, LINGUE, conLingua, tr } from './lingua'
 
 export const PORTALE = 'Medieval Sources Network'
-export const DESCRIZIONE_PORTALE = 'Reti sociali nelle fonti medievali del Mezzogiorno: persone, luoghi e gruppi citati '
-  + 'nelle edizioni digitali, con il testo, le schede e le reti esplorabili.'
+export const DESCRIZIONE_PORTALE = tr('Reti sociali nelle fonti medievali del Mezzogiorno: persone, luoghi e gruppi citati nelle edizioni digitali, con il testo, le schede e le reti esplorabili.')
 const DESCRIZIONE_MAX = 160
 
 export interface Testata {
@@ -14,6 +14,8 @@ export interface Testata {
   descrizione?: string
   /** percorso canonico (es. /schede/12); assente = la pagina non va indicizzata */
   canonico?: string | null
+  /** la pagina ha un indirizzo in ogni lingua (REQ-NF-22); le altre esistono solo in italiano */
+  tradotta?: boolean
 }
 
 export function accorcia(testo: string, limite = DESCRIZIONE_MAX): string {
@@ -41,6 +43,17 @@ function canonico(href: string | null) {
   el.href = href
 }
 
+/** Le versioni della pagina nelle altre lingue, come le scrive il server (backend/config/seo.py). */
+function alternative(percorso: string | null) {
+  document.head.querySelectorAll('link[rel="alternate"][hreflang]').forEach(e => e.remove())
+  if (percorso === null) return
+  for (const [lingua, p] of [...LINGUE.map(l => [l.id, conLingua(percorso, l.id)]), ['x-default', percorso]]) {
+    const el = document.createElement('link')
+    el.rel = 'alternate'; el.hreflang = lingua; el.href = new URL(p, window.location.origin).href
+    document.head.appendChild(el)
+  }
+}
+
 export function impostaTesta(t: Testata) {
   const titolo = titoloCompleto(t.titolo)
   const descrizione = accorcia(t.descrizione ?? DESCRIZIONE_PORTALE)
@@ -50,8 +63,9 @@ export function impostaTesta(t: Testata) {
   meta('property', 'og:description', descrizione)
   // la versione dimostrativa non ha indirizzi propri: niente canonico, e non si indicizza
   const indicizza = !STATIC && t.canonico != null
-  const url = indicizza ? new URL(t.canonico!, window.location.origin).href : null
+  const url = indicizza ? new URL(t.tradotta ? conLingua(t.canonico!, LINGUA) : t.canonico!, window.location.origin).href : null
   canonico(url)
+  alternative(indicizza && t.tradotta ? t.canonico! : null)
   meta('property', 'og:url', url)
   meta('name', 'robots', indicizza ? null : 'noindex, follow')
 }

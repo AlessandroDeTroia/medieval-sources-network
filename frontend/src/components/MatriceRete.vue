@@ -3,6 +3,7 @@
      l'ordine delle righe non faccia sbagliare la grandezza della rete (Ren et al. 2019).
      Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516). -->
 <script setup lang="ts">
+import { tr } from '../lingua'
 import { computed } from 'vue'
 import type { GraphData } from '../api'
 import { breve, matrice, type OrdineMatrice } from '../esplora'
@@ -17,27 +18,26 @@ function classe(w: number, i: number, j: number) {
   if (!w) return ''
   return w >= Math.max(3, massimo.value * .6) ? 'forte' : w > 1 ? 'medio' : 'debole'
 }
-const NOMI: Record<OrdineMatrice, string> = { gruppo: 'gruppo', grado: 'numero di legami', nome: 'nome' }
+const NOMI: Record<OrdineMatrice, string> = { gruppo: tr('gruppo'), grado: tr('numero di legami'), nome: tr('nome') }
 </script>
 
 <template>
   <div class="matrice">
     <div class="testa">
-      <p class="muted small">Le {{ m.mostrate }} persone più collegate su {{ m.totale }} con almeno un legame, ordinate per
-        {{ NOMI[ordine] }}: ogni casella colorata è un legame, più scura se ripetuto.</p>
-      <label v-if="scegliOrdine" class="ordine">Ordina per
-        <select :value="ordine" aria-label="Ordine della matrice" @change="emit('ordine', ($event.target as HTMLSelectElement).value as OrdineMatrice)">
-          <option value="gruppo">gruppo</option><option value="grado">numero di legami</option><option value="nome">nome</option>
+      <p class="muted small">{{ tr('Le {0} persone più collegate su {1} con almeno un legame, ordinate per {2}: ogni casella colorata è un legame, più scura se ripetuto.', { 0: m.mostrate, 1: m.totale, 2: NOMI[ordine] }) }}</p>
+      <label v-if="scegliOrdine" class="ordine">{{ tr('Ordina per') }}
+        <select :value="ordine" :aria-label="tr('Ordine della matrice')" @change="emit('ordine', ($event.target as HTMLSelectElement).value as OrdineMatrice)">
+          <option value="gruppo">{{ tr('gruppo') }}</option><option value="grado">{{ tr('numero di legami') }}</option><option value="nome">{{ tr('nome') }}</option>
         </select></label>
     </div>
     <div class="scorri">
-      <table :aria-label="`Matrice delle adiacenze di ${m.mostrate} persone`">
+      <table :aria-label="tr('Matrice delle adiacenze di {0} persone', { 0: m.mostrate })">
         <thead><tr><th></th><th v-for="c in m.righe" :key="c.id" scope="col" class="colonna" :title="c.label"><span>{{ breve(c.label) }}</span></th></tr></thead>
         <tbody>
           <tr v-for="(r, i) in m.righe" :key="r.id" :class="{ scelta: String(r.id) === selected }">
             <th scope="row"><button type="button" class="link" @click="emit('select', String(r.id))">{{ breve(r.label) }}</button></th>
             <td v-for="(w, j) in m.celle[i]" :key="j" :class="classe(w, i, j)"
-                :title="i === j ? r.label : `${r.label} – ${m.righe[j].label}${w ? `: ${w}` : ': nessun legame'}`"></td>
+                :title="i === j ? r.label : `${r.label} – ${m.righe[j].label}${w ? `: ${w}` : tr(': nessun legame')}`"></td>
           </tr>
         </tbody>
       </table>

@@ -4,6 +4,7 @@
      cancelleria angioina) si cerca per nome e aggiunge in un colpo tutte le sue fonti (REQ-UI-27).
      Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516), AGPL-3.0-or-later -->
 <script setup lang="ts">
+import { tr } from '../lingua'
 import { computed, ref } from 'vue'
 
 export interface EdizioneScelta { id: number; titolo: string; portale: string; tipo: string }
@@ -34,7 +35,7 @@ const gruppiTrovati = computed(() => {
     .filter(g => g.mancano.length && g.nome.toLowerCase().includes(t))
 })
 function aggiungiGruppo(g: { mancano: number[] }) { for (const id of g.mancano) emit('aggiungi', id); testo.value = '' }
-const nome = (id: number) => props.edizioni.find(e => e.id === id)?.titolo ?? `edizione ${id}`
+const nome = (id: number) => props.edizioni.find(e => e.id === id)?.titolo ?? tr('edizione {id}', { id })
 function aggiungi(id: number) { emit('aggiungi', id); testo.value = '' }
 function prima() {
   if (gruppiTrovati.value.length) aggiungiGruppo(gruppiTrovati.value[0])
@@ -44,22 +45,22 @@ function prima() {
 
 <template>
   <div class="scegli-fonti">
-    <ul v-if="scelte.length && !nascondiScelte" class="scelte" aria-label="Fonti scelte">
+    <ul v-if="scelte.length && !nascondiScelte" class="scelte" :aria-label="tr('Fonti scelte')">
       <li v-for="id in scelte" :key="id">
         <span>{{ nome(id) }}</span>
-        <button type="button" class="togli" :aria-label="`Togli ${nome(id)}`" :title="`Togli ${nome(id)}`" @click="emit('togli', id)">×</button>
+        <button type="button" class="togli" :aria-label="tr('Togli {0}', { 0: nome(id) })" :title="tr('Togli {0}', { 0: nome(id) })" @click="emit('togli', id)">×</button>
       </li>
     </ul>
-    <p v-else-if="!nascondiScelte" class="tutte small">Tutte le fonti <span class="muted">({{ inArrivo ? '…' : edizioni.length }})</span></p>
-    <input v-model="testo" type="search" :placeholder="segnaposto ?? (scelte.length ? 'aggiungi un\'altra fonte o un gruppo' : 'cerca una fonte o un gruppo')"
-           aria-label="Cerca una fonte" :aria-busy="inArrivo" autocomplete="off" @keydown.enter.prevent="prima" />
-    <ul v-if="trovate.length || gruppiTrovati.length" class="trovate" aria-label="Fonti trovate">
+    <p v-else-if="!nascondiScelte" class="tutte small">{{ tr('Tutte le fonti') }} <span class="muted">({{ inArrivo ? '…' : edizioni.length }})</span></p>
+    <input v-model="testo" type="search" :placeholder="segnaposto ?? (scelte.length ? tr('aggiungi un\'altra fonte o un gruppo') : tr('cerca una fonte o un gruppo'))"
+           :aria-label="tr('Cerca una fonte')" :aria-busy="inArrivo" autocomplete="off" @keydown.enter.prevent="prima" />
+    <ul v-if="trovate.length || gruppiTrovati.length" class="trovate" :aria-label="tr('Fonti trovate')">
       <li v-for="g in gruppiTrovati" :key="`g${g.id}`" class="gruppo"><button type="button" class="link" @click="aggiungiGruppo(g)">
-        <strong>{{ g.nome }}</strong> <small class="muted">· gruppo · {{ g.mancano.length === 1 ? '1 fonte' : `${g.mancano.length} fonti` }}</small></button></li>
+        <strong>{{ g.nome }}</strong> <small class="muted">{{ tr('· gruppo · {0}', { 0: g.mancano.length === 1 ? tr('1 fonte') : tr('{0} fonti', { 0: g.mancano.length }) }) }}</small></button></li>
       <li v-for="e in trovate" :key="e.id"><button type="button" class="link" @click="aggiungi(e.id)">{{ e.titolo }}
         <small class="muted">· {{ tipo(e.tipo) }} · {{ e.portale }}</small></button></li>
     </ul>
-    <p v-else-if="testo.trim() && !inArrivo" class="muted small">Nessuna fonte con queste parole<template v-if="edizioni.length"> tra le {{ edizioni.length }} disponibili</template>.</p>
+    <p v-else-if="testo.trim() && !inArrivo" class="muted small">{{ tr('Nessuna fonte con queste parole') }}<template v-if="edizioni.length">{{ ` ${tr('tra le {0} disponibili', { 0: edizioni.length })}` }}</template>.</p>
   </div>
 </template>
 

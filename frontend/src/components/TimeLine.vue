@@ -9,6 +9,7 @@
      basso, che mostra sempre tutto l'arco e dove ci si trova. Trascinando sulle colonne si sceglie il periodo. La
      finestra non cambia la rete: solo il periodo la cambia. -->
 <script setup lang="ts">
+import { LOCALE, tr } from '../lingua'
 import { CalendarCheck, ChevronLeft, ChevronRight, Maximize2, ScanSearch, ZoomIn, ZoomOut } from 'lucide-vue-next'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { ANNI_MINIMI, ampiezza, dentro, ingrandisci, intorno, passoTacche, sposta, uguali, type Finestra } from '../tempo'
@@ -77,7 +78,7 @@ const pers = computed(() => new Map((props.persona ?? []).map(s => [s.anno, s.me
 /** L'altezza si misura sugli anni in vista: ingrandendo si leggono anche gli anni con pochi documenti. */
 const maxDocs = computed(() => Math.max(1e-9, ...years.value.map(y => (docs.value.get(y) ?? 0) + (eredi.value.get(y) ?? 0))))
 const h = (v: number) => v / maxDocs.value * (H.value - PAD.value - SU.value)
-const fmt = (v: number) => v.toLocaleString('it-IT', { maximumFractionDigits: 2 })
+const fmt = (v: number) => v.toLocaleString(LOCALE, { maximumFractionDigits: 2 })
 const maxPers = computed(() => Math.max(1e-9, ...years.value.map(y => pers.value.get(y) ?? 0)))
 const step = computed(() => (W.value - 2 * PAD.value) / Math.max(1, years.value.length))
 const x = (i: number) => PAD.value + i * step.value
@@ -202,8 +203,7 @@ function lasciaInsieme() { presa = null }
 const intervallo = (f: Finestra) => f.da === f.a ? String(f.da) : `${f.da}–${f.a}`
 function descrivi(y: number): string {
   const e = eredi.value.get(y)
-  return `${y}: ${fmt(docs.value.get(y) ?? 0)} documenti datati${e ? ` · ${fmt(e)} con data ereditata` : ''}`
-    + (props.persona?.length ? ` · ${fmt(pers.value.get(y) ?? 0)} menzioni ${(props.quante ?? 1) > 1 ? 'delle persone scelte' : 'della persona'}` : '')
+  return tr('{y}: {1} documenti datati{2}{3}', { y, 1: fmt(docs.value.get(y) ?? 0), 2: e ? ` ${tr('· {0} con data ereditata', { 0: fmt(e) })}` : '', 3: (props.persona?.length ? ` ${tr('· {0} menzioni {1}', { 0: fmt(pers.value.get(y) ?? 0), 1: (props.quante ?? 1) > 1 ? tr('delle persone scelte') : tr('della persona') })}` : '') })
 }
 const banda = computed(() => {
   const p = tratto.value ?? periodo.value, f = finestra.value
@@ -218,24 +218,24 @@ const banda = computed(() => {
     <template v-if="years.length">
       <div class="barra">
         <p class="letto">
-          <template v-if="tratto"><strong>{{ intervallo(tratto) }}</strong> · lascia per scegliere il periodo</template>
+          <template v-if="tratto"><strong>{{ intervallo(tratto) }}</strong> {{ tr('· lascia per scegliere il periodo') }}</template>
           <template v-else-if="sotto !== null">{{ descrivi(sotto) }}</template>
-          <template v-else>In vista <strong>{{ intervallo(finestra!) }}</strong><template v-if="periodo"> · periodo scelto <strong>{{ intervallo(periodo) }}</strong></template></template>
+          <template v-else>{{ tr('In vista') }} <strong>{{ intervallo(finestra!) }}</strong><template v-if="periodo">{{ ` ${tr('· periodo scelto')}` }} <strong>{{ intervallo(periodo) }}</strong></template></template>
         </p>
-        <div v-if="zoomabile" class="zoom" role="group" aria-label="Zoom della linea del tempo">
+        <div v-if="zoomabile" class="zoom" role="group" :aria-label="tr('Zoom della linea del tempo')">
           <!-- lo zoom non cambia la rete: chi ha stretto la finestra pensando di sì ha qui il passo che manca (REQ-ANA-31) -->
-          <IconaAzione v-if="ingrandita && !(periodo && uguali(periodo, finestra!))" class="usa-vista" :icona="CalendarCheck" testo="Usa questi anni" lato="destra" variante="tenue"
-                       :etichetta="`Calcola la rete sugli anni in vista: ${intervallo(finestra!)}`" @click="emit('period', finestra!.da, finestra!.a)" />
-          <IconaAzione :icona="ChevronLeft" etichetta="Anni precedenti" variante="tenue" lato="destra" :disabilitato="finestra!.da === limiti!.da" @click="scorri(-1)" />
-          <IconaAzione :icona="ZoomOut" etichetta="Riduci: più anni in vista" variante="tenue" lato="destra" :disabilitato="!ingrandita" @click="zoom(2)" />
-          <IconaAzione :icona="ZoomIn" etichetta="Ingrandisci: meno anni in vista" variante="tenue" lato="destra" :disabilitato="ampiezza(finestra!) <= ANNI_MINIMI" @click="zoom(0.5, periodo && banda ? (Math.max(periodo.da, finestra!.da) + Math.min(periodo.a, finestra!.a)) / 2 : undefined)" />
-          <IconaAzione :icona="ChevronRight" etichetta="Anni seguenti" variante="tenue" lato="destra" :disabilitato="finestra!.a === limiti!.a" @click="scorri(1)" />
-          <IconaAzione v-if="periodo" :icona="ScanSearch" etichetta="Ingrandisci sul periodo scelto" variante="tenue" lato="destra" @click="guarda(intorno(periodo, limiti!))" />
-          <IconaAzione :icona="Maximize2" :etichetta="`Tutto l'arco: ${intervallo(limiti!)}`" variante="tenue" lato="destra" :disabilitato="!ingrandita" @click="scelta = null" />
+          <IconaAzione v-if="ingrandita && !(periodo && uguali(periodo, finestra!))" class="usa-vista" :icona="CalendarCheck" :testo="tr('Usa questi anni')" lato="destra" variante="tenue"
+                       :etichetta="tr('Calcola la rete sugli anni in vista: {0}', { 0: intervallo(finestra!) })" @click="emit('period', finestra!.da, finestra!.a)" />
+          <IconaAzione :icona="ChevronLeft" :etichetta="tr('Anni precedenti')" variante="tenue" lato="destra" :disabilitato="finestra!.da === limiti!.da" @click="scorri(-1)" />
+          <IconaAzione :icona="ZoomOut" :etichetta="tr('Riduci: più anni in vista')" variante="tenue" lato="destra" :disabilitato="!ingrandita" @click="zoom(2)" />
+          <IconaAzione :icona="ZoomIn" :etichetta="tr('Ingrandisci: meno anni in vista')" variante="tenue" lato="destra" :disabilitato="ampiezza(finestra!) <= ANNI_MINIMI" @click="zoom(0.5, periodo && banda ? (Math.max(periodo.da, finestra!.da) + Math.min(periodo.a, finestra!.a)) / 2 : undefined)" />
+          <IconaAzione :icona="ChevronRight" :etichetta="tr('Anni seguenti')" variante="tenue" lato="destra" :disabilitato="finestra!.a === limiti!.a" @click="scorri(1)" />
+          <IconaAzione v-if="periodo" :icona="ScanSearch" :etichetta="tr('Ingrandisci sul periodo scelto')" variante="tenue" lato="destra" @click="guarda(intorno(periodo, limiti!))" />
+          <IconaAzione :icona="Maximize2" :etichetta="tr('Tutto l\'arco: {0}', { 0: intervallo(limiti!) })" variante="tenue" lato="destra" :disabilitato="!ingrandita" @click="scelta = null" />
         </div>
       </div>
       <svg ref="disegno" class="colonne" :viewBox="`0 0 ${W} ${H}`" role="img"
-           :aria-label="`Documenti per anno dal ${years[0]} al ${years[years.length - 1]}`"
+           :aria-label="tr('Documenti per anno dal {0} al {1}', { 0: years[0], 1: years[years.length - 1] })"
            @wheel="rotella" @pointerdown="premi" @pointermove="muovi" @pointerup="lascia" @pointercancel="annulla" @pointerleave="esci">
         <rect v-if="banda" :x="banda.x" :width="banda.w" :y="SU - 6" :height="H - PAD - SU + 6" class="banda" />
         <g v-for="(y, i) in years" :key="y" class="year" @click="pick(y, $event)">
@@ -266,18 +266,13 @@ const banda = computed(() => {
         <rect v-for="y in [finestra!.da, finestra!.a + 1]" :key="y" class="maniglia" :x="xi(y) - 2.5" y="1" width="5" :height="HI - 11" rx="1.5" />
       </svg>
     </template>
-    <p v-else class="muted">Nessun documento datato nell'ambito scelto.</p>
+    <p v-else class="muted">{{ tr('Nessun documento datato nell\'ambito scelto.') }}</p>
     <figcaption class="muted">
       <!-- compatta: la spiegazione si apre a richiesta; altrimenti è sempre aperta e il titoletto non si vede -->
-      <details :open="!(compatta || tocco) || undefined"><summary>Come si legge</summary>Documenti per anno, con il peso aoristico: un atto datato a un intervallo di più anni si ripartisce su di essi
-      (Ratcliffe 2000).<template v-if="conEredi"> In chiaro e tratteggiati, sopra i datati, i documenti senza data propria
-      con la data ereditata dalla fonte o dalla raccolta: si spalmano su tutti gli anni dell'opera, quindi riempiono la
-      linea ma non dicono quando accadde ciò che raccontano.{{ ereditate ? ' Sono nel periodo scelto.' : ' Non entrano nel periodo se non lo chiedi.' }}</template><template v-if="persona?.length"> La linea segna le menzioni {{ (quante ?? 1) > 1 ? 'delle persone scelte, sommate' : 'della persona scelta' }}.</template>
-      <template v-if="fonti">{{ ' ' }}{{ fonti === 1 ? 'I dati vengono da 1 fonte collegata' : `I dati vengono da ${fonti} fonti collegate` }}: quelle scollegate non contano.</template>
-      <template v-if="tocco">Tocca un anno, o trascina il dito sulle colonne, per scegliere il periodo.</template><template v-else>Clic su un anno per sceglierlo come periodo; Maiusc+clic per estenderlo; trascina sulle colonne per scegliere più anni.</template>
-      <template v-if="zoomabile">Per ingrandire: {{ tocco ? '' : compatta ? 'la rotellina, ' : 'Ctrl (o Cmd) e la rotellina, ' }}i pulsanti, o la striscia in basso, che mostra tutto l'arco (altezze attenuate):
-      trascinane i bordi per stringere gli anni in vista, il centro per spostarti. L'altezza delle colonne si misura sugli anni in vista;
-      lo zoom non cambia la rete, il periodo sì: «Usa questi anni» sceglie come periodo gli anni in vista.</template></details>
+      <details :open="!(compatta || tocco) || undefined"><summary>{{ tr('Come si legge') }}</summary>{{ tr('Documenti per anno, con il peso aoristico: un atto datato a un intervallo di più anni si ripartisce su di essi (Ratcliffe 2000).') }}<template v-if="conEredi">{{ ` ${tr('In chiaro e tratteggiati, sopra i datati, i documenti senza data propria con la data ereditata dalla fonte o dalla raccolta: si spalmano su tutti gli anni dell\'opera, quindi riempiono la linea ma non dicono quando accadde ciò che raccontano.{0}', { 0: ereditate ? ` ${tr('Sono nel periodo scelto.')}` : ` ${tr('Non entrano nel periodo se non lo chiedi.')}` })}` }}</template><template v-if="persona?.length">{{ ` ${tr('La linea segna le menzioni {0}.', { 0: (quante ?? 1) > 1 ? tr('delle persone scelte, sommate') : tr('della persona scelta') })}` }}</template>
+      <template v-if="fonti">{{ tr('{0}{1}: quelle scollegate non contano.', { 0: ' ', 1: fonti === 1 ? tr('I dati vengono da 1 fonte collegata') : tr('I dati vengono da {fonti} fonti collegate', { fonti }) }) }}</template>
+      <template v-if="tocco">{{ tr('Tocca un anno, o trascina il dito sulle colonne, per scegliere il periodo.') }}</template><template v-else>{{ tr('Clic su un anno per sceglierlo come periodo; Maiusc+clic per estenderlo; trascina sulle colonne per scegliere più anni.') }}</template>
+      <template v-if="zoomabile">{{ tr('Per ingrandire: {0}i pulsanti, o la striscia in basso, che mostra tutto l\'arco (altezze attenuate): trascinane i bordi per stringere gli anni in vista, il centro per spostarti. L\'altezza delle colonne si misura sugli anni in vista; lo zoom non cambia la rete, il periodo sì: «Usa questi anni» sceglie come periodo gli anni in vista.', { 0: tocco ? '' : compatta ? `${tr('la rotellina,')} ` : `${tr('Ctrl (o Cmd) e la rotellina,')} ` }) }}</template></details>
     </figcaption>
   </figure>
 </template>

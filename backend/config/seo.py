@@ -14,7 +14,10 @@ Scelte e fondamenti (dettagli in docs/seo.md):
 - mappe del sito secondo il protocollo sitemaps.org, al più 50 000 indirizzi per file (Schonfeld e Shivakumar 2009,
   doi:10.1145/1526709.1526842);
 - robots.txt secondo RFC 9309 (doi:10.17487/RFC9309): fuori le pagine di servizio, tutto fuori nelle installazioni
-  ad accesso riservato.
+  ad accesso riservato;
+- un indirizzo per lingua (/en/, /de/, /fr/; senza prefisso è italiano), con la testata tradotta e le versioni collegate
+  tra loro con hreflang, nella pagina e nelle mappe (REQ-NF-22; RFC 8288, doi:10.17487/RFC8288). Le sezioni non
+  tradotte hanno come indirizzo canonico quello italiano.
 
 Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516), AGPL-3.0-or-later
 """
@@ -35,6 +38,7 @@ from apps.factoids.models import Mention
 from apps.prosopography.models import Entity, ExternalId
 from apps.sources import versioni
 from apps.sources.models import Source, SourceVersion
+from config.lingue import LINGUE, TRADOTTE, con_lingua, separa, tr
 
 PORTALE = "Medieval Sources Network"
 PER_FILE = 50_000          # limite del protocollo sitemaps.org per ogni file
@@ -72,6 +76,8 @@ class Testata:
     dati: list[dict] = field(default_factory=list)
     intestazione: str = ""               # titolo visibile senza JavaScript
     collegamenti: list[tuple[str, str]] = field(default_factory=list)
+    lingua: str = "it"
+    tradotta: bool = False               # la pagina ha un indirizzo in ogni lingua (REQ-NF-22)
 
 
 def base(request) -> str:
@@ -103,11 +109,11 @@ def _autore() -> dict:
     return {"@type": "Person", "name": p["author"], "email": p["email"], "sameAs": p["orcid"]}
 
 
-def _sito(radice: str) -> dict:
+def _sito(radice: str, lingua: str = "it") -> dict:
     p = settings.MSN_PROJECT
     return {
-        "@type": "WebSite", "@id": f"{radice}/#sito", "name": PORTALE, "url": f"{radice}/", "inLanguage": "it",
-        "description": DESCRIZIONE_PORTALE, "creator": _autore(),
+        "@type": "WebSite", "@id": f"{radice}/#sito", "name": PORTALE, "url": f"{radice}/", "inLanguage": list(LINGUE),
+        "description": tr(DESCRIZIONE_PORTALE, lingua), "creator": _autore(),
         "contributor": {"@type": "Person", "name": p["collaborazione"]["nome"].removeprefix("prof. "),
                         "honorificPrefix": "prof.", "url": p["collaborazione"]["url"]},
         "isPartOf": {"@type": "ResearchProject", "name": p["progetto"]["nome"], "url": p["progetto"]["url"]},
@@ -119,15 +125,18 @@ def _fonti_attive() -> int:
     return Source.objects.filter(attiva=True).count()
 
 
-def _home(radice: str) -> Testata:
+def _home(radice: str, lingua: str) -> Testata:
     """La pagina iniziale presenta il progetto (REQ-UI-49): nessun dato del portale, si legge anche se è riservato."""
-    pagina = {"@type": "AboutPage", "name": "Il progetto", "url": f"{radice}/", "inLanguage": "it",
-              "about": {"@id": f"{radice}/#sito"}}
-    altre = [("/fonti", "Fonti e corpus"), ("/schede", "Schede di persone, luoghi e gruppi")]
-    return Testata(f"{PORTALE} – reti sociali nelle fonti medievali",
-                   _accorcia("Che cos'è Medieval Sources Network, perché esiste, chi lo fa e come si lega a CESURA, Textor e Mezzogiorno medievale."), "/", dati=[_sito(radice), pagina], intestazione=PORTALE,
-                   # con il portale riservato le altre sezioni non sono aperte: niente collegamenti
-                   collegamenti=[("/esplora", "Esplora le reti"), *([] if _riservato() else altre)])
+    pagina = {"@type": "AboutPage", "name": tr("Il progetto", lingua), "url": f"{radice}{con_lingua('/', lingua)}",
+              "inLanguage": lingua, "about": {"@id": f"{radice}/#sito"}}
+    # le altre sezioni sono solo in italiano; con il portale riservato non sono aperte: niente collegamenti
+    altre = [] if _riservato() or lingua != "it" else [("/fonti", "Fonti e corpus"),
+                                                       ("/schede", "Schede di persone, luoghi e gruppi")]
+    return Testata(tr(f"{PORTALE} – reti sociali nelle fonti medievali", lingua),
+                   _accorcia(tr("Che cos'è Medieval Sources Network, perché esiste, chi lo fa e come si lega a CESURA, "
+                                "Textor e Mezzogiorno medievale.", lingua)),
+                   "/", dati=[_sito(radice, lingua), pagina], intestazione=PORTALE,
+                   collegamenti=[(con_lingua("/esplora", lingua), tr("Esplora le reti", lingua)), *altre])
 
 
 def _fonti(radice: str) -> Testata:
@@ -213,16 +222,25 @@ def _lettore(radice: str, pk: int) -> Testata:
 
 
 def testata_per(percorso: str, radice: str) -> Testata:
+    """La testata di un indirizzo nella sua lingua; una sezione non tradotta resta in italiano, col canonico italiano."""
+    lingua, percorso = separa(percorso)
     percorso = "/" + percorso.strip("/") if percorso.strip("/") else "/"
-    if percorso in SEMPRE_APERTE:
-        nome, descrizione = SEMPRE_APERTE[percorso]
-        return Testata(f"{nome} – {PORTALE}", _accorcia(descrizione), indicizza=False, intestazione=nome)
     if percorso == "/progetto":        # primo indirizzo della presentazione, ora pagina iniziale
         percorso = "/"
+    tradotta = percorso in TRADOTTE
+    t = _testata(percorso, radice, lingua if tradotta else "it")
+    t.lingua, t.tradotta = lingua if tradotta else "it", tradotta
+    return t
+
+
+def _testata(percorso: str, radice: str, lingua: str) -> Testata:
+    if percorso in SEMPRE_APERTE:
+        nome, descrizione = (tr(x, lingua) for x in SEMPRE_APERTE[percorso])
+        return Testata(f"{nome} – {PORTALE}", _accorcia(descrizione), indicizza=False, intestazione=nome)
     if _riservato() and not (percorso in APERTE and _esplora_pubblica()):
         return Testata(PORTALE, "Portale ad accesso riservato: la consultazione completa richiede un account.", indicizza=False)
     if percorso == "/":
-        return _home(radice)
+        return _home(radice, lingua)
     if percorso == "/fonti":
         return _fonti(radice)
     if percorso == "/schede":
@@ -231,11 +249,11 @@ def testata_per(percorso: str, radice: str) -> Testata:
                                  "fonti medievali: nomi, varianti, documenti e legami."), "/schede",
                        intestazione="Schede di persone, luoghi e gruppi", collegamenti=[("/", PORTALE)])
     if percorso == "/esplora":
-        return Testata(f"Esplora le reti sociali delle fonti – {PORTALE}",
-                       _accorcia("Chi compare con chi nelle fonti medievali: reti di co-presenza nei documenti, per "
-                                 "periodo, luogo e fonte, con misure e mappa."), "/esplora",
-                       intestazione="Esplora le reti",
-                       collegamenti=[("/", PORTALE)])
+        return Testata(f"{tr('Esplora le reti sociali delle fonti', lingua)} – {PORTALE}",
+                       _accorcia(tr("Chi compare con chi nelle fonti medievali: reti di co-presenza nei documenti, per "
+                                    "periodo, luogo e fonte, con misure e mappa.", lingua)), "/esplora",
+                       intestazione=tr("Esplora le reti", lingua),
+                       collegamenti=[(con_lingua("/", lingua), PORTALE)])
     if percorso == "/bibliografia":
         return Testata(f"Bibliografia per temi – {PORTALE}",
                        _accorcia("Gli studi su cui si fonda il portale, ordinati per temi: reti e storia, fonti "
@@ -257,20 +275,29 @@ def _json_ld(dati: list[dict]) -> str:
     return testo.replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
 
 
+def _versioni(percorso: str, radice: str) -> list[tuple[str, str]]:
+    """Gli indirizzi della stessa pagina in ogni lingua; x-default, per le altre lingue, è quello italiano."""
+    return [*((x, f"{radice}{con_lingua(percorso, x)}") for x in LINGUE), ("x-default", f"{radice}{percorso}")]
+
+
 def html_testata(t: Testata, radice: str) -> str:
     righe = [f"<title>{escape(t.titolo)}</title>",
              f'<meta name="description" content="{escape(t.descrizione)}" />']
     if not t.indicizza:
         righe.append('<meta name="robots" content="noindex, follow" />')
         return "\n    ".join(righe)
-    url = f"{radice}{t.percorso}"
+    url = f"{radice}{con_lingua(t.percorso, t.lingua)}"
     righe += [f'<link rel="canonical" href="{escape(url)}" />',
+              *(f'<link rel="alternate" hreflang="{x}" href="{escape(u)}" />'
+                for x, u in (_versioni(t.percorso, radice) if t.tradotta else [])),
               f'<meta property="og:type" content="{t.tipo_og}" />',
               f'<meta property="og:site_name" content="{PORTALE}" />',
               f'<meta property="og:title" content="{escape(t.titolo)}" />',
               f'<meta property="og:description" content="{escape(t.descrizione)}" />',
               f'<meta property="og:url" content="{escape(url)}" />',
-              '<meta property="og:locale" content="it_IT" />',
+              f'<meta property="og:locale" content="{LINGUE[t.lingua]}" />',
+              *(f'<meta property="og:locale:alternate" content="{og}" />'
+                for x, og in LINGUE.items() if t.tradotta and x != t.lingua),
               '<meta name="twitter:card" content="summary" />']
     if t.dati:
         righe.append(f'<script type="application/ld+json">{_json_ld(t.dati)}</script>')
@@ -281,7 +308,7 @@ def html_corpo(t: Testata) -> str:
     """Contenuto per chi legge senza JavaScript: titolo, descrizione e collegamenti scansionabili."""
     link = "".join(f'<li><a href="{escape(h)}">{escape(n)}</a></li>' for h, n in t.collegamenti)
     return (f"<noscript><main><h1>{escape(t.intestazione or t.titolo)}</h1><p>{escape(t.descrizione)}</p>"
-            f"{f'<ul>{link}</ul>' if link else ''}<p>Per consultare il portale serve JavaScript.</p></main></noscript>")
+            f"{f'<ul>{link}</ul>' if link else ''}<p>{tr('Per consultare il portale serve JavaScript.', t.lingua)}</p></main></noscript>")
 
 
 @require_GET
@@ -304,7 +331,8 @@ def _percorsi_esplora_pubblica() -> list[str]:
     letture già aperte a tutti (config.accesso), confrontate per intero come fa il portale.
     """
     from config.accesso import PUBBLICABILI
-    return [*APERTE, "/api/sessione/", "/api/progetto/", *sorted(PUBBLICABILI["esplora"])]
+    tradotte = [con_lingua(p, x) for x in LINGUE if x != "it" for p in APERTE]
+    return [*APERTE, *tradotte, "/api/sessione/", "/api/progetto/", *sorted(PUBBLICABILI["esplora"])]
 
 
 @require_GET
@@ -331,13 +359,25 @@ def _schede_indicizzabili():
 
 
 def _xml(corpo: str, radice_tag: str) -> HttpResponse:
-    testo = (f'<?xml version="1.0" encoding="UTF-8"?>\n<{radice_tag} xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+    xhtml = ' xmlns:xhtml="http://www.w3.org/1999/xhtml"' if "<xhtml:link" in corpo else ""
+    testo = (f'<?xml version="1.0" encoding="UTF-8"?>\n'
+             f'<{radice_tag} xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"{xhtml}>\n'
              f"{corpo}</{radice_tag}>\n")
     return HttpResponse(testo, content_type="application/xml; charset=utf-8")
 
 
 def _url(loc: str, lastmod: str | None = None) -> str:
     return f"  <url><loc>{xml_escape(loc)}</loc>{f'<lastmod>{lastmod}</lastmod>' if lastmod else ''}</url>\n"
+
+
+def _url_tradotti(radice: str) -> str:
+    """Le pagine tradotte, una voce per lingua, ognuna con l'elenco di tutte le versioni (REQ-NF-22)."""
+    corpo = ""
+    for p in APERTE:
+        versioni_pagina = _versioni(p, radice)
+        alternative = "".join(f'<xhtml:link rel="alternate" hreflang="{x}" href="{xml_escape(u)}" />' for x, u in versioni_pagina)
+        corpo += "".join(f"  <url><loc>{xml_escape(u)}</loc>{alternative}</url>\n" for x, u in versioni_pagina if x != "x-default")
+    return corpo
 
 
 @require_GET
@@ -359,8 +399,8 @@ def sitemap_pagine(request):
         return HttpResponse(status=404)
     radice = base(request)
     if _riservato():
-        return _xml("".join(_url(f"{radice}{p}") for p in APERTE), "urlset")
-    corpo = "".join(_url(f"{radice}{p}") for p in ("/", "/fonti", "/schede", "/esplora", "/bibliografia"))
+        return _xml(_url_tradotti(radice), "urlset")
+    corpo = _url_tradotti(radice) + "".join(_url(f"{radice}{p}") for p in ("/fonti", "/schede", "/bibliografia"))
     for v in sorted(versioni.versioni_in_uso(), key=lambda v: v.pk):
         corpo += _url(f"{radice}/lettore/{v.pk}", v.retrieved_at.date().isoformat() if v.retrieved_at else None)
     return _xml(corpo, "urlset")
