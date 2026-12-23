@@ -21,14 +21,14 @@ describe('Il progetto', () => {
     expect(autori).toContain('Alessandro De Troia')
     expect(autori).toContain('Fulvio Delle Donne')
     const interni = wrapper.findAll('a').map(a => a.attributes('href')!).filter(h => h.startsWith('/'))
-    expect(interni).toEqual(['/esplora', '/', '/bibliografia'])
+    expect(interni).toEqual(['/esplora', '/', '/bibliografia', '/come-citare'])
   })
 
   it('REQ-UI-49 REQ-NF-14 il visitatore la apre, senza rimandi alle sezioni chiuse', async () => {
     sessione.value = VISITATORE
     const { wrapper } = await monta(ProgettoView, {}, '/progetto')
     const interni = wrapper.findAll('a').map(a => a.attributes('href')!).filter(h => h.startsWith('/'))
-    expect(interni).toEqual(['/esplora'])
+    expect(interni).toEqual(['/esplora', '/come-citare'])
     expect(sezionePubblica(VISITATORE, 'progetto')).toBe(true)
     expect(sezionePubblica(VISITATORE, 'bibliografia')).toBe(false)
     // installazione del tutto riservata: chiede l'accesso come il resto

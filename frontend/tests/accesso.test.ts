@@ -175,10 +175,10 @@ describe('Portale riservato', () => {
     expect(router.currentRoute.value.query.dopo).toBe('/esplora')
 
     const app = mount(App, { global: { plugins: [router], stubs: { RouterView: true } } })
-    expect(app.find('nav').exists()).toBe(false)                 // niente menu prima dell'accesso
+    expect(app.find('nav.principale').exists()).toBe(false)                 // niente menu prima dell'accesso
     sessione.value = { ...TESTER }
     await flushPromises()
-    expect(app.find('nav').exists()).toBe(true)
+    expect(app.find('nav.principale').exists()).toBe(true)
     expect(app.find('.avatar').attributes('aria-label')).toBe('Menu di tester')
     expect(app.find('.avatar').text()).toBe('T')
     expect(app.find('.campanella').exists()).toBe(true)          // le notifiche, solo con l'accesso

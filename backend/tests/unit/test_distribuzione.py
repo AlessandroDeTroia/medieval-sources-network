@@ -78,3 +78,13 @@ def test_l_api_pubblica_non_puo_occupare_tutti_i_processi_del_portale():
     # nginx scrive nel modello solo le variabili MSN_…: le sue ($host, $scheme…) restano com'erano
     dockerfile = (ROOT / "frontend" / "Dockerfile").read_text(encoding="utf-8")
     assert "NGINX_ENVSUBST_FILTER=^MSN_" in dockerfile and "/etc/nginx/templates/default.conf.template" in dockerfile
+
+
+@pytest.mark.req("REQ-NF-21")
+def test_registro_delle_richieste_senza_indirizzi_ip():
+    nginx = (ROOT / "frontend" / "nginx.conf").read_text(encoding="utf-8")
+    formato = re.search(r"log_format senza_indirizzi (.*?);\n", nginx, re.S).group(1)
+    assert "$request" in formato and "$status" in formato
+    for variabile in ("addr", "forwarded", "msn_indirizzo", "realip"):
+        assert variabile not in formato
+    assert re.findall(r"^\s*access_log (.*);", nginx, re.M) == ["/var/log/nginx/access.log senza_indirizzi"]
