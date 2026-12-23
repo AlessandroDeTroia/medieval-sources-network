@@ -535,6 +535,12 @@ Si cambia in `.env`, poi `docker compose up -d`:
 Il server web carica Django una volta e lo condivide tra i processi (`--preload`), e ogni processo si rinnova dopo
 circa mille richieste (`--max-requests`): la memoria presa da una richiesta grande torna libera.
 
+I controlli sull'intera base (di notte, dopo ogni importazione o con `esegui_controlli`) confrontano tra loro tutte le
+persone omonime di fonti diverse: milioni di coppie. Fino al 23 dicembre 2026 le tenevano tutte in memoria, e un server
+da 4 GB con 117 edizioni si è bloccato. Ora si confrontano una alla volta e i risultati passano da un file temporaneo:
+su una base sintetica di 42.000 schede, con 133.000 coppie segnalate, il massimo è sceso da 9,2 GB a circa 350 MB, e il
+risultato è lo stesso. Il comando scrive una riga appena finisce ogni edizione; l'intera base è l'ultima.
+
 Per vedere la memoria:
 
 ```sh

@@ -69,24 +69,29 @@ def candidate_pairs(items: list[tuple[object, str, str]], threshold: float = 0.9
     """Coppie di elementi simili dello stesso blocco.
 
     ``items`` = (identificativo, gruppo, nome): si confrontano solo elementi di gruppi diversi
-    (per esempio fonti diverse). Restituisce (id_a, id_b, similarità) con similarità ≥ soglia.
+    (per esempio fonti diverse). Dà una alla volta (id_a, id_b, similarità) con similarità ≥ soglia.
     """
     blocks: dict[str, list[tuple[object, str, str]]] = {}
     for item_id, group, name in items:
         blocks.setdefault(block_key(name, size), []).append((item_id, group, normalize(name)))
-    out = []
-    punteggi: dict[tuple[str, str], float] = {}         # gli stessi nomi tornano da fonti diverse: si calcolano una volta
     for key in sorted(blocks):
         if not key:
             continue
         members = sorted(blocks[key], key=lambda x: str(x[0]))
-        for i, (a, ga, na) in enumerate(members):
-            for b, gb, nb in members[i + 1:]:
-                if ga == gb:
-                    continue
-                score = punteggi.get((na, nb))
-                if score is None:
-                    score = punteggi[(na, nb)] = jaro_winkler(na, nb)
-                if score >= threshold:
-                    out.append((a, b, score))
-    return out
+        per_nome: dict[str, list[int]] = {}
+        for i, (_id, _group, name) in enumerate(members):
+            per_nome.setdefault(name, []).append(i)
+        for na, posti in per_nome.items():
+            # gli stessi nomi tornano da fonti diverse: ogni punteggio si calcola una volta, e si tiene solo finché si
+            # confronta ``na`` (tenerli tutti, in un blocco come «san», costava centinaia di MB)
+            punteggi: dict[str, float] = {}
+            for i in posti:
+                a, ga, _na = members[i]
+                for b, gb, nb in members[i + 1:]:
+                    if ga == gb:
+                        continue
+                    score = punteggi.get(nb)
+                    if score is None:
+                        score = punteggi[nb] = jaro_winkler(na, nb)
+                    if score >= threshold:
+                        yield a, b, score

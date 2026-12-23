@@ -166,7 +166,8 @@ def _tutte_le_coppie(schede):
         membri = sorted(blocchi[k], key=lambda x: str(x.id))
         for i, a in enumerate(membri):
             for b in membri[i + 1:]:
-                ab._valuta(a, b, out)
+                if (lv := ab._valuta(a, b)) is not None:
+                    out.append((a, b, lv))
     return out
 
 
@@ -190,3 +191,29 @@ def test_coppie_candidate_uguali_al_confronto_una_per_una():
     attese = [(a.id, b.id, lv) for a, b, lv in lento if a.id in con or b.id in con]
     assert sorted((a.id, b.id, str(lv)) for a, b, lv in ab.candidate(schede, con)) == sorted(
         (a, b, str(lv)) for a, b, lv in attese)
+
+
+@pytest.mark.req("REQ-NF-19")
+def test_il_confronto_non_tiene_le_coppie_in_memoria():
+    """Un server da 4 GB si è bloccato per i milioni di coppie tra omonimi tenute tutte insieme (23 dicembre 2026)."""
+    import tracemalloc
+    lettere = "abcdefgilmnoprstuz"
+    schede = [s(i, f"f{i % 50}", "Iohannes") for i in range(600)]                      # nomi nudi: 180.000 coppie
+    schede += [s(1000 + i, f"f{i % 50}", "Iohannes de " + "".join(lettere[(i // 18 ** k) % 18] * 1 + "a" for k in range(3)))
+               for i in range(600)]                                                    # e cognomi quasi tutti diversi
+    ab.stima(schede)                                                                   # riempie le cache dei nomi
+    tracemalloc.start()
+    trovati, _ = ab.giudizi(schede)
+    picco = tracemalloc.get_traced_memory()[1]
+    tracemalloc.stop()
+    assert picco < 30e6, f"{picco / 1e6:.0f} MB"
+    assert len(trovati) == len(list(trovati)) == len(list(trovati))                    # si rilegge quante volte serve
+
+
+def test_aggiunte_scartate_senza_contare_le_lettere():
+    import random
+    rnd = random.Random(3)
+    parole = ["".join(rnd.choice("abc") for _ in range(rnd.randrange(1, 14))) for _ in range(150)]
+    for x in parole:
+        for y in parole:
+            assert ab.stessa_aggiunta(x, y) == (ab.levenshtein(x, y) < .25 * max(len(x), len(y)))

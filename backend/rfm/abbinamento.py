@@ -34,12 +34,13 @@ import math
 import random
 import re
 from collections import Counter
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
 
 from rfm.similarity import jaro_winkler, normalize
-from rfm.avanzamento import ciclo, contatore, fasi
+from rfm.avanzamento import contatore, fasi
 
 MODULO = "rfm.abbinamento"
 VERSIONE = "0.1"
@@ -191,12 +192,15 @@ def levenshtein(a: str, b: str) -> int:
     return prima[-1]
 
 
-@lru_cache(maxsize=1 << 18)
+@lru_cache(maxsize=1 << 16)
 def stessa_aggiunta(x: str, y: str, quota: float = .25) -> bool:
     """Cognomi e luoghi d'origine: meno di una lettera su quattro diversa. Jaro-Winkler qui non basta,
     perché premia il prefisso e fa concordare «Monteforte» con «Montefeltro»; e a una lettera su quattro
     concorderebbero ancora «Martino» e «Martirano»."""
-    return levenshtein(x, y) < quota * max(len(x), len(y))
+    limite = quota * max(len(x), len(y))
+    if x == y or abs(len(x) - len(y)) >= limite or limite <= 1:    # la distanza è almeno la differenza di lunghezza,
+        return x == y and limite > 0                                  # e almeno 1 tra due parole diverse
+    return levenshtein(x, y) < limite
 
 
 def _aggiunte_concordano(a: list[str], b: list[str]) -> bool:
@@ -342,7 +346,14 @@ def stima(schede: list[Scheda], m: dict | None = None) -> Modello:
 
 # ------------------------------------------------------------------ coppie candidate e giudizio
 def candidate(schede: list[Scheda], con: set | None = None) -> list[tuple[Scheda, Scheda, dict]]:
-    """Coppie di fonti diverse con nome di battesimo uguale o simile (blocchi sulle prime due lettere).
+    """Le coppie di :func:`coppie` in una lista, nell'ordine dei blocchi. Solo per insiemi piccoli: con le omonimie di
+    decine di migliaia di schede le coppie sono milioni, e una lista occupa gigabyte."""
+    blocco = {s.id: s.nome.nome[:2] for s in schede}
+    return sorted(coppie(schede, con), key=lambda t: (blocco[t[0].id], str(t[0].id), str(t[1].id)))
+
+
+def coppie(schede: list[Scheda], con: set | None = None) -> Iterator[tuple[Scheda, Scheda, dict]]:
+    """Coppie di fonti diverse con nome di battesimo uguale o simile (blocchi sulle prime due lettere), una alla volta.
 
     Con ``con`` (identificativi di schede) solo le coppie in cui almeno una delle due è tra quelle: è il caso del
     confronto di una fonte con tutte le altre, dove le coppie tra due altre fonti non servono. Le coppie restano le
@@ -352,17 +363,15 @@ def candidate(schede: list[Scheda], con: set | None = None) -> list[tuple[Scheda
         if s.nome.nome and not s.nome.generico:
             blocchi.setdefault(s.nome.nome[:2], []).append(s)
     ordinati = [sorted(blocchi[k], key=lambda s: str(s.id)) for k in sorted(blocchi)]
-    out: list = []
     if con is None:
         with contatore(sum(len(m) * (len(m) - 1) // 2 for m in ordinati), "coppie candidate") as conta:
             for membri in ordinati:
-                _confronta_blocco(membri, out, conta)
-        return out
+                yield from _confronta_blocco(membri, conta)
+        return
     with contatore(sum(len(m) for m in ordinati if any(s.id in con for s in m)), "coppie candidate") as conta:
         for membri in ordinati:
             if any(s.id in con for s in membri):
-                _confronta_con(membri, con, out, conta)
-    return out
+                yield from _confronta_con(membri, con, conta)
 
 
 def _nomi_vicini(nomi: list[str]) -> dict[str, list[str]]:
@@ -377,7 +386,7 @@ def _nomi_vicini(nomi: list[str]) -> dict[str, list[str]]:
     return out
 
 
-def _confronta_con(membri: list[Scheda], con: set, out: list, conta) -> None:
+def _confronta_con(membri: list[Scheda], con: set, conta) -> Iterator[tuple[Scheda, Scheda, dict]]:
     vicini = _nomi_vicini(sorted({s.nome.nome for s in membri}))
     for i, a in enumerate(membri):
         conta.avanza()
@@ -390,65 +399,57 @@ def _confronta_con(membri: list[Scheda], con: set, out: list, conta) -> None:
             if b.nome.nome not in ammessi:
                 continue                                       # nomi diversi: la coppia non passerebbe
             x, y = (a, b) if i < j else (b, a)                 # nell'ordine del blocco, come senza ``con``
-            _valuta(x, y, out)
+            if (lv := _valuta(x, y)) is not None:
+                yield x, y, lv
 
 
-def _confronta_blocco(membri: list[Scheda], out: list, conta) -> None:
-    """Tutte le coppie del blocco, nell'ordine del blocco, con lo stesso esito di ``_valuta`` su ciascuna.
+def _confronta_blocco(membri: list[Scheda], conta) -> Iterator[tuple[Scheda, Scheda, dict]]:
+    """Tutte le coppie del blocco, con lo stesso esito di ``_valuta`` su ciascuna.
 
     Si confrontano solo i gruppi di schede con nomi che possono concordare (uguali o simili): le altre coppie non
     passerebbero il primo campo, e in un blocco grande sono quasi tutte (con 300 schede che iniziano per «Ri», Riccardo
-    e Rinaldo non si confrontano 20.000 volte). Tra le coppie rimaste si scartano prima, senza il confronto completo,
-    quelle con aggiunte che discordano e meno di due compagni in comune; l'accordo delle aggiunte si calcola una volta
-    per coppia di aggiunte del blocco."""
-    per_nome: dict[str, list[int]] = {}
+    e Rinaldo non si confrontano 20.000 volte). Dentro un gruppo le schede con le stesse aggiunte si confrontano insieme:
+    l'accordo si calcola una volta per coppia di aggiunte e non si conserva, perché in un blocco grande le coppie di
+    aggiunte sono milioni. Se le aggiunte discordano, passa solo chi ha almeno due compagni in comune."""
+    per_nome: dict[str, dict[tuple, list[int]]] = {}
     for i, s in enumerate(membri):
-        per_nome.setdefault(s.nome.nome, []).append(i)
+        per_nome.setdefault(s.nome.nome, {}).setdefault(tuple(s.nome.aggiunte), []).append(i)
     vicini = _nomi_vicini(sorted(per_nome))
-    aggiunte = [tuple(s.nome.aggiunte) for s in membri]
-    accordo: dict[tuple, bool] = {}
-    trovate: list[tuple[int, int, tuple]] = []
     fatte = 0
-    for x, posti in per_nome.items():
+    for x, gruppi_x in per_nome.items():
         for y in vicini[x]:
             if y < x:
                 continue                                       # ogni coppia di nomi una volta sola
-            altri = per_nome[y]
-            if y == x:
-                coppie = ((i, j) for k, i in enumerate(posti) for j in posti[k + 1:])
-                n = len(posti) * (len(posti) - 1) // 2
-            else:
-                coppie = ((min(i, j), max(i, j)) for i in posti for j in altri)
-                n = len(posti) * len(altri)
-            for i, j in coppie:
-                a, b = membri[i], membri[j]
-                if a.fonti & b.fonti:
-                    continue                                   # stessa fonte: le voci distinte dell'indice sono volute
-                if y != x and _livello_nome(a.nome.nome, b.nome.nome) not in ("uguale", "simile"):
-                    continue
-                ka, kb = aggiunte[i], aggiunte[j]
-                if ka and kb:
-                    c = accordo.get((ka, kb))
-                    if c is None:
-                        c = accordo[(ka, kb)] = _concordano(ka, kb)
-                    if not c and (not a.vicini or not b.vicini or len(a.vicini & b.vicini) < 2):
-                        continue                               # aggiunte che discordano e pochi compagni comuni
-                trovate.append((i, j, (a, b, confronta(a, b))))
-            conta.avanza(n)
-            fatte += n
-    trovate.sort(key=lambda t: (t[0], t[1]))
-    out.extend(coppia for _i, _j, coppia in trovate)
+            elenco_y = list(per_nome[y].items())
+            for n, (ka, posti) in enumerate(gruppi_x.items()):
+                prima = fatte
+                for kb, altri in elenco_y[n:] if y == x else elenco_y:
+                    insieme = y == x and kb == ka
+                    fatte += len(posti) * (len(posti) - 1) // 2 if insieme else len(posti) * len(altri)
+                    discordi = bool(ka and kb) and not _concordano(ka, kb)
+                    for m, i in enumerate(posti):
+                        a = membri[i]
+                        if discordi and len(a.vicini) < 2:
+                            continue
+                        for j in altri[m + 1:] if insieme else altri:
+                            b = membri[j]
+                            if discordi and (len(b.vicini) < 2 or len(a.vicini & b.vicini) < 2):
+                                continue                       # aggiunte che discordano e pochi compagni comuni
+                            p, q = (a, b) if i < j else (b, a)
+                            if (lv := _valuta(p, q)) is not None:
+                                yield p, q, lv
+                conta.avanza(fatte - prima)
     conta.avanza(len(membri) * (len(membri) - 1) // 2 - fatte)  # le coppie saltate contano come fatte
 
 
-def _valuta(a: Scheda, b: Scheda, out: list) -> None:
+def _valuta(a: Scheda, b: Scheda) -> dict[str, str | None] | None:
+    """I livelli di accordo se la coppia merita un giudizio, altrimenti ``None``."""
     if a.fonti & b.fonti:
-        return                                  # stessa fonte: le voci distinte dell'indice sono volute
+        return None                             # stessa fonte: le voci distinte dell'indice sono volute
     lv = confronta(a, b)
-    if lv["nome"] in ("uguale", "simile") and lv["aggiunta"] != "discorda":
-        out.append((a, b, lv))
-    elif lv["nome"] in ("uguale", "simile") and lv["vicini"] == "molti":
-        out.append((a, b, lv))                  # aggiunte diverse ma stessi compagni: si guarda lo stesso
+    if lv["nome"] in ("uguale", "simile") and (lv["aggiunta"] != "discorda" or lv["vicini"] == "molti"):
+        return lv                               # aggiunte diverse ma stessi compagni: si guarda lo stesso
+    return None
 
 
 @dataclass
@@ -461,37 +462,52 @@ class Giudizio:
     esito: str                                  # «probabile» o «possibile»
 
 
-def giudica(schede: list[Scheda], soglia_probabile: float = .9, soglia_possibile: float = .5,
-            modello: Modello | None = None, nomi_nudi: str = "esclusi", con: set | None = None
-            ) -> tuple[list[Giudizio], Modello]:
-    """Le coppie sopra la soglia del «possibile». Un nome nudo da una delle due parti non diventa mai una coppia
-    (``nomi_nudi="esclusi"``), oppure resta al più «possibile» (``"possibili"``)."""
-    with fasi("coppie candidate", "stima del modello", "giudizio delle coppie", pesi=(3, 1, 1)) as fase:
-        coppie = candidate(schede, con)
-        fase("stima del modello")
-        mod = modello or stima(schede)
-        fase("giudizio delle coppie")
-        return _giudica(coppie, mod, soglia_probabile, soglia_possibile, nomi_nudi)
+class Giudizi:
+    """Le coppie sopra la soglia del «possibile», dalla più probabile. Di ognuna si tengono solo le due schede e la
+    probabilità; pesi e campi si ricalcolano quando la si legge, e i giudizi non stanno mai tutti in memoria."""
 
+    def __init__(self, scelte: list[tuple[float, Scheda, Scheda]], modello: Modello, soglia_probabile: float):
+        self._scelte, self._modello, self._soglia = scelte, modello, soglia_probabile
 
-def _giudica(coppie, mod, soglia_probabile, soglia_possibile, nomi_nudi):
-    out = []
-    for a, b, lv in ciclo(coppie, fase="giudizio delle coppie"):
-        nudi = nudo(a.nome) or nudo(b.nome)
-        if nudi and nomi_nudi == "esclusi":
-            continue
-        p = mod.probabilita(a, b, lv)
-        if p < soglia_possibile:
-            continue
-        pesi = mod.pesi(lv, a, b)
+    def __len__(self) -> int:
+        return len(self._scelte)
+
+    def __iter__(self) -> Iterator[Giudizio]:
+        for p, a, b in self._scelte:
+            yield self._giudizio(p, a, b)
+
+    def _giudizio(self, p: float, a: Scheda, b: Scheda) -> Giudizio:
+        lv = confronta(a, b)
+        pesi = self._modello.pesi(lv, a, b)
         campi = [{"campo": c, "nome": NOMI_CAMPI[c], "livello": lv[c], "peso": round(pesi[c], 2),
                   "a": _valore(a, c), "b": _valore(b, c)} for c in CAMPI if lv[c] is not None]
         # il solo nome non basta mai per «probabile»: serve un altro campo che concordi
-        altro = (lv["aggiunta"] == "concorda" or lv["titolo"] == "concorda" or lv["vicini"] in ("molti", "uno")) and not nudi
-        out.append(Giudizio(a, b, round(p, 3), round(sum(pesi.values()), 2), campi,
-                            "probabile" if p >= soglia_probabile and altro else "possibile"))
-    out.sort(key=lambda g: (-g.probabilita, str(g.a.id), str(g.b.id)))
-    return out, mod
+        altro = ((lv["aggiunta"] == "concorda" or lv["titolo"] == "concorda" or lv["vicini"] in ("molti", "uno"))
+                 and not (nudo(a.nome) or nudo(b.nome)))
+        return Giudizio(a, b, round(p, 3), round(sum(pesi.values()), 2), campi,
+                        "probabile" if p >= self._soglia and altro else "possibile")
+
+
+def giudizi(schede: list[Scheda], soglia_probabile: float = .9, soglia_possibile: float = .5,
+            modello: Modello | None = None, nomi_nudi: str = "esclusi", con: set | None = None
+            ) -> tuple[Giudizi, Modello]:
+    """Le coppie sopra la soglia del «possibile». Un nome nudo da una delle due parti non diventa mai una coppia
+    (``nomi_nudi="esclusi"``), oppure resta al più «possibile» (``"possibili"``)."""
+    with fasi("stima del modello", "giudizio delle coppie", pesi=(1, 4)) as fase:
+        mod = modello or stima(schede)
+        fase("giudizio delle coppie")
+        # i nomi nudi esclusi si tolgono prima del confronto: tra «Iohannes» di fonti diverse le coppie sono milioni
+        da_confrontare = [s for s in schede if not nudo(s.nome)] if nomi_nudi == "esclusi" else schede
+        scelte = [(p, a, b) for a, b, lv in coppie(da_confrontare, con)
+                  if (p := mod.probabilita(a, b, lv)) >= soglia_possibile]
+        scelte.sort(key=lambda t: (-round(t[0], 3), str(t[1].id), str(t[2].id)))
+    return Giudizi(scelte, mod, soglia_probabile), mod
+
+
+def giudica(*args, **kwargs) -> tuple[list[Giudizio], Modello]:
+    """Come :func:`giudizi`, con i giudizi in una lista: per insiemi piccoli."""
+    trovati, mod = giudizi(*args, **kwargs)
+    return list(trovati), mod
 
 
 def _valore(s: Scheda, campo: str) -> str:

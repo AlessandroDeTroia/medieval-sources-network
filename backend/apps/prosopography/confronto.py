@@ -122,7 +122,7 @@ def confronta(lavoro: Arricchimento) -> dict:
             schede = [abbinamento.scheda(i, fonti_di[i] or {"?"}, e.label, {chiavi[v] for v in vicini[i] if v in chiavi}, cfg)
                       for i, e in ciclo(list(schede_db.items()), fase="schede da confrontare")]
             sotto("giudizio")
-            giudizi, _ = abbinamento.giudica(schede, float(regola["soglia_probabile"]), float(op["soglia_proposta"]),
+            giudizi, _ = abbinamento.giudizi(schede, float(regola["soglia_probabile"]), float(op["soglia_proposta"]),
                                              nomi_nudi=regola["nomi_nudi"], con=della_fonte)
 
         fase("proposte di unione")
