@@ -224,27 +224,45 @@ def test_stato_letto_da_textor_e_reimportazione_dopo_una_voce_applicata(decise, 
     reimportate = []
     from apps.sources import tasks
     monkeypatch.setattr(tasks.importa_edizione_dal_portale, "delay", lambda pk: reimportate.append(pk))
-    # il formato della risposta non è documentato: la si legge in modo tollerante
-    textor.risposte = [(200, {"proposals": [{"id": 9, "ext": inv["id_esterno"], "items": [
-        {"index": 0, "status": "applied", "note": "marcato"}, {"index": 1, "status": "Pending"}]}]})]
+    def proposta(stato, *voci):
+        """Come risponde Textor davvero (letto il 23 dicembre 2026)."""
+        return {"id": 9, "external_id": inv["id_esterno"], "status": stato, "received": "2026-12-23 18:03:55", "closed": None,
+                "items": [{"index": i, "id": 2170 + i, "status": s, "type": "suggerimento", "document": "cronaca/testo", "ref": "1.1",
+                           "decided_at": None if s == "pending" else "2026-12-23 19:00:00", "note": n, "modified": bool(n)}
+                          for i, s, n in voci]}
+
+    def risposta(*proposte):
+        return (200, {"version": 1, "system": "portale", "count": len(proposte), "proposals": list(proposte)})
+    # ancora tutte in attesa: nessuno ha deciso nulla, nessun avviso
+    textor.risposte = [risposta(proposta("open", (0, "pending", ""), (1, "pending", "")))]
+    assert client_amministratore.post("/api/textor/stato/").json()["applicate"] == 0
+    assert not Notifica.objects.filter(titolo__startswith="Textor: decise").exists()
+    # un'altra proposta con lo stesso numero e le voci in un altro ordine: contano external_id e index
+    altra = {**proposta("closed", (0, "rejected", "")), "external_id": "msn-altra"}
+    textor.risposte = [risposta(altra, proposta("open", (1, "pending", ""), (0, "applied", "marcato")))]
     r = client_amministratore.post("/api/textor/stato/").json()
-    assert r == {"letti": 1, "cambiate": 2, "applicate": 1, "reimportate": ["cronaca"], "non_trovati": 0}
-    assert textor.richieste[-1][:3] == ("GET", "proposals", {"since": textor.richieste[-1][2]["since"]})
-    esiti = dict(VoceTextor.objects.values_list("origine", "esito"))
-    assert esiti == {"menzione": "applied", "data": "pending"}
-    assert VoceTextor.objects.get(origine="menzione").nota_textor == "marcato"
+    assert r == {"letti": 1, "cambiate": 1, "applicate": 1, "reimportate": ["cronaca"], "non_trovati": 0}
+    assert textor.richieste[-1][:2] == ("GET", "proposals") and list(textor.richieste[-1][2]) == ["since"]
+    assert dict(VoceTextor.objects.values_list("origine", "esito")) == {"menzione": "applied", "data": "pending"}
     assert reimportate == [Edizione.objects.get(codice="cronaca").pk]
-    assert Notifica.objects.filter(titolo__startswith="Textor: decise 2 voci").exists()
-    # la proposta non è nella risposta per data: la si chiede per identificativo; voci senza posizione, in ordine
-    textor.risposte = [(200, []), (200, [{"external_id": inv["id_esterno"], "voci": [{"stato": "applied"}, {"stato": "rejected", "motivazione": "data incerta"}]}])]
+    assert Notifica.objects.filter(titolo__startswith="Textor: decise 1 voci").exists()
+    riga = client_amministratore.get("/api/textor/invii/").json()["risultati"][0]
+    assert riga["chiusa"] is False and [v["modificata"] for v in riga["voci"]] == [True, False]
+    assert [v["decisa_il"] for v in riga["voci"]] == ["2026-12-23", ""] and riga["voci"][0]["nota_textor"] == "marcato"
+    # un formato diverso non passa in silenzio
+    textor.risposte = [(200, [])]
+    r = client_amministratore.post("/api/textor/stato/")
+    assert r.status_code == 502
+    # la proposta non è nella risposta per data: la si chiede per identificativo
+    textor.risposte = [risposta(), risposta(proposta("closed", (0, "applied", "marcato"), (1, "accepted", "")))]
     r = client_amministratore.post("/api/textor/stato/").json()
     assert r["cambiate"] == 1 and textor.richieste[-1][2] == {"ext": inv["id_esterno"]}
-    assert VoceTextor.objects.get(origine="data").nota_textor == "data incerta"
-    # tutte decise: non si chiede più nulla
+    assert client_amministratore.get("/api/textor/invii/").json()["risultati"][0]["chiusa"] is True
+    # chiusa dai curatori: non si chiede più nulla, anche se una voce è solo «accepted»
     n = len(textor.richieste)
     assert client_amministratore.post("/api/textor/stato/").json()["letti"] == 0 and len(textor.richieste) == n
     invii = client_amministratore.get("/api/textor/invii/").json()
-    assert invii["risultati"][0]["esiti"] == {"applied": 1, "rejected": 1}
+    assert invii["risultati"][0]["esiti"] == {"applied": 1, "accepted": 1}
 
 
 @pytest.mark.req("REQ-CON-13")
@@ -263,7 +281,7 @@ def test_lavoro_pianificato_e_comando(decise, amministratore, textor, capsys):
     chiavi.salva("textor", CHIAVE, amministratore)
     textor.risposte = [(401, {"error": "chiave ritirata"})]
     assert "chiave ritirata" in stato_proposte_textor()["errore"]
-    textor.risposte = [(200, [])]
+    textor.risposte = [(200, {"proposals": []}), (404, {"error": "non trovata", "status": 404})]
     call_command("stato_textor")
     assert "non trovate nella risposta: 1" in capsys.readouterr().out
 

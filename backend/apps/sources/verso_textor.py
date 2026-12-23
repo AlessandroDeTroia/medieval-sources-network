@@ -563,8 +563,7 @@ def _manda(invio: InvioTextor) -> InvioTextor:
     if invio.stato == InvioTextor.Stato.INVIATO:
         invio.inviato_il = timezone.now()
         if isinstance(dati, dict):
-            tid = next((dati.get(k) for k in ("proposal_id", "textor_id", "id") if dati.get(k) not in (None, "", invio.id_esterno)), None)
-            invio.id_textor = str(tid)[:80] if tid is not None else ""
+            invio.id_textor = str(dati.get("id") or "")[:80]
     invio.save()
     if invio.stato == InvioTextor.Stato.INVIATO and dati is not None:
         aggiorna_voci(invio, dati)
@@ -610,69 +609,34 @@ def annulla(invio: InvioTextor) -> int:
 
 
 # ------------------------------------------------------------------ stato (REQ-CON-13)
-_CHIAVI_ID = ("ext", "external_id", "id_esterno", "external", "id")
-_CHIAVI_VOCI = ("items", "voci", "entries")
-_CHIAVI_STATO = ("status", "stato", "state", "decision", "esito")
-_CHIAVI_NOTA = ("note", "curator_note", "comment", "reason", "motivazione", "message")
-_CHIAVI_POSIZIONE = ("index", "position", "pos", "n")
-
-
 def _proposte_nella_risposta(dati) -> list[dict]:
-    """Tutti gli oggetti della risposta che sembrano proposte (hanno un identificativo): il formato della risposta di
-    GET /proposals non è descritto da Textor, quindi si legge in modo tollerante e la risposta resta registrata."""
-    out = []
-
-    def visita(x):
-        if isinstance(x, dict):
-            if any(isinstance(x.get(k), (str, int)) for k in _CHIAVI_ID) and (
-                    any(isinstance(x.get(k), list) for k in _CHIAVI_VOCI) or any(k in x for k in _CHIAVI_STATO)):
-                out.append(x)
-            for v in x.values():
-                visita(v)
-        elif isinstance(x, list):
-            for v in x:
-                visita(v)
-    visita(dati)
-    return out
+    """Le proposte di una risposta di Textor: l'elenco ``proposals`` di GET /proposals, o la proposta stessa nella
+    risposta all'invio. Il formato non è documentato da Textor: è quello letto il 23 dicembre 2026 su dodici proposte
+    vere (docs/connettore-textor.md)."""
+    if not isinstance(dati, dict):
+        return []
+    elenco = dati["proposals"] if isinstance(dati.get("proposals"), list) else [dati]
+    return [p for p in elenco if isinstance(p, dict) and p.get("external_id") and isinstance(p.get("items"), list)]
 
 
-def _di(invio: InvioTextor, p: dict) -> bool:
-    nostri = {invio.id_esterno} | ({invio.id_textor} if invio.id_textor else set())
-    return any(str(p.get(k)) in nostri for k in _CHIAVI_ID if p.get(k) is not None)
-
-
-def _primo(d: dict, chiavi_) -> str:
-    return next((str(d[k]) for k in chiavi_ if d.get(k) not in (None, "")), "")
+def _proposta(invio: InvioTextor, dati) -> dict | None:
+    """Si riconosce solo dal nostro identificativo: i numeri di Textor sono di due serie, proposte e voci."""
+    return next((p for p in _proposte_nella_risposta(dati) if p["external_id"] == invio.id_esterno), None)
 
 
 def aggiorna_voci(invio: InvioTextor, dati) -> list[VoceTextor]:
     """Gli esiti della risposta di Textor sulle voci dell'invio; restituisce le voci che hanno cambiato esito."""
-    proposta = next((p for p in _proposte_nella_risposta(dati) if _di(invio, p)), None)
+    proposta = _proposta(invio, dati)
     if proposta is None:
         return []
-    voci = list(invio.voci.order_by("posizione"))
-    elenco = next((proposta[k] for k in _CHIAVI_VOCI if isinstance(proposta.get(k), list)), None)
+    righe = {x["index"]: x for x in proposta["items"] if isinstance(x, dict) and isinstance(x.get("index"), int)}
     adesso = timezone.now()
     cambiate = []
-    righe = [x for x in (elenco or []) if isinstance(x, dict)]
-    # le voci si riconoscono dalla posizione dichiarata (da 0 o da 1) o, se non c'è, dall'ordine della richiesta
-    posizioni = {}
-    for x in righe:
-        n = _primo(x, _CHIAVI_POSIZIONE)
-        if n.isdigit():
-            posizioni[int(n)] = x
-    base = min(posizioni) if posizioni and min(posizioni) in (0, 1) else 0
-    for i, v in enumerate(voci):
-        if elenco is None:
-            riga = proposta                                   # un esito solo per tutta la proposta
-        elif posizioni:
-            riga = posizioni.get(i + base)
-        else:
-            riga = righe[i] if i < len(righe) else None
+    for v in invio.voci.order_by("posizione"):
+        riga = righe.get(v.posizione)                         # «index» conta da 0, come le voci della richiesta
         if riga is None:
             continue
-        esito = _primo(riga, _CHIAVI_STATO).strip().lower()[:30]
-        nota = _primo(riga, _CHIAVI_NOTA)[:2000] if riga is not proposta else ""
+        esito, nota = str(riga.get("status") or "").strip().lower()[:30], str(riga.get("note") or "")[:2000]
         if not esito or (esito == v.esito and (not nota or nota == v.nota_textor)):
             continue                                          # nulla di nuovo; una nota assente non cancella quella letta
         v.esito, v.nota_textor, v.esito_il = esito, nota, adesso
@@ -681,11 +645,16 @@ def aggiorna_voci(invio: InvioTextor, dati) -> list[VoceTextor]:
     return cambiate
 
 
+def chiusa(invio: InvioTextor) -> bool:
+    """I curatori hanno finito con la proposta (``status: closed``): anche una voce «accepted» non cambia più."""
+    return isinstance(invio.risposta_stato, dict) and invio.risposta_stato.get("status") == "closed"
+
+
 def leggi_stato(invii=None) -> dict:
     """Legge da Textor lo stato degli invii con voci ancora aperte: una richiesta ``?since=`` dal più vecchio, poi
     ``?ext=`` per quelli che la risposta non contiene. Dopo una voce applicata, l'edizione si reimporta (REQ-CON-08)."""
     aperti = list(invii if invii is not None else InvioTextor.objects.filter(stato=InvioTextor.Stato.INVIATO))
-    aperti = [i for i in aperti if i.stato == InvioTextor.Stato.INVIATO
+    aperti = [i for i in aperti if i.stato == InvioTextor.Stato.INVIATO and not chiusa(i)
               and i.voci.exclude(esito__in=ESITI_FINALI).exists()]
     esito = Counter()
     if not aperti:
@@ -695,29 +664,30 @@ def leggi_stato(invii=None) -> dict:
     codice, dati = textor_proposte.richiesta("GET", "proposals", {"since": dal.isoformat()})
     if codice != 200:
         raise ErroreTextor(_esito_invio(codice, dati)[1] or f"Textor ha risposto {codice}")
+    if not isinstance(dati, dict) or not isinstance(dati.get("proposals"), list):
+        raise ErroreTextor("Textor ha risposto in un formato inatteso (manca l'elenco «proposals»): nessun esito è stato registrato")
     cambiate: list[VoceTextor] = []
     for invio in aperti:
-        trovato = any(_di(invio, p) for p in _proposte_nella_risposta(dati))
         risposta = dati
-        if not trovato:
+        if _proposta(invio, dati) is None:
             c2, d2 = textor_proposte.richiesta("GET", "proposals", {"ext": invio.id_esterno})
-            if c2 == 200 and any(_di(invio, p) for p in _proposte_nella_risposta(d2)):
-                risposta, trovato = d2, True
-        if not trovato:
-            esito["non_trovati"] += 1
-            continue
+            if c2 != 200 or _proposta(invio, d2) is None:
+                esito["non_trovati"] += 1
+                continue
+            risposta = d2
         nuove = aggiorna_voci(invio, risposta)
         cambiate += nuove
         invio.stato_letto_il = adesso
-        invio.risposta_stato = next((p for p in _proposte_nella_risposta(risposta) if _di(invio, p)), None)
+        invio.risposta_stato = _proposta(invio, risposta)
         invio.save(update_fields=["stato_letto_il", "risposta_stato"])
         esito["letti"] += 1
     applicate = [v for v in cambiate if v.esito == VoceTextor.Esito.APPLIED]
     reimportate = sorted({v.edizione for v in applicate})
     for codice_ed in reimportate:
         _reimporta(codice_ed)
-    if cambiate:
-        _avvisa(cambiate)
+    decise = [v for v in cambiate if v.esito != VoceTextor.Esito.PENDING]
+    if decise:
+        _avvisa(decise)
     return {"letti": esito["letti"], "cambiate": len(cambiate), "applicate": len(applicate),
             "reimportate": reimportate, "non_trovati": esito["non_trovati"]}
 
@@ -735,12 +705,12 @@ def _reimporta(codice: str) -> None:
         log.warning("reimportazione di %s non messa in coda: %s", codice, exc)
 
 
-def _avvisa(cambiate: list[VoceTextor]) -> None:
+def _avvisa(decise: list[VoceTextor]) -> None:
     from apps.notifications.models import Notifica
     from apps.notifications.servizi import ad_amministratori
-    conto = Counter(v.esito for v in cambiate)
+    conto = Counter(v.esito for v in decise)
     nomi = dict(VoceTextor.Esito.choices)
     testo = ", ".join(f"{n} {nomi.get(e, e)}" for e, n in conto.most_common())
-    ad_amministratori(Notifica.Tipo.PROPOSTA, f"Textor: decise {len(cambiate)} voci delle proposte inviate",
+    ad_amministratori(Notifica.Tipo.PROPOSTA, f"Textor: decise {len(decise)} voci delle proposte inviate",
                       testo=testo[:300], collegamento="/amministrazione?scheda=textor", esito=Notifica.Esito.INFO,
-                      chiave=f"textor-stato:{timezone.localdate():%Y-%m-%d}:{len(cambiate)}")
+                      chiave=f"textor-stato:{timezone.localdate():%Y-%m-%d}:{len(decise)}")

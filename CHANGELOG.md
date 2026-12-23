@@ -15,6 +15,7 @@ nelle citazioni di Esplora è quella di [CITATION.cff](CITATION.cff). Lo stato d
 - La cache ha un tetto di memoria (`MSN_CACHE_MEMORIA`, 512 MB).
 - Motori di ricerca: la presentazione del progetto si legge anche senza JavaScript, i collegamenti condivisi hanno un'immagine, il DOI è nei dati strutturati, gli indirizzi inesistenti rispondono 404 e il `noindex` delle pagine di servizio si può leggere. Interfaccia e backend vanno ricostruiti insieme: `docker compose up -d --build`.
 - Le pagine non si spostano più mentre si aprono.
+- Esito delle proposte a Textor letto nel formato delle risposte vere: una proposta chiusa dai curatori non si chiede più ogni notte, l'avviso arriva solo se una voce è stata decisa, e si vede se i curatori l'hanno modificata e quando.
 - `stato_textor --mostra` stampa com'è fatta la risposta di Textor sulle proposte, senza chiave né testi.
 - La parte pubblica si legge anche in inglese, tedesco e francese, ognuna con i suoi indirizzi (`/en/`, `/de/`, `/fr/`); la lingua si sceglie dalla testata. Le traduzioni aspettano la revisione di studiosi ([docs/lingue.md](docs/lingue.md)). Interfaccia e backend vanno ricostruiti insieme.
 - Con più domini l'indirizzo canonico resta quello di `MSN_URL_PUBBLICO` anche dopo l'esecuzione del JavaScript.

@@ -1,6 +1,6 @@
 """Com'è fatta la risposta di Textor sullo stato delle proposte (REQ-CON-13), da mostrare a chi sviluppa il portale.
 
-Textor non documenta il formato di ``GET /proposals``. Queste funzioni lo leggono e ne stampano la forma: nomi dei
+Textor non documenta il formato di ``GET /proposals``: se cambiasse, si rivede da qui. Queste funzioni lo leggono e ne stampano la forma: nomi dei
 campi, numeri, date, esiti e identificativi delle proposte. Ogni altro testo (note, nomi, passi, indirizzi) diventa
 «testo, N caratteri». La chiave non compare. Sono solo letture: nulla si invia e nulla si salva.
 
@@ -27,7 +27,7 @@ def forma(x, visibili=frozenset(), campo="", quanti=3):
         return [forma(v, visibili, campo, quanti) for v in x[:quanti]] + ([f"‹altri {len(x) - quanti}›"] if len(x) > quanti else [])
     if not isinstance(x, str):
         return x
-    parola = re.fullmatch(r"[A-Za-z_-]{1,30}", x) and campo.lower() in CAMPI_ESITO
+    parola = re.fullmatch(r"[A-Za-z_-]{1,30}", x) and campo.lower() in CAMPI_ESITO | {"type"}
     if x == "" or x in visibili or x.lower() in NOTI or parola or DATA.fullmatch(x):
         return x
     return f"‹testo, {len(x)} caratteri›"
