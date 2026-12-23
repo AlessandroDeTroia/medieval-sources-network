@@ -109,7 +109,7 @@ def test_comando(versione, monkeypatch, capsys):
     assert ns.URL.startswith("https://www.normansicily.org/")
 
 
-@pytest.mark.req("REQ-UI-45")
+@pytest.mark.req("REQ-UI-47")
 def test_il_codice_del_progetto_e_tra_gli_identificativi_della_scheda(versione, anonimo, django_assert_max_num_queries):
     def dalla_scheda(e):
         return [x for x in anonimo.get(f"/api/entita/{e.pk}/").json()["external_ids"] if x["scheme"] == "norman-sicily"]

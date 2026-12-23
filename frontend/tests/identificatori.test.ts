@@ -1,4 +1,4 @@
-// Identificatori in evidenza (REQ-UI-45) e collegamenti esterni in una nuova finestra (REQ-UI-46).
+// Identificatori in evidenza (REQ-UI-47) e collegamenti esterni in una nuova finestra (REQ-UI-46).
 import { mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ExternalId } from '../src/api'
@@ -15,7 +15,7 @@ const id = (scheme: string, value: string, extra: Partial<ExternalId> = {}): Ext
 const TANCREDI = [id('source', 'falcando#p1'), id('norman-sicily', '12807416'), id('wikidata', 'http://www.wikidata.org/entity/Q468653')]
 
 describe('Identificatori', () => {
-  it('REQ-UI-45 sigle, codici e indirizzi, con Wikidata per primo e senza le chiavi della fonte', () => {
+  it('REQ-UI-47 sigle, codici e indirizzi, con Wikidata per primo e senza le chiavi della fonte', () => {
     expect(identificativi(TANCREDI).map(x => [x.sigla, x.codice, x.url])).toEqual([
       ['WD', 'Q468653', 'http://www.wikidata.org/entity/Q468653'], ['NS', '12807416', 'https://www.normansicily.org/people/12807416']])
     expect(identificativi([id('viaf', '9'), id('gnd', '118'), id('pleiades', '44'), id('geonames', '3')]).map(x => x.url)).toEqual([
@@ -24,7 +24,7 @@ describe('Identificatori', () => {
     expect(identificativi(null)).toEqual([])
   })
 
-  it('REQ-UI-45 le sigle aprono una nuova finestra; quelle messe da parte non compaiono', () => {
+  it('REQ-UI-47 le sigle aprono una nuova finestra; quelle messe da parte non compaiono', () => {
     const w = mount(SigleArchivi, { props: { ids: [...TANCREDI, id('viaf', '9', { ignored: true }), id('uri', 'x')], codici: true } })
     const link = w.findAll('a')
     expect(link.map(a => a.find('abbr').text())).toEqual(['WD', 'NS'])
@@ -35,7 +35,7 @@ describe('Identificatori', () => {
     expect(mount(SigleArchivi, { props: { ids: [TANCREDI[0]] } }).find('.sigle').exists()).toBe(false)
   })
 
-  it('REQ-UI-45 la scheda elenca il Norman Sicily Project tra gli identificatori, in alto e in «Archivi esterni»', async () => {
+  it('REQ-UI-47 la scheda elenca il Norman Sicily Project tra gli identificatori, in alto e in «Archivi esterni»', async () => {
     simulaApi(api as never, { 'entita/11/': { ...d.manfredi, external_ids: TANCREDI }, 'entita/11/profilo/': d.profilo, 'entita/11/esterni/': [] })
     const SchedaView = (await import('../src/views/SchedaView.vue')).default
     const { wrapper } = await monta(SchedaView, { id: '11' }, '/schede/11?vista=archivi')

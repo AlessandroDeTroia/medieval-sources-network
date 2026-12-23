@@ -47,10 +47,14 @@ class Modulo:
     avviso: str = ""
     documentazione: str = ""
     riferimenti: list[str] = field(default_factory=list)
+    gruppo: str = ""             # su che cosa lavora: i moduli si raccolgono per gruppo (REQ-UI-45)
+    breve: str = ""              # che cosa fa, in una riga
+    produce: str = ""            # che cosa ne esce: proposte da decidere, dati esterni…
 
     def come_dict(self) -> dict:
         info = plugins.get("enricher", self.nome)
-        return {"nome": self.nome, "titolo": self.titolo, "descrizione": self.descrizione, "file": self.file,
+        return {"nome": self.nome, "titolo": self.titolo, "gruppo": self.gruppo,
+                "breve": self.breve, "produce": self.produce, "descrizione": self.descrizione, "file": self.file,
                 "avviso": self.avviso, "documentazione": self.documentazione, "versione": info.version,
                 "riferimenti": info.references,
                 "parametri": [{"nome": p.nome, "tipo": p.tipo, "etichetta": p.etichetta, "predefinito": p.predefinito}
@@ -105,6 +109,10 @@ def _disambiguazione(lavoro: Arricchimento) -> dict:
     return disambigua(lavoro)
 
 
+# I gruppi compaiono nell'ordine in cui conviene avviarli, e così i moduli dentro ciascuno
+UNA_FONTE, TUTTE, PERSONE, LUOGHI = ("Una fonte alla volta", "Tutte le fonti insieme", "Persone, da archivi esterni",
+                                     "Luoghi, da archivi esterni")
+
 MODULI: dict[str, Modulo] = {m.nome: m for m in [
     Modulo("confronto-fonte-schede", "Confronto di una fonte con le schede",
            "Cerca ogni persona, luogo e gruppo della fonte tra tutte le schede del portale (altre fonti e altri "
@@ -112,28 +120,38 @@ MODULI: dict[str, Modulo] = {m.nome: m for m in [
            "i probabili errori di individuazione (luoghi, etnici o parole comuni marcati come persone). Tiene conto "
            "di ciò che è già stato proposto o deciso. Tutto diventa una proposta da decidere in Amministrazione → "
            "Proposte; un nome senza cognome, epiteti o ruoli non basta mai.",
-           _confronto, parametri=(Parametro("fonte", "fonte", "Fonte"),), documentazione="docs/abbinamento.md"),
+           _confronto, parametri=(Parametro("fonte", "fonte", "Fonte"),), documentazione="docs/abbinamento.md",
+           gruppo=UNA_FONTE, breve="Trova le schede doppie e propone di unirle.",
+           produce="proposte"),
     Modulo("non-marcati", "Nomi e date non marcati",
            "Cerca nella fonte i nomi di persone, luoghi e gruppi già noti al portale ma non marcati, e ne fa menzioni "
            "inferite da convalidare (fuori dalle reti finché non si convalidano); cerca le date scritte e non marcate "
            "e le propone come date dei passi, da accettare in Amministrazione → Proposte. Si può rieseguire: ciò che "
            "è già stato rivisto resta.",
-           _non_marcati, parametri=(Parametro("fonte", "fonte", "Fonte"),), documentazione="docs/non-marcati.md"),
+           _non_marcati, parametri=(Parametro("fonte", "fonte", "Fonte"),), documentazione="docs/non-marcati.md",
+           gruppo=UNA_FONTE, breve="Trova nel testo nomi già noti e date che l'edizione non ha marcato.",
+           produce="menzioni inferite e proposte"),
     Modulo("disambiguazione", "Menzioni tra schede omonime",
            "Quando lo stesso nome porta a più schede («Troia» in Puglia o in Asia Minore), sceglie per ogni menzione "
            "della fonte la scheda che il contesto indica: data, schede citate accanto, titolo, distanza dagli altri "
            "luoghi. Ogni scelta ha una certezza e le sue prove, e diventa una proposta da decidere in "
            "Amministrazione → Proposte. Un nome di battesimo da solo non si disambigua mai. Conviene avviarlo dopo il "
            "confronto della fonte con le schede, quando le schede doppie sono già unite.",
-           _disambiguazione, parametri=(Parametro("fonte", "fonte", "Fonte"),), documentazione="docs/disambiguazione.md"),
+           _disambiguazione, parametri=(Parametro("fonte", "fonte", "Fonte"),), documentazione="docs/disambiguazione.md",
+           gruppo=UNA_FONTE, breve="Tra schede con lo stesso nome, propone quella giusta per ogni menzione.",
+           produce="proposte"),
     Modulo("relazioni-formule", "Relazioni dalle formule",
            "Parentele, uffici e signorie, origine e atti con luogo di emissione e destinatario, letti dalle formule "
            "del testo nell'ultima versione di ogni fonte. Conserva ciò che è già stato rivisto.",
-           _relazioni, documentazione="docs/relazioni-dalle-fonti.md"),
+           _relazioni, documentazione="docs/relazioni-dalle-fonti.md",
+           gruppo=TUTTE, breve="Legge parentele, uffici e origini dalle formule del testo.",
+           produce="relazioni inferite"),
     Modulo("wikidata-biografie", "Dati biografici da Wikidata",
            "Date, cariche, eventi e parentele delle persone con un identificativo Wikidata, come dati esterni; "
            "le parentele nuove diventano proposte per gli amministratori.",
-           _plugin("wikidata-biografie"), documentazione="docs/wikidata.md"),
+           _plugin("wikidata-biografie"), documentazione="docs/wikidata.md",
+           gruppo=PERSONE, breve="Aggiunge date, cariche e parentele da Wikidata.",
+           produce="dati esterni e proposte"),
     Modulo("norman-sicily", "Date, titoli e parentele dal Norman Sicily Project",
            "Date di nascita e morte, titoli e parentele delle persone che hanno lo stesso identificativo Wikidata nel "
            "Norman Sicily Project, come dati esterni accanto a quelli di Wikidata; le parentele nuove diventano "
@@ -141,10 +159,21 @@ MODULI: dict[str, Modulo] = {m.nome: m for m in [
            _plugin("norman-sicily"), documentazione="docs/norman-sicily.md",
            avviso="Dati del Norman Sicily Project (Dawn Marie Hayes, Joseph Hayes e collaboratori), CC BY 4.0: vanno "
                   "citati. Il progetto dice che la genealogia è indicativa e non completa, e non dà la fonte di ogni "
-                  "singola data o parentela."),
+                  "singola data o parentela.",
+           gruppo=PERSONE, breve="Aggiunge date, titoli e parentele dal Norman Sicily Project.",
+           produce="dati esterni e proposte"),
     Modulo("geo-wikidata", "Coordinate dei luoghi da Wikidata",
            "Coordinate (P625) per i luoghi con un identificativo Wikidata e senza coordinate; non tocca quelle "
-           "della fonte.", _plugin("geo-wikidata"), documentazione="docs/installazione.md"),
+           "della fonte.", _plugin("geo-wikidata"), documentazione="docs/installazione.md",
+           gruppo=LUOGHI, breve="Aggiunge le coordinate ai luoghi collegati a Wikidata.",
+           produce="coordinate"),
+    Modulo("geonames-wikidata", "Identificativi GeoNames da Wikidata",
+           "Identificativi GeoNames (P1566) per i luoghi con un identificativo Wikidata, accanto a quelli della "
+           "fonte; servono a collegare i luoghi di archivi esterni come i Regesta Imperii.",
+           _plugin("geonames-wikidata"),
+           documentazione="docs/regesta-imperii.md",
+           gruppo=LUOGHI, breve="Collega i luoghi a GeoNames passando da Wikidata.",
+           produce="identificativi"),
     Modulo("geo-geonames", "Luoghi da GeoNames",
            "Coordinate per i luoghi che hanno un identificativo GeoNames e non le hanno ancora. Per i luoghi senza "
            "identificativo cerca il nome su GeoNames vicino ai luoghi citati negli stessi passi, e ne fa proposte da "
@@ -157,16 +186,15 @@ MODULI: dict[str, Modulo] = {m.nome: m for m in [
                   "GeoNames concede 1.000 richieste l'ora e 10.000 al giorno: il modulo si ferma prima e, riavviato, "
                   "riprende dai luoghi che mancano. Dati di GeoNames, CC BY 4.0: vanno citati. È un gazetteer moderno "
                   "e collaborativo: dice dov'è oggi un luogo con quel nome.",
-           documentazione="docs/geonames.md"),
-    Modulo("geonames-wikidata", "Identificativi GeoNames da Wikidata",
-           "Identificativi GeoNames (P1566) per i luoghi con un identificativo Wikidata, accanto a quelli della "
-           "fonte; servono a collegare i luoghi di archivi esterni come i Regesta Imperii.",
-           _plugin("geonames-wikidata"),
-           documentazione="docs/regesta-imperii.md"),
+           documentazione="docs/geonames.md",
+           gruppo=LUOGHI, breve="Aggiunge le coordinate che mancano e cerca i luoghi per nome.",
+           produce="coordinate e proposte"),
     Modulo("concordanze-documenti", "Proposte di concordanza tra documenti",
            "Coppie di documenti di edizioni diverse che riportano lo stesso atto o lo stesso passo, da decidere "
            "da un amministratore; le coppie già decise non tornano.",
-           _plugin("concordanze-documenti"), documentazione="docs/abbinamento.md"),
+           _plugin("concordanze-documenti"), documentazione="docs/abbinamento.md",
+           gruppo=TUTTE, breve="Trova lo stesso documento in edizioni diverse.",
+           produce="proposte"),
     Modulo("regesta-imperii", "Presenze dei sovrani dai Regesta Imperii",
            "Luogo e giorni di emissione dei regesti, uniti in tappe, nelle schede dei sovrani che hanno un "
            "identificativo Wikidata; dati esterni informativi, che un amministratore può rifiutare.",
@@ -180,7 +208,9 @@ MODULI: dict[str, Modulo] = {m.nome: m for m in [
                   "lavoro degli autori. Prima di rendere pubbliche le presenze (portale aperto, versione "
                   "dimostrativa, esportazioni) serve il loro permesso. Ci sono solo i sovrani studiati dagli autori "
                   "(per il XIII secolo Ottone IV, Federico II, Rodolfo I) e non le persone nominate nei regesti.",
-           documentazione="docs/regesta-imperii.md"),
+           documentazione="docs/regesta-imperii.md",
+           gruppo=PERSONE, breve="Aggiunge dove si trovavano i sovrani, giorno per giorno.",
+           produce="dati esterni"),
 ]}
 
 

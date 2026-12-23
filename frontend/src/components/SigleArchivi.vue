@@ -1,5 +1,5 @@
 <!-- Gli archivi esterni in cui la scheda è identificata, come sigle: WD Wikidata, NS Norman Sicily Project, GN GeoNames…
-     (REQ-UI-45). Ogni sigla apre la pagina dell'archivio in una nuova finestra. Con «codici» accanto alla sigla c'è il
+     (REQ-UI-47). Ogni sigla apre la pagina dell'archivio in una nuova finestra. Con «codici» accanto alla sigla c'è il
      codice. Gli identificativi messi da parte dalla validazione non compaiono.
      Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516), AGPL-3.0-or-later -->
 <script setup lang="ts">

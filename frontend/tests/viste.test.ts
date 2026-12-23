@@ -157,7 +157,7 @@ describe('Schede', () => {
     expect(carta.findAll('.fonte-chip').map(x => x.text())).toEqual(['Pseudo-Iamsilla, Historia', 'Saba'])
     expect(carta.text()).toContain('+1')
     expect(carta.find('.segno.ok').text()).toContain('Wikidata')
-    const sigla = carta.find('a.sigla')                                                 // REQ-UI-45: apre l'archivio, non la scheda
+    const sigla = carta.find('a.sigla')                                                 // REQ-UI-47: apre l'archivio, non la scheda
     expect([sigla.find('abbr').text(), sigla.attributes('href'), sigla.attributes('target')]).toEqual(['WD', 'https://www.wikidata.org/wiki/Q1', '_blank'])
     expect(carta.text()).toContain('da rivedere')
     expect(carta.find('a[aria-label^="Rete intorno a Manfredi"]').attributes('href')).toBe('/esplora?persona=11')

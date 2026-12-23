@@ -25,7 +25,7 @@ DECISI = [DatoEsterno.Stato.ACCETTATO, DatoEsterno.Stato.RIFIUTATO]
 
 
 def identificativi(ids: list[int]) -> dict[int, list[dict]]:
-    """Scheda → identificativi nel progetto, nella forma di ``ExternalId`` (REQ-UI-45).
+    """Scheda → identificativi nel progetto, nella forma di ``ExternalId`` (REQ-UI-47).
 
     Si ricavano dai dati già letti, senza copiarli tra gli identificativi: il riconoscimento passa da Wikidata, quindi
     ne porta la certezza, e se l'identificativo Wikidata è messo da parte non vale più neanche questo."""

@@ -149,7 +149,7 @@ Le azioni sono icone con suggerimento:
   Wikidata, del Norman Sicily Project e i luoghi proposti da GeoNames; poi le presenze dai Regesta Imperii.
 - **Decisioni.** «Che cosa puoi fare qui» e le decisioni personali sulla scheda (unire, separare, escludere, proporre).
 
-## Identificatori (REQ-UI-45)
+## Identificatori (REQ-UI-47)
 
 | Sigla | Archivio |
 |---|---|

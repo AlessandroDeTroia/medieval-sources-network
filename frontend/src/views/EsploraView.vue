@@ -32,7 +32,7 @@ import { PONTI_IN_VISTA, analisiPonti, descriviPonte } from '../ponti'
 import { DEFINIZIONI, MISURE_EVIDENZA, NODI_MOLTI, evidenze, filtra, spiegazioni } from '../rete'
 import {
   Cronologia, DOMANDE, NOTE_MODO, VISTE, adiacenze, breve, connessioneComune, effettoSenza, esitoAggiornamento, improntaDi,
-  COPRESENZA_LUOGO, descriviTipi, descriviVita, legamiPersonaLuogo, lettura, livelliDi, luoghiInVista, luoghiPerTipo, analisiAmmessa, matriceAmmessa, misuraDellaDomanda, personePerTipo,
+  COPRESENZA_LUOGO, descriviTipi, descriviVita, legamiPersonaLuogo, morteNelPeriodo, lettura, livelliDi, luoghiInVista, luoghiPerTipo, analisiAmmessa, matriceAmmessa, misuraDellaDomanda, personePerTipo,
   relazioniNellaRete, reteSuperata, senzaNodo, tipoPrincipale,
   vistaDaIndirizzo, vistaEffettiva, vistaInIndirizzo,
   type Domanda, type PerTipo, type RelazioniAmbito, type FaseAggiornamento, type Impronta, type Modo, type Mostra, type OrdineMatrice, type StatoVista,
@@ -224,8 +224,22 @@ const conDateVita = computed(() => avail.value?.persone_con_date_di_vita ?? 0)
 const vitaRete = computed(() => result.value?.vita ?? null)
 /** Il riepilogo di chi è uscito, solo quando la risposta è quella della scelta attuale. */
 const vitaAttiva = computed(() => q.vita && vitaRete.value?.modo === q.vita ? vitaRete.value : null)
-/** Senza periodo e senza documenti datati non c'è un tempo con cui confrontare le vite. */
-const vitaSenzaTempo = computed(() => !!q.vita && q.dal === null && q.al === null && !avail.value?.anni)
+const conPeriodo = computed(() => q.dal !== null || q.al !== null)
+/** Senza periodo i testi senza data non si confrontano con le vite: chi vi è citato resta, anche se morto da tempo. */
+const vitaSenzaTempo = computed(() => !!q.vita && !conPeriodo.value && (avail.value?.documenti.non_datati ?? 0) > 0)
+/** Con un periodo i testi senza data restano fuori: le cronache si leggono nel tempo solo con le date ereditate. */
+const vitaSenzaCronache = computed(() => !!q.vita && conPeriodo.value && !q.ereditate && conEreditate.value > 0 && !!result.value?.esclusi.documenti_non_datati)
+/** Chi muore dentro il periodo resta, perché vi è stato in vita per una parte, ma si segna nel grafo con l'anno. */
+const mortiNelPeriodo = computed(() => {
+  const out = new Map<number, string>()
+  for (const [id, d] of Object.entries(vitaAttiva.value?.date ?? {})) {
+    const anno = morteNelPeriodo(d, q.dal, q.al)
+    if (anno) out.set(Number(id), anno)
+  }
+  return out
+})
+const elencoMorti = computed(() => (result.value?.nodes ?? []).filter(([id]) => mortiNelPeriodo.value.has(id))
+  .map(([id, nome]) => `${nome} (${mortiNelPeriodo.value.get(id)})`))
 const vitaScelta = computed(() => {
   const d = selectedRow.value && vitaRete.value?.date[String(selectedRow.value.id)]
   return d ? descriviVita(d) : ''
@@ -1276,9 +1290,11 @@ onBeforeUnmount(() => {
           <label v-if="q.vita" class="check"><input type="checkbox" :checked="q.vita === 'possibili'"
                  @change="q.vita = ($event.target as HTMLInputElement).checked ? 'possibili' : 'note'" />
             <span>anche chi non ha date note</span></label>
-          <p v-if="vitaSenzaTempo" class="avviso small">Scegli un periodo<template v-if="conEreditate && !q.ereditate"> e aggiungi le date ereditate</template>:
-            questi documenti non hanno una data con cui confrontare le vite.</p>
-          <p v-else-if="vitaAttiva" class="muted small esito-vita">{{ vitaAttiva.tolte_totale === 1 ? '1 persona tolta' : `${num(vitaAttiva.tolte_totale ?? 0)} persone tolte` }}
+          <p v-if="vitaSenzaTempo" class="avviso small">Scegli un periodo: senza, chi è citato nei {{ num(avail.documenti.non_datati) }} documenti senza data
+            resta sempre, anche se è morto da tempo. Stringere gli anni in vista sulla linea del tempo non basta.</p>
+          <p v-if="vitaSenzaCronache" class="avviso small vita-cronache">{{ num(result!.esclusi.documenti_non_datati) }} documenti senza data sono fuori dal periodo, con le persone che
+            citano. <button type="button" class="link" @click="q.ereditate = true">Aggiungi le date ereditate</button> per far entrare quelli che ne hanno una.</p>
+          <p v-if="vitaAttiva && (conPeriodo || avail.anni)" class="muted small esito-vita">{{ vitaAttiva.tolte_totale === 1 ? '1 persona tolta' : `${num(vitaAttiva.tolte_totale ?? 0)} persone tolte` }}
             perché non in vita<template v-if="q.vita === 'note'">, {{ num(vitaAttiva.tolte_senza_date ?? 0) }} perché senza date</template><template
               v-else-if="vitaAttiva.senza_date">; {{ vitaAttiva.senza_date === 1 ? '1 senza date resta' : `${num(vitaAttiva.senza_date)} senza date restano` }}</template>.</p>
           <div class="small">
@@ -1288,6 +1304,8 @@ onBeforeUnmount(() => {
               <p>Una persona conta in un documento solo se poteva essere in vita negli anni del documento che cadono nel periodo. Gli anni di
                 nascita e di morte sono compresi e le date incerte valgono per tutta la loro ampiezza. Se si conosce una sola data, la vita
                 si considera lunga al massimo {{ vitaRete?.durata_massima ?? 100 }} anni.</p>
+              <p>Chi muore dentro il periodo resta, con un cerchio tratteggiato nel grafo e l'anno della morte: contano gli atti datati fino a
+                quell'anno. Una cronaca con data ereditata conta per intero, perché non si sa a quale anno si riferisca ogni passo.</p>
               <p>Senza questa scelta restano tutti: di una persona si parla, e la sua influenza dura, anche dopo la morte.</p>
             </PerSaperneDiPiu></div>
         </template>
@@ -1337,9 +1355,10 @@ onBeforeUnmount(() => {
           <div v-if="conGrafo" class="riquadro-grafo">
             <GraphCanvas v-if="visibile?.nodes.length" :riempi="aSchermo" senza-schermo :run="visibile" :size-by="dimensione" :color-by="colore" :focus="q.persone" :selected="selected"
                          :accesi="accesiGrafo" :anelli="comuni" :primi="primiDomanda" :ponti="pontiNelGrafo" :semplice="!avanzata" :relazioni="archiRelazione"
-                         :fissa="fissa" :legame="legameScelto" @select="scegliNodo" @deselect="sfondo" @non-trovato="cercaFuori" @select-edge="scegliLegame">
+                         :fissa="fissa" :legame="legameScelto" :morti="mortiNelPeriodo" @select="scegliNodo" @deselect="sfondo" @non-trovato="cercaFuori" @select-edge="scegliLegame">
               <!-- i tipi di legame si accendono e si spengono sul disegno, come sulla mappa -->
-              <template #sopra><LivelliLegenda v-if="legendaRete" v-bind="legendaRete" @cambia="cambiaLivelli" @apri="apriLegendaRete" /></template>
+              <template #sopra><LivelliLegenda v-if="legendaRete" v-bind="legendaRete" @cambia="cambiaLivelli" @apri="apriLegendaRete" />
+                <p v-if="mortiNelPeriodo.size" class="legenda-morti small"><span class="cerchio" aria-hidden="true"></span>† morte nel periodo</p></template>
               <template #trovati>
                 <div class="fuori-rete small" role="status">
                   <template v-if="cercando"><LoaderCircle class="gira" :size="14" aria-hidden="true" /> Non è tra i nodi disegnati: cerco nell'ambito…</template>
@@ -1544,7 +1563,9 @@ onBeforeUnmount(() => {
               v-if="vitaAttiva.senza_date">; {{ vitaAttiva.senza_date === 1 ? '1 persona mostrata non ha' : `${num(vitaAttiva.senza_date)} persone mostrate non hanno` }} date note</template>.
             <details v-if="vitaAttiva.tolte?.length" class="perche"><summary>chi è stato tolto?</summary>
               {{ vitaAttiva.tolte.map(x => `${x.label} (${descriviVita(x)})`).join('; ') }}<template
-                v-if="(vitaAttiva.tolte_totale ?? 0) > vitaAttiva.tolte.length"> e altre {{ num((vitaAttiva.tolte_totale ?? 0) - vitaAttiva.tolte.length) }}</template>.</details></div>
+                v-if="(vitaAttiva.tolte_totale ?? 0) > vitaAttiva.tolte.length"> e altre {{ num((vitaAttiva.tolte_totale ?? 0) - vitaAttiva.tolte.length) }}</template>.</details>
+            <details v-if="elencoMorti.length" class="perche morti-nel-periodo"><summary>chi muore nel periodo? ({{ num(elencoMorti.length) }})</summary>
+              {{ elencoMorti.join('; ') }}. Restano perché in quegli anni sono stati in vita; nel grafo hanno un cerchio tratteggiato e l'anno della morte.</details></div>
           <p v-if="stats.atti_concordanti" class="muted small concordanti">
             {{ stats.documenti_concordanti }} documenti di edizioni diverse sono {{ stats.atti_concordanti }}
             {{ stats.atti_concordanti === 1 ? 'atto' : 'atti' }} secondo le concordanze accettate: la co-presenza che attestano conta una volta.
@@ -1668,7 +1689,7 @@ onBeforeUnmount(() => {
               ({{ selectedRow.inferite }} inferite)</template>.
               <template v-if="gradoScelto"> Compare {{ UNIT_LABEL[q.unita] }} con {{ volte(gradoScelto, nomeNodi[0], nomeNodi[1]) }}.</template>
               <template v-else> Con le scelte attuali non ha legami disegnati.</template></p>
-            <p v-if="vitaScelta" class="small date-vita">{{ vitaScelta }} <span class="muted">secondo Wikidata</span></p>
+            <p v-if="vitaScelta" class="small date-vita">{{ vitaScelta }} <span class="muted">secondo Wikidata<template v-if="mortiNelPeriodo.has(selectedRow.id)">; muore nel periodo scelto</template></span></p>
             <p v-else-if="q.vita && selectedRow.tipo === 'person'" class="muted small date-vita">Date di vita non note: resta in ogni periodo.</p>
             <template v-if="viciniScelto.length">
               <p class="muted small titolo-primi">Compare più spesso con</p>
@@ -2094,4 +2115,7 @@ tr.scelta { background: var(--highlight); }
 .a-schermo:not(.senza-lettura) .apri-lettura { position: absolute; top: .1rem; right: .1rem; z-index: 1; padding: .3rem .25rem; }
 .a-schermo:not(.senza-lettura) .schede { padding-right: 1.7rem; }
 .senza-lettura .riquadro-lettura { background: transparent; border-color: transparent; align-items: center; }
+.legenda-morti { position: absolute; z-index: 3; right: .5rem; bottom: .5rem; margin: 0; padding: .15rem .5rem; display: flex; align-items: center; gap: .35rem;
+  background: color-mix(in srgb, var(--surface) 94%, transparent); border: 1px solid var(--line); border-radius: var(--radius); pointer-events: none; }
+.legenda-morti .cerchio { width: .8rem; height: .8rem; border: 1.5px dashed var(--ink); border-radius: 50%; }
 </style>

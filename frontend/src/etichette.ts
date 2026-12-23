@@ -36,7 +36,7 @@ export function attributi(attrs: Record<string, unknown> | null | undefined): [s
 
 /** Archivi esterni da cui vengono date, cariche e parentele delle schede (REQ-ARR-20, REQ-ARR-34). */
 export const NOMI_ARCHIVIO: Record<string, string> = { wikidata: 'Wikidata', 'norman-sicily': 'Norman Sicily Project', geonames: 'GeoNames' }
-/** Sigle degli archivi, per gli spazi stretti (REQ-UI-45); l'ordine è quello in cui si mostrano. */
+/** Sigle degli archivi, per gli spazi stretti (REQ-UI-47); l'ordine è quello in cui si mostrano. */
 export const SIGLA_ID: Record<string, string> = { wikidata: 'WD', 'norman-sicily': 'NS', geonames: 'GN', pleiades: 'PL', viaf: 'VIAF', gnd: 'GND' }
 /** La pagina dell'elemento nel suo archivio. */
 export const urlArchivio = (archivio: string, elemento: string): string =>
