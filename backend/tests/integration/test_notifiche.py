@@ -26,7 +26,7 @@ def tipi(utente):
 def test_nuova_versione_e_versione_fissata_superata(amministratore, studioso, fonte, fixture_path, tmp_path):
     v1 = import_version(fonte, fixture_path)
     n = Notifica.objects.get(destinatario=amministratore, tipo="importazione")
-    assert n.titolo == f"Nuova versione di «{fonte.title}»" and n.esito == "ok" and n.collegamento == "/"
+    assert n.titolo == f"Nuova versione di «{fonte.title}»" and n.esito == "ok" and n.collegamento == "/fonti"
     assert tipi(studioso) == []                                   # solo agli amministratori
     testo = fixture_path.read_text(encoding="utf-8")
     for n, (prima, dopo) in enumerate([("consilium dederunt", "consilium dedit"), ("consilium dederunt", "consilia")], 2):
@@ -100,7 +100,7 @@ def test_dalla_notifica_e_dall_attivita_alla_riga(amministratore, client_amminis
     edizioni = "/amministrazione?scheda=edizioni"
     assert alla_riga(edizioni, "edizione:12") == f"{edizioni}&edizione=12"
     assert alla_riga(f"{edizioni}&q=ra04", "edizione:12") == f"{edizioni}&q=ra04"      # già preciso: resta com'è
-    assert alla_riga(edizioni, "catalogo") == edizioni and alla_riga("/", "fonte:3") == "/" and alla_riga("", "") == ""
+    assert alla_riga(edizioni, "catalogo") == edizioni and alla_riga("/fonti", "fonte:3") == "/fonti" == alla_riga("/", "fonte:3") and alla_riga("", "") == ""
 
 
 def test_arricchimento_finito_senza_chi_l_ha_avviato(amministratore, versione):

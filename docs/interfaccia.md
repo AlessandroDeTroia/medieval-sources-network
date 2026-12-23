@@ -512,16 +512,30 @@ Il codice è in `rfm.plugins.Opzione` e `apps/sources/opzioni.py`.
 
 ## Il progetto
 
-Richiesta di Alessandro De Troia del 23 dicembre 2026 (REQ-UI-49). La pagina **Il progetto** (`/progetto`) presenta il
+Richiesta di Alessandro De Troia del 23 dicembre 2026 (REQ-UI-49). **Il progetto** è la pagina iniziale (`/`) e la prima voce del menu; presenta il
 portale a chi non lo conosce: che cos'è, i motivi, le fonti, come leggere le reti, i progetti collegati, gli autori, le
 licenze.
 
+- Fonti e corpus, prima pagina iniziale, sta in `/fonti`. `/progetto` porta a `/`. Dopo l'accesso, se non c'è una pagina da
+  riaprire, si va alle fonti. Le notifiche e le attività registrate prima con `/` portano a `/fonti`.
+- L'indice a sinistra porta alle sezioni e segna quella che si sta leggendo. Ogni sezione ha il suo indirizzo, per esempio
+  `/#autori`. Sul telefono l'indice sta sopra il testo.
 - I motivi riprendono le note di metodo: [domande-reti-storiche.md](domande-reti-storiche.md),
   [comprensione-delle-reti.md](comprensione-delle-reti.md) e [rete-o-documentazione.md](rete-o-documentazione.md).
 - Le descrizioni di CESURA, Textor e Mezzogiorno medievale sono ricavate dai loro siti, letti il 23 dicembre 2026. Stanno
   in `frontend/src/crediti.ts` (`PROGETTI_COLLEGATI`), il resto in `frontend/src/views/ProgettoView.vue`.
 - Con il portale riservato si apre senza accesso quando è aperta Esplora, perché non legge dati. I collegamenti alle
   sezioni chiuse non compaiono. Senza sezioni pubbliche chiede l'accesso come il resto.
+
+## Icona del portale
+
+Richiesta di Alessandro De Troia del 23 dicembre 2026 (REQ-UI-53). L'icona è in stile 8 bit e unisce rete, mappa e tempo:
+una clessidra con una mappa di terre e mare nella parte alta e una rete di tre nodi in quella bassa. L'ha scelta
+l'autore tra quattro proposte.
+
+- È un file solo, `frontend/public/favicon.svg`, usato nella scheda del browser e accanto al nome nella testata.
+- Il disegno è una griglia di 16×16 punti: a 16 e a 32 pixel resta nitido, perché ogni punto occupa pixel interi.
+- Accanto al nome è decorativa (`alt=""`): il nome del portale è già scritto e i lettori di schermo non lo ripetono.
 
 ## Bibliografia
 

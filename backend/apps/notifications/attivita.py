@@ -55,7 +55,7 @@ DESCRIZIONI = {
         "importazione", lambda a: f"Importazione di «{_edizione(a[0])}»", lambda a: f"edizione:{a[0]}",
         "/amministrazione?scheda=edizioni"),
     "apps.sources.tasks.import_source_version": (
-        "importazione", lambda a: f"Importazione di una versione di «{_fonte(a[0])}»", lambda a: f"fonte:{a[0]}", "/"),
+        "importazione", lambda a: f"Importazione di una versione di «{_fonte(a[0])}»", lambda a: f"fonte:{a[0]}", "/fonti"),
     "apps.sources.tasks.aggiorna_catalogo_dei_portali": (
         "catalogo", lambda a: "Aggiornamento del catalogo dei portali", lambda a: "catalogo", "/amministrazione?scheda=edizioni"),
     "apps.sources.tasks.aggiornamento_notturno_fonti": (
@@ -112,6 +112,8 @@ def alla_riga(collegamento: str, oggetto: str) -> str:
     """Il collegamento alla riga dell'oggetto («arricchimento:7»), non solo alla sua sezione.
 
     Si calcola quando si legge, così vale anche per le attività e le notifiche registrate prima."""
+    if collegamento == "/":          # Fonti e corpus, prima che la pagina iniziale presentasse il progetto (REQ-UI-49)
+        return "/fonti"
     nome, _, numero = (oggetto or "").partition(":")
     sezione, parametro = RIGHE.get(nome, ("", ""))
     return f"{collegamento}&{parametro}={numero}" if sezione and collegamento == sezione and numero.isdigit() else collegamento
