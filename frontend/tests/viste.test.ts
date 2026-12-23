@@ -893,7 +893,7 @@ describe('Esplora, banco di lavoro', () => {
   })
 
   it('REQ-UI-42 filtri attivi e comandi del disegno sotto il grafo; note a richiesta; pannelli che si chiudono; tutta pagina', async () => {
-    vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() })))
+    vi.stubGlobal('matchMedia', vi.fn((q: string) => ({ matches: !q.includes('max-width'), addEventListener: vi.fn(), removeEventListener: vi.fn() })))
     try {
       simulaApi(api as never, risposte(() => d.esplorazione({ esclusi: { documenti_non_datati: 3, documenti_fuori_periodo: 1, periodo: true } })))
       const { wrapper } = await monta(EsploraView, {}, '/esplora?modo=avanzata&dal=1250')

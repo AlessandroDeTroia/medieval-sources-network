@@ -26,6 +26,8 @@ const props = defineProps<{
   compatta?: boolean
   /** quante fonti danno i dati della linea: quelle scollegate non ci sono (REQ-AGG-09) */
   fonti?: number
+  /** telefono: spiegazione a richiesta e parole per il dito (REQ-UI-58) */
+  tocco?: boolean
 }>()
 const emit = defineEmits<{ period: [dal: number, al: number] }>()
 
@@ -178,7 +180,7 @@ function premiInsieme(ev: PointerEvent) {
   cattura(ev)
   const f = finestra.value!, l = limiti.value!, px = ascissa(insieme.value, ev), anno = annoInsieme(ev)
   const sx = Math.abs(px - xi(f.da)), dx = Math.abs(px - xi(f.a + 1))
-  if (Math.min(sx, dx) <= 9) presa = { modo: sx < dx ? 'da' : 'a', anno, f }
+  if (Math.min(sx, dx) <= (ev.pointerType === 'touch' ? 18 : 9)) presa = { modo: sx < dx ? 'da' : 'a', anno, f }
   else if (ingrandita.value && anno >= f.da && anno <= f.a) presa = { modo: 'sposta', anno, f }
   else {
     presa = { modo: 'nuova', anno, f }
@@ -212,7 +214,7 @@ const banda = computed(() => {
 </script>
 
 <template>
-  <figure ref="figura" class="timeline" :class="{ compatta }">
+  <figure ref="figura" class="timeline" :class="{ compatta, 'a-richiesta': tocco }">
     <template v-if="years.length">
       <div class="barra">
         <p class="letto">
@@ -267,13 +269,13 @@ const banda = computed(() => {
     <p v-else class="muted">Nessun documento datato nell'ambito scelto.</p>
     <figcaption class="muted">
       <!-- compatta: la spiegazione si apre a richiesta; altrimenti è sempre aperta e il titoletto non si vede -->
-      <details :open="!compatta || undefined"><summary>Come si legge</summary>Documenti per anno, con il peso aoristico: un atto datato a un intervallo di più anni si ripartisce su di essi
+      <details :open="!(compatta || tocco) || undefined"><summary>Come si legge</summary>Documenti per anno, con il peso aoristico: un atto datato a un intervallo di più anni si ripartisce su di essi
       (Ratcliffe 2000).<template v-if="conEredi"> In chiaro e tratteggiati, sopra i datati, i documenti senza data propria
       con la data ereditata dalla fonte o dalla raccolta: si spalmano su tutti gli anni dell'opera, quindi riempiono la
       linea ma non dicono quando accadde ciò che raccontano.{{ ereditate ? ' Sono nel periodo scelto.' : ' Non entrano nel periodo se non lo chiedi.' }}</template><template v-if="persona?.length"> La linea segna le menzioni {{ (quante ?? 1) > 1 ? 'delle persone scelte, sommate' : 'della persona scelta' }}.</template>
       <template v-if="fonti">{{ ' ' }}{{ fonti === 1 ? 'I dati vengono da 1 fonte collegata' : `I dati vengono da ${fonti} fonti collegate` }}: quelle scollegate non contano.</template>
-      Clic su un anno per sceglierlo come periodo; Maiusc+clic per estenderlo; trascina sulle colonne per scegliere più anni.
-      <template v-if="zoomabile">Per ingrandire: {{ compatta ? 'la rotellina' : 'Ctrl (o Cmd) e la rotellina' }}, i pulsanti, o la striscia in basso, che mostra tutto l'arco (altezze attenuate):
+      <template v-if="tocco">Tocca un anno, o trascina il dito sulle colonne, per scegliere il periodo.</template><template v-else>Clic su un anno per sceglierlo come periodo; Maiusc+clic per estenderlo; trascina sulle colonne per scegliere più anni.</template>
+      <template v-if="zoomabile">Per ingrandire: {{ tocco ? '' : compatta ? 'la rotellina, ' : 'Ctrl (o Cmd) e la rotellina, ' }}i pulsanti, o la striscia in basso, che mostra tutto l'arco (altezze attenuate):
       trascinane i bordi per stringere gli anni in vista, il centro per spostarti. L'altezza delle colonne si misura sugli anni in vista;
       lo zoom non cambia la rete, il periodo sì: «Usa questi anni» sceglie come periodo gli anni in vista.</template></details>
     </figcaption>
@@ -283,7 +285,8 @@ const banda = computed(() => {
 <style scoped>
 .timeline { margin: 0; border-radius: var(--radius); background: var(--surface); border: 1px solid var(--line); padding: .5rem .8rem; }
 svg { width: 100%; height: auto; display: block; }
-.timeline:not(.compatta) summary { display: none; }
+.timeline:not(.compatta, .a-richiesta) summary { display: none; }
+.a-richiesta summary { cursor: pointer; padding: .4rem 0; }
 .compatta { padding: .1rem .6rem; }
 .compatta figcaption { font-size: .78rem; }
 .compatta summary { cursor: pointer; }
@@ -301,6 +304,7 @@ svg { width: 100%; height: auto; display: block; }
 .letto { margin: 0; font-size: .85rem; font-variant-numeric: tabular-nums; min-height: 1.4em; }
 .zoom { display: flex; gap: .1rem; margin-left: auto; }
 .zoom :deep(.pulsante) { min-width: 1.75rem; min-height: 1.75rem; padding: .1rem .3rem; }
+@media (pointer: coarse) { .zoom :deep(.pulsante) { min-width: 2.4rem; min-height: 2.4rem; } }
 .colonne, .insieme { touch-action: pan-y; user-select: none; -webkit-user-select: none; }
 .insieme { margin-top: .15rem; cursor: crosshair; }
 .insieme.ingrandita { cursor: pointer; }

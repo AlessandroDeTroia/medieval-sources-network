@@ -46,6 +46,9 @@ const ERRORI_TESSERE = 4
  *  della mappa larga si toccano lo stesso. */
 const PIANO = 'luoghi'
 const TOLLERANZA = 4
+/** Con il dito serve più margine (REQ-UI-58). */
+const TOLLERANZA_DITO = 10
+const colDito = () => { try { return window.matchMedia('(pointer: coarse)').matches } catch { return false } }
 let tela: L.Renderer | undefined
 /** Il luogo scelto e quelli accesi si trovano anche se poco citati. */
 const RAGGIO_SCELTO = 6, RAGGIO_ACCESO = 4
@@ -137,7 +140,7 @@ async function sfondoSemplice() {
 onMounted(() => {
   map = L.map(el.value!).setView([41.5, 15.3], 6)
   map.createPane(PIANO).style.zIndex = '450'
-  tela = L.canvas({ pane: PIANO, tolerance: TOLLERANZA })
+  tela = L.canvas({ pane: PIANO, tolerance: colDito() ? TOLLERANZA_DITO : TOLLERANZA })
   map.on('zoomend', ridimensionaCerchi)
   map.on('click', () => emit('deselect'))           // sullo sfondo: via la scelta, come nel grafo
   if (props.semplice || STATIC) {                 // la versione dimostrativa non può caricare tessere esterne
@@ -172,7 +175,14 @@ onMounted(() => {
   osserva.observe(el.value)
 })
 onBeforeUnmount(() => { osserva?.disconnect(); map?.remove(); map = null })
-defineExpose({ sfondo, ridimensiona })
+/** Porta un luogo nella parte della mappa che resta in vista, quando un foglio ne copre il fondo o il lato destro (REQ-UI-58). */
+function scopri(id: number, libero: { larghezza: number; altezza: number }) {
+  const p = props.places.find(x => x.id === id)
+  if (!map || !p) return
+  const m = map.getSize()
+  map.panInside([p.lat, p.lon], { paddingTopLeft: [30, 30], paddingBottomRight: [Math.max(30, m.x - libero.larghezza + 30), Math.max(30, m.y - libero.altezza + 30)] })
+}
+defineExpose({ sfondo, ridimensiona, scopri })
 </script>
 
 <template>

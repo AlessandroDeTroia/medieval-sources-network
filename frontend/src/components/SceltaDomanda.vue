@@ -45,6 +45,7 @@ async function sposta(e: KeyboardEvent) {
 .scelta-domanda { display: flex; align-items: center; gap: .3rem .6rem; flex-wrap: wrap; min-width: 0; }
 .titolo { font-family: var(--font-display); font-weight: var(--display-weight); font-size: .95rem; color: var(--muted); }
 .segmenti {
+  position: relative;   /* tiene qui i testi per i lettori di schermo: altrimenti allargavano la pagina sul telefono */
   display: inline-flex; max-width: 100%; overflow-x: auto; scrollbar-width: thin;
   border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface);
 }
@@ -56,6 +57,13 @@ async function sposta(e: KeyboardEvent) {
 .segmenti button + button { border-left: 1px solid var(--line); }
 .segmenti button:hover { color: var(--accent); background: color-mix(in srgb, var(--accent) 7%, transparent); }
 .segmenti button.scelto { background: var(--accent); color: var(--accent-ink); }
+/* telefono in verticale: icona sopra e nome sotto, così le sei domande stanno tutte in vista senza scorrere di lato */
+@media (max-width: 640px) {
+  .scelta-domanda { width: 100%; }
+  .titolo { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .segmenti { display: flex; width: 100%; overflow: hidden; }
+  .segmenti button { flex: 1 1 auto; min-width: 0; flex-direction: column; justify-content: center; gap: .15rem; min-height: 48px; padding: .3rem .1rem; font-size: clamp(.64rem, 3.1vw, .8rem); }
+}
 .segmenti button:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
 .segmenti button.scelto:focus-visible { outline-color: var(--accent-ink); }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

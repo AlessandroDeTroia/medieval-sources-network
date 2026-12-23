@@ -12,8 +12,8 @@
      Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516). -->
 <script setup lang="ts">
 import {
-  BookOpenText, CircleCheck, Columns2, Download, Grid3x3, Info, Layers, LoaderCircle, Map as IconaMappa, Maximize2, Minimize2, MousePointerClick, Network,
-  PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, Redo2, RotateCw, Shrink, Sigma, Table2, TriangleAlert, Undo2,
+  BookOpenText, ChevronDown, ChevronUp, CircleCheck, Columns2, Download, Grid3x3, Info, Layers, LoaderCircle, Map as IconaMappa, Maximize2, Minimize2, MousePointerClick, Network,
+  PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, Redo2, RotateCw, Shrink, Sigma, SlidersHorizontal, Table2, TriangleAlert, Undo2, X,
 } from 'lucide-vue-next'
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch, type Component } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -107,6 +107,16 @@ const ordineMatrice = ref<OrdineMatrice>('gruppo')
 const notaModo = ref('')
 // su schermi stretti i filtri partono chiusi, così il grafo è subito visibile
 const filtersOpen = ref((() => { try { return window.matchMedia('(min-width: 901px)').matches } catch { return true } })())
+
+// ------------------------------------------------------------------ telefono (REQ-UI-58)
+// In verticale o in orizzontale: una colonna sola, con i filtri e la scheda di chi si sceglie in un foglio sopra il disegno.
+const TELEFONO = '(max-width: 760px), (max-width: 1023px) and (max-height: 559px)'
+const mediaTelefono = (() => { try { return window.matchMedia(TELEFONO) } catch { return null } })()
+const telefono = ref(!!mediaTelefono?.matches)
+const seTelefono = () => { telefono.value = !!mediaTelefono?.matches }
+onMounted(() => mediaTelefono?.addEventListener?.('change', seTelefono))
+onBeforeUnmount(() => mediaTelefono?.removeEventListener?.('change', seTelefono))
+watch(telefono, si => { if (si) filtersOpen.value = false })          // girando il telefono i filtri non coprono il grafo da soli
 
 const KIND_LABEL: Record<string, string> = { person: 'persone', place: 'luoghi', group: 'gruppi' }
 const KIND_ONE: Record<string, string> = { person: 'persona', place: 'luogo', group: 'gruppo' }
@@ -483,7 +493,7 @@ const SIGNIFICATO_RETE_LUOGHI = 'Due luoghi sono uniti se le stesse persone sono
 /** Il pannello dei legami dentro la mappa: aperto con la sola mappa, chiuso accanto al grafo (dove la mappa è stretta);
  *  chi lo apre o lo chiude decide per quella vista. */
 const pannelloMappa = reactive<Record<string, boolean>>({})
-const pannelloMappaAperto = computed(() => pannelloMappa[vistaEff.value] ?? vistaEff.value === 'mappa')
+const pannelloMappaAperto = computed(() => pannelloMappa[vistaEff.value] ?? (vistaEff.value === 'mappa' && !telefono.value))
 const significatiAccesi = computed(() => tipiLuogo.value.filter(t => tipiLuogoAccesi.value.has(t.codice) && t.coppie > 0))
 const descrivi = (t: PerTipo) => descriviTipi(t, etichetteTipiLuogo.value, w => `citati insieme in ${pesoUnita(w)}`)
 const coordinateNote = computed(() => [...(result.value?.legami_luoghi?.luoghi ?? []), ...(collegamenti.value?.luoghi ?? [])])
@@ -684,7 +694,7 @@ function cambiaLivelli(v: { livelli: string[]; copresenza: boolean; pesi: Record
 /** La legenda dei legami dentro il riquadro della rete (REQ-UI-43): come sulla mappa, aperta con la sola rete e chiusa accanto
  *  alla mappa o su uno schermo stretto; chi la apre o la chiude decide per quella vista. */
 const pannelloRete = reactive<Record<string, boolean>>({})
-const legendaReteAperta = computed(() => pannelloRete[vistaEff.value] ?? (vistaEff.value === 'grafo' && window.innerWidth >= 700))
+const legendaReteAperta = computed(() => pannelloRete[vistaEff.value] ?? (vistaEff.value === 'grafo' && !telefono.value))
 function apriLegendaRete() { pannelloRete[vistaEff.value] = !legendaReteAperta.value }
 const legendaRete = computed(() => !statoLivelli.value || !disponibili.value.length ? null : {
   disponibili: disponibili.value, accesi: q.livelli ?? [], copresenza: q.copresenza !== false, pesi: q.pesi ?? {}, colori: coloriLivello.value,
@@ -1007,6 +1017,7 @@ function tasto(e: KeyboardEvent) {
   if (e.key !== 'Escape' || e.defaultPrevented) return
   if (esporta.value) esporta.value = false
   else if (noteAperte.value) noteAperte.value = false
+  else if (telefono.value && filtersOpen.value) filtersOpen.value = false
   else if (!document.fullscreenElement) lasciaTuttaPagina()
 }
 const indirizzoCompleto = computed(() => {
@@ -1188,10 +1199,54 @@ function schermoCambiato() {
 }
 onMounted(() => document.addEventListener('fullscreenchange', schermoCambiato))
 onBeforeUnmount(() => { document.removeEventListener('fullscreenchange', schermoCambiato); lasciaTuttaPagina() })
+// ------------------------------------------------------------------ telefono: i fogli (REQ-UI-58)
+const grafo = ref<InstanceType<typeof GraphCanvas> | null>(null)
+const mappa = ref<InstanceType<typeof PlacesMap> | null>(null)
+const riquadroLettura = ref<HTMLElement | null>(null)
+const apriFiltri = ref<HTMLButtonElement | null>(null)
+const chiudiFiltri = ref<HTMLButtonElement | null>(null)
+const foglioRidotto = ref(false)
+/** Chi si tocca si legge subito, in un foglio sopra il disegno: prima la sua scheda era più di mille punti sotto il grafo. */
+const foglio = computed(() => telefono.value && !!(selectedRow.value || luogoScelto.value || dettaglioLegame.value || dettaglioCoppia.value))
+let ritorno: { da: number; a: number } | null = null
+/** Il disegno sale sotto la testata, e chi è scelto si sposta nella parte che il foglio lascia libera. */
+async function mostraScelta(da: number) {
+  await nextTick()
+  // affiancati (uno sopra l'altro sul telefono) si porta in vista il disegno in cui si è scelto
+  const corpo = banco.value?.querySelector(luogo.value !== null || coppiaLuoghi.value ? '.riquadro-mappa' : '.viste-corpo'), f = riquadroLettura.value
+  if (!corpo?.getBoundingClientRect || !f) return
+  if (!aSchermo.value) {
+    const testata = tuttaPagina.value ? 0 : document.querySelector('header.site')?.getBoundingClientRect().height ?? 0
+    const sopra = corpo.getBoundingClientRect().top
+    if (sopra < testata || sopra > testata + 60) {
+      window.scrollTo({ top: Math.max(0, window.scrollY + sopra - testata - 6), behavior: 'instant' })
+      ritorno = { da, a: window.scrollY }
+    }
+  }
+  const nodo = selected.value, posto = luogo.value
+  const libero = (disegno: Element | null | undefined) => {
+    const d = disegno?.getBoundingClientRect(), r = f.getBoundingClientRect()
+    if (!d) return null
+    const diLato = r.left > d.left + 40                                // in orizzontale il foglio sta a destra
+    return { larghezza: diLato ? Math.min(d.width, r.left - d.left) : d.width, altezza: diLato ? d.height : Math.min(d.height, r.top - d.top) }
+  }
+  const nelGrafo = libero(banco.value?.querySelector('.grafo-canvas')), sullaMappa = libero(banco.value?.querySelector('.mappa-luoghi'))
+  if (nodo && nelGrafo && nelGrafo.altezza > 80) grafo.value?.scopri?.(nodo, nelGrafo)
+  if (posto !== null && sullaMappa && sullaMappa.altezza > 80) mappa.value?.scopri?.(posto, sullaMappa)
+}
+watch(foglio, si => {
+  if (si) { foglioRidotto.value = false; return }
+  // chiuso il foglio si torna dove si leggeva, se intanto non si è scorso altrove
+  const r = ritorno
+  ritorno = null
+  if (r && telefono.value) void nextTick(() => { if (Math.abs(window.scrollY - r.a) < 40) window.scrollTo({ top: r.da, behavior: 'instant' }) })
+})
+watch([selected, luogo, legameScelto, coppiaLuoghi], scelte => { if (telefono.value && scelte.some(x => x !== null)) void mostraScelta(window.scrollY) })
+watch(filtersOpen, si => { if (telefono.value) void nextTick(() => (si ? chiudiFiltri : apriFiltri).value?.focus()) })
 let media: MediaQueryList | null = null
 let osserva: ResizeObserver | null = null
 function misuraBanco() {
-  if (tuttaPagina.value && banco.value && window.innerWidth >= 600) {
+  if (tuttaPagina.value && banco.value && (telefono.value || window.innerWidth >= 600)) {
     aSchermo.value = true
     altezzaBanco.value = Math.floor(window.innerHeight - banco.value.getBoundingClientRect().top - 6)
     return
@@ -1250,10 +1305,13 @@ onBeforeUnmount(() => {
     <button type="button" class="togli" aria-label="Chiudi l'avviso" @click="notaModo = ''">×</button></p>
 
   </div>
+  <div v-if="telefono && filtersOpen" class="velo-filtri" @click="filtersOpen = false"></div>
 
-  <div ref="banco" class="banco" :class="{ chiuso: !filtersOpen, 'senza-lettura': aSchermo && !letturaAperta, 'a-schermo': aSchermo }" :style="altezzaBanco ? { height: `${altezzaBanco}px` } : undefined">
+  <div ref="banco" class="banco" :class="{ chiuso: !filtersOpen, 'senza-lettura': aSchermo && !letturaAperta, 'a-schermo': aSchermo, telefono }" :style="altezzaBanco ? { height: `${altezzaBanco}px` } : undefined">
     <aside class="pannello" aria-label="Filtri">
-      <button type="button" class="apri-filtri" :aria-expanded="filtersOpen" :aria-label="filtersOpen ? 'Chiudi i filtri' : 'Apri i filtri'"
+      <div v-if="telefono && filtersOpen" class="testa-foglio"><h2>Filtri</h2>
+        <button ref="chiudiFiltri" type="button" class="secondary" @click="filtersOpen = false">Mostra la rete</button></div>
+      <button v-if="!telefono" type="button" class="apri-filtri" :aria-expanded="filtersOpen" :aria-label="filtersOpen ? 'Chiudi i filtri' : 'Apri i filtri'"
               :title="filtersOpen ? 'Chiudi i filtri' : 'Apri i filtri'" @click="filtersOpen = !filtersOpen">
         <component :is="filtersOpen ? PanelLeftClose : PanelLeftOpen" :size="18" aria-hidden="true" /><span v-if="filtersOpen" aria-hidden="true">Filtri</span></button>
       <template v-if="filtersOpen">
@@ -1325,6 +1383,8 @@ onBeforeUnmount(() => {
       <div class="comandi">
         <!-- le domande stanno sopra il grafo e la mappa a cui rispondono -->
         <SceltaDomanda class="domande" :model-value="vs.domanda" @update:model-value="scegliDomanda" />
+        <button v-if="telefono" ref="apriFiltri" type="button" class="secondary filtri-telefono" :aria-expanded="filtersOpen" @click="filtersOpen = true">
+          <SlidersHorizontal :size="17" aria-hidden="true" />Filtri</button>
         <div class="viste" role="tablist" aria-label="Vista">
           <IconaAzione v-for="v in visteDisponibili" :key="v.id" ruolo="tab" :icona="ICONE_VISTE[v.id]" :etichetta="SPIEGA_VISTE[v.id]"
                        :premuto="vistaEff === v.id" lato="destra" @click="vs.mostra = v.id" />
@@ -1358,7 +1418,7 @@ onBeforeUnmount(() => {
       <template v-if="graph">
         <div class="viste-corpo" :class="[vistaEff, { superata }]" :inert="superata || undefined">
           <div v-if="conGrafo" class="riquadro-grafo">
-            <GraphCanvas v-if="visibile?.nodes.length" :riempi="aSchermo" senza-schermo :run="visibile" :size-by="dimensione" :color-by="colore" :focus="q.persone" :selected="selected"
+            <GraphCanvas v-if="visibile?.nodes.length" ref="grafo" :riempi="aSchermo || telefono" :tocco="telefono" senza-schermo :run="visibile" :size-by="dimensione" :color-by="colore" :focus="q.persone" :selected="selected"
                          :accesi="accesiGrafo" :anelli="comuni" :primi="primiDomanda" :ponti="pontiNelGrafo" :semplice="!avanzata" :relazioni="archiRelazione"
                          :fissa="fissa" :legame="legameScelto" :morti="mortiNelPeriodo" @select="scegliNodo" @deselect="sfondo" @non-trovato="cercaFuori" @select-edge="scegliLegame">
               <!-- i tipi di legame si accendono e si spengono sul disegno, come sulla mappa -->
@@ -1387,7 +1447,7 @@ onBeforeUnmount(() => {
           <div v-if="conMappa" class="riquadro-mappa">
             <!-- legenda e tipi di legame stanno in un pannello dentro la mappa: fuori la schiacciavano -->
             <div v-if="ambitoConLuoghi || luoghiMappa.length" class="mappa-con-pannello">
-              <PlacesMap class="mappa-luoghi" :places="luoghiMappa" :accesi="accesiMappa" :scelto="luogo" :note="noteMappa" :colori="coloriMappa"
+              <PlacesMap ref="mappa" class="mappa-luoghi" :places="luoghiMappa" :accesi="accesiMappa" :scelto="luogo" :note="noteMappa" :colori="coloriMappa"
                          :rilievo="rilievoMappa" :legami="lineeMappa" :legame-scelto="dettaglioCoppia ? [dettaglioCoppia.a, dettaglioCoppia.b] : null"
                          @select="scegliLuogo" @select-legame="scegliCoppia" @deselect="sfondo" />
               <!-- un pulsante e non <details>: lo stato aperto/chiuso è solo quello della vista, senza dipendere
@@ -1550,12 +1610,12 @@ onBeforeUnmount(() => {
           <button v-if="e.togli" type="button" class="togli" :aria-label="e.aria" :title="e.aria" @click="e.togli">×</button>
         </li>
       </ul>
-          <button v-if="aSchermo && graph && note.quante" type="button" class="apri-note" :class="{ forti: note.forti }" :aria-expanded="noteAperte" aria-controls="note-rete"
+          <button v-if="(aSchermo || telefono) && graph && note.quante" type="button" class="apri-note" :class="{ forti: note.forti }" :aria-expanded="noteAperte" aria-controls="note-rete"
                   @click="noteAperte = !noteAperte"><component :is="note.forti ? TriangleAlert : Info" :size="14" aria-hidden="true" />
             {{ note.quante === 1 ? '1 nota sulla rete' : `${note.quante} note sulla rete` }}</button>
           <button v-if="aSchermo" type="button" class="apri-tempo" :aria-expanded="tempoAperto" @click="tempoAperto = !tempoAperto">{{ tempoAperto ? '▾' : '▸' }} Linea del tempo</button>
         </div>
-        <div v-if="graph" v-show="!aSchermo || (noteAperte && note.quante)" id="note-rete" class="sintesi">
+        <div v-if="graph" v-show="!(aSchermo || telefono) || (noteAperte && note.quante)" id="note-rete" class="sintesi">
           <div v-if="ridotta" class="ridotta" role="note">
             <Shrink :size="18" aria-hidden="true" />
             <p><strong>Rete ridotta</strong>: si vedono i {{ numero(ridotta.nodi) }} nodi più legati su {{ numero(ridotta.nodi_totali) }} · mostrane
@@ -1669,18 +1729,23 @@ onBeforeUnmount(() => {
                 periodo con le persone che citano. <button type="button" class="link" @click="q.ereditate = true">Aggiungi le date ereditate</button> per far entrare quelli che ne hanno una.</PerSaperneDiPiu></span>
             </span>
           </div>
-        <TimeLine v-if="avail?.anni || avail?.anni_con_ereditate" :series="avail.linea_del_tempo" :persona="result?.persona_nel_tempo" :quante="q.persone.length" :dal="q.dal" :al="q.al" :ereditate="q.ereditate" :compatta="aSchermo" :fonti="avail.edizioni?.length" @period="setPeriod" />
+        <TimeLine v-if="avail?.anni || avail?.anni_con_ereditate" :series="avail.linea_del_tempo" :persona="result?.persona_nel_tempo" :quante="q.persone.length" :dal="q.dal" :al="q.al" :ereditate="q.ereditate" :compatta="aSchermo && !telefono" :tocco="telefono" :fonti="avail.edizioni?.length" @period="setPeriod" />
         <p v-else-if="avail" class="muted small">Linea del tempo: le fonti scelte non hanno documenti datati. Nelle cronache il tempo è l'ordine del racconto.</p>
         </div>
       </div>
     </section>
 
-    <aside class="riquadro-lettura" aria-label="Lettura">
-      <button v-if="aSchermo" type="button" class="apri-lettura" :aria-expanded="letturaAperta" :class="{ 'con-scelta': !letturaAperta && (selectedRow || luogoScelto || dettaglioLegame) }"
+    <aside ref="riquadroLettura" class="riquadro-lettura" :class="{ foglio, ridotto: foglio && foglioRidotto, 'in-alto': foglio && aSchermo && vistaEff === 'insieme' && (luogoScelto || dettaglioCoppia) }" aria-label="Lettura">
+      <div v-if="foglio" class="comandi-foglio">
+        <button type="button" :aria-expanded="!foglioRidotto" :aria-label="foglioRidotto ? 'Allarga il riquadro' : 'Riduci il riquadro'" @click="foglioRidotto = !foglioRidotto">
+          <component :is="foglioRidotto ? ChevronUp : ChevronDown" :size="20" aria-hidden="true" /></button>
+        <button type="button" aria-label="Chiudi e togli la selezione" @click="sfondo"><X :size="20" aria-hidden="true" /></button>
+      </div>
+      <button v-if="aSchermo && !telefono" type="button" class="apri-lettura" :aria-expanded="letturaAperta" :class="{ 'con-scelta': !letturaAperta && (selectedRow || luogoScelto || dettaglioLegame) }"
               :aria-label="letturaAperta ? 'Chiudi la lettura' : 'Apri la lettura'"
               :title="letturaAperta ? 'Chiudi la lettura' : `Apri la lettura${selectedRow ? `: ${selectedRow.label}` : luogoScelto ? `: ${luogoScelto.label}` : ''}`"
               @click="letturaAperta = !letturaAperta"><component :is="letturaAperta ? PanelRightClose : PanelRightOpen" :size="18" aria-hidden="true" /></button>
-      <template v-if="!aSchermo || letturaAperta">
+      <template v-if="!aSchermo || letturaAperta || foglio">
       <div class="schede" role="tablist" aria-label="Pannello">
         <button type="button" role="tab" :aria-selected="pannello === 'lettura'" :class="{ scelto: pannello === 'lettura' }" title="Lettura in parole della rete" @click="pannello = 'lettura'"><BookOpenText :size="16" aria-hidden="true" /> Lettura</button>
         <button type="button" role="tab" :aria-selected="pannello === 'nodo'" :class="{ scelto: pannello === 'nodo' }" title="La persona o il luogo scelto" @click="pannello = 'nodo'"><MousePointerClick :size="16" aria-hidden="true" /> Selezione</button>
@@ -2220,4 +2285,74 @@ tr.scelta { background: var(--highlight); }
 .comandi-tempo .avviso :deep(.sapere > button) { color: inherit; font-size: inherit; }
 .comandi-tempo .spiegazione .link, .comandi-tempo :deep(.spiegazione .link) { color: inherit; text-decoration: underline; }
 .a-schermo .campi-periodo, .a-schermo .gruppo-tempo { flex-wrap: nowrap; }
+/* ---- telefono (REQ-UI-58): le domande e le viste in due righe, poi subito il disegno; filtri e scheda di chi si sceglie
+   sono fogli sopra il disegno. L'altezza del disegno lascia sempre un bordo da cui far scorrere la pagina col dito. */
+.telefono { --disegno: clamp(240px, calc(100svh - 14.5rem), 620px); }
+.banco.telefono, .banco.telefono.a-schermo { grid-template-columns: minmax(0, 1fr); gap: .7rem; margin-top: .4rem; }
+.telefono .lavoro { padding: .5rem; }
+.telefono .comandi { flex-wrap: wrap; align-items: center; gap: .4rem; padding-bottom: .4rem; margin-bottom: .4rem; }
+.telefono .comandi .domande { flex: 1 1 100%; }
+.filtri-telefono { display: inline-flex; align-items: center; gap: .4rem; min-height: 44px; padding: .3rem .8rem; }
+.telefono .viste :deep(.pulsante) { min-width: 44px; min-height: 44px; }
+.telefono .riquadro-grafo { height: var(--disegno); }
+.telefono .viste-corpo.mappa { --altezza-mappa: var(--disegno); }
+.telefono .viste-corpo.insieme { grid-template-columns: minmax(0, 1fr); --disegno: clamp(230px, calc(50svh - 5rem), 420px); --altezza-mappa: clamp(200px, calc(50svh - 7rem), 400px); }
+.telefono.a-schermo .riquadro-grafo { height: 100%; }
+.telefono.a-schermo .viste-corpo.insieme { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); --altezza-mappa: 100%; }
+.telefono.a-schermo .riquadro-mappa > .mappa-con-pannello { min-height: 0; }
+.telefono.a-schermo .nota-mappa, .telefono.a-schermo .nota-inferenze, .telefono.a-schermo .riquadro-lettura:not(.foglio) { display: none; }
+.telefono .apri-note, .telefono .apri-tempo, .telefono .campi-periodo input, .telefono .comandi-tempo :deep(.scelta-filtro) { min-height: 40px; }
+.telefono .comandi-tempo :deep(.sapere > button) { min-width: 32px; min-height: 40px; justify-content: center; }
+.telefono .etichette .togli, .telefono .comandi-tempo :deep(.togli) { min-width: 36px; min-height: 36px; }
+.telefono .tipo-luogo, .telefono .accendi-rete, .telefono .testa-pannello, .telefono :deep(.livelli-legenda :is(.testa, .livello)) { min-height: 36px; }
+.telefono .primi li { margin-bottom: 0; }
+.telefono .primi .link { padding: .35rem 0; }
+/* sotto i 16 px iOS ingrandisce la pagina quando si tocca un campo, e la vista resta spostata */
+.telefono :deep(:is(input:not([type=checkbox], [type=radio]), select)) { font-size: 16px; }
+.telefono .campi-periodo input { width: 4.8rem; }
+/* i filtri */
+.telefono .pannello { display: none; }
+.telefono:not(.chiuso) .pannello { display: block; position: fixed; z-index: 48; inset: auto 0 0 0; height: auto; max-height: 85svh; overflow-y: auto; overscroll-behavior: contain;
+  background: var(--bg); border-top: 1px solid var(--line); border-radius: 12px 12px 0 0; box-shadow: 0 -4px 24px rgb(0 0 0 / .22);
+  padding: 0 .9rem calc(.9rem + env(safe-area-inset-bottom)); }
+.velo-filtri { position: fixed; inset: 0; z-index: 47; background: rgb(0 0 0 / .4); touch-action: none; }
+.testa-foglio { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .6rem 0; background: var(--bg); }
+.pannello .testa-foglio h2 { margin: 0; font-size: 1.1rem; }
+/* chi si è toccato */
+.telefono .riquadro-lettura.foglio { position: fixed; z-index: 46; left: .4rem; right: .4rem; top: auto; bottom: calc(var(--sotto, 0px) + .4rem); height: auto; max-height: 44svh;
+  border-radius: 12px; box-shadow: 0 -4px 24px rgb(0 0 0 / .22); }
+.pagina .telefono .riquadro-lettura.foglio { bottom: calc(env(safe-area-inset-bottom) + .4rem); background: var(--surface); border-color: var(--line); align-items: stretch; }
+.pagina .telefono .riquadro-lettura.foglio.in-alto { bottom: auto; top: .4rem; }   /* a tutta pagina la mappa sta sotto: il foglio le lascia il posto */
+.telefono .comandi .domande :deep(.segmenti button > span:not(.sr-only)) { position: static; width: auto; height: auto; overflow: visible; clip: auto; }
+.telefono .foglio .schede { padding-right: 5.8rem; }
+.telefono .foglio .corpo { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.telefono .foglio.ridotto .schede { display: none; }
+.telefono .foglio.ridotto .corpo { overflow: hidden; padding-right: 6rem; }
+.telefono .foglio.ridotto .corpo > :not(h2) { display: none; }
+.comandi-foglio { position: absolute; z-index: 1; top: .15rem; right: .3rem; display: flex; }
+.comandi-foglio button { display: inline-flex; align-items: center; justify-content: center; width: 44px; min-height: 44px; padding: 0; background: transparent; border: 0; color: var(--ink); }
+@media (max-width: 640px) {
+  .testata { gap: .35rem .5rem; margin-bottom: .2rem; }
+  .testata h1 { font-size: 1.3rem; }
+  .testata .destra { order: 1; gap: .35rem; }
+  .testata .passi { order: 2; flex-basis: 100%; font-size: .82rem; flex-wrap: nowrap; }
+  .testata .modo button { padding: .35rem .6rem; }
+  .testata :deep(.pulsante) { min-width: 40px; min-height: 40px; }
+  .pagina .testata .passi { display: none; }
+  .scheda { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .scheda dd { margin-bottom: .5rem; }
+  .dialogo { padding: 1rem; max-width: calc(100% - 1rem); }
+}
+@media (max-width: 360px) { .testata h1 { font-size: 1.1rem; } .testata .modo button { padding: .35rem .3rem; font-size: .8rem; } .testata .passi { font-size: .75rem; } }
+@media (max-width: 1023px) and (max-height: 559px) {   /* in orizzontale il foglio sta a destra: il disegno resta alto */
+  .telefono { --disegno: clamp(220px, calc(100svh - 7rem), 420px); }
+  .telefono .comandi .domande { flex: 0 1 auto; }
+  .telefono .comandi .domande :deep(.titolo) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .telefono .comandi .domande :deep(.segmenti button) { padding: .28rem .4rem; font-size: .8rem; }
+  .filtri-telefono { padding: .3rem .5rem; font-size: .85rem; }
+  .telefono .viste-corpo.insieme { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); --disegno: clamp(220px, calc(100svh - 7rem), 420px); --altezza-mappa: var(--disegno); }
+  .telefono.a-schermo .viste-corpo.insieme { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); --altezza-mappa: 100%; }
+  .telefono .riquadro-lettura.foglio { left: auto; width: min(21rem, 46vw); top: .4rem; bottom: .4rem; max-height: none; }
+  .telefono .riquadro-lettura.foglio.ridotto { bottom: auto; }
+}
 </style>
