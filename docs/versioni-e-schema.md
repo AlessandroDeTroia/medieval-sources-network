@@ -186,9 +186,36 @@ API:
 - `GET /api/versioni/<id>/`, con i campi `schema` e `confronto`;
 - `GET /api/versioni/<id>/rete-cambiata/`, i cambiamenti nella rete (`cambi`, vuoto per la prima versione).
 
+## Le decisioni seguono il testo
+
+Relazioni riviste o aggiunte dal Lettore, menzioni riviste, date del testo, concordanze e proposte di marcatura stanno
+attaccate a un passo. Quando il testo si rifà, ogni passo si ritrova nello stesso documento
+(`backend/apps/sources/conservazione.py`):
+
+1. stesso posto e stesso testo;
+2. stesso testo in un altro posto; le formule ripetute si ritrovano in ordine;
+3. solo per il lavoro umano: testo cambiato di poco (somiglianza di almeno 0,8), se nessun altro passo gli somiglia
+   quasi altrettanto. Una relazione chiede anche che il passo citi ancora le stesse schede; una menzione o una data che le
+   stesse parole ci siano ancora.
+
+Le soglie sono una scelta di partenza, non una misura fatta su versioni vere.
+
+- **Rilettura** (`rielabora_versione`, indici nuovi): le decisioni si spostano sul testo nuovo e restano le stesse righe.
+- **Versione nuova**: riceve una copia delle decisioni, e quella di prima resta com'è. La copia si aggiorna quando la
+  versione in uso cambia (esito deciso, versione fissata), perché nel frattempo si può aver lavorato ancora su quella di
+  prima. Se la stessa relazione è stata decisa in entrambe, vale la decisione più recente. Le proposte di marcatura
+  passano alla versione in uso.
+- **Ciò che non si ritrova** non conta più, ma resta scritto con il passo com'era, la nota e chi l'ha deciso: pannello
+  Django, «Decisioni non ritrovate». Gli amministratori ricevono una notifica.
+- **Unioni di schede** e **schede rimesse nelle reti** a mano prevalgono sulle regole della validazione.
+
+`python manage.py controlla_riletture` legge soltanto, ed elenca le tracce di ciò che si è perso nelle riletture fatte prima
+del 23 dicembre 2026, quando relazioni aggiunte o corrette, date, concordanze e nomi convalidati non si conservavano.
+
 ## Che cosa manca
 
 - Schematron in XSLT 2: servirebbe un processore libero (per esempio SaxonC-HE, MPL 2.0, o la libreria
   pyschematron, GPL-3.0-or-later). Va valutato a parte, per peso delle dipendenze.
-- Riancoraggio delle annotazioni ai passi cambiati (REQ-AGG-03).
+- Riancoraggio delle annotazioni ai passi molto cambiati, con una proposta da confermare (REQ-AGG-03): oggi restano
+  nell'elenco delle decisioni non ritrovate.
 - Rielaborazione dei soli documenti cambiati (REQ-AGG-04).

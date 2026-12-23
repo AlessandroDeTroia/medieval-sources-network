@@ -489,7 +489,9 @@ docker compose exec web python manage.py rielabora_versione --tutte        # opp
 Ogni versione viene riletta dal suo originale conservato. Restano:
 - le decisioni sulle anomalie;
 - l'esito cambiato a mano con motivazione;
-- lo stato di revisione delle menzioni che si ritrovano.
+- ciò che è stato deciso sui passi: relazioni riviste o aggiunte dal Lettore, menzioni riviste, date del testo,
+  concordanze, proposte di marcatura. Ciò che non si ritrova nel testo nuovo è contato nell'uscita del comando ed elencato
+  nel pannello Django, «Decisioni non ritrovate».
 
 Le regole di coreferenza già applicate si riapplicano. Nella versione restano annotati la data e il riepilogo prima/dopo (`meta.rielaborazioni`). Le reti salvate restano come sono state calcolate.
 
