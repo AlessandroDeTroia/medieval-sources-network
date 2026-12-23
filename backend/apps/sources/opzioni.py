@@ -20,8 +20,12 @@ def valori(tipo: str, nome: str) -> dict:
     salvate = OpzioniModulo.objects.filter(tipo=tipo, nome=nome).values_list("valori", flat=True).first() or {}
     for o in info.opzioni:
         if o.chiave in salvate:
+            v = salvate[o.chiave]
+            if o.tipo == "ordine" and isinstance(v, list):    # voci aggiunte o tolte dopo: l'ordine scelto resta
+                v = [x for x in v if x in o.scelte]
+                v += [x for x in o.predefinito if x not in v]
             try:
-                out[o.chiave] = o.pulisci(salvate[o.chiave])
+                out[o.chiave] = o.pulisci(v)
             except ValueError:                        # un valore non più valido (opzione cambiata): vale il predefinito
                 pass
     return out

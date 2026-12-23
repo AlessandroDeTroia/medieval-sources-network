@@ -268,7 +268,7 @@ export interface ExploreQuery {
   /** nel periodo, anche i documenti con la sola data ereditata dalla fonte o dalla raccolta (REQ-ARR-26);
    *  nell'indirizzo «date=ereditate» */
   ereditate?: boolean
-  /** solo chi poteva essere in vita, dalle date di Wikidata (REQ-ANA-35): «possibili» tiene chi non ha date, «note» no;
+  /** solo chi poteva essere in vita, dalle date degli archivi esterni (REQ-ANA-35): «possibili» tiene chi non ha date, «note» no;
    *  nell'indirizzo «vita=possibili» */
   vita?: ModoVita
   /** i documenti che una concordanza accettata dice essere lo stesso atto contano ciascuno da sé (REQ-VAL-32);
@@ -318,7 +318,7 @@ export interface Exploration {
     menzioni: { totali: number; inferite: number }
     persone: { id: number; label: string; menzioni: number }[]
     persone_totali: number
-    /** quante persone dell'ambito hanno nascita, morte o floruit letti da Wikidata */
+    /** quante persone dell'ambito hanno nascita, morte o floruit letti dagli archivi esterni */
     persone_con_date_di_vita?: number
     edizioni: { id: number; titolo: string; portale: string; tipo: string; versione: number; etichetta: string }[]
   }
@@ -380,7 +380,9 @@ export interface PassiInsieme {
 }
 
 /** Estremi della vita (anni compresi): da/a sono i più larghi che le date permettono; gli intervalli sono quelli letti. */
-export interface DateVita { da: number; a: number; nascita: [number, number] | null; morte: [number, number] | null; floruit: [number, number] | null }
+export interface DateVita { da: number; a: number; nascita: [number, number] | null; morte: [number, number] | null; floruit: [number, number] | null
+  /** gli archivi da cui vengono le date usate (REQ-ARR-35) */
+  archivi?: string[] }
 export interface RiepilogoVita {
   modo: ModoVita | null; durata_massima: number
   date: Record<string, DateVita>
@@ -719,6 +721,8 @@ export interface DatoEsterno {
   anno_da: number | null; anno_a: number | null; tempo: { tempo?: TempoEsterno; inizio?: TempoEsterno; fine?: TempoEsterno } & Partial<LuogoGeonames>
   rango: string; riferimenti: number; stato: 'informativo' | 'proposta' | 'accettato' | 'rifiutato'
   motivazione: string; decisa_da: string | null; decisa_il: string | null
+  /** la data che si usa, dove la danno più archivi (REQ-ARR-35); null se la dà uno solo */
+  prevale?: boolean | null
 }
 /** Il sovrano in un luogo in certi giorni, dal luogo di emissione di un regesto dei Regesta Imperii (REQ-ARR-23). */
 export interface Presenza {
@@ -741,6 +745,11 @@ export interface ModuloArricchimento {
   /** su che cosa lavora, che cosa fa in una riga, che cosa ne esce (REQ-UI-45) */
   gruppo?: string; breve?: string; produce?: string; ultimo?: Arricchimento | null
   parametri: { nome: string; tipo: 'anno' | 'si/no' | 'fonte'; etichetta: string; predefinito: number | boolean | null }[]
+}
+/** L'ordine degli archivi esterni per le date di vita (REQ-ARR-35): il primo che dà la data vale. */
+export interface GerarchiaArchivi {
+  archivi: { archivio: string; nome: string; persone: number }[]; discordi: number; predefinito: string[]
+  aggiornata_da: string | null; aggiornata_il: string | null
 }
 /** Un'esecuzione di un modulo, con chi l'ha avviata e com'è andata. */
 export interface Arricchimento {

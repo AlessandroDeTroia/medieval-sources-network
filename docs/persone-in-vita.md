@@ -2,7 +2,8 @@
 
 *Medieval Sources Network – opera di Alessandro De Troia (ORCID [0009-0004-0661-6516](https://orcid.org/0009-0004-0661-6516)).*
 
-Nota per REQ-ANA-35 (richiesta del 23 dicembre 2026). Le date vengono dal modulo descritto in `docs/wikidata.md`.
+Nota per REQ-ANA-35 (richiesta del 23 dicembre 2026). Le date vengono dai moduli descritti in
+`docs/wikidata.md` e `docs/norman-sicily.md`; se non concordano decide l'ordine in `docs/gerarchia-archivi.md`.
 
 ## A che cosa serve
 
@@ -25,8 +26,8 @@ periodo scelto**.
   al 1266; una cronaca con data ereditata conta per intero, perché non si sa a quale anno si riferisca ogni passo. Il segno
   c'è solo se la data di morte cade per intero nel periodo: con «morto tra il 1265 e il 1270» e il periodo fino al 1267 non
   si può dire.
-- **Le date imprecise valgono per tutta la loro ampiezza.** «Morto nel XIII secolo» vale fino al 1300. Se Wikidata ha più
-  date dello stesso tipo, vale l'intervallo che le contiene tutte. La modalità toglie solo chi le date escludono.
+- **Le date imprecise valgono per tutta la loro ampiezza.** «Morto nel XIII secolo» vale fino al 1300. Se un archivio ha più
+  date dello stesso tipo, vale l'intervallo che le contiene tutte; tra archivi diversi vale il primo nell'ordine scelto. La modalità toglie solo chi le date escludono.
 - **Con una sola data la vita si limita a 100 anni.** È una convenzione larga, non una stima: evita che chi ha solo la
   nascita resti in vita per sempre. Il floruit conta solo se mancano nascita e morte, con lo stesso limite prima e dopo.
 - **Date che si contraddicono** (morte prima della nascita) non si usano: la persona è trattata come senza date.

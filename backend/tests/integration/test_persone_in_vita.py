@@ -67,7 +67,7 @@ def test_senza_la_modalita_restano_tutti_e_le_date_si_leggono(atti):
     assert "vita" not in r["params"]["filtri"] and "date_di_vita" not in r["params"]      # impronte di prima invariate
     assert r["vita"]["modo"] is None and "tolte" not in r["vita"] and r["vita"]["senza_date"] == 1
     assert r["vita"]["date"][str(atti["Federico"].pk)] == {"da": 1194, "a": 1250, "nascita": (1194, 1194),
-                                                            "morte": (1250, 1250), "floruit": None}
+                                                            "morte": (1250, 1250), "floruit": None, "archivi": ["wikidata"]}
     assert r["disponibili"]["persone_con_date_di_vita"] == 2
 
 

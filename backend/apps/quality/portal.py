@@ -259,7 +259,6 @@ def incoherent_relations() -> list[Finding]:
 POSTUMO = re.compile(r"\b(quondam|condam|quond\.|qd\.|q\.|olim|bone memorie|bonae memoriae|felicis recordationis|"
                      r"dive memorie|divae memoriae|clare memorie|recolende memorie)\s*(\w+\s+){0,3}$", re.I)
 VICINI = 40
-ARCHIVI = {"wikidata": "Wikidata", "norman-sicily": "Norman Sicily Project"}
 
 
 def wikidata_coherence() -> list[Finding]:
@@ -269,18 +268,17 @@ def wikidata_coherence() -> list[Finding]:
     contano. Il dato della fonte non cambia: l'anomalia chiede di controllare identificazione o data.
     """
     from apps.factoids.models import Factoid, Mention, ReviewStatus
+    from apps.prosopography.gerarchia import date_di_vita
     from apps.prosopography.models import DatoEsterno
+    from rfm.gerarchia import ARCHIVI
     from apps.prosopography.schede import id_versioni_in_uso
     in_uso = id_versioni_in_uso()                 # le fonti disattivate non contano nei controlli (REQ-AGG-09)
-    vivi = {}
-    archivi = defaultdict(set)
-    for d in DatoEsterno.objects.filter(tipo__in=["nascita", "morte"]).exclude(stato=DatoEsterno.Stato.RIFIUTATO):
-        v = vivi.setdefault(d.entita_id, {})
-        archivi[d.entita_id].add(ARCHIVI.get(d.archivio, d.archivio))
-        if d.tipo == "nascita" and d.anno_da is not None:
-            v["nascita"] = min(v.get("nascita", d.anno_da), d.anno_da)
-        if d.tipo == "morte" and d.anno_a is not None:
-            v["morte"] = max(v.get("morte", d.anno_a), d.anno_a)
+    vivi, archivi = {}, {}
+    for e, per_tipo in date_di_vita().items():     # se gli archivi non concordano vale il primo nell'ordine (REQ-ARR-35)
+        nascite = [da for _, _, da, _ in per_tipo.get("nascita", []) if da is not None]
+        morti = [a for _, _, _, a in per_tipo.get("morte", []) if a is not None]
+        vivi[e] = {**({"nascita": min(nascite)} if nascite else {}), **({"morte": max(morti)} if morti else {})}
+        archivi[e] = {t: ARCHIVI.get(righe[0][0], righe[0][0]) for t, righe in per_tipo.items()}
     out = []
     parent = dict(Entity.objects.filter(merged_into__isnull=False).values_list("pk", "merged_into"))
     menzioni = (Mention.objects.filter(segment__document__date_not_before__isnull=False,
@@ -303,7 +301,7 @@ def wikidata_coherence() -> list[Finding]:
         for e, casi in sorted(gruppi.items()):
             out.append(Finding(rule=regola, level=BASE, target=f"entita-{e}",
                                message=f"{len(casi)} menzioni in documenti datati {frase.format(vivi[e][chiave])} "
-                                       f"secondo {' e '.join(sorted(archivi[e], reverse=True))} (es. documento {casi[0][0]}, anno {casi[0][1]})",
+                                       f"secondo {archivi[e][chiave]} (es. documento {casi[0][0]}, anno {casi[0][1]})",
                                evidence={"wikidata": vivi[e], "documenti": sorted({c[0] for c in casi})[:20]}))
     genitori = defaultdict(set)
     for e, p, q in DatoEsterno.objects.filter(proprieta__in=["P22", "P25"]).exclude(

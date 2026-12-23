@@ -21,6 +21,7 @@ from apps.factoids import multilivello
 from apps.factoids import citazioni
 from apps.factoids.models import Factoid, Mention, PropostaMenzione
 from apps.prosopography import normansicily, schede
+from apps.prosopography.gerarchia import riepilogo, scelte
 from apps.prosopography.models import (Arricchimento, DatoEsterno, DecisionePersonale, Entity, ExternalId,
                                          Proposta)
 from apps.prosopography.regesta import tappe_da_presenze
@@ -759,7 +760,9 @@ class EntityViewSet(viewsets.ReadOnlyModelViewSet):
         entity = self.get_object()
         ids = [entity.pk, *Entity.objects.filter(merged_into=entity).values_list("pk", flat=True)]
         qs = DatoEsterno.objects.filter(entita_id__in=ids).exclude(tipo=DatoEsterno.Tipo.PRESENZA)
-        return Response(DatoEsternoSerializer(qs.order_by("tipo", "anno_da", "pk"), many=True).data)
+        dati = list(qs.order_by("tipo", "anno_da", "pk"))
+        valgono = scelte(dati)                    # quale data si usa, dove la danno più archivi (REQ-ARR-35)
+        return Response([{**x, "prevale": valgono.get(x["id"])} for x in DatoEsternoSerializer(dati, many=True).data])
 
     @action(detail=True)
     def presenze(self, request, pk=None):
@@ -1732,6 +1735,11 @@ class ArricchimentoViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, vie
         ultimi = {a.modulo: self.get_serializer(a).data
                   for a in self.get_queryset().order_by("modulo", "-creato_il", "-pk").distinct("modulo")}
         return Response([{**m.come_dict(), "ultimo": ultimi.get(m.nome)} for m in MODULI.values()])
+
+    @action(detail=False)
+    def gerarchia(self, request):
+        """L'ordine degli archivi esterni per le date (REQ-ARR-35); si cambia con POST moduli/rule/gerarchia-archivi/."""
+        return Response(riepilogo())
 
     def create(self, request):
         from apps.prosopography import arricchimenti as ar

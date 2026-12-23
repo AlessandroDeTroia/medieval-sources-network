@@ -80,7 +80,7 @@ describe('Interrompere', () => {
     expect(wrapper.find('.registro').text()).toContain('modifiche del modulo sono state annullate')
     expect(wrapper.find('.in-corso').exists()).toBe(false)
     post.mockRejectedValueOnce(new Error('il lavoro è già finito'))
-    get.mockImplementation(async (path: string) => (path === 'arricchimenti/' ? { results: [lavoro({ avanzamento: null })] } : []))
+    get.mockImplementation(async (path: string) => (path === 'arricchimenti/' ? { results: [lavoro({ avanzamento: null })] } : path === 'arricchimenti/gerarchia/' ? { archivi: [], discordi: 0, predefinito: [], aggiornata_da: null, aggiornata_il: null } : []))
     const altro = (await monta(ArricchimentiPannello)).wrapper
     expect(altro.find('.in-corso').text()).toContain('l\'avanzamento compare appena il lavoro lo segnala')
     expect(altro.find('.in-corso [role=progressbar]').exists()).toBe(false)
