@@ -40,16 +40,19 @@ describe('Domande, viste e indirizzo', () => {
     expect(misuraDellaDomanda('centro')).toBe('grado')
   })
   it('REQ-ANA-11 modalità, domanda e vista nell\'indirizzo, solo se diverse dal predefinito', () => {
-    expect(vistaDaIndirizzo({})).toEqual({ modo: 'base', domanda: 'centro', mostra: 'grafo', tipiLuogo: null })
-    expect(vistaDaIndirizzo({ domanda: 'dove' })).toEqual({ modo: 'base', domanda: 'dove', mostra: 'insieme', tipiLuogo: null })
-    expect(vistaDaIndirizzo({ modo: ['avanzata'], domanda: 'xx', mostra: 'yy' })).toEqual({ modo: 'avanzata', domanda: 'centro', mostra: 'grafo', tipiLuogo: null })
-    expect(vistaInIndirizzo({ modo: 'base', domanda: 'centro', mostra: 'grafo', tipiLuogo: null })).toEqual({})
-    expect(vistaInIndirizzo({ modo: 'avanzata', domanda: 'dove', mostra: 'insieme', tipiLuogo: null })).toEqual({ modo: 'avanzata', domanda: 'dove' })
-    expect(vistaInIndirizzo({ modo: 'base', domanda: 'dove', mostra: 'grafo', tipiLuogo: null })).toEqual({ domanda: 'dove', mostra: 'grafo' })
+    expect(vistaDaIndirizzo({})).toEqual({ modo: 'base', domanda: 'centro', mostra: 'grafo', tipiLuogo: null, reteLuoghi: null })
+    expect(vistaDaIndirizzo({ domanda: 'dove' })).toEqual({ modo: 'base', domanda: 'dove', mostra: 'insieme', tipiLuogo: null, reteLuoghi: null })
+    expect(vistaDaIndirizzo({ modo: ['avanzata'], domanda: 'xx', mostra: 'yy' })).toEqual({ modo: 'avanzata', domanda: 'centro', mostra: 'grafo', tipiLuogo: null, reteLuoghi: null })
+    expect(vistaInIndirizzo({ modo: 'base', domanda: 'centro', mostra: 'grafo', tipiLuogo: null, reteLuoghi: null })).toEqual({})
+    expect(vistaInIndirizzo({ modo: 'avanzata', domanda: 'dove', mostra: 'insieme', tipiLuogo: null, reteLuoghi: null })).toEqual({ modo: 'avanzata', domanda: 'dove' })
+    expect(vistaInIndirizzo({ modo: 'base', domanda: 'dove', mostra: 'grafo', tipiLuogo: null, reteLuoghi: null })).toEqual({ domanda: 'dove', mostra: 'grafo' })
     // REQ-UI-15 tipi di legame persona–luogo accesi sulla mappa; un valore estraneo si scarta
     expect(vistaDaIndirizzo({ tipiluogo: 'ufficio-in,presenza,<x>' }).tipiLuogo).toEqual(['ufficio-in', 'presenza'])
     expect(vistaDaIndirizzo({ tipiluogo: '' }).tipiLuogo).toEqual([])
-    expect(vistaInIndirizzo({ modo: 'base', domanda: 'dove', mostra: 'insieme', tipiLuogo: ['copresenza'] })).toEqual({ domanda: 'dove', tipiluogo: 'copresenza' })
+    expect(vistaInIndirizzo({ modo: 'base', domanda: 'dove', mostra: 'insieme', tipiLuogo: ['copresenza'], reteLuoghi: null })).toEqual({ domanda: 'dove', tipiluogo: 'copresenza' })
+    // la rete tra luoghi (REQ-ANA-04): automatica o con la soglia scelta; un valore senza senso la lascia spenta
+    expect(['auto', '5', '0', '-1', 'x', ''].map(r => vistaDaIndirizzo({ reteluoghi: r }).reteLuoghi)).toEqual(['auto', 5, null, null, null, null])
+    expect(vistaInIndirizzo({ modo: 'base', domanda: 'dove', mostra: 'insieme', tipiLuogo: null, reteLuoghi: 5 })).toEqual({ domanda: 'dove', reteluoghi: '5' })
   })
   it('nome breve per le etichette strette', () => {
     expect(breve('Manfredi di Svevia')).toBe('Manfredi')

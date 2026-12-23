@@ -1310,6 +1310,80 @@ describe('Esplora, banco di lavoro', () => {
     expect(grafo().props('accesi')).toBeNull()
   })
 
+  it('REQ-ANA-04 rete tra luoghi: si accende nel riquadro della mappa, si sceglie un legame e si vede chi unisce i due luoghi', async () => {
+    const luogoDi = (id: number, label: string, lat: number) => ({ id, label, lat, lon: 15 })
+    const legami_luoghi: api.LegamiLuoghi = {
+      tipi: [{ codice: 'ufficio-in', etichetta: 'ha un ufficio in', significato: 'vi esercita un ufficio', origine: 'fonte', coppie: 5 }],
+      legami: [[11, 22, 'ufficio-in', 1, 1, ['f1']], [99, 21, 'ufficio-in', 1, 1, ['f2']], [99, 22, 'ufficio-in', 1, 1, ['f3']],
+        [99, 23, 'ufficio-in', 1, 1, ['f4']]],
+      totale: 4, luoghi: [luogoDi(21, 'Lucera', 41.5), luogoDi(22, 'Foggia', 41.46), luogoDi(23, 'Bari', 41.1)], senza_coordinate: 0, fuori: {},
+      persone: { 11: 'Manfredi di Svevia', 99: 'Federico II' },
+    }
+    simulaApi(api as never, risposte(() => d.esplorazione({ legami_luoghi })))
+    const { wrapper, router } = await monta(EsploraView, {}, '/esplora?domanda=dove')
+    await flushPromises()
+    const mappa = () => wrapper.findComponent({ name: 'PlacesMap' }), lettura = () => wrapper.find('.riquadro-lettura')
+    const interruttore = () => wrapper.find('.accendi-rete')
+    expect(mappa().props('legami')).toEqual([])                                            // spenta all'inizio
+    expect(interruttore().attributes('aria-pressed')).toBe('false')
+    await interruttore().trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.query.reteluoghi).toBe('auto')
+    // Manfredi e Federico II sono legati a Lucera e a Foggia; Bari ha il solo Federico II e resta sotto la soglia automatica
+    expect(mappa().props('legami')).toEqual([[21, 22, 2]])
+    expect(wrapper.find('.conta-luoghi').text()).toBe('1 di 3 legami')
+    expect(wrapper.find('.significato-rete-luoghi').text()).toContain('non dice che tra i luoghi ci fosse una strada, un viaggio o un rapporto')
+
+    // soglia a mano, nell'indirizzo, e ritorno all'automatica
+    const soglia = () => wrapper.find('.rete-luoghi input')
+    await soglia().setValue('1')
+    await flushPromises()
+    expect(router.currentRoute.value.query.reteluoghi).toBe('1')
+    expect(mappa().props('legami')).toHaveLength(3)
+    await wrapper.find('.conta-luoghi button').trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.query.reteluoghi).toBe('auto')
+    await soglia().setValue('')
+    expect(mappa().props('legami')).toHaveLength(1)
+
+    // un luogo: tutti i suoi legami, anche con una persona sola
+    mappa().vm.$emit('select', 23)
+    await flushPromises()
+    expect(mappa().props('legami')).toEqual([[21, 23, 1], [22, 23, 1]])
+    expect(mappa().props('accesi')).toEqual([21, 23, 22])
+    expect(lettura().find('.luoghi-uniti').text()).toContain('Lucera 1 persona')
+    await lettura().find('.luoghi-uniti button').trigger('click')                          // Bari – Lucera, sotto la soglia: resta disegnato
+    expect(mappa().props('legameScelto')).toEqual([21, 23])
+    expect(mappa().props('legami')).toEqual([[21, 22, 2], [21, 23, 1]])
+    expect(lettura().find('h2').text()).toMatch(/^Lucera\s+–\s+Bari$/)
+
+    // un legame: chi unisce i due luoghi, acceso anche nel grafo
+    mappa().vm.$emit('selectLegame', 21, 22)
+    await flushPromises()
+    expect(mappa().props('accesi')).toEqual([21, 22])
+    expect(lettura().findAll('.persone-coppia li').map(x => x.text())).toEqual(['Manfredi di Svevia 2 luoghi', 'Federico II 3 luoghi'])
+    expect(wrapper.findComponent({ name: 'GraphCanvas' }).props('accesi')).toEqual([11, 99])
+    mappa().vm.$emit('deselect')
+    await flushPromises()
+    expect(mappa().props('legameScelto')).toBeNull()
+
+    // la persona scelta: solo i legami tra i suoi luoghi
+    wrapper.findComponent({ name: 'GraphCanvas' }).vm.$emit('select', '11')
+    await flushPromises()
+    expect(mappa().props('legami')).toEqual([[21, 22, 2]])
+    // la scheda esportata dice che cosa significa e quanti sono
+    await wrapper.find('button[aria-label^="Esporta"]').trigger('click')
+    expect(wrapper.find('[role=dialog]').text()).toContain('Disegnati 1 legame su 1, con almeno 2 persone in comune.')
+
+    await interruttore().trigger('click')
+    await flushPromises()
+    expect(mappa().props('legami')).toEqual([])
+    expect(router.currentRoute.value.query.reteluoghi).toBeUndefined()
+    await wrapper.find('button[aria-label^="Indietro"]').trigger('click')                  // Indietro la riaccende
+    await flushPromises()
+    expect(mappa().props('legami')).toHaveLength(1)
+  })
+
   it('REQ-ARR-23 REQ-UI-15 REQ-ANA-04 REQ-ANA-37 tipi di legame persona–luogo: colore e significato scritto, si accendono dalla legenda', async () => {
     const legami_luoghi: api.LegamiLuoghi = {
       tipi: [

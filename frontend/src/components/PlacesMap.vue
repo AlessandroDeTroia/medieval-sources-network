@@ -9,6 +9,7 @@ import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import { STATIC } from '../api'
 import { distanzaTipica, raggioLuoghi } from '../mappa'
+import { trattoLegame, type LegameLL } from '../rete-luoghi'
 import { cssVar, tema } from '../tema'
 import Rotella from './Rotella.vue'
 
@@ -25,8 +26,12 @@ const props = defineProps<{
   /** luoghi da tenere sopra gli altri: quelli legati da più di una citazione, che sono pochi. Li distingue il colore, e restano
    *  piccoli anche se molto citati: sopra gli altri, un cerchio grande li coprirebbe (REQ-ANA-37) */
   rilievo?: number[]
+  /** rete tra luoghi: coppie con il numero di persone in comune, disegnate sotto i cerchi (REQ-ANA-04) */
+  legami?: LegameLL[]
+  /** il legame tra luoghi scelto */
+  legameScelto?: [number, number] | null
 }>()
-const emit = defineEmits<{ select: [id: number]; deselect: [] }>()
+const emit = defineEmits<{ select: [id: number]; deselect: []; selectLegame: [a: number, b: number] }>()
 const el = ref<HTMLDivElement | null>(null)
 const sfondo = ref<'tessere' | 'semplice'>('tessere')
 const tessereInArrivo = ref(false)
@@ -59,6 +64,28 @@ function ridimensionaCerchi() {
   for (const c of cerchi) c.segno.setRadius(Math.max(c.almeno, misti && c.inRilievo ? rilievo : raggio(c.peso)))
 }
 
+/** Le linee tra i luoghi. Stanno sulla stessa tela dei cerchi, aggiunte prima: così restano sotto, e un clic su un luogo
+ *  non finisce su una linea (due tele sovrapposte lascerebbero il clic solo a quella di sopra). */
+function linee(): L.Polyline[] {
+  const legami = props.legami ?? []
+  if (!legami.length) return []
+  const posto = new Map(props.places.map(p => [p.id, p]))
+  const pesi = legami.map(l => l[2]), massimo = Math.max(...pesi), minimo = Math.min(...pesi)
+  const colore = cssVar('--map-link', '#6b7683'), forte = cssVar('--ink', '#1c2127')
+  const scelto = ([a, b]: LegameLL) => props.legameScelto?.[0] === a && props.legameScelto?.[1] === b
+  // dal più debole: i forti, pochi, stanno sopra; quello scelto sopra tutti
+  return [...legami].sort((x, y) => Number(scelto(x)) - Number(scelto(y)) || x[2] - y[2]).flatMap(l => {
+    const [a, b, n] = l, da = posto.get(a), al = posto.get(b)
+    if (!da || !al) return []
+    const tratto = trattoLegame(n, massimo, minimo, legami.length)
+    return [L.polyline([[da.lat, da.lon], [al.lat, al.lon]], {
+      renderer: tela, pane: PIANO, bubblingMouseEvents: false, color: scelto(l) ? forte : colore,
+      ...(scelto(l) ? { weight: Math.max(2, tratto.weight), opacity: .85 } : props.legameScelto ? { ...tratto, opacity: tratto.opacity * .4 } : tratto),
+    }).bindTooltip(`${da.label} – ${al.label}: ${n === 1 ? '1 persona' : `${n} persone`} in comune`, { sticky: true })
+      .on('click', () => emit('selectLegame', a, b))]
+  })
+}
+
 function draw(inquadra = true) {
   if (!map) return
   layer?.remove()
@@ -70,7 +97,7 @@ function draw(inquadra = true) {
   const piano = (id: number) => (props.scelto === id ? 3 : accesi?.has(id) ? 2 : rilievo.has(id) ? 1 : 0)
   const ordinati = [...props.places].sort((a, b) => piano(a.id) - piano(b.id) || (b.weight ?? 1) - (a.weight ?? 1))
   cerchi = []
-  layer = L.layerGroup(ordinati.map(p => {
+  layer = L.layerGroup([...linee(), ...ordinati.map(p => {
     const acceso = accesi?.has(p.id), io = props.scelto === p.id
     const colore = accesi && !acceso && !io ? spento : props.colori?.[p.id] ?? luogo
     const segno = L.circleMarker([p.lat, p.lon], {
@@ -82,7 +109,7 @@ function draw(inquadra = true) {
     return segno
       .bindTooltip(`${p.label}${p.weight ? ` (${p.weight})` : ''}${props.note?.[p.id] ? ` · ${props.note[p.id]}` : ''}`)
       .on('click', () => emit('select', p.id))
-  })).addTo(map)
+  })]).addTo(map)
   if (inquadra && props.places.length) map.fitBounds(L.latLngBounds(props.places.map(p => [p.lat, p.lon] as [number, number])).pad(.2), { maxZoom: 9 })
   distanza = distanzaTipica(props.places)
   ridimensionaCerchi()
@@ -135,7 +162,7 @@ watch(() => [props.places, tema.value], () => {
   draw(ora !== inquadrati)
   inquadrati = ora
 })
-watch(() => [props.accesi, props.scelto, props.note, props.colori, props.rilievo], () => draw(false), { deep: true })
+watch(() => [props.accesi, props.scelto, props.note, props.colori, props.rilievo, props.legami, props.legameScelto], () => draw(false), { deep: true })
 /** Dopo un cambio di disposizione (grafo e mappa affiancati) la mappa ricalcola le sue misure. */
 function ridimensiona() { map?.invalidateSize() }
 let osserva: ResizeObserver | null = null

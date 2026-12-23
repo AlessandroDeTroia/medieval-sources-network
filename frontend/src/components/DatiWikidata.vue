@@ -1,15 +1,14 @@
 <!-- Dati della scheda letti da Wikidata (REQ-ARR-20, REQ-ARR-21, REQ-UI-11) dal Norman Sicily Project (REQ-ARR-34) e, per i
      luoghi, da GeoNames (REQ-ARR-16), un
      riquadro per archivio: date, cariche, eventi e parentele, sempre distinti dalle fonti, con elemento, data di
-     lettura, rango e riferimenti. Le parentele verso altre schede
-     del portale che il portale non conosce sono proposte: le vedono tutti, le decide un amministratore con una
-     motivazione. Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516). -->
+     lettura, rango e riferimenti. Parentele verso altre schede del portale, cariche, eventi e identificativi che il
+     portale non ha sono proposte: le vedono tutti, le decide un amministratore con una motivazione. Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516). -->
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch } from 'vue'
-import { get, post, type DatoEsterno, type TempoEsterno } from '../api'
+import { get, post, type DatoEsterno } from '../api'
 import { usaAttesa } from '../attesa'
 import { caricaSessione, sessione } from '../sessione'
-import { urlArchivio } from '../etichette'
+import { SCHEMA_ID, periodoEsterno, urlArchivio, urlIdentificativo } from '../etichette'
 import ProveLuogo from './ProveLuogo.vue'
 import Rotella from './Rotella.vue'
 
@@ -27,9 +26,12 @@ async function carica() {
 onMounted(() => { caricaSessione(); carica() })
 watch(() => props.entita, carica)
 
-const ORDINE = ['nascita', 'floruit', 'morte', 'carica', 'evento', 'parentela', 'luogo'] as const
+const ORDINE = ['nascita', 'floruit', 'morte', 'carica', 'evento', 'parentela', 'identificativo', 'luogo'] as const
 const TITOLI: Record<string, string> = { nascita: 'Nascita', morte: 'Morte', floruit: 'Floruit', carica: 'Cariche',
-  evento: 'Eventi', parentela: 'Parentele', luogo: 'Luogo' }
+  evento: 'Eventi', parentela: 'Parentele', identificativo: 'Identificativi', luogo: 'Luogo' }
+/** Che cosa aspetta una decisione, contato per tipo: «2 cariche, 1 evento». */
+const CONTA: Record<string, [string, string]> = { carica: ['carica', 'cariche'], evento: ['evento', 'eventi'],
+  parentela: ['parentela', 'parentele'], identificativo: ['identificativo', 'identificativi'], luogo: ['luogo', 'luoghi'] }
 const ARCHIVI = ['wikidata', 'norman-sicily', 'geonames'] as const
 const DA: Record<string, string> = { wikidata: 'Da Wikidata', 'norman-sicily': 'Dal Norman Sicily Project', geonames: 'Da GeoNames' }
 /** Un riquadro per archivio, con i suoi dati per tipo: due archivi che non concordano restano visibili entrambi. */
@@ -38,24 +40,11 @@ const riquadri = computed(() => ARCHIVI.map(archivio => {
   return {
     archivio, elemento: voci[0]?.elemento ?? '', vuoto: !voci.length,
     gruppi: ORDINE.map(t => ({ tipo: t, voci: voci.filter(d => d.tipo === t) })).filter(g => g.voci.length),
-    proposte: voci.filter(d => d.stato === 'proposta').length,
+    proposte: ORDINE.map(t => ({ t, n: voci.filter(d => d.tipo === t && d.stato === 'proposta').length })).filter(x => x.n)
+      .map(({ t, n }) => `${n} ${(CONTA[t] ?? [t, t])[n === 1 ? 0 : 1]}`).join(', '),
     lettura: voci[0] ? new Date(voci[0].letto_il).toLocaleDateString('it-IT') : '',
   }
 }).filter(r => !r.vuoto))
-
-function tempo(t?: TempoEsterno): string {
-  if (!t) return ''
-  if (!t.calendario) return t.testo                 // Norman Sicily Project: la data come la scrive il progetto
-  const anni = t.da === t.a ? String(t.da) : `${t.da}–${t.a}`
-  const quando = t.data ? new Date(t.data).toLocaleDateString('it-IT', { day: 'numeric', month: 'long', year: 'numeric' }) : anni
-  return `${quando} (${t.precisione}${t.calendario === 'giuliano' ? ', calendario giuliano' : ''})`
-}
-function periodo(d: DatoEsterno): string {
-  if (d.tempo.tempo) return tempo(d.tempo.tempo)
-  const da = d.tempo.inizio ? tempo(d.tempo.inizio) : ''
-  const a = d.tempo.fine ? tempo(d.tempo.fine) : ''
-  return da || a ? `${da || '?'} → ${a || '?'}` : ''
-}
 
 async function decidi(d: DatoEsterno, esito: 'accettato' | 'rifiutato') {
   errore.value = ''
@@ -90,7 +79,7 @@ async function decidi(d: DatoEsterno, esito: 'accettato' | 'rifiutato') {
       (D. M. Hayes, J. Hayes e collaboratori, <a href="https://creativecommons.org/licenses/by/4.0/" rel="noopener" target="_blank">CC BY 4.0</a>).
       Date e titoli come li scrive il progetto, che non indica la fonte di ogni singolo dato.
     </p>
-    <p v-if="r.proposte" class="tag attenzione">{{ r.proposte }} {{ r.archivio === 'geonames' ? (r.proposte === 1 ? 'luogo proposto' : 'luoghi proposti') : r.proposte === 1 ? 'parentela proposta' : 'parentele proposte' }} per la base comune: {{ sessione.amministratore ? 'decidi qui sotto' : r.archivio === 'geonames' ? 'decide un amministratore' : 'le decide un amministratore' }}</p>
+    <p v-if="r.proposte" class="tag attenzione">Proposte per la base comune: {{ r.proposte }} ({{ sessione.amministratore ? 'decidi qui sotto' : 'decide un amministratore' }})</p>
     <template v-for="g in r.gruppi" :key="g.tipo">
       <h3>{{ TITOLI[g.tipo] }}</h3>
       <ul class="esterni">
@@ -100,16 +89,19 @@ async function decidi(d: DatoEsterno, esito: 'accettato' | 'rifiutato') {
             <RouterLink v-if="d.oggetto_scheda" :to="`/schede/${d.oggetto_scheda.id}`">{{ d.oggetto_scheda.label }}</RouterLink>
             <span v-else>{{ d.etichetta || d.oggetto_qid }}</span>
           </template>
+          <template v-if="d.tipo === 'identificativo'">{{ SCHEMA_ID[d.rapporto] ?? d.rapporto }}:
+            <a :href="urlIdentificativo(d.rapporto, d.etichetta)" rel="noopener" target="_blank">{{ d.etichetta }}</a></template>
           <template v-if="d.tipo === 'luogo'">
             <a :href="urlArchivio(d.archivio, d.elemento)" rel="noopener" target="_blank">{{ d.etichetta }}</a>
             <dl class="prove small"><ProveLuogo :luogo="d.tempo" /></dl>
           </template>
-          <span v-if="periodo(d)">{{ d.tipo === 'nascita' || d.tipo === 'morte' || d.tipo === 'floruit' ? '' : ' · ' }}{{ periodo(d) }}</span>
+          <span v-if="periodoEsterno(d.tempo)">{{ d.tipo === 'nascita' || d.tipo === 'morte' || d.tipo === 'floruit' ? '' : ' · ' }}{{ periodoEsterno(d.tempo) }}</span>
           <span v-if="d.archivio === 'wikidata'" class="muted small"> · {{ d.riferimenti ? `${d.riferimenti} ${d.riferimenti === 1 ? 'riferimento' : 'riferimenti'}` : 'senza riferimenti' }}<template v-if="d.rango === 'preferred'"> · preferito</template></span>
           <span v-if="d.prevale" class="tag ok" title="Gli archivi in ordine di importanza si scelgono in Amministrazione → Arricchimenti">vale questa</span>
           <span v-if="d.stato === 'proposta'" class="tag attenzione">proposta</span>
           <span v-else-if="d.stato === 'accettato'" class="tag ok" :title="d.motivazione">accettata da {{ d.decisa_da }}</span>
           <span v-else-if="d.stato === 'rifiutato'" class="tag critico" :title="d.motivazione">rifiutata da {{ d.decisa_da }}</span>
+          <ul v-if="sessione.amministratore && d.avvisi?.length" class="muted small"><li v-for="a in d.avvisi" :key="a">{{ a }}</li></ul>
           <div v-if="d.stato === 'proposta' && sessione.amministratore" class="decidi">
             <label>Motivazione <input v-model="motivazioni[d.id]" type="text" /></label>
             <button type="button" :disabled="attesa.qualcuna.value" :aria-busy="attesa.di(`accettato-${d.id}`)" @click="decidi(d, 'accettato')">Accetta</button>

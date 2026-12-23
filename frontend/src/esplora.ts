@@ -65,9 +65,11 @@ export const NOTE_MODO: Record<Modo, string> = {
 
 // ------------------------------------------------------------------ indirizzo: parametri dell'interfaccia
 /** Stato dell'interfaccia che sta nell'indirizzo accanto ai parametri della rete (REQ-ANA-11). */
-/** ``tipiLuogo``: i tipi di legame persona–luogo accesi sulla mappa; null = tutti quelli presenti (REQ-UI-15). */
-export interface StatoVista { modo: Modo; domanda: Domanda; mostra: Mostra; tipiLuogo: string[] | null }
-export const VISTA_PREDEFINITA: StatoVista = { modo: 'base', domanda: DOMANDA_PREDEFINITA, mostra: 'grafo', tipiLuogo: null }
+/** ``tipiLuogo``: i tipi di legame persona–luogo accesi sulla mappa; null = tutti quelli presenti (REQ-UI-15).
+ *  ``reteLuoghi``: la rete tra luoghi sulla mappa (REQ-ANA-04); null = spenta, 'auto' = soglia automatica, un numero = quante
+ *  persone in comune servono almeno. */
+export interface StatoVista { modo: Modo; domanda: Domanda; mostra: Mostra; tipiLuogo: string[] | null; reteLuoghi: 'auto' | number | null }
+export const VISTA_PREDEFINITA: StatoVista = { modo: 'base', domanda: DOMANDA_PREDEFINITA, mostra: 'grafo', tipiLuogo: null, reteLuoghi: null }
 
 export function vistaDaIndirizzo(raw: Record<string, unknown>): StatoVista {
   const s = (k: string) => (Array.isArray(raw[k]) ? raw[k][0] : raw[k]) as string | undefined
@@ -76,7 +78,9 @@ export function vistaDaIndirizzo(raw: Record<string, unknown>): StatoVista {
   const mostra = (VISTE.find(v => v.id === s('mostra'))?.id ?? (domanda === 'dove' ? 'insieme' : 'grafo'))
   const t = s('tipiluogo')
   const tipiLuogo = t === undefined ? null : t.split(',').map(x => x.trim()).filter(x => /^[a-z0-9-]+$/.test(x))
-  return { modo, domanda, mostra, tipiLuogo }
+  const r = s('reteluoghi')
+  const reteLuoghi = r === 'auto' ? 'auto' as const : /^[1-9]\d{0,4}$/.test(r ?? '') ? Number(r) : null
+  return { modo, domanda, mostra, tipiLuogo, reteLuoghi }
 }
 /** Solo i valori diversi dal predefinito, come per i parametri della rete. */
 export function vistaInIndirizzo(v: StatoVista): Record<string, string> {
@@ -85,6 +89,7 @@ export function vistaInIndirizzo(v: StatoVista): Record<string, string> {
   if (v.domanda !== DOMANDA_PREDEFINITA) out.domanda = v.domanda
   if (v.mostra !== (v.domanda === 'dove' ? 'insieme' : 'grafo')) out.mostra = v.mostra
   if (v.tipiLuogo) out.tipiluogo = v.tipiLuogo.join(',')
+  if (v.reteLuoghi) out.reteluoghi = String(v.reteLuoghi)
   return out
 }
 

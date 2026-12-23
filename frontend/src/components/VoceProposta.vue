@@ -10,7 +10,7 @@
 import { BookOpen, Check, Filter, Pencil, Undo2, X } from 'lucide-vue-next'
 import { computed, ref, watch } from 'vue'
 import { ORIGINI_RELAZIONE, RELAZIONI_CONCORDANZA, type DataCorretta, type DocumentoBreve, type EsitoVoce, type SceltaTraOmonime, type SchedaBreve, type VoceCoda } from '../api'
-import { NOMI_ARCHIVIO, TIPO_ENTITA, urlArchivio } from '../etichette'
+import { NOMI_ARCHIVIO, SCHEMA_ID, TIPO_ENTITA, periodoEsterno, urlArchivio, urlIdentificativo } from '../etichette'
 import { EFFETTI, MOTIVO_SEMPRE, NOME_TIPO, motivazioneNecessaria, titoloVoce } from '../proposte'
 import CorreggiData from './CorreggiData.vue'
 import ProveLuogo from './ProveLuogo.vue'
@@ -174,9 +174,10 @@ defineExpose({ decidi, correggi, motiva: () => campoMotivo.value?.focus() })
         </template>
       </template>
       <template v-else-if="voce.tipo === 'wikidata'">
-        <dt>Dato</dt><dd>{{ voce.dettaglio.tipo }}<template v-if="voce.dettaglio.rapporto"> ({{ voce.dettaglio.rapporto }})</template>:
-          {{ voce.dettaglio.etichetta }}<template v-if="voce.dettaglio.anno_da"> · {{ voce.dettaglio.anno_da }}<template
-            v-if="voce.dettaglio.anno_a && voce.dettaglio.anno_a !== voce.dettaglio.anno_da">–{{ voce.dettaglio.anno_a }}</template></template></dd>
+        <dt>Dato</dt><dd v-if="voce.dettaglio.tipo === 'identificativo'">identificativo {{ SCHEMA_ID[voce.dettaglio.rapporto] ?? voce.dettaglio.rapporto }}:
+          <a :href="urlIdentificativo(voce.dettaglio.rapporto, voce.dettaglio.etichetta)" rel="noopener" target="_blank">{{ voce.dettaglio.etichetta }}</a></dd>
+        <dd v-else>{{ voce.dettaglio.tipo }}<template v-if="voce.dettaglio.rapporto && voce.dettaglio.rapporto !== voce.dettaglio.tipo"> ({{ voce.dettaglio.rapporto }})</template>:
+          {{ voce.dettaglio.etichetta || voce.dettaglio.oggetto_qid }}<template v-if="periodoEsterno(voce.dettaglio.tempo)"> · {{ periodoEsterno(voce.dettaglio.tempo) }}</template></dd>
         <dt>Da</dt><dd><a :href="urlArchivio(voce.dettaglio.archivio, voce.dettaglio.elemento)" rel="noopener" target="_blank">{{ NOMI_ARCHIVIO[voce.dettaglio.archivio] }} {{ voce.dettaglio.elemento }}</a>,
           proprietà {{ voce.dettaglio.proprieta }}<template v-if="voce.dettaglio.tipo !== 'luogo'"> · {{ voce.dettaglio.riferimenti }} {{ voce.dettaglio.riferimenti === 1 ? 'riferimento' : 'riferimenti' }}</template></dd>
         <ProveLuogo v-if="voce.dettaglio.tipo === 'luogo'" :luogo="voce.dettaglio.tempo" />

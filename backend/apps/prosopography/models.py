@@ -139,6 +139,7 @@ class DatoEsterno(models.Model):
         PARENTELA = "parentela"
         PRESENZA = "presenza"        # il sovrano in un luogo in certi giorni (luogo di emissione di un regesto)
         LUOGO = "luogo"              # quale luogo di un gazetteer (GeoNames) è la scheda
+        IDENTIFICATIVO = "identificativo"    # il codice della persona in un archivio di autorità (VIAF, GND)
 
     class Stato(models.TextChoices):
         INFORMATIVO = "informativo"
@@ -175,7 +176,9 @@ class DatoEsterno(models.Model):
         indexes = [models.Index(fields=["entita", "tipo"]), models.Index(fields=["stato"])]
 
     def chiave(self) -> tuple:
-        return (self.entita_id, self.archivio, self.elemento, self.proprieta, self.oggetto_qid, self.anno_da, self.anno_a)
+        # di un identificativo conta il codice, che sta nell'etichetta: VIAF ne ha spesso più d'uno per persona
+        oggetto = self.etichetta if self.tipo == self.Tipo.IDENTIFICATIVO else self.oggetto_qid
+        return (self.entita_id, self.archivio, self.elemento, self.proprieta, oggetto, self.anno_da, self.anno_a)
 
 
 class SchedaEliminata(models.Model):

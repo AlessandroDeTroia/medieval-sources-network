@@ -74,7 +74,7 @@ def test_cariche_eventi_e_parentele_con_qualificatori():
     dati = {d["proprieta"]: d for d in wd.estrai(e)}
     assert set(dati) == {"P39", "P1344", "P22"}
     assert dati["P39"]["tipo"] == "carica" and dati["P39"]["inizio"]["data"] == "1258-08-10" and dati["P39"]["fine"]["a"] == 1266
-    assert dati["P1344"]["tipo"] == "evento" and dati["P1344"]["inizio"]["da"] == 1266 and "fine" not in dati["P1344"]
+    assert dati["P1344"]["tipo"] == "evento" and dati["P1344"]["tempo"]["da"] == 1266 and "inizio" not in dati["P1344"]
     assert dati["P22"] == {"proprieta": "P22", "rango": "normal", "riferimenti": 1, "tipo": "parentela",
                            "rapporto": "padre", "oggetto": "Q3"}
 
@@ -101,3 +101,25 @@ def test_leggi_a_gruppi_con_etichette_degli_oggetti_e_elementi_mancanti():
     assert out["Q10"]["revisione"] == 99
     assert out["Q10"]["dati"][0]["etichetta"] == "nome Q3"
     assert richieste == [(("Q10", "Q11"), "claims|info"), (("Q3",), "labels")]
+
+
+@pytest.mark.req("REQ-ARR-21")
+def test_identificativi_viaf_e_gnd_solo_se_ben_scritti():
+    e = elemento(P214=[claim("P214", "12345", riferimenti=1), claim("P214", "non un codice")],
+                 P227=[claim("P227", "11857708X"), claim("P227", "4079163-4", "deprecated")])
+    assert [(d["rapporto"], d["codice"], d["riferimenti"]) for d in wd.estrai(e)] == [("viaf", "12345", 1), ("gnd", "11857708X", 0)]
+
+
+@pytest.mark.req("REQ-ARR-21")
+@pytest.mark.parametrize("fatto,atteso", [
+    ({"inizio": {"da": 1258, "a": 1258}}, False),
+    ({"inizio": {"da": 1267, "a": 1267}}, False),                  # un anno di margine, come nei controlli
+    ({"tempo": {"da": 1300, "a": 1300}}, True),
+    ({"inizio": {"da": 1200, "a": 1200}, "fine": {"da": 1210, "a": 1210}}, True),
+    ({"fine": {"da": 1210, "a": 1210}}, True),
+    ({}, False),
+])
+def test_fatti_fuori_dalla_vita(fatto, atteso):
+    dati = [{"tipo": "nascita", "tempo": {"da": 1232, "a": 1232}}, {"tipo": "morte", "tempo": {"da": 1266, "a": 1266}}]
+    assert wd.fuori_dalla_vita(fatto, dati) is atteso
+    assert wd.fuori_dalla_vita(fatto, []) is False

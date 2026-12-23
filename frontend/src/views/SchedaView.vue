@@ -24,7 +24,7 @@ import PresenzeRegesta from '../components/PresenzeRegesta.vue'
 import ProponiCitazione from '../components/ProponiCitazione.vue'
 import Rotella from '../components/Rotella.vue'
 import SigleArchivi from '../components/SigleArchivi.vue'
-import { CERTEZZA, PROVENIENZA, TIPO_ENTITA, attributi, identificativi } from '../etichette'
+import { CERTEZZA, NOMI_ARCHIVIO, PROVENIENZA, TIPO_ENTITA, attributi, identificativi, periodoEsterno, urlArchivio } from '../etichette'
 import { PERMESSI_SCHEDA } from '../permessi'
 import { anniDi, evidenzia, iniziale, schedaVista, ultimoIndirizzo } from '../schede'
 import { caricaSessione, sessione } from '../sessione'
@@ -364,6 +364,15 @@ const gruppiVicini = computed<{ titolo: string; voci: VicinoScheda[]; classe: st
                 <Sparkles v-if="inferita(r.provenienza)" :size="13" class="inferita" aria-label="inferita" /></li>
             </ul>
             <button v-if="profilo.relazioni_totale > 5" type="button" class="link small" @click="apri('relazioni')">Tutte le {{ profilo.relazioni_totale }} relazioni</button>
+          </section>
+
+          <section v-if="profilo.accettati?.length" class="card">
+            <h2>Cariche ed eventi</h2>
+            <p class="muted small">Da archivi esterni, accettati da un amministratore: non vengono da un passo delle fonti del portale.</p>
+            <ul class="relazioni">
+              <li v-for="d in profilo.accettati" :key="d.id">{{ d.etichetta }}<template v-if="periodoEsterno(d.tempo)"> · {{ periodoEsterno(d.tempo) }}</template>
+                · <a class="small" :href="urlArchivio(d.archivio, d.elemento)" rel="noopener" target="_blank">{{ NOMI_ARCHIVIO[d.archivio] ?? d.archivio }}</a></li>
+            </ul>
           </section>
 
           <section v-if="attrs.length || entity.latitude != null" class="card">

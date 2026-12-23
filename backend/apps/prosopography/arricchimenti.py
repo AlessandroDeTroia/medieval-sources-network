@@ -147,10 +147,11 @@ MODULI: dict[str, Modulo] = {m.nome: m for m in [
            gruppo=TUTTE, breve="Legge parentele, uffici e origini dalle formule del testo.",
            produce="relazioni inferite"),
     Modulo("wikidata-biografie", "Dati biografici da Wikidata",
-           "Date, cariche, eventi e parentele delle persone con un identificativo Wikidata, come dati esterni; "
-           "le parentele nuove diventano proposte per gli amministratori.",
+           "Date, cariche, eventi, parentele e identificativi VIAF e GND delle persone con un identificativo Wikidata, "
+           "come dati esterni; parentele, cariche, eventi e identificativi che mancano alla base diventano proposte per "
+           "gli amministratori.",
            _plugin("wikidata-biografie"), documentazione="docs/wikidata.md",
-           gruppo=PERSONE, breve="Aggiunge date, cariche e parentele da Wikidata.",
+           gruppo=PERSONE, breve="Aggiunge date e propone cariche, eventi, parentele e identificativi da Wikidata.",
            produce="dati esterni e proposte"),
     Modulo("norman-sicily", "Date, titoli e parentele dal Norman Sicily Project",
            "Date di nascita e morte, titoli e parentele delle persone che hanno lo stesso identificativo Wikidata nel "

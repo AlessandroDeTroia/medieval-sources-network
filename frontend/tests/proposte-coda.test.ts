@@ -244,6 +244,23 @@ describe('Una casella sola per proposte e relazioni (REQ-UI-36)', () => {
     expect(router.currentRoute.value.query).toEqual({ scheda: 'proposte', stato: 'tutte', ordine: 'recenti', voce: 'scheda:5' })
   })
 
+  it('REQ-ARR-21 gli archivi esterni si filtrano per dato, nell\'indirizzo e nella richiesta', async () => {
+    const { wrapper, router } = await monta(ProposteCoda, {}, `${AMM}&tipi=wikidata`)
+    const dato = wrapper.findAll('.filtri label').find(l => l.text().startsWith('Dato'))!.find('select')
+    expect(dato.findAll('option').map(o => o.text())).toEqual(['tutti', 'parentele', 'cariche', 'eventi', 'identificativi', 'luoghi'])
+    await dato.setValue('identificativo'); await attendi()
+    expect(router.currentRoute.value.query.dato).toBe('identificativo')
+    expect(ultimaCoda()).toMatchObject({ tipi: 'wikidata', dato: 'identificativo' })
+    await pulsante(wrapper, 'Togli i filtri')!.trigger('click'); await attendi()
+    expect(router.currentRoute.value.query.dato).toBeUndefined()
+  })
+
+  it('REQ-ARR-21 il titolo di una voce dice l\'archivio di un identificativo e il codice di un elemento senza nome', () => {
+    const voce = (d: Partial<api.DatoEsterno>) => ({ ...WIKIDATA, dettaglio: { ...WIKIDATA.dettaglio, oggetto_scheda: null, ...d } }) as api.VoceCoda
+    expect(pr.titoloVoce(voce({ tipo: 'identificativo', rapporto: 'gnd', etichetta: '118577085' }))).toBe('Davide: GND 118577085')
+    expect(pr.titoloVoce(voce({ tipo: 'carica', rapporto: 'carica', etichetta: '', oggetto_qid: 'Q1' }))).toBe('Davide: carica Q1')
+  })
+
   it('REQ-UI-36 REQ-MOD-10 una decisione alla volta: le regole di ogni tipo, poi si passa da soli alla voce seguente', async () => {
     pr.avviaDaDecidere()
     const { wrapper, router } = await monta(ProposteCoda, {}, AMM)
@@ -379,7 +396,7 @@ describe('Una casella sola per proposte e relazioni (REQ-UI-36)', () => {
     post.mockResolvedValueOnce(esito([], [], { relazione: { decise: 45, saltate: 0 } }, true))
     await pulsante(wrapper, 'Correggi…')!.trigger('click'); await attendi()
     expect(post).toHaveBeenLastCalledWith('proposte/coda/decidi/', {
-      filtri: { tipi: 'relazione', stato: 'attesa', q: '', scheda: '', ruolo: '', fonte: '', livello: '', origine: '', ordine: 'vecchie' },
+      filtri: { tipi: 'relazione', stato: 'attesa', q: '', scheda: '', ruolo: '', fonte: '', livello: '', origine: '', dato: '', ordine: 'vecchie' },
       esito: 'correggi', motivazione: 'lettura sbagliata di frater', tipo_relazione: 'figlio-di', anteprima: true,
     })
     expect(wrapper.find('.anteprima').text()).toContain('Relazioni: si correggono 45')
