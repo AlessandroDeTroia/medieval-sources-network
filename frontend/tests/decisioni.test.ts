@@ -159,7 +159,7 @@ describe('Esplora con le mie decisioni', () => {
       if (path === 'esplora/ambito/') return d.ambito
       if (path === 'reti/' || path === 'versioni/') return { count: 0, next: null, previous: null, results: [] }
       if (path === 'esplora/') {
-        chiamate.push(params as Record<string, string>)
+        if (!params.tipi) chiamate.push(params as Record<string, string>)      // non i legami con i luoghi, per la mappa
         return d.esplorazione(params.vista ? { vista: { tipo: params.fonti ? 'comune' : 'personale', decisioni: params.fonti ? 0 : 1, impronta: null } } : {})
       }
       return base(path, params)

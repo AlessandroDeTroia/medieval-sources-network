@@ -354,7 +354,6 @@ function scegliModo(m: Modo) {
   }
 }
 function scegliDomanda(d: Domanda) {
-  const prima = vs.domanda
   vs.domanda = d
   // «Relazioni» accende i livelli che hanno relazioni nell'ambito, se nessuno è acceso; si spengono dalla legenda
   if (d === 'legami' && !STATIC && !q.livelli?.length) {
@@ -362,8 +361,7 @@ function scegliDomanda(d: Domanda) {
     if (con.length) cambiaLivelli({ livelli: con, copresenza: true, pesi: q.pesi ?? {} })
   }
   pannello.value = 'lettura'
-  if (d === 'dove') vs.mostra = 'insieme'
-  else if (prima === 'dove' && vs.mostra === 'insieme') vs.mostra = 'grafo'
+  if (d === 'dove' && !conMappa.value) vs.mostra = 'insieme'          // «Dove» senza la mappa non direbbe nulla
 }
 const vistaEff = computed<Mostra>(() => vistaEffettiva(vs.mostra, vs.modo, vs.domanda))
 const visteDisponibili = computed(() => VISTE.filter(v => (v.id !== 'matrice' || matriceAmmessa(vs.modo, vs.domanda)) && (v.id !== 'analisi' || analisiAmmessa(vs.modo))))
@@ -1419,7 +1417,7 @@ onBeforeUnmount(() => {
         <div class="viste-corpo" :class="[vistaEff, { superata }]" :inert="superata || undefined">
           <div v-if="conGrafo" class="riquadro-grafo">
             <GraphCanvas v-if="visibile?.nodes.length" ref="grafo" :riempi="aSchermo || telefono" :tocco="telefono" senza-schermo :run="visibile" :size-by="dimensione" :color-by="colore" :focus="q.persone" :selected="selected"
-                         :accesi="accesiGrafo" :anelli="comuni" :primi="primiDomanda" :ponti="pontiNelGrafo" :semplice="!avanzata" :relazioni="archiRelazione"
+                         :accesi="accesiGrafo" :anelli="comuni" :primi="primiDomanda" :ponti="pontiNelGrafo" :relazioni="archiRelazione"
                          :fissa="fissa" :legame="legameScelto" :morti="mortiNelPeriodo" @select="scegliNodo" @deselect="sfondo" @non-trovato="cercaFuori" @select-edge="scegliLegame">
               <!-- i tipi di legame si accendono e si spengono sul disegno, come sulla mappa -->
               <template #sopra><LivelliLegenda v-if="legendaRete" v-bind="legendaRete" @cambia="cambiaLivelli" @apri="apriLegendaRete" />
@@ -1735,7 +1733,7 @@ onBeforeUnmount(() => {
       </div>
     </section>
 
-    <aside ref="riquadroLettura" class="riquadro-lettura" :class="{ foglio, ridotto: foglio && foglioRidotto, 'in-alto': foglio && aSchermo && vistaEff === 'insieme' && (luogoScelto || dettaglioCoppia) }" aria-label="Lettura">
+    <aside ref="riquadroLettura" class="riquadro-lettura" :class="{ foglio, ridotto: foglio && foglioRidotto, 'dalla-mappa': foglio && vistaEff === 'insieme' && (luogoScelto || dettaglioCoppia) }" aria-label="Lettura">
       <div v-if="foglio" class="comandi-foglio">
         <button type="button" :aria-expanded="!foglioRidotto" :aria-label="foglioRidotto ? 'Allarga il riquadro' : 'Riduci il riquadro'" @click="foglioRidotto = !foglioRidotto">
           <component :is="foglioRidotto ? ChevronUp : ChevronDown" :size="20" aria-hidden="true" /></button>
@@ -2322,7 +2320,7 @@ tr.scelta { background: var(--highlight); }
 .telefono .riquadro-lettura.foglio { position: fixed; z-index: 46; left: .4rem; right: .4rem; top: auto; bottom: calc(var(--sotto, 0px) + .4rem); height: auto; max-height: 44svh;
   border-radius: 12px; box-shadow: 0 -4px 24px rgb(0 0 0 / .22); }
 .pagina .telefono .riquadro-lettura.foglio { bottom: calc(env(safe-area-inset-bottom) + .4rem); background: var(--surface); border-color: var(--line); align-items: stretch; }
-.pagina .telefono .riquadro-lettura.foglio.in-alto { bottom: auto; top: .4rem; }   /* a tutta pagina la mappa sta sotto: il foglio le lascia il posto */
+.pagina .telefono .riquadro-lettura.foglio.dalla-mappa { bottom: auto; top: .4rem; }   /* a tutta pagina la mappa sta sotto: il foglio le lascia il posto */
 .telefono .comandi .domande :deep(.segmenti button > span:not(.sr-only)) { position: static; width: auto; height: auto; overflow: visible; clip: auto; }
 .telefono .foglio .schede { padding-right: 5.8rem; }
 .telefono .foglio .corpo { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
@@ -2353,6 +2351,8 @@ tr.scelta { background: var(--highlight); }
   .telefono .viste-corpo.insieme { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); --disegno: clamp(220px, calc(100svh - 7rem), 420px); --altezza-mappa: var(--disegno); }
   .telefono.a-schermo .viste-corpo.insieme { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); --altezza-mappa: 100%; }
   .telefono .riquadro-lettura.foglio { left: auto; width: min(21rem, 46vw); top: .4rem; bottom: .4rem; max-height: none; }
-  .telefono .riquadro-lettura.foglio.ridotto { bottom: auto; }
+  .telefono .riquadro-lettura.foglio.dalla-mappa { left: .4rem; right: auto; }   /* la mappa sta a destra: il foglio passa dall'altra parte */
+  .pagina .telefono .riquadro-lettura.foglio, .pagina .telefono .riquadro-lettura.foglio.dalla-mappa { bottom: .4rem; }
+  .telefono .riquadro-lettura.foglio.ridotto, .pagina .telefono .riquadro-lettura.foglio.ridotto { bottom: auto; }
 }
 </style>

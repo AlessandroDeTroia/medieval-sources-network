@@ -36,6 +36,8 @@ export const DOMANDE: VoceDomanda[] = [
     guida: 'Tocca una persona: sulla mappa si accendono i suoi luoghi; tocca un luogo: si accendono le sue persone.' },
 ]
 export const DOMANDA_PREDEFINITA: Domanda = 'centro'
+/** Esplora si apre con rete e mappa affiancate, per ogni domanda e in entrambe le modalità (REQ-UI-56). */
+export const MOSTRA_PREDEFINITA: Mostra = 'insieme'
 export const VISTE: { id: Mostra; etichetta: string }[] = [
   { id: 'grafo', etichetta: 'Grafo' }, { id: 'insieme', etichetta: 'Grafo e mappa' },
   { id: 'mappa', etichetta: 'Mappa' }, { id: 'matrice', etichetta: 'Matrice' }, { id: 'analisi', etichetta: 'Analisi' },
@@ -45,9 +47,9 @@ export const VISTE: { id: Mostra; etichetta: string }[] = [
 export const matriceAmmessa = (modo: Modo, domanda: Domanda) => modo === 'avanzata' || domanda === 'gruppi'
 /** «Analisi» (In evidenza, misure per nodo, verifiche) è della sola modalità avanzata. */
 export const analisiAmmessa = (modo: Modo) => modo === 'avanzata'
-/** La vista che si mostra davvero: la matrice o l'analisi non ammesse ricadono sul grafo. */
+/** La vista che si mostra davvero: la matrice o l'analisi non ammesse ricadono sulla vista predefinita. */
 export const vistaEffettiva = (mostra: Mostra, modo: Modo, domanda: Domanda): Mostra =>
-  (mostra === 'matrice' && !matriceAmmessa(modo, domanda)) || (mostra === 'analisi' && !analisiAmmessa(modo)) ? 'grafo' : mostra
+  (mostra === 'matrice' && !matriceAmmessa(modo, domanda)) || (mostra === 'analisi' && !analisiAmmessa(modo)) ? MOSTRA_PREDEFINITA : mostra
 /** La misura che dà la dimensione dei nodi nella base: la decide la domanda. */
 export function misuraDellaDomanda(domanda: Domanda): string {
   return domanda === 'ponte' ? 'ponte' : domanda === 'tempo' ? 'forza' : 'grado'
@@ -69,13 +71,13 @@ export const NOTE_MODO: Record<Modo, string> = {
  *  ``reteLuoghi``: la rete tra luoghi sulla mappa (REQ-ANA-04); null = spenta, 'auto' = soglia automatica, un numero = quante
  *  persone in comune servono almeno. */
 export interface StatoVista { modo: Modo; domanda: Domanda; mostra: Mostra; tipiLuogo: string[] | null; reteLuoghi: 'auto' | number | null }
-export const VISTA_PREDEFINITA: StatoVista = { modo: 'base', domanda: DOMANDA_PREDEFINITA, mostra: 'grafo', tipiLuogo: null, reteLuoghi: null }
+export const VISTA_PREDEFINITA: StatoVista = { modo: 'base', domanda: DOMANDA_PREDEFINITA, mostra: MOSTRA_PREDEFINITA, tipiLuogo: null, reteLuoghi: null }
 
 export function vistaDaIndirizzo(raw: Record<string, unknown>): StatoVista {
   const s = (k: string) => (Array.isArray(raw[k]) ? raw[k][0] : raw[k]) as string | undefined
   const modo = s('modo') === 'avanzata' ? 'avanzata' : 'base'
   const domanda = (DOMANDE.find(d => d.id === s('domanda'))?.id ?? DOMANDA_PREDEFINITA)
-  const mostra = (VISTE.find(v => v.id === s('mostra'))?.id ?? (domanda === 'dove' ? 'insieme' : 'grafo'))
+  const mostra = VISTE.find(v => v.id === s('mostra'))?.id ?? MOSTRA_PREDEFINITA
   const t = s('tipiluogo')
   const tipiLuogo = t === undefined ? null : t.split(',').map(x => x.trim()).filter(x => /^[a-z0-9-]+$/.test(x))
   const r = s('reteluoghi')
@@ -87,7 +89,7 @@ export function vistaInIndirizzo(v: StatoVista): Record<string, string> {
   const out: Record<string, string> = {}
   if (v.modo !== 'base') out.modo = v.modo
   if (v.domanda !== DOMANDA_PREDEFINITA) out.domanda = v.domanda
-  if (v.mostra !== (v.domanda === 'dove' ? 'insieme' : 'grafo')) out.mostra = v.mostra
+  if (v.mostra !== MOSTRA_PREDEFINITA) out.mostra = v.mostra
   if (v.tipiLuogo) out.tipiluogo = v.tipiLuogo.join(',')
   if (v.reteLuoghi) out.reteluoghi = String(v.reteLuoghi)
   return out

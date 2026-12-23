@@ -26,11 +26,11 @@ const rete: GraphData = {
 const ctx = { unita: 'sentence', persone: true }
 
 describe('Domande, viste e indirizzo', () => {
-  it('REQ-UI-12 la matrice nella base solo con «Quali gruppi»; la vista non ammessa ricade sul grafo', () => {
+  it('REQ-UI-12 la matrice nella base solo con «Quali gruppi»; la vista non ammessa ricade su rete e mappa', () => {
     expect(matriceAmmessa('base', 'centro')).toBe(false)
     expect(matriceAmmessa('base', 'gruppi')).toBe(true)
     expect(matriceAmmessa('avanzata', 'centro')).toBe(true)
-    expect(vistaEffettiva('matrice', 'base', 'ponte')).toBe('grafo')
+    expect(vistaEffettiva('matrice', 'base', 'ponte')).toBe('insieme')
     expect(vistaEffettiva('matrice', 'avanzata', 'ponte')).toBe('matrice')
     expect(vistaEffettiva('mappa', 'base', 'ponte')).toBe('mappa')
   })
@@ -39,11 +39,13 @@ describe('Domande, viste e indirizzo', () => {
     expect(misuraDellaDomanda('tempo')).toBe('forza')
     expect(misuraDellaDomanda('centro')).toBe('grado')
   })
-  it('REQ-ANA-11 modalità, domanda e vista nell\'indirizzo, solo se diverse dal predefinito', () => {
-    expect(vistaDaIndirizzo({})).toEqual({ modo: 'base', domanda: 'centro', mostra: 'grafo', tipiLuogo: null, reteLuoghi: null })
+  it('REQ-ANA-11 modalità, domanda e vista nell\'indirizzo, solo se diverse dal predefinito (REQ-UI-56: rete e mappa)', () => {
+    expect(vistaDaIndirizzo({})).toEqual({ modo: 'base', domanda: 'centro', mostra: 'insieme', tipiLuogo: null, reteLuoghi: null })
     expect(vistaDaIndirizzo({ domanda: 'dove' })).toEqual({ modo: 'base', domanda: 'dove', mostra: 'insieme', tipiLuogo: null, reteLuoghi: null })
-    expect(vistaDaIndirizzo({ modo: ['avanzata'], domanda: 'xx', mostra: 'yy' })).toEqual({ modo: 'avanzata', domanda: 'centro', mostra: 'grafo', tipiLuogo: null, reteLuoghi: null })
-    expect(vistaInIndirizzo({ modo: 'base', domanda: 'centro', mostra: 'grafo', tipiLuogo: null, reteLuoghi: null })).toEqual({})
+    expect(vistaDaIndirizzo({ modo: ['avanzata'], domanda: 'xx', mostra: 'yy' })).toEqual({ modo: 'avanzata', domanda: 'centro', mostra: 'insieme', tipiLuogo: null, reteLuoghi: null })
+    expect(vistaDaIndirizzo({ mostra: 'grafo' }).mostra).toBe('grafo')
+    expect(vistaInIndirizzo({ modo: 'base', domanda: 'centro', mostra: 'insieme', tipiLuogo: null, reteLuoghi: null })).toEqual({})
+    expect(vistaInIndirizzo({ modo: 'base', domanda: 'centro', mostra: 'grafo', tipiLuogo: null, reteLuoghi: null })).toEqual({ mostra: 'grafo' })
     expect(vistaInIndirizzo({ modo: 'avanzata', domanda: 'dove', mostra: 'insieme', tipiLuogo: null, reteLuoghi: null })).toEqual({ modo: 'avanzata', domanda: 'dove' })
     expect(vistaInIndirizzo({ modo: 'base', domanda: 'dove', mostra: 'grafo', tipiLuogo: null, reteLuoghi: null })).toEqual({ domanda: 'dove', mostra: 'grafo' })
     // REQ-UI-15 tipi di legame persona–luogo accesi sulla mappa; un valore estraneo si scarta

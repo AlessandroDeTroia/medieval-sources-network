@@ -5,6 +5,12 @@ modello dei dati possono ancora cambiare da una versione all'altra. La versione 
 nelle citazioni di Esplora è quella di [CITATION.cff](CITATION.cff). Lo stato di ogni funzione è nel
 [catalogo dei requisiti](docs/requisiti.yml).
 
+## Dopo la 0.5.0
+
+- Esplora si apre con rete e mappa affiancate; una vista scelta resta nell'indirizzo.
+- I comandi per riposizionare i nodi della rete ci sono anche nella modalità base.
+- Esplora sul telefono: rete e mappa si vedono subito, filtri e scheda di chi si tocca si aprono in un foglio sopra il disegno, i nodi si scelgono col dito.
+
 ## 0.5.0 – 23 dicembre 2026
 
 Primo rilascio ufficiale del portale.

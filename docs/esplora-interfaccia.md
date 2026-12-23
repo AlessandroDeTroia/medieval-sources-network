@@ -73,7 +73,8 @@ dense ([doi](https://doi.org/10.1057/palgrave.ivs.9500092), non letto per intero
 
 Per il portale:
 
-- il **grafo** è la vista predefinita in entrambe le modalità;
+- **grafo e mappa affiancati** sono la vista predefinita, per ogni domanda e in entrambe le modalità (REQ-UI-56, richiesta
+  del 23 dicembre 2026; prima era il solo grafo). Chi sceglie un'altra vista la ritrova nell'indirizzo (`mostra=grafo`);
 - nella base la **matrice** compare solo con «Quali gruppi», ordinata per gruppo; nell'avanzata è sempre disponibile,
   con l'ordine a scelta (gruppo, grado, nome);
 - la matrice dice sempre quante persone mostra rispetto al totale, perché l'ordine non faccia sbagliare la grandezza
@@ -184,6 +185,26 @@ Il banco si adatta all'altezza della finestra e della testata, che cambia con le
 stretti di 1024 punti o più bassi di 560, come quelli dei telefoni, le colonne tornano una sotto l'altra e la pagina
 scorre: lì non c'è spazio per tenerle insieme.
 
+## Sul telefono (REQ-UI-58)
+
+Richiesta di Alessandro De Troia del 23 dicembre 2026. Prove in Chromium con i profili di iPhone 13 (390 punti, in verticale e in
+orizzontale) e iPhone SE (320 punti) e con la rete pubblica del portale. Prima il disegno cominciava più di 600 punti sotto il
+bordo, la scheda di chi si toccava circa 1000 punti sotto il disegno, e la pagina era più larga dello schermo. Ora, fino a
+760 punti di larghezza, o con un telefono in orizzontale:
+
+- le sei domande stanno su una riga, icona e nome; sotto, «Filtri» e le viste; poi subito il disegno;
+- rete e mappa insieme stanno una sopra l'altra, abbastanza basse da vedersi nella stessa schermata; in orizzontale affiancate;
+- **i filtri** si aprono in un foglio dal basso; **chi si tocca** si legge in un foglio che lascia in vista il disegno, si
+  riduce al solo nome e, chiuso, toglie la scelta. Il nodo o il luogo scelto si sposta nella parte non coperta. Scelto un nome
+  dalla lettura, alla chiusura si torna dove si leggeva;
+- **col dito**: un tocco entro 16 punti da un nodo lo sceglie; un dito che parte da un nodo muove la rete e trascina il nodo solo
+  se è già scelto, perché in una rete fitta si parte quasi sempre da sopra un nodo;
+- il disegno non riempie mai lo schermo, così resta un bordo da cui far scorrere la pagina;
+- i comandi principali sono alti almeno 40 punti; i campi hanno testo di 16 punti, sotto i quali Safari su iPhone ingrandisce la pagina;
+- la spiegazione della linea del tempo e le note sulla rete si aprono a richiesta.
+
+Le soglie (16 punti, altezze) sono scelte di disegno, non misure. Resta da provare su telefoni veri, soprattutto con Safari.
+
 ## Persone: dal grafo, non dai filtri
 
 La rete grande è ridotta ai nodi più legati, e le persone dell'ambito sono decine di migliaia: un campo di ricerca nei
@@ -282,7 +303,7 @@ in `frontend/tests/esplora.test.ts`.
 | Sopra il grafo | selettore delle domande; scelta della vista | uguale |
 | Sotto il grafo | filtri attivi come etichette rimovibili; note sulla rete; periodo, date ereditate, persone in vita e linea del tempo | anche dimensione, colore, peso minimo, nodi, componente principale |
 | Filtri | una fonte o tutte | ambito per portale, tipo, raccolta ed edizioni; «Che cosa collegare» (unità e tipi di nodi); inferenze |
-| Grafo | misura e colore decisi dalla domanda; senza comandi di disposizione; «trova un nodo» anche fuori dalla rete disegnata; livelli delle relazioni dalla legenda o con «Relazioni»; clic su un legame | misura, colore, peso minimo, nodi disegnati, componente principale, passi della rete ego; comandi di disposizione; peso di ogni livello |
+| Grafo | misura e colore decisi dalla domanda; comandi di disposizione dei nodi (forze, da capo, cerchio, comunità, distanzia; REQ-UI-56); «trova un nodo» anche fuori dalla rete disegnata; livelli delle relazioni dalla legenda o con «Relazioni»; clic su un legame | misura, colore, peso minimo, nodi disegnati, componente principale, passi della rete ego; peso di ogni livello |
 | Viste | grafo, grafo e mappa, mappa; matrice solo con «Quali gruppi» | anche la matrice, con l'ordine a scelta, e «Analisi» |
 | Pannello | Lettura, Selezione (con le relazioni della scheda) | anche Misure e Livelli |
 | Vista «Analisi» | — | «In evidenza», misure per nodo; un nome scelto riporta al grafo |
