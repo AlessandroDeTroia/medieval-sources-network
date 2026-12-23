@@ -383,7 +383,7 @@ def robots_txt(request):
         testo = ("User-agent: *\nDisallow: /\n"
                  + "".join(f"Allow: {p}$\nAllow: {p}?\n" for p in _percorsi_esplora_pubblica())
                  # si leggono per trovarvi il «noindex»: bloccate, i motori non lo vedrebbero e potrebbero elencarle
-                 + "".join(f"Allow: {p}$\nAllow: {p}?\n" 
+                 + "".join(f"Allow: {p}$\nAllow: {p}?\n"
                            for p in (con_lingua(x, lingua) for lingua in LINGUE for x in ("/accedi", *SEMPRE_APERTE)))
                  + f"Allow: /assets/\nAllow: /favicon.svg$\nAllow: {ANTEPRIMA}$\n\n"
                  + f"Sitemap: {radice}/sitemap.xml\n")
