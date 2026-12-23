@@ -11,6 +11,7 @@ import {
 import { computed, ref } from 'vue'
 import { post, type FonteInElenco, type GruppoFonti } from '../api'
 import { datazione, licenza, numero, quotaRivista, statoRevisione } from '../fonti'
+import { tr } from '../lingua'
 import { visitatore } from '../sessione'
 import IconaAzione from './IconaAzione.vue'
 import RimuoviFonti from './RimuoviFonti.vue'
@@ -47,50 +48,50 @@ async function sposta() {
     <div class="principale">
       <h3>
         <span class="nome">{{ f.nome }}</span>
-        <span v-if="f.nome_scelto" class="tag tenue" :title="`Nome scelto da un amministratore. Dal portale: «${f.titolo_portale}»`">nome scelto</span>
-        <span v-if="!f.attiva" class="tag rifiutato segno" :title="`Disattivata: ${f.disattivata_motivo}`"><PowerOff :size="12" aria-hidden="true" /> disattivata</span>
+        <span v-if="f.nome_scelto" class="tag tenue" :title="tr('Nome scelto da un amministratore. Dal portale: «{0}»', { 0: f.titolo_portale })">{{ tr('nome scelto') }}</span>
+        <span v-if="!f.attiva" class="tag rifiutato segno" :title="tr('Disattivata: {0}', { 0: f.disattivata_motivo })"><PowerOff :size="12" aria-hidden="true" /> {{ tr('disattivata') }}</span>
       </h3>
-      <p class="riga">{{ f.portale }} · {{ f.tipo }}<template v-if="periodo.testo"> · <span class="periodo" :title="periodo.nota || undefined">{{ periodo.testo }}</span></template><template v-if="f.curatori"> · {{ f.curatori }}</template><template v-if="f.licenza"> · <a v-if="diritti.url" :href="diritti.url" target="_blank" rel="noopener license">{{ diritti.nome }}</a><template v-else>{{ diritti.nome }}</template></template></p>
+      <p class="riga">{{ f.portale }} · {{ tr(f.tipo) }}<template v-if="periodo.testo"> · <span class="periodo" :title="periodo.nota || undefined">{{ periodo.testo }}</span></template><template v-if="f.curatori"> · {{ f.curatori }}</template><template v-if="f.licenza"> · <a v-if="diritti.url" :href="diritti.url" target="_blank" rel="noopener license">{{ diritti.nome }}</a><template v-else>{{ diritti.nome }}</template></template></p>
       <p v-if="f.in_uso" class="riga">
         <span v-if="f.in_uso.esito" class="tag segno" :class="{ accettato: f.in_uso.esito === 'accettato', riserva: f.in_uso.esito === 'accettato con riserva', quarantena: f.in_uso.esito === 'in quarantena', rifiutato: f.in_uso.esito === 'rifiutato' }"
-              title="Esito della versione in uso">{{ f.in_uso.esito }}</span>
-        versione <code>{{ f.in_uso.etichetta }}</code>
-        <span v-if="f.in_uso.fissata" class="segno" title="Fissata da un amministratore al posto dell'ultima"><Pin :size="12" aria-hidden="true" /> fissata</span>
-        <span v-if="(f.versioni ?? 0) > 1" class="muted"> · {{ f.versioni }} versioni</span>
+              :title="tr('Esito della versione in uso')">{{ tr(f.in_uso.esito) }}</span>
+        {{ tr('versione') }} <code>{{ f.in_uso.etichetta }}</code>
+        <span v-if="f.in_uso.fissata" class="segno" :title="tr('Fissata da un amministratore al posto dell\'ultima')"><Pin :size="12" aria-hidden="true" /> {{ tr('fissata') }}</span>
+        <span v-if="(f.versioni ?? 0) > 1" class="muted"> · {{ tr('{0} versioni', { 0: f.versioni }) }}</span>
       </p>
-      <p v-else class="riga muted">Non ancora importata.</p>
-      <p v-if="f.in_uso" class="contenuto" aria-label="Che cosa contiene la versione in uso">
-        <span title="Documenti"><FileText :size="14" aria-hidden="true" /> {{ fmt(f.contenuto.documenti) }}<span class="sr-only"> documenti</span></span>
-        <span title="Menzioni"><AtSign :size="14" aria-hidden="true" /> {{ fmt(f.contenuto.menzioni) }}<span class="sr-only"> menzioni</span></span>
-        <span title="Persone"><User :size="14" aria-hidden="true" /> {{ fmt(f.contenuto.persone) }}<span class="sr-only"> persone</span></span>
-        <span title="Luoghi"><MapPin :size="14" aria-hidden="true" /> {{ fmt(f.contenuto.luoghi) }}<span class="sr-only"> luoghi</span></span>
+      <p v-else class="riga muted">{{ tr('Non ancora importata.') }}</p>
+      <p v-if="f.in_uso" class="contenuto" :aria-label="tr('Che cosa contiene la versione in uso')">
+        <span :title="tr('Documenti')"><FileText :size="14" aria-hidden="true" /> {{ fmt(f.contenuto.documenti) }}<span class="sr-only">{{ ' ' }}{{ tr('documenti') }}</span></span>
+        <span :title="tr('Menzioni')"><AtSign :size="14" aria-hidden="true" /> {{ fmt(f.contenuto.menzioni) }}<span class="sr-only">{{ ' ' }}{{ tr('menzioni') }}</span></span>
+        <span :title="tr('Persone')"><User :size="14" aria-hidden="true" /> {{ fmt(f.contenuto.persone) }}<span class="sr-only">{{ ' ' }}{{ tr('persone') }}</span></span>
+        <span :title="tr('Luoghi')"><MapPin :size="14" aria-hidden="true" /> {{ fmt(f.contenuto.luoghi) }}<span class="sr-only">{{ ' ' }}{{ tr('luoghi') }}</span></span>
       </p>
     </div>
 
-    <div v-if="f.in_uso && f.revisione" class="revisione" :aria-label="`Revisione: ${stato}`">
+    <div v-if="f.in_uso && f.revisione" class="revisione" :aria-label="tr('Revisione: {0}', { 0: tr(stato) })">
       <template v-if="f.revisione.totale">
-        <div class="barra" role="img" :aria-label="`${f.revisione.riviste} anomalie riviste su ${f.revisione.totale}`">
+        <div class="barra" role="img" :aria-label="tr('{0} anomalie riviste su {1}', { 0: f.revisione.riviste, 1: f.revisione.totale })">
           <span :style="{ width: `${quotaRivista(f.revisione) * 100}%` }"></span></div>
-        <p class="riga"><strong>{{ fmt(f.revisione.riviste) }}</strong> di {{ fmt(f.revisione.totale) }} anomalie riviste</p>
+        <p class="riga"><strong>{{ fmt(f.revisione.riviste) }}</strong> {{ tr('di {0} anomalie riviste', { 0: fmt(f.revisione.totale) }) }}</p>
         <p v-if="f.revisione.da_rivedere" class="gravita">
-          <span v-if="f.revisione.alta" class="alta" title="Da rivedere, gravità alta"><OctagonAlert :size="13" aria-hidden="true" /> {{ f.revisione.alta }}<span class="sr-only"> di gravità alta</span></span>
-          <span v-if="f.revisione.media" class="media" title="Da rivedere, gravità media"><TriangleAlert :size="13" aria-hidden="true" /> {{ f.revisione.media }}<span class="sr-only"> di gravità media</span></span>
-          <span v-if="f.revisione.bassa" title="Da rivedere, gravità bassa"><Info :size="13" aria-hidden="true" /> {{ f.revisione.bassa }}<span class="sr-only"> di gravità bassa</span></span>
-          <span v-if="f.revisione.segnalate" title="Con una segnalazione in attesa"><Flag :size="13" aria-hidden="true" /> {{ f.revisione.segnalate }}<span class="sr-only"> segnalate</span></span>
+          <span v-if="f.revisione.alta" class="alta" :title="tr('Da rivedere, gravità alta')"><OctagonAlert :size="13" aria-hidden="true" /> {{ f.revisione.alta }}<span class="sr-only">{{ ' ' }}{{ tr('di gravità alta') }}</span></span>
+          <span v-if="f.revisione.media" class="media" :title="tr('Da rivedere, gravità media')"><TriangleAlert :size="13" aria-hidden="true" /> {{ f.revisione.media }}<span class="sr-only">{{ ' ' }}{{ tr('di gravità media') }}</span></span>
+          <span v-if="f.revisione.bassa" :title="tr('Da rivedere, gravità bassa')"><Info :size="13" aria-hidden="true" /> {{ f.revisione.bassa }}<span class="sr-only">{{ ' ' }}{{ tr('di gravità bassa') }}</span></span>
+          <span v-if="f.revisione.segnalate" :title="tr('Con una segnalazione in attesa')"><Flag :size="13" aria-hidden="true" /> {{ f.revisione.segnalate }}<span class="sr-only">{{ ' ' }}{{ tr('segnalate') }}</span></span>
         </p>
-        <p v-else class="gravita ok"><CircleCheck :size="13" aria-hidden="true" /> tutte riviste</p>
+        <p v-else class="gravita ok"><CircleCheck :size="13" aria-hidden="true" /> {{ tr('tutte riviste') }}</p>
       </template>
-      <p v-else class="gravita ok"><CircleCheck :size="13" aria-hidden="true" /> nessuna anomalia</p>
+      <p v-else class="gravita ok"><CircleCheck :size="13" aria-hidden="true" /> {{ tr('nessuna anomalia') }}</p>
     </div>
 
     <div class="azioni">
       <template v-if="f.in_uso">
-        <IconaAzione v-if="!visitatore" :icona="Gauge" :etichetta="`Indicatori di qualità: ${f.nome}`" lato="destra" :premuto="!!qualitaAperta" :occupato="qualitaInArrivo" @click="emit('qualita', f.id)" />
-        <IconaAzione v-if="!visitatore || f.testo_aperto" :icona="BookOpen" :testo="visitatore ? 'Leggi' : undefined" :etichetta="`Leggi il testo: ${f.nome}`" lato="destra" :to="{ name: 'lettore', params: { version: f.in_uso.id } }" />
-        <IconaAzione v-if="!visitatore" :icona="ClipboardCheck" :etichetta="`Revisione: ${f.nome}`" lato="destra" :to="{ name: 'revisione', query: { versione: f.in_uso.id } }" />
+        <IconaAzione v-if="!visitatore" :icona="Gauge" :etichetta="tr('Indicatori di qualità: {0}', { 0: f.nome })" lato="destra" :premuto="!!qualitaAperta" :occupato="qualitaInArrivo" @click="emit('qualita', f.id)" />
+        <IconaAzione v-if="!visitatore || f.testo_aperto" :icona="BookOpen" :testo="visitatore ? tr('Leggi') : undefined" :etichetta="tr('Leggi il testo: {0}', { 0: f.nome })" lato="destra" :to="{ name: 'lettore', params: { version: f.in_uso.id } }" />
+        <IconaAzione v-if="!visitatore" :icona="ClipboardCheck" :etichetta="tr('Revisione: {0}', { 0: f.nome })" lato="destra" :to="{ name: 'revisione', query: { versione: f.in_uso.id } }" />
       </template>
-      <a v-if="f.indirizzo" class="esterno" :href="f.indirizzo" target="_blank" rel="noopener" :title="`Apri nel portale: ${f.portale}`"
-         :aria-label="`Apri «${f.nome}» nel portale ${f.portale} (nuova scheda)`"><ExternalLink :size="16" aria-hidden="true" /></a>
+      <a v-if="f.indirizzo" class="esterno" :href="f.indirizzo" target="_blank" rel="noopener" :title="tr('Apri nel portale: {0}', { 0: f.portale })"
+         :aria-label="tr('Apri «{0}» nel portale {1} (nuova scheda)', { 0: f.nome, 1: f.portale })"><ExternalLink :size="16" aria-hidden="true" /></a>
       <template v-if="amministra">
         <IconaAzione :icona="Pencil" :etichetta="`Cambia il nome: ${f.nome}`" lato="destra" :premuto="pannello === 'nome'" @click="apri('nome')" />
         <IconaAzione :icona="FolderInput" :etichetta="`Metti in un gruppo: ${f.nome}`" lato="destra" :premuto="pannello === 'gruppo'" @click="apri('gruppo')" />

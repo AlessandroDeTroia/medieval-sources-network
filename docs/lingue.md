@@ -1,8 +1,10 @@
 # Portale in più lingue (REQ-UI-57, REQ-NF-22)
 
-La parte pubblica del portale si legge in italiano, inglese, tedesco e francese: «Il progetto», Esplora, Come citare,
-Note legali, Privacy e la pagina di accesso. Le altre sezioni restano in italiano: sotto un indirizzo in un'altra lingua
-un avviso lo dice, e il contenuto è dichiarato in italiano ai lettori di schermo.
+La parte pubblica del portale si legge in italiano, inglese, tedesco e francese: «Il progetto», Fonti e corpus, lettore,
+Schede, Esplora, Come citare, Note legali, Privacy e la pagina di accesso. Bibliografia, Revisione e Amministrazione
+restano in italiano: sotto un indirizzo in un'altra lingua un avviso lo dice, e il contenuto è dichiarato in italiano ai
+lettori di schermo. Restano in italiano anche i comandi di chi ha un account nelle sezioni tradotte (correggere, proporre,
+decidere, raggruppare le fonti): un visitatore non li vede.
 
 Le traduzioni sono state scritte da un sistema di intelligenza artificiale e **non sono ancora state riviste da studiosi
 madrelingua**. Il glossario qui sotto è la base per la revisione.
@@ -20,7 +22,8 @@ madrelingua**. Il glossario qui sotto è la base per la revisione.
   (`{0}`, `{n}`) e nella traduzione possono cambiare posto. Si scarica solo il vocabolario della lingua scelta. Un testo
   senza traduzione resta in italiano.
 - **Testi del server.** Tipi di relazione, certezze, avvisi ed errori arrivano dall'API in italiano e si traducono nel
-  browser (`frontend/src/lingue/server.ts`); l'elenco è in `server.json`. L'API e le esportazioni in CSV non cambiano:
+  browser (`frontend/src/lingue/server.ts`); l'elenco è in `server.json`. I valori che servono anche ai filtri, come gli
+  stati e il tipo di fonte, restano in italiano nei dati e li traduce la pagina quando li mostra. L'API e le esportazioni in CSV non cambiano:
   colonne e nomi dei file restano in italiano, così chi li rielabora trova sempre le stesse intestazioni.
 - **Numeri, date e ordine alfabetico** seguono la lingua scelta.
 - **Motori di ricerca.** Titoli, descrizioni, versioni collegate e mappe del sito: [seo.md](seo.md).
@@ -34,8 +37,8 @@ progetti (REQ-CON-04).
 1. Scrivere il testo italiano dentro `tr('…')`, una frase intera per volta: i pezzi di frase non si traducono bene.
 2. Aggiungere la stessa chiave ai tre vocabolari. `frontend/tests/lingue.test.ts` si ferma se una traduzione manca, se ha
    valori diversi o se non serve più.
-3. Titoli e descrizioni per i motori di ricerca stanno anche in `backend/config/lingue.py`: un test verifica che
-   coincidano.
+3. Titoli e descrizioni per i motori di ricerca stanno anche in `backend/config/lingue.py` (`TESTI`): un test verifica che
+   coincidano. In `SOLO_SERVER` ci sono quelli che l'interfaccia non usa.
 4. Se cambia la pagina «Il progetto», rifare la copia per chi legge senza JavaScript, nella cartella `frontend`:
    `npx vitest run tests/presentazione.test.ts -u`.
 
@@ -63,6 +66,11 @@ Un termine ha una traduzione sola in tutto il portale.
 | menzione | mention | Erwähnung | mention |
 | menzione inferita | inferred mention | erschlossene Erwähnung | mention inférée |
 | scheda | record | Eintrag | fiche |
+| (variante) ricondotta a | assigned to | zugeordnet zu | rattachée à |
+| archivio di autorità | authority file | Normdatei | référentiel d'autorité |
+| curatore (di un'edizione) | editor | Herausgebende | éditeur |
+| marcatura | tagging | Auszeichnung | balisage |
+| regesto | regest | Regest | régeste |
 | fonte | source | Quelle | source |
 | fondo | fonds | Bestand | fonds |
 | atto | deed | Urkunde | acte |
@@ -82,5 +90,7 @@ Un termine ha una traduzione sola in tutto il portale.
 
 - La revisione del glossario e delle traduzioni da parte di studiosi. L'informativa sulla privacy tradotta avverte che fa
   fede il testo italiano.
-- Le sezioni oltre la parte pubblica: Fonti, lettore, Schede, Bibliografia, Revisione e Amministrazione.
+- Le sezioni oltre la parte pubblica: Bibliografia, Revisione e Amministrazione, e i comandi di chi ha un account.
+- La nota sull'origine delle date di una fonte (nel suggerimento) e le cariche lette da Wikidata, che il server conserva
+  già scritte in italiano.
 - L'immagine di anteprima dei collegamenti condivisi, che porta il motto in italiano.

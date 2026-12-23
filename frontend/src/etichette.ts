@@ -17,7 +17,7 @@ export const PROVENIENZA: Record<string, string> = {
 export const CERTEZZA: Record<string, string> = { high: tr('alta'), medium: tr('media'), low: tr('bassa') }
 const ATTRIBUTO: Record<string, string> = {
   escluso_dalle_reti: tr('esclusa dalle reti'), motivo_esclusione: tr('motivo dell\'esclusione'), ruolo: tr('ruolo'),
-  ruoli: tr('ruoli'), titolo: tr('titolo'), note: tr('note'),
+  ruoli: tr('ruoli'), titolo: tr('titolo'), note: tr('note'), categoria: tr('categoria'),
 }
 
 /** Nome leggibile di un identificatore esterno: il QID per Wikidata, l'ultima parte dell'indirizzo per gli altri. */
@@ -56,7 +56,7 @@ function tempoEsterno(t: TempoEsterno): string {
   if (!t.calendario) return t.testo                 // Norman Sicily Project: la data come la scrive il progetto
   const anni = t.da === t.a ? String(t.da) : `${t.da}–${t.a}`
   const quando = t.data ? new Date(t.data).toLocaleDateString(LOCALE, { day: 'numeric', month: 'long', year: 'numeric' }) : anni
-  return `${quando} (${t.precisione}${t.calendario === 'giuliano' ? tr(', calendario giuliano') : ''})`
+  return `${quando} (${tr(t.precisione)}${t.calendario === 'giuliano' ? tr(', calendario giuliano') : ''})`
 }
 /** Quando vale un dato esterno: un momento, oppure «inizio → fine» con «?» dove l'archivio tace. */
 export function periodoEsterno(t: DatoEsterno['tempo']): string {

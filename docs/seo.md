@@ -28,8 +28,10 @@ le due non coincidono, e chi cambia la pagina rifà la copia con `npx vitest run
 testo senza JavaScript, `og:locale` e `inLanguage`; nginx scrive la lingua nella pagina (`<html lang>`). Ogni versione
 indica le altre con `hreflang`, con l'italiano come `x-default`, nella testata e nelle mappe del sito, come chiede la
 [documentazione di Google](https://developers.google.com/search/docs/specialty/international/localized-versions). Una
-sezione non tradotta aperta sotto un prefisso ha come canonico l'indirizzo italiano. Come si traduce:
-[lingue.md](lingue.md).
+sezione non tradotta aperta sotto un prefisso ha come canonico l'indirizzo italiano. Lo stesso vale per una singola scheda
+e per un testo: si leggono in ogni lingua, ma nomi e passi non cambiano e ai motori si propone solo l'indirizzo italiano.
+Per Google le versioni in cui è tradotta solo la cornice sono doppioni, e quattro copie di ogni scheda moltiplicherebbero
+le visite dei motori al server. Come si traduce: [lingue.md](lingue.md).
 
 **Anteprima dei collegamenti.** Social e chat mostrano `anteprima.png` (1200×630, `og:image`), con il nome, il motto e
 l'icona del portale. La ridisegna `frontend/scripts/anteprima.mjs`.

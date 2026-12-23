@@ -14,7 +14,7 @@ import pytest
 from apps.prosopography.models import Entity, ExternalId
 from apps.sources.services import import_version
 from config import presentazione, seo
-from config.lingue import LINGUE, TESTI, con_lingua
+from config.lingue import LINGUE, SOLO_SERVER, TESTI, con_lingua
 
 ROOT = Path(__file__).resolve().parents[3]
 NS = {"s": "http://www.sitemaps.org/schemas/sitemap/0.9"}
@@ -143,8 +143,8 @@ def test_robots_e_mappe_del_sito(versione, anonimo, settings):
     mappe = [s.text for s in indice.findall("s:sitemap/s:loc", NS)]
     assert mappe == ["https://network.cesura.info/sitemap-pagine.xml", "https://network.cesura.info/sitemap-schede-1.xml"]
     pagine = [u.text for u in ET.fromstring(anonimo.get("/sitemap-pagine.xml").content).findall("s:url/s:loc", NS)]
-    assert pagine[:11] == [f"https://network.cesura.info{p}" for p in (
-        "/", "/en/", "/de/", "/fr/", "/fonti", "/schede", "/esplora", "/en/esplora", "/de/esplora", "/fr/esplora", "/bibliografia")]
+    assert pagine[:17] == [f"https://network.cesura.info{p}" for p in (
+        *(f"{x}{p}" for p in ("/", "/fonti", "/schede", "/esplora") for x in ("", "/en", "/de", "/fr")), "/bibliografia")]
     assert f"https://network.cesura.info/lettore/{versione.pk}" in pagine
     assert anonimo.get("/sitemap-schede-2.xml").status_code == 404
     assert anonimo.get("/sitemap-schede-0.xml").status_code == 404
@@ -344,15 +344,38 @@ def test_ogni_lingua_ha_il_suo_indirizzo_con_la_testata_tradotta_e_le_versioni_c
         assert f'<link rel="canonical" href="{sito}/{lingua}/" />' in casa
         assert next(d for d in json_ld(casa)["@graph"] if d["@type"] == "AboutPage")["inLanguage"] == lingua
     corpo = chiedi_testa(anonimo, f"/{lingua}/", parte="corpo")
-    assert f'href="/{lingua}/esplora"' in corpo and "Per consultare" not in corpo and 'href="/fonti"' not in corpo
+    assert f'href="/{lingua}/esplora"' in corpo and "Per consultare" not in corpo
+    assert f'href="/{lingua}/fonti"' in corpo and f'href="/{lingua}/schede"' in corpo
 
 
 @pytest.mark.req("REQ-NF-22")
-def test_le_sezioni_non_tradotte_rimandano_all_indirizzo_italiano(versione, anonimo):
-    for percorso in ("/fonti", f"/schede/{citata(versione).pk}", f"/lettore/{versione.pk}"):
-        html = chiedi_testa(anonimo, f"/en{percorso}")
+def test_schede_e_testi_si_leggono_in_ogni_lingua_ma_per_i_motori_vale_l_indirizzo_italiano(versione, anonimo):
+    """Nomi e passi sono gli stessi in ogni lingua: quattro copie di ogni scheda sarebbero pagine quasi uguali."""
+    e = citata(versione)
+    for percorso, atteso in ((f"/schede/{e.pk}", "erwähnt in"), (f"/lettore/{versione.pk}", "hervorgehobenen")):
+        html = chiedi_testa(anonimo, f"/de{percorso}")
         assert f'<link rel="canonical" href="http://network.cesura.info{percorso}" />' in html and "hreflang" not in html
-        assert 'content="it_IT"' in html
+        assert 'content="de_DE"' in html and atteso in html
+    corpo = chiedi_testa(anonimo, f"/de/schede/{e.pk}", parte="corpo")
+    assert 'lang="de"' in corpo and '<a href="/de/schede">Alle Einträge</a>' in corpo
+    assert "Record not found" in chiedi_testa(anonimo, "/en/schede/999999999")
+
+
+@pytest.mark.req("REQ-NF-22")
+def test_fonti_e_schede_hanno_un_indirizzo_per_lingua(versione, anonimo):
+    for percorso, titolo in (("/fonti", "Sources et corpus"), ("/schede", "Fiches de personnes, de lieux et de groupes")):
+        html = chiedi_testa(anonimo, f"/fr{percorso}")
+        assert f"<title>{titolo} – Medieval Sources Network</title>" in html and html.count("hreflang") == 5
+        assert f'<link rel="canonical" href="http://network.cesura.info/fr{percorso}" />' in html
+    dati = json_ld(chiedi_testa(anonimo, "/fr/fonti"))
+    assert dati["inLanguage"] == "fr" and dati["description"].startswith("Mentions de personnes")
+
+
+@pytest.mark.req("REQ-NF-22")
+def test_le_sezioni_non_tradotte_rimandano_all_indirizzo_italiano(db, anonimo):
+    html = chiedi_testa(anonimo, "/en/bibliografia")
+    assert '<link rel="canonical" href="http://network.cesura.info/bibliografia" />' in html and "hreflang" not in html
+    assert 'content="it_IT"' in html
     assert "noindex" in chiedi_testa(anonimo, "/en/accedi") and "noindex" in chiedi_testa(anonimo, "/es/esplora")
     html = chiedi_testa(anonimo, "/de/privacy")                          # si leggono in ogni lingua, senza entrare negli indici
     assert "<title>Datenschutzerklärung – " in html and "noindex" in html and "hreflang" not in html
@@ -372,6 +395,10 @@ def test_mappa_e_robots_con_ogni_lingua(db, anonimo, settings):
     for aperto in ("/en/", "/de/esplora", "/fr/esplora"):
         assert f"Allow: {aperto}$\n" in robots
     assert f"Sitemap: {sito}/sitemap.xml" in robots and "Allow: /en/schede" not in robots
+    settings.SEZIONI_PUBBLICHE = ["schede", "fonti"]                      # gli elenchi in ogni lingua, le singole schede in italiano
+    robots = anonimo.get("/robots.txt").content.decode()
+    assert all(f"Allow: {x}/{p}$\n" in robots for x in ("", "/en", "/de", "/fr") for p in ("schede", "fonti"))
+    assert "Allow: /schede/\n" in robots and "Allow: /en/schede/" not in robots and "Allow: /schede?" not in robots
     settings.SEZIONI_PUBBLICHE = []                                       # del tutto riservato: anche le altre lingue
     assert "noindex" in chiedi_testa(anonimo, "/en/esplora") and "noindex" in chiedi_testa(anonimo, "/fr/")
 
@@ -381,10 +408,9 @@ def test_testate_e_interfaccia_con_le_stesse_lingue_e_gli_stessi_testi():
     cartella = ROOT / "frontend" / "src" / "lingue"
     vocabolari = {p.stem: json.loads(p.read_text(encoding="utf-8")) for p in cartella.glob("*.json") if p.stem != "server"}
     assert set(vocabolari) == set(LINGUE) - {"it"}
-    solo_server = {"Per consultare il portale serve JavaScript."}
     for testo, traduzioni in TESTI.items():
         assert set(traduzioni) == set(vocabolari)
-        if testo not in solo_server:
+        if testo not in SOLO_SERVER:
             assert traduzioni == {x: v[testo] for x, v in vocabolari.items()}
     for testo in (*(x for coppia in seo.SEMPRE_APERTE.values() for x in coppia), seo.DESCRIZIONE_PORTALE):
         assert testo in TESTI

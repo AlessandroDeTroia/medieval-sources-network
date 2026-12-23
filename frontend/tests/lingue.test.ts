@@ -7,7 +7,7 @@ import { mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import InvitoLingua from '../src/components/InvitoLingua.vue'
 import SceltaLingua from '../src/components/SceltaLingua.vue'
-import { LINGUE, TRADOTTE, cambiaLingua, conLingua, daProporre, linguaDa, ricorda, tr, usaVocabolario, versoLaRicordata } from '../src/lingua'
+import { LINGUE, SOLO_CANONICO_ITALIANO, TRADOTTE, cambiaLingua, conLingua, daProporre, linguaDa, ricorda, tr, usaVocabolario, versoLaRicordata } from '../src/lingua'
 import de from '../src/lingue/de.json'
 import en from '../src/lingue/en.json'
 import fr from '../src/lingue/fr.json'
@@ -18,7 +18,7 @@ import { monta } from './aiuti'
 
 const VOCABOLARI: Record<string, Record<string, string>> = { en, de, fr }
 /** Chiavi che il codice passa a tr() in una variabile: misure, certezze, tipo di testo predefinito. */
-const DA_VARIABILE = ['grado', 'forza', 'betweenness', 'closeness', 'eigenvector', 'ponte', 'menzioni', 'inferite', 'comunita', 'cronaca', 'alta', 'media', 'bassa']
+const DA_VARIABILE = ['grado', 'forza', 'betweenness', 'closeness', 'eigenvector', 'ponte', 'menzioni', 'inferite', 'comunita', 'cronaca', 'alta', 'media', 'bassa', 'senza anomalie']
 
 function chiaviNelCodice(): Set<string> {
   const trovate = new Set<string>()
@@ -74,7 +74,10 @@ describe('Traduzione', () => {
       tipi: [{ codice: 'figlio-di', etichetta: 'figlio o figlia di' }], livello: { etichetta: 'parentela e matrimonio' },
       avvertenze: ['Regole di parentela non applicate a 1.234 schede con più di 20 figli o coniugi: probabilmente più persone in una scheda sola.'],
       fonte: { titolo: 'parentela e matrimonio', nome: 'coniuge di' }, tipi_fonte: [{ codice: 'narrative', nome: 'Narrativa' }], quanti: 3, vuoto: null,
+      relazioni: [{ lettura: 'vedova di', stato: 'non verificato', altro: { label: 'madre' } }],
     })
+    // lo stato resta com'è perché serve ai filtri: lo traduce la pagina quando lo mostra
+    expect(r).toMatchObject({ relazioni: [{ lettura: 'widow of', stato: 'non verificato', altro: { label: 'madre' } }] })
     expect(r).toMatchObject({
       tipi: [{ codice: 'figlio-di', etichetta: 'son or daughter of' }], livello: { etichetta: 'kinship and marriage' },
       fonte: { titolo: 'parentela e matrimonio', nome: 'coniuge di' }, tipi_fonte: [{ nome: 'Narrative' }], quanti: 3, vuoto: null,
@@ -115,14 +118,14 @@ describe('Indirizzi e scelta', () => {
     const versioni = () => Object.fromEntries([...document.head.querySelectorAll<HTMLLinkElement>('link[hreflang]')].map(l => [l.hreflang, new URL(l.href).pathname]))
     impostaTesta({ titolo: 'x', canonico: '/esplora', tradotta: true })
     expect(versioni()).toEqual({ it: '/esplora', en: '/en/esplora', de: '/de/esplora', fr: '/fr/esplora', 'x-default': '/esplora' })
-    impostaTesta({ titolo: 'x', canonico: '/fonti' })
+    impostaTesta({ titolo: 'x', canonico: '/bibliografia' })
     expect(versioni()).toEqual({})
   })
 
   it('REQ-NF-22 le pagine tradotte sono le stesse che il server dichiara tradotte', () => {
     const backend = readFileSync(join(__dirname, '../../backend/config/lingue.py'), 'utf8')
     const pagine = [...backend.match(/TRADOTTE = \((.*?)\)/s)![1].matchAll(/"\/([\w-]*)"/g)].map(m => m[1] || 'progetto')
-    expect([...pagine, 'accedi'].sort()).toEqual([...TRADOTTE].sort())
+    expect([...pagine, 'accedi', ...SOLO_CANONICO_ITALIANO].sort()).toEqual([...TRADOTTE].sort())
   })
 })
 
@@ -141,7 +144,7 @@ describe('Componenti', () => {
     expect(w.text()).toBe('')
     expect((await monta(InvitoLingua, {}, '/esplora')).wrapper.text()).toBe('')
     localStorage.clear()
-    expect((await monta(InvitoLingua, {}, '/fonti')).wrapper.text()).toBe('')      // sezione solo in italiano: niente da proporre
+    expect((await monta(InvitoLingua, {}, '/bibliografia')).wrapper.text()).toBe('')      // sezione solo in italiano: niente da proporre
     vi.restoreAllMocks()
   })
 })

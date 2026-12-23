@@ -21,7 +21,9 @@ export const LINGUE: { id: Lingua; nome: string; locale: string; invito: string 
 const STATIC = import.meta.env.VITE_STATIC === '1'
 const CHIAVE = 'msn-lingua'
 /** Le pagine tradotte, con i nomi che hanno nel router; le altre restano in italiano. */
-export const TRADOTTE = ['progetto', 'esplora', 'come-citare', 'note-legali', 'privacy', 'accedi']
+export const TRADOTTE = ['progetto', 'esplora', 'schede', 'scheda', 'fonti', 'lettore', 'come-citare', 'note-legali', 'privacy', 'accedi']
+/** Tradotta è solo la cornice: nomi e passi sono gli stessi in ogni lingua, e per i motori vale l'indirizzo italiano. */
+export const SOLO_CANONICO_ITALIANO = ['scheda', 'lettore']
 
 const nota = (v: unknown): v is Lingua => LINGUE.some(l => l.id === v)
 /** La lingua di un indirizzo: il primo pezzo del percorso, se è una lingua diversa dall'italiano. */

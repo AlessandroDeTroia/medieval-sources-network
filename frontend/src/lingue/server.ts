@@ -6,7 +6,7 @@
 import { LOCALE, tr } from '../lingua'
 import testi from './server.json'
 
-const CAMPI = new Set(['etichetta', 'significato', 'motivo', 'avvertenze', 'regole'])
+const CAMPI = new Set(['etichetta', 'significato', 'motivo', 'avvertenze', 'regole', 'lettura'])
 const protetto = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 /** I testi con numeri o elenchi: «{n} legami dedotti…» diventa un'espressione che riconosce la frase già composta. */
 const FORME = testi.filter(t => t.includes('{')).map(t => {

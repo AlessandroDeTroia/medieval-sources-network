@@ -16,6 +16,7 @@ import QualitaVersione from '../components/QualitaVersione.vue'
 import RimuoviFonti from '../components/RimuoviFonti.vue'
 import { usaAttesa } from '../attesa'
 import { contaStati, filtraFonti, numero, ordinaVolumi, ordineNelGruppo, quotaRivista, riassunto, type FiltroStato } from '../fonti'
+import { tr } from '../lingua'
 import { PERMESSI_FONTI } from '../permessi'
 import { sessione, visitatore } from '../sessione'
 
@@ -48,8 +49,8 @@ const blocchi = computed(() => {
 const senzaGruppo = computed(() => filtrate.value.filter(f => f.gruppo === null))
 const nomeFonte = (id: number) => dati.value.fonti.find(f => f.id === id)?.nome ?? ''
 const FILTRI: { valore: FiltroStato; nome: string }[] = [
-  { valore: '', nome: 'Tutte' }, { valore: 'da rivedere', nome: 'Da rivedere' }, { valore: 'rivista', nome: 'Riviste' },
-  { valore: 'senza anomalie', nome: 'Senza anomalie' }, { valore: 'non importata', nome: 'Non importate' }, { valore: 'disattivate', nome: 'Disattivate' },
+  { valore: '', nome: tr('Tutte') }, { valore: 'da rivedere', nome: tr('Da rivedere') }, { valore: 'rivista', nome: tr('Riviste') },
+  { valore: 'senza anomalie', nome: tr('Senza anomalie') }, { valore: 'non importata', nome: tr('Non importate') }, { valore: 'disattivate', nome: tr('Disattivate') },
 ]
 
 const aperto = (id: number) => cercando.value || aperti.value.has(id)
@@ -90,20 +91,20 @@ onMounted(carica)
 
 <template>
   <div class="testa-pagina">
-    <h1>Fonti e corpus</h1>
-    <p v-if="caricato" class="muted conto">{{ fmt(dati.fonti.length) }} fonti<template v-if="dati.gruppi.length">, {{ dati.gruppi.length }} {{ dati.gruppi.length === 1 ? 'gruppo' : 'gruppi' }}</template></p>
+    <h1>{{ tr('Fonti e corpus') }}</h1>
+    <p v-if="caricato" class="muted conto">{{ fmt(dati.fonti.length) }} {{ dati.fonti.length === 1 ? tr('fonte') : tr('fonti') }}<template v-if="dati.gruppi.length">, {{ dati.gruppi.length }} {{ dati.gruppi.length === 1 ? tr('gruppo') : tr('gruppi') }}</template></p>
   </div>
-  <p v-if="visitatore" class="muted">Le edizioni digitali da cui vengono schede e reti: che cosa contengono, chi le cura e con quale licenza. Dove la licenza lo permette il testo si legge qui, altrimenti nel portale di origine.</p>
-  <p v-else class="muted">Le edizioni importate dai portali: che cosa contengono, quale versione si usa e a che punto è la revisione.</p>
+  <p v-if="visitatore" class="muted">{{ tr('Le edizioni digitali da cui vengono schede e reti: che cosa contengono, chi le cura e con quale licenza. Dove la licenza lo permette il testo si legge qui, altrimenti nel portale di origine.') }}</p>
+  <p v-else class="muted">{{ tr('Le edizioni importate dai portali: che cosa contengono, quale versione si usa e a che punto è la revisione.') }}</p>
   <CosaPuoiFare v-if="!visitatore" sezione="fonti" :voci="PERMESSI_FONTI" />
   <p v-if="errore" class="error" role="alert">{{ errore }}</p>
 
   <div class="cerca">
     <Search :size="18" aria-hidden="true" />
-    <input v-model="testo" type="search" placeholder="Cerca per nome, portale, curatore o gruppo" aria-label="Cerca tra le fonti" />
+    <input v-model="testo" type="search" :placeholder="tr('Cerca per nome, portale, curatore o gruppo')" :aria-label="tr('Cerca tra le fonti')" />
   </div>
   <div v-if="!visitatore" class="barra">
-    <div class="filtri" role="group" aria-label="Stato della revisione">
+    <div class="filtri" role="group" :aria-label="tr('Stato della revisione')">
       <button v-for="x in FILTRI" v-show="x.valore === '' || conti[x.valore]" :key="x.valore || 'tutte'" type="button" class="chip"
               :aria-pressed="stato === x.valore" @click="stato = x.valore">{{ x.nome }} <span class="n">{{ caricato ? conti[x.valore] : '…' }}</span></button>
     </div>
@@ -122,9 +123,9 @@ onMounted(carica)
   <GruppoFontiEditor v-if="editor" :key="editor.gruppo?.id ?? 'nuovo'" :fonti="dati.fonti" :gruppo="editor.gruppo" :iniziali="editor.iniziali"
                      :nome-proposto="editor.nome" @fatto="gruppoSalvato" @chiudi="editor = null" />
 
-  <p v-if="!caricato"><Rotella testo="Carico le fonti…" /></p>
+  <p v-if="!caricato"><Rotella :testo="tr('Carico le fonti…')" /></p>
   <div class="attende" :aria-busy="caricato && attesa.di('elenco')">
-  <p v-if="caricato && !filtrate.length" class="muted vuoto">Nessuna fonte<template v-if="cercando"> con questi criteri</template>.</p>
+  <p v-if="caricato && !filtrate.length" class="muted vuoto">{{ cercando ? tr('Nessuna fonte con questi criteri.') : tr('Nessuna fonte.') }}</p>
 
   <section v-for="b in blocchi" :key="b.gruppo.id" class="gruppo" :aria-labelledby="`gruppo-${b.gruppo.id}`">
     <div class="testa-gruppo">
@@ -132,11 +133,11 @@ onMounted(carica)
         <ChevronRight :size="18" aria-hidden="true" class="freccia" />
         <Library :size="18" aria-hidden="true" />
         <span class="nome-gruppo">{{ b.gruppo.nome }}</span>
-        <span class="muted n">{{ cercando ? `${b.fonti.length} di ${b.tutte.length}` : b.tutte.length }} {{ b.tutte.length === 1 ? 'fonte' : 'fonti' }}</span>
+        <span class="muted n">{{ cercando ? tr('{0} di {1}', { 0: b.fonti.length, 1: b.tutte.length }) : b.tutte.length }} {{ b.tutte.length === 1 ? tr('fonte') : tr('fonti') }}</span>
       </button>
-      <span v-if="riassunto(b.tutte).totale" class="riassunto" :title="`${riassunto(b.tutte).riviste} anomalie riviste su ${riassunto(b.tutte).totale}`">
+      <span v-if="riassunto(b.tutte).totale" class="riassunto" :title="tr('{0} anomalie riviste su {1}', { 0: riassunto(b.tutte).riviste, 1: riassunto(b.tutte).totale })">
         <span class="barra-mini" aria-hidden="true"><span :style="{ width: `${quotaRivista(riassunto(b.tutte)) * 100}%` }"></span></span>
-        <span class="n">{{ fmt(riassunto(b.tutte).da_rivedere) }} da rivedere</span>
+        <span class="n">{{ tr('{0} da rivedere', { 0: fmt(riassunto(b.tutte).da_rivedere) }) }}</span>
       </span>
       <template v-if="amministra">
         <IconaAzione :icona="Pencil" :etichetta="`Cambia il gruppo: ${b.gruppo.nome}`" lato="destra" variante="tenue" @click="editor = { gruppo: b.gruppo }" />
@@ -166,7 +167,7 @@ onMounted(carica)
   </section>
 
   <section v-if="senzaGruppo.length" class="gruppo libere" aria-labelledby="senza-gruppo">
-    <h2 id="senza-gruppo" class="titolo-libere">{{ dati.gruppi.length ? 'Senza gruppo' : 'Fonti' }} <span class="muted n">{{ senzaGruppo.length }}</span></h2>
+    <h2 id="senza-gruppo" class="titolo-libere">{{ dati.gruppi.length ? tr('Senza gruppo') : tr('Fonti') }} <span class="muted n">{{ senzaGruppo.length }}</span></h2>
     <ul class="elenco">
       <FonteRiga v-for="f in senzaGruppo" :key="f.id" :fonte="f" :amministra="amministra" :gruppi="dati.gruppi" :qualita-aperta="qualitaDi === f.id" :qualita-in-arrivo="attesa.di(`qualita-${f.id}`)"
                  @qualita="apriQualita" @cambiata="carica">

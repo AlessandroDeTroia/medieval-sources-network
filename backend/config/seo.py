@@ -40,7 +40,7 @@ from apps.prosopography.models import Entity, ExternalId
 from apps.sources import versioni
 from apps.sources.models import Source, SourceVersion
 from config import presentazione, pubblico
-from config.lingue import LINGUE, TRADOTTE, con_lingua, separa, tr
+from config.lingue import LINGUE, SOLO_CANONICO_ITALIANO, TRADOTTE, con_lingua, separa, tr
 
 PORTALE = "Medieval Sources Network"
 PER_FILE = 50_000          # limite del protocollo sitemaps.org per ogni file
@@ -166,6 +166,12 @@ def _presentazione(lingua: str) -> str:
     return "".join(pezzi)
 
 
+def _verso(lingua: str, *percorsi: str) -> list[tuple[str, str]]:
+    """I collegamenti alle sezioni nella lingua della pagina."""
+    nomi = {"/": PORTALE, "/esplora": "Esplora le reti", "/fonti": "Fonti e corpus", "/schede": "Schede di persone, luoghi e gruppi"}
+    return [(con_lingua(p, lingua), tr(nomi[p], lingua)) for p in percorsi]
+
+
 def _fonti_attive() -> int:
     return Source.objects.filter(attiva=True).count()
 
@@ -174,56 +180,55 @@ def _home(radice: str, lingua: str) -> Testata:
     """La pagina iniziale presenta il progetto (REQ-UI-49): nessun dato del portale, si legge anche se è riservato."""
     pagina = {"@type": "AboutPage", "name": tr("Il progetto", lingua), "url": f"{radice}{con_lingua('/', lingua)}",
               "inLanguage": lingua, "about": {"@id": f"{radice}/#sito"}, "mentions": {"@id": f"{radice}/#codice"}}
-    # le altre sezioni sono solo in italiano
-    altre = [("/fonti", "Fonti e corpus"), ("/schede", "Schede di persone, luoghi e gruppi")] if lingua == "it" else []
     return Testata(tr(f"{PORTALE} – reti sociali nelle fonti medievali", lingua),
                    _accorcia(tr("Persone, luoghi e gruppi nelle cronache e nei documenti del Mezzogiorno medievale: "
                                 "chi compare con chi, dove e quando, in reti da esplorare e citare.", lingua)), "/",
                    dati=[_sito(radice, lingua), pagina, _codice(radice)], intestazione=presentazione.TESTI[lingua]["titolo"],
                    testo=_presentazione(lingua),
-                   collegamenti=[(con_lingua("/esplora", lingua), tr("Esplora le reti", lingua)), *altre])
+                   collegamenti=_verso(lingua, "/esplora", "/fonti", "/schede"))
 
 
-def _fonti(radice: str) -> Testata:
+def _fonti(radice: str, lingua: str) -> Testata:
     n = _fonti_attive()
     dataset = {
-        "@type": "Dataset", "name": f"{PORTALE}: persone, luoghi e relazioni nelle fonti medievali",
-        "description": ("Menzioni di persone, luoghi, gruppi e istituzioni ricavate da edizioni digitali di fonti "
-                        "medievali, con le schede che le riuniscono e le reti di co-presenza nei documenti."),
-        "url": f"{radice}/fonti", "inLanguage": "it", "creator": _autore(), "license": LICENZA_DATI,
+        "@type": "Dataset", "name": f"{PORTALE}: {tr('persone, luoghi e relazioni nelle fonti medievali', lingua)}",
+        "description": tr("Menzioni di persone, luoghi, gruppi e istituzioni ricavate da edizioni digitali di fonti "
+                          "medievali, con le schede che le riuniscono e le reti di co-presenza nei documenti.", lingua),
+        "url": f"{radice}{con_lingua('/fonti', lingua)}", "inLanguage": lingua, "creator": _autore(), "license": LICENZA_DATI,
         "isAccessibleForFree": True, "keywords": ["storia medievale", "prosopografia", "analisi delle reti sociali",
                                                   "TEI", "Mezzogiorno"],
         "isPartOf": {"@id": f"{radice}/#sito"},
     }
-    return Testata(f"Fonti e corpus – {PORTALE}",
-                   _accorcia(f"{DESCRIZIONE_PORTALE} {n} fonti consultabili." if n else DESCRIZIONE_PORTALE),
-                   "/fonti", dati=[dataset], intestazione="Fonti e corpus",
-                   collegamenti=[("/schede", "Schede di persone, luoghi e gruppi"), ("/esplora", "Esplora le reti"), ("/", PORTALE)])
+    descr = tr(DESCRIZIONE_PORTALE, lingua)
+    nome = tr("Fonti e corpus", lingua)
+    return Testata(f"{nome} – {PORTALE}", _accorcia(f"{descr} {tr('{0} fonti consultabili.', lingua, n)}" if n else descr),
+                   "/fonti", dati=[dataset], intestazione=nome, collegamenti=_verso(lingua, "/schede", "/esplora", "/"))
 
 
-def _scheda(radice: str, pk: int) -> Testata:
+def _scheda(radice: str, pk: int, lingua: str) -> Testata:
     e = Entity.objects.filter(pk=pk).only("id", "kind", "label", "merged_into_id", "latitude", "longitude", "provisional", "attrs").first()
     if e is None:
-        return Testata(f"Scheda non trovata – {PORTALE}", "La scheda richiesta non esiste.", indicizza=False)
+        return _assente("Scheda non trovata", "La scheda richiesta non esiste.", lingua)
     if e.merged_into_id:   # la scheda è stata ricondotta a un'altra: quella è l'indirizzo da indicizzare
         dest = Entity.objects.filter(pk=e.merged_into_id).first()
         if dest is not None and dest.merged_into_id is None:
-            return _scheda(radice, dest.pk)
+            return _scheda(radice, dest.pk, lingua)
     if _riservato() and e.pk not in pubblico.visibili([e.pk]):     # come per l'API: citata solo da fonti spente o versioni superate
-        return Testata(f"Scheda non disponibile – {PORTALE}", "La scheda richiesta non è consultabile.", indicizza=False)
-    tipo = TIPI_NOME.get(e.kind, "scheda")
+        return _assente("Scheda non disponibile", "La scheda richiesta non è consultabile.", lingua)
+    tipo = tr(TIPI_NOME.get(e.kind, "scheda"), lingua)
     fonti = list(Mention.objects.filter(Q(entity=e) | Q(entity__merged_into=e),
                                         segment__document__version_id__in=versioni.id_in_uso())
                  .values_list("segment__document__version__source__title", flat=True).distinct()[:4])
-    citata = "citata" if e.kind in ("person", "institution") else "citato"
     if fonti:
-        elenco = ", ".join(fonti[:3]) + (" e altre" if len(fonti) > 3 else "")
-        descr = f"{e.label}: {tipo} {citata} in {elenco}. Testi, varianti del nome e legami."
+        elenco = ", ".join(fonti[:3])
+        frase = ("{nome}: {tipo} citato in {fonti}. Testi, varianti del nome e legami." if e.kind in ("place", "group") else
+                 "{nome}: {tipo} citata in {fonti}. Testi, varianti del nome e legami.")
+        descr = tr(frase, lingua, nome=e.label, tipo=tipo, fonti=tr("{0} e altre", lingua, elenco) if len(fonti) > 3 else elenco)
     else:
-        descr = f"{e.label}: {tipo} nelle fonti medievali di {PORTALE}."
+        descr = tr("{nome}: {tipo} nelle fonti medievali di Medieval Sources Network.", lingua, nome=e.label, tipo=tipo)
     cosa = {"@type": TIPI_SCHEMA.get(e.kind, "Thing"), "name": e.label, "url": f"{radice}/schede/{e.pk}"}
     if e.kind == "group":
-        cosa["description"] = "gruppo (famiglia, fazione o comunità) citato nelle fonti"
+        cosa["description"] = tr("gruppo (famiglia, fazione o comunità) citato nelle fonti", lingua)
     varianti = [v for v in e.variants.values_list("form", flat=True).distinct()[:10] if v and v != e.label]
     if varianti:
         cosa["alternateName"] = varianti
@@ -233,30 +238,31 @@ def _scheda(radice: str, pk: int) -> Testata:
           .values_list("value", flat=True) if re.fullmatch(r"Q\d+", v or "")]
     if wd:
         cosa["sameAs"] = [f"https://www.wikidata.org/entity/{q}" for q in wd]
-    pagina = {"@type": "WebPage", "url": f"{radice}/schede/{e.pk}", "name": e.label, "inLanguage": "it",
+    pagina = {"@type": "WebPage", "url": f"{radice}/schede/{e.pk}", "name": e.label, "inLanguage": lingua,
               "about": cosa, "isPartOf": {"@type": "WebSite", "name": PORTALE, "url": f"{radice}/"},
               "license": LICENZA_DATI, "creator": _autore()}
     return Testata(f"{e.label} ({tipo}) – {PORTALE}", _accorcia(descr), f"/schede/{e.pk}", scheda_da_indicizzare(e),
                    tipo_og="profile" if e.kind == "person" else "article", dati=[pagina],
-                   intestazione=f"{e.label} ({tipo})", collegamenti=[("/schede", "Tutte le schede")])
+                   intestazione=f"{e.label} ({tipo})", collegamenti=[(con_lingua("/schede", lingua), tr("Tutte le schede", lingua))])
 
 
-def _lettore(radice: str, pk: int) -> Testata:
+def _assente(titolo: str, descrizione: str, lingua: str) -> Testata:
+    return Testata(f"{tr(titolo, lingua)} – {PORTALE}", tr(descrizione, lingua), indicizza=False)
+
+
+def _lettore(radice: str, pk: int, lingua: str) -> Testata:
     v = SourceVersion.objects.select_related("source").filter(pk=pk).first()
     if v is None or not v.source.attiva:
-        return Testata(f"Fonte non disponibile – {PORTALE}", "La fonte richiesta non è consultabile.", indicizza=False)
+        return _assente("Fonte non disponibile", "La fonte richiesta non è consultabile.", lingua)
     s = v.source
     uso = versioni.in_uso(s)
     if _riservato() and not (uso and pubblico.testo_aperto(uso)):       # il testo non è aperto a tutti: nessuna promessa
-        return Testata(f"Testo non aperto – {PORTALE}", "Il testo di questa edizione non è aperto a tutti.", indicizza=False)
+        return _assente("Testo non aperto", "Il testo di questa edizione non è aperto a tutti.", lingua)
     canonico = f"/lettore/{uso.pk if uso else v.pk}"   # le versioni precedenti rimandano a quella in uso
     nome = s.title
-    parti = [f"Testo di {nome}"]
-    if s.editor:
-        parti.append(f"a cura di {s.editor}")
-    if s.portal:
-        parti.append(f"dall'edizione digitale {s.portal}")
-    descr = ", ".join(parti) + ", con persone e luoghi citati evidenziati e collegati alle schede."
+    descr = "".join((tr("Testo di {0}", lingua, nome), tr(", a cura di {0}", lingua, s.editor) if s.editor else "",
+                     tr(", dall'edizione digitale {0}", lingua, s.portal) if s.portal else "",
+                     tr(", con persone e luoghi citati evidenziati e collegati alle schede.", lingua)))
     opera = {"@type": "CreativeWork", "name": nome, "url": f"{radice}{canonico}",
              "isPartOf": {"@type": "WebSite", "name": PORTALE, "url": f"{radice}/"}}
     if s.editor:
@@ -267,8 +273,8 @@ def _lettore(radice: str, pk: int) -> Testata:
         opera["license"] = licenza
     if v.doi:
         opera["identifier"] = f"https://doi.org/{v.doi}"
-    return Testata(f"{nome} – lettore del testo – {PORTALE}", _accorcia(descr), canonico, tipo_og="article",
-                   dati=[opera], intestazione=nome, collegamenti=[("/fonti", "Tutte le fonti")])
+    return Testata(f"{nome} – {tr('lettore del testo', lingua)} – {PORTALE}", _accorcia(descr), canonico, tipo_og="article",
+                   dati=[opera], intestazione=nome, collegamenti=[(con_lingua("/fonti", lingua), tr("Tutte le fonti", lingua))])
 
 
 def testata_per(percorso: str, radice: str) -> Testata:
@@ -278,8 +284,10 @@ def testata_per(percorso: str, radice: str) -> Testata:
     if percorso == "/progetto":        # primo indirizzo della presentazione, ora pagina iniziale
         percorso = "/"
     tradotta = percorso in TRADOTTE
-    t = _testata(percorso, radice, lingua if tradotta else "it")
-    t.lingua, t.tradotta = lingua if tradotta else "it", tradotta
+    if not tradotta and not SOLO_CANONICO_ITALIANO.fullmatch(percorso):
+        lingua = "it"
+    t = _testata(percorso, radice, lingua)
+    t.lingua, t.tradotta = lingua, tradotta
     # con il portale riservato, solo verso le sezioni aperte
     t.collegamenti = [c for c in t.collegamenti if _aperta(separa(c[0])[1])]
     return t
@@ -290,31 +298,32 @@ def _testata(percorso: str, radice: str, lingua: str) -> Testata:
         nome, descrizione = (tr(x, lingua) for x in SEMPRE_APERTE[percorso])
         return Testata(f"{nome} – {PORTALE}", _accorcia(descrizione), indicizza=False, intestazione=nome)
     if not _aperta(percorso):
-        return Testata(PORTALE, "Portale ad accesso riservato: la consultazione completa richiede un account.", indicizza=False)
+        return Testata(PORTALE, tr("Portale ad accesso riservato: la consultazione completa richiede un account.", lingua), indicizza=False)
     if percorso == "/":
         return _home(radice, lingua)
     if percorso == "/fonti":
-        return _fonti(radice)
+        return _fonti(radice, lingua)
     if percorso == "/schede":
-        return Testata(f"Schede di persone, luoghi e gruppi – {PORTALE}",
-                       _accorcia("Le schede che riuniscono le menzioni di persone, luoghi, gruppi e istituzioni nelle "
-                                 "fonti medievali: nomi, varianti, documenti e legami."), "/schede",
-                       intestazione="Schede di persone, luoghi e gruppi", collegamenti=[("/", PORTALE)])
+        nome = tr("Schede di persone, luoghi e gruppi", lingua)
+        return Testata(f"{nome} – {PORTALE}",
+                       _accorcia(tr("Le schede che riuniscono le menzioni di persone, luoghi, gruppi e istituzioni nelle "
+                                    "fonti medievali: nomi, varianti, documenti e legami.", lingua)), "/schede",
+                       intestazione=nome, collegamenti=_verso(lingua, "/"))
     if percorso == "/esplora":
         return Testata(f"{tr('Esplora le reti sociali delle fonti', lingua)} – {PORTALE}",
                        _accorcia(tr("Chi compare con chi nelle fonti medievali: reti di co-presenza nei documenti, per "
                                     "periodo, luogo e fonte, con misure e mappa.", lingua)), "/esplora",
                        intestazione=tr("Esplora le reti", lingua),
-                       collegamenti=[(con_lingua("/", lingua), PORTALE)])
+                       collegamenti=_verso(lingua, "/"))
     if percorso == "/bibliografia":
         return Testata(f"Bibliografia per temi – {PORTALE}",
                        _accorcia("Gli studi su cui si fonda il portale, ordinati per temi: reti e storia, fonti "
                                  "medievali, prosopografia, diplomatica, misure e visualizzazione."), "/bibliografia",
                        intestazione="Bibliografia per temi", collegamenti=[("/", PORTALE)])
     if m := re.fullmatch(r"/schede/(\d{1,12})", percorso):
-        return _scheda(radice, int(m.group(1)))
+        return _scheda(radice, int(m.group(1)), lingua)
     if m := re.fullmatch(r"/lettore/(\d{1,12})", percorso):
-        return _lettore(radice, int(m.group(1)))
+        return _lettore(radice, int(m.group(1)), lingua)
     privata = percorso.startswith(PRIVATE)
     return Testata(f"{'Pagina di servizio' if privata else 'Pagina non trovata'} – {PORTALE}", DESCRIZIONE_PORTALE,
                    indicizza=False)
@@ -338,7 +347,7 @@ def html_testata(t: Testata, radice: str) -> str:
     if not t.indicizza:
         righe.append('<meta name="robots" content="noindex, follow" />')
         return "\n    ".join(righe)
-    url = f"{radice}{con_lingua(t.percorso, t.lingua)}"
+    url = f"{radice}{con_lingua(t.percorso, t.lingua if t.tradotta else 'it')}"
     righe += [f'<link rel="canonical" href="{escape(url)}" />',
               *(f'<link rel="alternate" hreflang="{x}" href="{escape(u)}" />'
                 for x, u in (_versioni(t.percorso, radice) if t.tradotta else [])),
@@ -406,13 +415,13 @@ def _robots_pubblico() -> str:
     motori sì: schede e testi sono decine di migliaia di pagine.
     """
     from config.accesso import PUBBLICABILI
-    pagine = [p for p in _aperte() if p in TRADOTTE]
+    pagine = [p for p in _aperte() if p in TRADOTTE and p.strip("/") not in ROBOTS]
     comuni = [*(con_lingua(p, x) for x in LINGUE for p in pagine), "/api/sessione/", "/api/progetto/",
               *(sorted(PUBBLICABILI["esplora"]) if _sezione_aperta("esplora") else [])]
     righe = [r for p in comuni for r in (f"Allow: {p}$", f"Allow: {p}?")]
     for sezione, regole in ROBOTS.items():
         if _sezione_aperta(sezione):
-            righe += [f"Allow: /{sezione}$", *regole]
+            righe += [*(f"Allow: {con_lingua(f'/{sezione}', x)}$" for x in LINGUE), *regole]
     # si leggono per trovarvi il «noindex»: bloccate, i motori non lo vedrebbero e potrebbero elencarle
     righe += [r for x in LINGUE for p in ("/accedi", *SEMPRE_APERTE)
               for r in (f"Allow: {con_lingua(p, x)}$", f"Allow: {con_lingua(p, x)}?")]

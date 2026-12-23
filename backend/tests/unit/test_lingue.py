@@ -58,3 +58,5 @@ def test_lingua_nell_indirizzo():
     assert separa("/esplora") == ("it", "/esplora") and separa("/it/esplora") == ("it", "/it/esplora")
     assert con_lingua("/", "en") == "/en/" and con_lingua("/esplora", "it") == "/esplora"
     assert tr("Il progetto", "de") == "Das Projekt" and tr("mai tradotto", "de") == "mai tradotto"
+    assert tr("Testo di {0}", "it", "Falcone") == "Testo di Falcone" and tr("Testo di {0}", "fr", "Falcone") == "Texte de Falcone"
+    assert tr("Testo di {0}", "fr", "Alessandro") == "Texte d’Alessandro"

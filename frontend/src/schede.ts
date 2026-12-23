@@ -2,6 +2,7 @@
 // per le menzioni (REQ-UI-25). Il server fa lo stesso in backend/apps/prosopography/schede.py; qui servono alla
 // versione dimostrativa, che non ha il server, e all'interfaccia per evidenziare le forme nel testo.
 // Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516), AGPL-3.0-or-later
+import { LOCALE } from './lingua'
 import type { Entity } from './api'
 
 export const PER_PAGINA = 50
@@ -43,7 +44,7 @@ export function filtraSchede(elenco: Entity[], f: FiltriSchede, salta?: keyof Fi
 }
 
 export function ordinaSchede(elenco: Entity[], ordine?: string): Entity[] {
-  const nome = (a: Entity, b: Entity) => a.label.localeCompare(b.label, 'it') || a.id - b.id
+  const nome = (a: Entity, b: Entity) => a.label.localeCompare(b.label, LOCALE) || a.id - b.id
   return [...elenco].sort(ordine === 'nome' ? nome : (a, b) => (b.mention_count ?? 0) - (a.mention_count ?? 0) || nome(a, b))
 }
 
@@ -72,7 +73,7 @@ export function faccetteSchede(elenco: Entity[], f: FiltriSchede): FaccetteSched
     },
     identificata: { si: perIdent.filter(identificata).length, no: perIdent.filter(e => !identificata(e)).length },
     menzioni: { con: perMenzioni.filter(e => !!e.mention_count).length, senza: perMenzioni.filter(e => !e.mention_count).length },
-    fonti: [...fonti.values()].sort((a, b) => b.n - a.n || a.titolo.localeCompare(b.titolo, 'it')),
+    fonti: [...fonti.values()].sort((a, b) => b.n - a.n || a.titolo.localeCompare(b.titolo, LOCALE)),
   }
 }
 
