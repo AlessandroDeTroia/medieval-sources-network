@@ -43,7 +43,8 @@ persone con date.
 
 ## Dove vale
 
-Co-presenza, livelli delle relazioni, legami persona–luogo, passi di un legame. Una relazione conta se entrambe le persone
+Co-presenza, livelli delle relazioni, legami persona–luogo, passi di un legame, e il confronto tra rete e documentazione
+(`docs/rete-o-documentazione.md`), periodo per periodo. Una relazione conta se entrambe le persone
 potevano essere in vita alla sua data; una parentela di Wikidata, che non ha data, si confronta con il periodo. Luoghi e
 gruppi non cambiano. La linea del tempo e le menzioni della persona scelta nel tempo contano tutti i documenti.
 

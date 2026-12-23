@@ -153,6 +153,20 @@ def test_rete_salvata_riproducibile_con_le_date_usate(atti):
     assert nomi(r) == {"Manfredi", "Ignoto"} and r["sha256"] != run.sha256
 
 
+def test_documentazione_conta_le_stesse_persone_della_rete(atti, versione):
+    """Il riquadro «rete o documentazione» (REQ-CMP-13) segue la modalità, anche con le date ereditate."""
+    from apps.networks.documentazione import documentazione
+    f = versione.source
+    f.copertura_da, f.copertura_a = D(1210, 1, 1), D(1258, 12, 31)
+    f.save()
+    for q in ("dal=1240&al=1260", "dal=1252&al=1258&date=ereditate", "dal=1240&al=1260&date=ereditate"):
+        for vita in ("", "&vita=possibili", "&vita=note"):
+            r, d = esplora(q + vita), documentazione(QueryDict(q + vita))
+            assert (d["insieme"]["nodi"], d["insieme"]["legami"]) == (len({x for a in r["edges"] for x in a[:2]}), len(r["edges"])), q + vita
+    d = documentazione(QueryDict("dal=1240&al=1260&vita=possibili&confini=1251"))
+    assert [x["nodi"] for x in d["periodi"]] == [3, 2]
+
+
 def test_valore_non_previsto(atti, anonimo):
     with pytest.raises(explore.ScopeError):
         explore.parse(QueryDict("vita=boh"))
