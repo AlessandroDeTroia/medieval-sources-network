@@ -293,7 +293,8 @@ in `frontend/tests/esplora.test.ts`.
   sul periodo scelto», o con la striscia d'insieme sotto le colonne: i bordi la stringono, il centro la sposta, un doppio
   clic torna a tutto l'arco. Le date in vista e il periodo sono sempre scritti; le altezze si misurano sugli anni in
   vista. Trascinando sulle colonne si sceglie il periodo, e la rete si calcola una volta sola, al rilascio. La finestra
-  non cambia la rete e non sta nell'indirizzo: solo il periodo sì. La logica è in `frontend/src/tempo.ts`.
+  non cambia la rete e non sta nell'indirizzo: solo il periodo sì; con la finestra
+  stretta, «Usa questi anni» la sceglie come periodo. La logica è in `frontend/src/tempo.ts`.
 - **Fonti scollegate e linea del tempo.** Anni, documenti e menzioni della persona vengono dalle sole versioni in uso
   delle fonti attive (REQ-AGG-09), anche quando la stessa combinazione era in cache o l'indirizzo nomina la fonte
   scollegata: lo verifica `test_la_linea_del_tempo_non_mostra_gli_anni_di_una_fonte_spenta`. La spiegazione sotto la

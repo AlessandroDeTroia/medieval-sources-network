@@ -224,8 +224,11 @@ const conDateVita = computed(() => avail.value?.persone_con_date_di_vita ?? 0)
 const vitaRete = computed(() => result.value?.vita ?? null)
 /** Il riepilogo di chi è uscito, solo quando la risposta è quella della scelta attuale. */
 const vitaAttiva = computed(() => q.vita && vitaRete.value?.modo === q.vita ? vitaRete.value : null)
-/** Senza periodo e senza documenti datati non c'è un tempo con cui confrontare le vite. */
-const vitaSenzaTempo = computed(() => !!q.vita && q.dal === null && q.al === null && !avail.value?.anni)
+const conPeriodo = computed(() => q.dal !== null || q.al !== null)
+/** Senza periodo i testi senza data non si confrontano con le vite: chi vi è citato resta, anche se morto da tempo. */
+const vitaSenzaTempo = computed(() => !!q.vita && !conPeriodo.value && (avail.value?.documenti.non_datati ?? 0) > 0)
+/** Con un periodo i testi senza data restano fuori: le cronache si leggono nel tempo solo con le date ereditate. */
+const vitaSenzaCronache = computed(() => !!q.vita && conPeriodo.value && !q.ereditate && conEreditate.value > 0 && !!result.value?.esclusi.documenti_non_datati)
 const vitaScelta = computed(() => {
   const d = selectedRow.value && vitaRete.value?.date[String(selectedRow.value.id)]
   return d ? descriviVita(d) : ''
@@ -1263,9 +1266,11 @@ onBeforeUnmount(() => {
           <label v-if="q.vita" class="check"><input type="checkbox" :checked="q.vita === 'possibili'"
                  @change="q.vita = ($event.target as HTMLInputElement).checked ? 'possibili' : 'note'" />
             <span>anche chi non ha date note</span></label>
-          <p v-if="vitaSenzaTempo" class="avviso small">Scegli un periodo<template v-if="conEreditate && !q.ereditate"> e aggiungi le date ereditate</template>:
-            questi documenti non hanno una data con cui confrontare le vite.</p>
-          <p v-else-if="vitaAttiva" class="muted small esito-vita">{{ vitaAttiva.tolte_totale === 1 ? '1 persona tolta' : `${num(vitaAttiva.tolte_totale ?? 0)} persone tolte` }}
+          <p v-if="vitaSenzaTempo" class="avviso small">Scegli un periodo: senza, chi è citato nei {{ num(avail.documenti.non_datati) }} documenti senza data
+            resta sempre, anche se è morto da tempo. Stringere gli anni in vista sulla linea del tempo non basta.</p>
+          <p v-if="vitaSenzaCronache" class="avviso small vita-cronache">{{ num(result!.esclusi.documenti_non_datati) }} documenti senza data sono fuori dal periodo, con le persone che
+            citano. <button type="button" class="link" @click="q.ereditate = true">Aggiungi le date ereditate</button> per far entrare quelli che ne hanno una.</p>
+          <p v-if="vitaAttiva && (conPeriodo || avail.anni)" class="muted small esito-vita">{{ vitaAttiva.tolte_totale === 1 ? '1 persona tolta' : `${num(vitaAttiva.tolte_totale ?? 0)} persone tolte` }}
             perché non in vita<template v-if="q.vita === 'note'">, {{ num(vitaAttiva.tolte_senza_date ?? 0) }} perché senza date</template><template
               v-else-if="vitaAttiva.senza_date">; {{ vitaAttiva.senza_date === 1 ? '1 senza date resta' : `${num(vitaAttiva.senza_date)} senza date restano` }}</template>.</p>
           <div class="small">

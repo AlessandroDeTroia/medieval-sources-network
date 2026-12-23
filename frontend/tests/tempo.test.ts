@@ -106,6 +106,12 @@ describe('Linea del tempo: zoom', () => {
     expect(vista(w)).toEqual([900, 1400])
     await trascina(px(1200), px(1260))
     expect(vista(w)).toEqual([1200, 1260])
+    expect(w.emitted('period')).toBeUndefined()
+    // stringere la finestra non cambia la rete: il passo per farlo è scritto accanto
+    await w.find('.usa-vista button, button.usa-vista').trigger('click')
+    expect(w.emitted('period')).toEqual([[1200, 1260]])
+    await w.setProps({ dal: 1200, al: 1260 })
+    expect(w.find('.usa-vista').exists()).toBe(false)
   })
 
   it('REQ-ANA-31 le altezze si misurano sugli anni in vista', async () => {

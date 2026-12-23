@@ -58,6 +58,24 @@ describe('Solo persone in vita', () => {
     await vi.waitFor(() => expect(wrapper.find('.esito-vita').text()).toContain('41 perché senza date'))
   })
 
+  it('REQ-ANA-35 senza periodo avvisa anche se una parte dei documenti è datata; con il periodo offre le date ereditate', async () => {
+    const eredi = (p: Record<string, string>) => {
+      const e = conVita(p)
+      e.disponibili.documenti = { totale: 5, datati: 3, non_datati: 2, date_ereditate: { origini: { documento: 3, fonte: 2 }, ampiezza_media_ereditate_anni: 9 } }
+      e.esclusi = { documenti_non_datati: p.dal && !p.date ? 2 : 0, documenti_fuori_periodo: 0, periodo: !!p.dal }
+      return e
+    }
+    simulaApi(api as never, { ...risposte(), 'esplora/': eredi })
+    const { wrapper } = await monta(EsploraView, {}, '/esplora?vita=possibili')
+    expect(wrapper.text()).toContain('senza, chi è citato nei 2 documenti senza data resta sempre')
+    expect(wrapper.find('.vita-cronache').exists()).toBe(false)
+    const { wrapper: w2, router } = await monta(EsploraView, {}, '/esplora?dal=1265&al=1267&vita=possibili')
+    expect(w2.text()).not.toContain('Scegli un periodo')
+    await w2.find('.vita-cronache button').trigger('click')
+    await vi.waitFor(() => expect(router.currentRoute.value.query.date).toBe('ereditate'))
+    await vi.waitFor(() => expect(w2.find('.vita-cronache').exists()).toBe(false))
+  })
+
   it('REQ-ANA-35 senza periodo né documenti datati si dice che cosa manca; senza date nell\'ambito la scelta non c\'è', async () => {
     simulaApi(api as never, { ...risposte(), 'esplora/': (p: Record<string, string>) => {
       const e = conVita(p); e.disponibili.anni = null; return e } })

@@ -39,7 +39,12 @@ persone con date.
 - **Con un periodo** i documenti senza data restano fuori, come sempre. Con le date ereditate entrano, e la vita si
   confronta con la parte del periodo coperto dall'opera che cade negli anni scelti. In una cronaca questo toglie i legami
   tra persone di generazioni diverse descritti in `docs/date-ereditate.md`, ma solo tra chi ha date.
-- **Senza un periodo** non c'è un tempo con cui confrontare: chi è citato in un documento senza data resta.
+- **Senza un periodo** non c'è un tempo con cui confrontare: chi è citato in un documento senza data resta. La pagina
+  avvisa e chiede di scegliere gli anni.
+- **Gli anni in vista sulla linea del tempo non sono il periodo** (REQ-ANA-31): stringere la finestra non cambia la rete.
+  «Usa questi anni» sceglie come periodo quelli in vista.
+- **Un'opera senza data e senza periodo coperto** non entra in nessun periodo, nemmeno con le date ereditate: il periodo
+  coperto si dichiara nel pannello di amministrazione (`docs/date-ereditate.md`).
 
 ## Dove vale
 
