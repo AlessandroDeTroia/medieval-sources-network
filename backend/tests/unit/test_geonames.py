@@ -46,7 +46,7 @@ def test_cerca_tiene_solo_il_nome_esatto_nel_raggio():
                              riga(3, "Troia", 43.9, 15.5), {"name": "rotta"}]}
     assert [v.id for v in gn.cerca("Troia", PUGLIA, 150, fetch)] == ["1"]
     servizio, p = chiamate[0]
-    assert servizio == "searchJSON" and p["name_equals"] == "Troia" and p["featureClass"] == ["P", "A"]
+    assert servizio == "searchJSON" and p["lang"] == "it" and p["name_equals"] == "Troia" and p["featureClass"] == ["P", "A"]
     assert {"north", "south", "east", "west"} <= set(p)
 
 
@@ -65,6 +65,14 @@ def test_omonimi_alla_pari_restano_ambigui():
     assert s.esito == "ambiguo" and s.voce is None and len(s.altre) == 2
     s = gn.scegli([lontano, vicino], PUGLIA)
     assert s.voce.id == "1" and [v.id for v in s.altre] == ["3"]
+
+
+def test_la_provincia_non_fa_concorrenza_alla_citta():
+    # caso vero: per GeoNames la provincia di Napoli si chiama anche «Napoli», con il centro a più di 10 km dalla città
+    citta = gn.voce(riga(3172394, "Napoli", 40.852, 14.268, fcode="PPLA"))
+    provincia = gn.voce(riga(3172391, "Provincia di Napoli", 40.9, 14.45, "A", "ADM2", altri=["Napoli"]))
+    assert gn.scegli([provincia, citta], PUGLIA).voce.id == "3172394"
+    assert gn.scegli([provincia], PUGLIA).voce.id == "3172391"
 
 
 @pytest.mark.parametrize("codice, atteso", [(10, gn.UtenteNonValido), (18, gn.Fermata), (19, gn.Fermata), (12, gn.Fermata)])
