@@ -1892,7 +1892,7 @@ def voce_coda(tipo: str, o, request, tratti=None, tipi=None) -> dict:
     if tipo == "scheda":
         d = PropostaSerializer(o, context=ctx).data
         return {"autore": d["autore_nome"], "quando": d["creata_il"], "fonte": None, "contesto": None,
-                "schede": [x for x in (d["entita_scheda"], d["bersaglio_scheda"]) if x], "avvisi": [a.get("messaggio", "") for a in d["avvisi"]],
+                "schede": [x for x in (d["entita_scheda"], d["bersaglio_scheda"]) if x], "avvisi": [a["messaggio"] for a in d["avvisi"] if a.get("messaggio")],
                 "nota": d["nota"], "motivazione": d["motivazione"], "decisa_da": d["decisa_da_nome"], "decisa_il": d["decisa_il"],
                 "stato_proprio": d["stato"], "dettaglio": d}
     if tipo == "citazione":
@@ -1900,7 +1900,7 @@ def voce_coda(tipo: str, o, request, tratti=None, tipi=None) -> dict:
         c = d["contesto"]
         return {"autore": d["autore_nome"], "quando": d["creata_il"], "fonte": d["fonte"],
                 "contesto": [{"t": c["prima"], "ruolo": None}, {"t": c["testo"], "ruolo": "proposta"}, {"t": c["dopo"], "ruolo": None}],
-                "schede": [d["entita_scheda"]] if d["entita_scheda"] else [], "avvisi": [a.get("messaggio", "") for a in d["avvisi"]],
+                "schede": [d["entita_scheda"]] if d["entita_scheda"] else [], "avvisi": [a["messaggio"] for a in d["avvisi"] if a.get("messaggio")],
                 "nota": d["nota"], "motivazione": d["motivazione"], "decisa_da": d["decisa_da_nome"], "decisa_il": d["decisa_il"],
                 "stato_proprio": d["stato"], "dettaglio": d}
     if tipo == "data":

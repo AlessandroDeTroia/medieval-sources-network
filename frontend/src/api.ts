@@ -729,6 +729,11 @@ export interface Proposta {
 /** Una marcatura toccata da una proposta sulla citazione, fotografata. */
 export interface MenzioneFoto { id: number; start: number; end: number; surface: string; entita: number; label: string; kind: string; provenance: string }
 export interface AvvisoCitazione { codice: string; livello: 'info' | 'attenzione'; messaggio: string }
+/** La scelta del modulo «disambiguazione» tra schede omonime (REQ-ARR-11), tra gli avvisi della proposta. */
+export interface SceltaTraOmonime extends AvvisoCitazione {
+  codice: 'disambiguazione'; modulo: string; certezza: string; probabilita: number; nessuna: number
+  candidate: { id: number; label: string; probabilita: number; prove: { nome: string; valore: string; peso: number }[] }[]
+}
 /** Proposta di marcatura su un passo (REQ-MOD-13): un tratto del testo e la scheda, esistente o nuova, a cui ricondurlo. */
 export interface PropostaCitazione {
   id: number; autore_nome: string; mia: boolean; versione: number; fonte: string; documento: number | null; documento_xml_id: string

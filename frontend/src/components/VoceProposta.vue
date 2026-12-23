@@ -4,11 +4,12 @@
      per correggere una relazione e sempre per date, dati da Wikidata e concordanze. Di una concordanza (REQ-VAL-32) si
      vedono i due documenti affiancati, con l'inizio del testo, e chi accetta può cambiare la relazione proposta.
      Di una data si possono correggere il tratto di testo e l'intervallo, e poi accettarla corretta (REQ-UI-41).
+     Di una menzione scelta tra schede omonime dal modulo (REQ-ARR-11) si vedono certezza, candidate e prove.
      Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516). AGPL-3.0-or-later -->
 <script setup lang="ts">
 import { BookOpen, Check, Filter, Pencil, Undo2, X } from 'lucide-vue-next'
 import { computed, ref, watch } from 'vue'
-import { ORIGINI_RELAZIONE, RELAZIONI_CONCORDANZA, type DataCorretta, type DocumentoBreve, type EsitoVoce, type SchedaBreve, type VoceCoda } from '../api'
+import { ORIGINI_RELAZIONE, RELAZIONI_CONCORDANZA, type DataCorretta, type DocumentoBreve, type EsitoVoce, type SceltaTraOmonime, type SchedaBreve, type VoceCoda } from '../api'
 import { TIPO_ENTITA } from '../etichette'
 import { EFFETTI, MOTIVO_SEMPRE, NOME_TIPO, motivazioneNecessaria, titoloVoce } from '../proposte'
 import CorreggiData from './CorreggiData.vue'
@@ -55,6 +56,10 @@ const coppia = computed(() => {
   })
   return [uno(d.documento_a, d.fonti.a, d.estratti.a), uno(d.documento_b, d.fonti.b, d.estratti.b)]
 })
+/** La scelta tra schede omonime fatta dal modulo «disambiguazione», se la proposta viene da lì (REQ-ARR-11). */
+const omonime = computed(() => props.voce.tipo !== 'citazione' ? null
+  : props.voce.dettaglio.avvisi.find((a): a is SceltaTraOmonime => a.codice === 'disambiguazione' && 'candidate' in a) ?? null)
+const peso = (x: number) => (x > 0 ? '+' : '−') + Math.abs(x).toLocaleString('it-IT', { maximumFractionDigits: 1 })
 const percento = (x: number | undefined) => (x == null ? '' : `${Math.round(x * 100)}%`)
 
 /** Dove aprire il passo nel Lettore. */
@@ -191,6 +196,15 @@ defineExpose({ decidi, correggi, motiva: () => campoMotivo.value?.focus() })
           <dt>Marcatura di prima</dt>
           <dd><span v-for="m in voce.dettaglio.prima" :key="m.id" class="prima">«{{ m.surface }}» → {{ m.label }}</span></dd>
         </template>
+        <template v-if="omonime">
+          <dt>Certezza</dt><dd>{{ CERTEZZA[omonime.certezza] ?? omonime.certezza }} · {{ percento(omonime.probabilita) }}</dd>
+          <dt>Schede omonime</dt>
+          <dd><ul class="omonime">
+            <li v-for="c in omonime.candidate" :key="c.id"><RouterLink :to="`/schede/${c.id}`">{{ c.label }}</RouterLink> {{ percento(c.probabilita) }}
+              <span class="muted">{{ c.prove.map(p => `${p.nome}: ${p.valore} (${peso(p.peso)})`).join('; ') }}</span></li>
+            <li>Nessuna di queste {{ percento(omonime.nessuna) }}</li>
+          </ul></dd>
+        </template>
         <template v-if="!voce.dettaglio.entita_scheda">
           <dt>Scheda nuova</dt><dd>{{ voce.dettaglio.nuova_label }} ({{ TIPO_ENTITA[voce.dettaglio.nuova_kind] ?? voce.dettaglio.nuova_kind }})</dd>
         </template>
@@ -273,6 +287,7 @@ mark.data { background: var(--ok-bg); box-shadow: inset 0 -2px 0 var(--ok); }
 .fatti { display: grid; grid-template-columns: max-content 1fr; gap: .15rem .7rem; margin: 0; }
 .fatti dt { color: var(--muted); } .fatti dd { margin: 0; }
 .prima { display: block; }
+.omonime { list-style: none; margin: 0; padding: 0; } .omonime .muted { display: block; }
 .avvisi { margin: 0; padding: .4rem .6rem .4rem 1.4rem; background: var(--warn-bg); border-radius: var(--radius); }
 .nota { margin: 0; }
 .decidi { border-top: 1px solid var(--line); padding-top: .6rem; display: flex; flex-direction: column; gap: .45rem; }
