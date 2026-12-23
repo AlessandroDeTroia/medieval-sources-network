@@ -238,8 +238,10 @@ class Edizione(models.Model):
 
     @property
     def slug_fonte(self) -> str:
-        """Slug della fonte creata dall'importazione: mm-<sigla> per Mezzogiorno, il codice per Textor."""
-        return f"mm-{self.codice}" if self.portale == "mezzogiorno-medievale" else self.codice
+        """Slug della fonte creata dall'importazione: mm-<sigla> per Mezzogiorno, mgh-<bsb> per openMGH, il codice
+        per Textor."""
+        prefisso = {"mezzogiorno-medievale": "mm-", "openmgh": "mgh-"}.get(self.portale, "")
+        return f"{prefisso}{self.codice}"
 
 
 class Concordanza(models.Model):

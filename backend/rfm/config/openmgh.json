@@ -1,0 +1,20 @@
+{
+  "connector": "openmgh",
+  "description": "Mappatura dichiarativa dei volumi openMGH (Monumenta Germaniae Historica, TEI P5) nel modello comune",
+  "namespaces": {"tei": "http://www.tei-c.org/ns/1.0"},
+  "breaks": ["lb", "pb", "cb"],
+  "skip_elements": ["note", "fw", "figure"],
+  "divisions": {"part": "parte", "section": "sezione", "chapter": "capitolo", "book": "libro"},
+  "sentence_split": "(?<=[.?!])\\s+(?=[«„“\"'(\\[]?[^\\W\\d_a-zà-öø-ÿ])",
+  "abbreviations": ["a", "act", "ap", "cap", "cf", "d", "dat", "dom", "ep", "etc", "id", "imp", "ind", "kal", "lib", "non",
+                    "s", "sanct", "sc", "sig", "sp", "ss", "st", "v", "vid"],
+  "doc_type": "diploma",
+  "licences": {"CC BY 4.0": "http://creativecommons.org/licenses/by/4.0/"},
+  "max_xml_bytes": 104857600,
+  "notes": {
+    "mentions": "nessun nome di persona, luogo o gruppo è marcato nei file openMGH: il connettore non crea schede né menzioni",
+    "hyphenation": "una parola divisa tra due righe è in due elementi w con lo stesso @corresp: si riunisce togliendo il trattino a fine riga; @lemma non si usa perché non porta la punteggiatura",
+    "columns": "cb type='parallel' segna due redazioni stampate in colonne affiancate, alternate pagina per pagina: ogni colonna si legge di seguito e dalla seconda in poi è una sezione a sé; cb type='sequential' è solo impaginazione",
+    "abbreviations": "dopo queste abbreviazioni, e dopo una lettera sola, il punto non chiude la frase"
+  }
+}

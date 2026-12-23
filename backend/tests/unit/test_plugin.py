@@ -22,7 +22,7 @@ def test_registrare_un_plugin_lo_rende_disponibile(monkeypatch):
     plugins.register(PluginInfo(kind="connector", name="prova", version="0.0.1", factory=lambda: "ok",
                                 references=["Rif. 2020"]))
     assert plugins.get("connector", "prova").factory() == "ok"
-    assert [p.name for p in plugins.available("connector")] == ["mezzogiorno-medievale", "prova", "textor"]
+    assert [p.name for p in plugins.available("connector")] == ["mezzogiorno-medievale", "openmgh", "prova", "textor"]
 
 
 @pytest.mark.req("REQ-ARR-04")

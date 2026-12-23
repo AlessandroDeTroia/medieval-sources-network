@@ -297,7 +297,7 @@ Con più nomi conviene indicare in `.env` quale usare per i motori di ricerca, p
 
 ### Dal catalogo dei portali (consigliato)
 
-Il portale conosce le edizioni di Textor e di Mezzogiorno medievale e le scarica da sé:
+Il portale conosce le edizioni di Textor, di Mezzogiorno medievale e di openMGH e le scarica da sé:
 
 ```sh
 docker compose exec web python manage.py aggiorna_catalogo                 # elenco delle edizioni
@@ -309,14 +309,16 @@ Le stesse operazioni si fanno dall'interfaccia: *Amministrazione → Catalogo de
 
 - **Textor:** l'elenco si legge dalla biblioteca (`/textor/biblioteca`, circa mille edizioni dal rinnovo del sito di dicembre 2026), con la pagina principale come riserva. Il titolo unisce autore e opera; il tipo proposto viene dal genere («epistolografia» → epistolare, «fonti documentarie» → documentaria, il resto narrativa) e si corregge nella scheda della fonte.
 - **Mezzogiorno medievale:** con l'archivio dell'edizione si scaricano anche `luoghi.xml` e `persone.xml` del giorno, che si conservano accanto all'originale.
+- **openMGH:** l'elenco si legge dalla pagina dei volumi su `mgh.de`, gli archivi da `data.mgh.de`: se il server filtra le connessioni in uscita, servono entrambi gli indirizzi. Dettagli in [connettore-openmgh.md](connettore-openmgh.md).
+- **Un portale che non risponde** non ferma l'aggiornamento degli altri: il suo catalogo resta com'era e l'esito lo dice.
 - **Versioni:** una versione nuova nasce solo se il contenuto è cambiato. Per Textor si ignora la data di generazione che il portale cambia a ogni scaricamento. L'esito dell'ultimo controllo compare nel catalogo.
 - **Indici cambiati (REQ-CON-15):** se l'archivio di un'edizione di Mezzogiorno medievale è lo stesso ma `luoghi.xml` o `persone.xml` sono cambiati in un modo che la tocca, la versione si rilegge con gli indici nuovi, senza nascere una versione nuova. Restano le decisioni prese, come in `rielabora_versione`. L'indice di prima si conserva accanto a quello in uso, con l'impronta nel nome. Se l'indice ha corretto l'identificativo di una voce, l'esito la elenca: quello di prima non si toglie da sé dalla scheda.
 - **Tutte le edizioni già importate:** `docker compose exec web python manage.py aggiorna_fonte --importate --portale mezzogiorno-medievale`, anche se non sono seguite. Poi `docker compose exec web python manage.py esegui_controlli`.
 - **Aggiornamento notturno:** ogni notte (alle 2:41, ora cambiabile con `MSN_ORA_AGGIORNAMENTO_FONTI`) Celery beat aggiorna il catalogo e le edizioni seguite. Dopo una novità partono i controlli sull'intera base.
 - **Pulizia notturna delle schede:** alle 5:07 (ora in `MSN_PULIZIA_SCHEDE_ORA`; `MSN_PULIZIA_SCHEDE=False` la spegne) si eliminano le schede che nessuna fonte cita e su cui nessuno ha lavorato. Prima volta: `docker compose exec web python manage.py pulisci_schede --prova` dice quali. Dettagli in [schede.md](schede.md#la-pulizia-notturna).
-- **Fonti già importate a mano:** il catalogo le ritrova se lo slug segue la convenzione (`mm-<sigla>` per Mezzogiorno, il codice dell'edizione per Textor). Altrimenti si collegano una volta dalla scheda dell'edizione in `/admin/` (campo «Fonte»). Per esempio, la fonte `pseudo-iamsilla` della copia del 2 dicembre va collegata all'edizione `pseudo-iamsilla-historia`.
+- **Fonti già importate a mano:** il catalogo le ritrova se lo slug segue la convenzione (`mm-<sigla>` per Mezzogiorno, `mgh-<codice>` per openMGH, il codice dell'edizione per Textor). Altrimenti si collegano una volta dalla scheda dell'edizione in `/admin/` (campo «Fonte»). Per esempio, la fonte `pseudo-iamsilla` della copia del 2 dicembre va collegata all'edizione `pseudo-iamsilla-historia`.
 
-Le richieste vanno solo agli indirizzi dei due portali, con un limite di 300 MB per file.
+Le richieste vanno solo agli indirizzi dei portali, con un limite di 300 MB per file.
 
 ### Da un file
 

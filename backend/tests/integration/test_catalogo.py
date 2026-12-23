@@ -16,7 +16,7 @@ from django.test import Client
 
 from apps.sources.catalogo import aggiorna_catalogo, aggiorna_seguite, importa_edizione
 from apps.sources.models import Edizione, Source, SourceVersion
-from rfm.portali import MEZZOGIORNO_BASE, TEXTOR_BASE, ErrorePortale, Mezzogiorno, Textor
+from rfm.portali import MEZZOGIORNO_BASE, OPENMGH_ELENCO, TEXTOR_BASE, ErrorePortale, Mezzogiorno, Textor
 
 from ..conftest import FIXTURES
 
@@ -114,7 +114,9 @@ def test_pagina_irriconoscibile():
 def test_aggiorna_catalogo_nuove_cambiate_sparite(db, portale):
     r = aggiorna_catalogo(fetch=portale)
     assert r == {"textor": {"edizioni": 2, "nuove": 2, "cambiate": 0, "non_piu_elencate": 0},
-                 "mezzogiorno-medievale": {"edizioni": 3, "nuove": 3, "cambiate": 0, "non_piu_elencate": 0}}
+                 "mezzogiorno-medievale": {"edizioni": 3, "nuove": 3, "cambiate": 0, "non_piu_elencate": 0},
+                 # un portale che non risponde non ferma gli altri
+                 "openmgh": {"errore": f"{OPENMGH_ELENCO}: HTTP 404"}}
     assert Edizione.objects.count() == 5
     # il portale toglie una riga e cambia un titolo
     pagina = portale.risposte[MEZZOGIORNO_BASE].decode()

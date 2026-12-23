@@ -116,7 +116,8 @@ def riassumi(compito: str, risultato) -> str:
         return (f"{len(risultato.get('edizioni', []))} edizioni seguite: {nuove} con novità, {errori} con errori"
                 + _controlli(risultato))
     if compito.endswith("aggiorna_catalogo_dei_portali") and isinstance(risultato, dict):
-        return " · ".join(f"{p}: {x.get('edizioni')} edizioni, {x.get('nuove')} nuove, {x.get('cambiate')} cambiate"
+        return " · ".join(f"{p}: non aggiornato, {x['errore']}" if x.get("errore") else
+                          f"{p}: {x.get('edizioni')} edizioni, {x.get('nuove')} nuove, {x.get('cambiate')} cambiate"
                           for p, x in risultato.items() if isinstance(x, dict))
     if compito.endswith("esegui_arricchimento") and isinstance(risultato, dict):
         return str(risultato.get("errore") or risultato.get("esito") or risultato.get("stato") or "")[:500]
