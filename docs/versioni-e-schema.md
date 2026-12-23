@@ -212,6 +212,16 @@ Le soglie sono una scelta di partenza, non una misura fatta su versioni vere.
 `python manage.py controlla_riletture` legge soltanto, ed elenca le tracce di ciò che si è perso nelle riletture fatte prima
 del 23 dicembre 2026, quando relazioni aggiunte o corrette, date, concordanze e nomi convalidati non si conservavano.
 
+`python manage.py recupera_decisioni` rimette a posto ciò che si può (`backend/apps/sources/recupero.py`). Da solo è una
+prova: elenca voce per voce che cosa farebbe e non scrive nulla. Con `--scrivi` lo fa. Si può ripetere.
+
+- **Decisioni prese su versioni più vecchie di quella in uso**: si riportano su quella in uso, dalla versione più recente
+  alla più vecchia. Ciò che è già deciso sulla versione in uso resta; tra due relazioni decise vale la decisione più recente.
+- **Date accettate, inviate a Textor e poi cancellate**: si ricostruiscono dalla voce inviata (testo, periodo, passo,
+  motivazione fino a 300 caratteri), e la voce torna a puntare alla data, che così non si propone una seconda volta. Se la
+  data è già stata accettata di nuovo a mano, si ricollega soltanto. Chi l'aveva accettata e quando non si sa più. Una data
+  che non si ritrova con certezza resta da rifare, con il perché.
+
 ## Che cosa manca
 
 - Schematron in XSLT 2: servirebbe un processore libero (per esempio SaxonC-HE, MPL 2.0, o la libreria
