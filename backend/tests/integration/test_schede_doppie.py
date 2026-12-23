@@ -129,7 +129,8 @@ def test_unire_un_duplicato_in_revisione(client_amministratore):
     assert karolus.attrs["storia"][-1] | {"il": ""} == {"tipo": "unisci", "bersaglio": carlo.pk, "da": "admin",
                                                      "motivo": "stesso re", "criterio": "lingua", "il": ""}
     an.refresh_from_db()
-    assert an.evidence["unione"] == {"principale": carlo.pk, "variante": karolus.pk, "criterio": "lingua"}
+    assert an.evidence["unione"] == {"principale": carlo.pk, "variante": karolus.pk, "criterio": "lingua",
+                                        "spostate": [altra.pk]}
     # di nuovo: le due schede sono già la stessa
     r = client_amministratore.post(f"/api/anomalie/{an.pk}/decide/", {"decision": "unire", "reason": "x"}, format="json")
     assert r.status_code == 400 and r.json()["errore"] == "le due schede sono già la stessa"

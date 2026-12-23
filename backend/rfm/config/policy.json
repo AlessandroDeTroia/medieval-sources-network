@@ -156,6 +156,16 @@
       "decision": "tenere entrambi",
       "note": "Due schede della stessa fonte sono forse una sola: restano distinte finché un amministratore non le unisce (Fellegi e Sunter 1969)"
     },
+    "arco_oltre_una_vita": {
+      "severity": "media",
+      "decision": "accettare",
+      "note": "Una persona attestata per più anni di una vita: forse più persone unite, o una data sbagliata; la scheda resta intera finché un amministratore non la divide (Rossi, Villa-Vialaneix, Hautefeuille 2014)"
+    },
+    "attestazioni_separate": {
+      "severity": "bassa",
+      "decision": "accettare",
+      "note": "Attestazioni in gruppi separati per anni, luoghi e persone citate accanto: forse omonimi uniti; un indizio, non una prova (Rossi, Villa-Vialaneix, Hautefeuille 2014)"
+    },
     "identificativi_in_contrasto": {
       "severity": "media",
       "decision": "accettare",

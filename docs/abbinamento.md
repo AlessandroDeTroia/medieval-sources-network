@@ -164,6 +164,9 @@ diversi dello stesso archivio (Wikidata, GeoNames, Pleiades, GND): di solito è 
 guarda, perché può avere più voci per la stessa persona. Nella stessa prova non ce n'erano. Codice dei due controlli:
 `apps/quality/doppioni.py`; test in `tests/unit/test_doppioni.py` e `tests/integration/test_doppioni_stessa_fonte.py`.
 
+**L'errore opposto.** Più persone finite in una scheda sola, e quanto cambia la rete dopo aver unito o diviso
+(REQ-VAL-22): [schede-da-dividere.md](schede-da-dividere.md).
+
 ## Documenti: concordanze tra edizioni
 
 Lo stesso atto può stare in più edizioni (registro e regesto, originale e copia, lettera inserita in una
@@ -357,7 +360,6 @@ vere da giudicare: sono un caso peggiore di una base reale. Le anomalie trovate 
 ## Da fare
 
 - Campione di coppie vere marcato a mano, per misurare la copertura; revisione con uno storico.
-- Più persone unite in una scheda sola, e quanto cambiano centralità e comunità dopo una correzione (REQ-VAL-22).
 - Doppioni dentro la stessa fonte tra nomi nudi: restano fuori per scelta (REQ-ARR-28).
 - Schermata di revisione per i duplicati tra fonti, oggi visibili nelle anomalie e nell'API (le concordanze sono
   nella casella delle proposte).

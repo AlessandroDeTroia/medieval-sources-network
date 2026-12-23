@@ -10,6 +10,7 @@ problema diventa un'anomalia con la decisione predefinita della politica.
   (Jaro-Winkler, confronto per blocchi: Winkler 1990; Christen 2012), i luoghi solo se vicini quando
   hanno coordinate. Non si confrontano entità che hanno identificativi esterni diversi.
 - ``doppione_stessa_fonte`` e ``identificativi_in_contrasto``: in ``apps.quality.doppioni``.
+- ``arco_oltre_una_vita`` e ``attestazioni_separate``: in ``apps.quality.unite``.
 - ``identificativo_condiviso_portale``: lo stesso identificativo esterno su entità distinte.
 - ``riconduzione_ciclica`` e ``riconduzione_a_catena``: entità ricondotte in cerchio o a
   un'entità a sua volta ricondotta.
@@ -30,6 +31,7 @@ from django.db.models import Count
 
 from apps.factoids.models import Mention
 from apps.networks.models import NetworkRun
+from apps.prosopography.divisioni import coppie_divise
 from apps.prosopography.models import Entity, ExternalId
 from apps.quality.controls import Finding
 from apps.quality.deposito import Deposito
@@ -96,8 +98,11 @@ def _persone(entities, sources, ext, params) -> Iterator[Finding]:
     giudizi, modello = abbinamento.giudizi(
         schede, float(params.get("soglia_probabile", .9)), float(params.get("soglia_possibile", .5)),
         abbinamento.stima(schede, params.get("m")), params.get("nomi_nudi", "esclusi"))
+    divise = coppie_divise()
     for g in giudizi:
         a, b = sorted((g.a.id, g.b.id))
+        if frozenset((a, b)) in divise:
+            continue                                     # nate da una scheda divisa: persone diverse (REQ-VAL-22)
         if ext.get(a) and ext.get(b) and not (ext[a] & ext[b]):
             continue                                     # identificativi esterni diversi: persone diverse
         la, lb = (g.a.etichetta, g.b.etichetta) if g.a.id == a else (g.b.etichetta, g.a.etichetta)
@@ -336,6 +341,8 @@ def portal_findings(policy: dict) -> Deposito:
         trovate = Deposito(duplicati(params))
     from apps.quality.doppioni import identificativi_in_contrasto, stessa_fonte
     trovate.aggiungi(stessa_fonte(params))
+    from apps.quality.unite import piu_persone
+    trovate.aggiungi(piu_persone(params))
     for controllo in (shared_identifiers, identificativi_in_contrasto, merge_chains, without_mentions, stale_networks,
                       incoherent_relations, wikidata_coherence):
         trovate.aggiungi(controllo())
