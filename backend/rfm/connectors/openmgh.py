@@ -148,6 +148,7 @@ class OpenMGHConnector:
             # il giorno in cui i MGH hanno generato il file; non è «generated_on», che misura il ritardo del portale
             # su una fonte viva: questi file sono pubblicati una volta e non cambiano
             "version": f"file del {generato}" if generato else None,
+            "data_edizione": generato or None,
             "imported_on": date.today().isoformat(),
             "connector": self.name,
         }

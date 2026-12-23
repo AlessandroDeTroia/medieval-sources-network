@@ -25,6 +25,21 @@ from pathlib import Path
 
 from rfm.model import Anomaly
 
+# metadati che ogni edizione dovrebbe dichiarare (REQ-VAL-15): codice nelle prove, nome nel messaggio, campi di
+# ``Corpus.meta`` che lo contengono (ne basta uno). La data è quella dichiarata dal file, anche incompleta:
+# «generated_on» vale solo per le fonti vive, dove misura il ritardo del portale
+METADATI = (
+    ("doi", "DOI", ("doi",)),
+    ("licence", "licenza", ("licence",)),
+    ("version", "versione", ("version", "textor_version")),
+    ("date", "data", ("data_edizione", "generated_on")),
+)
+
+
+def metadati_mancanti(meta: dict) -> list[str]:
+    """Codici dei metadati che l'edizione non dichiara."""
+    return [codice for codice, _nome, campi in METADATI if not any(meta.get(c) for c in campi)]
+
 
 class Validator:
     def __init__(self, policy_path: str | Path):
@@ -143,10 +158,11 @@ class Validator:
         if len(types) > 1:
             self._add("edizione", "tipi_sezione_incoerenti", corpus.source_id,
                       f"Le sezioni usano tipi diversi: {', '.join(types)}", tipi=types)
-        missing_meta = [k for k in ("doi", "licence") if not corpus.meta.get(k)]
+        missing_meta = metadati_mancanti(corpus.meta)
         if missing_meta:
+            nomi = [nome for codice, nome, _campi in METADATI if codice in missing_meta]
             self._add("edizione", "metadati_mancanti", corpus.source_id,
-                      f"Metadati assenti nel file: {', '.join(missing_meta)}", mancanti=missing_meta)
+                      f"Metadati assenti nel file: {', '.join(nomi)}", mancanti=missing_meta)
         return self
 
     def _check_dates(self, corpus) -> None:

@@ -9,10 +9,11 @@ from rfm.plugins import CONFIG_DIR
 from rfm.validation import Validator
 
 WD = "https://www.wikidata.org/wiki/"
+COMPLETI = {"doi": "10.1/x", "licence": "cc", "version": "v1", "data_edizione": "2026-12-01"}
 
 
 def corpus(entities, mentions=None, meta=None, divs=("book 1",)):
-    c = Corpus("t", meta if meta is not None else {"doi": "10.1/x", "licence": "cc"})
+    c = Corpus("t", meta if meta is not None else dict(COMPLETI))
     c.entities = {e.id: e for e in entities}
     c.segments = [Segment(f"s{i}", "t", "sentence", d, 1, i, "testo") for i, d in enumerate(divs)]
     used = mentions if mentions is not None else [
@@ -111,8 +112,27 @@ def test_menzione_senza_sameas_contata_per_voce():
 def test_metadati_mancanti_e_sezioni_incoerenti():
     v = run(corpus([person("a", "A")], meta={}, divs=("book 1", "chapter 2")))
     found = {x.rule: x for x in v.anomalies}
-    assert found["metadati_mancanti"].evidence["mancanti"] == ["doi", "licence"]
+    assert found["metadati_mancanti"].evidence["mancanti"] == ["doi", "licence", "version", "date"]
+    assert found["metadati_mancanti"].message == "Metadati assenti nel file: DOI, licenza, versione, data"
     assert found["tipi_sezione_incoerenti"].evidence["tipi"] == ["book", "chapter"]
+
+
+@pytest.mark.req("REQ-VAL-15")
+@pytest.mark.parametrize("tolti, mancanti, nomi", [
+    ((), None, None),
+    (("version",), ["version"], "versione"),
+    (("data_edizione",), ["date"], "data"),
+    (("licence", "version", "data_edizione"), ["licence", "version", "date"], "licenza, versione, data"),
+])
+def test_versione_e_data_mancanti(tolti, mancanti, nomi):
+    meta = {k: v for k, v in COMPLETI.items() if k not in tolti}
+    trovate = [x for x in run(corpus([person("a", "A")], meta=meta)).anomalies if x.rule == "metadati_mancanti"]
+    if mancanti is None:
+        assert trovate == []
+        return
+    (x,) = trovate
+    assert x.evidence["mancanti"] == mancanti and x.message == f"Metadati assenti nel file: {nomi}"
+    assert x.decision == "accettare" and not x.tiene_fuori      # si segnala, il dato resta
 
 
 @pytest.mark.req("REQ-VAL-D3")
