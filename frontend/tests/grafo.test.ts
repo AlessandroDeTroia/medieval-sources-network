@@ -169,6 +169,19 @@ describe('Grafo: muovere la rete', () => {
     expect(s.refreshes).toBeGreaterThan(0)
   })
 
+  it('REQ-ANA-13 REQ-ANA-22 chi si sceglie da un elenco va al centro della vista, e la rete non sparisce', async () => {
+    const w = monta()
+    const s = ultima()
+    // una rete larga: usate come posto della camera, queste coordinate la porterebbero su un riquadro vuoto
+    Object.assign(s.graph.getNodeAttributes('12'), { x: 6, y: 4 })
+    await w.setProps({ selected: '12', accesi: [12] })
+    expect(s.camera.chiamate).toEqual(['animate'])
+    expect(s.camera.stato.x).toBeCloseTo(0.6)
+    expect(s.camera.stato.y).toBeCloseTo(0.4)
+    await w.setProps({ selected: '999' })                            // non disegnato: la vista resta dov'è
+    expect(s.camera.chiamate).toEqual(['animate'])
+  })
+
   it('REQ-ANA-13 trova un nodo per nome e lo porta al centro', async () => {
     const w = monta()
     const input = w.find('input[type=search]')

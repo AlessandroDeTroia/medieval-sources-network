@@ -7,6 +7,7 @@ nelle citazioni di Esplora è quella di [CITATION.cff](CITATION.cff). Lo stato d
 
 ## Dopo la 0.5.0
 
+- Esplora: scelta una persona dall'elenco di un luogo, o da un altro elenco del riquadro, il grafo la porta al centro invece di restare vuoto. Se la rete ridotta non la disegna, le si stringe intorno.
 - Esplora, «Che cosa vuoi capire?»: «Tempo» dice chi sta al centro periodo per periodo e chi vi entra; «Luoghi» dice quali luoghi legano più persone e accende la rete tra luoghi; «Relazioni» mette in risalto chi ha più relazioni dichiarate. Gli indirizzi salvati restano validi.
 - Esplora, modalità avanzata: quanti nodi e legami si vedono lo dice solo la testata, che conta a parte chi è senza legami; se ne è disegnata una parte, una nota dice quant'è grande la rete intera.
 - La vista «Analisi» torna a scorrere nel suo riquadro: il testo finiva sopra i filtri attivi e la linea del tempo.

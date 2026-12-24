@@ -1410,6 +1410,24 @@ describe('Esplora, banco di lavoro', () => {
     expect(grafo().props('accesi')).toBeNull()
   })
 
+  it('REQ-ANA-22 dal luogo a una persona che la rete ridotta non disegna: la rete le si stringe intorno, e resta scelta', async () => {
+    const legami_luoghi: api.LegamiLuoghi = {
+      tipi: [{ codice: 'ufficio-in', etichetta: 'ha un ufficio in', significato: 'vi esercita un ufficio', origine: 'fonte', coppie: 1 }],
+      legami: [[99, 22, 'ufficio-in', 1, 1, []]], totale: 1, luoghi: [{ id: 22, label: 'Foggia', lat: 41, lon: 15 }], senza_coordinate: 0, fuori: {}, persone: { 99: 'Federico II' },
+    }
+    const rete = d.esplorazione({ legami_luoghi })
+    const attorno = { ...rete, nodes: [...rete.nodes, [99, 'Federico II', 3, 'person', 0]] as typeof rete.nodes }
+    simulaApi(api as never, risposte(p => p.persona ? attorno : rete))
+    const { wrapper } = await monta(EsploraView, {}, '/esplora')
+    await flushPromises()
+    wrapper.findComponent({ name: 'PlacesMap' }).vm.$emit('select', 22)
+    await flushPromises()
+    await wrapper.findAll('.riquadro-lettura .primi button').find(b => b.text() === 'Federico II')!.trigger('click')
+    await vi.waitFor(() => expect(wrapper.find('.riquadro-lettura h2').text()).toBe('Federico II'))
+    expect(tutteLeChiamate().some(c => c.persona === '99')).toBe(true)
+    expect(wrapper.findComponent({ name: 'GraphCanvas' }).props('selected')).toBe('99')
+  })
+
   it('REQ-UI-63 «Luoghi»: accende la rete tra luoghi, dice quali legano più persone e chi è legato a più luoghi; lasciandola si spegne', async () => {
     const luogoDi = (id: number, label: string) => ({ id, label, lat: 41, lon: 15 })
     const legami_luoghi: api.LegamiLuoghi = {
