@@ -51,7 +51,7 @@ class Source(models.Model):
         DOCUMENTARIA = "documentaria"
         EPISTOLARE = "epistolare"
 
-    slug = models.SlugField(unique=True)
+    slug = models.SlugField(max_length=200, unique=True)
     title = models.CharField(max_length=300)
     portal = models.CharField(max_length=100, help_text="Portale di provenienza, es. Textor")
     portal_url = models.URLField(blank=True)
