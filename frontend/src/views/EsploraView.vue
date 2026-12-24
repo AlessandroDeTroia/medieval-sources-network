@@ -2067,6 +2067,7 @@ onBeforeUnmount(() => {
                    @scaricato="(dati, nome) => scarica(nome, dati)" @errore="m => { esito = m }" />
       <div class="azioni">
         <button type="button" @click="copia(indirizzoCompleto, tr('Indirizzo'))">{{ tr('Copia l\'indirizzo') }}</button>
+        <RouterLink v-if="!STATIC && aperta('qualita')" :to="{ name: 'qualita', query: { tipo: 'rete', ...exploreParams(q) } }" class="export">{{ tr('Scheda di qualità') }}</RouterLink>
         <button type="button" class="secondary" @click="scaricaScheda">{{ tr('Scheda (testo)') }}</button>
       </div>
       <p v-if="esito" class="small" role="status">{{ esito }}</p>

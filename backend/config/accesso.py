@@ -46,7 +46,7 @@ LIBERI = ("/api/salute/", "/api/progetto/", "/api/sessione/", "/api/seo/testa/",
 PUBBLICABILI = {
     "esplora": frozenset({
         "/api/esplora/", "/api/esplora/ambito/", "/api/esplora/persone/", "/api/esplora/legame/",
-        "/api/esplora/relazioni/", "/api/esplora/documentazione/",
+        "/api/esplora/relazioni/", "/api/esplora/documentazione/", "/api/esplora/scheda/",
         "/api/multilivello/", "/api/livelli/",
     }),
     "schede": frozenset({
@@ -54,7 +54,8 @@ PUBBLICABILI = {
         "/api/entita/<id>/menzioni/", "/api/entita/<id>/esterni/", "/api/entita/<id>/presenze/",
         "/api/entita/<id>/linea/",
     }),
-    "fonti": frozenset({"/api/fonti/panoramica/", "/api/versioni/<id>/testo/", "/api/versioni/<id>/indice/"}),
+    "fonti": frozenset({"/api/fonti/panoramica/", "/api/versioni/<id>/testo/", "/api/versioni/<id>/indice/",
+                        "/api/qualita/scheda/"}),
 }
 _FORME = {s: re.compile("|".join(re.escape(p).replace("<id>", "[0-9]{1,12}") for p in sorted(percorsi)))
           for s, percorsi in PUBBLICABILI.items()}

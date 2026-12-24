@@ -59,7 +59,7 @@ PRIVATE = ("/accedi", "/amministrazione", "/revisione")
 
 # le pagine per i motori e la sezione a cui appartengono; la pagina iniziale (REQ-UI-49) non ha dati e accompagna le altre.
 # Con il portale riservato restano quelle delle sezioni aperte a tutti (REQ-NF-14, REQ-NF-23)
-PAGINE = (("/", ""), ("/fonti", "fonti"), ("/schede", "schede"), ("/esplora", "esplora"), ("/bibliografia", "bibliografia"))
+PAGINE = (("/", ""), ("/fonti", "fonti"), ("/qualita", "fonti"), ("/schede", "schede"), ("/esplora", "esplora"), ("/bibliografia", "bibliografia"))
 
 # pagine del piè di pagina (REQ-UI-51, REQ-UI-52): si leggono sempre, anche con il portale riservato, ma non sono da cercare
 SEMPRE_APERTE = {
@@ -305,6 +305,12 @@ def _testata(percorso: str, radice: str, lingua: str) -> Testata:
         return _home(radice, lingua)
     if percorso == "/fonti":
         return _fonti(radice, lingua)
+    if percorso == "/qualita":
+        nome = tr("Qualità dei dati", lingua)
+        return Testata(f"{nome} – {PORTALE}",
+                       _accorcia(tr("Che cosa contengono i corpus del portale, quanto sono completi e con quali limiti: "
+                                    "indicatori, licenze e versioni delle edizioni.", lingua)), "/qualita",
+                       intestazione=nome, collegamenti=_verso(lingua, "/fonti", "/"))
     if percorso == "/schede":
         nome = tr("Schede di persone, luoghi e gruppi", lingua)
         return Testata(f"{nome} – {PORTALE}",
@@ -407,7 +413,9 @@ ROBOTS = {
     "schede": ("Allow: /schede/", "Disallow: /schede/*?", "Allow: /api/entita/?menzioni=con$",
                "Allow: /api/entita/faccette/?menzioni=con$", "Allow: /api/entita/*/$"),
     "fonti": ("Allow: /lettore/", "Disallow: /lettore/*?", "Allow: /api/fonti/panoramica/$", "Allow: /api/versioni/*/testo/$",
-              "Allow: /api/versioni/*/indice/$"),
+              "Allow: /api/versioni/*/indice/$",
+              # la scheda di tutto il portale; quelle di raccolte, gruppi e reti sono combinazioni, e ognuna è un calcolo
+              "Allow: /qualita$", *(f"Allow: /{x}/qualita$" for x in LINGUE if x != "it"), "Allow: /api/qualita/scheda/$"),
 }
 
 
@@ -420,7 +428,7 @@ def _robots_pubblico() -> str:
     motori sì: schede e testi sono decine di migliaia di pagine.
     """
     from config.accesso import PUBBLICABILI
-    pagine = [p for p in _aperte() if p in TRADOTTE and p.strip("/") not in ROBOTS]
+    pagine = [p for p in _aperte() if p in TRADOTTE and p.strip("/") not in (*ROBOTS, "qualita")]
     comuni = [*(con_lingua(p, x) for x in LINGUE for p in pagine), "/api/sessione/", "/api/progetto/",
               *(sorted(PUBBLICABILI["esplora"]) if _sezione_aperta("esplora") else [])]
     righe = [r for p in comuni for r in (f"Allow: {p}$", f"Allow: {p}?")]

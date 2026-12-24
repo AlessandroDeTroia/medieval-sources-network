@@ -93,6 +93,7 @@ onMounted(carica)
   <div class="testa-pagina">
     <h1>{{ tr('Fonti e corpus') }}</h1>
     <p v-if="caricato" class="muted conto">{{ fmt(dati.fonti.length) }} {{ dati.fonti.length === 1 ? tr('fonte') : tr('fonti') }}<template v-if="dati.gruppi.length">, {{ dati.gruppi.length }} {{ dati.gruppi.length === 1 ? tr('gruppo') : tr('gruppi') }}</template></p>
+    <RouterLink v-if="!STATIC && dati.fonti.length" class="conto" :to="{ name: 'qualita' }">{{ tr('Qualità dei dati') }}</RouterLink>
   </div>
   <p v-if="visitatore" class="muted">{{ tr('Le edizioni digitali da cui vengono schede e reti: che cosa contengono, chi le cura e con quale licenza. Dove la licenza lo permette il testo si legge qui, altrimenti nel portale di origine.') }}</p>
   <p v-else class="muted">{{ tr('Le edizioni importate dai portali: che cosa contengono, quale versione si usa e a che punto è la revisione.') }}</p>

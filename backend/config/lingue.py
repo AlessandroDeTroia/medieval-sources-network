@@ -14,7 +14,7 @@ import re
 LINGUE = {"it": "it_IT", "en": "en_GB", "de": "de_DE", "fr": "fr_FR"}
 
 # pagine che esistono in ogni lingua; le altre sono solo in italiano, anche sotto un prefisso
-TRADOTTE = ("/", "/fonti", "/schede", "/esplora", "/come-citare", "/note-legali", "/privacy")
+TRADOTTE = ("/", "/fonti", "/qualita", "/schede", "/esplora", "/come-citare", "/note-legali", "/privacy")
 # una scheda o un testo: nomi e passi sono gli stessi in ogni lingua e cambia solo la cornice. Si leggono in ogni lingua,
 # ma per i motori vale l'indirizzo italiano: quattro copie di ogni scheda sarebbero pagine quasi uguali
 SOLO_CANONICO_ITALIANO = re.compile(r"/(schede|lettore)/\d{1,12}")
@@ -125,6 +125,16 @@ SOLO_SERVER = {
 
 TESTI = {
     **SOLO_SERVER,
+    "Qualità dei dati": {
+        "en": "Data quality",
+        "de": "Datenqualität",
+        "fr": "Qualité des données",
+    },
+    "Che cosa contengono i corpus del portale, quanto sono completi e con quali limiti: indicatori, licenze e versioni delle edizioni.": {
+        "en": "What the corpora of the portal contain, how complete they are and within what limits: indicators, licences and versions of the editions.",
+        "de": "Was die Korpora des Portals enthalten, wie vollständig sie sind und wo ihre Grenzen liegen: Indikatoren, Lizenzen und Versionen der Editionen.",
+        "fr": "Ce que contiennent les corpus du portail, à quel point ils sont complets et avec quelles limites : indicateurs, licences et versions des éditions.",
+    },
     "Medieval Sources Network – reti sociali nelle fonti medievali": {
         "en": "Medieval Sources Network – social networks in medieval sources",
         "de": "Medieval Sources Network – soziale Netzwerke in mittelalterlichen Quellen",

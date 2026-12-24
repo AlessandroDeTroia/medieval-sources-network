@@ -53,6 +53,57 @@ export interface FonteInElenco {
 export interface GruppoFonti { id: number; slug: string; nome: string; descrizione: string }
 export interface Panoramica { fonti: FonteInElenco[]; gruppi: GruppoFonti[] }
 export interface PropostaGruppo { portale: string; gruppo_catalogo: string; fonti: number[] }
+/** Un indicatore di qualità su più edizioni (REQ-QUA-08): media pesata ed edizione peggiore. I livelli rispetto alle soglie
+ *  mancano a chi non ha un account. */
+export interface IndicatoreAggregato {
+  code: string; label: string; unita: string; informativo: boolean; popolazione: string; media: number | null; livello?: string
+  peggiore: { id: number; titolo: string; valore: number; livello?: string } | null
+  misurate: number; non_misurate: number; livelli?: Record<string, number>
+}
+/** Schede distinte di un tipo in un insieme di edizioni. */
+export interface SchedeInsieme {
+  schede: number; identificate: number; in_piu_edizioni: number; citate_una_volta: number; provvisorie?: number; con_coordinate?: number
+}
+export interface MisureInsieme {
+  documenti: number; datati: number; segmenti: number; dal: number | null; al: number | null
+  menzioni: number; provenienza: Record<string, number>; inferite: number; certezza: Record<string, number>; riviste?: number
+  quota_edizione_maggiore: number | null; persone: SchedeInsieme; luoghi: SchedeInsieme; gruppi: SchedeInsieme; archivi: Record<string, number>
+}
+export interface AnomalieInsieme { da_rivedere: Record<string, number>; riviste: number; totale: number }
+export interface InsiemeQualita {
+  tipo: 'portale' | 'raccolta' | 'gruppo'; id: number | null; slug: string; nome: string; edizioni: number
+  indicatori: IndicatoreAggregato[]; insieme: MisureInsieme; esiti: Record<string, number>; trattenute: number; anomalie: AnomalieInsieme
+}
+/** La scheda di qualità di un corpus o di una rete (REQ-QUA-09). «revisione» manca a chi non ha un account. */
+export interface SchedaQualita {
+  genere: 'corpus' | 'rete'; creata: string; indirizzo: string; impronta: string
+  ambito: { tipo: string; id: number | null; slug: string; nome: string; descrizione: string }
+  insieme: MisureInsieme; indicatori: IndicatoreAggregato[]
+  edizioni: {
+    id: number; fonte: number; titolo: string; portale: string; indirizzo: string; curatori: string; tipo: string; licenza: string
+    licenza_aperta: boolean; doi: string; versione: string; data_edizione: string; importata: string; sha256: string
+    dal: number | null; al: number | null; documenti: number; menzioni: number; persone: number; luoghi: number; identificate: number
+  }[]
+  fair: { codice: string; principio: string; totale: number; soddisfatto: number; non_verificabile: number; mancano: { id: number; titolo: string }[] }[]
+  revisione?: { esiti: Record<string, number>; trattenute: number; anomalie: AnomalieInsieme }
+  // solo di un corpus
+  tipi_documento?: { tipo: string; n: number }[]; altri_tipi?: number
+  insiemi?: Pick<InsiemeQualita, 'tipo' | 'id' | 'slug' | 'nome' | 'edizioni'>[]
+  // solo di una rete
+  rete?: number | null; calcolata?: string | null; persone?: string[]
+  costruzione?: {
+    metodo: string; unita: string; tipi: string[]; inferenze: boolean; vista_personale: boolean; sha256: string
+    filtri: { dal?: number; al?: number; livelli?: { accesi?: string[]; copresenza?: boolean } }
+  }
+  struttura?: {
+    nodi: number; archi: number; grado: { media: number; min: number; max: number } | null; senza_legami: number; densita: number | null
+    componenti: number; componente_maggiore: number; coesione: number | null; diametro: number | null; assortativita: number | null
+    non_calcolate: string[]
+  }
+  nodi?: { per_tipo: Record<string, number>; identificati: number; menzioni: number; inferite: number }
+  ridotta?: { nodi_totali: number; archi_totali: number; nodi: number; archi: number } | null
+  esclusi?: { documenti_non_datati: number; documenti_fuori_periodo: number } | null
+}
 export interface Indicator { code: string; label: string; valore: number | null; livello: string; solo_pubblicazione: boolean }
 export interface Evaluation { esito: string; pubblicabile: boolean; indicatori: Indicator[] }
 export interface SourceVersion {
@@ -172,7 +223,7 @@ export interface Passo { id: number; index: number; paragraph: number; text: str
 /** Profilo della scheda (REQ-UI-25): conteggi nelle versioni in uso, vicini negli stessi passi, relazioni. */
 export interface ProfiloScheda {
   scheda: number; ricondotte: { id: number; label: string }[]
-  menzioni: { totale: number; dal_testo: number; inferite: number; per_provenienza: Record<string, number> }
+  menzioni: { totale: number; provenienza: Record<string, number>; inferite: number; per_provenienza: Record<string, number> }
   forme: { forma: string; n: number }[]
   fonti: { id: number; titolo: string; versione: number; n: number }[]
   anni: { serie: { anno: number; menzioni: number }[]; da: number | null; a: number | null; senza_data: number }

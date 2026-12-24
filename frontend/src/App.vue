@@ -71,7 +71,7 @@ async function chiudiSessione() {
     <RouterLink to="/" class="brand"><img class="brand-icona" :src="ICONA" alt="" width="32" height="32" /><span class="brand-lungo">Medieval Sources Network</span><span class="brand-corto" aria-hidden="true">MSN</span></RouterLink>
     <nav v-if="voci.length" class="principale" :aria-label="tr('Sezioni del portale')">
       <RouterLink v-for="v in voci" :key="v.a" :to="v.a" :title="titoloVoce(v)" :aria-label="titoloVoce(v)"
-                  :class="{ attiva: v.esatto ? route.path === v.a : route.path.startsWith(v.a) || (v.a === '/fonti' && route.path.startsWith('/lettore')) }">
+                  :class="{ attiva: v.esatto ? route.path === v.a : route.path.startsWith(v.a) || (v.a === '/fonti' && /^\/(lettore|qualita)/.test(route.path)) }">
         <span class="icona-voce"><component :is="v.icona" :size="22" aria-hidden="true" /><span v-if="conProposte(v.a)"
           class="contatore-voce" aria-hidden="true">{{ cifra(daDecidere.totale) }}</span></span><span class="etichetta">{{ v.nome }}</span>
       </RouterLink>

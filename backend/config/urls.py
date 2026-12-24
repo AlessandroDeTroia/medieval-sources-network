@@ -6,6 +6,7 @@ from config.accesso import accedi, esci, sessione
 from config.api import (explore, explore_documentation, explore_export, explore_pair, explore_persons, explore_relations,
                         explore_save, explore_scope, health,
                         livelli_view, modulo, moduli, multilivello_view, project, router)
+from config.api_qualita import qualita, scheda_corpus, scheda_esplorazione, scheda_rete
 from config.api_textor import (textor_anteprima, textor_candidate, textor_chiave, textor_invia, textor_invii, textor_invio,
                                textor_riferimenti, textor_stato, textor_verifica)
 from config.seo import robots_txt, sitemap_indice, sitemap_pagine, sitemap_schede, testa
@@ -32,6 +33,11 @@ urlpatterns = [
     path("api/esplora/ambito/", explore_scope, name="esplora-ambito"),
     path("api/esplora/persone/", explore_persons, name="esplora-persone"),
     path("api/esplora/documentazione/", explore_documentation, name="esplora-documentazione"),
+    path("api/esplora/scheda/", scheda_esplorazione, name="esplora-scheda"),
+    # indicatori d'insieme e schede di qualità (REQ-QUA-08, REQ-QUA-09)
+    path("api/qualita/", qualita, name="qualita"),
+    path("api/qualita/scheda/", scheda_corpus, name="qualita-scheda"),
+    path("api/reti/<int:pk>/scheda/", scheda_rete, name="rete-scheda"),
     path("api/esplora/legame/", explore_pair, name="esplora-legame"),
     path("api/esplora/esporta/", explore_export, name="esplora-esporta"),
     path("api/esplora/salva/", explore_save, name="esplora-salva"),
