@@ -49,7 +49,7 @@ rerum Langobardicarum (`bsb00000858`), Otto Morena (`bsb00000687`), Eginardo (`b
 
 Nessun nome è marcato, quindi un volume appena importato **non aggiunge nulla a schede e reti**. Il testo si legge e si
 cerca. I nomi arrivano dal modulo dei nomi non marcati ([non-marcati.md](non-marcati.md)), che riconosce le forme già
-lette nelle altre fonti e le propone come menzioni inferite, da convalidare.
+lette nelle altre fonti e le propone come menzioni inferite, da convalidare, e propone i nomi mai visti.
 
 ## Prova sui volumi veri
 

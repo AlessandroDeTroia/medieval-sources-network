@@ -219,15 +219,20 @@ def textor_anteprima(request):
 
 def _invio_json(i: InvioTextor) -> dict:
     voci = list(i.voci.all())
+    stato = i.risposta_stato if isinstance(i.risposta_stato, dict) else {}
+    su_textor = {x["index"]: x for x in stato.get("items") or [] if isinstance(x, dict) and isinstance(x.get("index"), int)}
     return {"id": i.pk, "edizione": i.edizione, "id_esterno": i.id_esterno, "id_textor": i.id_textor, "stato": i.stato,
             "stato_nome": i.get_stato_display(), "codice_http": i.codice_http, "messaggio": i.messaggio,
             "tentativi": i.tentativi, "inviato_da": i.inviato_da.username if i.inviato_da else None,
             "creato_il": i.creato_il, "inviato_il": i.inviato_il, "stato_letto_il": i.stato_letto_il,
+            "chiusa": verso_textor.chiusa(i),
             "richiesta": i.richiesta, "risposta": i.risposta,
             "esiti": dict(Counter(v.esito or "da leggere" for v in voci)),
             "voci": [{"posizione": v.posizione, "origine": v.origine, "origine_id": v.origine_id, "tipo": v.tipo,
                       "descrizione": v.descrizione, "esito": v.esito, "esito_nome": dict(VoceTextor.Esito.choices).get(v.esito, v.esito),
-                      "nota_textor": v.nota_textor, "esito_il": v.esito_il} for v in voci]}
+                      "nota_textor": v.nota_textor, "esito_il": v.esito_il,
+                      "modificata": su_textor.get(v.posizione, {}).get("modified") is True,
+                      "decisa_il": str(su_textor.get(v.posizione, {}).get("decided_at") or "")[:10]} for v in voci]}
 
 
 @api_view(["POST"])
