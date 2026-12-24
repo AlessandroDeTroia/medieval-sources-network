@@ -21,7 +21,7 @@ import circlepack from 'graphology-layout/circlepack'
 import noverlap from 'graphology-layout-noverlap'
 import { CircleHelp } from 'lucide-vue-next'
 import type { GraphData } from '../api'
-import { opacitaLegami, raggioNodi, spessoreLegami, velato } from '../rete'
+import { allargaCentro, opacitaLegami, raggioNodi, spessoreLegami, velato } from '../rete'
 import { cssVar, tema } from '../tema'
 
 const props = defineProps<{
@@ -385,7 +385,7 @@ function costruisci() {
   r.on('afterRender', () => cerchiaMorti(r, tela))
   if (mancanti && !ferma && g.order > 1 && g.order <= SUBITO) staccaNodi()
   salvaPosizioni()
-  if (mancanti && !ferma && g.order > SUBITO) forze({ maxIter: 300, maxMs: 8000 })
+  if (mancanti && !ferma && g.order > SUBITO) forze({ maxIter: 300, maxMs: 8000, poiDistanzia: true })
   else if (ferma && prima) avvicinaLegati(prima)
 }
 /** Accese le relazioni, chi stava ai margini si avvicina ai suoi parenti (REQ-UI-43): lasciati dov'erano, i loro legami
@@ -557,12 +557,13 @@ function fermaTutto() {
   annullaAnimazione = null
 }
 /** Fette di circa 12 ms tra un disegno e l'altro: la pagina resta reattiva anche con migliaia di nodi. */
-function forze({ maxIter = Infinity, maxMs = 30000, fermi = null as Set<string> | null } = {}) {
+function forze({ maxIter = Infinity, maxMs = 30000, fermi = null as Set<string> | null, poiDistanzia = false } = {}) {
   fermaTutto()
   if (!g || g.order < 2) return
   // «fixed» è letto dalle forze: quei nodi attirano gli altri ma non si spostano
   if (fermi) { bloccati = true; g.updateEachNodeAttributes((n, a) => ({ ...a, fixed: fermi.has(n) })) }
   const questa = { fermo: false }
+  const fine = () => { fermaForze(); if (poiDistanzia) allarga() }
   corsa = questa
   inCorso.value = true
   iterazioni.value = 0
@@ -581,12 +582,12 @@ function forze({ maxIter = Infinity, maxMs = 30000, fermi = null as Set<string> 
     const conta = () => {
       if (++fatte !== maxIter) return
       iterazioni.value = fatte
-      setTimeout(() => { if (supervisore?.layout === layout) fermaForze() }, 0)
+      setTimeout(() => { if (supervisore?.layout === layout) fine() }, 0)
     }
     ombra.on('eachNodeAttributesUpdated', conta)
     supervisore = {
       layout, ombra, conta,
-      scadenza: setTimeout(fermaForze, maxMs),
+      scadenza: setTimeout(fine, maxMs),
       disegno: setInterval(() => { iterazioni.value = fatte; copiaPosizioni(ombra) }, OGNI_MS),
     }
     layout.start()
@@ -600,7 +601,7 @@ function forze({ maxIter = Infinity, maxMs = 30000, fermi = null as Set<string> 
     iterazioni.value += k
     const dt = performance.now() - t0
     k = Math.max(1, Math.min(50, dt > 0 ? Math.round((k * 12) / dt) : k * 2))
-    if (iterazioni.value >= maxIter || performance.now() - inizio >= maxMs) return fermaForze()
+    if (iterazioni.value >= maxIter || performance.now() - inizio >= maxMs) return fine()
     timer = setTimeout(passo, 0)
   }
   timer = setTimeout(passo, 0)
@@ -616,7 +617,7 @@ function daCapo() {
   } else {
     g.updateEachNodeAttributes((_n, a) => { const t = (2 * Math.PI * i++) / n; return { ...a, x: Math.cos(t), y: Math.sin(t) } })
   }
-  forze({ maxIter: Math.max(300, Math.min(2000, n)) })
+  forze({ maxIter: Math.max(300, Math.min(2000, n)), poiDistanzia: n > SUBITO })
 }
 
 // ------------------------------------------------------------------ disposizioni con animazione
@@ -669,6 +670,38 @@ function distanzia() {
   if (!g || !renderer) return
   fermaTutto()
   anima(staccate(renderer, 2))
+}
+/** Rete grande appena disposta (REQ-UI-62): il centro si allarga e i nodi che si coprono si scostano. Il calcolo va a fette,
+ *  su una copia senza legami, e si ferma comunque dopo DISTANZIA_MS; poi i nodi scivolano al loro posto. */
+const DISTANZIA_FETTA = 8, DISTANZIA_FETTE = 8, DISTANZIA_MS = 1500
+/** Parte del disegno che i nodi staccati possono riempire. */
+const PIENO = .3
+function allarga() {
+  if (!g || !el.value) return
+  const punti: Record<string, { x: number; y: number }> = {}
+  g.forEachNode((n, a) => { punti[n] = { x: a.x, y: a.y } })
+  const larghi = allargaCentro(punti, principale(g))
+  // quanti pixel vale un'unità del disegno con la rete intera in vista: le grandezze dei nodi sono in pixel
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity
+  for (const p of Object.values(larghi)) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y) }
+  const margine = 60
+  const scala = Math.min(((el.value.clientWidth || LARGHEZZA) - margine) / (x1 - x0 || 1), ((el.value.clientHeight || ALTEZZA) - margine) / (y1 - y0 || 1))
+  // dove lo spazio non basta, come sul telefono, i nodi si scostano solo in parte: staccarli tutti cancellerebbe la forma
+  let occupato = 0
+  g.forEachNode((_n, a) => { occupato += Math.PI * a.size ** 2 })
+  const quota = Math.min(1, Math.sqrt(PIENO * Math.PI * (Math.min(x1 - x0, y1 - y0) * scala / 2) ** 2 / (occupato || 1)))
+  const copia = new Graph()
+  g.forEachNode((n, a) => { copia.addNode(n, { x: larghi[n].x * scala, y: larghi[n].y * scala, size: a.size * quota }) })
+  const inizio = performance.now()
+  let fette = 0
+  const passo = () => {
+    noverlap.assign(copia, { maxIterations: DISTANZIA_FETTA, settings: { ratio: 1, margin: quota } })
+    if (++fette < DISTANZIA_FETTE && performance.now() - inizio < DISTANZIA_MS) { timer = setTimeout(passo, 0); return }
+    const target: Record<string, { x: number; y: number }> = {}
+    copia.forEachNode((n, a) => { target[n] = { x: a.x / scala, y: a.y / scala } })
+    anima(target)
+  }
+  timer = setTimeout(passo, 0)                  // fermaForze lo annulla, come le forze
 }
 /** Rete piccola appena disposta: i nodi troppo vicini si staccano subito, così tra loro si vedono i legami. */
 function staccaNodi() {

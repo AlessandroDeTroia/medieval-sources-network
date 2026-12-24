@@ -462,6 +462,32 @@ describe('Grafo: disposizioni', () => {
     }
   })
 
+  it('REQ-UI-62 rete grande: finite le forze i nodi ammucchiati si scostano; fermandole a mano restano dove sono', async () => {
+    vi.stubGlobal('Worker', class {})
+    try {
+      const distanzaMinima = (s: ReturnType<typeof ultima>) => {
+        const p = Array.from({ length: 40 }, (_, i) => s.graph.getNodeAttributes(String(i)))
+        return Math.min(...p.flatMap((a, i) => p.slice(i + 1).map(b => Math.hypot(Number(a.x) - Number(b.x), Number(a.y) - Number(b.y)))))
+      }
+      // tutti in fila, vicinissimi, tranne uno lontano che fissa la scala
+      const fila = (sup: (typeof supervisori)[number]) => sup.graph.updateEachNodeAttributes((n, a) => ({ ...a, x: n === '399' ? 1000 : Number(n) / 100, y: 0 }))
+      const w = monta(reteGrande(400))
+      await flushPromises()
+      for (let i = 0; i < 300; i++) fila(supervisori.at(-1)!)
+      await vi.waitFor(() => expect(distanzaMinima(ultima())).toBeGreaterThan(.5), { timeout: 4000 })
+      w.unmount()
+      const w2 = monta({ ...reteGrande(400), sha256: '8'.repeat(64) })
+      await flushPromises()
+      fila(supervisori.at(-1)!)
+      await pulsante(w2, 'Ferma').trigger('click')
+      await attendi(300)
+      expect(distanzaMinima(ultima())).toBeLessThan(.02)
+      w2.unmount()
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('reti di un solo nodo: nessuna disposizione a forze', async () => {
     const w = monta({ ...d.rete, nodes: [[1, 'Solo', 1, 'group', 0]], edges: [], measures: {} })
     await pulsante(w, 'Forze').trigger('click')

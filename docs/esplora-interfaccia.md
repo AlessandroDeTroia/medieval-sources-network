@@ -247,6 +247,10 @@ lo stesso grado tutti ne avevano 17. Ora (`raggioNodi` e `spessoreLegami` in `fr
   l'opacità dei più deboli). Anche le relazioni dichiarate si velano quando sono molte. I legami di chi si sceglie, o si
   indica con il puntatore, tornano più scuri; se resta accesa una parte della rete, l'opacità segue i legami disegnati;
 - fino a 300 nodi, i nodi appena disposti si staccano quanto basta perché non si coprano;
+- **oltre i 300 nodi il centro si allarga** (REQ-UI-62, richiesta del 24 dicembre 2026; `allargaCentro` e `allarga`): finite le
+  forze, il gruppo principale si apre verso l'anello di chi ne è staccato, più al centro che ai margini, e poi i nodi che
+  si coprono si scostano. Direzioni e vicinanze restano quelle delle forze, le distanze esatte no: non andavano misurate
+  nemmeno prima. Dove lo spazio non basta, come sul telefono, i nodi si scostano solo in parte. Non succede se le forze si fermano a mano;
 - grandezze e nomi si ricalcolano quando cambia il riquadro. Le soglie sono scelte di disegno, non misure.
 
 ## I livelli sullo stesso grafo (REQ-ANA-15)
