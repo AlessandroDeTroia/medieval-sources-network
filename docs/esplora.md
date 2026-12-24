@@ -97,8 +97,8 @@ Chi ha chiesto al sistema di ridurre il movimento vede le disposizioni comparire
   **nodi disegnati**, cioè i primi per forza. Con più di 1500 nodi la vista parte dai 1000 più forti e lo dice, con
   l'invito a disegnare tutto.
 
-I filtri della vista non ricalcolano la rete: statistiche e misure restano quelle della rete intera, e la pagina lo
-ricorda accanto al grafo.
+I filtri della vista non ricalcolano la rete: statistiche e misure restano quelle della rete intera, e le note sulla rete
+lo ricordano, con il numero di nodi e legami della rete intera.
 
 ### Rete ridotta ai nodi più legati (REQ-NF-06)
 
@@ -130,7 +130,7 @@ portale, persone, frase), che compare tra le **Attività in corso**, così chi a
 
 È calcolato nel browser sulla rete disegnata e si aggiorna a ogni filtro:
 
-- **La rete**: nodi e legami, densità, grado medio, centralizzazione del grado (Freeman 1978), transitività, cioè la
+- **La rete**: densità, grado medio, centralizzazione del grado (Freeman 1978), transitività, cioè la
   quota di triadi connesse chiuse in triangolo (Wasserman e Faust 1994), componenti, e quota di nodi con menzioni
   inferite. Sopra i 5 milioni di passi di calcolo la transitività non si calcola.
 - **Primi per misura**: i tre nodi con il valore più alto di grado, forza, betweenness, closeness ed eigenvector. I

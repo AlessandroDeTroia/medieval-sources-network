@@ -24,6 +24,7 @@ from apps.factoids import citazioni
 from apps.factoids.models import Factoid, Mention, PropostaMenzione
 from apps.prosopography import normansicily, schede
 from apps.prosopography.gerarchia import riepilogo, scelte
+from apps.prosopography.linea import linea_del_tempo
 from apps.prosopography.models import (Arricchimento, DatoEsterno, DecisionePersonale, Entity, ExternalId,
                                          Proposta)
 from apps.prosopography.regesta import tappe_da_presenze
@@ -764,6 +765,12 @@ class EntityViewSet(viewsets.ReadOnlyModelViewSet):
     @action(detail=True)
     def profilo(self, request, pk=None):
         return Response(schede.profilo(self.get_object(), senza_rifiutate=visitatore(request)))
+
+    @action(detail=True)
+    def linea(self, request, pk=None):
+        """La linea del tempo (REQ-UI-11): date, cariche ed eventi degli archivi esterni accanto alle menzioni datate,
+        con le incoerenze. Un visitatore non vede le proposte da decidere (REQ-NF-23)."""
+        return Response(linea_del_tempo(self.get_object(), pubblico.STATI_ESTERNI if visitatore(request) else None))
 
     @action(detail=True)
     def menzioni(self, request, pk=None):

@@ -129,7 +129,7 @@ Le azioni sono icone con suggerimento:
 (`?vista=`).
 
 - **Panoramica.** Contiene:
-  - menzioni per anno;
+  - per una persona la linea del tempo (sotto); per luoghi e gruppi le menzioni per anno;
   - menzioni per fonte: un clic filtra le menzioni;
   - persone, luoghi e gruppi «citati con», cioè nominati negli stessi passi, con il numero di passi in comune. Accanto
     si dice che non vuol dire che si conoscessero, come in Esplora;
@@ -148,6 +148,48 @@ Le azioni sono icone con suggerimento:
 - **Archivi esterni.** In alto tutti gli identificatori con i collegamenti e le chiavi della fonte; sotto, affiancati, i dati di
   Wikidata, del Norman Sicily Project e i luoghi proposti da GeoNames; poi le presenze dai Regesta Imperii.
 - **Decisioni.** «Che cosa puoi fare qui» e le decisioni personali sulla scheda (unire, separare, escludere, proporre).
+
+## Linea del tempo di una persona (REQ-UI-11)
+
+In cima alla panoramica, sulla stessa scala di anni: le menzioni datate delle fonti e, sotto, una riga per ogni data, carica
+o evento degli archivi esterni.
+
+**Le provenienze restano distinte.**
+
+| Segno | Che cos'è |
+|---|---|
+| colonna piena | menzione nella fonte: dal testo, dal curatore o da uno studioso |
+| colonna più chiara, a trama | menzione inferita da un modulo o dalla fonte |
+| barra grigia, con il nome dell'archivio | dato di Wikidata o del Norman Sicily Project, che non viene da un passo |
+| fascia dietro alle righe | la vita, secondo l'archivio che vale ([gerarchia-archivi.md](gerarchia-archivi.md)) |
+
+- Le menzioni seguono le date proprie dei documenti, mai quelle ereditate ([date-ereditate.md](date-ereditate.md)). Un atto
+  datato a più anni pesa per la sua parte. Le menzioni rifiutate non contano.
+- Una data imprecisa occupa tutti i suoi anni con una trama più chiara, che si legge come «meno certo»
+  ([MacEachren et al. 2012](https://doi.org/10.1109/TVCG.2012.279)). Dove l'archivio non dice l'inizio o la fine, la barra
+  sfuma.
+- Cariche ed eventi senza data sono elencati sotto la linea.
+- Lo stesso fatto letto da due proprietà di Wikidata compare una volta. Oltre le dieci righe si apre «Mostra tutte».
+- Le menzioni si leggono anche in tabella, anno per anno.
+
+**Le incoerenze** hanno un triangolo sulla linea e una spiegazione sotto, con i primi cinque documenti da aprire:
+
+| Incoerenza | Regola |
+|---|---|
+| menzione dopo la morte o prima della nascita | la stessa dei controlli (REQ-VAL-G7): un anno di margine dopo la morte; chi è detto «quondam» o «bone memorie» non conta |
+| carica o evento fuori dalla vita | comincia più di un anno dopo la morte o finisce prima della nascita: può essere un fatto postumo |
+| date di vita impossibili | nascita dopo la morte, o più di cento anni di vita; se la nascita segue la morte, le altre regole non si applicano |
+| archivi discordi | nemmeno un anno in comune su nascita, morte o attività |
+
+La linea segnala e non corregge: può sbagliare l'identificazione, la data del documento o l'archivio.
+
+**Chi vede che cosa.** Con il portale riservato un visitatore vede le date e solo le cariche e gli eventi accettati da un amministratore, come
+in «Archivi esterni»; restano visibili quelli fuori dalla vita, che non diventano proposte. Chi ha un account vede anche le
+proposte, con il loro segno. I dati rifiutati non compaiono.
+
+Il riquadro «Cariche ed eventi» compare solo se il server non dà la linea: le stesse voci sono già lì.
+
+Codice: `backend/apps/prosopography/linea.py`, `frontend/src/linea.ts`, `frontend/src/components/LineaVita.vue`.
 
 ## Identificatori (REQ-UI-47)
 
@@ -316,6 +358,8 @@ da capo e con la cache, e quante volte l'elenco è stato rifatto mentre misurava
   - anni;
   - persone, luoghi e gruppi negli stessi passi;
   - relazioni.
+- `GET /api/entita/<id>/linea/` dà la linea del tempo di una persona: vita, dati degli archivi esterni, menzioni per anno e
+  provenienza, incoerenze.
 - `GET /api/entita/<id>/menzioni/`: con `fonte`, `forma`, `vista=personale`. Con `versioni=tutte` dà anche le versioni
   non in uso.
 
@@ -324,7 +368,7 @@ Codice:
 - interfaccia: `frontend/src/schede.ts`, `SchedeView.vue`, `SchedaView.vue`.
 
 Per la versione dimostrativa l'interfaccia filtra e conta da sé su `entita.json`, con le stesse regole del server.
-Ha i profili in `profili/<x>.json`, divisi per l'ultima cifra esadecimale dell'identificativo.
+Ha i profili in `profili/<x>.json` e le linee del tempo in `linee/<x>.json`, divisi per l'ultima cifra esadecimale dell'identificativo.
 
 ## Che cosa manca
 

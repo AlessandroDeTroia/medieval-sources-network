@@ -52,6 +52,7 @@ PUBBLICABILI = {
     "schede": frozenset({
         "/api/entita/", "/api/entita/faccette/", "/api/entita/<id>/", "/api/entita/<id>/profilo/",
         "/api/entita/<id>/menzioni/", "/api/entita/<id>/esterni/", "/api/entita/<id>/presenze/",
+        "/api/entita/<id>/linea/",
     }),
     "fonti": frozenset({"/api/fonti/panoramica/", "/api/versioni/<id>/testo/", "/api/versioni/<id>/indice/"}),
 }

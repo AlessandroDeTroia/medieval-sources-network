@@ -126,7 +126,7 @@ indirizzi, confrontati per intero (non per prefisso):
 | `/api/esplora/documentazione/` | numero, tipi e archivi dei documenti per periodo, accanto alla rete |
 | `/api/multilivello/`, `/api/livelli/` | i livelli delle relazioni e il loro vocabolario |
 | `/api/entita/`, `/api/entita/faccette/` | con `schede`: l'elenco e i conteggi dei filtri |
-| `/api/entita/<id>/`, con `profilo/`, `menzioni/`, `esterni/`, `presenze/` | con `schede`: una scheda e le sue parti |
+| `/api/entita/<id>/`, con `profilo/`, `menzioni/`, `esterni/`, `presenze/`, `linea/` | con `schede`: una scheda e le sue parti |
 | `/api/fonti/panoramica/` | con `fonti`: l'elenco delle fonti |
 | `/api/versioni/<id>/testo/`, `/api/versioni/<id>/indice/` | con `fonti`: il testo e l'indice dei documenti |
 

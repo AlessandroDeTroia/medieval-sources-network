@@ -77,7 +77,7 @@ schermi piccoli.
 
 ## Scelte per il portale
 
-- **Modalità base: viste collegate nei due sensi** (REQ-ANA-22). La domanda «Dove» apre grafo e mappa affiancati.
+- **Modalità base: viste collegate nei due sensi** (REQ-ANA-22). Grafo e mappa sono affiancati di norma (REQ-UI-56).
   Una persona scelta nel grafo accende i suoi luoghi sulla mappa; un luogo scelto sulla mappa accende nel grafo le
   persone legate a lui e attenua le altre. Periodo e linea del tempo filtrano le due viste insieme, legami
   persona–luogo compresi. Sul telefono le viste si alternano e la selezione resta.
@@ -119,7 +119,7 @@ massimo va da circa 7 a 18 pixel secondo la distanza mediana tra un luogo e il p
 sono quasi uguali. L'area segue il peso (tranne nei luoghi con relazioni, più sotto), quindi a uno stesso zoom i luoghi si confrontano; tra zoom diversi no. I
 meno citati sono disegnati sopra, con un bordo chiaro, e il clic ha qualche pixel di tolleranza.
 
-**Sulla mappa di Esplora** (domanda «Dove», o la vista mappa) i legami persona–luogo si mostrano per tipo:
+**Sulla mappa di Esplora** (accanto al grafo, o nella vista mappa) i legami persona–luogo si mostrano per tipo:
 
 - sopra la mappa una **legenda** elenca i tipi: «citati insieme» (con l'unità scelta: frase, paragrafo, atto) e i
   tipi del vocabolario comune che hanno per oggetto un luogo, più le presenze dei Regesta Imperii. Ogni tipo ha il
@@ -143,7 +143,7 @@ meno citati sono disegnati sopra, con un bordo chiaro, e il clic ha qualche pixe
   cita insieme a una persona;
 - le note della mappa (il pulsante «i» sotto lo zoom) dicono che cosa resta fuori: i luoghi legati senza coordinate, e i legami trovati dal modulo delle
   relazioni che aspettano ancora una revisione, con un pulsante per includere le menzioni inferite;
-- la **lettura** della domanda «Dove» dice quali tipi ci sono oltre alla citazione, e la **scheda esportata** elenca
+- la **lettura** della domanda «Luoghi» dice quali tipi ci sono oltre alla citazione, e la **scheda esportata** elenca
   i tipi accesi con il loro significato.
 
 **Rete tra luoghi** (REQ-ANA-04, `frontend/src/rete-luoghi.ts`). Il pulsante «Rete tra luoghi», nel riquadro della mappa,
