@@ -55,7 +55,7 @@ sugli attributi, di navigazione e di visione d'insieme. Ogni domanda della base 
 | Intorno a… (dal nodo scelto) | adiacenza e accessibilità |
 | Chi compare con entrambi | connessione comune |
 | Che cosa cambia nel tempo | compito di alto livello: seguire il cambiamento del grafo |
-| Dove | compiti sugli attributi (luogo), con la mappa |
+| Quali luoghi contano (prima «Dove») | compiti sugli attributi (luogo), con la mappa e la rete tra luoghi |
 | Che relazioni dichiarano le fonti | compiti sugli attributi dei legami (tipo di relazione) |
 
 Mancava la **connessione comune**: con due o più persone scelte, la base ora mostra chi compare con tutte
@@ -126,8 +126,28 @@ che occupavano mezza testata e si leggevano come sei azioni separate. Ora sono u
 - è un gruppo di scelte esclusive anche per la tastiera e i lettori di schermo (`radiogroup`): Tab entra sulla domanda
   scelta, le frecce cambiano domanda, Inizio e Fine vanno alla prima e all'ultima;
 - sotto il titolo della lettura una riga dice come leggere il disegno che la domanda sceglie (dimensione e colore dei
-  nodi, archi colorati). Nell'avanzata la riga compare solo con «Relazioni», perché dimensione e colore li sceglie chi
-  guarda.
+  nodi, archi colorati). Nell'avanzata la riga parla solo dei legami, con «Relazioni» e «Luoghi», perché
+  dimensione e colore dei nodi li sceglie chi guarda.
+
+### Che cosa aggiunge ogni domanda (REQ-UI-63)
+
+Da quando rete e mappa sono affiancate, i livelli si accendono dal pannello «Legami» e la linea del tempo sta sotto il
+grafo, tre domande ripetevano ciò che si vedeva già. Riviste una per una (richiesta del 24 dicembre 2026), nessuna è stata
+tolta: ognuna corrisponde a un compito diverso, ma tre sono cambiate.
+
+| Domanda | Che cosa mancava | Ora |
+|---|---|---|
+| Centro, Ponti, Gruppi | nulla: ognuna cambia colori, grandezza e lettura | come prima |
+| Relazioni | accendeva i livelli, ma grandezza dei nodi e lettura parlavano di cose diverse; i livelli restavano accesi anche nelle altre domande | grandezza e rosso a chi ha più relazioni dichiarate; lasciandola, i livelli si spengono |
+| Tempo | lo stesso elenco di «Centro», e non diceva che cosa cambia | chi sta al centro in ogni periodo e chi vi entra; un clic sul periodo ne mostra la rete; in rosso chi è al centro in almeno un periodo |
+| Luoghi | apriva la mappa, che c'è già, ed elencava i luoghi più citati, che i cerchi mostrano già | rete tra luoghi accesa; quali luoghi legano più persone, quali sono più uniti, chi è legato a più luoghi |
+
+- **I periodi** e i primi dieci di ciascuno vengono dal riquadro della documentazione (`docs/rete-o-documentazione.md`):
+  «entra» chi non era tra i primi dieci del periodo prima. Si contano i legami della sola co-presenza. Gli avvisi su quanto è
+  cambiata la documentazione restano sopra l'elenco. Le date di rottura (REQ-CMP-07) sono un'altra cosa e restano previste.
+- **Ciò che una domanda accende da sé** si spegne passando a un'altra; se lo si è cambiato a mano resta, perché è una scelta.
+- **Gli indirizzi** non cambiano: `domanda=dove`, `legami` e `tempo` si aprono come prima. Un indirizzo salvato senza
+  `reteluoghi` apre «Luoghi» con la rete tra luoghi spenta, com'era.
 
 ## Tutto nello schermo, senza scorrere
 
@@ -336,7 +356,7 @@ in `frontend/tests/esplora.test.ts`.
   diversi dal predefinito. Le scelte fatte nell'avanzata e invisibili nella base (unità, tipi di nodi, ambito per
   portale) restano e compaiono come etichette rimovibili.
 - **Grafo e mappa.** I legami persona–luogo vengono dalla rete a due tipi di nodi dello stesso ambito, periodo e
-  unità, senza la rete ego, e si chiedono solo quando servono (mappa, «Dove», un nodo o un luogo scelto). Nella
+  unità, senza la rete ego, e si chiedono solo quando servono (mappa, «Luoghi», un nodo o un luogo scelto). Nella
   versione dimostrativa sono precalcolati anche per decenni e anni; dove manca il periodo si usano quelli di tutto
   l'ambito, e lo dicono le note della mappa: un pulsante «i» sotto lo zoom, al passaggio o al tocco,
   con un punto quando qualcosa resta fuori. Prima erano un paragrafo sotto la mappa, che le toglieva spazio (richiesta del 24

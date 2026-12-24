@@ -25,6 +25,8 @@ import { allargaCentro, opacitaLegami, raggioNodi, spessoreLegami, velato } from
 import { cssVar, tema } from '../tema'
 
 const props = defineProps<{
+  /** la grandezza dei nodi decisa dalla domanda (relazioni dichiarate, luoghi): prende il posto di sizeBy (REQ-UI-63) */
+  valori?: Map<number, number> | null
   run: GraphData; sizeBy: string; colorBy: string; focus?: number | number[] | null; selected?: string | null
   /** nodi da tenere accesi (gli altri si attenuano): vicini del nodo scelto, persone di un luogo scelto sulla mappa */
   accesi?: number[] | null
@@ -99,7 +101,7 @@ function stile() {
   const perPonte = props.sizeBy === 'ponte'
   let massimoPonte = 0
   if (perPonte) props.ponti?.valori.forEach((v, id) => { if (!centri.has(String(id))) massimoPonte = Math.max(massimoPonte, v) })
-  const valore = (id: string | number) => !perPonte ? Number(props.run.measures[String(id)]?.[props.sizeBy]) || 0
+  const valore = (id: string | number) => props.valori ? props.valori.get(Number(id)) ?? 0 : !perPonte ? Number(props.run.measures[String(id)]?.[props.sizeBy]) || 0
     : centri.has(String(id)) ? (massimoPonte || 1) / 3 : props.ponti?.valori.get(Number(id)) ?? 0
   const raggio = raggioNodi(props.run.nodes.map(([id]) => valore(id)), el.value?.clientWidth || LARGHEZZA, el.value?.clientHeight || ALTEZZA)
   let massimo = 0
@@ -791,7 +793,7 @@ watch([() => props.run, () => props.relazioni], ([run], [prima]) => {
   if (run !== prima) costruisci()
   else { applicaRelazioni(); renderer?.refresh() }
 })
-watch(() => [props.sizeBy, props.colorBy, tema.value, props.primi, props.ponti], stile, { deep: true })
+watch(() => [props.sizeBy, props.colorBy, tema.value, props.primi, props.ponti, props.valori], stile, { deep: true })
 watch(() => props.morti, () => { nominaMorti(); renderer?.refresh() })
 // una scelta cambia insieme nodo, legame e nodi accesi: un solo passaggio per tutti (REQ-ANA-22)
 watch(() => [props.focus, props.accesi, props.anelli, props.selected, props.legame], () => { segnaLegame(); evidenzia() }, { deep: true })

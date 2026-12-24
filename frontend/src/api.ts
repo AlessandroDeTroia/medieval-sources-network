@@ -181,6 +181,26 @@ export interface ProfiloScheda {
   /** cariche ed eventi di un archivio esterno accettati da un amministratore (REQ-ARR-21) */
   accettati?: { id: number; tipo: 'carica' | 'evento'; etichetta: string; tempo: DatoEsterno['tempo']; archivio: string; elemento: string }[]
 }
+/** Gli anni di una data di vita e l'archivio che la dà; null dove la data è aperta. */
+export interface EstremoVita { da: number | null; a: number | null; archivio: string }
+/** Una data, una carica o un evento di un archivio esterno sulla linea del tempo; `fuori`: rispetto alla vita. */
+export interface FattoLinea {
+  id: number; tipo: 'nascita' | 'morte' | 'floruit' | 'carica' | 'evento'; etichetta: string; da: number | null; a: number | null
+  tempo: DatoEsterno['tempo']; archivio: string; elemento: string; riferimenti: number; stato: DatoEsterno['stato']
+  prevale: boolean | null; fuori: '' | 'prima' | 'dopo'
+}
+export interface DocumentoLinea { documento: number; versione: number; titolo: string; fonte: string; da: number; a: number }
+export type Incoerenza =
+  | { codice: 'menzioni_dopo' | 'menzioni_prima'; archivio: string; anno: number; menzioni: number; documenti: number; esempi: DocumentoLinea[] }
+  | { codice: 'fatto_dopo' | 'fatto_prima'; archivio: string; anno: number; fatto: number }
+  | { codice: 'date_impossibili'; nascita: EstremoVita; morte: EstremoVita }
+  | { codice: 'archivi_discordi'; tipo: 'nascita' | 'morte' | 'floruit'; date: EstremoVita[] }
+/** Linea del tempo di una persona (REQ-UI-11): archivi esterni accanto alle menzioni datate, con le incoerenze. */
+export interface LineaPersona {
+  scheda: number; vita: { nascita: EstremoVita | null; morte: EstremoVita | null }; fatti: FattoLinea[]; incoerenze: Incoerenza[]
+  /** pesi per anno, dalle date proprie dei documenti; `fuori` è la parte che cade fuori dalla vita */
+  menzioni: { serie: { anno: number; marcate: number; inferite: number; fuori: number }[]; senza_data: number; di_un_defunto: number }
+}
 export interface VicinoScheda { id: number; label: string; n: number }
 export interface RelazioneScheda {
   id: number; tipo: string; lettura: string; categoria: string; altro: { id: number; label: string } | null
@@ -642,8 +662,9 @@ async function staticGet(path: string, params: Record<string, string | number | 
     const scelte = (all[id] ?? []).filter(m => (!q.fonte || String(m.fonte_id) === q.fonte) && (!q.forma || m.surface === q.forma))
     return paginaSchede(scelte as never[], Number(q.page || 1))
   }
-  if (res === 'entita' && sub === 'profilo') {
-    const parte = await load<Record<string, unknown>>(`profili/${(Number(id) % 16).toString(16)}.json`).catch(() => ({} as Record<string, unknown>))
+  if (res === 'entita' && (sub === 'profilo' || sub === 'linea')) {
+    const cartella = sub === 'linea' ? 'linee' : 'profili'
+    const parte = await load<Record<string, unknown>>(`${cartella}/${(Number(id) % 16).toString(16)}.json`).catch(() => ({} as Record<string, unknown>))
     if (!parte[id]) throw new Error(`404 – ${path}`)
     return parte[id]
   }

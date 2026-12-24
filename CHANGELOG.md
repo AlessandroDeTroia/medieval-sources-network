@@ -7,11 +7,12 @@ nelle citazioni di Esplora è quella di [CITATION.cff](CITATION.cff). Lo stato d
 
 ## Dopo la 0.5.0
 
-- Conflitti con la fonte aggiornata: quando una versione nuova cambia proprio ciò su cui si era deciso, la casella delle proposte mette a confronto la fonte di prima, la decisione e la fonte di adesso, e si sceglie quale vale. La scelta resta nelle versioni seguenti ([docs/versioni-e-schema.md](docs/versioni-e-schema.md)). La base di dati va migrata.
+- Esplora, «Che cosa vuoi capire?»: «Tempo» dice chi sta al centro periodo per periodo e chi vi entra; «Luoghi» dice quali luoghi legano più persone e accende la rete tra luoghi; «Relazioni» mette in risalto chi ha più relazioni dichiarate. Gli indirizzi salvati restano validi.
 - Esplora, modalità avanzata: quanti nodi e legami si vedono lo dice solo la testata, che conta a parte chi è senza legami; se ne è disegnata una parte, una nota dice quant'è grande la rete intera.
 - La vista «Analisi» torna a scorrere nel suo riquadro: il testo finiva sopra i filtri attivi e la linea del tempo.
 - Esplora si apre con rete e mappa affiancate; una vista scelta resta nell'indirizzo.
 - I comandi per riposizionare i nodi della rete ci sono anche nella modalità base.
+- Conflitti con la fonte aggiornata: quando una versione nuova cambia proprio ciò su cui si era deciso, la casella delle proposte mette a confronto la fonte di prima, la decisione e la fonte di adesso, e si sceglie quale vale. La scelta resta nelle versioni seguenti ([docs/versioni-e-schema.md](docs/versioni-e-schema.md)). La base di dati va migrata.
 - Le sezioni di Esplora si allargano e si restringono trascinandone i bordi, e il browser ricorda le misure; al computer rete e mappa partono più grandi.
 - Nella rete di Esplora i legami diventano più trasparenti e sottili quando sono tanti; quelli più ripetuti nelle fonti, e quelli di chi si sceglie, restano leggibili.
 - Nelle reti grandi di Esplora i nodi al centro sono più distanziati e si coprono molto meno.
@@ -32,6 +33,7 @@ nelle citazioni di Esplora è quella di [CITATION.cff](CITATION.cff). Lo stato d
 - La scelta della lingua ha l'aspetto degli altri comandi della testata: un globo con la sigla e una tendina, con la spunta sulla lingua in uso.
 - «Nomi e date non marcati» riconosce anche nomi mai visti: impara dalle edizioni già marcate, misura quanto sbaglia e propone una scheda nuova per ogni nome, da decidere in Amministrazione → Proposte ([docs/non-marcati.md](docs/non-marcati.md)).
 - Le date lette nel testo tengono conto dello stile dell'anno (Natività, Incarnazione, bizantino e altri), secondo il luogo o la cancelleria; dove lo stile è incerto la proposta è un intervallo. Le date normalizzate dagli editori non cambiano ([docs/stili-anno.md](docs/stili-anno.md)).
+- La scheda di una persona ha la linea del tempo: menzioni datate delle fonti accanto a nascita, morte, cariche ed eventi degli archivi esterni, con le provenienze distinte e le incoerenze segnalate ([docs/schede.md](docs/schede.md)).
 
 ## 0.5.0 – 23 dicembre 2026
 

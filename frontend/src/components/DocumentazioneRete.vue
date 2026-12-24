@@ -6,11 +6,11 @@
 import { LOCALE, percento, tr } from '../lingua'
 import { computed, ref, watch } from 'vue'
 import { STATIC, get, type Documentazione, type PeriodoDocumentato } from '../api'
-import { daAvvisare, dopoLoSpostamento, letturaConfronto, letturaFondo, nomeFondo, nomePeriodo } from '../documentazione'
+import { ambitoDocumentato, centriPerPeriodo, daAvvisare, dopoLoSpostamento, letturaConfronto, letturaFondo, nomeFondo, nomePeriodo } from '../documentazione'
 import Rotella from './Rotella.vue'
 
 const props = defineProps<{ parametri: Record<string, string>; periodi: boolean }>()
-const emit = defineEmits<{ scegli: [id: number] }>()
+const emit = defineEmits<{ scegli: [id: number]; periodo: [dal: number, al: number]; centri: [ids: number[]] }>()
 
 const dati = ref<Documentazione | null>(null)
 const prima = ref<Documentazione | null>(null)          // il risultato con i confini precedenti
@@ -18,11 +18,7 @@ const confini = ref<number[]>([])
 const errore = ref('')
 const carico = ref(false)
 
-// i livelli accesi e il numero di nodi riguardano il disegno: qui si misura la sola co-presenza
-const ambito = computed(() => {
-  const { limite: _l, livelli: _v, copresenza: _c, pesi: _p, ...resto } = props.parametri
-  return resto
-})
+const ambito = computed(() => ambitoDocumentato(props.parametri))
 const chiave = computed(() => JSON.stringify(ambito.value))
 let richiesta = 0
 async function carica() {
@@ -55,6 +51,8 @@ const lungo = computed(() => [...(dati.value?.periodi ?? [])].sort((a, b) => b.a
 /** Divide a metà il periodo più lungo. */
 function aggiungi() { cambia([...inizi.value, lungo.value.dal + Math.ceil(lungo.value.anni / 2)].sort((a, b) => a - b)) }
 
+const centri = computed(() => dati.value && props.periodi ? centriPerPeriodo(dati.value.periodi) : [])
+watch(centri, c => emit('centri', [...new Set(c.flatMap(p => p.centri.map(x => x.id)))]))
 const confronti = computed(() => {
   const d = dati.value
   return d ? d.confronti.map((c, i) => ({ avviso: daAvvisare(c), testo: letturaConfronto(d.periodi[i], d.periodi[i + 1], c, d.soglie.minimo_atti) })) : []
@@ -79,6 +77,16 @@ const RIGHE: [string, (p: PeriodoDocumentato) => string][] = [
       <template v-if="periodi">
         <p v-for="(c, i) in confronti" :key="i" class="small" :class="{ avviso: c.avviso }">{{ c.testo }}</p>
         <p v-if="spostato" class="small spostato" role="status">{{ spostato }}</p>
+        <div v-if="centri.some(p => p.centri.length)" class="centri-periodo">
+          <p class="muted small">{{ tr('Chi sta al centro, periodo per periodo') }}</p>
+          <dl>
+            <template v-for="p in centri" :key="p.dal">
+              <dt><button type="button" class="link" :title="tr('Mostra la rete di questi anni')" @click="emit('periodo', p.dal, p.al)">{{ p.nome }}</button></dt>
+              <dd><template v-for="(x, i) in p.centri" :key="x.id">{{ i ? ', ' : '' }}<button type="button" class="link" :title="tr('{0} legami', { 0: num(x.grado) })" @click="emit('scegli', x.id)">{{ x.label }}</button><template
+                v-if="x.entra">{{ ' ' }}<small class="entra" :title="tr('Non era tra i primi dieci del periodo precedente')">{{ tr('entra') }}</small></template></template><template v-if="!p.centri.length">–</template></dd>
+            </template>
+          </dl>
+        </div>
       </template>
       <p v-if="fondo && (fondo.avviso || !periodi)" class="small fondo" :class="{ avviso: fondo.avviso }">{{ fondo.testo }}</p>
 
@@ -128,4 +136,9 @@ tbody th { font-weight: 500; }
 .confini { display: flex; flex-wrap: wrap; gap: .4rem .8rem; align-items: center; margin: .5rem 0; font-size: .85rem; }
 .confini input { width: 5.2rem; }
 .fondi { padding-left: 1.1rem; }
+.centri-periodo > p { margin: 0 0 .2rem; }
+.centri-periodo dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: .25rem .6rem; margin: 0 0 .5rem; font-size: .85rem; }
+.centri-periodo dd { margin: 0; }
+.centri-periodo dt .link { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.entra { color: var(--ok); background: var(--ok-bg); border-radius: 3px; padding: 0 .25rem; }
 </style>
