@@ -18,6 +18,19 @@ DURATA_MASSIMA = 100
 #: anni estremi di una data; None dove la data è aperta
 Intervallo = tuple[int | None, int | None]
 
+#: anni dopo la morte entro cui una data non è ancora fuori posto (calendari e stili dell'anno diversi)
+MARGINE = 1
+
+
+def dopo_la_morte(da: int | None, morte: int | None) -> bool:
+    """Una data che comincia in ``da`` cade dopo l'ultima morte possibile, con il margine di un anno (REQ-VAL-G7)."""
+    return da is not None and morte is not None and da > morte + MARGINE
+
+
+def prima_della_nascita(a: int | None, nascita: int | None) -> bool:
+    """Una data che finisce in ``a`` cade prima della prima nascita possibile (REQ-VAL-G7)."""
+    return a is not None and nascita is not None and a < nascita
+
 
 @dataclass(frozen=True)
 class Vita:
@@ -35,7 +48,7 @@ class Vita:
         return self.da <= a and self.a >= da
 
 
-def _insieme(intervalli: list[Intervallo]) -> Intervallo | None:
+def insieme(intervalli: list[Intervallo]) -> Intervallo | None:
     """L'intervallo che li contiene; un estremo è None solo se nessuno lo dice."""
     if not intervalli:
         return None
@@ -54,7 +67,7 @@ def vita(date: Iterable[tuple[str, int | None, int | None]]) -> Vita | None:
         if tipo not in per_tipo or (da is None and a is None):
             continue
         per_tipo[tipo].append((da, a) if da is None or a is None else (min(da, a), max(da, a)))
-    n, m, f = (_insieme(per_tipo[t]) for t in ("nascita", "morte", "floruit"))
+    n, m, f = (insieme(per_tipo[t]) for t in ("nascita", "morte", "floruit"))
     if n or m:
         prima, ultima = _estremi(n, m)
         return Vita(prima, ultima, n, m, f) if prima <= ultima else None

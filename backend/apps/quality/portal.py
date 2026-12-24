@@ -39,6 +39,7 @@ from apps.quality.deposito import Deposito
 from apps.sources.models import SourceVersion
 from rfm import abbinamento
 from rfm.similarity import candidate_pairs
+from rfm.vita import dopo_la_morte, prima_della_nascita
 
 BASE = "base dati"
 NETWORKS = "reti"
@@ -271,9 +272,9 @@ def wikidata_coherence() -> list[Finding]:
         v = vivi.get(e)
         if not v:
             continue
-        if "morte" in v and da.year > v["morte"] + 1 and not POSTUMO.search(testo[max(0, start - VICINI):start]):
+        if dopo_la_morte(da.year, v.get("morte")) and not POSTUMO.search(testo[max(0, start - VICINI):start]):
             dopo[e].append((doc, da.year))
-        if "nascita" in v and (a or da).year < v["nascita"]:
+        if prima_della_nascita((a or da).year, v.get("nascita")):
             prima[e].append((doc, (a or da).year))
     for regola, gruppi, chiave, frase in (("menzione_dopo_la_morte", dopo, "morte", "dopo la morte ({})"),
                                          ("menzione_prima_della_nascita", prima, "nascita", "prima della nascita ({})")):
