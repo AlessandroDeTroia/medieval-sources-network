@@ -183,7 +183,8 @@ telefono, il luogo da 78 a 68 e da 315 a 236 (8 prove per riga).
 
 - Sul **computer** il decimo di secondo è rispettato, tranne qualche prova. Sul **telefono** no: la risposta è più veloce di circa un
   terzo ma resta sopra. Il telefono è simulato, con il processore rallentato di quattro volte e senza scheda grafica: un tocco che
-  non fa nulla vi costa già 37 ms, e le tele le disegna il processore. Su un telefono vero la misura è da fare.
+  non fa nulla vi costa già 37 ms, e le tele le disegna il processore. Su un telefono vero, provato da
+  chi usa il portale il 24 dicembre 2026, la risposta è risultata molto veloce: è un giudizio d'uso, non una misura.
 - Il tempo andava in lavoro ripetuto a ogni clic: il formato dei numeri rifatto per ogni luogo, i 445 cerchi della mappa
   ricostruiti, le distanze tra tutti i luoghi, le coste ridisegnate, la rete rielaborata due volte. Ora i cerchi cambiano colore e
   ordine senza essere rifatti, i suggerimenti si scrivono quando si aprono, e sul telefono prima si accendono le due viste
