@@ -18,6 +18,7 @@ nelle citazioni di Esplora è quella di [CITATION.cff](CITATION.cff). Lo stato d
 - Esplora sul telefono: la rete si vede subito, con la mappa appena sotto; filtri e scheda di chi si tocca si aprono in un foglio sopra il disegno, i nodi si scelgono col dito.
 - Esplora risponde più in fretta: scelta una persona o un luogo, grafo e mappa si aggiornano insieme in circa 50 millesimi di secondo sul computer; sul telefono il tempo scende di circa un terzo ([docs/persone-e-luoghi.md](docs/persone-e-luoghi.md)).
 - Con il portale riservato si possono aprire a tutti, in sola lettura, anche le schede e le fonti con il lettore: `MSN_SEZIONI_PUBBLICHE=esplora,schede,fonti`. Ai visitatori non escono note, nomi di revisori, proposte e dati rifiutati; il testo intero si legge solo se la licenza dell'edizione lo permette. Le schede aperte entrano nei motori di ricerca, tranne quelle quasi vuote (`MSN_INDICE_MENZIONI`).
+- La bibliografia sui centri di potere di oggi comprende anche studi investigativi e fonti giuridiche, con una tabella di ciò che si può trasferire alle fonti medievali e di ciò che no ([docs/bibliografia-centri-di-potere.md](docs/bibliografia-centri-di-potere.md)).
 - Il lettore mostra in testa titolo, curatori, licenza e rimando all'edizione.
 - Nuovi controlli sui dati che si contraddicono: genealogie in cerchio, relazioni che si escludono, più padri per la stessa persona, date di vita incompatibili tra parenti, luoghi con coordinate lontane da dove il nome o i passi li mettono. In Revisione ogni caso apre le schede collegate e i passi da leggere ([docs/coerenza-dati.md](docs/coerenza-dati.md)).
 - La cache ha un tetto di memoria (`MSN_CACHE_MEMORIA`, 512 MB).
@@ -31,7 +32,7 @@ nelle citazioni di Esplora è quella di [CITATION.cff](CITATION.cff). Lo stato d
 - La scelta della lingua ha l'aspetto degli altri comandi della testata: un globo con la sigla e una tendina, con la spunta sulla lingua in uso.
 - «Nomi e date non marcati» riconosce anche nomi mai visti: impara dalle edizioni già marcate, misura quanto sbaglia e propone una scheda nuova per ogni nome, da decidere in Amministrazione → Proposte ([docs/non-marcati.md](docs/non-marcati.md)).
 - Le date lette nel testo tengono conto dello stile dell'anno (Natività, Incarnazione, bizantino e altri), secondo il luogo o la cancelleria; dove lo stile è incerto la proposta è un intervallo. Le date normalizzate dagli editori non cambiano ([docs/stili-anno.md](docs/stili-anno.md)).
-- La bibliografia sui centri di potere di oggi comprende anche studi investigativi e fonti giuridiche, con una tabella di ciò che si può trasferire alle fonti medievali e di ciò che no ([docs/bibliografia-centri-di-potere.md](docs/bibliografia-centri-di-potere.md)).
+- La scheda di una persona ha la linea del tempo: menzioni datate delle fonti accanto a nascita, morte, cariche ed eventi degli archivi esterni, con le provenienze distinte e le incoerenze segnalate ([docs/schede.md](docs/schede.md)).
 
 ## 0.5.0 – 23 dicembre 2026
 

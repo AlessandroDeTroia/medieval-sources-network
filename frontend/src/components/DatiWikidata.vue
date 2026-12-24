@@ -14,6 +14,8 @@ import ProveLuogo from './ProveLuogo.vue'
 import Rotella from './Rotella.vue'
 
 const props = defineProps<{ entita: number }>()
+/** Una proposta è stata decisa: la linea del tempo della scheda è da richiedere (REQ-UI-11). */
+const emit = defineEmits<{ deciso: [] }>()
 const dati = ref<DatoEsterno[]>([])
 const motivazioni = reactive<Record<number, string>>({})
 const errore = ref('')
@@ -51,7 +53,7 @@ async function decidi(d: DatoEsterno, esito: 'accettato' | 'rifiutato') {
   errore.value = ''
   try {
     await attesa.durante(`${esito}-${d.id}`, async () => {
-      await post(`dati-esterni/${d.id}/decidi/`, { esito, motivazione: motivazioni[d.id] ?? '' }); await carica()
+      await post(`dati-esterni/${d.id}/decidi/`, { esito, motivazione: motivazioni[d.id] ?? '' }); emit('deciso'); await carica()
     })
   }
   catch (e) { errore.value = (e as Error).message }

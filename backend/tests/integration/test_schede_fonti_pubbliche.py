@@ -50,7 +50,7 @@ def _citata():
 
 
 def _letture(e, v):
-    return ["/api/entita/", "/api/entita/faccette/", *(f"/api/entita/{e.pk}/{x}" for x in ("", "profilo/", "menzioni/", "esterni/", "presenze/")),
+    return ["/api/entita/", "/api/entita/faccette/", *(f"/api/entita/{e.pk}/{x}" for x in ("", "profilo/", "menzioni/", "esterni/", "presenze/", "linea/")),
             "/api/fonti/panoramica/", f"/api/versioni/{v.pk}/testo/", f"/api/versioni/{v.pk}/indice/"]
 
 

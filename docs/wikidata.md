@@ -53,7 +53,7 @@ termine di confronto:
 | Dato | Quando si propone | Che cosa succede accettando |
 |---|---|---|
 | Parentela | verso un'altra persona del portale, se il portale non la conosce; letta dalle due schede (P22 sul figlio, P40 sul padre) è una sola proposta | entra nel livello «parentela» dell'analisi a più livelli |
-| Carica, evento | sempre, se non è fuori dalla vita; lo stesso evento con gli stessi anni in due proprietà è una sola proposta | compare in «Cariche ed eventi», nella panoramica della scheda, con l'archivio da cui viene |
+| Carica, evento | sempre, se non è fuori dalla vita; lo stesso evento con gli stessi anni in due proprietà è una sola proposta | compare a tutti nella linea del tempo della scheda, con l'archivio da cui viene |
 | Identificativo VIAF o GND | se né la scheda né le sue varianti hanno quel codice | entra tra gli identificatori della scheda, come quelli delle fonti |
 
 - **Fuori dalla vita.** Una carica o un evento che comincia più di un anno dopo la morte, o finisce prima della nascita,
@@ -90,6 +90,9 @@ accettate», distinte da quelle delle fonti (REQ-ARR-18).
 - cariche con inizio e fine, eventi, parentele con il collegamento alle schede del portale;
 - identificativi VIAF e GND che la scheda non ha;
 - riferimenti, rango, proposte e decisioni.
+
+Le date, le cariche e gli eventi stanno anche nella linea del tempo della panoramica, accanto alle menzioni datate delle
+fonti ([schede.md](schede.md), REQ-UI-11).
 
 ## Prova sui dati veri
 
@@ -130,7 +133,6 @@ storico.
 - Le cariche accettate non sono relazioni con un luogo: non entrano nelle reti né nella mappa.
 - Confronto tra cariche delle fonti (fattoidi «ufficio in») e cariche di Wikidata (resto di REQ-VAL-G7).
 - Controllo dell'identificativo che rinvia a una persona di un altro secolo.
-- Linea del tempo nella scheda con le menzioni datate accanto ai dati di Wikidata (resto di REQ-UI-11).
 - Lettura pianificata e periodica.
 - Esportazione dei dati esterni nella versione dimostrativa.
 
