@@ -7,6 +7,7 @@ nelle citazioni di Esplora è quella di [CITATION.cff](CITATION.cff). Lo stato d
 
 ## Dopo la 0.5.0
 
+- La bibliografia sui centri di potere di oggi comprende anche studi investigativi e fonti giuridiche, con una tabella di ciò che si può trasferire alle fonti medievali e di ciò che no ([docs/bibliografia-centri-di-potere.md](docs/bibliografia-centri-di-potere.md)).
 - Esplora si apre con rete e mappa affiancate; una vista scelta resta nell'indirizzo.
 - I comandi per riposizionare i nodi della rete ci sono anche nella modalità base.
 - Le sezioni di Esplora si allargano e si restringono trascinandone i bordi, e il browser ricorda le misure; al computer rete e mappa partono più grandi.
