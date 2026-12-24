@@ -222,7 +222,7 @@ describe('Versione dimostrativa statica', () => {
     const c = mount(Esplora, { global: { plugins: [router], stubs: { GraphCanvas: true, PlacesMap: true } } })
     const { flushPromises } = await import('@vue/test-utils')
     await flushPromises()
-    expect(c.text()).toContain('3 nodi, 2 archi')
+    expect(c.text()).toContain('3 persone con legami, 2 legami')
     expect(c.findAll('button').some(b => b.text() === 'Salva')).toBe(false)
     const a = mount(Amministrazione, { global: { plugins: [router] } })
     await flushPromises()
