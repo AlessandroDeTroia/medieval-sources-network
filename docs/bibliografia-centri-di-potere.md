@@ -27,7 +27,8 @@ teorici mai provati su reti reali.
 
 - **Sul testo**: Berlusconi 2013 e Campana e Varese 2022 (nella versione accettata, depositata dagli autori); Berlusconi et
   al. 2016, Ficara et al. 2021 e Vitali et al. 2011; Prates et al. 2026 (nella versione arXiv 2601.08720); Byrne 2026
-  (preprint, non sottoposto a revisione tra pari); Musotto 2020; i capitoli 4 e 6 del manuale UNODC 2011. Di Vitali et al.
+  (preprint, non sottoposto a revisione tra pari); von Lampe 2026 (editoriale, non sottoposto a revisione tra pari);
+  Musotto 2020; i capitoli 4 e 6 del manuale UNODC 2011. Di Vitali et al.
   alcune percentuali nel testo consultato erano immagini: qui non si riportano.
 - **Ricontrollati sul testo**: i numeri di Bright et al. 2021, Martins et al. 2022, Kejriwal 2021, Cavallaro et al. 2020 e
   van Elteren et al. 2024, che nella prima stesura venivano da un riassunto automatico. Ne sono uscite tre correzioni,
@@ -53,6 +54,7 @@ Prima di riusare un numero in una pubblicazione, va verificato sull'originale.
 | Separare chi la fonte mette al centro per funzione | Bright et al. 2021; Campana e Varese 2022 | **Sì** | Re, giustizieri e notai sono i «semi» della cancelleria |
 | Dire che cosa è entrato nella rete e che cosa no | Byrne 2026 | **Sì** | È un caso d'archivio, il più vicino al portale; ma è uno solo, codificato da una sola persona |
 | Appartenenza provata da ruolo, periodo e più indizi | Cass. 33748/2005 e 36958/2021 | **Con cautela** | Si trasferisce la struttura della prova, non la soglia: il giudice decide una colpa, lo storico una probabilità |
+| Reti di tipo diverso tenute distinte | von Lampe 2026 | **Sì** | Parentela, affari e governo non hanno le stesse regole né lasciano le stesse tracce; il portale ha già i livelli |
 | Fonte e notizia giudicate a parte | UNODC 2011 | **Con cautela** | L'idea è solida, le scale a lettere e numeri sono discusse |
 | Controllo diretto e per catena | Vitali et al. 2011; Reg. (UE) 2024/1624 | **Con cautela** | Vale per catene feudali attestate; le quote non esistono quasi mai |
 | Rimozione simulata | Cavallaro et al. 2020 | **Con cautela** | Dice quanto la rete documentata dipende da pochi, non che cosa sarebbe accaduto |
@@ -208,6 +210,19 @@ prende la struttura della prova, non la sua soglia.
 
 → REQ-MOD-04 (precisato).
 
+### Più reti, non una sola
+
+Chi ha studiato la mafia ha imparato a separare tre tipi di struttura: quelle in cui si fanno affari, quelle che danno
+fiducia e appartenenza, quelle che fissano regole e risolvono liti. Metterle insieme fa sembrare che esista una grande
+organizzazione comandata da pochi ([von Lampe 2026](https://doi.org/10.1080/17440572.2026.2617567)). Il rischio è lo stesso se si sommano
+parentela, crediti, uffici e semplice co-presenza.
+
+Conta anche quanto ciascun legame lascia traccia. Un'attività economica produce atti di continuo; un potere ormai stabile
+ha poco da discutere ogni giorno, e quindi compare di rado nelle carte. È un ragionamento dell'autore, non una misura. Per i registri suggerisce una cautela:
+**un legame di potere poco attestato può essere un legame solido**, non uno debole.
+
+→ REQ-ARR-18, REQ-ANA-15 e REQ-ANA-16 (livelli distinti; gli ultimi due realizzati), REQ-QUA-11 (precisato).
+
 ### Chi controlla davvero
 
 Chi controlla che cosa si può misurare lungo catene di partecipazioni. Lo studio sulle multinazionali somma il controllo
@@ -268,7 +283,9 @@ ciascun tipo di nodo.
 
 In un caso di traffico di persone chi commissiona e sfrutta sta ai margini della rete, mentre al centro c'è chi trasporta
 ([Campana e Varese 2022](https://doi.org/10.1016/j.socnet.2020.03.002)). Nella mafia dei Nebrodi i capi evitano il telefono, e la rete
-delle telefonate rischia di non mostrarli ([Cavallaro et al. 2020](https://doi.org/10.1371/journal.pone.0236476)). In una cancelleria l'equivalente
+delle telefonate rischia di non mostrarli ([Cavallaro et al. 2020](https://doi.org/10.1371/journal.pone.0236476)). Ma l'assenza di un
+capo da una rete non prova che si nasconda: può darsi che quegli affari non fossero i suoi. Le misure di centralità, del resto, non
+rendono per intero la posizione in una gerarchia ([von Lampe 2026](https://doi.org/10.1080/17440572.2026.2617567)). In una cancelleria l'equivalente
 è l'esecutore del mandato: è nominato di continuo perché esegue, non perché decide.
 
 → REQ-ARR-12 (ruoli negli atti), REQ-RET-13 (precisato).
@@ -308,8 +325,10 @@ Va tenuto come cornice concettuale per discutere la persistenza delle clientele,
   Fa eccezione Byrne 2026, che riconcilia i nomi con prudenza e tiene un registro delle decisioni.
 - La perdita simulata è quasi sempre casuale. Quella medievale va per blocchi: un registro, una serie, un archivio
   (REQ-SIM-04).
-- Non è stato possibile leggere la rassegna più recente ([von Lampe 2026](https://doi.org/10.1080/17440572.2026.2617567), non letto per intero) né la
-  sintesi sulle strategie di smantellamento ([Jones, Bright e Whelan 2026](https://doi.org/10.21428/cb6ab371.39254b45), non letto per intero).
+- Mancano dati adatti a studiare insieme molti tipi di legame su larga scala. La via suggerita è il caso locale: un luogo
+  piccolo, le persone che vi agiscono e le reti di cui fanno parte, con l'analisi delle reti accanto alla lettura delle
+  fonti ([von Lampe 2026](https://doi.org/10.1080/17440572.2026.2617567)). Per il portale potrebbe essere una città con molti atti, come Lucera.
+- Non è stato possibile leggere la sintesi sulle strategie di smantellamento ([Jones, Bright e Whelan 2026](https://doi.org/10.21428/cb6ab371.39254b45), non letto per intero).
 
 Per la sezione didattica del portale (REQ-UI-10), lo studio sulle ragioni per cui gli analisti di polizia usano poco
 l'analisi delle reti ([Robertson et al. 2025](https://doi.org/10.1080/15614263.2025.2574317), non letto per intero) è il riferimento più vicino. Di
@@ -339,6 +358,7 @@ Sono proposte, tutte nello stato «previsto»: nessuna è stata sviluppata.
 | **REQ-MOD-14** (nuovo) | Un giudizio sulla fonte, in parole e con il motivo, distinto dalla certezza della singola notizia | UNODC 2011 |
 | **REQ-ANA-40** (nuovo) | Dipendenze dirette e per catena, con direzione e numero di passaggi, solo dove la fonte le attesta | Vitali et al. 2011; Reg. (UE) 2024/1624 |
 | REQ-MOD-04 (precisato) | Un'appartenenza ha ruolo, periodo e indizi, e non si deduce dalla co-presenza né da una comunità calcolata | Cass. 33748/2005; Campana e Varese 2022 |
+| REQ-QUA-11 (precisato) | Non tutti i legami lasciano la stessa traccia: un potere stabile può comparire poco | von Lampe 2026 |
 | REQ-RET-13 (precisato) | Misure anche separate: con e senza chi la fonte mette al centro per funzione | Campana e Varese 2022; Bright et al. 2021 |
 | REQ-RET-05 (precisato) | La rete persone–atti evita che un atto affollato gonfi i legami | Prates et al. 2026 |
 | REQ-ANA-27 (precisato) | Il primo posto è molto meno stabile della fascia alta | Berlusconi 2013 |
@@ -482,6 +502,18 @@ relazioni. È una valutazione di progetto, non un risultato della bibliografia.
 - **Limiti.** Non sottoposto a revisione; un solo codificatore; un solo caso.
 - **Cosa ci serve.** Dire che cosa è entrato nella rete e che cosa è rimasto contesto, per tipo di documento.
 
+### von Lampe 2026
+
+[von Lampe 2026](https://doi.org/10.1080/17440572.2026.2617567), «Criminal network analysis and the study of organized crime», *Global Crime*, 1-18.
+
+- **Tipo.** Editoriale nato da una conferenza del 2024; dichiara di non essere stato sottoposto a revisione tra pari.
+- **Tesi.** Le reti criminali vanno distinte per funzione: affari, appartenenza, governo. Chi comanda nell'una può non essere
+  centrale nell'altra. Tra gli esempi che riporta, solo il 15,8% dei legami di correità degli Hells Angels svedesi è con altri
+  membri del gruppo (Rostami e Mondani 2019, citati dall'autore).
+- **Limiti.** Rassegna ragionata, senza dati nuovi. Le fonti di polizia restano parziali e statiche, e non sempre dicono di che
+  tipo è un legame.
+- **Cosa ci serve.** Livelli separati, cautela sui legami di potere poco attestati, studi su un luogo solo.
+
 ### Vitali, Glattfelder e Battiston 2011
 
 [Vitali, Glattfelder e Battiston 2011](https://doi.org/10.1371/journal.pone.0025995), *PLOS ONE* 6.
@@ -510,7 +542,6 @@ criminal courts of justice», in *UNICRI Special Collection on Artificial Intell
 
 ### Da leggere per intero
 
-- [von Lampe 2026](https://doi.org/10.1080/17440572.2026.2617567) (non letto per intero), *Global Crime*: rassegna sullo stato dell'analisi delle reti nel crimine organizzato.
 - [Diviák 2022](https://doi.org/10.1016/j.socnet.2019.10.002) (non letto per intero), *Social Networks* 69, 160-169: come raccogliere e dichiarare i dati.
 - [Larsen e Ellersgaard 2017](https://doi.org/10.1016/j.socnet.2017.03.009) (non letto per intero), *Social Networks* 50, 55-69: il nucleo di un'élite.
 - [Jones, Bright e Whelan 2026](https://doi.org/10.21428/cb6ab371.39254b45) (non letto per intero), CrimRxiv: sintesi sulle strategie di smantellamento.

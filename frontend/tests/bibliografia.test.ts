@@ -127,7 +127,7 @@ describe('Bibliografia', () => {
     expect([...new Set(testo.match(/REQ-[A-Z]+-\d+/g))].filter(r => !riga(r))).toEqual([])
     const tabella = testo.split('## Requisiti nuovi e precisati')[1].split('\n## ')[0]
     const proposti = [...tabella.matchAll(/^\| \**(REQ-[A-Z]+-\d+)\** \((?:nuovo|precisato)\)/gm)].map(m => m[1])
-    expect(proposti).toHaveLength(10)
+    expect(proposti).toHaveLength(11)
     for (const r of proposti) expect(riga(r), r).toContain(nota)
   })
 
