@@ -1,10 +1,10 @@
 """Cataloghi e scaricamento delle edizioni dai portali (Textor di CESURA, Mezzogiorno medievale, openMGH).
 
-Ogni portale espone una pagina con l'elenco delle edizioni; da lì si ricava un catalogo (titolo, curatori,
-periodo, consistenza, DOI, indirizzo di scaricamento) e si scarica un'edizione nella forma che il
+Ogni portale espone l'elenco delle edizioni, in una pagina o in un'API; da lì si ricava un catalogo (titolo,
+curatori, periodo, consistenza, DOI, indirizzo di scaricamento) e si scarica un'edizione nella forma che il
 connettore già legge:
 
-- Textor: il teiCorpus dell'edizione, `sito.php?e=<edizione>&data=tei`;
+- Textor: l'elenco dell'API JSON, `api/v1/editions`, e il teiCorpus dell'edizione, `sito.php?e=<edizione>&data=tei`;
 - Mezzogiorno medievale: l'archivio `tei_<sigla>.zip` più gli authority file `luoghi.xml` e
   `persone.xml`, messi nella stessa cartella perché i documenti li citano come `../luoghi.xml`;
 - openMGH: l'archivio `bsb<numero>.zip` del volume, dall'elenco dei Monumenta Germaniae Historica.
@@ -17,6 +17,8 @@ Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-
 """
 from __future__ import annotations
 
+import http.client
+import json
 import re
 import time
 import urllib.error
@@ -66,8 +68,10 @@ class VoceCatalogo:
         return asdict(self)
 
 
-def http_fetch(url: str, attempts: int = 3) -> bytes:   # pragma: no cover - rete
-    """GET verso uno dei portali, con limite di dimensione e qualche nuovo tentativo sugli errori 5xx."""
+def http_fetch(url: str, attempts: int = 3) -> bytes:
+    """GET verso uno dei portali, con limite di dimensione e qualche nuovo tentativo sugli errori 5xx e di rete.
+
+    Una risposta interrotta a metà è un errore: letta come intera, farebbe sparire dal catalogo ciò che manca."""
     if urllib.parse.urlsplit(url).netloc not in HOST_AMMESSI or not url.startswith("https://"):
         raise ErrorePortale(f"indirizzo non ammesso: {url}")
     req = urllib.request.Request(url, headers={"User-Agent": user_agent()})
@@ -77,13 +81,20 @@ def http_fetch(url: str, attempts: int = 3) -> bytes:   # pragma: no cover - ret
                 data = res.read(LIMITE_BYTE + 1)
                 if len(data) > LIMITE_BYTE:
                     raise ErrorePortale(f"{url}: più di {LIMITE_BYTE // 2**20} MB")
+                # con un limite, read() restituisce i byte arrivati senza dire che ne mancano
+                attesi = res.headers.get("Content-Length")
+                if attesi and len(data) < int(attesi):
+                    raise http.client.IncompleteRead(data, int(attesi) - len(data))
                 return data
         except urllib.error.HTTPError as exc:
             if exc.code < 500 or attempt == attempts - 1:
                 raise ErrorePortale(f"{url}: HTTP {exc.code}") from exc
-        except urllib.error.URLError as exc:
+        except http.client.IncompleteRead as exc:
             if attempt == attempts - 1:
-                raise ErrorePortale(f"{url}: {exc.reason}") from exc
+                raise ErrorePortale(f"{url}: risposta interrotta") from exc
+        except (OSError, http.client.HTTPException) as exc:      # URLError, connessione chiusa, tempo scaduto
+            if attempt == attempts - 1:
+                raise ErrorePortale(f"{url}: {getattr(exc, 'reason', None) or exc}") from exc
         time.sleep(5 * (attempt + 1))
     raise ErrorePortale(f"{url}: non raggiungibile")
 
@@ -97,24 +108,46 @@ EPISTOLARE = re.compile(r"\b(epistol\w*|briefe|lettere|dictamina|registrum epist
 
 
 # ------------------------------------------------------------------------------------------- Textor
+SECOLI = ("I II III IV V VI VII VIII IX X XI XII XIII XIV XV XVI XVII XVIII XIX XX XXI").split()
+
+
+def _periodo(secoli: list[str]) -> str:
+    """«sec. XIII», «sec. XII, XIII», e «sec. XI–XIV» per tre o più secoli di seguito, come nelle schede di Textor."""
+    if not secoli:
+        return ""
+    n = [SECOLI.index(s) if s in SECOLI else -1 for s in secoli]
+    if len(n) > 2 and n[0] >= 0 and n == list(range(n[0], n[0] + len(n))):
+        return f"sec. {secoli[0]}–{secoli[-1]}"
+    return f"sec. {', '.join(secoli)}"
+
+
 class Textor:
     nome = "textor"
     base = TEXTOR_BASE
+    elenco = f"{TEXTOR_BASE}api/v1/editions"
+    non_dichiarati = ("consistenza",)       # l'API non dice quanti testi ha un'edizione: resta il valore già noto
 
     def url_tei(self, codice: str) -> str:
         return f"{self.base}sito.php?{urllib.parse.urlencode({'e': codice, 'data': 'tei'})}"
 
     def catalogo(self, fetch: Fetch) -> list[VoceCatalogo]:
-        """Le edizioni della biblioteca (`/textor/biblioteca`, dal rinnovo del sito di dicembre 2026) o, se manca,
-        della pagina principale: ogni scheda `div.ed-body` con titolo, autore, genere, curatori e dati."""
-        for url in (f"{self.base}biblioteca", self.base):
-            try:
-                voci = self._schede(fetch(url))
-            except ErrorePortale:
-                continue
-            if voci:
-                return voci
-        raise ErrorePortale("Textor: nessuna edizione riconosciuta nella biblioteca né nella pagina principale")
+        """Tutte le edizioni dall'API JSON (`/textor/api/v1/editions`), che resta la stessa quando cambia il sito.
+
+        La pagina della biblioteca non basta: dal dicembre 2026 contiene solo le prime 60 edizioni e carica le altre
+        a scorrimento. L'elenco vale solo se è intero (`count` dice quante sono): non c'è un'alternativa parziale."""
+        try:
+            dati = json.loads(fetch(self.elenco))
+        except ValueError as exc:
+            raise ErrorePortale("Textor: l'elenco delle edizioni non è un JSON leggibile") from exc
+        edizioni = dati.get("editions") if isinstance(dati, dict) else None
+        if not isinstance(edizioni, list):
+            raise ErrorePortale("Textor: l'elenco delle edizioni non ha il formato atteso")
+        if dati.get("count") != len(edizioni):
+            raise ErrorePortale(f"Textor: elenco incompleto, {len(edizioni)} edizioni su {dati.get('count')} dichiarate")
+        voci = {v.codice: v for e in edizioni if isinstance(e, dict) and (v := self._voce(e))}
+        if not voci:
+            raise ErrorePortale("Textor: nessuna edizione riconosciuta nell'elenco")
+        return list(voci.values())
 
     @staticmethod
     def _tipo(titolo: str, codice: str, genere: str) -> str:
@@ -124,37 +157,18 @@ class Textor:
             return "epistolare"
         return "narrativa"
 
-    def _schede(self, pagina: bytes) -> list[VoceCatalogo]:
-        doc = lhtml.fromstring(pagina)
-        voci = []
-        for body in doc.xpath('//div[contains(concat(" ", normalize-space(@class), " "), " ed-body ")]'):
-            a = body.xpath(".//h3/a[@href]")
-            if not a:
-                continue
-            m = re.fullmatch(r"/textor/([a-z0-9][a-z0-9-]*)/?", a[0].get("href"))
-            if not m:
-                continue
-            codice = m.group(1)
-            meta = body.xpath('.//p[contains(@class, "ed-meta")]')
-            meta_txt = _testo(meta[0]) if meta else ""
-            doi = body.xpath('.//p[contains(@class, "ed-meta")]//a[contains(@href, "doi.org/")]/@href')
-            parti = [p.strip() for p in meta_txt.split("·")]
-            curatori = _testo(next(iter(body.xpath('.//p[contains(@class, "ed-ed")]')), None))
-            genere = _testo(next(iter(body.xpath('.//p[contains(@class, "ed-genre")]')), None)).lower()
-            autore_el = next(iter(body.xpath('.//p[contains(@class, "ed-author")]')), None)
-            autore = re.sub(r"\s+", " ", autore_el.text or "").strip() if autore_el is not None else ""
-            titolo = _testo(a[0])
-            if autore and autore.lower() not in titolo.lower():
-                titolo = f"{autore}, {titolo}"
-            voci.append(VoceCatalogo(
-                portale=self.nome, codice=codice, titolo=titolo, url=f"{self.base}{codice}",
-                gruppo="Edizioni", curatori=re.sub(r"^a cura di\s+", "", curatori),
-                periodo=next((p for p in parti if p.startswith("sec.")), ""),
-                consistenza=next((p for p in parti if re.search(r"\btest[oi]\b", p)), ""),
-                doi=doi[0].split("doi.org/", 1)[1] if doi else "",
-                note=_testo(next(iter(body.xpath('.//p[contains(@class, "ed-sub")]')), None)),
-                tipo=self._tipo(_testo(a[0]), codice, genere)))
-        return voci
+    def _voce(self, e: dict) -> VoceCatalogo | None:
+        def campo(nome: str) -> str:
+            return re.sub(r"\s+", " ", str(e.get(nome) or "")).strip()
+        codice, titolo, autore = campo("slug"), campo("title"), campo("author")
+        if not re.fullmatch(r"[a-z0-9][a-z0-9-]*", codice) or not titolo:
+            return None
+        return VoceCatalogo(
+            portale=self.nome, codice=codice, url=f"{self.base}{codice}", gruppo="Edizioni",
+            titolo=f"{autore}, {titolo}" if autore and autore.lower() not in titolo.lower() else titolo,
+            curatori=campo("editors"), periodo=_periodo([str(s) for s in e.get("centuries") or []]),
+            doi=campo("doi").split("doi.org/")[-1], note=campo("subtitle"),
+            tipo=self._tipo(titolo, codice, campo("genre").lower()))
 
     def scarica(self, voce: VoceCatalogo, cartella: Path, fetch: Fetch) -> Path:
         dati = fetch(self.url_tei(voce.codice))
