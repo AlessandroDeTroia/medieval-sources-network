@@ -97,6 +97,40 @@ describe('Bibliografia', () => {
     expect(wrapper.find('#pratesi-1979').text()).not.toContain('citato, non letto')
   })
 
+  it('REQ-ANA-12 centri di potere: ogni studio della nota è nel tema, e «non letto per intero» dice lo stesso nei due posti', async () => {
+    const nota = 'docs/bibliografia-centri-di-potere.md'
+    const testo = readFileSync(resolve(RADICE, nota), 'utf-8')
+    const voci = VOCI.filter(v => v.note.includes(nota))
+    // le tre famiglie chieste dal requisito: criminologica, investigativa, giuridica
+    const id = voci.map(v => v.id)
+    expect(id).toEqual(expect.arrayContaining(['berlusconi-2013', 'campana-2022', 'byrne-2026', 'unodc-2011', 'cassazione-2005', 'unione-europea-2024']))
+    for (const v of voci) {
+      expect(v.tema, v.id).toBe('potere')
+      const dove = testo.split(`](${indirizzo(v)})`)
+      expect(dove.length, `${v.id}: collegamento nella nota`).toBeGreaterThan(1)
+      // bright-2021 è segnata per un'altra nota (docs/abbinamento.md)
+      if (v.note.length > 1) continue
+      for (const d of dove.slice(1)) {
+        expect(/^\)?[ ,(]*non letto per intero/.test(d), `${v.id}: «non letto per intero» dopo ogni citazione`).toBe(!!v.nonIntero)
+      }
+    }
+    const { wrapper } = await monta(BibliografiaView, {}, '/bibliografia?tema=potere')
+    expect(wrapper.findAll('.voci li')).toHaveLength(VOCI.filter(v => v.tema === 'potere').length)
+    expect(wrapper.find('#cassazione-2005').text()).toContain('non letto per intero')
+  })
+
+  it('REQ-ANA-12 i requisiti che la nota propone o precisa esistono nel catalogo e rimandano alla nota', () => {
+    const nota = 'docs/bibliografia-centri-di-potere.md'
+    const testo = readFileSync(resolve(RADICE, nota), 'utf-8')
+    const catalogo = readFileSync(resolve(RADICE, 'docs/requisiti.yml'), 'utf-8').split('\n')
+    const riga = (r: string) => catalogo.find(l => l.includes(`{id: ${r},`))
+    expect([...new Set(testo.match(/REQ-[A-Z]+-\d+/g))].filter(r => !riga(r))).toEqual([])
+    const tabella = testo.split('## Requisiti nuovi e precisati')[1].split('\n## ')[0]
+    const proposti = [...tabella.matchAll(/^\| \**(REQ-[A-Z]+-\d+)\** \((?:nuovo|precisato)\)/gm)].map(m => m[1])
+    expect(proposti).toHaveLength(11)
+    for (const r of proposti) expect(riga(r), r).toContain(nota)
+  })
+
   it('REQ-UI-40 un tema sconosciuto nell\'indirizzo mostra tutto', async () => {
     const { wrapper } = await monta(BibliografiaView, {}, '/bibliografia?tema=altro')
     expect(wrapper.findAll('.voci li')).toHaveLength(VOCI.length)
