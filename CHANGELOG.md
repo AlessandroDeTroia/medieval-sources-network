@@ -12,14 +12,17 @@ nelle citazioni di Esplora è quella di [CITATION.cff](CITATION.cff). Lo stato d
 - Esplora sul telefono: la rete si vede subito, con la mappa appena sotto; filtri e scheda di chi si tocca si aprono in un foglio sopra il disegno, i nodi si scelgono col dito.
 - Con il portale riservato si possono aprire a tutti, in sola lettura, anche le schede e le fonti con il lettore: `MSN_SEZIONI_PUBBLICHE=esplora,schede,fonti`. Ai visitatori non escono note, nomi di revisori, proposte e dati rifiutati; il testo intero si legge solo se la licenza dell'edizione lo permette. Le schede aperte entrano nei motori di ricerca, tranne quelle quasi vuote (`MSN_INDICE_MENZIONI`).
 - Il lettore mostra in testa titolo, curatori, licenza e rimando all'edizione.
+- Nuovi controlli sui dati che si contraddicono: genealogie in cerchio, relazioni che si escludono, più padri per la stessa persona, date di vita incompatibili tra parenti, luoghi con coordinate lontane da dove il nome o i passi li mettono. In Revisione ogni caso apre le schede collegate e i passi da leggere ([docs/coerenza-dati.md](docs/coerenza-dati.md)).
 - La cache ha un tetto di memoria (`MSN_CACHE_MEMORIA`, 512 MB).
 - Motori di ricerca: la presentazione del progetto si legge anche senza JavaScript, i collegamenti condivisi hanno un'immagine, il DOI è nei dati strutturati, gli indirizzi inesistenti rispondono 404 e il `noindex` delle pagine di servizio si può leggere. Interfaccia e backend vanno ricostruiti insieme: `docker compose up -d --build`.
 - Le pagine non si spostano più mentre si aprono.
+- Esito delle proposte a Textor letto nel formato delle risposte vere: una proposta chiusa dai curatori non si chiede più ogni notte, l'avviso arriva solo se una voce è stata decisa, e si vede se i curatori l'hanno modificata e quando.
+- `stato_textor --mostra` stampa com'è fatta la risposta di Textor sulle proposte, senza chiave né testi.
 - La parte pubblica si legge anche in inglese, tedesco e francese, ognuna con i suoi indirizzi (`/en/`, `/de/`, `/fr/`); la lingua si sceglie dalla testata. Le traduzioni aspettano la revisione di studiosi ([docs/lingue.md](docs/lingue.md)). Interfaccia e backend vanno ricostruiti insieme.
 - Con più domini l'indirizzo canonico resta quello di `MSN_URL_PUBBLICO` anche dopo l'esecuzione del JavaScript.
 - Le schede identificate dichiarano ai motori di ricerca il loro elemento di Wikidata.
 - La scelta della lingua ha l'aspetto degli altri comandi della testata: un globo con la sigla e una tendina, con la spunta sulla lingua in uso.
-- Nuovi controlli sui dati che si contraddicono: genealogie in cerchio, relazioni che si escludono, più padri per la stessa persona, date di vita incompatibili tra parenti, luoghi con coordinate lontane da dove il nome o i passi li mettono. In Revisione ogni caso apre le schede collegate e i passi da leggere ([docs/coerenza-dati.md](docs/coerenza-dati.md)).
+- «Nomi e date non marcati» riconosce anche nomi mai visti: impara dalle edizioni già marcate, misura quanto sbaglia e propone una scheda nuova per ogni nome, da decidere in Amministrazione → Proposte ([docs/non-marcati.md](docs/non-marcati.md)).
 - Le date lette nel testo tengono conto dello stile dell'anno (Natività, Incarnazione, bizantino e altri), secondo il luogo o la cancelleria; dove lo stile è incerto la proposta è un intervallo. Le date normalizzate dagli editori non cambiano ([docs/stili-anno.md](docs/stili-anno.md)).
 
 ## 0.5.0 – 23 dicembre 2026

@@ -48,6 +48,8 @@ const chiedi = ref<{ azione: 'riprova' | 'annulla'; invio: InvioTextor } | null>
 
 const parametri = () => ({ origine: filtri.origini.join(','), fonte: filtri.fonte === '' ? '' : String(filtri.fonte), q: filtri.q.trim() })
 const data = (s?: string | null) => s ? new Date(s).toLocaleString('it-IT', { dateStyle: 'medium', timeStyle: 'short' }) : ''
+/** Un giorno AAAA-MM-GG com'è su Textor, senza fuso orario */
+const giorno = (s: string) => s.split('-').reverse().join('/')
 const inviabili = computed(() => righe.value.filter(r => r.voce))
 const tutteScelte = computed(() => inviabili.value.length > 0 && inviabili.value.every(r => scelte.value.has(r.chiave)))
 const proposte = computed(() => anteprima.value?.richieste.length ?? 0)
@@ -277,9 +279,12 @@ async function aggiornaStato() {
           </summary>
           <p v-if="i.messaggio" class="small" :class="{ error: i.stato !== 'inviato' }">{{ i.messaggio }}</p>
           <p class="muted small">Tentativi: {{ i.tentativi }}<template v-if="i.id_textor"> · numero su Textor {{ i.id_textor }}</template><template
-            v-if="i.stato_letto_il"> · esito letto il {{ data(i.stato_letto_il) }}</template></p>
+            v-if="i.stato_letto_il"> · esito letto il {{ data(i.stato_letto_il) }}</template><template
+            v-if="i.chiusa"> · chiusa dai curatori</template></p>
           <ol class="voci" start="0">
             <li v-for="v in i.voci" :key="v.posizione">{{ v.descrizione }} <span class="tag" :class="ESITO_VOCE[v.esito] ?? 'attenzione'">{{ v.esito_nome || 'da leggere' }}</span>
+              <span v-if="v.decisa_il" class="muted small"> · decisa il {{ giorno(v.decisa_il) }}</span>
+              <span v-if="v.modificata" class="muted small"> · modificata dai curatori</span>
               <span v-if="v.nota_textor" class="muted small"> · Textor: «{{ v.nota_textor }}»</span></li>
           </ol>
           <details><summary class="small">La richiesta inviata (JSON)</summary><pre>{{ JSON.stringify(i.richiesta, null, 2) }}</pre></details>

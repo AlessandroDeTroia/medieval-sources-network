@@ -4,6 +4,7 @@ Per la versione in uso di una fonte:
 - **nomi**: cerca nei passi le forme con cui le schede del portale sono state lette nelle fonti
   (``rfm.non_marcate``) e ne fa menzioni inferite, con modulo, versione e certezza. Non entrano nelle reti finché
   non le si include di proposito o uno studioso non le convalida (REQ-ARR-03, REQ-RET-03);
+- **nomi mai visti**: cerca nomi che nessuna fonte ha ancora marcato e ne fa proposte (``apps.sources.nomi_nuovi``);
 - **date**: cerca nei passi le date scritte e non marcate (``rfm.date_nel_testo``) e ne fa proposte
   (``DataNelTesto``): accettata, una data diventa la data propria del passo.
 
@@ -45,16 +46,16 @@ def _canoniche() -> dict[int, int]:
     return out
 
 
-def dizionario() -> non_marcate.Dizionario:
-    """Le forme di tutte le schede principali: etichetta, forme registrate e forme marcate nelle fonti attive.
+def forme_note(escluse: bool = False) -> dict[int, tuple[str, set[str]]]:
+    """Tipo e forme di tutte le schede principali: etichetta, forme registrate e forme marcate nelle fonti attive.
 
-    Le schede escluse dalle reti restano fuori: sono spesso errori di individuazione."""
+    Le schede escluse dalle reti restano fuori, salvo ``escluse``: sono spesso errori di individuazione."""
     canon = _canoniche()
     schede = {pk: (kind, label, attrs or {}) for pk, kind, label, attrs in
               Entity.objects.filter(kind__in=TIPI, merged_into__isnull=True).values_list("pk", "kind", "label", "attrs")}
     forme: dict[int, set[str]] = defaultdict(set)
     for pk, (_, label, attrs) in schede.items():
-        if not attrs.get("escluso_dalle_reti"):
+        if escluse or not attrs.get("escluso_dalle_reti"):
             forme[pk] |= {label, *(attrs.get("forme") or [])}
     marcate = (Mention.objects.filter(entity__kind__in=TIPI, segment__document__version__source__attiva=True)
                .exclude(provenance=Provenance.INFERENCE).values_list("entity_id", "surface").distinct())
@@ -62,7 +63,12 @@ def dizionario() -> non_marcate.Dizionario:
         pk = canon.get(e, e)
         if pk in forme:
             forme[pk].add(forma)
-    return non_marcate.Dizionario((pk, schede[pk][0], f) for pk, f in forme.items())
+    return {pk: (schede[pk][0], f) for pk, f in forme.items()}
+
+
+def dizionario() -> non_marcate.Dizionario:
+    """Le forme con cui le schede sono già state lette, senza quelle delle schede escluse dalle reti."""
+    return non_marcate.Dizionario((pk, tipo, f) for pk, (tipo, f) in forme_note().items())
 
 
 def _resp(modulo: str, versione: str) -> str:
@@ -147,12 +153,16 @@ def cerca(lavoro: Arricchimento) -> dict:
     if versione is None:
         raise DatiNonValidi(f"«{fonte.title}» non ha versioni importate")
     esito = {"fonte": fonte.title, "versione": versione.pk}
-    with fasi("lettura dei passi", "nomi nei passi", "date nei passi", pesi=(1, 6, 2)) as fase:
+    with fasi("lettura dei passi", "nomi nei passi", "nomi mai visti", "date nei passi", pesi=(1, 6, 30, 2)) as fase:
         segmenti = list(Segment.objects.filter(document__version=versione).order_by("pk").values_list("pk", "text"))
         esito["passi"] = len(segmenti)
         fase("nomi nei passi")
         if op["nomi"]:
             esito["nomi"] = nomi(versione, segmenti)
+        fase("nomi mai visti")
+        if op["nomi_nuovi"]:                         # dopo i nomi noti: ciò che è appena stato riconosciuto è occupato
+            from apps.sources.nomi_nuovi import proponi
+            esito["nomi_nuovi"] = proponi(versione, segmenti, lavoro.avviato_da, float(op["precisione_minima"]))
         fase("date nei passi")
         if op["date"]:
             esito["date"] = date(versione, segmenti, int(op["anno_minimo"]), int(op["anno_massimo"]), op["stile_indizione"],

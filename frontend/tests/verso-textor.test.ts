@@ -38,7 +38,7 @@ const INVIO = (stato = 'inviato') => ({ id: 5, edizione: 'cronaca', id_esterno: 
   messaggio: stato === 'inviato' ? '' : 'Textor non risponde: si può riprovare.', tentativi: 1, inviato_da: 'admin', creato_il: '2026-12-20T10:00:00Z',
   inviato_il: stato === 'inviato' ? '2026-12-20T10:00:00Z' : null, stato_letto_il: null, richiesta: ANTEPRIMA().richieste[0].corpo, risposta: {},
   esiti: { pending: 1 }, voci: [{ posizione: 0, origine: 'menzione', origine_id: 1, tipo: 'markup', descrizione: '«rex» → Davide', esito: 'pending',
-    esito_nome: 'in attesa', nota_textor: '', esito_il: null }] })
+    esito_nome: 'in attesa', nota_textor: '', esito_il: null, modificata: false, decisa_il: '' }], chiusa: false })
 
 function api_(invii: unknown[] = [], chiave = true) {
   get.mockImplementation(async (p: string) => p === 'textor/candidate/' ? CANDIDATE(chiave) : p === 'textor/invii/' ? { risultati: structuredClone(invii) }
@@ -150,7 +150,7 @@ describe('Verso Textor (REQ-CON-11, REQ-CON-13)', () => {
 
   it('REQ-CON-13 l\'esito delle voci letto da Textor, con la reimportazione delle edizioni applicate', async () => {
     const letto = { ...INVIO(), esiti: { applied: 1 }, stato_letto_il: '2026-12-20T12:00:00Z',
-      voci: [{ ...INVIO().voci[0], esito: 'applied', esito_nome: 'applicata', nota_textor: 'marcato' }] }
+      voci: [{ ...INVIO().voci[0], esito: 'applied', esito_nome: 'applicata', nota_textor: 'marcato', modificata: true, decisa_il: '2026-12-22' }], chiusa: true }
     api_([INVIO()])
     const { wrapper } = await monta(VersoTextor)
     post.mockResolvedValueOnce({ letti: 1, cambiate: 1, applicate: 1, reimportate: ['cronaca'], non_trovati: 0 })
@@ -162,6 +162,8 @@ describe('Verso Textor (REQ-CON-11, REQ-CON-13)', () => {
     expect(wrapper.find('.esiti .tag.ok').text()).toBe('applied 1')
     expect(wrapper.find('.voci').text()).toContain('applicata')
     expect(wrapper.find('.voci').text()).toContain('Textor: «marcato»')
+    expect(wrapper.find('.voci').text()).toContain('decisa il 22/12/2026 · modificata dai curatori')
+    expect(wrapper.find('.invii').text()).toContain('chiusa dai curatori')
   })
 
   it('REQ-CON-10 passi senza riferimento DTS: l\'avviso lo spiega e il pulsante li aggiorna in coda, seguendo il lavoro', async () => {
