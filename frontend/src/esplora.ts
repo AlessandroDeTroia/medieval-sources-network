@@ -8,7 +8,7 @@
 // - le letture stanno ai livelli 2 e 3 di Lundgard e Satyanarayan (2022): numeri della rete e schemi che ne
 //   seguono, niente interpretazione storica automatica;
 // - la cronologia registra passi di significato, non clic (Heer e Shneiderman 2012).
-import { LOCALE, percento, tr } from './lingua'
+import { formatoNumeri, LOCALE, percento, tr } from './lingua'
 import type { ArcoStrati, DateVita, Exploration, GraphData, IntervalloAnni, LegameLuogo } from './api'
 import { analisiPonti, centriVicini, descriviPonte, elenca, PONTI_IN_VISTA, type AnalisiPonti } from './ponti'
 import { componenti, type Arco, type Nodo } from './rete'
@@ -316,7 +316,7 @@ export interface ContestoLettura {
 }
 const STESSA: Record<string, string> = { sentence: tr('nella stessa frase'), paragraph: tr('nello stesso paragrafo'), document: tr('nello stesso documento') }
 const pct = percento
-const n0 = (v: number) => v.toLocaleString(LOCALE, { maximumFractionDigits: 0 })
+const n0 = formatoNumeri({ maximumFractionDigits: 0 })
 const uno = (k: number, s: string, p: string) => `${n0(k)} ${k === 1 ? s : p}`
 
 /** La lettura della domanda scelta: frasi fisse con i numeri della rete disegnata; le soglie sono indicative. */
@@ -519,7 +519,7 @@ export interface Impronta { sha: string; nodi: number; legami: number }
 export const improntaDi = (r: { sha256: string; nodes: unknown[]; edges: unknown[] } | null | undefined): Impronta | null =>
   r ? { sha: r.sha256, nodi: r.nodes.length, legami: r.edges.length } : null
 
-const n = (v: number) => v.toLocaleString(LOCALE)
+const n = formatoNumeri()
 const variazione = (a: number, b: number, uno: string, molti: string) =>
   a === b ? `${n(b)} ${b === 1 ? uno : molti}` : tr('{0} {1} (prima {2})', { 0: n(b), 1: b === 1 ? uno : molti, 2: n(a) })
 

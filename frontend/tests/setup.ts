@@ -63,9 +63,12 @@ vi.mock('graphology-layout-forceatlas2', () => ({
 }))
 
 vi.mock('leaflet', () => {
+  /** I segni portati sopra, dal più basso: come li disegnerebbe Leaflet. */
+  const ordine: unknown[] = []
   const layer = () => {
     const l: Record<string, unknown> = {
-      addTo: vi.fn(() => l), remove: vi.fn(), bindTooltip: vi.fn(() => l), bringToBack: vi.fn(() => l), setRadius: vi.fn(() => l), setStyle: vi.fn(() => l),
+      addTo: vi.fn(() => l), remove: vi.fn(), bindTooltip: vi.fn(() => l), bringToBack: vi.fn(() => l), setRadius: vi.fn(() => l), setStyle: vi.fn(() => l), bringToFront: vi.fn(() => { ordine.splice(0, ordine.length, ...ordine.filter(x => x !== l), l); return l }),
+      isTooltipOpen: vi.fn(() => false), getTooltip: vi.fn(),
       handlers: {} as Record<string, () => void>,
     }
     l.on = vi.fn((ev: string, fn: () => void) => { (l.handlers as Record<string, () => void>)[ev] = fn; return l })
@@ -74,7 +77,7 @@ vi.mock('leaflet', () => {
   const mappa = { setView: vi.fn(function (this: unknown) { return this }), fitBounds: vi.fn(), remove: vi.fn(),
     createPane: vi.fn(() => ({ style: {} })), getZoom: vi.fn(() => 6), on: vi.fn() }
   const L = {
-    mappa,
+    mappa, ordine,
     map: vi.fn(() => mappa),
     canvas: vi.fn(() => ({})),
     tileLayer: vi.fn(() => layer()),

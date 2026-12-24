@@ -11,7 +11,7 @@
      indirizzo (?rete=N), con impronta, verifiche ed esportazioni.
      Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516). -->
 <script setup lang="ts">
-import { decimali, LOCALE, percento, tr } from '../lingua'
+import { decimali, formatoNumeri, LOCALE, percento, tr } from '../lingua'
 import {
   BookOpenText, ChevronDown, ChevronUp, CircleCheck, Columns2, Download, Grid3x3, Info, Layers, LoaderCircle, Map as IconaMappa, Maximize2, Minimize2, MousePointerClick, Network,
   PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, Redo2, RotateCw, Shrink, Sigma, SlidersHorizontal, Table2, TriangleAlert, Undo2, X,
@@ -137,7 +137,7 @@ const NOMI_STATISTICHE: Record<string, string> = {
 }
 const nomeStatistica = (k: string) => NOMI_STATISTICHE[k] ?? k.replace(/_/g, ' ')
 const fmt = (v: unknown) => typeof v === 'number' ? (Number.isInteger(v) ? String(v) : decimali(v, 4)) : String(v ?? '–')
-const num = (v: number) => v.toLocaleString(LOCALE, { maximumFractionDigits: 2 })
+const num = formatoNumeri({ maximumFractionDigits: 2 })
 const volte = (w: number, s: string, p: string) => `${num(w)} ${w === 1 ? s : p}`
 
 // ------------------------------------------------------------------ ambito
@@ -898,10 +898,12 @@ const accesiMappa = computed<number[] | null>(() => {
 })
 const unitaPlurale = computed(() => ({ sentence: tr('frasi'), paragraph: tr('paragrafi'), document: tr('documenti') } as Record<string, string>)[q.unita])
 const pesoUnita = (w: number) => volte(w, UNIT_SHORT[q.unita], unitaPlurale.value)
+/** Il suggerimento di un luogo. Si scrive per quello che si guarda: prepararli tutti a ogni scelta rallentava la risposta. */
 const noteMappa = computed(() => {
-  if (!chiSullaMappa.value.length) return Object.fromEntries([...legamiDeiLuoghi.value.entries()].map(([id, t]) => [id, tr('con le persone in vista: {0}', { 0: descrivi(t) })]))
+  const legami = legamiDeiLuoghi.value
+  if (!chiSullaMappa.value.length) return (id: number) => { const t = legami.get(id); return t ? tr('con le persone in vista: {0}', { 0: descrivi(t) }) : '' }
   const chi = chiSullaMappa.value.length === 1 ? breve(nomeDi(chiSullaMappa.value[0])) : tr('le persone scelte')
-  return Object.fromEntries([...luoghiLegati.value.entries()].map(([id, t]) => [id, `${chi}: ${descrivi(t)}`]))
+  return (id: number) => { const t = legami.get(id); return t ? `${chi}: ${descrivi(t)}` : '' }
 })
 const soloCopresenza = computed(() => [...tipiLuogoAccesi.value].every(k => k === COPRESENZA_LUOGO || !tipiLuogo.value.find(t => t.codice === k)?.coppie))
 /** La mappa c'è se l'ambito ha luoghi con coordinate; altrimenti al suo posto si dice perché manca. */
@@ -943,8 +945,9 @@ const luoghiScelto = computed(() => selected.value
   ? [...luoghiPerTipo(legamiPL.value, legamiTipizzati.value, [Number(selected.value)], tipiLuogoAccesi.value).entries()].slice(0, 8) : [])
 const nomeLuogo = (id: number) => (collegamenti.value?.luoghi ?? []).find(l => l.id === id)?.label
   ?? luoghiMappa.value.find(l => l.id === id)?.label
-  ?? collegamenti.value?.nodes.find(n => n[0] === id)?.[1] ?? tr('luogo {id}', { id })
-const nomePersona = (id: number) => collegamenti.value?.nodes.find(n => n[0] === id)?.[1] ?? nomeDi(id)
+  ?? nomiCollegati.value.get(id) ?? tr('luogo {id}', { id })
+const nomiCollegati = computed(() => new Map((collegamenti.value?.nodes ?? []).map(n => [n[0], n[1]])))
+const nomePersona = (id: number) => nomiCollegati.value.get(id) ?? nomeDi(id)
 const effetto = computed(() => senza.value !== null && disegnabile.value ? effettoSenza(disegnabile.value, senza.value) : null)
 function alternaSenza(id: number) { senza.value = senza.value === id ? null : id }
 
@@ -1212,6 +1215,9 @@ let ritorno: { da: number; a: number } | null = null
 /** Il disegno sale sotto la testata, e chi è scelto si sposta nella parte che il foglio lascia libera. */
 async function mostraScelta(da: number) {
   await nextTick()
+  // prima si accendono grafo e mappa, poi si misura e si scorre: misurare subito ritarderebbe la risposta (REQ-ANA-22)
+  await new Promise(ok => requestAnimationFrame(() => setTimeout(ok, 0)))
+  if (!foglio.value) return                                              // intanto la scelta è stata tolta
   // affiancati (uno sopra l'altro sul telefono) si porta in vista il disegno in cui si è scelto
   const corpo = banco.value?.querySelector(luogo.value !== null || coppiaLuoghi.value ? '.riquadro-mappa' : '.viste-corpo'), f = riquadroLettura.value
   if (!corpo?.getBoundingClientRect || !f) return

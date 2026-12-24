@@ -2,7 +2,7 @@
 // Calcoli sul grafo fatti nel browser, sulla rete già arrivata dal server: filtri di visualizzazione per le reti
 // grandi e il riquadro «In evidenza». Non chiedono nulla al server; le misure per nodo (grado, forza,
 // betweenness, closeness, eigenvector, comunità) sono quelle calcolate dal server e qui si ordinano soltanto.
-import { LOCALE, percento, tr } from './lingua'
+import { formatoNumeri, LOCALE, percento, tr } from './lingua'
 import type { GraphData } from './api'
 import { analisiPonti, centriVicini, elenca, type AnalisiPonti } from './ponti'
 
@@ -179,9 +179,9 @@ export type Pezzo = string | Termine
 export interface Spiegazione { tema: string; pezzi: Pezzo[] }
 export interface Contesto { unita?: string; modularita?: number; persone?: boolean }
 
-const n0 = (v: number) => v.toLocaleString(LOCALE, { maximumFractionDigits: 0 })
-const n1 = (v: number) => v.toLocaleString(LOCALE, { maximumFractionDigits: 1 })
-const n2 = (v: number) => v.toLocaleString(LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+const n0 = formatoNumeri({ maximumFractionDigits: 0 })
+const n1 = formatoNumeri({ maximumFractionDigits: 1 })
+const n2 = formatoNumeri({ minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const pc = percento
 const DOVE: Record<string, string> = { sentence: tr('nella stessa frase'), paragraph: tr('nello stesso paragrafo'), document: tr('nello stesso documento') }
 

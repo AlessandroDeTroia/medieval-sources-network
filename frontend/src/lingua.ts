@@ -71,8 +71,14 @@ export function tr(testo: string, valori?: Record<string, Valore>): string {
   return pronto.replace(/\{(\w+)\}/g, (tutto, k: string) => (k in valori ? String(valori[k] ?? '') : tutto))
 }
 
+/** Numeri nella lingua della pagina. Il formato si prepara una volta sola: toLocaleString lo rifà a ogni numero, e in Esplora
+ *  un clic ne scrive centinaia (REQ-ANA-22). */
+export function formatoNumeri(opzioni?: Intl.NumberFormatOptions): (x: number) => string {
+  const f = new Intl.NumberFormat(LOCALE, opzioni)
+  return x => f.format(x)
+}
 /** Una quota da 0 a 1 in percentuale: «67%», in tedesco e in francese «67 %». */
-export const percento = (x: number) => x.toLocaleString(LOCALE, { style: 'percent', maximumFractionDigits: 0 })
+export const percento = formatoNumeri({ style: 'percent', maximumFractionDigits: 0 })
 /** Una misura con decimali fissi. In italiano resta il punto, come nelle esportazioni e nelle altre tabelle del portale. */
 export const decimali = (x: number, quanti: number) => LINGUA === 'it' ? x.toFixed(quanti)
   : x.toLocaleString(LOCALE, { minimumFractionDigits: quanti, maximumFractionDigits: quanti })
