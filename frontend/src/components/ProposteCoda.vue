@@ -17,7 +17,7 @@ import {
   ORIGINI_RELAZIONE, elimina, get, post, type DataCorretta, type EsitoCoda, type EsitoVoce, type PaginaCoda, type SchedaBreve, type Source,
   type TipoVoce, type Vocabolario, type VoceCoda,
 } from '../api'
-import { DATI_ESTERNI, EFFETTI, NOME_TIPO, TIPI_VOCE, aggiornaDaDecidere, motivazioneNecessaria, titoloVoce } from '../proposte'
+import { DATI_ESTERNI, EFFETTI, NOME_TIPO, TIPI_VOCE, aggiornaDaDecidere, fatto, motivazioneNecessaria, titoloVoce, verbi } from '../proposte'
 import { sessione } from '../sessione'
 import Rotella from './Rotella.vue'
 import VoceProposta from './VoceProposta.vue'
@@ -137,7 +137,6 @@ const inCorso = ref('')
 const lavoro = computed(() => !!inCorso.value)
 const erroreVoce = ref('')
 const avviso = ref('')
-const ESITO_FATTO: Record<EsitoVoce, string> = { accetta: 'Accettata', rifiuta: 'Rifiutata', correggi: 'Corretta' }
 async function decidiUna(v: VoceCoda, d: { esito: EsitoVoce; motivazione: string; tipo_relazione?: string; relazione_concordanza?: string; data_corretta?: DataCorretta }) {
   inCorso.value = d.esito
   erroreVoce.value = ''
@@ -145,7 +144,7 @@ async function decidiUna(v: VoceCoda, d: { esito: EsitoVoce; motivazione: string
     const r = await post<EsitoCoda>('proposte/coda/decidi/', { voci: [v.voce], ...d })
     if (r.errori.length) { erroreVoce.value = r.errori[0].errore; return }
     const titolo = titoloVoce(v)
-    avviso.value = `${d.esito === 'accetta' && v.tipo === 'relazione' ? 'Convalidata' : ESITO_FATTO[d.esito]}: ${titolo}`
+    avviso.value = `${fatto(v.tipo, d.esito)}: ${titolo}`
     dopoDecisione([v.voce], v.voce)
   } catch (e) { erroreVoce.value = (e as Error).message } finally { inCorso.value = '' }
 }
@@ -209,6 +208,8 @@ const tipiDelleScelte = computed<Partial<Record<TipoVoce, number>>>(() => {
 })
 const soloRelazioni = computed(() => Object.keys(tipiDelleScelte.value).every(t => t === 'relazione')
   && (tipiDelleScelte.value.relazione ?? 0) > 0)
+const soloConflitti = computed(() => Object.keys(tipiDelleScelte.value).every(t => t === 'conflitto')
+  && (tipiDelleScelte.value.conflitto ?? 0) > 0)
 const elencoTipi = (m: Partial<Record<TipoVoce, number>>) => TIPI_VOCE.filter(t => m[t.tipo])
   .map(t => `${m[t.tipo]} ${m[t.tipo] === 1 ? t.uno : t.nome.toLowerCase()}`).join(', ')
 
@@ -253,7 +254,8 @@ async function conferma() {
     if (tutte) { void aggiornaDaDecidere(); void carica() } else dopoDecisione(r.decise, r.decise.includes(apertaChiave.value) ? apertaChiave.value : undefined)
   } catch (e) { erroreInsieme.value = (e as Error).message } finally { inCorso.value = '' }
 }
-const NOME_ESITO: Record<EsitoVoce, string> = { accetta: 'accetta', rifiuta: 'rifiuta', correggi: 'correggi' }
+const NOME_ESITO = computed<Record<EsitoVoce, string>>(() => soloConflitti.value
+  ? { accetta: 'tieni la decisione', rifiuta: 'segui la fonte', correggi: 'correggi' } : { accetta: 'accetta', rifiuta: 'rifiuta', correggi: 'correggi' })
 const motivoMancante = computed(() => !insieme.motivazione.trim()
   && Object.keys(tipiDelleScelte.value).some(t => motivazioneNecessaria(t as TipoVoce, 'accetta')))
 
@@ -404,15 +406,15 @@ const ESITO_BREVE: Record<string, string> = { accettata: 'accettata', rifiutata:
             <input v-model="insieme.motivazione" type="text" class="motivo" placeholder="motivazione (per rifiutare è obbligatoria)"
                    aria-label="Motivazione per le voci scelte" />
             <div class="azioni">
-              <button type="button" :disabled="lavoro" :aria-busy="inCorso === 'insieme-accetta'" @click="prepara('accetta')">Accetta…</button>
-              <button type="button" class="secondary" :disabled="lavoro" :aria-busy="inCorso === 'insieme-rifiuta'" @click="prepara('rifiuta')">Rifiuta…</button>
+              <button type="button" :disabled="lavoro" :aria-busy="inCorso === 'insieme-accetta'" @click="prepara('accetta')">{{ verbi(soloConflitti ? 'conflitto' : 'scheda').accetta }}…</button>
+              <button type="button" class="secondary" :disabled="lavoro" :aria-busy="inCorso === 'insieme-rifiuta'" @click="prepara('rifiuta')">{{ verbi(soloConflitti ? 'conflitto' : 'scheda').rifiuta }}…</button>
               <template v-if="soloRelazioni && voc">
                 <select v-model="insieme.tipo" aria-label="Tipo giusto per le relazioni scelte">
                   <option value="">correggi il tipo…</option><option v-for="t in voc.tipi" :key="t.codice" :value="t.codice">{{ t.etichetta }}</option></select>
                 <button type="button" class="secondary" :disabled="lavoro || !insieme.tipo" :aria-busy="inCorso === 'insieme-correggi'" @click="prepara('correggi')">Correggi…</button>
               </template>
             </div>
-            <p v-if="motivoMancante" class="muted small">Date e dati da archivi esterni si decidono solo con una motivazione: senza, si saltano.</p>
+            <p v-if="motivoMancante" class="muted small">Conflitti, date, concordanze e dati da archivi esterni si decidono solo con una motivazione: senza, si saltano.</p>
           </template>
           <div v-if="anteprima && insieme.esito" class="anteprima" role="alert">
             <p><strong>Prima di confermare</strong> ({{ NOME_ESITO[insieme.esito] }}):</p>
@@ -446,7 +448,7 @@ const ESITO_BREVE: Record<string, string> = { accettata: 'accettata', rifiutata:
             <span v-else class="vuoto" aria-hidden="true" />
             <button :id="`riga-${v.voce}`" type="button" class="riga" :aria-current="v.voce === apertaChiave ? 'true' : undefined" @click="apri(v)">
               <span class="prima-riga"><span class="tipo" :class="v.tipo">{{ NOME_TIPO[v.tipo] }}</span>
-                <span v-if="v.stato !== 'attesa'" class="esito" :class="v.stato">{{ ESITO_BREVE[v.stato] }}</span>
+                <span v-if="v.stato !== 'attesa'" class="esito" :class="v.stato">{{ v.tipo === 'conflitto' ? v.stato_proprio : ESITO_BREVE[v.stato] }}</span>
                 <span v-if="v.avvisi.length" class="n-avvisi" :title="v.avvisi.join('; ')">{{ v.avvisi.length }} {{ v.avvisi.length === 1 ? 'avviso' : 'avvisi' }}</span>
                 <span class="quando">{{ giorno(v.quando) }}</span></span>
               <span class="titolo">{{ titoloVoce(v) }}</span>
@@ -530,7 +532,7 @@ kbd { font-family: var(--font-data); font-size: .72rem; padding: 0 .28rem; borde
 .prima-riga .tipo { font-size: .72rem; padding: 0 .4rem; cursor: inherit; }
 .tipo.scheda { background: var(--pers-bg); } .tipo.citazione { background: var(--place-bg); } .tipo.data { background: var(--warn-bg); }
 .tipo.wikidata { background: var(--ok-bg); } .tipo.relazione { background: var(--surface); }
-.tipo.concordanza { background: var(--crit-bg, var(--surface)); }
+.tipo.concordanza { background: var(--crit-bg, var(--surface)); } .tipo.conflitto { background: var(--warn-bg); }
 .tipi .tipo[aria-pressed=true] { background: var(--accent); }
 .esito { padding: 0 .35rem; border-radius: 999px; border: 1px solid currentColor; }
 .esito.accettata { color: var(--ok); } .esito.rifiutata { color: var(--crit); }

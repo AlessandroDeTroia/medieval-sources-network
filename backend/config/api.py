@@ -1348,9 +1348,9 @@ class PropostaViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
 
     @action(detail=False, url_path="coda")
     def coda_elenco(self, request):
-        """La coda unica (REQ-UI-36): proposte sulle schede e sulle citazioni, date nel testo, dati da Wikidata e
+        """La coda unica (REQ-UI-36): conflitti tra la fonte aggiornata e le decisioni (REQ-AGG-05), proposte sulle schede e sulle citazioni, date nel testo, dati da Wikidata e
         concordanze tra documenti e relazioni da rivedere, in un elenco solo. Filtri: ``tipi``
-        (scheda,citazione,data,wikidata,concordanza,relazione),
+        (conflitto,scheda,citazione,data,wikidata,concordanza,relazione),
         ``stato`` (attesa, accettata, rifiutata, tutte), ``scheda``, ``fonte``, ``q``, e per le relazioni ``livello``,
         ``origine``, ``tipo_relazione``, per gli archivi esterni ``dato`` (parentela, carica, evento, identificativo,
         luogo); ``ordine`` vecchie o recenti; ``inizio`` e ``quante`` (al più 100). Chi non
@@ -1374,8 +1374,8 @@ class PropostaViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
         relazioni con ``tipo_relazione``, una data alla volta con ``data_corretta`` = {start, end, da, a}, che la
         accetta corretta), ``motivazione``; per le concordanze accettate ``relazione_concordanza`` cambia
         la relazione proposta. Con ``anteprima: true`` dice che cosa succederebbe, per
-        tipo, senza decidere. Rifiutare e correggere chiedono una motivazione; date, dati da Wikidata e concordanze
-        sempre."""
+        tipo, senza decidere. Di un conflitto ``accetta`` tiene la decisione e ``rifiuta`` segue la fonte. Rifiutare e
+        correggere chiedono una motivazione; conflitti, date, dati da Wikidata e concordanze sempre."""
         if not request.user.is_staff:
             return Response({"errore": "serve l'accesso come amministratore"}, status=403)
         d = request.data
@@ -2002,6 +2002,8 @@ def _menzioni_relazioni(relazioni) -> dict[int, list[tuple[int, int, str]]]:
 def voce_coda(tipo: str, o, request, tratti=None, tipi=None) -> dict:
     """Una voce della coda: i campi comuni per l'elenco e, in «dettaglio», quelli del suo tipo."""
     ctx = {"request": request}
+    if tipo == "conflitto":
+        return _voce_conflitto(o)
     if tipo == "scheda":
         d = PropostaSerializer(o, context=ctx).data
         return {"autore": d["autore_nome"], "quando": d["creata_il"], "fonte": None, "contesto": None,
@@ -2046,6 +2048,36 @@ def voce_coda(tipo: str, o, request, tratti=None, tipi=None) -> dict:
             "schede": [d["soggetto"], d["oggetto"]], "avvisi": [], "nota": "",
             "motivazione": d["nota"], "decisa_da": d["decisa_da"], "decisa_il": d["decisa_il"],
             "stato_proprio": d["status"], "dettaglio": d}
+
+
+def _voce_conflitto(c) -> dict:
+    """Un conflitto tra la fonte aggiornata e una decisione (REQ-AGG-05): il passo di prima e quello di adesso, e a
+    confronto che cosa diceva la fonte, che cosa si era deciso e che cosa dice ora."""
+    ids = {*c.decisione.get("schede", []), *(f["entita"] for x in (c.fonte_prima or [], c.fonte_ora) for f in x if "entita" in f)}
+    schede = {e.pk: SchedaBreve(e).data for e in Entity.objects.filter(pk__in=ids)}
+
+    def letture(righe):
+        return None if righe is None else [
+            {"testo": f["testo"]} if "testo" in f else {"parole": f["surface"], "etichetta": f["label"], "scheda": schede.get(f["entita"])}
+            for f in righe]
+    seg, d = c.segmento, c.decisione
+    tratti = [(c.start, c.end, "proposta")] if c.start is not None else [(c.data.start, c.data.end, "data")] if c.data_id else []
+    if seg and c.fattoide_id:
+        f = c.fattoide
+        tratti = _menzioni_relazioni([f])[f.pk]
+    stesso = seg is not None and seg.text == c.passo_prima
+    return {"autore": d.get("chi") or "", "quando": c.creato_il, "fonte": c.versione.source.title,
+            "contesto": _pezzi(seg.text, tratti) if seg else None,
+            "schede": [schede[x] for x in d.get("schede", []) if x in schede],
+            "avvisi": [] if seg else ["Il passo non c'è più nella versione riletta."], "nota": "",
+            "motivazione": c.motivazione, "decisa_da": c.decisa_da.get_username() if c.decisa_da else None, "decisa_il": c.decisa_il,
+            "stato_proprio": c.stato,
+            "dettaglio": {"id": c.pk, "genere": c.tipo, "caso": c.caso, "perche": c.get_caso_display(), "descrizione": c.descrizione,
+                          "vale": c.vale, "decisione": {k: d.get(k) or "" for k in ("stato", "etichetta", "parole", "nota", "chi", "quando")},
+                          "fonte_prima": letture(c.fonte_prima), "fonte_ora": letture(c.fonte_ora),
+                          "passo_prima": None if stesso else c.passo_prima, "versione": c.versione_id,
+                          "documento": seg.document_id if seg else None,
+                          "documento_titolo": (seg.document.title or seg.document.xml_id) if seg else ""}}
 
 
 def concordanze_dei_documenti(ids: list[int], anche_proposte: bool) -> dict[int, list[dict]]:

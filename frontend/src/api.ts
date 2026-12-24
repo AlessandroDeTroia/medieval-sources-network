@@ -834,7 +834,7 @@ export interface AnteprimaCitazione {
 }
 /** Proposte che aspettano un amministratore, per tipo (REQ-UI-32). */
 export interface DaDecidere {
-  schede: number; citazioni: number; date: number; wikidata?: number; concordanze?: number; relazioni?: number; totale: number
+  conflitti?: number; schede: number; citazioni: number; date: number; wikidata?: number; concordanze?: number; relazioni?: number; totale: number
 }
 
 /** Un documento in breve, come lo danno concordanze e date nel testo. */
@@ -856,7 +856,7 @@ export type ConcordanzaInCoda = Concordanza & {
 }
 
 // ------------------------------------------------------------------ coda unica delle proposte (REQ-UI-36)
-export type TipoVoce = 'scheda' | 'citazione' | 'data' | 'wikidata' | 'concordanza' | 'relazione'
+export type TipoVoce = 'conflitto' | 'scheda' | 'citazione' | 'data' | 'wikidata' | 'concordanza' | 'relazione'
 export type StatoVoce = 'attesa' | 'accettata' | 'rifiutata'
 export type EsitoVoce = 'accetta' | 'rifiuta' | 'correggi'
 /** Un pezzo del passo: i tratti con un ruolo si evidenziano (le due schede di una relazione, il tratto proposto, la data). */
@@ -868,9 +868,24 @@ interface VoceComune {
 }
 export type RelazioneInCoda = Relazione & { tipi_possibili: { codice: string; etichetta: string }[] }
 export type VoceCoda = VoceComune & (
+  | { tipo: 'conflitto'; dettaglio: Conflitto }
   | { tipo: 'scheda'; dettaglio: Proposta } | { tipo: 'citazione'; dettaglio: PropostaCitazione }
   | { tipo: 'data'; dettaglio: DataNelTesto } | { tipo: 'wikidata'; dettaglio: DatoEsterno }
   | { tipo: 'concordanza'; dettaglio: ConcordanzaInCoda } | { tipo: 'relazione'; dettaglio: RelazioneInCoda })
+/** Una cosa che la fonte dice in un punto: una marcatura (parole e scheda) oppure un tratto di testo o una data. */
+export type LetturaFonte = { testo: string } | { parole: string; etichetta: string; scheda: SchedaBreve | null }
+/** Una decisione già presa su un punto che la fonte aggiornata ha cambiato (REQ-AGG-05). */
+export interface Conflitto {
+  id: number; genere: 'menzione' | 'relazione' | 'data'; caso: string; perche: string; descrizione: string
+  /** che cosa conta finché non si sceglie */
+  vale: 'decisione' | 'fonte'
+  decisione: { stato: string; etichetta: string; parole: string; nota: string; chi: string; quando: string }
+  /** nullo se non è registrato che cosa diceva */
+  fonte_prima: LetturaFonte[] | null; fonte_ora: LetturaFonte[]
+  /** il testo del passo quando si è deciso, se ora è diverso */
+  passo_prima: string | null
+  versione: number; documento: number | null; documento_titolo: string
+}
 export interface PaginaCoda { totale: number; inizio: number; quante: number; per_tipo: Partial<Record<TipoVoce, number>>; risultati: VoceCoda[] }
 export interface EsitoCoda {
   decise: string[]; errori: { voce: string; errore: string }[]

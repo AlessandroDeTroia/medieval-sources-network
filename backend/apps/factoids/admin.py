@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import Event, Factoid, Mention, PropostaMenzione, RelationType
+from .models import Conflitto, Event, Factoid, Mention, PropostaMenzione, RelationType
 
 
 @admin.register(Mention)
@@ -27,6 +27,18 @@ class PropostaMenzioneAdmin(admin.ModelAdmin):
     list_display = ["testo", "entita", "nuova_label", "autore", "stato", "decisa_da", "creata_il"]
     list_filter = ["stato"]
     raw_id_fields = ["segmento", "entita", "menzione", "menzione_creata", "versione"]
+
+
+@admin.register(Conflitto)
+class ConflittoAdmin(admin.ModelAdmin):
+    """Si leggono soltanto: si sciolgono dalla casella delle proposte, che cambia anche i dati (REQ-AGG-05)."""
+    list_display = ["creato_il", "tipo", "descrizione", "caso", "versione", "stato", "decisa_da"]
+    list_filter = ["stato", "tipo", "caso"]
+    search_fields = ["descrizione", "passo_prima"]
+    readonly_fields = [f.name for f in Conflitto._meta.fields]
+
+    def has_add_permission(self, request):
+        return False
 
 
 admin.site.register(Event)

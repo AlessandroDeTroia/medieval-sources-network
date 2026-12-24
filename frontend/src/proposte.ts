@@ -7,7 +7,7 @@ import { RELAZIONI_CONCORDANZA, STATIC, TIPI_DECISIONE, get, type DaDecidere, ty
 import { SCHEMA_ID } from './etichette'
 
 export const INTERVALLO_MS = 60_000
-const ZERO: DaDecidere = { schede: 0, citazioni: 0, date: 0, wikidata: 0, concordanze: 0, relazioni: 0, totale: 0 }
+const ZERO: DaDecidere = { conflitti: 0, schede: 0, citazioni: 0, date: 0, wikidata: 0, concordanze: 0, relazioni: 0, totale: 0 }
 export const daDecidere = ref<DaDecidere>({ ...ZERO })
 
 let timer: ReturnType<typeof setInterval> | null = null
@@ -35,7 +35,7 @@ export const cifra = (n: number) => (n > 99 ? '99+' : String(n))
 /** Il nome accessibile del contatore, con il dettaglio per tipo. */
 export function descrivi(d: DaDecidere): string {
   if (!d.totale) return 'nessuna proposta da decidere'
-  const parti = [[d.schede, 'sulle schede'], [d.citazioni, 'sulle citazioni'], [d.date, 'di date nel testo'],
+  const parti = [[d.conflitti ?? 0, 'di decisioni in conflitto con la fonte'], [d.schede, 'sulle schede'], [d.citazioni, 'sulle citazioni'], [d.date, 'di date nel testo'],
     [d.wikidata ?? 0, 'da archivi esterni'], [d.concordanze ?? 0, 'di concordanze tra documenti'],
     [d.relazioni ?? 0, 'di relazioni da rivedere']]
     .filter(([n]) => n).map(([n, t]) => `${n} ${t}`)
@@ -43,8 +43,9 @@ export function descrivi(d: DaDecidere): string {
 }
 
 // ------------------------------------------------------------------ coda unica (REQ-UI-36)
-/** I tipi della coda, nell'ordine in cui il server li mette: prima quelli che vengono da una persona. */
+/** I tipi della coda, nell'ordine in cui il server li mette: prima i conflitti e quelli che vengono da una persona. */
 export const TIPI_VOCE: { tipo: TipoVoce; nome: string; uno: string }[] = [
+  { tipo: 'conflitto', nome: 'Conflitti', uno: 'conflitto con la fonte' },
   { tipo: 'scheda', nome: 'Schede', uno: 'scheda' },
   { tipo: 'citazione', nome: 'Citazioni', uno: 'citazione' },
   { tipo: 'data', nome: 'Date', uno: 'data nel testo' },
@@ -58,6 +59,7 @@ const anno = (s: string) => s.slice(0, 4)
 /** Una riga che dice di che cosa si tratta, uguale nell'elenco e nel titolo del dettaglio. */
 export function titoloVoce(v: VoceCoda): string {
   switch (v.tipo) {
+    case 'conflitto': return v.dettaglio.descrizione
     case 'scheda': {
       const d = v.dettaglio
       return `${d.entita_scheda.label} ${TIPI_DECISIONE[d.tipo]}${d.bersaglio_scheda ? ` ${d.bersaglio_scheda.label}` : ''}`
@@ -91,13 +93,28 @@ export function titoloVoce(v: VoceCoda): string {
 /** Che cosa propone un archivio esterno: il filtro della casella (REQ-ARR-21). */
 export const DATI_ESTERNI: [string, string][] = [['parentela', 'parentele'], ['carica', 'cariche'], ['evento', 'eventi'],
   ['identificativo', 'identificativi'], ['luogo', 'luoghi']]
-/** I tipi per cui la motivazione serve sempre, anche accettando: date, dati da archivi esterni, concordanze. */
-export const MOTIVO_SEMPRE: ReadonlySet<TipoVoce> = new Set(['data', 'wikidata', 'concordanza'])
+/** I tipi per cui la motivazione serve sempre, anche accettando: conflitti, date, dati da archivi esterni, concordanze. */
+export const MOTIVO_SEMPRE: ReadonlySet<TipoVoce> = new Set(['conflitto', 'data', 'wikidata', 'concordanza'])
 /** Serve la motivazione? Per quei tipi sempre; per gli altri per rifiutare e correggere. */
 export const motivazioneNecessaria = (tipo: TipoVoce, esito: EsitoVoce) => MOTIVO_SEMPRE.has(tipo) || esito !== 'accetta'
 
+/** Come si chiamano le due scelte: di un conflitto (REQ-AGG-05) si tiene la decisione o si segue la fonte. */
+export function verbi(tipo: TipoVoce): { accetta: string; rifiuta: string; accettando: string; rifiutando: string } {
+  if (tipo === 'conflitto') return { accetta: 'Tieni la decisione', rifiuta: 'Segui la fonte', accettando: 'Tenendo la decisione', rifiutando: 'Seguendo la fonte' }
+  const rifiuto = { rifiuta: 'Rifiuta', rifiutando: 'Rifiutando' }
+  return tipo === 'relazione' ? { accetta: 'Convalida', accettando: 'Convalidando', ...rifiuto } : { accetta: 'Accetta', accettando: 'Accettando', ...rifiuto }
+}
+/** Che cosa è stato fatto, detto dopo la decisione. */
+export function fatto(tipo: TipoVoce, esito: EsitoVoce): string {
+  if (tipo === 'conflitto') return esito === 'accetta' ? 'Tenuta la decisione' : 'Seguita la fonte'
+  if (esito === 'accetta') return tipo === 'relazione' ? 'Convalidata' : 'Accettata'
+  return esito === 'rifiuta' ? 'Rifiutata' : 'Corretta'
+}
+
 /** Che cosa cambia, detto prima di decidere (REQ-VAL-G9): per tipo e per esito. */
 export const EFFETTI: Record<TipoVoce, Partial<Record<EsitoVoce, string>>> = {
+  conflitto: { accetta: 'la decisione già presa vale anche sul testo aggiornato, e la fonte cede in questo punto',
+    rifiuta: 'vale ciò che la fonte dice adesso; la decisione resta solo nella versione di prima' },
   scheda: { accetta: 'la decisione entra nella base comune per tutti e la scheda ne conserva la storia',
     rifiuta: 'la base comune non cambia; chi ha proposto legge la motivazione' },
   citazione: { accetta: 'la marcatura del passo cambia e diventa interpretazione dello studioso',
