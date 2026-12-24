@@ -161,7 +161,7 @@ o evento degli archivi esterni.
 | colonna piena | menzione nella fonte: dal testo, dal curatore o da uno studioso |
 | colonna più chiara, a trama | menzione inferita da un modulo o dalla fonte |
 | barra grigia, con il nome dell'archivio | dato di Wikidata o del Norman Sicily Project, che non viene da un passo |
-| fascia dietro alle righe | la vita, secondo l'archivio che vale ([gerarchia-archivi.md](gerarchia-archivi.md)) |
+| fascia dietro alle barre | la vita, secondo l'archivio che vale ([gerarchia-archivi.md](gerarchia-archivi.md)) |
 
 - Le menzioni seguono le date proprie dei documenti, mai quelle ereditate ([date-ereditate.md](date-ereditate.md)). Un atto
   datato a più anni pesa per la sua parte. Le menzioni rifiutate non contano.
@@ -170,7 +170,12 @@ o evento degli archivi esterni.
   sfuma.
 - Cariche ed eventi senza data sono elencati sotto la linea.
 - Lo stesso fatto letto da due proprietà di Wikidata compare una volta. Oltre le dieci righe si apre «Mostra tutte».
-- Le menzioni si leggono anche in tabella, anno per anno.
+- Le menzioni si leggono anche in tabella, anno per anno. Se nessuna è in un documento datato, la loro riga non compare e
+  lo dice la nota in fondo.
+- Ogni voce comincia dagli anni, in colonna, poi il nome, l'archivio e se è una proposta o è stata accettata.
+- Dove la scheda è larga almeno 960 px, le voci stanno a sinistra e le barre a destra. In un riquadro più stretto (telefono,
+  finestra a metà schermo) ogni voce ha la barra subito sotto, su una corsia sua con la vita e gli anni come sfondo, e gli
+  anni si leggono in cima e in fondo. Conta la larghezza della scheda, non quella della finestra.
 
 **Le incoerenze** hanno un triangolo sulla linea e una spiegazione sotto, con i primi cinque documenti da aprire:
 

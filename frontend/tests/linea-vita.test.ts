@@ -78,6 +78,30 @@ describe('REQ-UI-11 la linea nella scheda', () => {
     expect(w.text()).toContain('Senza data, quindi fuori dalla linea: vicario (Wikidata)')
   })
 
+  it('REQ-UI-11 in un riquadro stretto ogni voce ha la sua corsia: anni, nome, archivio, e la vita come sfondo', async () => {
+    const linea = LINEA()
+    const { wrapper: w } = await monta(LineaVita, { linea })
+    const re = w.findAll('.fatti > li').find(x => x.text().includes('re di Sicilia'))!
+    expect(re.text().replace(/\s+/g, ' ')).toBe('1258 – ? re di Sicilia Wikidata proposta')
+    expect(re.element.children[1].classList.contains('campo')).toBe(true)          // la barra segue la sua voce
+    expect(w.findAll('.fatti > li').find(x => x.text().includes('Benevento'))!.text().replace(/\s+/g, ' ')).toBe('1266 battaglia di Benevento Wikidata · accettata')
+    // arco 1229–1303, 75 anni: la vita va dall'inizio del 1232 alla fine del 1266
+    const stile = (w.find('.disegno').element as HTMLElement).style
+    expect(parseFloat(stile.getPropertyValue('--vita-da'))).toBeCloseTo(4, 5)
+    expect(parseFloat(stile.getPropertyValue('--vita-a'))).toBeCloseTo((38 / 75) * 100, 5)
+    // gli anni in cima e in fondo sono gli stessi
+    const [cima, fondo] = w.findAll('.asse')
+    expect(cima.text()).not.toBe('')
+    expect(cima.text()).toBe(fondo.text())
+  })
+
+  it('REQ-UI-11 senza menzioni datate la loro riga non c\'è e lo dice la nota', async () => {
+    const linea = LINEA({ incoerenze: [], menzioni: { serie: [], senza_data: 663, di_un_defunto: 0 } })
+    const { wrapper: w } = await monta(LineaVita, { linea })
+    expect(w.find('.menzioni').exists()).toBe(false)
+    expect(w.find('.note').text()).toContain('Nessuna menzione in documenti datati. 663 menzioni sono in documenti senza data.')
+  })
+
   it('REQ-UI-11 le incoerenze hanno un segno sulla linea e una spiegazione con i documenti', async () => {
     const linea = LINEA()
     const { wrapper: w } = await monta(LineaVita, { linea })
