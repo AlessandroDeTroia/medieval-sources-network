@@ -245,7 +245,7 @@ sezioni:
   - id: ESP
     titolo: Esportazione e pubblicazione
     requisiti:
-      - {id: REQ-ESP-01, stato: parziale, titolo: "Reti in GraphML, GEXF e CSV (formati multistrato previsti)"}
+      - {id: REQ-ESP-01, stato: implementato, titolo: "Reti in GraphML, GEXF e CSV e, con i livelli delle relazioni accesi, nei formati a più livelli (GraphML e CSV con un legame per livello, muxViz, multinet): la rete com'è disegnata in Esplora o una rete salvata; per ora solo a chi ha un account, con il controllo nel server (docs/esporta.md)"}
       - {id: REQ-ESP-02, stato: implementato, titolo: "Risultati delle misure in JSON tramite API"}
       - {id: REQ-ESP-03, stato: previsto, titolo: "RDF in Turtle e JSON-LD generato dall'archivio (per le persone, corrispondenza con il modello SNAP:DRGN: attestazioni, nomi, legami tra persone come nodi propri, riconduzioni con il motivo dichiarato: Bodard 2021; docs/bibliografia-medievalsna.md)"}
       - {id: REQ-ESP-04, stato: previsto, titolo: "Annotazioni in TEI stand-off"}

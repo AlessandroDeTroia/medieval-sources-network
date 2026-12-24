@@ -29,6 +29,7 @@ nelle citazioni di Esplora è quella di [CITATION.cff](CITATION.cff). Lo stato d
 - La scelta della lingua ha l'aspetto degli altri comandi della testata: un globo con la sigla e una tendina, con la spunta sulla lingua in uso.
 - «Nomi e date non marcati» riconosce anche nomi mai visti: impara dalle edizioni già marcate, misura quanto sbaglia e propone una scheda nuova per ogni nome, da decidere in Amministrazione → Proposte ([docs/non-marcati.md](docs/non-marcati.md)).
 - Le date lette nel testo tengono conto dello stile dell'anno (Natività, Incarnazione, bizantino e altri), secondo il luogo o la cancelleria; dove lo stile è incerto la proposta è un intervallo. Le date normalizzate dagli editori non cambiano ([docs/stili-anno.md](docs/stili-anno.md)).
+- Chi ha un account scarica da Esplora la rete com'è disegnata in GraphML, GEXF e CSV e, con i livelli delle relazioni accesi, nei formati a più livelli, anche per muxViz e multinet. Senza account non si scarica più nessuna rete, nemmeno in CSV; citazione, indirizzo e scheda restano aperti a tutti. Nei CSV le colonne `inferite`, `etichetta sorgente` ed `etichetta destinazione` si chiamano ora `menzioni_inferite`, `etichetta_sorgente` ed `etichetta_destinazione`, come nelle reti salvate ([docs/esporta.md](docs/esporta.md)).
 
 ## 0.5.0 – 23 dicembre 2026
 

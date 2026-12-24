@@ -120,7 +120,7 @@ Sulla rete mostrata le misure sono calcolate e dichiarate così:
 
 La **rete salvata** si calcola sempre intera, in un lavoro in coda. Dal 23 dicembre 2026 Esplora non ha più la sezione
 «Reti salvate»: le reti già salvate restano nella base di dati e si riaprono dal loro indirizzo (`/esplora?rete=N`), con
-impronta, verifiche ed esportazione in GraphML e GEXF. Nuove reti si salvano dall'API (`POST /api/esplora/salva/`) o con `manage.py calcola_rete`.
+impronta, verifiche e, per chi ha un account, esportazione (`docs/esporta.md`). Nuove reti si salvano dall'API (`POST /api/esplora/salva/`) o con `manage.py calcola_rete`.
 
 Il risultato di una combinazione resta in cache per sei ore e vale finché i dati non cambiano: ogni modifica a schede,
 fonti, versioni o menzioni lo invalida. Dopo ogni importazione il server prepara l'esplorazione di partenza (tutto il

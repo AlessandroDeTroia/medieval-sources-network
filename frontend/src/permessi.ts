@@ -38,6 +38,10 @@ export function motivoBlocco(chi: Chi, ruolo: Ruolo): string | undefined {
   return r.perche
 }
 
+/** Chi può scaricare una rete da Esplora (REQ-ESP-01): per ora chi ha un account. Il server decide con
+ *  `PuoEsportareReti` in backend/config/accesso.py: per aprire a tutti si cambiano insieme. */
+export const ESPORTARE_RETI: Chi = 'account'
+
 export const PERMESSI_FONTI: Permesso[] = [
   { testo: 'Vedere le edizioni importate, il loro esito e gli indicatori di qualità', chi: 'tutti' },
   { testo: 'Leggere il testo e aprire la revisione di ogni edizione', chi: 'tutti' },

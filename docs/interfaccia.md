@@ -362,7 +362,8 @@ del clic che cosa succederà, e se non succede sa perché
 | Azione | Senza accesso | Con accesso | Amministratore |
 |---|---|---|---|
 | Vedere edizioni, qualità, testo, anomalie, statistiche | sì | sì | sì |
-| Costruire, leggere ed esportare le reti in Esplora | sì | sì | sì |
+| Costruire, leggere e citare le reti in Esplora | sì | sì | sì |
+| Scaricare una rete da Esplora (`esporta.md`) | no | sì | sì |
 | Segnalare che cosa fare di un'anomalia, ritirare la segnalazione | no | sì | sì |
 | Decidere un'anomalia, decidere in blocco | no | no | sì |
 | Ricontrollare un'edizione, rieseguire i controlli | no | no | sì |

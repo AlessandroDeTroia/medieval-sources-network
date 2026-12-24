@@ -11,11 +11,12 @@ from rest_framework.pagination import PageNumberPagination
 from rest_framework.response import Response
 
 from config import coda, pubblico, seo
-from config.accesso import visitatore
+from config.accesso import PuoEsportareReti, visitatore
 
 from apps.networks.models import NetworkCheck, NetworkRun, NetworkSpec
 from apps.notifications.api import AttivitaViewSet, NotificaViewSet
 from apps.networks import explore as exploration
+from apps.networks.esporta import VistaCambiata, esporta_vista
 from apps.networks.services import export_run
 from apps.networks.tasks import compute_network, verify_network
 from apps.factoids import multilivello
@@ -1074,16 +1075,19 @@ class NetworkRunViewSet(viewsets.ReadOnlyModelViewSet):
             payload["verifiche"] = result.get()
         return Response(payload, status=202)
 
-    @action(detail=True)
+    @action(detail=True, permission_classes=[PuoEsportareReti])
     def esporta(self, request, pk=None):
-        """Rete in GraphML, GEXF o CSV (?formato=graphml|gexf|csv-nodi|csv-archi)."""
+        """Rete in GraphML, GEXF o CSV (?formato=graphml|gexf|csv-nodi|csv-archi), per chi ha un account."""
         try:
-            data, content_type, filename = export_run(self.get_object(), request.query_params.get("formato", "graphml"))
+            return _allegato(*export_run(self.get_object(), request.query_params.get("formato", "graphml")))
         except ValueError as exc:
             return Response({"errore": messaggio(exc)}, status=400)
-        response = HttpResponse(data, content_type=content_type)
-        response["Content-Disposition"] = f'attachment; filename="{filename}"'
-        return response
+
+
+def _allegato(data: bytes, content_type: str, filename: str) -> HttpResponse:
+    response = HttpResponse(data, content_type=content_type)
+    response["Content-Disposition"] = f'attachment; filename="{filename}"'
+    return response
 
 
 @api_view(["GET"])
@@ -1166,6 +1170,23 @@ def explore_persons(request):
     try:
         return Response(exploration.search_persons(request.query_params, request.user))
     except exploration.ScopeError as exc:
+        return Response({"errore": messaggio(exc)}, status=400)
+
+
+@api_view(["POST"])
+@permission_classes([PuoEsportareReti])
+def explore_export(request):
+    """La rete disegnata in Esplora, in un file (REQ-ESP-01), per chi ha un account.
+
+    ``formato`` (graphml, gexf, csv-nodi, csv-archi e, con livelli accesi, graphml-livelli, csv-livelli, muxviz,
+    multinet), ``parametri`` di ``explore`` oppure ``rete`` (numero di una rete salvata), ``impronta`` della rete che si
+    vede, ``nodi`` disegnati (senza: tutti), ``peso_minimo`` dei legami, ``ponte`` (valori calcolati dal browser).
+    È un POST perché l'elenco dei nodi non sta in un indirizzo; non cambia nulla."""
+    try:
+        return _allegato(*esporta_vista(request.data, request.user))
+    except VistaCambiata as exc:
+        return Response({"errore": messaggio(exc)}, status=409)
+    except ValueError as exc:
         return Response({"errore": messaggio(exc)}, status=400)
 
 

@@ -716,6 +716,33 @@ export async function post<T>(path: string, body: unknown): Promise<T> {
   return data as T
 }
 
+/** Una rete da scaricare (REQ-ESP-01): la vista di Esplora com'è, o una rete salvata, con ciò che i filtri lasciano sul disegno. */
+export interface RichiestaRete {
+  formato: string
+  parametri?: Record<string, string>
+  rete?: number
+  impronta?: string
+  /** i nodi disegnati; senza, tutti */
+  nodi?: number[]
+  peso_minimo?: number
+  ponte?: Record<string, number>
+}
+/** Un file scritto dal server, con il nome che il server gli dà. */
+export async function scaricaFile(path: string, body: unknown): Promise<{ dati: Blob; nome: string }> {
+  if (STATIC) throw new Error('Nella versione dimostrativa non si scarica.')
+  const res = await fetch(`/api/${path}`, {
+    method: 'POST', credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrf() }, body: JSON.stringify(body),
+  })
+  controlla401(res)
+  if (!res.ok) {
+    const dati = await res.json().catch(() => ({})) as { errore?: string }
+    // 403 senza un motivo del server: la sessione è scaduta mentre la pagina era aperta
+    throw new ErroreApi(res.status, dati.errore ? traduciTesto(dati.errore) : res.status === 403 ? 'Per scaricare la rete serve un account.' : `${res.status}`)
+  }
+  return { dati: await res.blob(), nome: res.headers.get('Content-Disposition')?.match(/filename="([^"]+)"/)?.[1] ?? 'rete' }
+}
+
 export async function modifica<T>(path: string, body: unknown): Promise<T> {
   if (STATIC) throw new Error('Nella versione dimostrativa le modifiche sono disattivate.')
   const res = await fetch(`/api/${path}`, {

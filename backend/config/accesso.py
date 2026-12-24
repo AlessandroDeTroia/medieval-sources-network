@@ -141,6 +141,11 @@ def sessione(request):
     return Response(_stato(request))
 
 
+class PuoEsportareReti(permissions.IsAuthenticated):
+    """Chi può scaricare una rete (REQ-ESP-01): per ora chi ha un account. Per aprire a tutti basta cambiare qui
+    e in ``ESPORTARE_RETI`` di ``frontend/src/permessi.ts``; dove il portale è riservato serve anche ``PUBBLICABILI``."""
+
+
 class TentativiDiAccesso(SimpleRateThrottle):
     """Tentativi di accesso per indirizzo (X-Forwarded-For interpretato secondo NUM_PROXIES)."""
     scope = "accesso"

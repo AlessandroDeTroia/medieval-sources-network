@@ -105,7 +105,7 @@ Chi non ha fatto l'accesso:
 - arriva alla pagina iniziale, «Il progetto» (la presentazione del portale, REQ-UI-49), e nel menu vede solo quella, le
   sezioni aperte e «Accedi»;
 - usa Esplora come chi ha un account, nelle due modalità: domande, filtri, grafo, mappa, linea del tempo, livelli delle
-  relazioni, passi di un legame, misure ed esportazione di ciò che vede;
+  relazioni, passi di un legame, misure, citazione e scheda di ciò che vede; per scaricare la rete serve un account (`esporta.md`);
 - cerca e filtra le schede e legge menzioni, relazioni e dati degli archivi esterni; non vede la sezione «Decisioni» né alcun
   comando per proporre o correggere;
 - vede l'elenco delle fonti con curatori, periodo, contenuto e licenza, e legge il testo delle edizioni la cui licenza lo
