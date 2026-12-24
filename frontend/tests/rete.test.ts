@@ -1,7 +1,7 @@
 // Calcoli sul grafo fatti nel browser: filtri della vista e riquadro «In evidenza» (REQ-ANA-13, REQ-ANA-14).
 import { describe, expect, it } from 'vitest'
 import type { GraphData } from '../src/api'
-import { LAVORO_MASSIMO_TRIANGOLI, componenti, contrasto, evidenze, filtra, gradiETransitivita, raggioNodi, spessoreLegami, spiegazioni, comeTesto, DEFINIZIONI, type Evidenze, type Termine } from '../src/rete'
+import { LAVORO_MASSIMO_TRIANGOLI, componenti, contrasto, evidenze, filtra, gradiETransitivita, opacitaLegami, raggioNodi, spessoreLegami, velato, spiegazioni, comeTesto, DEFINIZIONI, type Evidenze, type Termine } from '../src/rete'
 
 // triangolo 1-2-3 più la coda 3-4, e la coppia staccata 5-6
 const rete: GraphData = {
@@ -179,5 +179,18 @@ describe('Grandezza di nodi e legami', () => {
     expect(s(30)).toBeGreaterThan(3)
     expect(s(1)).toBeLessThan(2)
     expect(spessoreLegami([])(0)).toBeCloseTo(0.9)
+  })
+  it('REQ-UI-61 legami: opachi se pochi, più trasparenti quanti più sono, meno in un riquadro grande', () => {
+    expect(opacitaLegami(40, 800, 500)).toBe(1)
+    expect(opacitaLegami(0, 800, 500)).toBe(1)
+    expect(opacitaLegami(1000, 800, 500)).toBeLessThan(.35)
+    expect(opacitaLegami(5000, 800, 500)).toBeLessThan(opacitaLegami(1000, 800, 500))
+    expect(opacitaLegami(1000, 1200, 800)).toBeGreaterThan(opacitaLegami(1000, 800, 500))
+    expect(opacitaLegami(1e6, 800, 500)).toBeGreaterThan(.05)                       // mai del tutto invisibili
+  })
+  it('REQ-UI-61 un colore velato è già moltiplicato per la sua opacità, come lo somma Sigma', () => {
+    expect(velato('#ff8000', .5)).toBe('#80400080')
+    expect(velato('#ff8000', 1)).toBe('#ff8000')
+    expect(velato('red', .5)).toBe('red')                                           // un colore non esadecimale resta com'è
   })
 })

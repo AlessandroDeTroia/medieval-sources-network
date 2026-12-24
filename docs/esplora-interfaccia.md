@@ -239,7 +239,13 @@ lo stesso grado tutti ne avevano 17. Ora (`raggioNodi` e `spessoreLegami` in `fr
 - il raggio massimo dipende dallo spazio per nodo nel riquadro (tra 8 e 16 punti) e dal **contrasto** dei valori, cioè
   quanto la mediana è lontana dal massimo: con valori tutti uguali si ferma al 30% dell'intervallo;
 - lo spessore dei legami segue lo stesso criterio, e il loro grigio resta chiaro, sullo sfondo
-  rispetto ai nodi: fino a 1500 legami è appena più scuro (10%) di quello del tema;
+  rispetto ai nodi;
+- **più legami ci sono, più sono trasparenti e sottili** (REQ-UI-61, richiesta del 24 dicembre 2026; `opacitaLegami`): fino a
+  una cinquantina, in un riquadro da portatile, sono a tinta piena; con i mille delle sole persone l'opacità è circa un quarto, con i
+  cinquemila di persone, gruppi e luoghi circa un decimo. Dove le linee si sovrappongono il grigio si somma, senza superare quello del
+  tema: si vede dove la rete è fitta. I legami ripetuti più volte nelle fonti restano più visibili (fino a tre volte
+  l'opacità dei più deboli). Anche le relazioni dichiarate si velano quando sono molte. I legami di chi si sceglie, o si
+  indica con il puntatore, tornano più scuri; se resta accesa una parte della rete, l'opacità segue i legami disegnati;
 - fino a 300 nodi, i nodi appena disposti si staccano quanto basta perché non si coprano;
 - grandezze e nomi si ricalcolano quando cambia il riquadro. Le soglie sono scelte di disegno, non misure.
 

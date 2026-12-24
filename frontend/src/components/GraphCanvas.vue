@@ -21,7 +21,7 @@ import circlepack from 'graphology-layout/circlepack'
 import noverlap from 'graphology-layout-noverlap'
 import { CircleHelp } from 'lucide-vue-next'
 import type { GraphData } from '../api'
-import { raggioNodi, spessoreLegami } from '../rete'
+import { opacitaLegami, raggioNodi, spessoreLegami, velato } from '../rete'
 import { cssVar, tema } from '../tema'
 
 const props = defineProps<{
@@ -119,27 +119,56 @@ function stile() {
         : tinta(m.comunita),
     }
   })
-  const spessore = spessoreLegami(props.run.edges.map(e => e[2]))
-  // il grigio dei legami è quello del tema: con pochi legami appena più scuro, perché le linee sottili non si perdano
-  const colore = mescola(c.edge, c.label, g.size <= POCHI_ARCHI ? RINFORZO : 0)
-  // i legami con cui un ponte passa da un gruppo all'altro prendono una punta del suo rosso
-  const passaggio = props.colorBy === 'ponti' ? mescola(c.edge, c.rubric, .5) : null
-  const gruppo = (n: string) => props.run.measures[n]?.comunita ?? 0
-  g.updateEachEdgeAttributes((_e, a, s, t) => {
-    const size = a.soloRelazione ? a.size : spessore(Number(a.weight) || 0)
-    return passaggio && !a.soloRelazione && (ponti.has(s) || ponti.has(t)) && gruppo(s) !== gruppo(t)
-      ? { ...a, color: passaggio, size: Math.max(size, 1.4), zIndex: 1 } : { ...a, color: colore, size, zIndex: 0 }
-  }, REINDICIZZA)
+  tingiLegami()
   // i nomi compaiono per i nodi più grandi di questa rete, qualunque sia la scala; la griglia di Sigma evita che si coprano
   renderer?.setSetting('labelRenderedSizeThreshold', sogliaNomi(massimo))
   massimoRaggio = massimo
   evidenzia()
   renderer?.setSetting('labelColor', { color: c.label })
 }
+/** Colore, opacità e spessore dei legami. */
+function tingiLegami() {
+  if (!g) return
+  const quanti = props.run.edges.length
+  const spessore = spessoreLegami(props.run.edges.map(e => e[2]))
+  const pesoMassimo = props.run.edges.reduce((m, e) => Math.max(m, e[2]), 0) || 1
+  grigi = grigiPer(quanti)
+  // tra molti legami anche le linee si assottigliano: quelle dei legami forti coprirebbero le altre
+  const finezza = .6 + .4 * opacitaPer(quanti)
+  const forza = (peso: unknown) => Math.round((FORZE - 1) * Math.sqrt((Number(peso) || 0) / pesoMassimo))
+  // i legami con cui un ponte passa da un gruppo all'altro prendono una punta del suo rosso
+  const passaggio = props.colorBy === 'ponti' ? velato(mescola(c.edge, c.rubric, .5), .6) : null
+  const ponti = new Set((props.ponti?.primi ?? []).map(String))
+  const gruppo = (n: string) => props.run.measures[n]?.comunita ?? 0
+  g.updateEachEdgeAttributes((_e, a, s, t) => {
+    const size = a.soloRelazione ? a.size : spessore(Number(a.weight) || 0) * finezza
+    return passaggio && !a.soloRelazione && (ponti.has(s) || ponti.has(t)) && gruppo(s) !== gruppo(t)
+      ? { ...a, color: passaggio, size: Math.max(size, 1.4), zIndex: 1 }
+      : { ...a, color: grigi[forza(a.weight)], forza: forza(a.weight), size, zIndex: 0 }
+  }, REINDICIZZA)
+}
 /** Misure del riquadro quando il browser non le dà ancora. */
 const LARGHEZZA = 800, ALTEZZA = 500
-/** Fino a questi legami il grigio del tema si rinforza di poco verso il colore del testo. */
-const POCHI_ARCHI = 1500, RINFORZO = .1
+/** Il grigio dei legami è quello del tema, rinforzato di poco verso il colore del testo perché le linee sottili non si
+ *  perdano; quando diventano trasparenti parte più scuro, così dove si sovrappongono la trama resta visibile. */
+const RINFORZO = .1, RINFORZO_VELATI = .2
+/** Gradini di opacità secondo il peso: tra molti legami restano più visibili quelli ripetuti nelle fonti. */
+const FORZE = 5
+let grigi: string[] = [], grigiAccesi: string[] = []
+const opacitaPer = (quanti: number) => opacitaLegami(quanti, el.value?.clientWidth || LARGHEZZA, el.value?.clientHeight || ALTEZZA)
+/** I grigi, dal legame più debole al più forte, quando nel riquadro se ne disegnano `quanti` (REQ-UI-61). */
+function grigiPer(quanti: number) {
+  const opacita = opacitaPer(quanti)
+  const grigio = mescola(c.edge, c.label, RINFORZO + (RINFORZO_VELATI - RINFORZO) * (1 - opacita))
+  return Array.from({ length: FORZE }, (_, i) => velato(grigio, Math.min(1, opacita * (1 + i / 2))))
+}
+/** I legami di chi si è scelto o indicato: più scuri e mai sotto la metà dell'opacità, leggibili anche in una rete fitta. */
+let grigioVicini = ''
+function preparaVicini(n: string | null | undefined) {
+  if (n && g?.hasNode(n)) grigioVicini = velato(mescola(c.edge, c.label, .3), Math.max(.5, opacitaPer(g.degree(n))))
+}
+/** Opacità delle relazioni dichiarate, secondo quante ne sono accese. */
+let opacitaRelazioni = 1
 let massimoRaggio = 0
 const sogliaNomi = (massimo: number) => Math.min(8, massimo * .55)
 /** Due colori esadecimali mescolati; se uno non è esadecimale resta il primo. */
@@ -156,6 +185,13 @@ function evidenzia() {
   const fuoco = new Set(([] as number[]).concat(props.focus ?? [], props.anelli ?? []).map(String))
   accesi = props.accesi ? new Set(props.accesi.map(String)) : null
   anelli = new Set((props.anelli ?? []).map(String))
+  preparaVicini(props.selected)
+  // con una parte sola della rete accesa i legami disegnati sono meno: l'opacità segue quelli
+  if (accesi) {
+    let quanti = 0
+    g.forEachEdge((_e, a, s, t) => { if (!a.soloRelazione && accesi!.has(s) && accesi!.has(t)) quanti++ })
+    grigiAccesi = grigiPer(quanti)
+  }
   // pochi nomi sempre in vista, perché non si coprano: gli altri compaiono avvicinandosi
   const nominati = new Set(props.colorBy === 'ponti' ? (props.ponti?.primi ?? []).slice(0, 5).map(String) : [])
   // solo i nodi che cambiano: ogni aggiornamento di tutti farebbe rielaborare a Sigma l'intera rete una volta in più
@@ -194,7 +230,7 @@ function edgeReducer(e: string, a: Record<string, unknown>) {
   if (scelto && e === scelto) return { ...a, color: c.accent, size: Math.max(Number(a.size), 4), zIndex: 3 }
   if (sopra.value) {
     if (!g.hasExtremity(e, sopra.value)) return { ...a, hidden: true }
-    return a.relazione ? { ...a, ...trattoRelazione(a, true), zIndex: 2 } : { ...a, size: Math.max(Number(a.size), 1.5) }
+    return a.relazione ? { ...a, ...trattoRelazione(a, true), zIndex: 2 } : { ...a, color: grigioVicini, size: Math.max(Number(a.size), 1.5) }
   }
   if (a.relazione) {                       // con un nodo o un legame scelto restano solo le relazioni dei suoi nodi
     if (scelto && props.legame && !g.hasExtremity(e, String(props.legame[0])) && !g.hasExtremity(e, String(props.legame[1]))) return { ...a, hidden: true }
@@ -204,7 +240,8 @@ function edgeReducer(e: string, a: Record<string, unknown>) {
     return { ...a, ...trattoRelazione(a, inPrimoPiano), zIndex: a.inferita ? 1 : 2 }
   }
   if (accesi && !(accesi.has(g.source(e)) && accesi.has(g.target(e)))) return { ...a, hidden: true }
-  return a
+  if (props.selected && g.hasNode(props.selected) && g.hasExtremity(e, props.selected)) return { ...a, color: grigioVicini }
+  return accesi && !a.zIndex ? { ...a, color: grigiAccesi[Number(a.forza) || 0] } : a
 }
 
 /** Colore e spessore di una relazione (REQ-UI-43): il colore del livello sfumato verso lo sfondo, di più se la relazione è
@@ -212,7 +249,8 @@ function edgeReducer(e: string, a: Record<string, unknown>) {
 function trattoRelazione(a: Record<string, unknown>, inPrimoPiano: boolean) {
   const sfuma = inPrimoPiano ? (a.inferita ? .45 : 0) : a.inferita ? .7 : .5
   const [minimo, massimo] = inPrimoPiano ? [1.4, 2.4] : a.inferita ? [.7, 1] : [.9, 1.3]
-  return { color: mescola(String(a.relazione), c.surface, sfuma), size: Math.min(massimo, Math.max(minimo, Number(a.size))) }
+  const colore = mescola(String(a.relazione), c.surface, sfuma)
+  return { color: inPrimoPiano ? colore : velato(colore, opacitaRelazioni), size: Math.min(massimo, Math.max(minimo, Number(a.size))) }
 }
 /** L'arco del legame scelto, se è nel grafo. */
 let scelto: string | null = null
@@ -259,6 +297,7 @@ function cerchiaMorti(r: Sigma, tela: HTMLCanvasElement) {
  *  un arco in più, senza peso (non tira i nodi nelle forze). Togliendo le relazioni la rete torna com'era. */
 function applicaRelazioni() {
   if (!g) return
+  opacitaRelazioni = Math.max(.35, opacitaPer(props.relazioni?.length ?? 0))
   const aggiunti: string[] = []
   g.forEachEdge((e, a) => { if (a.soloRelazione) aggiunti.push(e) })
   for (const e of aggiunti) g.dropEdge(e)
@@ -422,10 +461,10 @@ function collegaEventi(r: Sigma) {
   r.on('enterEdge', () => { if (el.value) el.value.style.cursor = 'pointer' })
   r.on('leaveEdge', () => { if (el.value) el.value.style.cursor = '' })
   // il dito non «passa sopra»: senza questo, dopo uno spostamento la rete resterebbe spenta attorno al nodo di partenza
-  r.on('enterNode', ({ node, event }) => { if (colDito(event)) return; sopra.value = node; vicini = new Set(g?.neighbors(node) ?? []); r.refresh({ skipIndexation: true, schedule: true }) })
+  r.on('enterNode', ({ node, event }) => { if (colDito(event)) return; sopra.value = node; preparaVicini(node); vicini = new Set(g?.neighbors(node) ?? []); r.refresh({ skipIndexation: true, schedule: true }) })
   r.on('leaveNode', () => {
     if (sopra.value === null) return                  // col dito nessun nodo era in primo piano: niente da ridisegnare
-    sopra.value = null; vicini = new Set(); r.refresh({ skipIndexation: true, schedule: true })
+    sopra.value = null; preparaVicini(props.selected); vicini = new Set(); r.refresh({ skipIndexation: true, schedule: true })
   })
   // trascinare un nodo: la cornice resta ferma mentre lo si sposta
   r.on('downNode', ({ node, event }) => {

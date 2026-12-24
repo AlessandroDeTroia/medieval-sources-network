@@ -6,6 +6,7 @@ import { animateNodes } from 'sigma/utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import GraphCanvas from '../src/components/GraphCanvas.vue'
 import type { GraphData } from '../src/api'
+import { spessoreLegami } from '../src/rete'
 import * as d from './dati'
 
 // Supervisore finto di ForceAtlas2 nel Web Worker: registra il grafo su cui lavora; il test fa le «iterazioni»
@@ -243,6 +244,33 @@ describe('Grafo: muovere la rete', () => {
     await w.setProps({ relazioni: null })
     expect(avvisi.length).toBeGreaterThan(0)
     expect(avvisi.every(x => (x as string[] | undefined)?.includes('zIndex'))).toBe(true)
+  })
+
+  it('REQ-UI-61 con molti legami le linee diventano trasparenti e sottili, i legami forti e quelli di chi si sceglie restano leggibili', async () => {
+    const n = 60, nodi = Array.from({ length: n }, (_, i) => [i, `N${i}`, 1, 'person', 0] as GraphData['nodes'][number])
+    const archi: GraphData['edges'] = []
+    for (let a = 0; a < n; a++) for (let b = a + 1; b < n; b++) archi.push([a, b, a === 0 && b === 1 ? 20 : 1])
+    const measures = Object.fromEntries(nodi.map(([id]) => [String(id), d.rete.measures['11']]))
+    const opaco = (c: unknown) => String(c).length === 9 ? parseInt(String(c).slice(7), 16) / 255 : 1
+    const w = monta({ sha256: '9'.repeat(64), nodes: nodi, edges: archi, measures })
+    const s = ultima(), g = s.graph as unknown as Grafo & { getEdgeAttributes: (e: string) => Attr }
+    const arco = (a: string, b: string) => s.settings.edgeReducer(g.edge(a, b), g.getEdgeAttributes(g.edge(a, b)))
+    expect(opaco(arco('2', '3').color)).toBeLessThan(.4)
+    expect(opaco(arco('0', '1').color)).toBeGreaterThan(1.8 * opaco(arco('2', '3').color))      // il legame più ripetuto
+    expect(Number(arco('2', '3').size)).toBeLessThan(.8 * spessoreLegami(archi.map(e => e[2]))(1))
+    await w.setProps({ selected: '2' })
+    expect(opaco(arco('2', '3').color)).toBeGreaterThanOrEqual(.49)
+    expect(opaco(arco('4', '5').color)).toBeLessThan(.4)
+    s.handlers.enterNode({ node: '4' })
+    expect(opaco(arco('4', '5').color)).toBeGreaterThanOrEqual(.49)
+    s.handlers.leaveNode({ node: '4' })
+    await w.setProps({ selected: null, accesi: [5, 6, 7] })                          // tre legami soli: tornano pieni
+    expect(opaco(arco('5', '6').color)).toBe(1)
+    expect(arco('5', '9').hidden).toBe(true)
+    // una rete piccola resta com'era, a tinta piena
+    monta(d.rete)
+    const s2 = ultima(), g2 = s2.graph as unknown as typeof g
+    expect(opaco(g2.getEdgeAttributes(g2.edge('11', '12')).color)).toBe(1)
   })
 
   it('REQ-ANA-17 un clic su un legame lo sceglie e lo mette in risalto; le relazioni inferite a tinta chiara', async () => {

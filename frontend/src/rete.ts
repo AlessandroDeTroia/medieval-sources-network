@@ -89,6 +89,21 @@ export function spessoreLegami(pesi: number[]): (peso: number) => number {
   return w => 0.9 + 3.6 * c * (max > 0 ? Math.sqrt(Math.max(0, w) / max) : 0)
 }
 
+/** Opacità dei legami (REQ-UI-61): piena finché sono pochi, poi cala con la radice di quanti ne cadono nel riquadro. Dove le
+ *  linee si sovrappongono il grigio si somma: si vede dove la rete è fitta senza che diventi una macchia sola.
+ *  Le costanti sono scelte di disegno, guardate sulle reti del portale. */
+export function opacitaLegami(quanti: number, larghezza: number, altezza: number): number {
+  const pieni = 90 * Math.min(2.5, Math.max(.5, (larghezza * altezza) / (800 * 500)))
+  return Math.max(.08, Math.min(1, Math.sqrt(pieni / Math.max(1, quanti))))
+}
+/** Un colore esadecimale reso trasparente per Sigma, che somma i colori già moltiplicati per la loro opacità. */
+export function velato(colore: string, opacita: number): string {
+  const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(colore.trim())
+  if (!m || opacita >= 1) return colore
+  const due = (x: number) => Math.round(x).toString(16).padStart(2, '0')
+  return `#${m.slice(1).map(h => due(parseInt(h, 16) * opacita)).join('')}${due(255 * opacita)}`
+}
+
 export interface VoceEvidenza { id: number; label: string; valore: number }
 export interface Evidenze {
   nodi: number; archi: number; densita: number; gradoMedio: number

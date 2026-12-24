@@ -10,6 +10,7 @@ nelle citazioni di Esplora è quella di [CITATION.cff](CITATION.cff). Lo stato d
 - Esplora si apre con rete e mappa affiancate; una vista scelta resta nell'indirizzo.
 - I comandi per riposizionare i nodi della rete ci sono anche nella modalità base.
 - Le sezioni di Esplora si allargano e si restringono trascinandone i bordi, e il browser ricorda le misure; al computer rete e mappa partono più grandi.
+- Nella rete di Esplora i legami diventano più trasparenti e sottili quando sono tanti; quelli più ripetuti nelle fonti, e quelli di chi si sceglie, restano leggibili.
 - Esplora sul telefono: la rete si vede subito, con la mappa appena sotto; filtri e scheda di chi si tocca si aprono in un foglio sopra il disegno, i nodi si scelgono col dito.
 - Esplora risponde più in fretta: scelta una persona o un luogo, grafo e mappa si aggiornano insieme in circa 50 millesimi di secondo sul computer; sul telefono il tempo scende di circa un terzo ([docs/persone-e-luoghi.md](docs/persone-e-luoghi.md)).
 - Con il portale riservato si possono aprire a tutti, in sola lettura, anche le schede e le fonti con il lettore: `MSN_SEZIONI_PUBBLICHE=esplora,schede,fonti`. Ai visitatori non escono note, nomi di revisori, proposte e dati rifiutati; il testo intero si legge solo se la licenza dell'edizione lo permette. Le schede aperte entrano nei motori di ricerca, tranne quelle quasi vuote (`MSN_INDICE_MENZIONI`).
