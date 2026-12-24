@@ -22,6 +22,7 @@ nelle citazioni di Esplora è quella di [CITATION.cff](CITATION.cff). Lo stato d
 - Il lettore mostra in testa titolo, curatori, licenza e rimando all'edizione.
 - Nuovi controlli sui dati che si contraddicono: genealogie in cerchio, relazioni che si escludono, più padri per la stessa persona, date di vita incompatibili tra parenti, luoghi con coordinate lontane da dove il nome o i passi li mettono. In Revisione ogni caso apre le schede collegate e i passi da leggere ([docs/coerenza-dati.md](docs/coerenza-dati.md)).
 - La cache ha un tetto di memoria (`MSN_CACHE_MEMORIA`, 512 MB).
+- Si importano anche le edizioni con un codice più lungo di 50 caratteri: in Textor sono 464. L'aggiornamento allunga una colonna della base, senza toccare i dati.
 - Motori di ricerca: la presentazione del progetto si legge anche senza JavaScript, i collegamenti condivisi hanno un'immagine, il DOI è nei dati strutturati, gli indirizzi inesistenti rispondono 404 e il `noindex` delle pagine di servizio si può leggere. Interfaccia e backend vanno ricostruiti insieme: `docker compose up -d --build`.
 - Le pagine non si spostano più mentre si aprono.
 - Esito delle proposte a Textor letto nel formato delle risposte vere: una proposta chiusa dai curatori non si chiede più ogni notte, l'avviso arriva solo se una voce è stata decisa, e si vede se i curatori l'hanno modificata e quando.
