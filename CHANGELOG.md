@@ -7,6 +7,7 @@ nelle citazioni di Esplora è quella di [CITATION.cff](CITATION.cff). Lo stato d
 
 ## Dopo la 0.5.0
 
+- Esplora, «Che cosa vuoi capire?»: «Tempo» dice chi sta al centro periodo per periodo e chi vi entra; «Luoghi» dice quali luoghi legano più persone e accende la rete tra luoghi; «Relazioni» mette in risalto chi ha più relazioni dichiarate. Gli indirizzi salvati restano validi.
 - Esplora si apre con rete e mappa affiancate; una vista scelta resta nell'indirizzo.
 - I comandi per riposizionare i nodi della rete ci sono anche nella modalità base.
 - Le sezioni di Esplora si allargano e si restringono trascinandone i bordi, e il browser ricorda le misure; al computer rete e mappa partono più grandi.

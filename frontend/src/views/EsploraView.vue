@@ -36,8 +36,9 @@ import {
   COPRESENZA_LUOGO, descriviTipi, descriviVita, legamiPersonaLuogo, morteNelPeriodo, lettura, livelliDi, luoghiInVista, luoghiPerTipo, analisiAmmessa, matriceAmmessa, misuraDellaDomanda, personePerTipo,
   relazioniNellaRete, reteSuperata, senzaNodo, tipoPrincipale,
   vistaDaIndirizzo, vistaEffettiva, vistaInIndirizzo,
-  type Domanda, type PerTipo, type RelazioniAmbito, type FaseAggiornamento, type Impronta, type Modo, type Mostra, type OrdineMatrice, type StatoVista,
+  type Domanda, type PerTipo, type RelazioniAmbito, type FaseAggiornamento, type Impronta, type Modo, type Mostra, type OrdineMatrice, type StatoVista, type LuoghiInLettura,
 } from '../esplora'
+import { ambitoDocumentato } from '../documentazione'
 import { NOMI_ARCHIVIO } from '../etichette'
 import TermineSpiegato from '../components/TermineSpiegato.vue'
 import ScegliFonti from '../components/ScegliFonti.vue'
@@ -357,16 +358,32 @@ function scegliModo(m: Modo) {
     vista.pesoMinimo = 0; vista.soloComponentePrincipale = false; massimoScelto.value = null
   }
 }
+// Ciò che una domanda ha acceso da sé, livelli delle relazioni o rete tra luoghi, si spegne passando a un'altra, se nel
+// frattempo non lo si è cambiato: ogni domanda riparte dalla stessa rete (REQ-UI-63).
+let livelliDellaDomanda = '', reteDellaDomanda = false
+const statoDeiLivelli = () => JSON.stringify([[...(q.livelli ?? [])].sort(), q.copresenza !== false, q.pesi ?? {}])
+function spegniDellaDomanda(d: Domanda) {
+  if (d !== 'legami' && livelliDellaDomanda) {
+    if (livelliDellaDomanda === statoDeiLivelli()) cambiaLivelli({ livelli: [], copresenza: true, pesi: q.pesi ?? {} })
+    livelliDellaDomanda = ''
+  }
+  if (d !== 'dove' && reteDellaDomanda) {
+    if (vs.reteLuoghi === 'auto') { vs.reteLuoghi = null; coppiaLuoghi.value = null }
+    reteDellaDomanda = false
+  }
+}
 function scegliDomanda(d: Domanda) {
+  spegniDellaDomanda(d)
+  if (d === 'dove' && vs.domanda !== 'dove' && !vs.reteLuoghi) { vs.reteLuoghi = 'auto'; reteDellaDomanda = true }
   vs.domanda = d
   // «Relazioni» accende i livelli che hanno relazioni nell'ambito, se nessuno è acceso; si spengono dalla legenda
   if (d === 'legami' && !STATIC && !q.livelli?.length) {
     const con = disponibili.value.filter(l => l.coppie > 0).map(l => l.codice)
-    if (con.length) cambiaLivelli({ livelli: con, copresenza: true, pesi: q.pesi ?? {} })
+    if (con.length) { cambiaLivelli({ livelli: con, copresenza: true, pesi: q.pesi ?? {} }); livelliDellaDomanda = statoDeiLivelli() }
   }
   pannello.value = 'lettura'
   if (d === 'tempo') tempoAperto.value = true
-  if (d === 'dove' && !conMappa.value) vs.mostra = 'insieme'          // «Dove» senza la mappa non direbbe nulla
+  if (d === 'dove' && !conMappa.value) vs.mostra = 'insieme'          // «Luoghi» senza la mappa non direbbe nulla
 }
 const vistaEff = computed<Mostra>(() => vistaEffettiva(vs.mostra, vs.modo, vs.domanda))
 const visteDisponibili = computed(() => VISTE.filter(v => (v.id !== 'matrice' || matriceAmmessa(vs.modo, vs.domanda)) && (v.id !== 'analisi' || analisiAmmessa(vs.modo))))
@@ -405,7 +422,7 @@ async function explore() {
 
 // ------------------------------------------------------------------ persone e luoghi (REQ-ANA-22)
 // I legami persona–luogo vengono dalla rete a due tipi di nodi dello stesso ambito, periodo e unità, senza la rete
-// ego: servono i luoghi di ogni persona disegnata. Si chiedono solo quando servono (mappa, «Dove», un nodo scelto).
+// ego: servono i luoghi di ogni persona disegnata. Si chiedono solo quando servono (mappa, «Luoghi», un nodo scelto).
 const collegamenti = ref<Exploration | null>(null)
 const collegamentiSenzaPeriodo = ref(false)
 let chiaveCollegamenti = ''
@@ -633,11 +650,28 @@ const nodiConLegami = computed(() => adj.value ? [...adj.value.vicini.values()].
 const letturaDomanda = computed(() => visibile.value ? lettura(vs.domanda, visibile.value, {
   unita: q.unita, persone: soloPersone.value, esplorazione: result.value, dal: q.dal, al: q.al, scelte: q.persone, ponti: ponti.value,
   relazioni: relazioni.value, legami: !result.value?.livelli?.accesi.length ? 'testo' : result.value.livelli.copresenza ? 'entrambi' : 'relazioni',
+  luoghi: luoghiInLettura.value, perPeriodi: centriPeriodi.value.length > 0,
 }) : null)
 const voceDomanda = computed(() => DOMANDE.find(d => d.id === vs.domanda)!)
-const primiDomanda = computed(() => (letturaDomanda.value?.primi ?? []).filter(p => !p.luogo).slice(0, 3).map(p => p.id))
+const guidaDomanda = computed(() => !avanzata.value || (vs.domanda === 'ponte' && colore.value === 'ponti') ? voceDomanda.value.guida : voceDomanda.value.guidaAvanzata ?? '')
+/** «Tempo»: chi sta al centro nei diversi periodi, dal riquadro della documentazione; vale finché non cambia l'ambito. */
+const centriPeriodi = ref<number[]>([])
+watch(() => JSON.stringify([vs.domanda, ambitoDocumentato(exploreParams(q))]), () => { centriPeriodi.value = [] })
+const primiDomanda = computed(() => vs.domanda === 'tempo' && centriPeriodi.value.length ? centriPeriodi.value
+  : vs.domanda === 'dove' ? (luoghiInLettura.value?.chi ?? []).filter(x => x.luoghi > 0).slice(0, 3).map(x => x.id)
+  : (letturaDomanda.value?.primi ?? []).filter(p => !p.luogo).slice(0, 3).map(p => p.id))
 const misuraBase = computed(() => misuraDellaDomanda(vs.domanda))
 const dimensione = computed(() => avanzata.value ? sizeBy.value : misuraBase.value)
+/** Nella base la grandezza segue la domanda anche dove non è una misura della rete: relazioni dichiarate, luoghi (REQ-UI-63). */
+const valoriDomanda = computed<Map<number, number> | null>(() => {
+  if (avanzata.value) return null
+  if (vs.domanda === 'legami' && relazioniDisegnate.value.length) {
+    const out = new Map<number, number>()
+    for (const l of relazioniDisegnate.value) for (const id of [l.a, l.b]) out.set(id, (out.get(id) ?? 0) + 1)
+    return out
+  }
+  return vs.domanda === 'dove' && luoghiInLettura.value ? new Map(luoghiInLettura.value.chi.map(x => [x.id, x.luoghi])) : null
+})
 const colore = computed(() => avanzata.value ? colorBy.value : vs.domanda === 'gruppi' ? 'comunita' : vs.domanda === 'ponte' ? 'ponti' : 'evidenza')
 // nell'avanzata «Ponti» propone il suo disegno; lasciando la domanda tornano le scelte di prima, se non sono state cambiate
 let disegnoPrima: { size: string; color: string } | null = null
@@ -863,9 +897,19 @@ const coloriMappa = computed<Record<number, string>>(() => ({
 const rilievoMappa = computed(() => [...legamiDeiLuoghi.value.entries()].filter(([, t]) => tipoPrincipale(t) !== COPRESENZA_LUOGO).map(([id]) => id))
 // Rete tra luoghi (REQ-ANA-04): luoghi uniti dalle persone legate a entrambi, con gli stessi filtri e tipi di legame della mappa.
 const conReteLuoghi = computed(() => !!vs.reteLuoghi)
-const personeELuoghi = computed(() => conReteLuoghi.value && conMappa.value
-  ? luoghiDellePersone(legamiPL.value, legamiTipizzati.value, tipiLuogoAccesi.value, new Set(luoghiMappa.value.map(l => l.id))) : new Map<number, Set<number>>())
-const tuttiLegamiLuoghi = computed(() => legamiTraLuoghi(personeELuoghi.value))
+const luoghiDiOgnuno = computed(() => luoghiDellePersone(legamiPL.value, legamiTipizzati.value, tipiLuogoAccesi.value, new Set(luoghiMappa.value.map(l => l.id))))
+const legamiDiLuoghi = computed(() => legamiTraLuoghi(luoghiDiOgnuno.value))
+const personeELuoghi = computed(() => conReteLuoghi.value && conMappa.value ? luoghiDiOgnuno.value : new Map<number, Set<number>>())
+const tuttiLegamiLuoghi = computed(() => conReteLuoghi.value && conMappa.value ? legamiDiLuoghi.value : [])
+/** Per la lettura di «Luoghi»: persone per luogo, luoghi uniti, chi è legato a più luoghi tra le persone disegnate. */
+const luoghiInLettura = computed<LuoghiInLettura | null>(() => {
+  if (vs.domanda !== 'dove' || !luoghiDiOgnuno.value.size) return null
+  const persone = new Map<number, number>()
+  for (const suoi of luoghiDiOgnuno.value.values()) for (const l of suoi) persone.set(l, (persone.get(l) ?? 0) + 1)
+  const chi = (visibile.value?.nodes ?? []).flatMap(([id, label]) => { const n = luoghiDiOgnuno.value.get(id)?.size; return n ? [{ id, label, luoghi: n }] : [] })
+    .sort((a, b) => b.luoghi - a.luoghi || a.label.localeCompare(b.label, LOCALE))
+  return { persone, legami: legamiDiLuoghi.value, nome: nomeLuogo, chi }
+})
 /** Quelli disegnati: di tutta la mappa, del luogo scelto, o tra i luoghi della persona scelta. */
 const reteLuoghi = computed(() => legamiDaDisegnare(tuttiLegamiLuoghi.value, typeof vs.reteLuoghi === 'number' ? vs.reteLuoghi : null,
   luogo.value, chiSullaMappa.value.length ? new Set(luoghiLegati.value.keys()) : null))
@@ -1010,6 +1054,7 @@ async function ripristina(p: Passo | null) {
   navigando = true
   Object.assign(q, parseExplore(p.q))
   Object.assign(vs, p.vs)
+  livelliDellaDomanda = ''; reteDellaDomanda = false
   selected.value = p.sel; luogo.value = p.luogo; senza.value = p.senza; ordineMatrice.value = p.ordine
   notaModo.value = ''
   quantiIndietro.value = cronologia.storia.length; quantiAvanti.value = cronologia.futuro.length
@@ -1511,7 +1556,7 @@ onBeforeUnmount(() => {
       <template v-if="graph">
         <div class="viste-corpo" :class="[vistaEff, { superata }]" :inert="superata || undefined">
           <div v-if="conGrafo" class="riquadro-grafo">
-            <GraphCanvas v-if="visibile?.nodes.length" ref="grafo" :riempi="aSchermo || telefono" :tocco="telefono" senza-schermo :run="visibile" :size-by="dimensione" :color-by="colore" :focus="q.persone" :selected="selected"
+            <GraphCanvas v-if="visibile?.nodes.length" ref="grafo" :riempi="aSchermo || telefono" :tocco="telefono" senza-schermo :run="visibile" :size-by="dimensione" :valori="valoriDomanda" :color-by="colore" :focus="q.persone" :selected="selected"
                          :accesi="accesiGrafo" :anelli="comuni" :primi="primiDomanda" :ponti="pontiNelGrafo" :relazioni="archiRelazione"
                          :fissa="fissa" :legame="legameScelto" :morti="mortiNelPeriodo" @select="scegliNodo" @deselect="sfondo" @non-trovato="cercaFuori" @select-edge="scegliLegame">
               <!-- i tipi di legame si accendono e si spengono sul disegno, come sulla mappa -->
@@ -1843,9 +1888,9 @@ onBeforeUnmount(() => {
         <template v-if="pannello === 'lettura'">
           <template v-if="letturaDomanda">
             <h2 class="rubrica">{{ letturaDomanda.titolo }}</h2>
-            <p v-if="!avanzata || vs.domanda === 'legami' || (vs.domanda === 'ponte' && colore === 'ponti')" class="guida-domanda small">{{ voceDomanda.guida }}</p>
+            <p v-if="guidaDomanda" class="guida-domanda small">{{ guidaDomanda }}</p>
             <DocumentazioneRete v-if="(vs.domanda === 'tempo' || vs.domanda === 'centro') && !saved" :parametri="exploreParams(q)" :periodi="vs.domanda === 'tempo'"
-                                @scegli="scegliNodo(String($event))" />
+                                @scegli="scegliNodo(String($event))" @periodo="setPeriod" @centri="centriPeriodi = $event" />
             <p v-for="(f, i) in letturaDomanda.frasi" :key="i" class="frase">{{ f }}</p>
             <template v-if="letturaDomanda.primi.length">
               <p class="muted small titolo-primi">{{ letturaDomanda.titoloPrimi }}</p>
