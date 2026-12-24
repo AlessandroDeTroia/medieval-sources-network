@@ -1358,6 +1358,17 @@ describe('Esplora, banco di lavoro', () => {
     expect(wrapper.find('.conta-luoghi').text()).toBe('1 di 3 legami')
     expect(wrapper.find('.significato-rete-luoghi').text()).toContain('non dice che tra i luoghi ci fosse una strada, un viaggio o un rapporto')
 
+    // REQ-ANA-04 a riquadro chiuso resta solo il numero: soglia e conteggio per esteso coprivano la mappa
+    const testa = () => wrapper.find('.testa-pannello'), breve = () => wrapper.find('.soglia-breve')
+    expect(testa().attributes('aria-expanded')).toBe('false')
+    expect(breve().text()).toBe('≥ 2')
+    expect(breve().attributes('aria-label')).toBe('Persone in comune, almeno 2 · 1 di 3 legami')
+    expect(wrapper.find('#pannello-mappa-corpo').attributes('style')).toContain('display: none')
+    expect(wrapper.find('#pannello-mappa-corpo .rete-luoghi input').exists()).toBe(true)   // sta dentro ciò che si chiude
+    await breve().trigger('click')
+    expect(testa().attributes('aria-expanded')).toBe('true')
+    expect(breve().exists()).toBe(false)
+
     // soglia a mano, nell'indirizzo, e ritorno all'automatica
     const soglia = () => wrapper.find('.rete-luoghi input')
     await soglia().setValue('1')

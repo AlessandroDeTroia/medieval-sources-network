@@ -157,8 +157,8 @@ unisce con una linea i luoghi che hanno persone in comune. All'inizio è spenta;
 - La proiezione unisce tra loro tutti i luoghi di una persona. Sul portale intero, il 23 dicembre 2026, 445 luoghi e 407
   persone danno 17.907 coppie, e 13.248 poggiano su una persona sola; Manfredi, legato a 152 luoghi, da solo ne tocca 11.476. Per
   questo si parte da almeno due persone in comune e la **soglia automatica** sale finché restano al massimo 100 legami (sul
-  portale intero: 10 persone, 90 legami). Il numero si cambia nel riquadro; sotto è scritto quanti legami si vedono su
-  quanti. Oltre 1.500 si disegnano solo i più forti, e lo si dice. I due limiti sono scelte nostre di leggibilità, non
+  portale intero: 10 persone, 90 legami). Il numero si cambia nel riquadro aperto, dove è scritto anche quanti legami si vedono su
+  quanti; a riquadro chiuso resta solo il numero («≥ 10»), perché la mappa sia libera, e un clic lo apre. Oltre 1.500 si disegnano solo i più forti, e lo si dice. I due limiti sono scelte nostre di leggibilità, non
   valori dalla letteratura.
 - Una soglia alta favorisce i luoghi molto citati e le regioni. Per un luogo minore si **sceglie il luogo**: restano i suoi
   legami, tutti se sono al massimo 100, e il pannello elenca i più forti. Scelta una persona, restano i legami tra i suoi luoghi.

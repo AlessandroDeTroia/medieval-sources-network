@@ -869,6 +869,8 @@ const tuttiLegamiLuoghi = computed(() => legamiTraLuoghi(personeELuoghi.value))
 /** Quelli disegnati: di tutta la mappa, del luogo scelto, o tra i luoghi della persona scelta. */
 const reteLuoghi = computed(() => legamiDaDisegnare(tuttiLegamiLuoghi.value, typeof vs.reteLuoghi === 'number' ? vs.reteLuoghi : null,
   luogo.value, chiSullaMappa.value.length ? new Set(luoghiLegati.value.keys()) : null))
+const quantiLegamiLuoghi = computed(() => tr('{0} di {1}', { 0: num(reteLuoghi.value.legami.length), 1: volte(reteLuoghi.value.totale, tr('legame'), tr('legami')) }))
+const sogliaInBreve = computed(() => `${tr('Persone in comune, almeno')} ${num(reteLuoghi.value.soglia)} · ${quantiLegamiLuoghi.value}`)
 function alternaReteLuoghi() { vs.reteLuoghi = vs.reteLuoghi ? null : 'auto'; coppiaLuoghi.value = null; void vai() }
 /** Un numero non valido, o il campo vuoto, riporta alla soglia automatica. */
 function cambiaSoglia(e: Event) {
@@ -1556,15 +1558,19 @@ onBeforeUnmount(() => {
                 <div class="rete-luoghi">
                   <button type="button" class="accendi-rete" :aria-pressed="conReteLuoghi" :title="SIGNIFICATO_RETE_LUOGHI" @click="alternaReteLuoghi">
                     <span class="linea" aria-hidden="true"></span>{{ tr('Rete tra luoghi') }}</button>
-                  <template v-if="conReteLuoghi">
-                    <label class="soglia">{{ tr('almeno') }} <input type="number" min="1" :max="tuttiLegamiLuoghi[0]?.[2] ?? 1" :value="reteLuoghi.soglia"
-                      :aria-label="tr('Persone in comune, almeno')" @change="cambiaSoglia" /> {{ tr('{0} in comune', { 0: reteLuoghi.soglia === 1 ? tr('persona') : tr('persone') }) }}</label>
-                    <small class="muted conta-luoghi" role="status">{{ tr('{0} di {1}', { 0: num(reteLuoghi.legami.length), 1: volte(reteLuoghi.totale, tr('legame'), tr('legami')) }) }}<template
-                      v-if="reteLuoghi.tagliati">{{ tr(', i più forti') }}</template><template v-if="typeof vs.reteLuoghi === 'number'"> · <button type="button" class="link"
-                      @click="vs.reteLuoghi = 'auto'; vai()">{{ tr('soglia automatica') }}</button></template></small>
-                  </template>
+                  <!-- a pannello chiuso solo il numero: soglia e conteggio per esteso coprivano la mappa -->
+                  <button v-if="conReteLuoghi && !pannelloMappaAperto" type="button" class="link soglia-breve" aria-expanded="false" aria-controls="pannello-mappa-corpo"
+                          :title="sogliaInBreve" :aria-label="sogliaInBreve"
+                          @click="pannelloMappa[vistaEff] = true">≥ {{ num(reteLuoghi.soglia) }}</button>
                 </div>
                 <div v-show="pannelloMappaAperto" id="pannello-mappa-corpo" class="corpo-pannello">
+                <div v-if="conReteLuoghi" class="rete-luoghi">
+                  <label class="soglia">{{ tr('almeno') }} <input type="number" min="1" :max="tuttiLegamiLuoghi[0]?.[2] ?? 1" :value="reteLuoghi.soglia"
+                    :aria-label="tr('Persone in comune, almeno')" @change="cambiaSoglia" /> {{ tr('{0} in comune', { 0: reteLuoghi.soglia === 1 ? tr('persona') : tr('persone') }) }}</label>
+                  <small class="muted conta-luoghi" role="status">{{ quantiLegamiLuoghi }}<template
+                    v-if="reteLuoghi.tagliati">{{ tr(', i più forti') }}</template><template v-if="typeof vs.reteLuoghi === 'number'"> · <button type="button" class="link"
+                    @click="vs.reteLuoghi = 'auto'; vai()">{{ tr('soglia automatica') }}</button></template></small>
+                </div>
                 <p class="guida-mappa">{{ guidaMappa }}</p>
                 <div v-if="tipiLuogo.length > 1" class="tipi-luogo" role="group" :aria-label="tr('Tipi di legame tra persone e luoghi')">
                   <button v-for="t in tipiLuogo" :key="t.codice" type="button" class="tipo-luogo" :aria-pressed="tipiLuogoAccesi.has(t.codice)"
@@ -2147,6 +2153,7 @@ legend { font-size: .85rem; color: var(--muted); margin-bottom: .2rem; padding: 
 .rete-luoghi .soglia { display: inline-flex; flex-direction: row; align-items: center; white-space: nowrap; color: var(--muted); gap: .25rem; font-size: .8rem; margin: 0; }
 .rete-luoghi input { width: 3.2rem; min-height: 0; padding: .05rem .25rem; font-size: .8rem; }
 .rete-luoghi .link { font-size: inherit; }
+.rete-luoghi .soglia-breve { font-size: .8rem; white-space: nowrap; padding: .15rem .1rem; }
 .significati-mappa { margin: .2rem 0; }
 .caricando-mappa { position: absolute; left: 3rem; top: .5rem; z-index: 1001; margin: 0; background: var(--surface); padding: .1rem .4rem; border-radius: 4px; }
 .guida-mappa { color: var(--muted); margin: 0 0 .35rem; max-width: none; line-height: 1.35; }
