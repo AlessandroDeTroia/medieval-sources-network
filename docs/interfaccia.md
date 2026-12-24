@@ -55,6 +55,12 @@ Arrivano solo a chi ha un account, e solo per il proprio ruolo.
 - Chi riceve avvisi vuole poterli filtrare per tipo ([Iqbal e Horvitz 2010](https://doi.org/10.1145/1718918.1718926)):
   ogni tipo si spegne in **Amministrazione → Notifiche**.
 
+**Sul telefono (REQ-UI-64).** Notifiche e attività si aprono in un foglio in basso, largo quanto lo schermo e sopra la
+barra delle sezioni; con il telefono in orizzontale il foglio sta a destra. Si chiude con la X, con Esc o toccando fuori.
+Prima erano tendine ancorate all'icona, che sul telefono non sta sul bordo: uscivano a sinistra fino a 79 punti. La
+forma è in `PannelloTestata.vue`, comune ai due pannelli; al computer restano tendine. Richiesta di Alessandro De Troia
+del 24 dicembre 2026.
+
 **Come si conservano:**
 - Ogni evento genera una sola notifica per persona (chiave unica).
 - Per ogni utente si conservano al massimo 200 notifiche lette.
@@ -66,7 +72,7 @@ Arrivano solo a chi ha un account, e solo per il proprio ruolo.
 - `GET/POST /api/notifiche/preferenze/`.
 
 Codice: `backend/apps/notifications/` per modelli, segnali, servizi e API; `frontend/src/notifiche.ts`,
-`CampanellaNotifiche.vue`, `MenuUtente.vue`, `PreferenzeNotifiche.vue`.
+`CampanellaNotifiche.vue`, `PannelloTestata.vue`, `MenuUtente.vue`, `PreferenzeNotifiche.vue`.
 
 ## Amministrazione a schede
 

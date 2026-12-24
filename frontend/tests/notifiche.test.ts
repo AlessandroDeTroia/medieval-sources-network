@@ -6,6 +6,7 @@ vi.mock('../src/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../src/api')>()), get: vi.fn(), post: vi.fn(),
 }))
 import * as api from '../src/api'
+import AttivitaInCorso from '../src/components/AttivitaInCorso.vue'
 import CampanellaNotifiche from '../src/components/CampanellaNotifiche.vue'
 import MenuUtente from '../src/components/MenuUtente.vue'
 import * as n from '../src/notifiche'
@@ -121,6 +122,36 @@ describe('Campanella', () => {
     get.mockRejectedValueOnce(new Error('500 – errore'))
     await bottone.trigger('click'); await flushPromises()
     expect(wrapper.find('.pannello .error').text()).toContain('500')
+    wrapper.unmount()
+  })
+})
+
+describe('Pannelli della testata', () => {
+  it('REQ-UI-64 si chiudono con la X o toccando fuori dal foglio, e se ne apre uno alla volta', async () => {
+    sessione.value = { ...ADMIN }
+    const { wrapper } = await monta({ components: { AttivitaInCorso, CampanellaNotifiche, MenuUtente },
+      template: '<div><AttivitaInCorso /><CampanellaNotifiche /><MenuUtente /></div>' }, {}, '/')
+    document.body.appendChild(wrapper.element)
+    const aperti = () => wrapper.findAll('[role=dialog]').map(d => d.attributes('id'))
+    const campanella = wrapper.find('.campanella .icona')
+    await campanella.trigger('click'); await flushPromises()
+    expect(aperti()).toEqual(['pannello-notifiche'])
+    expect(document.activeElement?.id).toBe('pannello-notifiche')
+    await wrapper.find('.chiudi').trigger('click'); await flushPromises()
+    expect(aperti()).toEqual([])
+    expect(document.activeElement).toBe(campanella.element)                  // il fuoco torna al pulsante
+    await campanella.trigger('click'); await flushPromises()
+    await wrapper.find('.velo').trigger('click'); await flushPromises()
+    expect(aperti()).toEqual([])
+    await campanella.trigger('click'); await flushPromises()
+    await wrapper.find('.attivita .icona').trigger('click'); await flushPromises()
+    expect(aperti()).toEqual(['pannello-attivita'])
+    await wrapper.find('.avatar').trigger('click'); await flushPromises()
+    expect(aperti()).toEqual([])                                            // il menu dell'utente chiude il pannello
+    expect(wrapper.find('#menu-utente').exists()).toBe(true)
+    await campanella.trigger('click'); await flushPromises()
+    expect(aperti()).toEqual(['pannello-notifiche'])
+    expect(wrapper.find('#menu-utente').exists()).toBe(false)
     wrapper.unmount()
   })
 })

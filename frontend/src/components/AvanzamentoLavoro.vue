@@ -59,5 +59,6 @@ function interrompi() {
 .conferma button, .ferma { min-height: 0; padding: .2rem .55rem; font-size: .82rem; }
 .ferma { align-self: flex-start; display: inline-flex; gap: .3rem; align-items: center; }
 .critico { background: var(--crit); color: #fff; border-color: var(--crit); }
+@media (pointer: coarse) { .conferma button, .ferma { min-height: 44px; padding: .2rem .8rem; } }
 @media (prefers-reduced-motion: reduce) { .barra span { transition: none; } }
 </style>
