@@ -2018,6 +2018,7 @@ onBeforeUnmount(() => {
       <div class="azioni">
         <button type="button" @click="copia(indirizzoCompleto, tr('Indirizzo'))">{{ tr('Copia l\'indirizzo') }}</button>
         <button type="button" class="secondary" @click="scaricaScheda">{{ tr('Scheda (testo)') }}</button>
+        <RouterLink v-if="!STATIC && aperta('qualita')" :to="{ name: 'qualita', query: { tipo: 'rete', ...exploreParams(q) } }" class="export">{{ tr('Scheda di qualità') }}</RouterLink>
         <button type="button" class="secondary" @click="scaricaNodi">{{ tr('Nodi (CSV)') }}</button>
         <button type="button" class="secondary" @click="scaricaLegami">{{ tr('Legami (CSV)') }}</button>
         <template v-if="saved && !STATIC"><a v-for="f in EXPORTS.slice(0, 2)" :key="f.code" :href="`/api/reti/${saved.id}/esporta/?formato=${f.code}`" class="export">{{ f.label }}</a></template>

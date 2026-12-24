@@ -8,6 +8,7 @@ export const routes = [
   { path: '/', name: 'progetto', component: { template: '<div/>' } },
   { path: '/fonti', name: 'fonti', component: { template: '<div/>' } },
   { path: '/lettore/:version', name: 'lettore', component: { template: '<div/>' } },
+  { path: '/qualita', name: 'qualita', component: { template: '<div/>' } },
   { path: '/schede', name: 'schede', component: { template: '<div/>' } },
   { path: '/schede/:id', name: 'scheda', component: { template: '<div/>' } },
   { path: '/esplora', name: 'esplora', component: { template: '<div/>' } },

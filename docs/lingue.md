@@ -1,6 +1,6 @@
 # Portale in più lingue (REQ-UI-57, REQ-NF-22)
 
-La parte pubblica del portale si legge in italiano, inglese, tedesco e francese: «Il progetto», Fonti e corpus, lettore,
+La parte pubblica del portale si legge in italiano, inglese, tedesco e francese: «Il progetto», Fonti e corpus, Qualità dei dati, lettore,
 Schede, Esplora, Come citare, Note legali, Privacy e la pagina di accesso. Bibliografia, Revisione e Amministrazione
 restano in italiano: sotto un indirizzo in un'altra lingua un avviso lo dice, e il contenuto è dichiarato in italiano ai
 lettori di schermo. Restano in italiano anche i comandi di chi ha un account nelle sezioni tradotte (correggere, proporre,
@@ -67,6 +67,7 @@ Un termine ha una traduzione sola in tutto il portale.
 | menzione inferita | inferred mention | erschlossene Erwähnung | mention inférée |
 | scheda | record | Eintrag | fiche |
 | (variante) ricondotta a | assigned to | zugeordnet zu | rattachée à |
+| scheda di qualità | quality sheet | Qualitätsdatenblatt | fiche de qualité |
 | archivio di autorità | authority file | Normdatei | référentiel d'autorité |
 | curatore (di un'edizione) | editor | Herausgebende | éditeur |
 | marcatura | tagging | Auszeichnung | balisage |

@@ -51,7 +51,7 @@ def _citata():
 
 def _letture(e, v):
     return ["/api/entita/", "/api/entita/faccette/", *(f"/api/entita/{e.pk}/{x}" for x in ("", "profilo/", "menzioni/", "esterni/", "presenze/")),
-            "/api/fonti/panoramica/", f"/api/versioni/{v.pk}/testo/", f"/api/versioni/{v.pk}/indice/"]
+            "/api/fonti/panoramica/", f"/api/versioni/{v.pk}/testo/", f"/api/versioni/{v.pk}/indice/", "/api/qualita/scheda/"]
 
 
 @pytest.mark.req("REQ-NF-23", "REQ-NF-10")

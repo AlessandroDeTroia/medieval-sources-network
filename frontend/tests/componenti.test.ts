@@ -234,7 +234,7 @@ describe('Router', () => {
     const { router } = await import('../src/router')
     const rotte = router.getRoutes()
     expect(rotte.map(r => r.name).filter(Boolean).sort()).toEqual(
-      ['accedi', 'amministrazione', 'bibliografia', 'come-citare', 'esplora', 'fonti', 'lettore', 'note-legali', 'privacy', 'progetto', 'revisione', 'scheda', 'schede'])
+      ['accedi', 'amministrazione', 'bibliografia', 'come-citare', 'esplora', 'fonti', 'lettore', 'note-legali', 'privacy', 'progetto', 'qualita', 'revisione', 'scheda', 'schede'])
     for (const r of rotte.filter(r => r.name)) {
       expect(r.meta.title).toBeTruthy()
       const c = r.components!.default as unknown
