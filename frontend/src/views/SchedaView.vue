@@ -13,7 +13,7 @@ import {
 import { computed, ref, watch, type Component } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { CITAZIONE, VERSIONE_CITATA } from '../crediti'
-import { STATIC, get, type Entity, type Menzione, type Page, type Passo, type ProfiloScheda, type VicinoScheda } from '../api'
+import { STATIC, get, type Entity, type LineaPersona, type Menzione, type Page, type Passo, type ProfiloScheda, type VicinoScheda } from '../api'
 import { usaAttesa } from '../attesa'
 import CambiaTipo from '../components/CambiaTipo.vue'
 import CorreggiUnione from '../components/CorreggiUnione.vue'
@@ -21,6 +21,7 @@ import CosaPuoiFare from '../components/CosaPuoiFare.vue'
 import DatiWikidata from '../components/DatiWikidata.vue'
 import DecisioniScheda from '../components/DecisioniScheda.vue'
 import IconaAzione from '../components/IconaAzione.vue'
+import LineaVita from '../components/LineaVita.vue'
 import PresenzeRegesta from '../components/PresenzeRegesta.vue'
 import ProponiCitazione from '../components/ProponiCitazione.vue'
 import Rotella from '../components/Rotella.vue'
@@ -122,6 +123,7 @@ async function carica() {
   error.value = ''
   if (String(entity.value?.id) !== props.id) { entity.value = schedaVista(props.id); profilo.value = null; principale.value = null }
   caricoProfilo.value = true
+  azzeraLinea()
   menzioniDi.value = ''
   void menzioniSeServono()
   const riassunto = get<ProfiloScheda>(`entita/${props.id}/profilo/`).catch(() => null).then(p => {
@@ -143,6 +145,23 @@ async function carica() {
     impostaTesta({ titolo: tr('Scheda non trovata'), canonico: null })
   }
   await riassunto
+}
+/** La linea del tempo di una persona (REQ-UI-11), chiesta quando si apre la panoramica e una volta sola. Se il server non
+ *  la dà (uno più vecchio) la panoramica mostra le sole menzioni per anno. */
+const linea = ref<LineaPersona | null>(null)
+const senzaLinea = ref(false)
+const conLinea = computed(() => entity.value?.kind === 'person' && !senzaLinea.value)
+let giroLinea = 0
+let lineaDi = ''
+function azzeraLinea() { giroLinea++; lineaDi = ''; linea.value = null; senzaLinea.value = false }
+async function lineaSeServe() {
+  if (vista.value !== 'panoramica' || !profilo.value || entity.value?.kind !== 'person' || lineaDi === props.id) return
+  const mio = ++giroLinea
+  lineaDi = props.id
+  const l = await get<LineaPersona>(`entita/${props.id}/linea/`).catch(() => null)
+  if (mio !== giroLinea) return
+  linea.value = l?.menzioni && Array.isArray(l.fatti) ? l : null
+  senzaLinea.value = !linea.value
 }
 /** Le menzioni si chiedono quando si apre la loro sezione, e una volta sola per ogni scelta di filtri. */
 const menzioniDi = ref('')
@@ -194,6 +213,7 @@ watch(() => props.id, () => {                              // un'altra scheda: i
   void carica()
 })
 watch([vista, personale, fonte, forma], () => { void menzioniSeServono() })
+watch([vista, profilo, () => entity.value?.kind], () => { void lineaSeServe() })
 function filtraMenzioni(campo: 'fonte' | 'forma', valore: string) {
   if (campo === 'fonte') { fonte.value = valore; forma.value = '' } else { forma.value = valore; fonte.value = '' }
   apri('menzioni')
@@ -329,7 +349,8 @@ const gruppiVicini = computed<{ titolo: string; voci: VicinoScheda[]; classe: st
         <template v-if="!profilo && caricoProfilo" />
         <p v-else-if="!profilo" class="muted">{{ tr('Il riassunto della scheda non è disponibile.') }}</p>
         <div v-else class="griglia">
-          <section class="card">
+          <LineaVita v-if="conLinea" class="largo" :linea="linea" />
+          <section v-else class="card">
             <h2>{{ tr('Negli anni') }}</h2>
             <template v-if="serie.length">
               <svg class="barre" :viewBox="`0 0 ${serie.length * 10} 40`" preserveAspectRatio="none" role="img"
@@ -343,7 +364,7 @@ const gruppiVicini = computed<{ titolo: string; voci: VicinoScheda[]; classe: st
               <template v-if="profilo.anni.senza_data && serie.length">{{ ' ' }}{{ tr('{0} menzioni sono in documenti senza data.', { 0: n(profilo.anni.senza_data) }) }}</template></p>
           </section>
 
-          <section class="card">
+          <section class="card" :class="{ largo: conLinea }">
             <h2>{{ tr('Nelle fonti') }}</h2>
             <ul class="fonti">
               <li v-for="x in profilo.fonti" :key="x.versione">
@@ -378,7 +399,7 @@ const gruppiVicini = computed<{ titolo: string; voci: VicinoScheda[]; classe: st
             <button v-if="profilo.relazioni_totale > 5" type="button" class="link small" @click="apri('relazioni')">{{ tr('Tutte le {0} relazioni', { 0: profilo.relazioni_totale }) }}</button>
           </section>
 
-          <section v-if="profilo.accettati?.length" class="card">
+          <section v-if="profilo.accettati?.length && !conLinea" class="card">
             <h2>{{ tr('Cariche ed eventi') }}</h2>
             <p class="muted small">{{ tr('Da archivi esterni, accettati da un amministratore: non vengono da un passo delle fonti del portale.') }}</p>
             <ul class="relazioni">
@@ -480,7 +501,7 @@ const gruppiVicini = computed<{ titolo: string; voci: VicinoScheda[]; classe: st
           <details v-if="chiaviFonte.length" class="small"><summary>{{ tr('Chiavi nella fonte ({0})', { 0: chiaviFonte.length }) }}</summary>
             <ul><li v-for="x in chiaviFonte" :key="x.value"><code>{{ x.value }}</code></li></ul></details>
         </section>
-        <DatiWikidata v-if="entity.kind === 'person' || entity.kind === 'place'" :entita="entity.id" />
+        <DatiWikidata v-if="entity.kind === 'person' || entity.kind === 'place'" :entita="entity.id" @deciso="azzeraLinea" />
         <PresenzeRegesta v-if="entity.kind === 'person'" :entita="entity.id" />
       </template>
 
