@@ -4,6 +4,12 @@ Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-
 
 Il connettore legge l'esportazione TEI di un'edizione di [Textor](https://www.cesura.info/textor/): un `teiCorpus` per edizione, scaricabile da `sito.php?e=<edizione>&data=tei`. La mappatura dichiarativa è in `backend/rfm/config/textor.json`; il catalogo delle edizioni e lo scaricamento sono descritti in `docs/installazione.md` («Importare una fonte»).
 
+## L'elenco delle edizioni
+
+Il catalogo si legge da `/textor/api/v1/editions`, un'API pubblica e senza chiave, i cui indirizzi e risposte secondo Textor «restano gli stessi quando cambia l'interfaccia del sito». Per ogni edizione dà codice, titolo, autore, curatori, genere, secoli, DOI e data di aggiornamento; `count` dice quante sono, e il connettore rifiuta un elenco che ne contiene un numero diverso.
+
+Fino al 24 dicembre 2026 il connettore leggeva le schede della pagina `/textor/biblioteca`. Textor, arrivato a 7.398 edizioni, vi mette solo le prime 60 e carica le altre a scorrimento: tutte le altre risultavano «non più elencate», non si potevano aggiornare e il controllo notturno le saltava. Le 7.396 schede lette quel giorno dalle pagine coincidono con l'API in titolo, curatori, periodo, DOI, sottotitolo e tipo. L'API non dice quanti testi ha un'edizione: nel catalogo resta la consistenza già nota.
+
 ## Come sono fatte le esportazioni (dicembre 2026)
 
 Sono state esaminate cinque esportazioni: Pseudo Iamsilla, Saba Malaspina, Pier della Vigna, Studium di Napoli e Annales Cavenses.

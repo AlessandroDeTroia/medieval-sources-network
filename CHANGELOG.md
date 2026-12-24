@@ -28,6 +28,7 @@ nelle citazioni di Esplora è quella di [CITATION.cff](CITATION.cff). Lo stato d
 - Le pagine non si spostano più mentre si aprono.
 - Esito delle proposte a Textor letto nel formato delle risposte vere: una proposta chiusa dai curatori non si chiede più ogni notte, l'avviso arriva solo se una voce è stata decisa, e si vede se i curatori l'hanno modificata e quando.
 - `stato_textor --mostra` stampa com'è fatta la risposta di Textor sulle proposte, senza chiave né testi.
+- Il catalogo di Textor torna intero: l'elenco si legge dall'API di Textor e non dalla pagina della biblioteca, che mostra solo le prime 60 edizioni e faceva risultare le altre «non più elencate». Un elenco interrotto o parziale di un portale non cambia più il catalogo ([docs/connettore-textor.md](docs/connettore-textor.md)).
 - La parte pubblica si legge anche in inglese, tedesco e francese, ognuna con i suoi indirizzi (`/en/`, `/de/`, `/fr/`); la lingua si sceglie dalla testata. Le traduzioni aspettano la revisione di studiosi ([docs/lingue.md](docs/lingue.md)). Interfaccia e backend vanno ricostruiti insieme.
 - Con più domini l'indirizzo canonico resta quello di `MSN_URL_PUBBLICO` anche dopo l'esecuzione del JavaScript.
 - Le schede identificate dichiarano ai motori di ricerca il loro elemento di Wikidata.

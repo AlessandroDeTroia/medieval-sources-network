@@ -1,12 +1,13 @@
 """Catalogo delle edizioni e scaricamento dai portali, senza rete (REQ-CON-07, REQ-CON-08).
 
-Le pagine dei portali sono sintetiche (tests/fixtures/portali) e riproducono la struttura di quelle vere;
+Gli elenchi dei portali sono sintetici (tests/fixtures/portali) e riproducono la struttura di quelli veri;
 gli scaricamenti restituiscono le edizioni di prova.
 
 Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516).
 """
 import hashlib
 import io
+import json
 import zipfile
 
 import pytest
@@ -38,7 +39,7 @@ class PortaleFinto:
     def __init__(self):
         self.richieste = []
         self.risposte = {
-            TEXTOR_BASE: (PORTALI / "textor.html").read_bytes(),
+            Textor.elenco: (PORTALI / "textor_editions.json").read_bytes(),
             f"{TEXTOR_BASE}sito.php?e=cronaca-di-prova&data=tei": (FIXTURES / "textor_minimo.xml").read_bytes(),
             MEZZOGIORNO_BASE: (PORTALI / "mezzogiorno.html").read_bytes(),
             f"{MEZZOGIORNO_BASE}tei_ed01.zip": zip_di(MM / "ed01"),
@@ -58,36 +59,76 @@ def portale():
     return PortaleFinto()
 
 
+def elenco_textor(*edizioni: dict, count: int | None = None) -> bytes:
+    """Un elenco come quello di /textor/api/v1/editions."""
+    return json.dumps({"version": 1, "count": len(edizioni) if count is None else count, "editions": edizioni}).encode()
+
+
 @pytest.mark.req("REQ-CON-07")
 def test_catalogo_textor(portale):
-    voci = Textor().catalogo(portale)
-    assert [v.codice for v in voci] == ["cronaca-di-prova", "epistole-di-prova"]     # l'esterna è ignorata
-    c, e = voci
-    assert c.titolo == "Cronaca di prova" and c.curatori == "Anna Rossi, Bruno Bianchi"
-    assert (c.periodo, c.consistenza, c.doi) == ("sec. XIII", "3 testi", "10.5281/zenodo.1234567")
+    c, e = Textor().catalogo(portale)
+    assert portale.richieste == [f"{TEXTOR_BASE}api/v1/editions"]
+    assert (c.codice, c.titolo, c.curatori) == ("cronaca-di-prova", "Cronaca di prova", "Anna Rossi, Bruno Bianchi")
+    assert (c.periodo, c.doi, c.note) == ("sec. XIII", "10.5281/zenodo.1234567", "Edizione critica e traduzione")
     assert c.url == f"{TEXTOR_BASE}cronaca-di-prova" and c.tipo == "narrativa"
     assert e.tipo == "epistolare" and e.doi == ""
 
 
 @pytest.mark.req("REQ-CON-07")
-def test_catalogo_textor_biblioteca(portale):
-    """Dal rinnovo del sito (dicembre 2026) le edizioni sono in /textor/biblioteca, con autore e genere."""
-    portale.risposte[f"{TEXTOR_BASE}biblioteca"] = (PORTALI / "textor_biblioteca.html").read_bytes()
-    voci = Textor().catalogo(portale)
-    assert portale.richieste == [f"{TEXTOR_BASE}biblioteca"]
-    assert [v.codice for v in voci] == ["cronaca-di-prova", "lettere-di-pietro", "carte-di-prova"]
-    c, e, d = voci
-    assert c.titolo == "Anonimo di prova, Cronaca di prova" and c.tipo == "narrativa"
-    assert (c.periodo, c.consistenza, c.doi) == ("sec. XIII", "3 testi", "10.5281/zenodo.1234567")
-    assert e.titolo == "Pietro di prova, Liber" and e.tipo == "epistolare"
-    assert d.titolo == "Carte di prova" and d.tipo == "documentaria"
+def test_catalogo_textor_autore_genere_e_secoli():
+    voci = Textor().catalogo(lambda url: elenco_textor(
+        {"slug": "a", "title": "Cronaca", "author": "Anonimo  di prova", "centuries": ["XII", "XIII"]},
+        {"slug": "b", "title": "Liber", "author": "Pietro", "genre": "Epistolografia e oratoria",
+         "centuries": ["XI", "XII", "XIII", "XIV"]},
+        {"slug": "c", "title": "Carte di Pietro", "author": "Pietro", "genre": "Fonti documentarie",
+         "centuries": ["VIII", "X", "XI"]},
+        {"slug": "../altrove", "title": "Codice non valido, da ignorare"}))
+    assert [(v.codice, v.titolo, v.tipo, v.periodo) for v in voci] == [
+        ("a", "Anonimo di prova, Cronaca", "narrativa", "sec. XII, XIII"),
+        ("b", "Pietro, Liber", "epistolare", "sec. XI–XIV"),
+        ("c", "Carte di Pietro", "documentaria", "sec. VIII, X, XI")]
 
 
 @pytest.mark.req("REQ-CON-07")
-def test_catalogo_textor_biblioteca_vuota_usa_la_pagina_principale(portale):
-    portale.risposte[f"{TEXTOR_BASE}biblioteca"] = b"<html><body>in allestimento</body></html>"
-    assert [v.codice for v in Textor().catalogo(portale)] == ["cronaca-di-prova", "epistole-di-prova"]
-    assert portale.richieste == [f"{TEXTOR_BASE}biblioteca", TEXTOR_BASE]
+@pytest.mark.parametrize("risposta, errore", [
+    (b"<html><body>manutenzione</body></html>", "non è un JSON"),
+    (b'{"version": 1, "count": 2, "editions": [{"slug": "a", "ti', "non è un JSON"),
+    (b'{"error": "troppe richieste"}', "formato atteso"),
+    (elenco_textor({"slug": "a", "title": "A"}, count=7398), "incompleto, 1 edizioni su 7398"),
+    (elenco_textor(), "nessuna edizione")])
+def test_elenco_di_textor_parziale_o_illeggibile_e_un_errore(risposta, errore):
+    with pytest.raises(ErrorePortale, match=errore):
+        Textor().catalogo(lambda url: risposta)
+
+
+@pytest.mark.req("REQ-CON-07", "REQ-CON-08")
+def test_un_elenco_ridotto_non_toglie_le_edizioni(db, portale, monkeypatch, capsys):
+    """Caso vero (dicembre 2026): Textor elencava solo le prime 60 edizioni, e le altre risultavano non più elencate."""
+    import apps.sources.catalogo as catalogo
+    monkeypatch.setattr(catalogo, "http_fetch", portale)
+    tutte = [{"slug": f"ed-{i}", "title": f"Edizione {i}"} for i in range(12)]
+    portale.risposte[Textor.elenco] = elenco_textor(*tutte)
+    aggiorna_catalogo(["textor"])
+    portale.risposte[Textor.elenco] = elenco_textor(*tutte[:3])
+    with pytest.raises(ErrorePortale, match="mancano 9 delle 12 edizioni note"):
+        aggiorna_catalogo(["textor"])
+    assert "mancano 9" in aggiorna_catalogo()["textor"]["errore"]            # con gli altri portali, che si aggiornano
+    assert Edizione.objects.filter(portale="textor", presente=True).count() == 12
+    # se il portale le ha tolte davvero lo si dice dal comando
+    call_command("aggiorna_catalogo", "--portale", "textor", "--anche-se-ridotto")
+    assert "9 non più elencate" in capsys.readouterr().out
+    # e tornano da sole al primo elenco intero
+    portale.risposte[Textor.elenco] = elenco_textor(*tutte)
+    assert aggiorna_catalogo(["textor"])["textor"] == {"edizioni": 12, "nuove": 0, "cambiate": 0, "non_piu_elencate": 0}
+    assert Edizione.objects.filter(portale="textor", presente=True).count() == 12
+
+
+@pytest.mark.req("REQ-CON-07")
+def test_textor_non_cancella_la_consistenza_gia_nota(db, portale):
+    aggiorna_catalogo(["textor"], fetch=portale)
+    Edizione.objects.filter(codice="cronaca-di-prova").update(consistenza="3 testi")
+    assert aggiorna_catalogo(["textor"], fetch=portale)["textor"]["cambiate"] == 0
+    assert Edizione.objects.get(codice="cronaca-di-prova").consistenza == "3 testi"
 
 
 @pytest.mark.req("REQ-CON-07")
@@ -104,8 +145,6 @@ def test_catalogo_mezzogiorno(portale):
 
 @pytest.mark.req("REQ-CON-07")
 def test_pagina_irriconoscibile():
-    with pytest.raises(ErrorePortale, match="nessuna edizione"):
-        Textor().catalogo(lambda url: b"<html><body>manutenzione</body></html>")
     with pytest.raises(ErrorePortale, match="nessuna edizione"):
         Mezzogiorno().catalogo(lambda url: b"<html><body><table><tr><td>x</td></tr></table></body></html>")
 
