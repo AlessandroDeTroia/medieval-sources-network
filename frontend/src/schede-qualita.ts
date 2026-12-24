@@ -217,7 +217,7 @@ export function sezioni(s: SchedaQualita, origine = ''): Sezione[] {
 
 /** La stessa scheda in Markdown, da scaricare o da allegare a un articolo e a un deposito di dati. */
 export function markdown(s: SchedaQualita, origine = ''): string {
-  const pulita = (t: string) => t.replace(/\s+/g, ' ').replace(/\|/g, '\\|').trim()
+  const pulita = (t: string) => t.replace(/\s+/g, ' ').replace(/[\\|]/g, '\\$&').trim()
   const casella = (x: Casella) => x.url ? `[${pulita(x.testo)}](${x.url})` : pulita(x.testo)
   const blocco = (b: Blocco): string => b.tipo === 'testo' ? b.testo
     : b.tipo === 'elenco' ? b.voci.map(v => `- ${v}`).join('\n')

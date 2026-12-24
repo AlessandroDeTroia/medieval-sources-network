@@ -25,7 +25,7 @@ const corpus: SchedaQualita = {
   insieme: { documenti: 3, datati: 2, segmenti: 3, dal: 1229, al: 1231, menzioni: 8, provenienza: { 'prov-editorial': 6, 'prov-inference': 2 }, inferite: 2, certezza: { high: 8, medium: 0, low: 0 }, riviste: 0,
     quota_edizione_maggiore: 0.75, persone: schede(3, { provvisorie: 3 }), luoghi: schede(1, { con_coordinate: 1 }), gruppi: schede(0), archivi: { wikidata: 1 } },
   indicatori: [persone, mai],
-  edizioni: [edizione, { ...edizione, id: 2, fonte: 2, titolo: 'Registro | parte I', licenza: '', licenza_aperta: false, doi: '', dal: null, al: null }],
+  edizioni: [edizione, { ...edizione, id: 2, fonte: 2, titolo: 'Registro | parte I \\ II', licenza: '', licenza_aperta: false, doi: '', dal: null, al: null }],
   fair: [{ codice: 'doi', principio: 'F1', totale: 2, soddisfatto: 1, non_verificabile: 0, mancano: [{ id: 2, titolo: 'Registro' }] },
     { codice: 'schema', principio: 'R1.3', totale: 2, soddisfatto: 1, non_verificabile: 1, mancano: [] }],
   revisione: { esiti: { accettato: 2 }, trattenute: 1, anomalie: { da_rivedere: { alta: 1, media: 2 }, riviste: 1, totale: 4 } },
@@ -81,7 +81,7 @@ describe('Sezioni della scheda', () => {
     expect(testo.startsWith('# Scheda di qualità: Mezzogiorno\n')).toBe(true)
     expect([...testo.matchAll(/^## (.+)$/gm)].map(m => m[1])).toEqual(sezioni(corpus).map(z => z.titolo))
     expect(testo).toContain('https://network.cesura.info/qualita?raccolta=mezzogiorno')
-    expect(testo).toContain('Registro \\| parte I')
+    expect(testo).toContain('Registro \\| parte I \\\\ II |')
     expect(testo).toContain('[10.0000/prova](https://doi.org/10.0000/prova)')
     expect(testo).toContain('ORCID 0009-0004-0661-6516')
   })
