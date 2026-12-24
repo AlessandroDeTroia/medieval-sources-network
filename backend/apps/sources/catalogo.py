@@ -1,6 +1,7 @@
 """Catalogo delle edizioni dei portali e importazione direttamente dal portale.
 
-- `aggiorna_catalogo` legge le pagine dei portali e aggiorna le `Edizione`: nuove, cambiate, non più elencate.
+- `aggiorna_catalogo` legge gli elenchi dei portali e aggiorna le `Edizione`: nuove, cambiate, non più elencate.
+  Un elenco che perde di colpo più di metà delle edizioni note si rifiuta: di solito è parziale.
 - `importa_edizione` scarica un'edizione e la importa come versione della sua fonte. Se il contenuto non è
   cambiato (stessa impronta) non nasce una versione nuova: l'esito lo dice. Se però è cambiato l'indice dei luoghi
   o delle persone, in un modo che tocca l'edizione, la versione si rilegge con quello nuovo (REQ-CON-15).
@@ -28,6 +29,7 @@ log = logging.getLogger(__name__)
 
 NOME_PORTALE = {"textor": "Textor", "mezzogiorno-medievale": "Mezzogiorno medievale", "openmgh": "openMGH"}
 CAMPI = ("titolo", "url", "gruppo", "curatori", "periodo", "consistenza", "doi", "dimensione", "note", "tipo")
+MINIMO_PER_IL_CONFRONTO = 10     # sotto, una riga tolta pesa troppo per dire che l'elenco è parziale
 
 
 def _fonte_esistente(ed: Edizione) -> Source | None:
@@ -36,15 +38,40 @@ def _fonte_esistente(ed: Edizione) -> Source | None:
             or Source.objects.filter(connector=ed.portale, slug=ed.slug_fonte).first())
 
 
+def _collega_fonti(portale: str, edizioni: list[Edizione]) -> list[Edizione]:
+    """Come `_fonte_esistente`, per un intero elenco e con una sola lettura; restituisce le edizioni collegate."""
+    per_url, per_slug = {}, {}
+    for f in Source.objects.filter(connector=portale).order_by("pk"):
+        per_slug[f.slug] = f
+        if f.portal_url:
+            per_url.setdefault(f.portal_url, f)
+    collegate = []
+    for ed in edizioni:
+        if ed.fonte_id is None and (fonte := per_url.get(ed.url) or per_slug.get(ed.slug_fonte)):
+            ed.fonte = fonte
+            collegate.append(ed)
+    return collegate
+
+
 @transaction.atomic
-def aggiorna_catalogo(portali: list[str] | None = None, fetch: Fetch | None = None, adesso=None) -> dict:
+def aggiorna_catalogo(portali: list[str] | None = None, fetch: Fetch | None = None, adesso=None,
+                      anche_se_ridotto: bool = False) -> dict:
     """Senza ``portali`` li legge tutti: uno che non risponde resta com'era, con ``{"errore": …}`` nel riepilogo, e non
-    ferma gli altri. Se non ne risponde nessuno, o se il portale è stato chiesto per nome, l'errore si solleva."""
+    ferma gli altri. Se non ne risponde nessuno, o se il portale è stato chiesto per nome, l'errore si solleva.
+
+    Un elenco senza più di metà delle edizioni note vale come un errore, salvo ``anche_se_ridotto``: segnarle «non più
+    elencate» ne fermerebbe l'aggiornamento."""
     adesso, fetch = adesso or timezone.now(), fetch or http_fetch
     riepilogo, errori = {}, []
     for nome in portali or list(PORTALI):
+        note = {ed.codice: ed for ed in Edizione.objects.filter(portale=nome).select_related("fonte")}
         try:
-            voci = PORTALI[nome].catalogo(fetch)
+            voci = {v.codice: v for v in PORTALI[nome].catalogo(fetch)}
+            presenti = [ed for ed in note.values() if ed.presente]
+            mancanti = [ed.pk for ed in presenti if ed.codice not in voci]
+            if len(presenti) >= MINIMO_PER_IL_CONFRONTO and 2 * len(mancanti) > len(presenti) and not anche_se_ridotto:
+                raise ErrorePortale(f"{NOME_PORTALE[nome]}: nell'elenco mancano {len(mancanti)} delle {len(presenti)} "
+                                    "edizioni note, probabilmente è parziale; il catalogo resta com'era")
         except ErrorePortale as exc:
             errori.append(exc)
             if portali or len(errori) == len(PORTALI):
@@ -52,14 +79,16 @@ def aggiorna_catalogo(portali: list[str] | None = None, fetch: Fetch | None = No
             log.warning("catalogo di %s non aggiornato: %s", nome, exc)
             riepilogo[nome] = {"errore": str(exc)}
             continue
-        nuove = cambiate = 0
-        for v in voci:
-            ed, creata = Edizione.objects.get_or_create(portale=nome, codice=v.codice,
-                                                        defaults={c: getattr(v, c) for c in CAMPI})
-            diverse = [c for c in CAMPI if getattr(ed, c) != getattr(v, c)]
-            if creata:
-                nuove += 1
-            elif diverse:
+        campi = [c for c in CAMPI if c not in getattr(PORTALI[nome], "non_dichiarati", ())]
+        nuove, cambiate = [], 0
+        for v in voci.values():
+            ed = note.get(v.codice)
+            if ed is None:
+                nuove.append(Edizione(portale=nome, codice=v.codice, presente=True, visto_il=adesso,
+                                      **{c: getattr(v, c) for c in CAMPI}))
+                continue
+            diverse = [c for c in campi if getattr(ed, c) != getattr(v, c)]
+            if diverse:
                 cambiate += 1
                 # il tipo è solo una proposta: se è già stata importata, la fonte ha il suo
                 for c in diverse:
@@ -68,13 +97,16 @@ def aggiorna_catalogo(portali: list[str] | None = None, fetch: Fetch | None = No
                 if "titolo" in diverse and ed.fonte_id:   # il nome della fonte segue il portale, se non è stato scelto
                     from apps.sources.gruppi import segui_portale
                     segui_portale(ed.fonte, ed.titolo)
-            ed.presente, ed.visto_il = True, adesso
-            if ed.fonte_id is None:
-                ed.fonte = _fonte_esistente(ed)
-            ed.save()
-        sparite = (Edizione.objects.filter(portale=nome, presente=True)
-                   .exclude(codice__in=[v.codice for v in voci]).update(presente=False))
-        riepilogo[nome] = {"edizioni": len(voci), "nuove": nuove, "cambiate": cambiate, "non_piu_elencate": sparite}
+                ed.save(update_fields=diverse)
+        viste = [note[c] for c in voci if c in note]
+        Edizione.objects.filter(pk__in=[ed.pk for ed in viste]).update(presente=True, visto_il=adesso)
+        for ed in _collega_fonti(nome, viste):
+            ed.save(update_fields=["fonte"])
+        _collega_fonti(nome, nuove)
+        Edizione.objects.bulk_create(nuove, batch_size=1000)
+        Edizione.objects.filter(pk__in=mancanti).update(presente=False)
+        riepilogo[nome] = {"edizioni": len(voci), "nuove": len(nuove), "cambiate": cambiate,
+                           "non_piu_elencate": len(mancanti)}
     return riepilogo
 
 

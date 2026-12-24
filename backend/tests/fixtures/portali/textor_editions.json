@@ -1,0 +1,42 @@
+{
+ "version": 1,
+ "count": 2,
+ "editions": [
+  {
+   "slug": "cronaca-di-prova",
+   "title": "Cronaca di prova",
+   "subtitle": "Edizione critica e traduzione",
+   "author": "",
+   "editors": "Anna Rossi, Bruno Bianchi",
+   "genre": "Storiografia",
+   "centuries": [
+    "XIII"
+   ],
+   "language": "it",
+   "license": "cc-by-nc-sa-4.0",
+   "doi": "10.5281/zenodo.1234567",
+   "url": "https://www.cesura.info/textor/cronaca-di-prova",
+   "tei": "https://www.cesura.info/textor/sito.php?e=cronaca-di-prova&data=tei",
+   "dts": "https://www.cesura.info/textor/dts.php?route=collection&id=cronaca-di-prova",
+   "updated": "2026-12-24 01:39:22"
+  },
+  {
+   "slug": "epistole-di-prova",
+   "title": "Epistole di prova",
+   "subtitle": "",
+   "author": "",
+   "editors": "Carla Verdi",
+   "genre": "",
+   "centuries": [
+    "XII"
+   ],
+   "language": "it",
+   "license": "cc-by-nc-sa-4.0",
+   "doi": "",
+   "url": "https://www.cesura.info/textor/epistole-di-prova",
+   "tei": "https://www.cesura.info/textor/sito.php?e=epistole-di-prova&data=tei",
+   "dts": "https://www.cesura.info/textor/dts.php?route=collection&id=epistole-di-prova",
+   "updated": "2026-12-24 01:39:22"
+  }
+ ]
+}
