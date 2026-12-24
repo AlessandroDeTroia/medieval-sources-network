@@ -2,7 +2,8 @@
 
 *Medieval Sources Network – opera di Alessandro De Troia (ORCID [0009-0004-0661-6516](https://orcid.org/0009-0004-0661-6516)).*
 
-Nota di progetto per REQ-ESP-06…09. La citazione (REQ-ESP-09) è attiva; la scheda (REQ-ESP-07) per ora è un file di testo;
+Nota di progetto per REQ-ESP-01 e REQ-ESP-06…09. La rete si scarica con un account (REQ-ESP-01); la citazione
+(REQ-ESP-09) è attiva e aperta a tutti; la scheda (REQ-ESP-07) per ora è un file di testo, anch'essa aperta a tutti;
 immagine e pacchetto (REQ-ESP-06, 08) sono previsti.
 
 ## Perché
@@ -16,8 +17,9 @@ citazione del software chiedono che lo strumento usato sia citato con la sua ver
 
 ## Che cosa si esporta
 
-Un pulsante **Esporta** in ogni vista di Esplora (grafo, mappa, linea del tempo), in modalità base e avanzata, anche
-senza account e nella versione statica. Propone tre cose.
+Un pulsante **Esporta** in ogni vista di Esplora (grafo, mappa, linea del tempo), in modalità base e avanzata. Citazione,
+indirizzo e scheda si hanno anche senza account e nella versione statica; la rete vuole un account. Il progetto completo
+prevede anche tre cose.
 
 1. **Immagine** (REQ-ESP-06): la vista com'è disegnata, con posizioni, colori, dimensioni, livelli accesi, legenda ed
    evidenziazioni. PNG ad alta risoluzione per le diapositive, SVG per la stampa e per chi vuole ritoccare.
@@ -34,6 +36,49 @@ senza account e nella versione statica. Propone tre cose.
    - citazione suggerita.
 3. **Pacchetto** (REQ-ESP-08): uno ZIP con immagini, scheda, dati della rete visibile (nodi, legami e misure in CSV,
    GraphML e GEXF), descrizione in JSON (combinazione, impronta, versioni) e un LEGGIMI con la citazione.
+
+## La rete (REQ-ESP-01)
+
+In «Esporta ciò che vedi» si sceglie il formato e si scarica la rete com'è disegnata: gli stessi nodi e legami, con i
+filtri della vista (peso minimo, nodi più forti, componente principale, «senza…»). Le misure sono quelle della rete
+intera, come nel pannello.
+
+| Formato | Che cosa contiene | Per |
+| --- | --- | --- |
+| GraphML | nodi con le misure, legami con il peso; con i livelli accesi anche il peso di ogni livello, tipi, origini e certezze | Gephi, Cytoscape, igraph, NetworkX |
+| GEXF | come GraphML | Gephi |
+| Nodi (CSV), Legami (CSV) | una riga per nodo con le misure, una per legame con il peso | fogli di calcolo, R, Python |
+| GraphML, un legame per livello | archi paralleli, uno per livello, nell'attributo `livello` | igraph, NetworkX |
+| Legami per livello (CSV) | una riga per legame e livello | fogli di calcolo, R, Python |
+| muxViz (ZIP) | elenco esteso dei legami, livelli, nodi e configurazione | [muxViz](https://github.com/manlius/muxViz) (De Domenico, Porter, Arenas 2014, [doi:10.1093/comnet/cnu038](https://doi.org/10.1093/comnet/cnu038)) |
+| multinet, uunet (ZIP) | il file `.mpx` e la corrispondenza con le schede | [multinet](https://cran.r-project.org/package=multinet) per R, [uunet](https://pypi.org/project/uunet/) per Python |
+
+**A più livelli.** Gli ultimi quattro si aprono con almeno un livello delle relazioni acceso (REQ-ANA-15). Ogni legame porta
+il peso di ciascun livello prima dei coefficienti scelti nell'avanzata, che stanno in `pesi_dei_livelli`. I livelli non sono
+orientati, come nel disegno, e tra l'uno e l'altro non ci sono archi: gli stessi nodi stanno in tutti (rete *multiplex*,
+Kivelä et al. 2014, [doi:10.1093/comnet/cnu016](https://doi.org/10.1093/comnet/cnu016)). Le reti salvate non conservano i pesi per
+livello: per averli si passa ai dati attuali.
+
+**Attribuzione.** Impronta, parametri, autore, crediti e licenza sono dentro GraphML e GEXF, e nel LEGGIMI dei due ZIP. I CSV
+hanno solo i dati: accanto va la citazione.
+
+**Chi può.** Per ora chi ha un account (richiesta di Alessandro De Troia, 24 dicembre 2026). Decide il server, per
+`POST /api/esplora/esporta/` e per `GET /api/reti/<id>/esporta/`; senza account il pulsante resta, con il lucchetto, il motivo e
+il collegamento per entrare. Nella versione dimostrativa, che non ha account, la rete non si scarica. La restrizione riguarda
+i file: chi guarda Esplora riceve comunque dal server, in JSON, i nodi e i legami che il browser disegna, e dove il portale non
+è riservato la risposta dell'API si legge senza account. Per aprire a tutti si cambiano `PuoEsportareReti` in
+`backend/config/accesso.py` e `ESPORTARE_RETI` in `frontend/src/permessi.ts`; con il portale riservato serve anche ammettere
+l'indirizzo tra quelli pubblici.
+
+**Se i dati cambiano.** La richiesta porta l'impronta della rete disegnata. Se intanto una fonte è stata aggiornata o una
+decisione è cambiata, il server lo dice e non dà un'altra rete.
+
+**multinet.** uunet 2.2.1 non legge accenti, virgole e commenti e toglie gli spazi dai nomi: nel file «Carlo d'Angiò» diventa
+`Carlo_d_Angio`, agli omonimi si aggiunge il numero della scheda, e i nomi veri stanno in `corrispondenza.csv`. Ogni nodo è dichiarato in ogni
+livello, anche se lì non ha legami.
+
+Codice: `backend/rfm/esporta.py` (formati), `backend/apps/networks/esporta.py` (la rete della vista),
+`frontend/src/components/EsportaRete.vue`.
 
 ## La citazione
 

@@ -7,9 +7,7 @@ rete di affiliazione attori–documenti (Breiger 1974; Wasserman e Faust 1994, c
 """
 from __future__ import annotations
 
-import csv
 import hashlib
-import io
 import itertools
 import json
 from collections import defaultdict
@@ -25,6 +23,7 @@ from apps.prosopography.models import Entity
 from apps.prosopography.vista import Vista
 from apps.networks.models import NetworkRun, NetworkSpec
 from apps.sources.models import Concordanza, Document, SourceVersion
+from rfm import esporta
 from rfm.network import measures
 from rfm.errori import DatiNonValidi
 
@@ -361,28 +360,32 @@ def compute(spec: NetworkSpec, version_ids: list[int]) -> NetworkRun:
 
 
 # ----------------------------------------------------------------- esportazione
-EXPORT_FORMATS = {
-    "graphml": ("application/graphml+xml", "graphml"),
-    "gexf": ("application/gexf+xml", "gexf"),
-    "csv-nodi": ("text/csv", "csv"),
-    "csv-archi": ("text/csv", "csv"),
-}
-NODE_COLUMNS = ["grado", "forza", "betweenness", "closeness", "eigenvector", "comunita"]
+EXPORT_FORMATS = esporta.FORMATI                     # una rete salvata non conserva i pesi per livello
+NODE_COLUMNS = esporta.MISURE
+
+
+def intestazione(nome: str, sha256: str, params: dict) -> dict:
+    """Ciò che accompagna ogni rete esportata: nome, impronta, parametri e attribuzione."""
+    return {"rete": nome, "impronta": sha256, "parametri": json.dumps(params, ensure_ascii=False, sort_keys=True),
+            "autore": "Alessandro De Troia (ORCID 0009-0004-0661-6516) – Medieval Sources Network",
+            "crediti": settings.MSN_PROJECT["crediti"], "licenza": "CC BY-NC-SA 4.0"}
+
+
+def grafo_da(nodes: list, edges: list, measures: dict, **attributi) -> nx.Graph:
+    """La rete da nodi, archi e misure come li conservano le reti salvate e le esplorazioni."""
+    g = nx.Graph(**attributi)
+    for node in nodes:
+        nid, label, menzioni, tipo, inferite = (list(node) + [None, None])[:5]
+        g.add_node(nid, label=label, tipo=tipo or "", menzioni=menzioni, menzioni_inferite=inferite or 0,
+                   **{k: v for k, v in measures.get(str(nid), {}).items() if k in NODE_COLUMNS})
+    for a, b, w in edges:
+        g.add_edge(a, b, weight=w)
+    return g
 
 
 def run_graph(run: NetworkRun) -> nx.Graph:
     """Ricostruisce dal risultato salvato la rete con attributi, misure e parametri."""
-    g = nx.Graph(rete=run.spec.name, impronta=run.sha256,
-                 parametri=json.dumps(run.params, ensure_ascii=False, sort_keys=True),
-                 autore="Alessandro De Troia (ORCID 0009-0004-0661-6516) – Medieval Sources Network",
-                 crediti=settings.MSN_PROJECT["crediti"])
-    for node in run.nodes:
-        nid, label, menzioni, tipo, inferite = (list(node) + [None, None])[:5]
-        g.add_node(nid, label=label, tipo=tipo or "", menzioni=menzioni, menzioni_inferite=inferite or 0,
-                   **{k: v for k, v in run.measures.get(str(nid), {}).items() if k in NODE_COLUMNS})
-    for a, b, w in run.edges:
-        g.add_edge(a, b, weight=w)
-    return g
+    return grafo_da(run.nodes, run.edges, run.measures, **intestazione(run.spec.name, run.sha256, run.params))
 
 
 def export_run(run: NetworkRun, fmt: str) -> tuple[bytes, str, str]:
@@ -390,22 +393,4 @@ def export_run(run: NetworkRun, fmt: str) -> tuple[bytes, str, str]:
     if fmt not in EXPORT_FORMATS:
         raise DatiNonValidi(f"formato non previsto: {fmt} (disponibili: {', '.join(EXPORT_FORMATS)})")
     content_type, ext = EXPORT_FORMATS[fmt]
-    g = run_graph(run)
-    if fmt == "graphml":
-        data = "\n".join(nx.generate_graphml(g)).encode()
-    elif fmt == "gexf":
-        data = "\n".join(nx.generate_gexf(g)).encode()
-    else:
-        buf = io.StringIO()
-        w = csv.writer(buf)
-        if fmt == "csv-nodi":
-            w.writerow(["id", "etichetta", "tipo", "menzioni", "menzioni_inferite", *NODE_COLUMNS])
-            for n, d in sorted(g.nodes(data=True), key=lambda x: -x[1].get("forza", 0)):
-                w.writerow([n, d["label"], d["tipo"], d["menzioni"], d["menzioni_inferite"],
-                            *[d.get(c, "") for c in NODE_COLUMNS]])
-        else:
-            w.writerow(["sorgente", "destinazione", "etichetta_sorgente", "etichetta_destinazione", "peso"])
-            for a, b, d in sorted(g.edges(data=True), key=lambda x: -x[2]["weight"]):
-                w.writerow([a, b, g.nodes[a]["label"], g.nodes[b]["label"], d["weight"]])
-        data = buf.getvalue().encode("utf-8")
-    return data, content_type, f"rete-{run.pk}-{fmt}.{ext}"
+    return esporta.scrivi(run_graph(run), fmt), content_type, f"rete-{run.pk}-{fmt}.{ext}"

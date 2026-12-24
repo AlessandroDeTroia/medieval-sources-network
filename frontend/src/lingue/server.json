@@ -84,5 +84,7 @@
   "non letta",
   "Il testo di questa edizione non è aperto a tutti.",
   "accesso riservato: entrare con le proprie credenziali",
-  "troppe richieste senza accesso: riprovare tra poco"
+  "troppe richieste senza accesso: riprovare tra poco",
+  "i dati sono cambiati da quando la rete è stata disegnata: ricaricare la pagina ed esportare di nuovo",
+  "la rete ha più di {n} legami con relazioni: per esportarla scegliere meno fonti, un periodo più breve o meno livelli"
 ]

@@ -44,6 +44,7 @@ import TermineSpiegato from '../components/TermineSpiegato.vue'
 import ScegliFonti from '../components/ScegliFonti.vue'
 import SceltaInFiltro from '../components/SceltaInFiltro.vue'
 import IconaAzione from '../components/IconaAzione.vue'
+import EsportaRete from '../components/EsportaRete.vue'
 import Rotella from '../components/Rotella.vue'
 import PlacesMap from '../components/PlacesMap.vue'
 import { legamiDaDisegnare, legamiTraLuoghi, luoghiDellePersone, personeInComune, type LegameLL } from '../rete-luoghi'
@@ -58,6 +59,7 @@ import { altezzaTempo, entro, leggiSpazi, LIMITI, ricordaSpazi, TEMPO_INIZIALE }
 import PerSaperneDiPiu from '../components/PerSaperneDiPiu.vue'
 import ProfiloLivelli, { type GruppoProfilo, type VoceProfilo } from '../components/ProfiloLivelli.vue'
 import { aperta, caricaSessione, sessione, visitatore } from '../sessione'
+import { ESPORTARE_RETI, chiPuo, ruoloDi } from '../permessi'
 
 const route = useRoute()
 const router = useRouter()
@@ -1120,10 +1122,9 @@ async function copia(testo: string, cosa: string) {
   try { await navigator.clipboard.writeText(testo); esito.value = tr('{cosa} copiata.', { cosa }) }
   catch { esito.value = tr('Non è stato possibile copiare: seleziona il testo della {0} qui sotto.', { 0: cosa.toLowerCase() }) }
 }
-const csv = (righe: (string | number)[][]) => righe.map(r => r.map(v => typeof v === 'number' ? String(v) : `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n') + '\n'
-function scarica(nome: string, testo: string, tipo: string) {
+function scarica(nome: string, contenuto: string | Blob, tipo = '') {
   try {
-    const url = URL.createObjectURL(new Blob([testo], { type: tipo }))
+    const url = URL.createObjectURL(typeof contenuto === 'string' ? new Blob([contenuto], { type: tipo }) : contenuto)
     const a = document.createElement('a')
     a.href = url; a.download = nome; a.click()
     setTimeout(() => URL.revokeObjectURL(url), 1000)
@@ -1131,18 +1132,16 @@ function scarica(nome: string, testo: string, tipo: string) {
   } catch { esito.value = tr('Questo browser non permette di scaricare il file.') }
 }
 const nomeFile = computed(() => `msn-${(graph.value?.sha256 ?? 'rete').slice(0, 12)}`)
-function scaricaNodi() {
-  const v = visibile.value
-  if (!v) return
-  scarica(`${nomeFile.value}-nodi.csv`, csv([['id', 'etichetta', 'tipo', 'menzioni', 'inferite', ...MISURE_NODO, 'comunita'],
-    ...v.nodes.map(([id, l, m, t, i]) => [id, l, t, m, i, ...MEASURES.map(k => v.measures[String(id)]?.[k] ?? 0), ponti.value?.valori.get(id) ?? 0, v.measures[String(id)]?.comunita ?? 0])]), 'text/csv')
-}
-function scaricaLegami() {
-  const v = visibile.value
-  if (!v) return
-  const l = new Map(v.nodes.map(([id, e]) => [id, e]))
-  scarica(`${nomeFile.value}-legami.csv`, csv([['sorgente', 'destinazione', tr('etichetta sorgente'), tr('etichetta destinazione'), 'peso'],
-    ...v.edges.map(([a, b, w]) => [a, b, l.get(a) ?? '', l.get(b) ?? '', w])]), 'text/csv')
+/** La rete com'è disegnata, per chi ha un account (REQ-ESP-01): la scrive il server, con i filtri della vista. */
+function reteDaScaricare() {
+  const v = visibile.value!, g = graph.value!
+  const salvata = saved.value && !sameAsSaved.value ? saved.value.id : undefined
+  return {
+    ...(salvata ? { rete: salvata } : { parametri: exploreParams(q) }), impronta: g.sha256,
+    ...(v.nodes.length < g.nodes.length ? { nodi: v.nodes.map(n => n[0]) } : {}),
+    ...(vista.pesoMinimo > 0 ? { peso_minimo: vista.pesoMinimo } : {}),
+    ponte: Object.fromEntries([...(ponti.value?.valori ?? [])].filter(([, x]) => x > 0)),
+  }
 }
 function scaricaCitazione() {
   const f = FORMATI.find(x => x.id === formato.value)!
@@ -1797,7 +1796,7 @@ onBeforeUnmount(() => {
           <p v-if="saved" class="small">
             {{ tr('Rete salvata «{0}», calcolata il {1} · impronta', { 0: saved.spec_name, 1: new Date(saved.created_at).toLocaleString(LOCALE) }) }} <code>{{ saved.sha256.slice(0, 16) }}…</code>
             <span v-if="!sameAsSaved" class="avviso">{{ ` ${tr('· Con i dati attuali la stessa combinazione dà un risultato diverso (fonti aggiornate o revisioni intervenute): si mostra la rete salvata.')}` }}</span>
-            <template v-if="!STATIC">{{ ` ${tr('· Esporta:')}` }}
+            <template v-if="chiPuo(ESPORTARE_RETI, ruoloDi(sessione, STATIC)).puoi">{{ ` ${tr('· Esporta:')}` }}
               <a v-for="f in EXPORTS" :key="f.code" :href="`/api/reti/${saved.id}/esporta/?formato=${f.code}`" class="export">{{ f.label }}</a></template>
             · <button type="button" class="link" @click="chiudiSalvata">{{ tr('Passa ai dati attuali') }}</button>
           </p>
@@ -2064,13 +2063,12 @@ onBeforeUnmount(() => {
         <pre tabindex="0" :aria-label="tr('Testo della citazione')">{{ citazioneScelta }}</pre>
         <p v-if="formato !== 'testo'" class="muted small">{{ tr('Si importa in Zotero e negli altri programmi di bibliografia che leggono {0}.', { 0: FORMATI.find(f => f.id === formato)?.nome }) }}</p>
       </section>
+      <EsportaRete v-if="visibile" :richiesta="reteDaScaricare" :livelli="!!result?.livelli?.accesi.length && sameAsSaved" @inizio="esito = ''"
+                   @scaricato="(dati, nome) => scarica(nome, dati)" @errore="m => { esito = m }" />
       <div class="azioni">
         <button type="button" @click="copia(indirizzoCompleto, tr('Indirizzo'))">{{ tr('Copia l\'indirizzo') }}</button>
         <RouterLink v-if="!STATIC && aperta('qualita')" :to="{ name: 'qualita', query: { tipo: 'rete', ...exploreParams(q) } }" class="export">{{ tr('Scheda di qualità') }}</RouterLink>
         <button type="button" class="secondary" @click="scaricaScheda">{{ tr('Scheda (testo)') }}</button>
-        <button type="button" class="secondary" @click="scaricaNodi">{{ tr('Nodi (CSV)') }}</button>
-        <button type="button" class="secondary" @click="scaricaLegami">{{ tr('Legami (CSV)') }}</button>
-        <template v-if="saved && !STATIC"><a v-for="f in EXPORTS.slice(0, 2)" :key="f.code" :href="`/api/reti/${saved.id}/esporta/?formato=${f.code}`" class="export">{{ f.label }}</a></template>
       </div>
       <p v-if="esito" class="small" role="status">{{ esito }}</p>
       <p class="muted small">{{ tr('Si esporta la rete disegnata, con le scelte attive. L\'indirizzo riapre questa vista; versioni delle fonti e impronta dicono su quali dati è stata calcolata.') }}</p>
