@@ -105,11 +105,13 @@ def test_elenco_e_dettaglio_delle_reti(anonimo, versione):
 
 
 @pytest.mark.req("REQ-ESP-01")
-def test_esportazione_dall_api(anonimo, versione):
+def test_esportazione_dall_api_solo_con_un_account(anonimo, client_studioso, versione):
     run = compute(NetworkSpec.objects.create(name="Persone", kinds=["person"]), [versione.pk])
-    r = anonimo.get(f"/api/reti/{run.pk}/esporta/", {"formato": "gexf"})
+    r = client_studioso.get(f"/api/reti/{run.pk}/esporta/", {"formato": "gexf"})
     assert r.status_code == 200 and r["Content-Disposition"].endswith('.gexf"')
-    assert anonimo.get(f"/api/reti/{run.pk}/esporta/", {"formato": "xls"}).status_code == 400
+    assert client_studioso.get(f"/api/reti/{run.pk}/esporta/", {"formato": "xls"}).status_code == 400
+    for formato in ("graphml", "gexf", "csv-nodi", "csv-archi", "xls"):
+        assert anonimo.get(f"/api/reti/{run.pk}/esporta/", {"formato": formato}).status_code == 403, formato
 
 
 @pytest.mark.req("REQ-NF-01")

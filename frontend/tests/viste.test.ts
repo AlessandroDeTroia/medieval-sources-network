@@ -27,7 +27,7 @@ async function apriTutte(w: { findAll: (s: string) => { trigger: (e: string) => 
   for (const b of w.findAll('li.anomalia .messaggio')) await b.trigger('click')
 }
 
-beforeEach(() => { get.mockReset(); post.mockReset(); dimenticaSchede() })
+beforeEach(() => { get.mockReset(); post.mockReset(); dimenticaSchede(); azzeraSessione() })
 
 describe('Fonti e corpus', () => {
   it('REQ-UI-01 REQ-UI-27 elenca le fonti con versione, esito e revisione; REQ-QUA-03 mostra gli indicatori', async () => {
@@ -770,6 +770,7 @@ describe('Esplora', () => {
   })
 
   it('REQ-UI-05 REQ-RET-06 REQ-ESP-01 apre una rete salvata con filtri, verifiche ed esportazione', async () => {
+    sessione.value = { autenticato: true, utente: 'lettore', amministratore: false, accesso_riservato: false }
     const salvata = { ...d.rete, params: { ...d.rete.params, filtri: { dal: 1250, ambito: { portale: 'Textor' } } } }
     simulaApi(api as never, risposte({ 'reti/2/': salvata }))
     const { wrapper, router } = await monta(EsploraView, {}, '/esplora?rete=2&modo=avanzata')
@@ -1826,18 +1827,12 @@ describe('Esplora, banco di lavoro', () => {
     await bottone(wrapper, 'Copia l\'indirizzo').trigger('click')
     await flushPromises()
     expect(wrapper.find('[role=dialog] [role=status]').text()).toContain('Non è stato possibile copiare')
-    await bottone(wrapper, 'Nodi (CSV)').trigger('click')
-    const nodi = await (crea.mock.calls[0] as unknown as [Blob])[0].text()
-    expect(nodi.split('\n')[0]).toBe('"id","etichetta","tipo","menzioni","inferite","grado","forza","betweenness","closeness","eigenvector","ponte","comunita"')
-    expect(nodi.split('\n')[1]).toBe('11,"Manfredi di Svevia","person",40,5,2,4,1,1,0.7,1,0')
-    await bottone(wrapper, 'Legami (CSV)').trigger('click')
-    expect((await (crea.mock.calls[1] as unknown as [Blob])[0].text()).split('\n')[1]).toBe('11,12,"Manfredi di Svevia","Galvano Lancia",3')
     await bottone(wrapper, 'Scheda (testo)').trigger('click')
-    expect(await (crea.mock.calls[2] as unknown as [Blob])[0].text()).toContain('Domanda: Chi sta al centro\n')
-    expect(clic).toHaveBeenCalledTimes(3)
+    expect(await (crea.mock.calls[0] as unknown as [Blob])[0].text()).toContain('Domanda: Chi sta al centro\n')
+    expect(clic).toHaveBeenCalledTimes(1)
     expect(wrapper.find('[role=dialog] [role=status]').text()).toMatch(/^Scaricato msn-eeeeeeeeeeee-scheda\.txt/)
     Object.assign(URL, { createObjectURL: () => { throw new Error('no') } })
-    await bottone(wrapper, 'Nodi (CSV)').trigger('click')
+    await bottone(wrapper, 'Scheda (testo)').trigger('click')
     expect(wrapper.find('[role=dialog] [role=status]').text()).toBe('Questo browser non permette di scaricare il file.')
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
     await flushPromises()
