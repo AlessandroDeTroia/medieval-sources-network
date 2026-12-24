@@ -3,6 +3,8 @@
      nella fonte, lo stesso più chiaro e a trama per quelle dedotte, grigio con il nome dell'archivio per i dati esterni,
      che non vengono da un passo. La fascia dietro è la vita secondo l'archivio che vale (REQ-ARR-35). Le incoerenze hanno
      un segno sulla linea e una spiegazione sotto: si segnalano, non si correggono.
+     Dove c'è posto le voci stanno a sinistra e le barre a destra; in un riquadro stretto (telefono, finestra a metà
+     schermo) ogni voce ha la barra subito sotto, su una corsia sua, e il testo non passa mai sopra il disegno.
      Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516), AGPL-3.0-or-later -->
 <script setup lang="ts">
 import { ArrowUpRight, TriangleAlert } from 'lucide-vue-next'
@@ -38,10 +40,19 @@ const x = (anno: number) => (anno - (anni.value?.da ?? 0)) * passo.value
 const quota = (anno: number) => `${((anno - (anni.value?.da ?? 0)) / (anni.value ? ampiezza(anni.value) : 1)) * 100}%`
 /** Posto di un tratto, anni compresi: comincia col primo e finisce con l'ultimo. */
 const posto = (da: number, a: number) => ({ left: quota(da), width: `${((a - da + 1) / (anni.value ? ampiezza(anni.value) : 1)) * 100}%` })
+const ogni = computed(() => passoTacche(passo.value, 48))
 const tacche = computed(() => {
   if (!anni.value) return []
-  const p = passoTacche(passo.value, 48), { da, a } = anni.value
+  const p = ogni.value, { da, a } = anni.value
   return Array.from({ length: ampiezza(anni.value) }, (_, i) => da + i).filter(y => y % p === 0 && x(y) > 14 && x(a + 1) - x(y) > 18)
+})
+
+/** Vita e tacche per le corsie del riquadro stretto, che le disegnano come sfondo. */
+const corsia = computed(() => {
+  if (!anni.value) return {}
+  const { da } = anni.value, p = ogni.value, v = vita.value
+  return { '--vita-da': v ? quota(v.da) : '0%', '--vita-a': v ? quota(v.a + 1) : '0%',
+    '--tacca': quota(Math.ceil(da / p) * p), '--ogni': `${(p / ampiezza(anni.value)) * 100}%` }
 })
 
 // ------------------------------------------------------------------ menzioni
@@ -129,17 +140,17 @@ const corto = (t: string) => t.length > 60 ? `${t.slice(0, 58)}…` : t
           <li v-if="linea.incoerenze.length" class="critica"><TriangleAlert :size="14" aria-hidden="true" />{{ tr('da controllare') }}</li>
         </ul>
 
-        <div class="disegno">
+        <div class="disegno" :style="corsia">
           <!-- dietro a tutte le righe: gli anni e la vita -->
           <div class="fondo" aria-hidden="true">
             <span v-if="vita" class="fascia" :style="posto(vita.da, vita.a)"></span>
             <span v-for="y in tacche" :key="y" class="tacca" :style="{ left: quota(y) }"></span>
           </div>
 
-          <div class="riga menzioni">
+          <div v-if="serie.length" class="riga menzioni">
             <p class="nome"><strong>{{ tr('Menzioni nelle fonti') }}</strong> <span class="muted small">{{ tr('per anno') }}</span></p>
-            <div ref="campo" class="campo">
-              <svg v-if="serie.length" :viewBox="`0 0 ${larghezza} ${ALTEZZA}`" :height="ALTEZZA" preserveAspectRatio="none" role="img"
+            <div class="campo">
+              <svg :viewBox="`0 0 ${larghezza} ${ALTEZZA}`" :height="ALTEZZA" preserveAspectRatio="none" role="img"
                    :aria-label="tr('Menzioni per anno dal {0} al {1}', { 0: serie[0].anno, 1: serie[serie.length - 1].anno })">
                 <defs><pattern id="trama-inferite" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
                   <rect width="5" height="5" class="chiara" /><line x1="0" y1="0" x2="0" y2="5" class="filo" /></pattern></defs>
@@ -149,21 +160,24 @@ const corto = (t: string) => t.length > 60 ? `${t.slice(0, 58)}…` : t
                   <rect v-if="s.inferite" class="inferita" :x="x(s.anno)" :width="Math.max(1.5, passo - 1)" :y="ALTEZZA - alta(s.marcate + s.inferite)" :height="alta(s.inferite)" />
                 </g>
               </svg>
-              <p v-else class="muted small vuota">{{ tr('Nessuna menzione in documenti datati.') }}</p>
               <span v-for="f in fuori" :key="f.da" class="segnale" :style="posto(f.da, f.a)" :title="tr('Menzioni fuori dalla vita: {0}', { 0: scriviAnni(f) })">
                 <TriangleAlert :size="13" aria-hidden="true" /></span>
             </div>
           </div>
 
+          <!-- in un riquadro stretto le voci sono alte: gli anni si leggono anche in cima -->
+          <div v-if="elenco.length" class="riga asse incima" aria-hidden="true"><span></span><div class="campo"><span v-for="y in tacche" :key="y" :style="{ left: quota(y) }">{{ y }}</span></div></div>
+
           <ol v-if="elenco.length" class="fatti" :aria-label="tr('Date, cariche ed eventi da archivi esterni')">
             <li v-for="r in inVista" :key="r.chiave" class="riga" :class="[r.tipo, { fuori: fuoriPosto(r) }]">
-              <p class="nome" :title="intera(r)">
-                <TriangleAlert v-if="segnata(r)" class="critica" :size="13" :aria-label="tr('da controllare')" />
-                <strong v-if="r.tipo === 'vita'">{{ r.nome }}</strong><span v-else>{{ r.nome }}</span>
-                <span class="anni">{{ r.anni }}</span>
-                <a class="small" :href="urlArchivio(r.archivio, r.elemento)" rel="noopener" target="_blank">{{ archivio(r.archivio) }}</a>
-                <span v-if="vale(r)" class="tag ok">{{ tr('vale questa') }}</span>
-                <span v-if="r.tipo !== 'vita' && stato(r.fatti[0])" class="tag" :class="r.fatti[0].stato === 'proposta' ? 'attenzione' : 'ok'">{{ stato(r.fatti[0]) }}</span>
+              <p class="nome voce" :title="intera(r)">
+                <span class="anni">{{ r.anni }}</span>{{ ' ' }}
+                <span><TriangleAlert v-if="segnata(r)" class="critica" :size="13" :aria-label="tr('da controllare')" />
+                  <strong v-if="r.tipo === 'vita'">{{ r.nome }}</strong><span v-else>{{ r.nome }}</span>{{ ' ' }}
+                  <span class="origine"><a :href="urlArchivio(r.archivio, r.elemento)" rel="noopener" target="_blank">{{ archivio(r.archivio) }}</a>
+                    <template v-if="vale(r)"> · {{ tr('vale questa') }}</template>
+                    <template v-if="r.tipo !== 'vita' && r.fatti[0].stato === 'accettato'"> · {{ stato(r.fatti[0]) }}</template>{{ ' ' }}
+                    <span v-if="r.tipo !== 'vita' && r.fatti[0].stato === 'proposta'" class="tag attenzione">{{ stato(r.fatti[0]) }}</span></span></span>
               </p>
               <div class="campo" aria-hidden="true">
                 <span v-if="r.barra.daPrima && r.barra.tratti.length" class="sfuma prima" :style="{ right: `calc(100% - ${quota(r.barra.tratti[0].da)})` }"></span>
@@ -173,7 +187,7 @@ const corto = (t: string) => t.length > 60 ? `${t.slice(0, 58)}…` : t
             </li>
           </ol>
 
-          <div class="riga asse" aria-hidden="true"><span></span><div class="campo"><span v-for="y in tacche" :key="y" :style="{ left: quota(y) }">{{ y }}</span></div></div>
+          <div class="riga asse" aria-hidden="true"><span></span><div ref="campo" class="campo"><span v-for="y in tacche" :key="y" :style="{ left: quota(y) }">{{ y }}</span></div></div>
         </div>
         <button v-if="elenco.length > inVista.length" type="button" class="link small" @click="tutte = true">{{ tr('Mostra tutte le {0} voci', { 0: elenco.length }) }}</button>
       </template>
@@ -197,6 +211,7 @@ const corto = (t: string) => t.length > 60 ? `${t.slice(0, 58)}…` : t
       </div>
 
       <p class="muted small note">
+        <template v-if="anni && !serie.length">{{ tr('Nessuna menzione in documenti datati.') }}{{ ' ' }}</template>
         <template v-if="serie.length">{{ tr('Le menzioni seguono le date proprie dei documenti; un atto datato a più anni pesa per la sua parte.') }}{{ ' ' }}</template>
         <template v-if="linea.menzioni.senza_data">{{ linea.menzioni.senza_data === 1 ? tr('Una menzione è in un documento senza data.') : tr('{0} menzioni sono in documenti senza data.', { 0: n(linea.menzioni.senza_data) }) }}{{ ' ' }}</template>
         <template v-if="linea.menzioni.di_un_defunto">{{ linea.menzioni.di_un_defunto === 1 ? tr('Una menzione dopo la morte parla già di un defunto («quondam», «bone memorie») e non è un\'incoerenza.') : tr('{0} menzioni dopo la morte parlano già di un defunto («quondam», «bone memorie») e non sono un\'incoerenza.', { 0: n(linea.menzioni.di_un_defunto) }) }}{{ ' ' }}</template>
@@ -212,7 +227,8 @@ const corto = (t: string) => t.length > 60 ? `${t.slice(0, 58)}…` : t
 </template>
 
 <style scoped>
-.linea { --nomi: 17rem; --stacco: .9rem; }
+.linea { container-type: inline-size; }
+.disegno { --nomi: 21rem; --stacco: .9rem; }
 .linea p { max-width: none; }
 h2 { font-size: 1.05rem; margin: 0 0 .4rem; }
 .small { font-size: .82rem; }
@@ -232,15 +248,17 @@ h2 { font-size: 1.05rem; margin: 0 0 .4rem; }
 .campo { position: relative; min-width: 0; }
 .nome { margin: 0; font-size: .88rem; line-height: 1.3; overflow-wrap: anywhere; }
 .nome svg { vertical-align: -2px; margin-right: .2rem; }
-.nome .anni { font-family: var(--font-data); font-size: .78rem; margin: 0 .35rem; white-space: nowrap; }
-.nome .tag { margin-left: .3rem; }
+.voce { display: grid; grid-template-columns: 6rem minmax(0, 1fr); gap: 0 .6rem; align-items: baseline; }
+.voce .anni { font-family: var(--font-data); font-size: .78rem; }
+.origine { display: inline-block; color: var(--muted); font-size: .8rem; }
+.origine a { color: inherit; }
+.origine .tag { margin-left: .3rem; }
 .menzioni { border-bottom: 1px solid var(--muted); }
 .menzioni svg:not(.lucide) { display: block; width: 100%; }
 .marcata { fill: var(--accent); }
 .inferita { fill: url(#trama-inferite); }
 .chiara { fill: color-mix(in srgb, var(--accent) 25%, var(--surface)); }
 .filo { stroke: var(--accent); stroke-width: 1.6; }
-.vuota { margin: 0; padding: .6rem 0; }
 .segnale { position: absolute; top: 0; bottom: -3px; min-width: 4px; border-bottom: 3px solid var(--crit); color: var(--crit); display: flex; justify-content: center; }
 .segnale svg { flex: none; max-width: none; }
 .fatti { list-style: none; margin: 0; padding: .3rem 0; }
@@ -265,9 +283,25 @@ h2 { font-size: 1.05rem; margin: 0 0 .4rem; }
 .link:hover { text-decoration: underline; }
 .tabella { max-height: 16rem; overflow: auto; width: fit-content; max-width: 100%; }
 td { text-align: right; font-family: var(--font-data); }
-@media (max-width: 760px) {
-  .linea { --nomi: 0rem; --stacco: 0rem; }
+.asse.incima { display: none; }
+/* Riquadro stretto: conta la larghezza della scheda, non della finestra. Ogni voce ha la sua corsia, con la vita e gli
+   anni come sfondo, e un filo la separa dalla successiva: così si vede a quale voce appartiene ogni barra. */
+@container (max-width: 60rem) {
+  .disegno { --nomi: 0rem; --stacco: 0rem; }
+  .fondo { display: none; }
   .riga { grid-template-columns: minmax(0, 1fr); }
   .asse > span:first-child { display: none; }
+  .asse.incima { display: grid; }
+  .campo { --vita: linear-gradient(to right, transparent var(--vita-da), var(--highlight) var(--vita-da) var(--vita-a), transparent var(--vita-a)); }
+  .menzioni .campo { background: var(--vita); margin-top: .2rem; }
+  .fatti { padding: 0; }
+  .fatti .riga { padding: .5rem 0 .6rem; border-bottom: 1px solid var(--line); }
+  .fatti .riga:last-child { border-bottom: 0; }
+  .fatti .campo { height: 14px; margin-top: .3rem; border-radius: 3px; overflow: hidden;
+    background: repeating-linear-gradient(to right, transparent 0 var(--tacca), var(--line) var(--tacca) calc(var(--tacca) + 1px), transparent calc(var(--tacca) + 1px) var(--ogni)),
+      var(--vita), color-mix(in srgb, var(--line) 35%, var(--surface)); }
+  .tratto, .vita .tratto { top: 3px; bottom: 3px; }
+  .sfuma { top: 5px; bottom: 5px; }
 }
+@container (min-width: 30rem) and (max-width: 60rem) { .voce { grid-template-columns: 8.4rem minmax(0, 1fr); } }
 </style>

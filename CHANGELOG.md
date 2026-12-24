@@ -41,6 +41,8 @@ nelle citazioni di Esplora è quella di [CITATION.cff](CITATION.cff). Lo stato d
 - «Nomi e date non marcati» riconosce anche nomi mai visti: impara dalle edizioni già marcate, misura quanto sbaglia e propone una scheda nuova per ogni nome, da decidere in Amministrazione → Proposte ([docs/non-marcati.md](docs/non-marcati.md)).
 - Le date lette nel testo tengono conto dello stile dell'anno (Natività, Incarnazione, bizantino e altri), secondo il luogo o la cancelleria; dove lo stile è incerto la proposta è un intervallo. Le date normalizzate dagli editori non cambiano ([docs/stili-anno.md](docs/stili-anno.md)).
 - La scheda di una persona ha la linea del tempo: menzioni datate delle fonti accanto a nascita, morte, cariche ed eventi degli archivi esterni, con le provenienze distinte e le incoerenze segnalate ([docs/schede.md](docs/schede.md)).
+- La linea del tempo si legge anche sul telefono e in una finestra a metà schermo: ogni voce ha la sua barra subito sotto, e il testo non passa più sopra il disegno.
+- Tra 900 e 1000 px di larghezza la pagina non scorre più di lato: la barra in alto passa prima alle sole icone.
 
 ## 0.5.0 – 23 dicembre 2026
 

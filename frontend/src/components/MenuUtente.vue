@@ -69,5 +69,5 @@ onBeforeUnmount(() => { document.removeEventListener('click', fuori); document.r
 .voce:hover { background: var(--highlight); }
 .tema { flex-direction: row; }
 .tema select { margin-left: auto; padding: .15rem .3rem; }
-@media (max-width: 899px) { .etichetta { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); } }
+@media (max-width: 1023px) { .etichetta { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); } }
 </style>

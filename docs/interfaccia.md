@@ -10,8 +10,8 @@ dividerla in schede, e dare al portale un menu e una navigazione «simil social 
 
 | Larghezza | Sezioni | Notifiche e utente |
 |---|---|---|
-| Da 900 px | icona con etichetta, al centro | campanella e avatar a destra |
-| 641–899 px | solo icona, con nome accessibile e suggerimento al passaggio del mouse | campanella e avatar |
+| Da 1024 px | icona con etichetta, al centro | campanella e avatar a destra |
+| 641–1023 px | solo icona, con nome accessibile e suggerimento al passaggio del mouse | campanella e avatar |
 | Fino a 640 px | barra fissa in basso, solo icone, a portata di pollice | in alto |
 
 La sezione attiva è sottolineata in rosso. Le icone sono di **Lucide** (licenza ISC, software libero).

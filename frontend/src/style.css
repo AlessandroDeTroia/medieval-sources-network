@@ -192,8 +192,9 @@ button:disabled { opacity: .5; cursor: default; }
   .brand-lungo { display: none; }
   .brand-corto { display: inline; }
 }
-/* Schermi medi: solo icone, con nome accessibile e suggerimento (REQ-UI-19) */
-@media (max-width: 899px) {
+/* Schermi medi: solo icone, con nome accessibile e suggerimento (REQ-UI-19). Con le etichette la barra in tedesco occupa
+   circa 1000 px: sotto quella misura la pagina scorreva di lato, anche nella finestra a metà di uno schermo da 1920 */
+@media (max-width: 1023px) {
   nav.principale .etichetta { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   nav.principale a { min-width: 2.9rem; padding: .5rem .55rem; }
 }
