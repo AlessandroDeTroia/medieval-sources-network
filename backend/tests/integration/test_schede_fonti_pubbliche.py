@@ -51,14 +51,14 @@ def _citata():
 
 def _letture(e, v):
     return ["/api/entita/", "/api/entita/faccette/", *(f"/api/entita/{e.pk}/{x}" for x in ("", "profilo/", "menzioni/", "esterni/", "presenze/")),
-            "/api/fonti/panoramica/", f"/api/versioni/{v.pk}/testo/", f"/api/versioni/{v.pk}/indice/", "/api/qualita/scheda/"]
+            "/api/fonti/panoramica/", f"/api/versioni/{v.pk}/testo/", f"/api/versioni/{v.pk}/indice/"]
 
 
 @pytest.mark.req("REQ-NF-23", "REQ-NF-10")
 def test_si_leggono_solo_gli_indirizzi_di_schede_e_fonti_e_solo_con_get(versione, ospite, settings):
     _licenza(versione, CC)
     e = _citata()
-    letture = _letture(e, versione)
+    letture = [*_letture(e, versione), "/api/qualita/scheda/"]
     assert len(letture) == len(PUBBLICABILI["schede"]) + len(PUBBLICABILI["fonti"])
     for path in letture:
         assert ospite.get(path).status_code == 200, path
