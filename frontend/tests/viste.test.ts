@@ -498,7 +498,7 @@ describe('Esplora', () => {
     const misure = wrapper.find('details.misure')
     expect(misure.attributes('open')).toBeUndefined()
     expect(misure.find('table').exists()).toBe(false)                                  // nemmeno disegnata
-    expect(misure.find('summary').text()).toContain('3 nodi · apri la tabella')
+    expect(misure.find('summary').text()).toContain('apri la tabella')
     ;(misure.element as HTMLDetailsElement).open = true
     await misure.trigger('toggle')
     const righe = () => misure.findAll('tbody tr').map(r => r.find('td').text())
@@ -685,7 +685,6 @@ describe('Esplora', () => {
     const analisi = async () => { await wrapper.find('.viste button[aria-label="Analisi: in evidenza e misure per nodo"]').trigger('click'); await flushPromises() }
     expect(grafo().exists()).toBe(false)                                       // l'analisi prende il posto del grafo
     const ev = wrapper.find('.evidenza')
-    expect(ev.text()).toContain('nodi · legami3 · 2')
     expect(ev.text()).toContain('Primi per forza')
     // spiegazioni in parole, con i termini che mostrano valore e definizione
     expect(ev.findAll('.spiegazione h3').map(h => h.text())).toEqual(['Coesione', 'Chi sta al centro', 'Chi fa da ponte', 'Gruppi e cerchie'])
@@ -705,8 +704,7 @@ describe('Esplora', () => {
     // peso minimo: si disegna meno, statistiche e misure restano della rete intera
     await wrapper.find('input[aria-label="Peso minimo dei legami disegnati"]').setValue('2')
     expect(grafo().props('run').nodes.map((n: unknown[]) => n[0])).toEqual([11, 12])
-    expect(wrapper.text()).toContain('Si disegnano 2 nodi su 3')
-    expect(wrapper.text()).toContain('3 nodi, 2 archi')
+    expect(wrapper.text()).toContain('Si disegna solo una parte della rete, che intera ha 3 nodi e 2 legami. Statistiche e misure restano quelle della rete intera.')
     await analisi()
     expect(wrapper.find('.evidenza').text()).toContain('Le misure per nodo sono quelle della rete intera')
     await wrapper.find('input[aria-label="Peso minimo dei legami disegnati"]').setValue('9')
@@ -718,6 +716,32 @@ describe('Esplora', () => {
     await wrapper.find('.vista-check input').setValue(true)
     await wrapper.find('select[aria-label="Nodi disegnati"]').setValue('100')
     expect(grafo().props('run').nodes).toHaveLength(3)
+  })
+
+  it('REQ-UI-12 nell\'avanzata quanti nodi e legami lo dice solo la testata, non note, Misure e Analisi', async () => {
+    const base = d.esplorazione()
+    const nodes = [...base.nodes, [31, 'Riccardo Filangieri', 1, 'person', 0], [32, 'Pier delle Vigne', 1, 'person', 0]] as typeof base.nodes
+    simulaApi(api as never, risposte({ 'esplora/': () => d.esplorazione({ nodes, stats: { nodi: 5, archi: 2, densita: 0.2, componenti: 3 } }) }))
+    const { wrapper } = await monta(EsploraView, {}, '/esplora?modo=avanzata&mostra=analisi')
+    const premi = (testo: string) => wrapper.findAll('button').find(x => x.text() === testo)!.trigger('click')
+    // chi è citato da solo sta nella rete senza legami: la testata lo conta a parte, così il totale si ricava da lì
+    expect(wrapper.find('.conteggio').text()).toBe('3 persone con legami, 2 legami, 2 senza legami')
+    expect(wrapper.find('.sintesi').text()).not.toMatch(/\d (nodi|archi)/)
+    const misure = async () => { await premi('Misure'); return wrapper.find('.riquadro-lettura .corpo') }
+    expect((await misure()).findAll('.statistiche td:first-child').map(t => t.text())).toEqual(['densità', 'componenti'])
+    expect(wrapper.find('.riquadro-lettura .corpo').text()).not.toContain('Statistiche e misure della rete intera')
+    expect(wrapper.find('.evidenza').text()).not.toMatch(/nodi · legami|Con 5 nodi/)
+    expect(wrapper.find('.misure summary').text()).toBe('Misure per nodo apri la tabella')
+    // anche se il peso minimo toglie soltanto legami si dice quant'è grande la rete intera, a cui si riferiscono le misure
+    await wrapper.find('input[aria-label="Peso minimo dei legami disegnati"]').setValue('2')
+    expect(wrapper.find('.conteggio').text()).toBe('2 persone con legami, 1 legami')
+    expect(wrapper.find('.sintesi').text()).toContain('intera ha 5 nodi e 2 legami')
+    expect(wrapper.find('.sintesi').text()).not.toContain('la rete è grande')                  // è una scelta, non una riduzione
+    expect((await misure()).text()).toContain('Statistiche e misure della rete intera, non della sola parte disegnata.')
+    // nella base resta il conteggio di sempre
+    await wrapper.find('input[aria-label="Peso minimo dei legami disegnati"]').setValue('0')
+    await premi('Base')
+    expect(wrapper.find('.conteggio').text()).toBe('3 persone con legami, 2 legami')
   })
 
   it('REQ-ANA-13 rete molto grande: si parte dai nodi più forti', async () => {
