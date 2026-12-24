@@ -46,6 +46,7 @@ const ITALIANO = conLingua('/privacy', 'it')
           <tr><td><code>sessionid</code></td><td>{{ tr('Cookie che mantiene l\'accesso; c\'è solo per chi entra con un account') }}</td><td>{{ tr('due settimane, o fino all\'uscita') }}</td></tr>
           <tr><td><code>msn-tema</code></td><td>{{ tr('Tema grafico, nella memoria del browser; non viene inviato al server') }}</td><td>{{ tr('finché non si cancella dal browser') }}</td></tr>
           <tr><td><code>msn-lingua</code></td><td>{{ tr('Lingua scelta dal menu, nella memoria del browser; non viene inviata al server') }}</td><td>{{ tr('finché non si cancella dal browser') }}</td></tr>
+          <tr><td><code>msn-esplora</code></td><td>{{ tr('Spazio dato alle sezioni di Esplora e pannelli aperti o chiusi, nella memoria del browser, solo se li cambi; non viene inviato al server') }}</td><td>{{ tr('finché non si cancella dal browser') }}</td></tr>
         </tbody>
       </table>
     </div>

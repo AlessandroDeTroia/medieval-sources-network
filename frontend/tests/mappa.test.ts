@@ -1,6 +1,6 @@
 // Grandezza dei cerchi della mappa secondo lo zoom (REQ-ANA-34).
 import { describe, expect, it } from 'vitest'
-import { distanzaTipica, raggioLuoghi } from '../src/mappa'
+import { daInquadrare, distanzaTipica, raggioLuoghi } from '../src/mappa'
 
 describe('Cerchi della mappa', () => {
   const griglia = (n: number, passo: number) => Array.from({ length: n }, (_, i) => ({ lat: 41, lon: 10 + i * passo }))
@@ -19,6 +19,12 @@ describe('Cerchi della mappa', () => {
     expect(medio(500)).toBeGreaterThan(largo(500))
     expect(vicino(500)).toBeCloseTo(18, 0)
     for (const r of [largo, medio, vicino]) { expect(r(500)).toBeGreaterThan(r(40)); expect(r(40)).toBeGreaterThan(r(2)); expect(r(2)).toBeGreaterThan(1.5) }
+  })
+  it('REQ-UI-60 la mappa si apre sul grosso dei luoghi: pochi lontanissimi non la allargano', () => {
+    const vicini = griglia(60, .1), lontano = { lat: 9, lon: 39 }
+    expect(daInquadrare([...vicini, lontano])).not.toContain(lontano)
+    expect(daInquadrare([...vicini, lontano]).length).toBeGreaterThan(50)
+    expect(daInquadrare([...griglia(5, 1), lontano])).toContain(lontano)               // con pochi luoghi contano tutti
   })
   it('REQ-ANA-34 pesi uguali: nessuno è enorme; un luogo solo o nessuno senza errori', () => {
     expect(raggioLuoghi([3, 3, 3], 1, 9)(3)).toBeLessThan(11)

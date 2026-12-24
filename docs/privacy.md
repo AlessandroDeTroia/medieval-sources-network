@@ -21,6 +21,7 @@ Chi cambia una di queste cose aggiorna anche il testo e la data:
 | `csrftoken` (un anno), `sessionid` (due settimane), `messages` | valori predefiniti di Django |
 | `msn-tema` | `frontend/src/tema.ts` |
 | `msn-lingua` | `frontend/src/lingua.ts`, [lingue.md](lingue.md) |
+| `msn-esplora` | `frontend/src/spazi.ts`: scritta solo quando si trascina un bordo o si apre o chiude un pannello |
 | Account e ciò che resta dopo l'eliminazione | `CASCADE` e `SET_NULL` verso l'utente nei modelli; nome utente scritto in `resp` e nella storia delle schede |
 | Notifiche | `TENERE` in `apps/notifications/servizi.py` |
 | Chiavi dell'API | `apps/publicapi/models.py`, [api-pubblica.md](api-pubblica.md) |

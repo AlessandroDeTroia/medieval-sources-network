@@ -33,3 +33,13 @@ export function raggioLuoghi(pesi: number[], distanza: number, zoom: number): (p
   const tetto = minimo + (ampio - minimo) * (0.4 + 0.6 * contrasto(pesi))
   return p => minimo + (tetto - minimo) * (max > 0 ? Math.sqrt(Math.max(0, p) / max) : 0)
 }
+
+/** I luoghi che decidono l'inquadratura: con molti luoghi, i pochi lontanissimi (uno in Etiopia, uno in Persia) farebbero
+ *  aprire la mappa così larga che gli altri si leggono male. Restano disegnati, e si trovano allargando (REQ-UI-60). */
+export function daInquadrare<T extends { lat: number; lon: number }>(luoghi: T[]): T[] {
+  if (luoghi.length < 30) return luoghi
+  const limiti = (v: number[]) => { v.sort((a, b) => a - b); return [v[Math.floor(v.length * .02)], v[Math.ceil(v.length * .98) - 1]] }
+  const [sud, nord] = limiti(luoghi.map(l => l.lat)), [ovest, est] = limiti(luoghi.map(l => l.lon))
+  const dentro = luoghi.filter(l => l.lat >= sud && l.lat <= nord && l.lon >= ovest && l.lon <= est)
+  return dentro.length ? dentro : luoghi
+}

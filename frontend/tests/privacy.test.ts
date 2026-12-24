@@ -13,7 +13,7 @@ describe('Informativa sulla privacy', () => {
     const { wrapper } = await monta(PrivacyView, {}, '/privacy')
     const testo = wrapper.text()
     expect(wrapper.find('h1').text()).toBe('Informativa sulla privacy')
-    for (const atteso of [PRIVACY.titolare, PRIVACY.contatto, PRIVACY.aggiornata, 'sessionid', 'csrftoken', 'msn-tema', 'OpenStreetMap', 'Google Drive', 'Garante'])
+    for (const atteso of [PRIVACY.titolare, PRIVACY.contatto, PRIVACY.aggiornata, 'sessionid', 'csrftoken', 'msn-tema', 'msn-esplora', 'OpenStreetMap', 'Google Drive', 'Garante'])
       expect(testo, atteso).toContain(atteso)
     expect(wrapper.find(`a[href="mailto:${PRIVACY.contatto}"]`).exists()).toBe(true)
   })
