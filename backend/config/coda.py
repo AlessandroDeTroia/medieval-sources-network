@@ -7,7 +7,7 @@ delle code separate):
   uso; accettare tiene la decisione, rifiutare segue la fonte;
 - ``scheda``: proposte per la base comune (unire, separare, cambiare tipo… REQ-MOD-10);
 - ``citazione``: proposte sulla marcatura di un passo (REQ-MOD-13);
-- ``data``: date scritte nel testo e non marcate (REQ-ARR-32);
+- ``data``: date scritte nel testo e non marcate (REQ-ARR-32), solo delle versioni in uso;
 - ``wikidata``: parentele da Wikidata o dal Norman Sicily Project assenti dalla base (REQ-ARR-21, REQ-ARR-34),
   cariche, eventi e identificativi VIAF e GND da Wikidata (REQ-ARR-21) e luoghi riconosciuti su GeoNames (REQ-ARR-16), senza le presenze dei Regesta, che sono un'altra cosa;
 - ``concordanza``: due documenti di edizioni diverse che il portale propone come lo stesso atto, una copia o un
@@ -206,7 +206,9 @@ def queryset(tipo: str, f: Filtri, utente):
             qs = qs.filter(Q(testo__icontains=t) | Q(entita__label__icontains=t) | Q(nuova_label__icontains=t)
                            | Q(nota__icontains=t))
     elif tipo == "data":
-        qs = DataNelTesto.objects.select_related("segmento__document__version__source", "decisa_da")
+        # le proposte rimaste su una versione vecchia sono doppioni di quelle che il modulo fa sulla nuova
+        qs = DataNelTesto.objects.filter(segmento__document__version_id__in=id_in_uso()).select_related(
+            "segmento__document__version__source", "decisa_da")
         if ids is not None:
             qs = qs.filter(segmento__mentions__entity_id__in=ids).distinct()
         if f.fonte is not None:

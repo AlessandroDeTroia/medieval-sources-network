@@ -1,4 +1,6 @@
 """Indice prosopografico unico: persone, luoghi, gruppi, istituzioni."""
+from collections.abc import Callable
+
 from django.conf import settings
 from django.db import models
 
@@ -175,10 +177,12 @@ class DatoEsterno(models.Model):
         verbose_name_plural = "dati esterni"
         indexes = [models.Index(fields=["entita", "tipo"]), models.Index(fields=["stato"])]
 
-    def chiave(self) -> tuple:
+    def chiave(self, scheda: Callable[[int], int] = int) -> tuple:
+        """Che cosa dice il dato, per riconoscerlo a una rilettura. ``scheda`` dà la scheda principale: una decisione vale
+        anche dopo che la scheda è stata ricondotta a un'altra."""
         # di un identificativo conta il codice, che sta nell'etichetta: VIAF ne ha spesso più d'uno per persona
         oggetto = self.etichetta if self.tipo == self.Tipo.IDENTIFICATIVO else self.oggetto_qid
-        return (self.entita_id, self.archivio, self.elemento, self.proprieta, oggetto, self.anno_da, self.anno_a)
+        return (scheda(self.entita_id), self.archivio, self.elemento, self.proprieta, oggetto, self.anno_da, self.anno_a)
 
 
 class SchedaEliminata(models.Model):

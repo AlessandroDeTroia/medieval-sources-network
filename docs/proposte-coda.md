@@ -86,7 +86,8 @@ o la data è un intervallo. **Correggi** (`C`) apre la correzione dentro la voce
 - **la data o l'intervallo**: nei campi «Dal» e «Al» si scrive l'anno (`1258`), il mese (`8/1258`) o il giorno
   (`10/8/1258`). Con «Al» vuoto vale il solo «Dal»: `1258` è tutto l'anno. Sotto si legge l'intervallo che ne risulta.
 
-Il pulsante diventa **Accetta corretta**: la data corretta è la data propria del passo. L'indizione si rilegge nel
+Il pulsante diventa **Accetta corretta**: la data corretta è la data propria del passo, se non ne ha già
+una (altrimenti resta registrata come letta bene). L'indizione si rilegge nel
 tratto nuovo e si confronta con la data nuova: se concorda la certezza è alta, se discorda è bassa, se non c'è è
 media (o quella di prima, se è cambiato solo il testo). La lettura del modulo resta registrata e si vede nella voce
 decisa; un rilancio del modulo non la ripropone. Si corregge una data per volta, e solo finché è da decidere.

@@ -146,9 +146,14 @@ Regole, studi e limiti: `stili-anno.md` (REQ-ARR-15).
 
 **Decidere.** In Amministrazione → Proposte, con il tipo «Date» (`proposte-coda.md`), un amministratore vede ogni data nel
 suo passo, con la data evidenziata, l'intervallo letto, la certezza e l'esito dell'indizione. Per accettare o
-rifiutare serve una motivazione. Prima di accettare si possono correggere il tratto, la data o l'intervallo (REQ-UI-41). Accettare una data la assegna al documento del passo, e le reti si ricalcolano.
-Si rifiuta se il documento ha già un'altra data accettata. I rilanci cancellano solo le proposte ancora da
-decidere. Su un tratto con una data rifiutata si propone di nuovo solo una data diversa (un'altra lettura, per
+rifiutare serve una motivazione. Prima di accettare si possono correggere il tratto, la data o l'intervallo (REQ-UI-41). Accettare una data la assegna al passo, e le reti si ricalcolano.
+
+**Più date nello stesso passo.** Un passo ha una data propria sola: la prima che si accetta, o la prima nel testo se si
+accettano insieme. Le altre si accettano lo stesso: restano registrate come lette bene (`del_passo` falso), non cambiano la
+data del passo, e la casella lo dice prima di decidere. Rifiutare serve solo per ciò che il modulo ha letto male.
+
+**Rilanci.** Cancellano solo le proposte ancora da decidere: una data accettata o corretta non torna. La casella mostra le
+date delle sole versioni in uso. Su un tratto con una data rifiutata si propone di nuovo solo una data diversa (un'altra lettura, per
 esempio con un modulo aggiornato); la stessa data non torna. Il vincolo del database è uno per tratto e per data.
 
 API: `GET /api/date-nel-testo/?stato=proposta&fonte=…&versione=…` e

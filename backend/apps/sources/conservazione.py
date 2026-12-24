@@ -535,11 +535,11 @@ class _Trasferimento:
         presenti: dict[tuple, Factoid] = {}
         for pezzo in _a_blocchi({p.pk for _, p, _ in copie}):
             for x in Factoid.objects.filter(segment_id__in=pezzo).order_by("pk"):
-                presenti.setdefault((chiave_del_modulo(x), x.provenance), x)
+                presenti.setdefault((chiave_del_modulo(x, scheda=self._scheda), x.provenance), x)
         nate: dict[int, int] = {}
         eventi: dict[tuple, Event] = {}
         for f, p, dubbio in copie:
-            k = (chiave_del_modulo(f, segmento=p.pk), f.provenance)
+            k = (chiave_del_modulo(f, segmento=p.pk, scheda=self._scheda), f.provenance)
             campi = {c: getattr(f, c) for c in ("status", "nota", "decisa_da_id", "decisa_il", "relation_type_id",
                                                 "tipo_proposto_id", "cert")}
             x = presenti.get(k)
@@ -595,11 +595,10 @@ class _Trasferimento:
             if not motivo:
                 stessa = DataNelTesto.objects.filter(segmento_id=p.pk, start=tratto[0], end=tratto[1],
                                                      not_before=d.not_before, not_after=d.not_after).first()
-                altra = (d.stato == S.ACCETTATA and DataNelTesto.objects.filter(
-                    segmento_id=p.pk, stato=S.ACCETTATA).exclude(pk=stessa.pk if stessa else None).exists())
-                if altra:
-                    motivo = "il passo ha già un'altra data accettata"
-                elif stessa is not None and stessa.stato == S.PROPOSTA:
+                if d.stato == S.ACCETTATA and d.del_passo and DataNelTesto.objects.filter(
+                        segmento_id=p.pk, stato=S.ACCETTATA, del_passo=True).exclude(pk=stessa.pk if stessa else None).exists():
+                    d.del_passo = False                    # il passo nuovo ha già la sua: questa resta tra le altre
+                if stessa is not None and stessa.stato == S.PROPOSTA:
                     stessa.delete()                        # proposta di nuovo dal modulo: vale la decisione già presa
                 elif stessa is not None:
                     nate[d.pk] = stessa.pk
@@ -622,7 +621,7 @@ class _Trasferimento:
             if self.copia:
                 DataNelTesto.objects.filter(pk=d.pk).update(creata_il=creata_il)
                 nate[vecchia] = d.pk
-            if d.stato == S.ACCETTATA:                     # è la data propria del passo (REQ-ARR-32)
+            if d.stato == S.ACCETTATA and d.del_passo:     # è la data propria del passo (REQ-ARR-32)
                 Segment.objects.filter(pk=p.pk).update(date_not_before=d.not_before, date_not_after=d.not_after)
                 if p.documento not in periodi:
                     periodi[p.documento] = Document.objects.values_list("date_not_before", "date_not_after").get(pk=p.documento)

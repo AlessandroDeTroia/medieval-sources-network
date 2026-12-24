@@ -16,7 +16,8 @@ from django.db import transaction
 from django.utils import timezone
 
 from apps.prosopography.models import DatoEsterno, ExternalId
-from apps.prosopography.wikidata import CORRISPONDENZE, chiave_parentela, gia_nota, identificate, parentele_viste
+from apps.prosopography.wikidata import (CORRISPONDENZE, chiave_parentela, gia_nota, identificate, parentele_viste,
+                                          scheda_principale)
 from rfm import normansicily as ns
 from rfm.avanzamento import ciclo
 
@@ -44,9 +45,10 @@ def aggiorna(fetch: ns.Fetch = ns.http_fetch) -> dict:
     schede = identificate()
     persone = ns.leggi(fetch())
     adesso = timezone.now()
-    decisi = {d.chiave() for d in DatoEsterno.objects.filter(archivio=ARCHIVIO, stato__in=DECISI)}
+    scheda = scheda_principale()
+    decisi = {d.chiave(scheda) for d in DatoEsterno.objects.filter(archivio=ARCHIVIO, stato__in=DECISI)}
     DatoEsterno.objects.filter(archivio=ARCHIVIO).exclude(stato__in=DECISI).delete()
-    viste = parentele_viste(ARCHIVIO)
+    viste = parentele_viste(ARCHIVIO, scheda)
 
     conteggi: Counter = Counter(persone_con_wikidata=len(persone), schede_identificate=len(schede), schede_coperte=0)
     nuovi = []
@@ -63,7 +65,7 @@ def aggiorna(fetch: ns.Fetch = ns.http_fetch) -> dict:
                 proprieta=d["proprieta"], tipo=d["tipo"], rapporto=d.get("rapporto", d["tipo"]),
                 oggetto_qid=d.get("oggetto", ""), oggetto_id=oggetto, etichetta=d.get("etichetta", "")[:300],
                 anno_da=t.get("da"), anno_a=t.get("a"), tempo={"tempo": t} if t else {})
-            if dato.chiave() in decisi:
+            if dato.chiave(scheda) in decisi:
                 conteggi["gia_decisi"] += 1
                 continue
             if d["tipo"] == "parentela" and oggetto and oggetto != entita:

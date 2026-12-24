@@ -76,6 +76,8 @@ Il modulo si applica con `python manage.py applica_relazioni <versione>`. È rie
   rivisto si toglie, in qualunque sua versione;
 - conserva ciò che uno studioso ha convalidato, corretto o rifiutato, e non lo ricrea. Di una relazione corretta ricorda
   il tipo di partenza, e non la ripropone con quello;
+- la decisione vale anche se una delle due schede è stata poi unita a un'altra. Se invece la citazione passa a una persona
+  o a un luogo diverso, la relazione è un'altra e si decide di nuovo;
 - `rielabora_versione` lo riapplica da sé. Relazioni riviste e relazioni aggiunte dal Lettore restano con nota, autore e
   data della decisione, e passano anche alle versioni nuove della fonte (`docs/versioni-e-schema.md`, «Le decisioni
   seguono il testo»).

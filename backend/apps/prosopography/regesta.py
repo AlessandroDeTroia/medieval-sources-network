@@ -87,7 +87,8 @@ def importa(regesti: Iterable[ri.Regesto], da: int | None = None, a: int | None 
         conflitti[y].append(x)
 
     schede = set(mappa[r.sovrano] for r in scelti)
-    decisi = {d.chiave(): d for d in DatoEsterno.objects.filter(
+    scheda = wdp.scheda_principale()
+    decisi = {d.chiave(scheda): d for d in DatoEsterno.objects.filter(
         archivio=ARCHIVIO, stato__in=[DatoEsterno.Stato.ACCETTATO, DatoEsterno.Stato.RIFIUTATO])}
     DatoEsterno.objects.filter(archivio=ARCHIVIO, entita_id__in=schede).exclude(
         stato__in=[DatoEsterno.Stato.ACCETTATO, DatoEsterno.Stato.RIFIUTATO]).delete()
@@ -110,7 +111,7 @@ def importa(regesti: Iterable[ri.Regesto], da: int | None = None, a: int | None 
             proprieta=PROPRIETA, tipo=DatoEsterno.Tipo.PRESENZA, rapporto="luogo di emissione",
             oggetto_qid=f"geonames:{r.geonames}" if r.geonames else "", oggetto_id=c.luogo if c else None,
             etichetta=r.luogo[:300], anno_da=r.da.year, anno_a=r.a.year, tempo=tempo)
-        if dato.chiave() in decisi:
+        if dato.chiave(scheda) in decisi:
             conteggi["gia_decisi"] += 1
             continue
         nuovi.append(dato)

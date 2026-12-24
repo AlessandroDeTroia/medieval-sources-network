@@ -7,6 +7,7 @@ nelle citazioni di Esplora è quella di [CITATION.cff](CITATION.cff). Lo stato d
 
 ## Dopo la 0.5.0
 
+- Gli arricchimenti non ripropongono più ciò che si è già deciso. In un passo con più date si accettano tutte: la prima è la data del passo, le altre restano registrate come lette bene. Le decisioni sulle relazioni, lette nel testo o da Wikidata, valgono anche dopo l'unione di due schede. La casella mostra le date delle sole versioni in uso. La base di dati va migrata.
 - Sul telefono notifiche e attività in corso si aprono in un foglio in basso, largo quanto lo schermo: prima uscivano dal bordo sinistro. Si chiudono con la X o toccando fuori, e i pulsanti per interrompere un lavoro si toccano col dito.
 - Esplora: scelta una persona dall'elenco di un luogo, o da un altro elenco del riquadro, il grafo la porta al centro invece di restare vuoto. Se la rete ridotta non la disegna, le si stringe intorno.
 - Esplora, «Che cosa vuoi capire?»: «Tempo» dice chi sta al centro periodo per periodo e chi vi entra; «Luoghi» dice quali luoghi legano più persone e accende la rete tra luoghi; «Relazioni» mette in risalto chi ha più relazioni dichiarate. Gli indirizzi salvati restano validi.

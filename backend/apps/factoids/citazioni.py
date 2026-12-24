@@ -208,8 +208,10 @@ def da_decidere() -> dict:
     """Quante proposte aspettano un amministratore, per tipo: il numero sulla voce del menu (REQ-UI-32)."""
     from apps.prosopography.models import Proposta
     from apps.sources.models import DataNelTesto
+    from apps.sources.versioni import id_in_uso
 
     out = {"schede": Proposta.objects.filter(stato=Proposta.Stato.IN_ATTESA).count(),
            "citazioni": PropostaMenzione.objects.filter(stato=PropostaMenzione.Stato.IN_ATTESA).count(),
-           "date": DataNelTesto.objects.filter(stato=DataNelTesto.Stato.PROPOSTA).count()}
+           "date": DataNelTesto.objects.filter(stato=DataNelTesto.Stato.PROPOSTA,
+                                               segmento__document__version_id__in=id_in_uso()).count()}
     return {**out, "totale": sum(out.values())}
