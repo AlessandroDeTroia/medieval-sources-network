@@ -24,4 +24,12 @@ describe('Un dato che si contraddice', () => {
     const { wrapper } = await apri({ ...genitori, evidence: {} })
     expect(wrapper.find('.collegate').exists() || wrapper.find('.passi').exists()).toBe(false)
   })
+  it('REQ-AGG-05 dice che la decisione di prima non vale più, perché la fonte ha cambiato la data', async () => {
+    const data = { ...genitori, rule: 'indizione_discordante', evidence: { decisa_prima: { decisione: 'rifiutare', motivo: 'anno sbagliato', da: 'admin',
+      data_prima: ['1254-01-01', '1254-01-01'], data_ora: ['1255-01-01', '1255-12-31'] } } }
+    const { wrapper } = await apri(data)
+    const riga = wrapper.find('.decisa-prima').text()
+    expect(riga).toContain('da admin: «anno sbagliato»')
+    expect(riga).toContain('da 1254-01-01 a 1255-01-01 – 1255-12-31: va deciso di nuovo')
+  })
 })

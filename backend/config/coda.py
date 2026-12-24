@@ -1,8 +1,10 @@
 """Coda unica delle proposte (REQ-UI-36): tutto ciò che aspetta la decisione di un amministratore, in un posto solo.
 
-Sei tipi, ciascuno con le sue regole, che qui restano quelle di sempre (le funzioni che decidono sono le stesse
+Sette tipi, ciascuno con le sue regole, che qui restano quelle di sempre (le funzioni che decidono sono le stesse
 delle code separate):
 
+- ``conflitto``: decisioni già prese su un punto che la fonte aggiornata ha cambiato (REQ-AGG-05), solo delle versioni in
+  uso; accettare tiene la decisione, rifiutare segue la fonte;
 - ``scheda``: proposte per la base comune (unire, separare, cambiare tipo… REQ-MOD-10);
 - ``citazione``: proposte sulla marcatura di un passo (REQ-MOD-13);
 - ``data``: date scritte nel testo e non marcate (REQ-ARR-32);
@@ -21,7 +23,7 @@ Lo stato si legge allo stesso modo per tutti: ``attesa``, ``accettata`` (per le 
 ``rifiutata``. Un filtro che non vale per un tipo lo esclude: con una fonte scelta non compaiono le proposte sulle
 schede, che non hanno una fonte; con un livello o un'origine restano solo le relazioni.
 
-L'elenco «tutti i tipi» li mette uno dopo l'altro, prima quelli che vengono da una persona (schede, citazioni), poi
+L'elenco «tutti i tipi» li mette uno dopo l'altro, prima i conflitti e quelli che vengono da una persona (schede, citazioni), poi
 quelli dei moduli (date, Wikidata, concordanze, relazioni), ciascuno dal più vecchio o dal più recente; così le pagine sono
 esatte anche con migliaia di relazioni.
 
@@ -37,11 +39,12 @@ from django.db.models.functions import Coalesce
 from django.utils import timezone
 
 from apps.factoids import citazioni, multilivello
-from apps.factoids.models import Factoid, PropostaMenzione, RelationType, ReviewStatus
+from apps.factoids.models import Conflitto, Factoid, PropostaMenzione, RelationType, ReviewStatus
 from apps.prosopography.models import DatoEsterno, Entity, Proposta
 from apps.prosopography.vista import Vista, applica_proposta
 from apps.prosopography.wikidata import decidi as decidi_dato
 from apps.sources.concordanze import decidi as decidi_concordanza
+from apps.sources.conflitti import decidi as decidi_conflitto
 from apps.sources.models import Concordanza, DataNelTesto
 from apps.sources.non_marcate import decidi_data, leggi_correzione
 from apps.sources.versioni import id_in_uso
@@ -49,7 +52,7 @@ from rfm.errori import DatiNonValidi, messaggio
 
 #: archivi che danno proposte: parentele i primi due, cariche, eventi e identificativi Wikidata, luoghi GeoNames
 ARCHIVI_ESTERNI = ("wikidata", "norman-sicily", "geonames")
-TIPI = ("scheda", "citazione", "data", "wikidata", "concordanza", "relazione")
+TIPI = ("conflitto", "scheda", "citazione", "data", "wikidata", "concordanza", "relazione")
 STATI = ("attesa", "accettata", "rifiutata")
 #: che cosa propone un archivio esterno: si sceglie con ``dato``
 DATI = tuple(str(t) for t in (DatoEsterno.Tipo.PARENTELA, DatoEsterno.Tipo.CARICA, DatoEsterno.Tipo.EVENTO,
@@ -58,9 +61,11 @@ ESITI = ("accetta", "rifiuta", "correggi")
 #: oltre questo numero una scelta «tutte quelle dei filtri» si restringe prima di decidere
 MASSIMO_IN_BLOCCO = 20_000
 #: chi decide deve sempre motivare per questi tipi (anche accettando); per gli altri solo rifiutando o correggendo
-MOTIVO_SEMPRE = frozenset({"data", "wikidata", "concordanza"})
+MOTIVO_SEMPRE = frozenset({"conflitto", "data", "wikidata", "concordanza"})
 
 _STATI_DI = {
+    "conflitto": {"attesa": [Conflitto.Stato.APERTO], "accettata": [Conflitto.Stato.TENUTA],
+                  "rifiutata": [Conflitto.Stato.SEGUITA]},
     "scheda": {"attesa": [Proposta.Stato.IN_ATTESA], "accettata": [Proposta.Stato.ACCETTATA],
                "rifiutata": [Proposta.Stato.RIFIUTATA]},
     "citazione": {"attesa": [PropostaMenzione.Stato.IN_ATTESA], "accettata": [PropostaMenzione.Stato.ACCETTATA],
@@ -74,7 +79,7 @@ _STATI_DI = {
     "relazione": {"attesa": [ReviewStatus.UNREVIEWED, ReviewStatus.DEFERRED], "accettata": [ReviewStatus.VALIDATED, ReviewStatus.CORRECTED],
                   "rifiutata": [ReviewStatus.REJECTED]},
 }
-_CAMPO_STATO = {"scheda": "stato", "citazione": "stato", "data": "stato", "wikidata": "stato", "concordanza": "stato",
+_CAMPO_STATO = {"conflitto": "stato", "scheda": "stato", "citazione": "stato", "data": "stato", "wikidata": "stato", "concordanza": "stato",
                "relazione": "status"}
 
 
@@ -173,7 +178,19 @@ def queryset(tipo: str, f: Filtri, utente):
         """La scheda scelta come principale (di cui si propone, soggetto) o come bersaglio (unione, oggetto)."""
         a, b = Q(**{f"{principale}__in": ids}), Q(**{f"{altra}__in": ids})
         return a if f.ruolo == "proposta" else b if f.ruolo == "bersaglio" else a | b
-    if tipo == "scheda":
+    if tipo == "conflitto":
+        qs = Conflitto.objects.filter(versione_id__in=id_in_uso()).select_related(
+            "versione__source", "segmento__document", "decisa_da", "fattoide", "data")
+        if ids is not None:
+            sue = Q()
+            for pk in ids:
+                sue |= Q(decisione__schede__contains=[pk])
+            qs = qs.filter(sue)
+        if f.fonte is not None:
+            qs = qs.filter(versione__source_id=f.fonte)
+        if t:
+            qs = qs.filter(Q(descrizione__icontains=t) | Q(passo_prima__icontains=t) | Q(segmento__text__icontains=t))
+    elif tipo == "scheda":
         qs = Proposta.objects.select_related("entita", "bersaglio", "autore", "decisa_da")
         if ids is not None:
             qs = qs.filter(ruolo("entita_id", "bersaglio_id"))
@@ -392,7 +409,9 @@ class Decisione:
 
     def _uno(self, tipo: str, o) -> None:
         accetta = self.esito == "accetta"
-        if tipo == "scheda":
+        if tipo == "conflitto":
+            decidi_conflitto(o, self.utente, accetta, self.motivazione)
+        elif tipo == "scheda":
             applica_proposta(o, self.utente, accetta, self.motivazione)
         elif tipo == "citazione":
             citazioni.decidi(o, self.utente, accetta, self.motivazione)
@@ -458,6 +477,7 @@ def da_decidere() -> dict:
     out["wikidata"] = DatoEsterno.objects.filter(archivio__in=ARCHIVI_ESTERNI, stato=DatoEsterno.Stato.PROPOSTA).exclude(
         tipo=DatoEsterno.Tipo.PRESENZA).count()
     in_uso = id_in_uso()
+    out["conflitti"] = Conflitto.objects.filter(stato=Conflitto.Stato.APERTO, versione_id__in=in_uso).count()
     out["concordanze"] = Concordanza.objects.filter(stato=Concordanza.Stato.PROPOSTA, documento_a__version_id__in=in_uso,
                                                     documento_b__version_id__in=in_uso).count()
     out["relazioni"] = multilivello.relazioni({}).filter(status__in=_STATI_DI["relazione"]["attesa"]).count()

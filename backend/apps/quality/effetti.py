@@ -413,9 +413,27 @@ def riapplica(version) -> int:
     return n
 
 
+def _data_cambiata(prima: Anomaly, ora: Anomaly) -> dict | None:
+    """La data del documento indicato dalle due anomalie, se la fonte l'ha cambiata da una versione all'altra."""
+    from apps.sources.models import Document
+    ogg = oggetto(ora)
+    vecchio = oggetto(prima) if ogg["tipo"] == "documento" else ogg
+    if ogg["tipo"] != "documento" or vecchio["tipo"] != "documento":
+        return None
+    date_ = []
+    for pk in (vecchio["ids"][0], ogg["ids"][0]):
+        d = Document.objects.only("attrs", "date_not_before", "date_not_after").get(pk=pk)
+        letta = d.attrs.get("date_originali") or [d.date_not_before, d.date_not_after]     # anche se è tenuta da parte
+        date_.append([str(x) if x else None for x in letta])
+    return {"data_prima": date_[0], "data_ora": date_[1]} if date_[0] != date_[1] else None
+
+
 def eredita(version) -> int:
     """Le decisioni prese sulla versione precedente della stessa fonte passano alle anomalie uguali (stessa chiave)
-    di questa, con il loro effetto. Restituisce quante."""
+    di questa, con il loro effetto. Restituisce quante.
+
+    Se l'anomalia riguarda la data di un documento e la fonte intanto l'ha cambiata, la decisione valeva per un'altra data
+    (REQ-AGG-05): non passa, l'anomalia resta da rivedere e ricorda che cosa si era deciso."""
     if version is None:
         return 0
     from apps.sources.models import SourceVersion
@@ -427,6 +445,11 @@ def eredita(version) -> int:
     n = 0
     for a in Anomaly.objects.filter(version=version, decision_status=Anomaly.DecisionStatus.AUTO, key__in=list(decise)):
         p = decise[a.key]
+        if cambio := _data_cambiata(p, a):
+            a.evidence = {**(a.evidence or {}), "decisa_prima": {
+                "decisione": p.decision, "motivo": p.reason, "da": p.decided_by.get_username() if p.decided_by else None, **cambio}}
+            a.save(update_fields=["evidence"])
+            continue
         if p.decision == UNIRE:                        # le schede sono già unite: si ricorda e basta
             a.evidence = {**(a.evidence or {}), "unione": (p.evidence or {}).get("unione")}
         elif _ha_effetto(p):

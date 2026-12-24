@@ -188,3 +188,67 @@ class PropostaMenzione(models.Model):
 
     def __str__(self):
         return f"«{self.testo}» → {self.entita or self.nuova_label} ({self.stato})"
+
+
+class Conflitto(models.Model):
+    """Una decisione presa su un passo e la fonte aggiornata, che in quel punto ora dice un'altra cosa (REQ-AGG-05,
+    ``apps.sources.conflitti``).
+
+    C'è conflitto solo se la fonte è cambiata proprio dove qualcuno aveva deciso, e non come aveva deciso. Finché un
+    amministratore non sceglie, ``vale`` dice che cosa conta intanto. ``decisione``, ``fonte_prima`` e ``fonte_ora``
+    sono fotografie: restano leggibili anche quando la scelta è fatta."""
+
+    class Tipo(models.TextChoices):
+        MENZIONE = "menzione", "menzione"
+        RELAZIONE = "relazione", "relazione"
+        DATA = "data", "data nel testo"
+
+    class Caso(models.TextChoices):
+        ALTRA_SCHEDA = "altra_scheda", "la fonte ora riconduce le stesse parole a un'altra scheda"
+        NON_MARCATA = "non_marcata", "la fonte non marca più queste parole"
+        MARCATURA = "marcatura", "la fonte ora marca queste parole in un altro modo"
+        SCHEDE_DEL_PASSO = "schede_del_passo", "la fonte ora riconduce i nomi del passo ad altre schede"
+        TESTO = "testo", "è cambiato il testo su cui si basava la decisione"
+        DATA_DOCUMENTO = "data_documento", "la fonte ha cambiato la data del documento, e quella del passo ne resta fuori"
+
+    class Vale(models.TextChoices):
+        DECISIONE = "decisione", "la decisione"
+        FONTE = "fonte", "la fonte"
+
+    class Stato(models.TextChoices):
+        APERTO = "da decidere"
+        TENUTA = "tenuta la decisione"
+        SEGUITA = "seguita la fonte"
+
+    versione = models.ForeignKey(SourceVersion, on_delete=models.CASCADE, related_name="conflitti",
+                                 help_text="La versione che dice un'altra cosa")
+    dalla_versione = models.ForeignKey(SourceVersion, null=True, blank=True, on_delete=models.SET_NULL, related_name="+",
+                                       help_text="La versione su cui era stata presa la decisione: la stessa, se è stata riletta")
+    tipo = models.CharField(max_length=20, choices=Tipo.choices)
+    caso = models.CharField(max_length=20, choices=Caso.choices)
+    descrizione = models.CharField(max_length=500)
+    segmento = models.ForeignKey(Segment, null=True, blank=True, on_delete=models.SET_NULL, related_name="conflitti",
+                                 help_text="Il passo nella versione nuova; vuoto se una rilettura non lo ritrova")
+    start = models.PositiveIntegerField(null=True, blank=True)
+    end = models.PositiveIntegerField(null=True, blank=True)
+    fattoide = models.ForeignKey(Factoid, null=True, blank=True, on_delete=models.CASCADE, related_name="conflitti")
+    data = models.ForeignKey("sources.DataNelTesto", null=True, blank=True, on_delete=models.CASCADE, related_name="conflitti")
+    passo_prima = models.TextField(blank=True, help_text="Il testo del passo quando si è deciso")
+    decisione = models.JSONField(default=dict, help_text="Che cosa si era deciso, chi, quando e perché")
+    fonte_prima = models.JSONField(null=True, blank=True, help_text="Che cosa diceva la fonte; nullo se non è registrato")
+    fonte_ora = models.JSONField(default=list, blank=True, help_text="Che cosa dice adesso")
+    vale = models.CharField(max_length=10, choices=Vale.choices, help_text="Che cosa conta finché non si sceglie")
+    stato = models.CharField(max_length=20, choices=Stato.choices, default=Stato.APERTO)
+    motivazione = models.TextField(blank=True)
+    decisa_da = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    decisa_il = models.DateTimeField(null=True, blank=True)
+    creato_il = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "conflitto tra fonte e decisione"
+        verbose_name_plural = "conflitti tra fonte e decisioni"
+        ordering = ["-creato_il", "-pk"]
+        indexes = [models.Index(fields=["versione", "stato"])]
+
+    def __str__(self):
+        return f"{self.descrizione} ({self.stato})"

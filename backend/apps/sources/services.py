@@ -22,7 +22,7 @@ from apps.networks.cache import invalida
 from apps.prosopography.models import Entity, ExternalId
 from apps.quality.controls import findings_from_validator, start_run, sync
 from apps.quality.models import MappingRule, Threshold, ThresholdProfile, ValidationRun
-from apps.sources import conservazione, opzioni, versioni
+from apps.sources import conflitti, conservazione, opzioni, versioni
 from apps.sources.models import Document, Segment, Source, SourceVersion
 from rfm import plugins
 from rfm.diagnosis import diagnose
@@ -284,6 +284,7 @@ def rielabora_versione(version: SourceVersion) -> dict:
     stored = version.stored_path
     mentions = Mention.objects.filter(segment__document__version=version)
     vecchi = list(version.documents.values_list("pk", flat=True))
+    in_conflitto = conflitti.aperti(version).count()
     prima = {"documenti": len(vecchi), "menzioni": mentions.count(),
              "entita": mentions.values("entity").distinct().count()}
     regole = set(mentions.filter(provenance=Provenance.INFERENCE, resp__startswith="rfm.coref")
@@ -323,6 +324,8 @@ def rielabora_versione(version: SourceVersion) -> dict:
             "lavoro": lavoro}
     version.meta = {**version.meta, "rielaborazioni": storia + [voce], "rielaborata_il": voce["quando"]}
     version.save(update_fields=["meta"])
+    if conflitti.aperti(version).count() > in_conflitto:
+        conflitti.avvisa(version)
     return voce
 
 
