@@ -38,7 +38,7 @@ from apps.quality.tasks import run_checks
 from apps.notifications.attivita import avviata_da
 from apps.sources.conservazione import segue_la_versione_in_uso
 from apps.sources.concordanze import decidi as decidi_concordanza
-from apps.sources.non_marcate import decidi_data
+from apps.sources.non_marcate import avvisi_data, decidi_data
 from apps.sources.models import Concordanza, Corpus, DataNelTesto, Edizione, GruppoFonti, Segment, Source, SourceVersion
 from rfm import plugins
 from rfm.errori import DatiNonValidi, messaggio
@@ -1616,8 +1616,8 @@ class DataNelTestoSerializer(serializers.ModelSerializer):
     class Meta:
         model = DataNelTesto
         fields = ["id", "segmento", "documento", "fonte_titolo", "start", "end", "testo", "contesto", "not_before",
-                  "not_after", "precisione", "certezza", "metodo", "evidenza", "resp", "stato", "motivazione",
-                  "decisa_da", "decisa_il", "creata_il", "intorno"]
+                  "not_after", "precisione", "certezza", "metodo", "evidenza", "resp", "stato", "del_passo",
+                  "motivazione", "decisa_da", "decisa_il", "creata_il", "intorno"]
 
     def get_intorno(self, d):
         """Il testo intorno alla data senza puntini, per allungare o spostare il tratto; ``inizio`` è la sua posizione
@@ -2051,7 +2051,7 @@ def voce_coda(tipo: str, o, request, tratti=None, tipi=None) -> dict:
         c = d["contesto"]
         return {"autore": d["resp"], "quando": d["creata_il"], "fonte": d["fonte_titolo"],
                 "contesto": [{"t": c["prima"], "ruolo": None}, {"t": c["data"], "ruolo": "data"}, {"t": c["dopo"], "ruolo": None}],
-                "schede": [], "avvisi": [], "nota": "", "motivazione": d["motivazione"], "decisa_da": d["decisa_da"],
+                "schede": [], "avvisi": avvisi_data(o), "nota": "", "motivazione": d["motivazione"], "decisa_da": d["decisa_da"],
                 "decisa_il": d["decisa_il"], "stato_proprio": d["stato"], "dettaglio": d}
     if tipo == "wikidata":
         d = DatoEsternoSerializer(o, context=ctx).data

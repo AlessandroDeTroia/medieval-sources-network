@@ -10,7 +10,7 @@ from django.core.management import call_command
 from apps.factoids import multilivello
 from apps.prosopography import normansicily as modulo
 from apps.prosopography import wikidata as wdp
-from apps.prosopography.models import DatoEsterno
+from apps.prosopography.models import DatoEsterno, Entity, ExternalId
 from apps.quality.portal import wikidata_coherence
 from rfm import normansicily as ns
 from tests.integration.test_multilivello import misura
@@ -130,3 +130,20 @@ def test_il_codice_del_progetto_e_tra_gli_identificativi_della_scheda(versione, 
     assert dalla_scheda(manfredi)[0]["cert"] == "low"
     wikidata.update(ignored=True)
     assert dalla_scheda(manfredi) == []
+
+
+@pytest.mark.req("REQ-ARR-20", "REQ-ARR-21", "REQ-ARR-34")
+@pytest.mark.parametrize("accetta", [True, False])
+def test_dopo_un_unione_cio_che_e_deciso_non_torna(versione, amministratore, accetta):
+    """Le decisioni prese sulla scheda di prima valgono per quella a cui è stata ricondotta."""
+    wdp.aggiorna(fetch=risposte(BASE), pause=0)
+    for p in DatoEsterno.objects.filter(stato=STATO.PROPOSTA):
+        wdp.decidi(p, amministratore, accetta, "vista")
+    vecchia = scheda("Manfredi di Svevia")
+    nuova = Entity.objects.create(kind="person", label="Manfredi re di Sicilia")
+    ExternalId.objects.create(entity=nuova, scheme="wikidata", value=MANFREDI)
+    Entity.objects.filter(pk=vecchia.pk).update(merged_into=nuova)
+    assert wdp.identificate()[MANFREDI] == nuova.pk
+    wdp.aggiorna(fetch=risposte(BASE), pause=0)
+    leggi()
+    assert not DatoEsterno.objects.filter(stato=STATO.PROPOSTA).exists()

@@ -290,8 +290,9 @@ class DataNelTesto(models.Model):
     """Una data scritta in un passo e non marcata, trovata da un modulo (REQ-ARR-32, ``rfm.date_nel_testo``).
 
     È una proposta: se un amministratore la accetta diventa la data propria del passo (``Segment.date_not_before``
-    e ``date_not_after``), che i passi ereditano altrimenti dal documento (REQ-ARR-26). Se la rifiuta resta
-    registrata, con la motivazione, e il modulo non la ripropone.
+    e ``date_not_after``), che i passi ereditano altrimenti dal documento (REQ-ARR-26). Un passo ha una data propria
+    sola: le altre che vi si accettano restano registrate come lette bene (``del_passo`` falso) e non la cambiano.
+    Accettata o rifiutata, resta con la motivazione e il modulo non la ripropone.
     """
 
     class Stato(models.TextChoices):
@@ -311,6 +312,8 @@ class DataNelTesto(models.Model):
     evidenza = models.JSONField(default=dict, blank=True)
     resp = models.CharField(max_length=200, help_text="Modulo con versione")
     stato = models.CharField(max_length=20, choices=Stato.choices, default=Stato.PROPOSTA)
+    del_passo = models.BooleanField(default=True, help_text="Se accettata: è la data propria del passo, o un'altra data "
+                                                            "che il passo nomina?")
     motivazione = models.TextField(blank=True)
     decisa_da = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
     decisa_il = models.DateTimeField(null=True, blank=True)

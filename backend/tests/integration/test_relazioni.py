@@ -5,9 +5,11 @@ Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-
 import pytest
 from django.core.management import call_command
 
-from apps.factoids.models import Event, Factoid, Provenance, RelationType, ReviewStatus
+from apps.factoids import citazioni
+from apps.factoids.models import Event, Factoid, Mention, Provenance, RelationType, ReviewStatus
 from apps.factoids.relazioni import applica
 from apps.prosopography.models import Entity
+from apps.prosopography.unioni import unisci
 from apps.quality.coerenza import incoerenze
 from apps.sources.services import import_version, rielabora_versione
 from tests.conftest import FIXTURES
@@ -145,3 +147,39 @@ def test_controllo_relazioni_impossibili(versione_relazioni):
     regole = sorted(f.rule for f in incoerenze())
     # la fonte dice già un altro legame tra i due, che con «figlio di» si esclude
     assert regole == ["parentela_circolare", "relazione_con_se_stessa", "relazioni_incompatibili"]
+
+
+@pytest.mark.req("REQ-ARR-05", "REQ-ARR-17", "REQ-MOD-11")
+@pytest.mark.parametrize("stato", [ReviewStatus.VALIDATED, ReviewStatus.REJECTED])
+def test_una_relazione_decisa_non_torna_dopo_un_unione(versione_relazioni, amministratore, stato):
+    """La citazione passa a un'altra scheda e poi le due si uniscono: è la stessa relazione, già decisa."""
+    applica(versione_relazioni)
+    decise = Factoid.objects.filter(segment__document__version=versione_relazioni, kind=Factoid.Kind.RELATION)
+    decise.update(status=stato)
+    prima = set(decise.values_list("pk", flat=True))
+    gervasio = Entity.objects.get(label="Gervasio de Matino")
+    doppia = Entity.objects.create(kind="person", label="Gervasius de Matino")
+    for m in list(Mention.objects.filter(entity=gervasio, segment__document__version=versione_relazioni)):
+        p = citazioni.proponi(amministratore, m.segment, m.start, m.end, entita=doppia)
+        citazioni.decidi(p, amministratore, True)
+
+    # finché sono due persone diverse la relazione della seconda va decisa
+    applica(versione_relazioni)
+    assert set(decise.filter(status=ReviewStatus.UNREVIEWED).values_list("subject__label", flat=True)) == {"Gervasius de Matino"}
+
+    # riconosciute come la stessa, vale la decisione presa e i doppioni in attesa spariscono
+    unisci(gervasio, doppia, "admin", "la stessa persona")
+    applica(versione_relazioni)
+    assert set(decise.values_list("pk", flat=True)) == prima and not decise.filter(status=ReviewStatus.UNREVIEWED).exists()
+
+
+@pytest.mark.req("REQ-ARR-05")
+def test_una_relazione_in_attesa_segue_la_scheda_citata_ora(versione_relazioni):
+    applica(versione_relazioni)
+    f = Factoid.objects.get(segment__document__version=versione_relazioni, relation_type__code="ufficio-in")
+    nuova = Entity.objects.create(kind="person", label="Gervasius de Matino")
+    Entity.objects.filter(pk=f.subject_id).update(merged_into=nuova)
+    Mention.objects.filter(entity=f.subject_id).update(entity=nuova)
+    applica(versione_relazioni)
+    f.refresh_from_db()                                    # la stessa relazione, con il suo numero
+    assert f.subject == nuova and f.status == ReviewStatus.UNREVIEWED

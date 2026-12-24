@@ -1007,7 +1007,9 @@ export interface DataNelTesto {
       possibili?: { da: string; a: string; stili: string[] }[] }
     /** la lettura del modulo, se chi ha deciso l'ha corretta (REQ-UI-41) */
     proposta?: { testo: string; not_before: string; not_after: string }; [k: string]: unknown }
-  resp: string; stato: 'proposta' | 'accettata' | 'rifiutata'; motivazione: string
+  resp: string; stato: 'proposta' | 'accettata' | 'rifiutata'
+  /** se accettata: è la data propria del passo (vero) o un'altra data che il passo nomina */
+  del_passo: boolean; motivazione: string
   decisa_da: string | null; decisa_il: string | null; creata_il: string
 }
 export const TIPI_DECISIONE: Record<TipoDecisione, string> = {

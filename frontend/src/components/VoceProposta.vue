@@ -175,6 +175,9 @@ defineExpose({ decidi, correggi, motiva: () => campoMotivo.value?.focus() })
       <template v-else-if="voce.tipo === 'data'">
         <dt>Data</dt><dd>{{ voce.dettaglio.not_before }}<template v-if="voce.dettaglio.not_after !== voce.dettaglio.not_before"> – {{ voce.dettaglio.not_after }}</template>
           (precisione: {{ voce.dettaglio.precisione }})</dd>
+        <template v-if="voce.dettaglio.stato === 'accettata' && !voce.dettaglio.del_passo">
+          <dt>Nel passo</dt><dd>letta bene, ma non è la data propria del passo: ne ha già un'altra</dd>
+        </template>
         <dt>Certezza</dt><dd>{{ CERTEZZA[voce.dettaglio.certezza] ?? voce.dettaglio.certezza }}<template v-if="voce.dettaglio.metodo"> · {{ voce.dettaglio.metodo }}</template></dd>
         <template v-if="voce.dettaglio.evidenza.indizione">
           <dt>Indizione</dt><dd>citata {{ voce.dettaglio.evidenza.indizione.citata }}, attesa {{ attese(voce.dettaglio.evidenza.indizione.attesa) }}

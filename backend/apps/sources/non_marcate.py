@@ -6,7 +6,8 @@ Per la versione in uso di una fonte:
   non le si include di proposito o uno studioso non le convalida (REQ-ARR-03, REQ-RET-03);
 - **nomi mai visti**: cerca nomi che nessuna fonte ha ancora marcato e ne fa proposte (``apps.sources.nomi_nuovi``);
 - **date**: cerca nei passi le date scritte e non marcate (``rfm.date_nel_testo``) e ne fa proposte
-  (``DataNelTesto``): accettata, una data diventa la data propria del passo.
+  (``DataNelTesto``): accettata, una data diventa la data propria del passo; se il passo ne ha già una, resta
+  registrata come letta bene.
 
 Si può rieseguire: le menzioni inferite non ancora riviste e le date ancora in attesa si rifanno; quelle convalidate,
 corrette o rifiutate restano. Una proposta rifiutata torna **solo se cambia il bersaglio**: sullo stesso tratto di
@@ -234,9 +235,23 @@ def leggi_correzione(d: DataNelTesto, corretta) -> dict:
             "metodo": "corretta da chi amministra" if data_cambiata else d.metodo, "evidenza": evidenza}
 
 
+def data_del_passo(segmento: int) -> DataNelTesto | None:
+    """La data accettata che è la data propria del passo."""
+    return DataNelTesto.objects.filter(segmento=segmento, stato=DataNelTesto.Stato.ACCETTATA, del_passo=True).first()
+
+
+def avvisi_data(d: DataNelTesto) -> list[str]:
+    """Che cosa sapere prima di accettare una data in attesa."""
+    if d.stato != DataNelTesto.Stato.PROPOSTA or (altra := data_del_passo(d.segmento_id)) is None:
+        return []
+    return [f"Il passo ha già la sua data, «{altra.testo}» ({altra.not_before}–{altra.not_after}). Accettando, questa resta "
+            "registrata come letta bene ma non la cambia."]
+
+
 @transaction.atomic
 def decidi_data(d: DataNelTesto, utente, accetta: bool, motivazione: str, corretta: dict | None = None) -> DataNelTesto:
-    """Accettata, la data diventa la data propria del passo; un passo ha una data propria sola.
+    """Accettata, la data diventa la data propria del passo. Un passo ne ha una sola: se c'è già, questa resta accettata
+    come una delle altre date che il passo nomina, e il modulo non la ripropone.
 
     Con ``corretta`` si accetta la lettura di chi decide al posto di quella del modulo (``leggi_correzione``)."""
     if d.stato != DataNelTesto.Stato.PROPOSTA:
@@ -248,13 +263,11 @@ def decidi_data(d: DataNelTesto, utente, accetta: bool, motivazione: str, corret
             setattr(d, campo, valore)
     if accetta:
         seg = Segment.objects.select_for_update().get(pk=d.segmento_id)
-        altra = DataNelTesto.objects.filter(segmento=seg, stato=DataNelTesto.Stato.ACCETTATA).exclude(pk=d.pk).first()
-        if altra:
-            raise DatiNonValidi(f"il passo ha già la data «{altra.testo}» ({altra.not_before}–{altra.not_after}): "
-                             "un passo ha una data propria sola")
-        seg.date_not_before, seg.date_not_after = d.not_before, d.not_after
-        seg.save(update_fields=["date_not_before", "date_not_after"])
-        invalida()                               # le date dei passi entrano in Esplora e nei profili
+        d.del_passo = data_del_passo(seg.pk) is None
+        if d.del_passo:
+            seg.date_not_before, seg.date_not_after = d.not_before, d.not_after
+            seg.save(update_fields=["date_not_before", "date_not_after"])
+            invalida()                           # le date dei passi entrano in Esplora e nei profili
     d.stato = DataNelTesto.Stato.ACCETTATA if accetta else DataNelTesto.Stato.RIFIUTATA
     d.motivazione, d.decisa_da, d.decisa_il = motivazione.strip(), utente, timezone.now()
     d.save()

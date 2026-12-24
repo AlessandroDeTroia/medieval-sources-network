@@ -11,7 +11,7 @@ from apps.factoids.models import Mention, Provenance, ReviewStatus
 from apps.networks.cache import generazione
 from apps.prosopography.models import Arricchimento, Entity
 from apps.sources import opzioni
-from apps.sources.models import DataNelTesto, Segment
+from apps.sources.models import DataNelTesto, Segment, SourceVersion
 from apps.sources.non_marcate import cerca
 from apps.sources.services import import_version
 from tests.conftest import FIXTURES
@@ -74,9 +74,9 @@ def test_si_riesegue_senza_perdere_le_revisioni(amministratore, fonte, v1, clien
     seg = Segment.objects.get(pk=prima.segmento_id)
     assert (seg.date_not_before, seg.date_not_after) == (datetime.date(1258, 8, 10), datetime.date(1258, 8, 10))
     r = client_amministratore.post(f"/api/date-nel-testo/{seconda.pk}/decidi/", {"esito": "accettata", "motivazione": "y"})
-    assert r.status_code == 400 and "una data propria sola" in r.json()["errore"]
-    r = client_amministratore.post(f"/api/date-nel-testo/{seconda.pk}/decidi/", {"esito": "rifiutata", "motivazione": "evento successivo"})
-    assert r.json()["stato"] == "rifiutata"
+    assert r.json()["stato"] == "accettata" and r.json()["del_passo"] is False       # letta bene, ma il passo ha già la sua
+    seg.refresh_from_db()
+    assert seg.date_not_before == datetime.date(1258, 8, 10)
     assert client_amministratore.post(url, {"esito": "rifiutata", "motivazione": "z"}).status_code == 400   # già decisa
     # di nuovo: le decisioni restano, niente doppioni
     esito = cerca(lavoro(fonte, amministratore))
@@ -84,7 +84,7 @@ def test_si_riesegue_senza_perdere_le_revisioni(amministratore, fonte, v1, clien
     assert inferite.count() == n and esito["nomi"]["inferite_rifatte"] == n - 1
     assert esito["date"]["date_proposte"] == 0 and DataNelTesto.objects.count() == 2
     elenco = client_studioso.get("/api/date-nel-testo/", {"fonte": fonte.pk}).json()["results"]
-    assert [d["stato"] for d in elenco] == ["accettata", "rifiutata"]
+    assert [(d["stato"], d["del_passo"]) for d in elenco] == [("accettata", True), ("accettata", False)]
     assert elenco[0]["contesto"]["data"].startswith("anno Domini millesimo") and elenco[0]["fonte_titolo"] == "Cronaca di prova"
     assert client_studioso.get("/api/date-nel-testo/", {"stato": "proposta"}).json()["count"] == 0
 
@@ -169,3 +169,60 @@ def test_stile_dell_anno_dal_luogo_e_dalla_data_dell_edizione(amministratore, fo
     assert doc.date_not_before == datetime.date(1229, 10, 10)
     opzioni.salva("enricher", "non-marcati", {"stile_anno": "come-scritto"}, amministratore)
     assert letta().not_before == datetime.date(1230, 10, 10)
+
+
+@pytest.mark.req("REQ-ARR-05", "REQ-ARR-32", "REQ-UI-36")
+def test_le_date_approvate_insieme_non_tornano(amministratore, fonte, v1, client_amministratore):
+    """Un passo con più date: si approvano tutte in blocco, e a un nuovo avvio non ne torna nessuna."""
+    cerca(lavoro(fonte, amministratore))
+    tutte = {"filtri": {"tipi": "data", "stato": "attesa"}, "esito": "accetta", "motivazione": "lette bene"}
+    r = client_amministratore.post("/api/proposte/coda/decidi/", tutte, format="json").json()
+    assert r["per_tipo"] == {"data": {"decise": 2, "saltate": 0}} and r["errori"] == []
+    assert cerca(lavoro(fonte, amministratore))["date"]["date_proposte"] == 0
+    assert client_amministratore.get("/api/proposte/coda/", {"tipi": "data"}).json()["totale"] == 0
+
+
+@pytest.mark.req("REQ-ARR-32", "REQ-VAL-G9")
+def test_si_avvisa_che_il_passo_ha_gia_la_sua_data(amministratore, fonte, v1, client_amministratore):
+    cerca(lavoro(fonte, amministratore))
+    prima = DataNelTesto.objects.order_by("start").first()
+
+    def avvisi():
+        voci = client_amministratore.get("/api/proposte/coda/", {"tipi": "data"}).json()["risultati"]
+        return [v["avvisi"] for v in voci]
+
+    assert avvisi() == [[], []]
+    client_amministratore.post(f"/api/date-nel-testo/{prima.pk}/decidi/", {"esito": "accettata", "motivazione": "x"})
+    (uno,), = avvisi()
+    assert "ha già la sua data" in uno and "1258-08-10" in uno
+
+
+@pytest.mark.req("REQ-ARR-05", "REQ-ARR-32", "REQ-AGG-08")
+def test_le_date_seguono_la_versione_in_uso(amministratore, fonte, v1, client_amministratore, tmp_path):
+    """Con una versione nuova restano le date approvate, anche più d'una per passo, e la coda mostra solo le sue proposte."""
+    testo = (FIXTURES / "textor_relazioni.xml").read_text(encoding="utf-8")
+    un_passo = PASSO.replace("indictionis. Postea", "indictionis; postea")               # una frase sola, due date
+    con_date = testo.replace("recessit.</p>", f"recessit. {un_passo}</p>")
+    versioni = []
+    for i, contenuto in enumerate((con_date, con_date.replace("venit. Ibi", "venit. Tunc ibi"))):
+        f = tmp_path / f"v{i}.xml"
+        f.write_text(contenuto, encoding="utf-8")
+        versioni.append(import_version(fonte, f))
+        SourceVersion.objects.filter(pk=versioni[-1].pk).update(outcome="accettato")
+        cerca(lavoro(fonte, amministratore))
+        assert DataNelTesto.objects.filter(segmento__document__version=versioni[i]).count() == 2
+    coda = client_amministratore.get("/api/proposte/coda/", {"tipi": "data"}).json()
+    assert {v["dettaglio"]["documento"]["versione"] for v in coda["risultati"]} == {versioni[1].pk} and coda["totale"] == 2
+    assert client_amministratore.get("/api/proposte/da-decidere/").json()["date"] == 2
+
+    client_amministratore.post("/api/proposte/coda/decidi/", {
+        "filtri": {"tipi": "data"}, "esito": "accetta", "motivazione": "lette bene"}, format="json")
+    f = tmp_path / "v2.xml"
+    f.write_text(con_date.replace("venit. Ibi", "venit. Postea ibi"), encoding="utf-8")
+    terza = import_version(fonte, f)
+    SourceVersion.objects.filter(pk=terza.pk).update(outcome="accettato")
+    assert cerca(lavoro(fonte, amministratore))["date"]["date_proposte"] == 0
+    portate = DataNelTesto.objects.filter(segmento__document__version=terza).order_by("start")
+    assert [(d.stato, d.del_passo) for d in portate] == [("accettata", True), ("accettata", False)]
+    assert portate[0].segmento_id == portate[1].segmento_id
+    assert portate[0].segmento.date_not_before == datetime.date(1258, 8, 10)

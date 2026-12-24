@@ -8,7 +8,8 @@ certezza; non tocca le menzioni né i dati della fonte.
 Si può riapplicare: ciò che il modulo (in qualunque sua versione) aveva prodotto e ritrova resta lo
 stesso fattoide, con il suo numero, così le anomalie che lo nominano valgono ancora; ciò che non
 ritrova e nessuno ha rivisto si toglie; ciò che uno studioso ha convalidato, corretto o rifiutato
-resta e non si ricrea, nemmeno con il tipo che aveva prima della correzione. Usa solo le menzioni
+resta e non si ricrea, nemmeno con il tipo che aveva prima della correzione né se intanto una delle
+sue schede è stata ricondotta a un'altra. Usa solo le menzioni
 che vengono dalla fonte (anche quelle che la fonte stessa dichiara inferite dalla sua procedura),
 non quelle aggiunte dai moduli del portale e non riviste, per non costruire inferenze del portale
 su altre inferenze del portale.
@@ -18,6 +19,7 @@ Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-
 from __future__ import annotations
 
 from collections import Counter, defaultdict
+from collections.abc import Callable
 from pathlib import Path
 
 from django.db import transaction
@@ -33,7 +35,7 @@ MODULO = "rfm.relazioni.formule v"                   # ogni versione del modulo
 
 
 #: ciò che il modulo riscrive su un fattoide non rivisto che ritrova
-AGGIORNATI = ["event_id", "not_before", "not_after", "date_cert", "resp", "cert"]
+AGGIORNATI = ["subject_id", "obj_id", "event_id", "not_before", "not_after", "date_cert", "resp", "cert"]
 
 
 def resp_di(cfg: dict) -> str:
@@ -55,10 +57,11 @@ def _chiave(segment_id, kind, subject_id, obj_id, type_id, role, value) -> tuple
     return (segment_id, kind, subject_id, obj_id, type_id, role or "", value or "")
 
 
-def chiave_del_modulo(f: Factoid, segmento: int | None = None) -> tuple:
-    """La chiave di un fattoide con il tipo che gli aveva dato chi l'ha prodotto, prima di una correzione."""
-    return _chiave(segmento or f.segment_id, f.kind, f.subject_id, f.obj_id, f.tipo_proposto_id or f.relation_type_id,
-                   f.role, f.value)
+def chiave_del_modulo(f: Factoid, segmento: int | None = None, scheda: Callable[[int], int] = int) -> tuple:
+    """La chiave di un fattoide con il tipo che gli aveva dato chi l'ha prodotto, prima di una correzione. ``scheda`` dà la
+    scheda principale: la stessa relazione resta la stessa anche dopo un'unione."""
+    return _chiave(segmento or f.segment_id, f.kind, scheda(f.subject_id), scheda(f.obj_id) if f.obj_id else None,
+                   f.tipo_proposto_id or f.relation_type_id, f.role, f.value)
 
 
 def date_del_documento(doc: Document) -> tuple:
@@ -67,8 +70,14 @@ def date_del_documento(doc: Document) -> tuple:
 
 @transaction.atomic
 def applica(version: SourceVersion, path: str | Path = regole.CONFIG) -> dict:
+    from apps.sources.non_marcate import _canoniche
     cfg = regole.carica(path)
     resp = resp_di(cfg)
+    canon = _canoniche()
+
+    def scheda(pk: int) -> int:
+        return canon.get(pk, pk)
+
     tipi = assicura_vocabolario(cfg)
 
     modulo = f"{cfg['module']} v"                    # ogni versione del modulo: la nuova sostituisce le vecchie
@@ -77,7 +86,7 @@ def applica(version: SourceVersion, path: str | Path = regole.CONFIG) -> dict:
     corretti_senza_origine: set[tuple] = set()       # corretti prima che si ricordasse il tipo del modulo
     da_rivedere: dict[tuple, list[Factoid]] = defaultdict(list)
     for f in prodotti.order_by("pk"):
-        k = chiave_del_modulo(f)
+        k = chiave_del_modulo(f, scheda=scheda)
         if f.status == ReviewStatus.UNREVIEWED:
             da_rivedere[k].append(f)
             continue
@@ -92,12 +101,13 @@ def applica(version: SourceVersion, path: str | Path = regole.CONFIG) -> dict:
     nuovi: list[Factoid] = []
 
     def aggiungi(f: Factoid, regola: str) -> None:
-        k = _chiave(f.segment_id, f.kind, f.subject_id, f.obj_id, f.relation_type_id, f.role, f.value)
+        k = chiave_del_modulo(f, scheda=scheda)
         if k in rivisti or (*k[:4], *k[5:]) in corretti_senza_origine:
             conteggi["gia_rivisti"] += 1
             return
         if da_rivedere.get(k):                       # lo stesso di prima: resta lui, aggiornato
-            vecchio = da_rivedere[k].pop(0)
+            stesse = [(x.subject_id, x.obj_id) == (f.subject_id, f.obj_id) for x in da_rivedere[k]]
+            vecchio = da_rivedere[k].pop(stesse.index(True) if any(stesse) else 0)
             if any(getattr(vecchio, c) != getattr(f, c) for c in AGGIORNATI):
                 for c in AGGIORNATI:
                     setattr(vecchio, c, getattr(f, c))

@@ -56,7 +56,7 @@ const DATA: api.VoceCoda = {
     id: 7, segmento: 3, documento: { id: 1, xml_id: 'd1', titolo: 'Privilegio', fonte: 'prova', versione: 1, dal: null, al: null },
     fonte_titolo: 'Cronaca di prova', start: 10, end: 40, testo: 'anno Domini MCCLXVI, indictione nona',
     contesto: { prima: 'Datum … ', data: 'anno Domini MCCLXVI, indictione nona', dopo: ' apud Fogiam' },
-    intorno: { inizio: 0, prima: 'Datum 𝔐 apud ', data: 'anno Domini MCCLXVI, indictione nona', dopo: ' apud Fogiam, regnante' },
+    del_passo: true, intorno: { inizio: 0, prima: 'Datum 𝔐 apud ', data: 'anno Domini MCCLXVI, indictione nona', dopo: ' apud Fogiam, regnante' },
     not_before: '1266-01-01', not_after: '1266-12-31', precisione: 'anno', certezza: 'high', metodo: 'rfm.date_nel_testo 0.1',
     evidenza: { indizione: { citata: 9, stile: 'bizantina', attesa: 9, concorda: true },
       stile_anno: { esito: 'intervallo', anno_scritto: 1266, ambito: 'Puglia', scelta: '', fonti: ['Cappelli 1930'], possibili: [

@@ -156,12 +156,13 @@ def _nomi(e: Entity, forme: Counter) -> list[str]:
 def _dal_nome(luoghi: list[Entity], fetch: gn.Fetch, rileggi: bool, oggi: date, raggio: float, stats: Counter) -> None:
     cercati = {e.pk: e for e in luoghi if e.latitude is None and not (e.attrs or {}).get("escluso_dalle_reti")
                and not any(x.scheme.lower() in IDENTIFICANO and not x.ignored for x in e.external_ids.all())}
+    canon = _canoniche()
     passi = _Passi(set(cercati), {e.pk: (e.latitude, e.longitude) for e in luoghi
-                                  if e.latitude is not None and e.longitude is not None}, _canoniche())
+                                  if e.latitude is not None and e.longitude is not None}, canon)
     citati = [pk for pk, _ in sorted(passi.menzioni.items(), key=lambda x: (-x[1], x[0]))]
     da_cercare = [pk for pk in citati if rileggi or "geonames_ricerca" not in cercati[pk].attrs]
     nomi_di = {e.pk: e.label for e in luoghi}
-    rifiutati = {(e, x) for e, x in DatoEsterno.objects.filter(
+    rifiutati = {(canon.get(e, e), x) for e, x in DatoEsterno.objects.filter(
         archivio=ARCHIVIO, stato=DatoEsterno.Stato.RIFIUTATO).values_list("entita_id", "elemento")}
     stats["senza_identificativo"] = len(citati)
     stats["nomi_da_cercare"] = len(da_cercare)

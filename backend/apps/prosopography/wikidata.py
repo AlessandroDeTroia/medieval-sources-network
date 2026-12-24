@@ -14,6 +14,7 @@ Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-
 from __future__ import annotations
 
 from collections import Counter, defaultdict
+from collections.abc import Callable
 
 from django.db import transaction
 from django.db.models import Q
@@ -65,18 +66,26 @@ def gia_nota(entita: int, altra: int, codice: str, soggetto: bool) -> bool:
     """Il portale ha già la relazione tra le due schede (in qualunque verso se simmetrica), non rifiutata."""
     s, o = (entita, altra) if soggetto else (altra, entita)
     qs = Factoid.objects.filter(relation_type__code=codice).exclude(status=ReviewStatus.REJECTED)
-    if codice in ("coniuge-di", "fratello-di"):
-        return qs.filter(Q(subject_id=s, obj_id=o) | Q(subject_id=o, obj_id=s)).exists()
-    return qs.filter(subject_id=s, obj_id=o).exists()
+
+    def lega(a: int, b: int) -> Q:                               # le fonti possono citare una variante della scheda
+        return (Q(subject_id=a) | Q(subject__merged_into_id=a)) & (Q(obj_id=b) | Q(obj__merged_into_id=b))
+    return qs.filter(lega(s, o) | lega(o, s) if codice in ("coniuge-di", "fratello-di") else lega(s, o)).exists()
 
 
-def parentele_viste(archivio: str) -> set[tuple]:
+def scheda_principale() -> Callable[[int], int]:
+    """La scheda a cui ognuna è ricondotta: le decisioni prese su una variante valgono per la principale."""
+    from apps.sources.non_marcate import _canoniche
+    canon = _canoniche()
+    return lambda pk: canon.get(pk, pk)
+
+
+def parentele_viste(archivio: str, scheda: Callable[[int], int]) -> set[tuple]:
     """Parentele che ``archivio`` non deve riproporre: quelle già decise, da qualunque archivio vengano, e quelle
     che un altro archivio ha già in attesa (REQ-ARR-21, REQ-ARR-34)."""
     qs = DatoEsterno.objects.filter(tipo=DatoEsterno.Tipo.PARENTELA, oggetto__isnull=False).filter(
         Q(stato__in=[DatoEsterno.Stato.ACCETTATO, DatoEsterno.Stato.RIFIUTATO])
         | (Q(stato=DatoEsterno.Stato.PROPOSTA) & ~Q(archivio=archivio)))
-    return {chiave_parentela(r, e, o) for r, e, o in qs.values_list("rapporto", "entita_id", "oggetto_id")
+    return {chiave_parentela(r, scheda(e), scheda(o)) for r, e, o in qs.values_list("rapporto", "entita_id", "oggetto_id")
             if r in CORRISPONDENZE}
 
 
@@ -116,7 +125,8 @@ def aggiorna(fetch=wd.http_fetch, pause: float = 1.0) -> dict:
     schede = identificate()
     letti = wd.leggi(schede, fetch=fetch, pause=pause)
     adesso = timezone.now()
-    decisi = {d.chiave(): d for d in DatoEsterno.objects.filter(
+    scheda = scheda_principale()
+    decisi = {d.chiave(scheda): d for d in DatoEsterno.objects.filter(
         archivio="wikidata", stato__in=[DatoEsterno.Stato.ACCETTATO, DatoEsterno.Stato.RIFIUTATO])}
     DatoEsterno.objects.filter(archivio="wikidata", entita_id__in=schede.values()).exclude(
         stato__in=[DatoEsterno.Stato.ACCETTATO, DatoEsterno.Stato.RIFIUTATO]).delete()
@@ -125,13 +135,13 @@ def aggiorna(fetch=wd.http_fetch, pause: float = 1.0) -> dict:
     nuovi = []
     # P22 sul figlio e P40 sul padre sono la stessa proposta; una parentela già decisa, o già proposta da un altro
     # archivio, non torna in coda da nessuna delle due schede
-    proposte_viste = parentele_viste("wikidata")
+    proposte_viste = parentele_viste("wikidata", scheda)
     noti = identificativi_noti(schede.values())
     # una carica o un evento già deciso non torna in coda se in Wikidata ne cambia solo la datazione
     fatti_decisi = defaultdict(list)
     for d in decisi.values():
         if d.tipo in FATTI:
-            fatti_decisi[(d.entita_id, d.tipo, d.oggetto_qid)].append((d.anno_da, d.anno_a))
+            fatti_decisi[(scheda(d.entita_id), d.tipo, d.oggetto_qid)].append((d.anno_da, d.anno_a))
     fatti_visti = set()
     for q, entita in ciclo(list(schede.items()), fase="schede su Wikidata"):
         letto = letti.get(q)
@@ -155,7 +165,7 @@ def aggiorna(fetch=wd.http_fetch, pause: float = 1.0) -> dict:
             if d["tipo"] == "parentela" and oggetto and d["proprieta"] in CORRISPONDENZE:
                 codice, soggetto = CORRISPONDENZE[d["proprieta"]]
                 chiave = chiave_parentela(d["proprieta"], entita, oggetto)
-            if dato.chiave() in decisi:
+            if dato.chiave(scheda) in decisi:
                 conteggi["gia_decisi"] += 1
                 continue
             if d["tipo"] == "identificativo":
