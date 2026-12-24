@@ -7,7 +7,8 @@ nelle citazioni di Esplora è quella di [CITATION.cff](CITATION.cff). Lo stato d
 
 ## Dopo la 0.5.0
 
-- La bibliografia sui centri di potere di oggi comprende anche studi investigativi e fonti giuridiche, con una tabella di ciò che si può trasferire alle fonti medievali e di ciò che no ([docs/bibliografia-centri-di-potere.md](docs/bibliografia-centri-di-potere.md)).
+- Esplora, modalità avanzata: quanti nodi e legami si vedono lo dice solo la testata, che conta a parte chi è senza legami; se ne è disegnata una parte, una nota dice quant'è grande la rete intera.
+- La vista «Analisi» torna a scorrere nel suo riquadro: il testo finiva sopra i filtri attivi e la linea del tempo.
 - Esplora si apre con rete e mappa affiancate; una vista scelta resta nell'indirizzo.
 - I comandi per riposizionare i nodi della rete ci sono anche nella modalità base.
 - Le sezioni di Esplora si allargano e si restringono trascinandone i bordi, e il browser ricorda le misure; al computer rete e mappa partono più grandi.
@@ -30,6 +31,7 @@ nelle citazioni di Esplora è quella di [CITATION.cff](CITATION.cff). Lo stato d
 - La scelta della lingua ha l'aspetto degli altri comandi della testata: un globo con la sigla e una tendina, con la spunta sulla lingua in uso.
 - «Nomi e date non marcati» riconosce anche nomi mai visti: impara dalle edizioni già marcate, misura quanto sbaglia e propone una scheda nuova per ogni nome, da decidere in Amministrazione → Proposte ([docs/non-marcati.md](docs/non-marcati.md)).
 - Le date lette nel testo tengono conto dello stile dell'anno (Natività, Incarnazione, bizantino e altri), secondo il luogo o la cancelleria; dove lo stile è incerto la proposta è un intervallo. Le date normalizzate dagli editori non cambiano ([docs/stili-anno.md](docs/stili-anno.md)).
+- La bibliografia sui centri di potere di oggi comprende anche studi investigativi e fonti giuridiche, con una tabella di ciò che si può trasferire alle fonti medievali e di ciò che no ([docs/bibliografia-centri-di-potere.md](docs/bibliografia-centri-di-potere.md)).
 
 ## 0.5.0 – 23 dicembre 2026
 

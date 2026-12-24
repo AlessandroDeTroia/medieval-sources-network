@@ -68,7 +68,7 @@ describe('Letture in parole (REQ-CMP-02, REQ-CMP-10)', () => {
     const leggi = (relazioni: Parameters<typeof lettura>[2]['relazioni'], persone = true) => lettura('legami', rete, { ...ctx, persone, relazioni })
     expect(leggi(null).frasi).toEqual(['Raccolgo le relazioni dichiarate nell\'ambito…'])
     expect(leggi('carico').frasi).toEqual(['Raccolgo le relazioni dichiarate nell\'ambito…'])
-    expect(leggi('spenti').frasi[0]).toMatch(/^Nessun livello delle relazioni è acceso/)
+    expect(leggi('spenti').frasi[0]).toBe('Nessun livello delle relazioni è acceso: accendi parentela, uffici o signorie in «Legami», il pannello sul disegno della rete.')
     expect(leggi('assenti').frasi[0]).toMatch(/^La versione dimostrativa non contiene/)
     const l = (a: number, b: number, strati: Record<string, number> = { parentela: 1 }) =>
       ({ a, b, strati, tipi: ['x'], origini: { fonte: 1 }, certezze: ['high'], validato: true })
