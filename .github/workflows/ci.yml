@@ -31,12 +31,18 @@ jobs:
       run:
         working-directory: backend
     steps:
-      # Il repository usa oggetti SHA-256, che actions/checkout non gestisce: si usa git clone.
+      # Il repository usa oggetti SHA-256, che actions/checkout non gestisce: si usa git. Si scarica il commit di questa
+      # esecuzione, non la punta del ramo, che nel frattempo può essere andata avanti.
       - name: Scarica il codice
         working-directory: .
         env:
-          BRANCH: ${{ github.head_ref || github.ref_name }}
-        run: git clone --depth 1 --branch "$BRANCH" "https://github.com/${{ github.repository }}.git" .
+          COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          git init -q --object-format=sha256 .
+          git remote add origin "https://github.com/${{ github.repository }}.git"
+          git fetch -q --depth 1 origin "$COMMIT"
+          git checkout -q --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$COMMIT"
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -65,12 +71,18 @@ jobs:
       run:
         working-directory: frontend
     steps:
-      # Il repository usa oggetti SHA-256, che actions/checkout non gestisce: si usa git clone.
+      # Il repository usa oggetti SHA-256, che actions/checkout non gestisce: si usa git. Si scarica il commit di questa
+      # esecuzione, non la punta del ramo, che nel frattempo può essere andata avanti.
       - name: Scarica il codice
         working-directory: .
         env:
-          BRANCH: ${{ github.head_ref || github.ref_name }}
-        run: git clone --depth 1 --branch "$BRANCH" "https://github.com/${{ github.repository }}.git" .
+          COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          git init -q --object-format=sha256 .
+          git remote add origin "https://github.com/${{ github.repository }}.git"
+          git fetch -q --depth 1 origin "$COMMIT"
+          git checkout -q --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$COMMIT"
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
@@ -97,11 +109,17 @@ jobs:
     runs-on: ubuntu-latest
     needs: [backend, frontend]
     steps:
-      # Il repository usa oggetti SHA-256, che actions/checkout non gestisce: si usa git clone.
+      # Il repository usa oggetti SHA-256, che actions/checkout non gestisce: si usa git. Si scarica il commit di questa
+      # esecuzione, non la punta del ramo, che nel frattempo può essere andata avanti.
       - name: Scarica il codice
         env:
-          BRANCH: ${{ github.head_ref || github.ref_name }}
-        run: git clone --depth 1 --branch "$BRANCH" "https://github.com/${{ github.repository }}.git" .
+          COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          git init -q --object-format=sha256 .
+          git remote add origin "https://github.com/${{ github.repository }}.git"
+          git fetch -q --depth 1 origin "$COMMIT"
+          git checkout -q --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$COMMIT"
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -140,11 +158,17 @@ jobs:
     env:
       MSN_DB_IMAGE: ${{ matrix.db_image }}
     steps:
-      # Il repository usa oggetti SHA-256, che actions/checkout non gestisce: si usa git clone.
+      # Il repository usa oggetti SHA-256, che actions/checkout non gestisce: si usa git. Si scarica il commit di questa
+      # esecuzione, non la punta del ramo, che nel frattempo può essere andata avanti.
       - name: Scarica il codice
         env:
-          BRANCH: ${{ github.head_ref || github.ref_name }}
-        run: git clone --depth 1 --branch "$BRANCH" "https://github.com/${{ github.repository }}.git" .
+          COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          git init -q --object-format=sha256 .
+          git remote add origin "https://github.com/${{ github.repository }}.git"
+          git fetch -q --depth 1 origin "$COMMIT"
+          git checkout -q --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$COMMIT"
       # L'immagine ubuntu-24.04-arm ha Docker Compose 2.38, che rifiuta `provenance` sotto `build`:
       # si installa la stessa versione dell'immagine x86_64 (5.1.3), verificandone l'impronta.
       - name: Docker Compose recente (arm64)
