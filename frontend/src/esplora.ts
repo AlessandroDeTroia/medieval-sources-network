@@ -416,7 +416,7 @@ function letturaLegami(out: Lettura, rete: GraphData, c: ContestoLettura, chi: s
   if (!r || r === 'carico') { out.frasi.push(tr('Raccolgo le relazioni dichiarate nell\'ambito…')); return out }
   if (r === 'assenti') { out.frasi.push(tr('La versione dimostrativa non contiene le relazioni dichiarate: si leggono nel portale.')); return out }
   if (r === 'spenti') {
-    out.frasi.push(tr('Nessun livello delle relazioni è acceso: accendi parentela, uffici o signorie nella legenda sotto il grafo.'))
+    out.frasi.push(tr('Nessun livello delle relazioni è acceso: accendi parentela, uffici o signorie in «Legami», il pannello sul disegno della rete.'))
     return out
   }
   const stessa = STESSA[c.unita] ?? STESSA.sentence

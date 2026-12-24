@@ -151,6 +151,10 @@ la testata, e ogni colonna scorre da sé (REQ-UI-33):
   tutti sugli anni. I due campi restano, piccoli, perché su un arco di secoli un anno preciso non si prende dalle colonne,
   e da tastiera le colonne non si usano. Spiegazioni e avvisi si aprono a richiesta, così la riga resta una; con la colonna
   centrale stretta diventano due;
+- **quanti nodi e legami si vedono lo dice solo la testata** (REQ-UI-12): nell'avanzata lo ripetevano le note, «Misure» e
+  «Analisi», a volte con numeri diversi, perché alcuni contavano la rete disegnata e altri quella intera. Nell'avanzata la
+  testata conta a parte chi è senza legami, cioè citato sempre da solo. Se i filtri del disegno lasciano fuori nodi o legami,
+  una nota dice quant'è grande la rete intera, e «Misure» ricorda che i suoi valori sono quelli della rete intera;
 - **la legenda dei legami sta dentro la rete** (REQ-UI-43), in alto a destra come quella della mappa: per un periodo è stata
   tra i filtri, dove si notava poco. Mostra quanti tipi di legame si vedono («Legami · 2 di 3») e li accende o li spegne; è
   aperta con la sola rete, chiusa accanto alla mappa e sul telefono;

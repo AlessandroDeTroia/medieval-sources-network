@@ -103,7 +103,7 @@ describe('In evidenza', () => {
     const sp = spiegazioni(e, { unita: 'document', modularita: 0.45 })
     expect(sp.map(x => x.tema)).toEqual(['Coesione', 'Chi sta al centro', 'Chi fa da ponte', 'Gruppi e cerchie'])
     const [coes, centro, ponte, gruppi] = sp.map(comeTesto)
-    expect(coes).toBe('Con 6 nodi e 5 legami la rete è molto densa: ogni nodo è legato in media a 1,7 altri. '
+    expect(coes).toBe('La rete è molto densa: ogni nodo è legato in media a 1,7 altri. '
       + 'È divisa in 2 parti separate; la maggiore raccoglie il 67% dei nodi. '
       + 'Vuol dire che molti compaiono nello stesso documento con molti altri: un ambiente ristretto, in cui quasi tutti si incontrano.')
     expect(centro).toContain('La rete è raccolta attorno ad alcuni centri.')
