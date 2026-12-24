@@ -248,7 +248,7 @@ function coesione(e: Evidenze, c: Contesto): Spiegazione {
   const fitta = e.densita >= 0.3
   dens.t = fitta ? tr('molto densa') : e.densita >= 0.1 ? tr('abbastanza densa') : e.densita >= 0.03 ? tr('rada') : tr('molto rada')
   const gm: Termine = { t: tr('{0} altri', { 0: n1(e.gradoMedio) }), valore: tr('grado medio {0}', { 0: n1(e.gradoMedio) }), spiega: DEFINIZIONI.gradoMedio }
-  const pezzi: Pezzo[] = [`${tr('Con {0} nodi e {1} legami la rete è', { 0: n0(e.nodi), 1: n0(e.archi) })} `, dens, `${tr(': ogni nodo è legato in media a')} `, gm, '. ']
+  const pezzi: Pezzo[] = [`${tr('La rete è')} `, dens, `${tr(': ogni nodo è legato in media a')} `, gm, '. ']
   const comp: Termine = { t: '', valore: tr('{0} componenti', { 0: e.componenti }), spiega: DEFINIZIONI.componenti }
   if (e.componenti === 1) {
     comp.t = tr('tutta collegata')
