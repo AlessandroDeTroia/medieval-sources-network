@@ -5,19 +5,18 @@
      Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516). AGPL-3.0-or-later -->
 <script setup lang="ts">
 import { Activity, CircleAlert, CircleCheck, CircleHelp, CircleStop, Clock, LoaderCircle } from 'lucide-vue-next'
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, type Component } from 'vue'
+import { computed, ref, type Component } from 'vue'
 import { useRouter } from 'vue-router'
 import type { Attivita } from '../api'
 import { aggiornaAttivita, attivita, durata, inCorso, interrompiAttivita } from '../attivita'
 import { vaiAllaRiga } from '../riga'
+import PannelloTestata from './PannelloTestata.vue'
 import Rotella from './Rotella.vue'
 import AvanzamentoLavoro from './AvanzamentoLavoro.vue'
 import { quando } from '../notifiche'
 
 const router = useRouter()
 const aperto = ref(false)
-const radice = ref<HTMLElement | null>(null)
-const pannello = ref<HTMLElement | null>(null)
 const etichetta = computed(() => inCorso.value
   ? `Attività in corso: ${inCorso.value}` : 'Attività: nulla in corso')
 const STATI: Record<string, { icona: Component; classe: string; parola: string }> = {
@@ -37,8 +36,6 @@ async function apri() {
   if (!aperto.value) return
   caricando.value = true
   try { await aggiornaAttivita() } finally { caricando.value = false }
-  await nextTick()
-  pannello.value?.focus()
 }
 async function vai(a: Attivita) {
   aperto.value = false
@@ -49,27 +46,20 @@ async function interrompi(a: Attivita) {
   errore.value = ''
   try { await interrompiAttivita(a) } catch (e) { errore.value = (e as Error).message }
 }
-function fuori(ev: MouseEvent) {
-  if (aperto.value && radice.value && !radice.value.contains(ev.target as Node)) aperto.value = false
-}
-function tasto(ev: KeyboardEvent) { if (ev.key === 'Escape') aperto.value = false }
-onMounted(() => { document.addEventListener('click', fuori); document.addEventListener('keydown', tasto) })
-onBeforeUnmount(() => { document.removeEventListener('click', fuori); document.removeEventListener('keydown', tasto) })
 </script>
 
 <template>
-  <div ref="radice" class="attivita">
+  <div class="attivita">
     <button type="button" class="icona" :aria-label="etichetta" :title="etichetta" :aria-expanded="aperto"
-            aria-controls="pannello-attivita" @click.stop="apri">
+            aria-controls="pannello-attivita" @click="apri">
       <LoaderCircle v-if="inCorso" :size="22" class="gira" aria-hidden="true" /><Activity v-else :size="22" aria-hidden="true" />
       <span v-if="inCorso" class="contatore" aria-hidden="true">{{ inCorso > 99 ? '99+' : inCorso }}</span>
     </button>
-    <div v-if="aperto" id="pannello-attivita" ref="pannello" class="pannello" role="dialog" aria-label="Attività" tabindex="-1">
-      <div class="testa">
-        <strong>Attività</strong>
+    <PannelloTestata v-if="aperto" id="pannello-attivita" titolo="Attività" @chiudi="aperto = false">
+      <template #testa>
         <span class="muted piccolo" role="status">{{ inCorso ? `${inCorso} in corso` : 'Nulla in corso: puoi passare ad altre operazioni.' }}</span>
         <RouterLink class="piccolo registro" to="/amministrazione?scheda=attivita" @click="aperto = false">Registro e «Ferma tutto»</RouterLink>
-      </div>
+      </template>
       <p v-if="errore" class="error piccolo" role="alert">{{ errore }}</p>
       <p v-if="caricando && !attivita.length" class="vuoto"><Rotella testo="Carico le attività…" /></p>
       <p v-else-if="!attivita.length" class="vuoto"><Activity :size="20" aria-hidden="true" /> Nessuna attività registrata.</p>
@@ -89,7 +79,7 @@ onBeforeUnmount(() => { document.removeEventListener('click', fuori); document.r
                              :interrompibile="a.interrompibile" :in-coda="a.stato === 'in coda'" @interrompi="interrompi(a)" />
         </li>
       </ul>
-    </div>
+    </PannelloTestata>
   </div>
 </template>
 
@@ -99,10 +89,6 @@ onBeforeUnmount(() => { document.removeEventListener('click', fuori); document.r
 .icona:hover { background: var(--highlight); }
 .contatore { position: absolute; top: -2px; right: -4px; min-width: 1.15rem; height: 1.15rem; padding: 0 .25rem; border-radius: 999px;
   background: var(--accent); color: var(--accent-ink); font: 600 .7rem/1.15rem var(--font-body); text-align: center; }
-.pannello { position: absolute; right: 0; top: calc(100% + .4rem); z-index: 50; width: min(28rem, 92vw); max-height: 70vh; overflow: auto;
-  background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 10px 30px rgb(0 0 0 / .18); }
-.testa { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; padding: .7rem .9rem; border-bottom: 1px solid var(--line);
-  position: sticky; top: 0; background: var(--surface); flex-wrap: wrap; }
 .piccolo { font-size: .82rem; }
 ul { list-style: none; margin: 0; padding: 0; }
 li { max-width: none; }
@@ -124,4 +110,5 @@ li.errore .esito { color: var(--crit); }
 .gira { animation: gira 1.1s linear infinite; }
 @keyframes gira { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .gira { animation: none; } }
+@media (pointer: coarse) { .registro { padding: .6rem 0; } }
 </style>
