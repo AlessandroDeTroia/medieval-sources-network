@@ -40,6 +40,9 @@ vi.mock('sigma', () => {
     setCustomBBox(b: unknown) { this.bbox = b; return this }
     viewportToGraph(p: { x: number; y: number }) { return { x: p.x / 100, y: p.y / 100 } }
     graphToViewport(p: { x: number; y: number }) { return { x: p.x * 100, y: p.y * 100 } }
+    /** La cornice della camera, da 0 a 1: qui un decimo delle coordinate del grafo, così le due non si confondono. */
+    viewportToFramedGraph(p: { x: number; y: number }) { return { x: p.x / 1000, y: p.y / 1000 } }
+    /** Come in Sigma tra una scelta e il disegno seguente: le coordinate sono quelle del grafo, non della cornice. */
     getNodeDisplayData(n: string) {
       if (!this.graph.hasNode(n)) return undefined
       const a = this.graph.getNodeAttributes(n)

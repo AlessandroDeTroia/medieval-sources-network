@@ -428,9 +428,16 @@ function nodoVicino(r: Sigma, e: Tocco): string | null {
   })
   return scelto
 }
+/** Dove sta un nodo nella cornice della camera. Non da getNodeDisplayData: tra una scelta e il disegno seguente Sigma vi
+ *  tiene le coordinate del grafo, non ancora ridotte alla cornice, e la camera finirebbe lontano dalla rete, su un riquadro vuoto. */
+function nellaCornice(nodo: string) {
+  if (!renderer || !g?.hasNode(nodo)) return null
+  const { x, y } = g.getNodeAttributes(nodo)
+  return renderer.viewportToFramedGraph(renderer.graphToViewport({ x, y }))
+}
 /** Porta un nodo nella parte del disegno che resta in vista, quando un foglio ne copre il fondo o il lato destro. */
 function scopri(nodo: string, libero: { larghezza: number; altezza: number }) {
-  const d = renderer?.getNodeDisplayData(nodo)
+  const d = nellaCornice(nodo)
   if (!renderer || !d) return
   const cam = renderer.getCamera(), s = cam.getState(), margine = 28
   // se «inquadra» sta già portando il nodo al centro, si parte da dove arriverà
@@ -724,7 +731,7 @@ function sposta(dx: number, dy: number) {
   cam.animate({ x: s.x + dx * s.ratio, y: s.y + dy * s.ratio }, { duration: durata() / 2 })
 }
 function inquadra(nodo: string) {
-  const d = renderer?.getNodeDisplayData(nodo)
+  const d = nellaCornice(nodo)
   if (!d) return
   const cam = renderer!.getCamera(), s = cam.getState()
   const verso = arrivo = { x: d.x, y: d.y, ratio: Math.min(s.ratio, 0.35), angle: s.angle }

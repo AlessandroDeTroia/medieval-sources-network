@@ -552,6 +552,11 @@ function scegliNodo(id: string) {
   coppiaLuoghi.value = null
   pannello.value = 'nodo'
 }
+/** Una persona dagli elenchi di un luogo: se la rete, ridotta ai più legati, non la disegna, le si stringe intorno. */
+function scegliPersona(id: number) {
+  scegliNodo(String(id))
+  if (!disegnato(id)) focusPerson(id, nomePersona(id))
+}
 function togliSelezione() { selected.value = null; luogo.value = null; legameScelto.value = null; coppiaLuoghi.value = null }
 /** Clic sullo sfondo del grafo o della mappa, o Esc: via la scelta, e il riquadro torna alla lettura della domanda. */
 function sfondo() {
@@ -1995,7 +2000,7 @@ onBeforeUnmount(() => {
             <p>{{ tr('{0} a entrambi i luoghi con i tipi di legame accesi.', { 0: volte(dettaglioCoppia.persone.length, tr('persona legata'), tr('persone legate')) }) }}</p>
             <p class="muted small titolo-primi">{{ tr('Chi li unisce, da chi è legato a meno luoghi') }}</p>
             <ul class="primi persone-coppia"><li v-for="p in dettaglioCoppia.persone.slice(0, 20)" :key="p.id">
-              <button type="button" class="link" @click="scegliNodo(String(p.id))">{{ nomePersona(p.id) }}</button>{{ ' ' }}<small class="muted">{{ volte(p.luoghi, tr('luogo'), tr('luoghi')) }}</small></li></ul>
+              <button type="button" class="link" @click="scegliPersona(p.id)">{{ nomePersona(p.id) }}</button>{{ ' ' }}<small class="muted">{{ volte(p.luoghi, tr('luogo'), tr('luoghi')) }}</small></li></ul>
             <p v-if="dettaglioCoppia.persone.length > 20" class="muted small">{{ tr('E altre {0}.', { 0: dettaglioCoppia.persone.length - 20 }) }}</p>
             <p class="avviso small">{{ SIGNIFICATO_RETE_LUOGHI }}</p>
           </template>
@@ -2006,7 +2011,7 @@ onBeforeUnmount(() => {
               <p class="muted small titolo-primi">{{ tr('Persone legate') }}</p>
               <ul class="primi"><li v-for="[id, t] in [...personeDelLuogo.entries()].slice(0, 10)" :key="id">
                 <span class="campione" :style="{ background: coloriTipiLuogo[tipoPrincipale(t)] }" aria-hidden="true"></span>
-                <button type="button" class="link" @click="scegliNodo(String(id))">{{ nomePersona(id) }}</button>{{ ' ' }}<small class="muted">{{ descrivi(t) }}</small></li></ul>
+                <button type="button" class="link" @click="scegliPersona(id)">{{ nomePersona(id) }}</button>{{ ' ' }}<small class="muted">{{ descrivi(t) }}</small></li></ul>
             </template>
             <template v-if="luoghiUniti.length">
               <p class="muted small titolo-primi">{{ tr('Luoghi con più persone in comune') }}</p>
