@@ -404,6 +404,7 @@ describe('Schede', () => {
     expect(wrapper.find('.varianti a').attributes('href')).toBe('/schede/12')
     expect(wrapper.find('.correggi-unione').exists()).toBe(false)
     expect(wrapper.find('.cambia-tipo').exists()).toBe(false)                            // né ne cambia il tipo
+    wrapper.unmount()                                                                    // la sessione dei test che seguono non la riguarda
   })
 
   it('REQ-MOD-12 un amministratore cambia il tipo della scheda, con il motivo, e vede gli avvisi', async () => {
