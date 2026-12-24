@@ -34,7 +34,7 @@ export const CITAZIONE = {
 export const PRIVACY = {
   titolare: CREDITI.autore,
   contatto: CREDITI.email,
-  aggiornata: new Date('2026-12-23T12:00:00').toLocaleDateString(LOCALE, { dateStyle: 'long' }),
+  aggiornata: new Date('2026-12-24T12:00:00').toLocaleDateString(LOCALE, { dateStyle: 'long' }),
 } as const
 
 /** Il rilascio che si cita: versione e data sono quelle di CITATION.cff e di package.json (un test lo verifica). */

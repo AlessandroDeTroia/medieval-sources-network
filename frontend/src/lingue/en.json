@@ -1024,7 +1024,7 @@
  "Scelte attive": "Active choices",
  "1 nota sulla rete": "1 note on the network",
  "{0} note sulla rete": "{0} notes on the network",
- "{0} Linea del tempo": "{0} Timeline",
+ "{0} Periodo e linea del tempo": "{0} Period and timeline",
  "Rete ridotta": "Reduced network",
  ": si vedono i {0} nodi più legati su {1} · mostrane": ": the {0} best-connected nodes out of {1} are shown · show",
  "perché?": "why?",
@@ -1582,5 +1582,11 @@
  "inferite": "inferred",
  "comunita": "community",
  "cronaca": "chronicle",
- "senza anomalie": "no anomalies"
+ "senza anomalie": "no anomalies",
+ "Larghezza dei filtri": "Width of the filters",
+ "Larghezza della lettura": "Width of the reading panel",
+ "Spazio tra rete e mappa": "Space between network and map",
+ "Altezza della linea del tempo": "Height of the timeline",
+ "Trascina per cambiare lo spazio; doppio clic per la misura iniziale": "Drag to change the space; double-click for the initial size",
+ "Spazio dato alle sezioni di Esplora e pannelli aperti o chiusi, nella memoria del browser, solo se li cambi; non viene inviato al server": "Space given to the sections of Explore and panels open or closed, in the browser's storage, only if you change them; not sent to the server"
 }

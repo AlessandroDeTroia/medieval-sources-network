@@ -9,7 +9,7 @@ import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import { STATIC } from '../api'
-import { distanzaTipica, raggioLuoghi } from '../mappa'
+import { daInquadrare, distanzaTipica, raggioLuoghi } from '../mappa'
 import { trattoLegame, type LegameLL } from '../rete-luoghi'
 import { cssVar, tema } from '../tema'
 import Rotella from './Rotella.vue'
@@ -159,7 +159,7 @@ function draw(inquadra = true) {
   const nuovo = ordinati.map(p => p.id)
   for (const c of cerchi.slice(lineeNuove ? 0 : giaInOrdine(ordine, nuovo))) c.segno.bringToFront()
   ordine = nuovo
-  if (inquadra && props.places.length) map.fitBounds(L.latLngBounds(props.places.map(p => [p.lat, p.lon] as [number, number])).pad(.2), { maxZoom: 9 })
+  if (inquadra && props.places.length) map.fitBounds(L.latLngBounds(daInquadrare(props.places).map(p => [p.lat, p.lon] as [number, number])).pad(.1), { maxZoom: 9 })
   ridimensionaCerchi()
 }
 

@@ -9,6 +9,7 @@
      basso, che mostra sempre tutto l'arco e dove ci si trova. Trascinando sulle colonne si sceglie il periodo. La
      finestra non cambia la rete: solo il periodo la cambia. -->
 <script setup lang="ts">
+import { altezzaTempo } from '../spazi'
 import { LOCALE, tr } from '../lingua'
 import { CalendarCheck, ChevronLeft, ChevronRight, Maximize2, ScanSearch, ZoomIn, ZoomOut } from 'lucide-vue-next'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
@@ -43,7 +44,7 @@ onMounted(() => {
 })
 onBeforeUnmount(() => osserva?.disconnect())
 const W = computed(() => Math.max(240, larghezza.value))
-const H = computed(() => props.compatta ? 50 : 150)
+const H = computed(() => props.compatta ? altezzaTempo.value : 150)
 const PAD = computed(() => props.compatta || W.value < 600 ? 16 : 28)
 /** margine sopra le colonne: i comandi stanno già su una riga loro */
 const SU = computed(() => props.compatta ? 6 : PAD.value)

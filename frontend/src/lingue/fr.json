@@ -1024,7 +1024,7 @@
  "Scelte attive": "Choix actifs",
  "1 nota sulla rete": "1 note sur le réseau",
  "{0} note sulla rete": "{0} notes sur le réseau",
- "{0} Linea del tempo": "{0} Chronologie",
+ "{0} Periodo e linea del tempo": "{0} Période et chronologie",
  "Rete ridotta": "Réseau réduit",
  ": si vedono i {0} nodi più legati su {1} · mostrane": " : on voit les {0} nœuds les plus liés sur {1} · en montrer",
  "perché?": "pourquoi ?",
@@ -1582,5 +1582,11 @@
  "inferite": "inférées",
  "comunita": "communauté",
  "cronaca": "chronique",
- "senza anomalie": "sans anomalies"
+ "senza anomalie": "sans anomalies",
+ "Larghezza dei filtri": "Largeur des filtres",
+ "Larghezza della lettura": "Largeur du panneau de lecture",
+ "Spazio tra rete e mappa": "Répartition entre réseau et carte",
+ "Altezza della linea del tempo": "Hauteur de la chronologie",
+ "Trascina per cambiare lo spazio; doppio clic per la misura iniziale": "Faites glisser pour changer l'espace ; double-clic pour la taille initiale",
+ "Spazio dato alle sezioni di Esplora e pannelli aperti o chiusi, nella memoria del browser, solo se li cambi; non viene inviato al server": "Espace donné aux sections d'Explorer et panneaux ouverts ou fermés, dans la mémoire du navigateur, seulement si vous les modifiez ; non envoyé au serveur"
 }

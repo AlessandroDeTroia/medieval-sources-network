@@ -170,6 +170,16 @@ la testata, e ogni colonna scorre da sé (REQ-UI-33):
   una riga sotto i filtri dice quanti documenti sono stati contati come un atto solo, con «Conta ogni edizione da
   sé» per tornare al conteggio separato; la scelta resta nell'indirizzo ed è un'etichetta tra i filtri attivi
   (docs/abbinamento.md);
+- **i bordi si trascinano** (REQ-UI-60, richiesta del 24 dicembre 2026): tra filtri e rete, tra rete e mappa, prima della
+  lettura e sopra la linea del tempo. Un lato non prende più del 30% della finestra e rete e mappa non scendono sotto i 220
+  pixel di altezza; trascinato oltre il minimo, un pannello si chiude. Da tastiera si usano le frecce (con Maiusc a passi
+  lunghi) e Invio, o il doppio clic, per tornare alla misura iniziale. Le scelte restano nella memoria del browser
+  (`msn-esplora`), non nell'indirizzo: dipendono dallo schermo di chi guarda, non da ciò che cita. Sul telefono filtri e lettura
+  sono fogli sopra il disegno, quindi si trascina solo il bordo tra rete e mappa;
+- **rete e mappa partono grandi**: su una finestra di 1536×730 la rete era di 481×251 pixel, ora è di 575×418. I filtri partono
+  in una colonnina sotto i 1700 pixel di larghezza, e la linea del tempo chiusa sotto gli 800 di altezza, tranne con la domanda
+  «Tempo» o con un periodo già scelto. La mappa si apre sul 96% centrale dei luoghi, perché pochi lontanissimi la facevano
+  aprire troppo larga: restano disegnati, e si trovano allargando;
 - la barra del grafo sta su una riga: zoom e «Adatta» sono sul disegno, come sulla mappa, e le disposizioni in un menu;
 - i **pannelli laterali** hanno testo più piccolo, colonne più strette e si chiudono tutti e due; se la lettura è chiusa e
   si sceglie un nodo, il suo pulsante si colora;

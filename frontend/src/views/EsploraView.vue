@@ -52,6 +52,8 @@ import DocumentazioneRete from '../components/DocumentazioneRete.vue'
 import TimeLine from '../components/TimeLine.vue'
 import LivelliRelazioni from '../components/LivelliRelazioni.vue'
 import LivelliLegenda from '../components/LivelliLegenda.vue'
+import BordoMobile from '../components/BordoMobile.vue'
+import { altezzaTempo, entro, leggiSpazi, LIMITI, ricordaSpazi, TEMPO_INIZIALE } from '../spazi'
 import PerSaperneDiPiu from '../components/PerSaperneDiPiu.vue'
 import ProfiloLivelli, { type GruppoProfilo, type VoceProfilo } from '../components/ProfiloLivelli.vue'
 import { aperta, caricaSessione, sessione, visitatore } from '../sessione'
@@ -107,7 +109,10 @@ const pannello = ref<'lettura' | 'nodo' | 'misure' | 'livelli'>('lettura')
 const ordineMatrice = ref<OrdineMatrice>('gruppo')
 const notaModo = ref('')
 // su schermi stretti i filtri partono chiusi, così il grafo è subito visibile
-const filtersOpen = ref((() => { try { return window.matchMedia('(min-width: 901px)').matches } catch { return true } })())
+// e anche al computer sotto i 1700 px, dove rete e mappa affiancate hanno bisogno della larghezza; poi vale la scelta di chi guarda (REQ-UI-60)
+const spazi = reactive(leggiSpazi())
+const schermo = (regola: string, altrimenti: boolean) => { try { return window.matchMedia(regola).matches } catch { return altrimenti } }
+const filtersOpen = ref(schermo('(min-width: 901px)', true) && (spazi.filtriAperti ?? !schermo('(min-width: 1024px) and (max-width: 1699px)', false)))
 
 // ------------------------------------------------------------------ telefono (REQ-UI-58)
 // In verticale o in orizzontale: una colonna sola, con i filtri e la scheda di chi si sceglie in un foglio sopra il disegno.
@@ -360,6 +365,7 @@ function scegliDomanda(d: Domanda) {
     if (con.length) cambiaLivelli({ livelli: con, copresenza: true, pesi: q.pesi ?? {} })
   }
   pannello.value = 'lettura'
+  if (d === 'tempo') tempoAperto.value = true
   if (d === 'dove' && !conMappa.value) vs.mostra = 'insieme'          // «Dove» senza la mappa non direbbe nulla
 }
 const vistaEff = computed<Mostra>(() => vistaEffettiva(vs.mostra, vs.modo, vs.domanda))
@@ -1151,9 +1157,10 @@ const banco = ref<HTMLElement | null>(null)
 const aSchermo = ref(false)
 const altezzaBanco = ref<number | null>(null)
 /** Il pannello di lettura si chiude come i filtri, per lasciare la larghezza a grafo e mappa. */
-const letturaAperta = ref(true)
-/** La linea del tempo si può chiudere quando serve altezza. */
-const tempoAperto = ref(true)
+const letturaAperta = ref(spazi.letturaAperta ?? true)
+/** La linea del tempo si può chiudere quando serve altezza: su un portatile parte chiusa, se non serve a ciò che si guarda. */
+const tempoAperto = ref(!!route.query.dal || !!route.query.al || vs.domanda === 'tempo'
+  || (spazi.tempoAperto ?? !schermo('(min-width: 1024px) and (min-height: 560px) and (max-height: 799px)', false)))
 /** Le note sulla rete (rete ridotta, documenti esclusi, avvertenze): una voce sotto il grafo, che le apre sopra di esso. */
 const noteAperte = ref(false)
 const avvertenzeLivelli = computed(() => livelliAggiornati.value ? statoLivelli.value?.avvertenze ?? [] : [])
@@ -1202,6 +1209,86 @@ function schermoCambiato() {
 }
 onMounted(() => document.addEventListener('fullscreenchange', schermoCambiato))
 onBeforeUnmount(() => { document.removeEventListener('fullscreenchange', schermoCambiato); lasciaTuttaPagina() })
+// ------------------------------------------------------------------ bordi da trascinare (REQ-UI-60)
+// Mentre si trascina cambia solo una variabile CSS del banco, senza passare da Vue: la vista è grande e ridisegnarla a ogni
+// movimento sarebbe lento. La misura entra nello stato, e nella memoria del browser, quando si lascia il bordo.
+const conBordi = computed(() => aSchermo.value && !telefono.value)
+/** Sul telefono in verticale la mappa sta sotto la rete, e il bordo tra le due è una riga. */
+const BASSO = '(max-width: 1023px) and (max-height: 559px)'
+const mediaBasso = (() => { try { return window.matchMedia(BASSO) } catch { return null } })()
+const coricato = ref(!!mediaBasso?.matches)
+const seCoricato = () => { coricato.value = !!mediaBasso?.matches }
+onMounted(() => mediaBasso?.addEventListener?.('change', seCoricato))
+onBeforeUnmount(() => mediaBasso?.removeEventListener?.('change', seCoricato))
+const impilati = computed(() => telefono.value && !coricato.value)
+const quota = computed(() => impilati.value ? 'reteSopra' as const : 'rete' as const)
+const variabiliQuota = (v: number): Record<string, string> => ({ '--rete': String(v), '--rete-fr': `${v}fr`, '--mappa-fr': `${1 - v}fr` })
+const stileBanco = computed<Record<string, string>>(() => ({
+  ...(altezzaBanco.value ? { height: `${altezzaBanco.value}px` } : {}),
+  ...(spazi.filtri ? { '--filtri-scelti': `${spazi.filtri}px` } : {}),
+  ...(spazi.lettura ? { '--lettura-scelta': `${spazi.lettura}px` } : {}),
+  ...(spazi[quota.value] ? variabiliQuota(spazi[quota.value]!) : {}),
+}))
+const scrivi = (v: Record<string, string>) => { for (const [k, x] of Object.entries(v)) banco.value?.style.setProperty(k, x) }
+const cancella = (...nomi: string[]) => { for (const k of nomi) banco.value?.style.removeProperty(k) }
+const misuraDi = (selettore: string) => banco.value?.querySelector(selettore)?.getBoundingClientRect() ?? null
+const ricorda = () => ricordaSpazi({ ...spazi })
+let partenza = 0, totale = 0, scelta = 0
+/** Sotto questa parte della misura minima il pannello si chiude; si riapre dal suo pulsante o trascinando di nuovo il bordo. */
+const CHIUDE = 0.6
+/** Un lato non prende più di questa parte del banco, come nel CSS: al centro resta lo spazio per rete e mappa. */
+const LATO_MASSIMO = 0.3
+type Lato = 'filtri' | 'lettura'
+const LATI = {
+  filtri: { sel: '.pannello', segno: 1, css: '--filtri-scelti', aperto: filtersOpen, ricordo: 'filtriAperti', iniziale: 225 },
+  lettura: { sel: '.riquadro-lettura', segno: -1, css: '--lettura-scelta', aperto: letturaAperta, ricordo: 'letturaAperta', iniziale: 260 },
+} as const
+/** A tutta pagina i pannelli si aprono e si chiudono per quella vista soltanto. */
+function ricordaAperto(l: Lato) { if (conBordi.value && !tuttaPagina.value) { spazi[LATI[l].ricordo] = LATI[l].aperto.value; ricorda() } }
+function alterna(l: Lato) { LATI[l].aperto.value = !LATI[l].aperto.value; ricordaAperto(l) }
+function iniziaLato(l: Lato) { partenza = scelta = misuraDi(LATI[l].sel)?.width ?? 0; totale = banco.value?.clientWidth ?? 0 }
+function spostaLato(l: Lato, px: number) {
+  const { segno, css, aperto } = LATI[l]
+  const v = partenza + segno * px
+  aperto.value = v >= LIMITI[l][0] * CHIUDE
+  if (!aperto.value) return
+  scelta = Math.min(entro(l, v), totale ? totale * LATO_MASSIMO : Infinity)
+  scrivi({ [css]: `${scelta}px` })
+}
+function fissaLato(l: Lato) {
+  if (LATI[l].aperto.value) { spazi[l] = Math.round(scelta); ricorda() }
+  ricordaAperto(l)
+}
+function ripristinaLato(l: Lato) { delete spazi[l]; cancella(LATI[l].css); LATI[l].aperto.value = true; ricorda(); ricordaAperto(l) }
+/** Quanta parte della finestra prende un lato, per i lettori di schermo. */
+const parteLato = (l: Lato) => LATI[l].aperto.value ? 100 * (spazi[l] ?? LATI[l].iniziale) / Math.max(1, window.innerWidth) : 0
+
+const lunga = (r: DOMRect | null) => (impilati.value ? r?.height : r?.width) ?? 0
+function iniziaQuota() { partenza = lunga(misuraDi('.riquadro-grafo')); totale = partenza + lunga(misuraDi('.riquadro-mappa')); scelta = 0 }
+function spostaQuota(px: number) {
+  if (!totale) return
+  scelta = entro(quota.value, (partenza + px) / totale)
+  scrivi(variabiliQuota(scelta))
+}
+function fissaQuota() { if (scelta) { spazi[quota.value] = Math.round(scelta * 1000) / 1000; ricorda() } }
+function ripristinaQuota() { delete spazi[quota.value]; cancella(...Object.keys(variabiliQuota(0))); ricorda() }
+
+altezzaTempo.value = spazi.tempo ?? TEMPO_INIZIALE
+/** Rete e mappa non scendono sotto quest'altezza quando si alza la linea del tempo. */
+const DISEGNO_MINIMO = 220
+function ricordaTempo() { if (conBordi.value && !tuttaPagina.value) { spazi.tempoAperto = tempoAperto.value; ricorda() } }
+function alternaTempo() { tempoAperto.value = !tempoAperto.value; ricordaTempo() }
+function iniziaTempo() { partenza = altezzaTempo.value; totale = misuraDi('.scena')?.height ?? 0 }
+function spostaTempo(px: number) {
+  const v = Math.min(partenza - px, partenza + Math.max(0, totale - DISEGNO_MINIMO))
+  tempoAperto.value = v >= LIMITI.tempo[0] * CHIUDE
+  if (tempoAperto.value) altezzaTempo.value = entro('tempo', v)
+}
+function fissaTempo() {
+  if (tempoAperto.value) { spazi.tempo = Math.round(altezzaTempo.value); ricorda() } else altezzaTempo.value = spazi.tempo ?? TEMPO_INIZIALE
+  ricordaTempo()
+}
+function ripristinaTempo() { delete spazi.tempo; altezzaTempo.value = TEMPO_INIZIALE; ricorda() }
 // ------------------------------------------------------------------ telefono: i fogli (REQ-UI-58)
 const grafo = ref<InstanceType<typeof GraphCanvas> | null>(null)
 const mappa = ref<InstanceType<typeof PlacesMap> | null>(null)
@@ -1283,7 +1370,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="esplora" :class="{ pagina: tuttaPagina }">
+  <div class="esplora" :class="{ pagina: tuttaPagina, bassa: conBordi }">
   <!-- una sola riga: titolo, passi, conteggio, modalità, tutta pagina ed esportazione; le scelte attive stanno sotto il
        grafo, dove non gli tolgono altezza quando sono tante -->
   <div class="esplora-testa">
@@ -1313,13 +1400,13 @@ onBeforeUnmount(() => {
   </div>
   <div v-if="telefono && filtersOpen" class="velo-filtri" @click="filtersOpen = false"></div>
 
-  <div ref="banco" class="banco" :class="{ chiuso: !filtersOpen, 'senza-lettura': aSchermo && !letturaAperta, 'a-schermo': aSchermo, telefono }" :style="altezzaBanco ? { height: `${altezzaBanco}px` } : undefined">
+  <div ref="banco" class="banco" :class="{ chiuso: !filtersOpen, 'senza-lettura': aSchermo && !letturaAperta, 'a-schermo': aSchermo, telefono }" :style="stileBanco">
     <aside class="pannello" :aria-label="tr('Filtri')">
       <div v-if="telefono && filtersOpen" class="testa-foglio"><h2>{{ tr('Filtri') }}</h2>
         <button ref="chiudiFiltri" type="button" class="secondary" @click="filtersOpen = false">{{ tr('Mostra la rete') }}</button></div>
       <button v-if="!telefono" type="button" class="apri-filtri" :aria-expanded="filtersOpen" :aria-label="filtersOpen ? tr('Chiudi i filtri') : tr('Apri i filtri')"
-              :title="filtersOpen ? tr('Chiudi i filtri') : tr('Apri i filtri')" @click="filtersOpen = !filtersOpen">
-        <component :is="filtersOpen ? PanelLeftClose : PanelLeftOpen" :size="18" aria-hidden="true" /><span v-if="filtersOpen" aria-hidden="true">{{ tr('Filtri') }}</span></button>
+              :title="filtersOpen ? tr('Chiudi i filtri') : tr('Apri i filtri')" @click="alterna('filtri')">
+        <component :is="filtersOpen ? PanelLeftClose : PanelLeftOpen" :size="18" aria-hidden="true" /><span v-if="filtersOpen || conBordi" aria-hidden="true">{{ tr('Filtri') }}</span></button>
       <template v-if="filtersOpen">
       <!-- fonti: un campo che cerca tra le edizioni, le scelte come etichette con la × (REQ-UI-26) -->
       <section class="card">
@@ -1381,6 +1468,8 @@ onBeforeUnmount(() => {
         <a href="#" @click.prevent="scegliModo('avanzata')">{{ tr('modalità avanzata') }}</a>.</p>
       </template>
     </aside>
+    <BordoMobile v-if="conBordi" class="bordo-filtri" :etichetta="tr('Larghezza dei filtri')" :valore="parteLato('filtri')"
+                 @inizia="iniziaLato('filtri')" @sposta="spostaLato('filtri', $event)" @fissa="fissaLato('filtri')" @ripristina="ripristinaLato('filtri')" />
 
     <section class="lavoro" :aria-busy="loading">
       <div class="comandi">
@@ -1446,6 +1535,8 @@ onBeforeUnmount(() => {
             <!-- senza disegno la legenda resta: da qui si riaccende ciò che si è spento -->
             <LivelliLegenda v-if="!visibile?.nodes.length && legendaRete" v-bind="legendaRete" @cambia="cambiaLivelli" @apri="apriLegendaRete" />
           </div>
+          <BordoMobile v-if="vistaEff === 'insieme' && (conBordi || telefono)" class="bordo-mappa" :orizzontale="impilati" :etichetta="tr('Spazio tra rete e mappa')"
+                       :valore="100 * (spazi[quota] ?? .5)" @inizia="iniziaQuota" @sposta="spostaQuota" @fissa="fissaQuota" @ripristina="ripristinaQuota" />
           <div v-if="conMappa" class="riquadro-mappa">
             <!-- legenda e tipi di legame stanno in un pannello dentro la mappa: fuori la schiacciavano -->
             <div v-if="conCerchi" class="mappa-con-pannello">
@@ -1599,6 +1690,9 @@ onBeforeUnmount(() => {
       </div>
 
       <!-- tutto ciò che cresce con i filtri sta qui sotto, in righe di altezza fissa: grafo e mappa non si stringono -->
+      <!-- resta montato anche a linea chiusa: trascinandolo in giù la si chiude, e il gesto non deve interrompersi -->
+      <BordoMobile v-if="conBordi" class="bordo-tempo" orizzontale :etichetta="tr('Altezza della linea del tempo')"
+                   :valore="tempoAperto ? 100 * (spazi.tempo ?? TEMPO_INIZIALE) / LIMITI.tempo[1] : 0" @inizia="iniziaTempo" @sposta="spostaTempo" @fissa="fissaTempo" @ripristina="ripristinaTempo" />
       <div class="piede">
         <div class="riga-scelte">
           <span class="muted">{{ tr('Filtri attivi') }}</span>
@@ -1611,7 +1705,7 @@ onBeforeUnmount(() => {
           <button v-if="(aSchermo || telefono) && graph && note.quante" type="button" class="apri-note" :class="{ forti: note.forti }" :aria-expanded="noteAperte" aria-controls="note-rete"
                   @click="noteAperte = !noteAperte"><component :is="note.forti ? TriangleAlert : Info" :size="14" aria-hidden="true" />
             {{ note.quante === 1 ? tr('1 nota sulla rete') : tr('{0} note sulla rete', { 0: note.quante }) }}</button>
-          <button v-if="aSchermo" type="button" class="apri-tempo" :aria-expanded="tempoAperto" @click="tempoAperto = !tempoAperto">{{ tr('{0} Linea del tempo', { 0: tempoAperto ? '▾' : '▸' }) }}</button>
+          <button v-if="aSchermo" type="button" class="apri-tempo" :aria-expanded="tempoAperto" @click="alternaTempo">{{ tr('{0} Periodo e linea del tempo', { 0: tempoAperto ? '▾' : '▸' }) }}</button>
         </div>
         <div v-if="graph" v-show="!(aSchermo || telefono) || (noteAperte && note.quante)" id="note-rete" class="sintesi">
           <div v-if="ridotta" class="ridotta" role="note">
@@ -1720,6 +1814,8 @@ onBeforeUnmount(() => {
       </div>
     </section>
 
+    <BordoMobile v-if="conBordi" class="bordo-lettura" :etichetta="tr('Larghezza della lettura')" :valore="parteLato('lettura')"
+                 @inizia="iniziaLato('lettura')" @sposta="spostaLato('lettura', $event)" @fissa="fissaLato('lettura')" @ripristina="ripristinaLato('lettura')" />
     <aside ref="riquadroLettura" class="riquadro-lettura" :class="{ foglio, ridotto: foglio && foglioRidotto, 'dalla-mappa': foglio && vistaEff === 'insieme' && (luogoScelto || dettaglioCoppia) }" :aria-label="tr('Lettura')">
       <div v-if="foglio" class="comandi-foglio">
         <button type="button" :aria-expanded="!foglioRidotto" :aria-label="foglioRidotto ? tr('Allarga il riquadro') : tr('Riduci il riquadro')" @click="foglioRidotto = !foglioRidotto">
@@ -1729,7 +1825,7 @@ onBeforeUnmount(() => {
       <button v-if="aSchermo && !telefono" type="button" class="apri-lettura" :aria-expanded="letturaAperta" :class="{ 'con-scelta': !letturaAperta && (selectedRow || luogoScelto || dettaglioLegame) }"
               :aria-label="letturaAperta ? tr('Chiudi la lettura') : tr('Apri la lettura')"
               :title="letturaAperta ? tr('Chiudi la lettura') : tr('Apri la lettura{0}', { 0: selectedRow ? `: ${selectedRow.label}` : luogoScelto ? `: ${luogoScelto.label}` : '' })"
-              @click="letturaAperta = !letturaAperta"><component :is="letturaAperta ? PanelRightClose : PanelRightOpen" :size="18" aria-hidden="true" /></button>
+              @click="alterna('lettura')"><component :is="letturaAperta ? PanelRightClose : PanelRightOpen" :size="18" aria-hidden="true" /></button>
       <template v-if="!aSchermo || letturaAperta || foglio">
       <div class="schede" role="tablist" :aria-label="tr('Pannello')">
         <button type="button" role="tab" :aria-selected="pannello === 'lettura'" :class="{ scelto: pannello === 'lettura' }" :title="tr('Lettura in parole della rete')" @click="pannello = 'lettura'"><BookOpenText :size="16" aria-hidden="true" /> {{ tr('Lettura') }}</button>
@@ -2194,9 +2290,29 @@ tr.scelta { background: var(--highlight); }
 /* ---- tutto nello schermo (schermi da 1024×560 in su): il banco è alto quanto la finestra sotto la testata;
    filtri e lettura scorrono dentro di sé, grafo e mappa prendono l'altezza che avanza, la linea del tempo resta in fondo */
 .banco.a-schermo { align-items: stretch; grid-template-rows: minmax(0, 1fr); gap: .55rem;
-  --filtri: clamp(185px, 15vw, 225px); --lettura: clamp(200px, 17vw, 260px); grid-template-columns: var(--filtri) minmax(0, 1fr) var(--lettura); }
+  --filtri: min(var(--filtri-scelti, clamp(185px, 15vw, 225px)), 30%); --lettura: min(var(--lettura-scelta, clamp(200px, 17vw, 260px)), 30%); grid-template-columns: var(--filtri) minmax(0, 1fr) var(--lettura); }
 .banco.a-schermo.chiuso { --filtri: 2.1rem; }
 .banco.a-schermo.senza-lettura { --lettura: 2.1rem; }
+/* i bordi da trascinare stanno nello spazio tra le colonne (REQ-UI-60) */
+.a-schermo:not(.telefono) > .pannello { grid-area: 1 / 1; }
+.a-schermo:not(.telefono) > .lavoro { grid-area: 1 / 2; }
+.a-schermo:not(.telefono) > .riquadro-lettura { grid-area: 1 / 3; }
+.bordo-filtri { grid-area: 1 / 2; justify-self: start; width: .55rem; margin-left: -.55rem; }
+.bordo-lettura { grid-area: 1 / 3; justify-self: start; width: .55rem; margin-left: -.55rem; }
+.a-schermo .viste-corpo.insieme > .riquadro-grafo { grid-area: 1 / 1; }
+.a-schermo .viste-corpo.insieme > .riquadro-mappa { grid-area: 1 / 2; }
+.bordo-mappa { grid-area: 1 / 2; justify-self: start; width: .7rem; margin-left: -.7rem; }
+.a-schermo .lavoro > .bordo-tempo { flex: none; height: .5rem; margin-top: .1rem; }
+.a-schermo .bordo-tempo + .piede { margin-top: .1rem; }
+/* chiusi, i filtri restano una colonnina con il loro nome */
+.a-schermo.chiuso:not(.telefono) .apri-filtri { flex-direction: column; gap: .5rem; padding: .3rem .2rem; }
+.a-schermo.chiuso:not(.telefono) .apri-filtri span { writing-mode: vertical-rl; }
+/* testata più bassa: l'altezza serve a rete e mappa */
+.bassa .testata { margin: -.5rem 0 0; }
+.bassa .testata h1 { font-size: 1.35rem; }
+.bassa .testata :deep(.pulsante) { min-width: 34px; min-height: 34px; padding-block: .2rem; }
+.bassa .testata .modo button { padding-block: .28rem; min-height: 0; }
+.bassa .banco { margin-top: .35rem; }
 .a-schermo .pannello { position: static; height: 100%; max-height: none; overflow-y: auto; overscroll-behavior: contain; padding-right: .2rem; }
 .a-schermo .riquadro-lettura { grid-column: auto; height: 100%; max-height: none; min-height: 0; }
 .a-schermo .riquadro-lettura .corpo { flex: 1 1 auto; min-height: 0; overscroll-behavior: contain; }
@@ -2213,7 +2329,7 @@ tr.scelta { background: var(--highlight); }
 .a-schermo .lavoro > * { flex: none; }
 .a-schermo .viste-corpo { flex: 1 1 auto; margin-top: 0; grid-template-rows: minmax(0, 1fr); --altezza-mappa: 100%; }
 .a-schermo .viste-corpo.matrice { overflow: auto; }
-.a-schermo .viste-corpo.insieme { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.a-schermo .viste-corpo.insieme { grid-template-columns: minmax(0, var(--rete-fr, 1fr)) minmax(0, var(--mappa-fr, 1fr)); }
 .a-schermo .riquadro-grafo, .a-schermo .riquadro-mappa { min-height: 0; height: 100%; display: flex; flex-direction: column; }
 .a-schermo .riquadro-grafo > :not(.grafo-wrap) { flex: none; }
 .a-schermo .riquadro-mappa > * { flex: none; }
@@ -2278,9 +2394,13 @@ tr.scelta { background: var(--highlight); }
 .telefono .viste :deep(.pulsante) { min-width: 44px; min-height: 44px; }
 .telefono .riquadro-grafo { height: var(--disegno); }
 .telefono .viste-corpo.mappa { --altezza-mappa: var(--disegno); }
-.telefono .viste-corpo.insieme { grid-template-columns: minmax(0, 1fr); --disegno: clamp(230px, calc(50svh - 5rem), 420px); --altezza-mappa: clamp(200px, calc(50svh - 7rem), 400px); }
+.telefono .viste-corpo.insieme { grid-template-columns: minmax(0, 1fr); gap: 1.5rem; --due: calc(2 * clamp(215px, calc(50svh - 6rem), 410px)); --disegno: calc(var(--due) * var(--rete, .52)); --altezza-mappa: calc(var(--due) * (1 - var(--rete, .52))); }
+.telefono .viste-corpo.insieme > .riquadro-grafo { grid-area: 1 / 1; }
+.telefono .viste-corpo.insieme > .riquadro-mappa { grid-area: 2 / 1; }
+/* il bordo per il dito occupa lo spazio tra i due disegni: non toglie tocchi né alla rete né alla mappa */
+.telefono .bordo-mappa { grid-area: 2 / 1; justify-self: stretch; align-self: start; width: auto; height: 1.5rem; margin: -1.5rem 0 0; }
 .telefono.a-schermo .riquadro-grafo { height: 100%; }
-.telefono.a-schermo .viste-corpo.insieme { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); --altezza-mappa: 100%; }
+.telefono.a-schermo .viste-corpo.insieme { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, var(--rete-fr, 1fr)) minmax(0, var(--mappa-fr, 1fr)); --altezza-mappa: 100%; }
 .telefono.a-schermo .riquadro-mappa > .mappa-con-pannello { min-height: 0; }
 .telefono.a-schermo .riquadro-lettura:not(.foglio) { display: none; }
 .telefono .apri-note, .telefono .apri-tempo, .telefono .campi-periodo input, .telefono .comandi-tempo :deep(.scelta-filtro) { min-height: 40px; }
@@ -2332,8 +2452,10 @@ tr.scelta { background: var(--highlight); }
   .telefono .comandi .domande :deep(.titolo) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
   .telefono .comandi .domande :deep(.segmenti button) { padding: .28rem .4rem; font-size: .8rem; }
   .filtri-telefono { padding: .3rem .5rem; font-size: .85rem; }
-  .telefono .viste-corpo.insieme { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); --disegno: clamp(220px, calc(100svh - 7rem), 420px); --altezza-mappa: var(--disegno); }
-  .telefono.a-schermo .viste-corpo.insieme { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); --altezza-mappa: 100%; }
+  .telefono .viste-corpo.insieme { grid-template-columns: minmax(0, var(--rete-fr, 1fr)) minmax(0, var(--mappa-fr, 1fr)); --disegno: clamp(220px, calc(100svh - 7rem), 420px); --altezza-mappa: var(--disegno); }
+  .telefono.a-schermo .viste-corpo.insieme { grid-template-columns: minmax(0, var(--rete-fr, 1fr)) minmax(0, var(--mappa-fr, 1fr)); grid-template-rows: minmax(0, 1fr); --altezza-mappa: 100%; }
+  .telefono .viste-corpo.insieme > .riquadro-mappa { grid-area: 1 / 2; }
+  .telefono .bordo-mappa { grid-area: 1 / 2; justify-self: start; align-self: stretch; width: 1.5rem; height: auto; margin: 0 0 0 -1.5rem; }
   .telefono .riquadro-lettura.foglio { left: auto; width: min(21rem, 46vw); top: .4rem; bottom: .4rem; max-height: none; }
   .telefono .riquadro-lettura.foglio.dalla-mappa { left: .4rem; right: auto; }   /* la mappa sta a destra: il foglio passa dall'altra parte */
   .pagina .telefono .riquadro-lettura.foglio, .pagina .telefono .riquadro-lettura.foglio.dalla-mappa { bottom: .4rem; }
