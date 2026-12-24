@@ -865,8 +865,8 @@ describe('Esplora, banco di lavoro', () => {
     await domanda(wrapper, 'Chi sta al centro').trigger('click')                          // la matrice non è più ammessa
     expect(wrapper.findComponent({ name: 'MatriceRete' }).exists()).toBe(false)
     expect(grafo().exists()).toBe(true)
-    // un luogo dalla lettura di «Dove»
-    await domanda(wrapper, 'Dove').trigger('click')
+    // un luogo dalla lettura di «Luoghi»
+    await domanda(wrapper, 'Quali luoghi contano').trigger('click')
     expect(wrapper.find('.viste button[aria-selected=true]').attributes('aria-label')).toMatch(/^Grafo e mappa/)
     await wrapper.find('.riquadro-lettura .primi button').trigger('click')
     expect(wrapper.find('.riquadro-lettura h2.luogo').text()).toBe('Lucera')
@@ -991,7 +991,7 @@ describe('Esplora, banco di lavoro', () => {
     const voci = wrapper.findAll('.scelta-domanda [role=radio]')
     expect(wrapper.find('.scelta-domanda [role=radiogroup]').attributes('aria-labelledby')).toBe('domanda-titolo')
     expect(voci.map(v => v.text())).toEqual(['Centro: Chi sta al centro', 'Ponti: Chi fa da ponte', 'Gruppi: Quali gruppi',
-      'Relazioni: Che relazioni dichiarano le fonti', 'Tempo: Che cosa cambia nel tempo', 'Luoghi: Dove'])
+      'Relazioni: Che relazioni dichiarano le fonti', 'Tempo: Che cosa cambia nel tempo', 'Luoghi: Quali luoghi contano'])
     expect(voci.map(v => v.attributes('tabindex'))).toEqual(['0', '-1', '-1', '-1', '-1', '-1'])   // un solo punto di Tab
     expect(wrapper.find('.guida-domanda').text()).toBe('Nodi più grandi: più legami. In rosso i primi tre.')
     await voci[0].trigger('keydown', { key: 'ArrowRight' })
@@ -999,11 +999,11 @@ describe('Esplora, banco di lavoro', () => {
     expect(router.currentRoute.value.query).toEqual({ domanda: 'ponte' })
     expect(wrapper.find('.scelta-domanda [aria-checked=true]').text()).toMatch(/^Ponti/)
     await voci[1].trigger('keydown', { key: 'End' })
-    expect(wrapper.find('.riquadro-lettura h2').text()).toBe('Dove')
+    expect(wrapper.find('.riquadro-lettura h2').text()).toBe('Quali luoghi contano')
     await voci[5].trigger('keydown', { key: 'ArrowRight' })                           // dall'ultima si torna alla prima
     expect(wrapper.find('.riquadro-lettura h2').text()).toBe('Chi sta al centro')
     await voci[0].trigger('keydown', { key: 'ArrowLeft' })
-    expect(wrapper.find('.riquadro-lettura h2').text()).toBe('Dove')
+    expect(wrapper.find('.riquadro-lettura h2').text()).toBe('Quali luoghi contano')
     await voci[5].trigger('keydown', { key: 'Home' })
     await voci[0].trigger('keydown', { key: 'a' })                                    // gli altri tasti non cambiano nulla
     expect(wrapper.find('.riquadro-lettura h2').text()).toBe('Chi sta al centro')
@@ -1035,6 +1035,56 @@ describe('Esplora, banco di lavoro', () => {
     ]
     return d.esplorazione({ livelli: stato, strati: { archi, totale: archi.length }, edges: edges.filter(e => e[2] > 0), sha256: `${accesi.join()}${copresenza}`.padEnd(64, '0') })
   }
+
+  it('REQ-UI-63 «Relazioni»: grandezza e rosso dalle relazioni dichiarate; lasciandola si spengono i livelli che ha acceso, non quelli scelti a mano', async () => {
+    simulaApi(api as never, { ...risposte(conLivelli), 'livelli/': { livelli: [], tipi: [] } })
+    const { wrapper, router } = await monta(EsploraView, {}, '/esplora?mostra=grafo', { GraphCanvas: false })
+    const grafo = () => wrapper.findComponent({ name: 'GraphCanvas' }), indirizzo = () => router.currentRoute.value.query
+    await domanda(wrapper, 'Che relazioni dichiarano le fonti').trigger('click')
+    await attendi()
+    expect(indirizzo().livelli).toBe('feudale,parentela')
+    expect([...grafo().props('valori')]).toEqual([[11, 1], [12, 2], [21, 1]])                 // Galvano ha due relazioni dichiarate
+    expect(grafo().props('primi')[0]).toBe(12)
+    expect(wrapper.find('.guida-domanda').text()).toMatch(/^Nodi più grandi: più relazioni dichiarate/)
+    await domanda(wrapper, 'Chi sta al centro').trigger('click')
+    await attendi()
+    expect(indirizzo()).toEqual({ mostra: 'grafo' })
+    expect(grafo().props('valori')).toBeNull()
+    // cambiati dalla legenda sono una scelta di chi guarda, e restano
+    await domanda(wrapper, 'Che relazioni dichiarano le fonti').trigger('click')
+    await attendi()
+    await wrapper.findAll('.livelli-legenda .livello')[2].trigger('click')
+    await attendi()
+    await domanda(wrapper, 'Chi sta al centro').trigger('click')
+    await attendi()
+    expect(indirizzo().livelli).toBe('parentela')
+    // nell'avanzata la grandezza la sceglie chi guarda, e la guida parla solo dei legami
+    await domanda(wrapper, 'Che relazioni dichiarano le fonti').trigger('click')
+    await bottone(wrapper, 'Avanzata').trigger('click')
+    await attendi()
+    expect(grafo().props('valori')).toBeNull()
+    expect(wrapper.find('.guida-domanda').text()).toMatch(/^Archi colorati/)
+  })
+
+  it('REQ-UI-63 «Tempo»: chi sta al centro periodo per periodo, in rosso nel grafo; un periodo si apre sulla linea del tempo', async () => {
+    const p = (dal: number, al: number, primi: [number, string, number][]) => ({ dal, al, anni: al - dal + 1, atti: 9, persone_per_atto: 2, tipi: { charta: 9 },
+      fondi: [], nodi: 3, legami: 2, primi: primi.map(([id, label, grado]) => ({ id, label, grado })) })
+    const documentazione = { insieme: p(1250, 1270, []), periodi: [p(1250, 1259, [[11, 'Manfredi di Svevia', 2]]), p(1260, 1270, [[12, 'Galvano Lancia', 3], [11, 'Manfredi di Svevia', 1]])],
+      confronti: [], concentrazione: null, non_datati: 0, senza_archivio: 0, soglie: { nido: .8, simile: .3, minimo_atti: 5 } }
+    simulaApi(api as never, { ...risposte(() => d.esplorazione()), 'esplora/documentazione/': documentazione })
+    const { wrapper, router } = await monta(EsploraView, {}, '/esplora?domanda=tempo')       // un indirizzo già salvato si apre ancora
+    await attendi()
+    const righe = () => wrapper.findAll('.centri-periodo dd').map(x => x.text().replace(/\s+/g, ' '))
+    expect(wrapper.findAll('.centri-periodo dt').map(x => x.text())).toEqual(['1250–1259', '1260–1270'])
+    expect(righe()).toEqual(['Manfredi di Svevia', 'Galvano Lancia entra, Manfredi di Svevia'])
+    expect(wrapper.findComponent({ name: 'GraphCanvas' }).props('primi')).toEqual([11, 12])
+    expect(wrapper.find('.riquadro-lettura').text()).not.toContain('Chi sta al centro nel periodo mostrato')   // sarebbe l'elenco di «Centro»
+    await wrapper.findAll('.centri-periodo dt button')[1].trigger('click')
+    await attendi()
+    expect(router.currentRoute.value.query).toEqual({ domanda: 'tempo', dal: '1260', al: '1270' })
+    await wrapper.find('.centri-periodo dd button').trigger('click')
+    expect(wrapper.find('.riquadro-lettura h2').text()).toBe('Manfredi di Svevia')
+  })
 
   it('REQ-ANA-15 REQ-ANA-16 REQ-UI-12 «Relazioni»: i livelli si accendono sul grafo, con colore, legenda e lettura che li confronta con la co-presenza', async () => {
     const esplora = vi.fn(conLivelli)
@@ -1274,12 +1324,12 @@ describe('Esplora, banco di lavoro', () => {
     await flushPromises()
     expect(viste()).toEqual([true, false])
     expect(router.currentRoute.value.query).toEqual({ mostra: 'grafo' })
-    await domanda(wrapper, 'Dove').trigger('click')                                       // «Dove» ha bisogno della mappa
+    await domanda(wrapper, 'Quali luoghi contano').trigger('click')                                       // «Luoghi» ha bisogno della mappa
     await flushPromises()
     expect(viste()).toEqual([true, true])
     await router.push('/esplora?mostra=mappa'); await attendi()
     expect(viste()).toEqual([false, true])
-    await domanda(wrapper, 'Dove').trigger('click')                                       // la sola mappa basta già
+    await domanda(wrapper, 'Quali luoghi contano').trigger('click')                                       // la sola mappa basta già
     await flushPromises()
     expect(viste()).toEqual([false, true])
   })
@@ -1357,6 +1407,39 @@ describe('Esplora, banco di lavoro', () => {
     await flushPromises()
     await wrapper.find('button[aria-label="Togli il luogo Lucera"]').trigger('click')
     expect(grafo().props('accesi')).toBeNull()
+  })
+
+  it('REQ-UI-63 «Luoghi»: accende la rete tra luoghi, dice quali legano più persone e chi è legato a più luoghi; lasciandola si spegne', async () => {
+    const luogoDi = (id: number, label: string) => ({ id, label, lat: 41, lon: 15 })
+    const legami_luoghi: api.LegamiLuoghi = {
+      tipi: [{ codice: 'ufficio-in', etichetta: 'ha un ufficio in', significato: 'vi esercita un ufficio', origine: 'fonte', coppie: 4 }],
+      legami: [[11, 22, 'ufficio-in', 1, 1, []], [12, 22, 'ufficio-in', 1, 1, []], [12, 23, 'ufficio-in', 1, 1, []], [99, 22, 'ufficio-in', 1, 1, []], [99, 23, 'ufficio-in', 1, 1, []]],
+      totale: 5, luoghi: [luogoDi(22, 'Foggia'), luogoDi(23, 'Bari')], senza_coordinate: 0, fuori: {}, persone: { 99: 'Federico II' },
+    }
+    simulaApi(api as never, risposte(() => d.esplorazione({ legami_luoghi })))
+    const { wrapper, router } = await monta(EsploraView, {}, '/esplora')
+    await flushPromises()
+    const grafo = () => wrapper.findComponent({ name: 'GraphCanvas' }), testo = () => wrapper.find('.riquadro-lettura').text()
+    await domanda(wrapper, 'Quali luoghi contano').trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.query).toEqual({ domanda: 'dove', reteluoghi: 'auto' })
+    expect(wrapper.findComponent({ name: 'PlacesMap' }).props('legami')).toEqual([[22, 23, 2]])
+    expect(testo()).toContain('Il luogo legato a più persone è Foggia: 3 persone. Il più citato è invece Lucera, con 2 menzioni.')
+    expect(testo()).toContain('I due luoghi più uniti sono Foggia e Bari: 2 persone legate a entrambi.')
+    expect(testo()).toContain('Legami con più luoghi: ')
+    expect(wrapper.findAll('.riquadro-lettura .primi li').map(x => x.text())[0]).toMatch(/^Foggia\s*3 persone$/)
+    expect(grafo().props('valori').get(12)).toBe(2)                                           // e non Federico II, che non è disegnato
+    expect(grafo().props('valori').has(99)).toBe(false)
+    expect(grafo().props('primi')).toContain(12)
+    await domanda(wrapper, 'Chi sta al centro').trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.query).toEqual({})
+    // con una soglia scelta a mano la rete tra luoghi resta anche dopo
+    await domanda(wrapper, 'Quali luoghi contano').trigger('click')
+    await wrapper.find('.rete-luoghi input').setValue('1')
+    await domanda(wrapper, 'Chi sta al centro').trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.query).toEqual({ reteluoghi: '1' })
   })
 
   it('REQ-ANA-04 rete tra luoghi: si accende nel riquadro della mappa, si sceglie un legame e si vede chi unisce i due luoghi', async () => {
