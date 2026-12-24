@@ -36,7 +36,7 @@ describe('Domande, viste e indirizzo', () => {
   })
   it('REQ-UI-14 nella base la misura dei nodi la decide la domanda', () => {
     expect(misuraDellaDomanda('ponte')).toBe('ponte')
-    expect(misuraDellaDomanda('tempo')).toBe('forza')
+    expect(misuraDellaDomanda('tempo')).toBe('grado')
     expect(misuraDellaDomanda('centro')).toBe('grado')
   })
   it('REQ-ANA-11 modalità, domanda e vista nell\'indirizzo, solo se diverse dal predefinito (REQ-UI-56: rete e mappa)', () => {
@@ -147,7 +147,7 @@ describe('Letture in parole (REQ-CMP-02, REQ-CMP-10)', () => {
   it('dove: luoghi più citati e portata del legame; senza coordinate lo dice', () => {
     const e = d.esplorazione({ luoghi: [{ id: 21, label: 'Lucera', lat: 41, lon: 15, weight: 2 }, { id: 22, label: 'Napoli', lat: 40, lon: 14, weight: 5 }] })
     const l = lettura('dove', rete, { ...ctx, esplorazione: e })
-    expect(l.frasi[0]).toMatch(/^I luoghi più citati sono Napoli, Lucera\./)
+    expect(l.frasi[0]).toBe('I luoghi più citati sono Napoli, Lucera.')
     expect(l.frasi[1]).toBe('Il legame tra persona e luogo qui è la citazione nella stessa frase: non dice che la persona vi sia stata.')
     expect(l.primi).toEqual([{ id: 22, label: 'Napoli', valore: '5 menzioni', luogo: true }, { id: 21, label: 'Lucera', valore: '2 menzioni', luogo: true }])
     expect(lettura('dove', rete, { ...ctx, esplorazione: d.esplorazione({ luoghi: [] }) }).frasi[0]).toMatch(/^Nessun luogo dell'ambito ha coordinate/)
@@ -160,6 +160,19 @@ describe('Letture in parole (REQ-CMP-02, REQ-CMP-10)', () => {
     expect(conTipi.frasi[1]).toBe('Oltre alla citazione nella stessa frase, che non dice che la persona vi sia stata, le fonti scelte legano persone e '
       + 'luoghi con ha un ufficio in (2 coppie), presenza (Regesta Imperii) (1 coppia, dato esterno): sulla mappa ogni tipo ha il suo colore '
       + 'e il suo significato, e si accende dalla legenda.')
+  })
+  it('REQ-UI-63 quali luoghi contano: persone legate, luoghi uniti, chi è legato a più luoghi', () => {
+    const e = d.esplorazione({ luoghi: [{ id: 21, label: 'Lucera', lat: 41, lon: 15, weight: 2 }, { id: 22, label: 'Napoli', lat: 40, lon: 14, weight: 5 }] })
+    const nome = (id: number) => id === 21 ? 'Lucera' : 'Napoli'
+    const leggi = (persone: [number, number][], n: number, luoghi = 2) => lettura('dove', rete, { ...ctx, esplorazione: e,
+      luoghi: { persone: new Map(persone), legami: [[21, 22, n]], nome, chi: [{ id: 1, label: 'Arrigo di Sicilia', luoghi }] } })
+    const l = leggi([[21, 4], [22, 3]], 2)
+    expect(l.frasi.slice(0, 3)).toEqual(['Il luogo legato a più persone è Lucera: 4 persone. Il più citato è invece Napoli, con 5 menzioni.',
+      'I due luoghi più uniti sono Lucera e Napoli: 2 persone legate a entrambi.', 'Legami con più luoghi: Arrigo di Sicilia (2).'])
+    expect(l.primi[0]).toEqual({ id: 21, label: 'Lucera', valore: '4 persone', luogo: true })
+    const m = leggi([[21, 1], [22, 3]], 1, 1)
+    expect(m.frasi.slice(0, 2)).toEqual(['Il luogo legato a più persone è Napoli: 3 persone. È anche il più citato.', 'Nessuna coppia di luoghi ha più di una persona in comune.'])
+    expect(m.frasi[2]).toMatch(/^Il legame tra persona e luogo/)
   })
   it('rete vuota', () => {
     expect(lettura('centro', { ...rete, edges: [] }, ctx).frasi).toEqual(['Nessun legame visibile con le scelte attuali.'])
