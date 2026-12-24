@@ -13,6 +13,7 @@ Il vecchio indirizzo `?scheda=relazioni` porta alla casella con le sole relazion
 
 | Tipo | Che cosa si propone | Da chi | Documento |
 |---|---|---|---|
+| Conflitti | tenere una decisione già presa o seguire la fonte, che in quel punto è cambiata (REQ-AGG-05); solo amministratori e solo versioni in uso | l'aggiornamento o la rilettura di una fonte | `versioni-e-schema.md` |
 | Schede | unire, separare, escludere o rimettere nelle reti una scheda (REQ-MOD-10) | studiosi, dalle decisioni personali | `decisioni-personali.md` |
 | Citazioni | marcare un tratto di un passo come una scheda (REQ-MOD-13) | studiosi, dal Lettore o dalla scheda; il modulo «disambiguazione», con certezza e schede omonime (REQ-ARR-11); il modulo «non-marcati», per i nomi mai visti (REQ-ARR-10) | `proposte-citazioni.md`, `disambiguazione.md`, `non-marcati.md` |
 | Date | una data scritta nel passo e non marcata (REQ-ARR-32) | il modulo «non-marcati» | `non-marcati.md` |
@@ -53,6 +54,8 @@ Per ogni voce il dettaglio mostra:
 - tipo, stato, titolo in una riga, chi propone e quando, fonte e documento, con un collegamento al Lettore;
 - il **passo** con i tratti evidenziati: il tratto proposto (citazioni), la data (date), soggetto e oggetto
   (relazioni). Per le relazioni c'è una legenda. Se le due schede non sono marcate nel tratto mostrato, lo dice;
+- per un **conflitto**, che cosa diceva la fonte, che cosa si era deciso (chi, quando, perché) e che cosa dice la fonte
+  adesso, con ciò che conta finché non si sceglie e il passo com'era, se il testo è cambiato;
 - le **schede** coinvolte, ciascuna con il collegamento e con l'imbuto che filtra la casella su di essa;
 - i fatti propri del tipo: la marcatura di prima, l'intervallo della data e l'indizione, l'elemento e la proprietà di
   Wikidata, l'origine, la certezza e i livelli della relazione;
@@ -65,6 +68,7 @@ Le regole di ogni tipo restano quelle di prima:
 
 | Tipo | Accettare | Rifiutare | Correggere |
 |---|---|---|---|
+| Conflitti | «tieni la decisione», motivazione obbligatoria | «segui la fonte», motivazione obbligatoria | — |
 | Schede, citazioni | motivazione facoltativa | motivazione obbligatoria | — |
 | Date | motivazione obbligatoria | motivazione obbligatoria | il testo, la data o l'intervallo, e una motivazione |
 | Archivi esterni | motivazione obbligatoria | motivazione obbligatoria | — |

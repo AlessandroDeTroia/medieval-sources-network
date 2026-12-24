@@ -12,6 +12,7 @@ nelle citazioni di Esplora è quella di [CITATION.cff](CITATION.cff). Lo stato d
 - La vista «Analisi» torna a scorrere nel suo riquadro: il testo finiva sopra i filtri attivi e la linea del tempo.
 - Esplora si apre con rete e mappa affiancate; una vista scelta resta nell'indirizzo.
 - I comandi per riposizionare i nodi della rete ci sono anche nella modalità base.
+- Conflitti con la fonte aggiornata: quando una versione nuova cambia proprio ciò su cui si era deciso, la casella delle proposte mette a confronto la fonte di prima, la decisione e la fonte di adesso, e si sceglie quale vale. La scelta resta nelle versioni seguenti ([docs/versioni-e-schema.md](docs/versioni-e-schema.md)). La base di dati va migrata.
 - Le sezioni di Esplora si allargano e si restringono trascinandone i bordi, e il browser ricorda le misure; al computer rete e mappa partono più grandi.
 - Nella rete di Esplora i legami diventano più trasparenti e sottili quando sono tanti; quelli più ripetuti nelle fonti, e quelli di chi si sceglie, restano leggibili.
 - Nelle reti grandi di Esplora i nodi al centro sono più distanziati e si coprono molto meno.

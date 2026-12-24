@@ -15,7 +15,8 @@ lo segue:
 Un passo si ritrova, nello stesso documento, se ha lo stesso posto e lo stesso testo, poi se ha lo stesso testo in un
 altro posto; solo per il lavoro umano, anche se il testo è cambiato di poco e nessun altro passo gli somiglia
 altrettanto. Ciò che non si ritrova non sparisce: resta in ``LavoroNonRitrovato``, con il passo com'era, e gli
-amministratori ricevono una notifica.
+amministratori ricevono una notifica. Se invece il passo c'è, ma la fonte ha cambiato proprio ciò su cui si era deciso, è
+un conflitto da sciogliere (``apps.sources.conflitti``, REQ-AGG-05).
 
 Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516). AGPL-3.0-or-later.
 """
@@ -29,7 +30,10 @@ from difflib import SequenceMatcher
 from django.db import transaction
 from django.db.models import Q
 
-from apps.factoids.models import Event, Factoid, Mention, PropostaMenzione, Provenance, ReviewStatus
+from apps.factoids.models import Conflitto, Event, Factoid, Mention, PropostaMenzione, Provenance, ReviewStatus
+from apps.prosopography.divisioni import DIVISA_DA
+from apps.sources import conflitti
+from apps.sources.conflitti import MODULI_SUI_NOMI
 from apps.sources.models import Concordanza, DataNelTesto, Document, LavoroNonRitrovato, Segment, SourceVersion, VoceTextor
 
 SOMIGLIANZA = 0.8            # sotto, un passo cambiato non si considera più lo stesso
@@ -37,7 +41,7 @@ DISTACCO = 0.05              # il secondo passo più simile deve restare più lo
 VICINI = 30                  # quanti posti prima e dopo si guarda per un passo cambiato
 DOCUMENTI_IN_MEMORIA = 50
 A_BLOCCHI = 2000
-MODULI_SUI_NOMI = ("rfm.coref", "non-marcati ")          # menzioni aggiunte dal portale, non lette dalla fonte
+CONFLITTO, SUPERATA, SCIOLTO = "conflitto", "superata", "sciolto"      # che cosa è di una decisione che non passa com'era
 
 
 # ------------------------------------------------------------------ ritrovare i passi
@@ -164,6 +168,17 @@ def _a_blocchi(valori, quanti: int = A_BLOCCHI):
         yield valori[i:i + quanti]
 
 
+def _fuori(d: DataNelTesto, periodo: tuple) -> bool:
+    """La data del passo sta tutta fuori dal periodo del documento? Senza periodo non si può dire."""
+    da, a = periodo
+    return bool((da and d.not_after < da) or (a and d.not_before > a))
+
+
+def _periodo(periodo: tuple) -> str:
+    da, a = (str(x) if x else "" for x in periodo)
+    return (da if da == a else f"{da} – {a}") if da or a else "senza data"
+
+
 # ------------------------------------------------------------------ il trasferimento
 class _Trasferimento:
     """Un passaggio da documenti vecchi a documenti nuovi. Con ``copia`` le righe vecchie restano dove sono."""
@@ -178,6 +193,16 @@ class _Trasferimento:
         self.persi: list[LavoroNonRitrovato] = []
         self.menzioni_nuove: dict[int, list[Mention]] = {}
         self.menzioni_di: dict[int, int] = {}              # menzione vecchia → menzione che ne porta la decisione
+        self.in_conflitto: Counter = Counter()
+        self.superate = 0                                  # rifiuti di ciò che la fonte non dice più: le ha dato ragione
+        # ancora da sciogliere sulla versione di prima: passano alla nuova, con ciò che la fonte diceva all'inizio
+        self.ancora_aperti = list(Conflitto.objects.filter(
+            versione=da, segmento__document__in=vecchi, stato=Conflitto.Stato.APERTO).select_related(
+                "segmento__document").order_by("pk")) if copia else []
+        self.di_relazione = {c.fattoide_id: c for c in self.ancora_aperti if c.fattoide_id}
+        self.di_data = {c.data_id: c for c in self.ancora_aperti if c.data_id}
+        self.basi = conflitti.Basi(da, self._scheda, "fonte_prima" if copia else "fonte_ora")
+        self._conflitti_di_prima()
 
     # ---- strumenti
     def _scheda(self, pk):
@@ -197,6 +222,70 @@ class _Trasferimento:
             for m in Mention.objects.filter(segment_id__in=pezzo).order_by("segment_id", "start", "pk"):
                 self.menzioni_nuove[m.segment_id].append(m)
 
+    # ---- conflitti con la fonte (REQ-AGG-05)
+    def _conflitti_di_prima(self) -> None:
+        """I conflitti già registrati sulla versione che riceve: quelli sciolti non si riaprono. Riportando di nuovo, quelli
+        in cui conta la fonte si rifanno, perché intanto si può aver deciso altro; in una rilettura seguono il passo."""
+        qui = Conflitto.objects.filter(versione=self.a, tipo=Conflitto.Tipo.MENZIONE)
+        if self.copia:
+            qui.filter(dalla_versione=self.da, stato=Conflitto.Stato.APERTO, vale=Conflitto.Vale.FONTE).delete()
+        else:
+            for c in Conflitto.objects.filter(versione=self.a, segmento__document__in=self.vecchi).select_related("segmento"):
+                p = self.passi.trova(c.segmento_id, c.segmento.document_id, anche_simile=True)
+                tratto = p and (c.start is None or p.tratto(c.start, c.end))
+                c.segmento_id = p.pk if tratto else None
+                if tratto and c.tipo == Conflitto.Tipo.MENZIONE:
+                    c.start, c.end = tratto
+                    posti = [(f, p.tratto(f["start"], f["end"])) for f in c.fonte_ora]
+                    c.fonte_ora = [{**f, "start": t[0], "end": t[1]} for f, t in posti if t]
+                c.save(update_fields=["segmento", "start", "end", "fonte_ora"])
+        self.sciolti = {(s, i, j, self._scheda(d["schede"][0])) for s, i, j, d in qui.exclude(
+            stato=Conflitto.Stato.APERTO).values_list("segmento", "start", "end", "decisione")}
+
+    def _conflitto(self, m: Mention, p: Passo, tratto, caso: str, vale: str, prima: list | None, ora: list[Mention]) -> str:
+        """La fonte ha cambiato ciò che qualcuno aveva deciso su una menzione; dice che ne è della decisione."""
+        if (p.pk, *tratto, self._scheda(m.entity_id)) in self.sciolti:
+            return SCIOLTO
+        conflitti.di_una_menzione(
+            m, self.a, p.pk, tratto, passo_prima=p.prima, dalla=self.da, caso=caso, vale=vale, fonte_prima=prima,
+            fonte_ora=conflitti.fotografa(ora), proposta=self.proposte_di.get(m.pk))
+        self.in_conflitto["menzioni"] += 1
+        return CONFLITTO
+
+    def _dove_conta_la_fonte(self, da_salvare: list[Mention]) -> None:
+        """I conflitti ancora aperti in cui conta la fonte: la decisione non sta su nessuna menzione, la porta il
+        conflitto. Se la versione nuova torna a dire ciò che si era deciso, la decisione vale di nuovo."""
+        for c in self.ancora_aperti:
+            if c.tipo != Conflitto.Tipo.MENZIONE or c.vale != Conflitto.Vale.FONTE:
+                continue
+            p = self.passi.trova(c.segmento_id, c.segmento.document_id, anche_simile=True)
+            tratto = p.tratto(c.start, c.end) if p else None
+            scelta = c.decisione["schede"][0]
+            if tratto is None:
+                self._perso("menzione", c.segmento, f"{c.descrizione}: {c.decisione['stato']}",
+                            "il passo non c'è più" if p is None else "le parole marcate non sono più nel passo", c.decisione)
+                continue
+            self._carica_menzioni([p.pk])
+            sopra = [x for x in self.menzioni_nuove[p.pk] if x.start < tratto[1] and x.end > tratto[0]]
+            stessa = next((x for x in sopra if self._scheda(x.entity_id) == self._scheda(scelta)), None)
+            if stessa is not None:
+                if stessa.status == ReviewStatus.UNREVIEWED:
+                    stessa.status = c.decisione["stato"]
+                    da_salvare.append(stessa)
+                continue
+            if (p.pk, *tratto, self._scheda(scelta)) in self.sciolti or any(x.status != ReviewStatus.UNREVIEWED for x in sopra):
+                continue
+            conflitti.apri(
+                versione=self.a, dalla_versione=self.da, tipo=c.tipo, segmento_id=p.pk, start=tratto[0], end=tratto[1],
+                caso=Conflitto.Caso.ALTRA_SCHEDA if sopra else Conflitto.Caso.NON_MARCATA, vale=c.vale,
+                descrizione=c.descrizione, passo_prima=c.passo_prima, decisione=c.decisione, fonte_prima=c.fonte_prima,
+                fonte_ora=conflitti.fotografa(sopra))
+            self.in_conflitto["menzioni"] += 1
+
+    def _base(self, m: Mention) -> list | None:
+        """Che cosa marcava la fonte dove ``m`` la corregge; None se non è registrato."""
+        return self.basi.di(m, self.proposte_di.get(m.pk))
+
     # ---- menzioni
     def menzioni(self) -> None:
         riviste = ~Q(status=ReviewStatus.UNREVIEWED) | Q(provenance=Provenance.INTERPRETATION)
@@ -205,6 +294,8 @@ class _Trasferimento:
         if not self.copia:                                 # quelle delle proposte accettate si rimettono da sé
             qs = qs.exclude(pk__in=PropostaMenzione.objects.filter(
                 versione=self.da, stato=PropostaMenzione.Stato.ACCETTATA, menzione_creata__isnull=False).values("menzione_creata"))
+        self.proposte_di = {x.menzione_creata_id: x for x in PropostaMenzione.objects.filter(
+            menzione_creata__segment__document__in=self.vecchi, stato=PropostaMenzione.Stato.ACCETTATA).select_related("decisa_da")}
         coppie = []
         for m in qs.select_related("segment__document", "entity").order_by("segment__document_id", "segment__index", "start", "pk"):
             umana = m.status != ReviewStatus.UNREVIEWED or m.provenance == Provenance.INTERPRETATION
@@ -222,6 +313,11 @@ class _Trasferimento:
                 motivo = self._rimetti(m, p, tratto, da_salvare, da_mettere)
             else:
                 motivo = self._ritrova(m, p, tratto, da_salvare)
+            if motivo in (CONFLITTO, SCIOLTO):
+                continue
+            if motivo == SUPERATA:
+                self.superate += 1
+                continue
             if umana:
                 if motivo:
                     self._perso("menzione", m.segment, f"«{m.surface}» → {m.entity.label}: {m.status}", motivo,
@@ -229,6 +325,7 @@ class _Trasferimento:
                                  "status": m.status, "provenance": m.provenance, "resp": m.resp, "cert": m.cert})
                 else:
                     self.conti["menzioni"] += 1
+        self._dove_conta_la_fonte(da_salvare)
         Mention.objects.filter(pk__in=self.tolte).delete()
         Mention.objects.bulk_update(da_salvare, ["status", "entity"], batch_size=A_BLOCCHI)
         if self.copia:
@@ -242,16 +339,42 @@ class _Trasferimento:
         """Una menzione letta dalla fonte: il connettore l'ha riletta, le si ridà lo stato."""
         qui = self.menzioni_nuove[p.pk]
         n = next((x for x in qui if (x.start, x.end) == tratto and self._scheda(x.entity_id) == self._scheda(m.entity_id)), None)
+        sopra = [x for x in qui if x.start < tratto[1] and x.end > tratto[0]]
+        # la fonte ha solo allungato o accorciato la marcatura della stessa scheda
+        n = n or next((x for x in sopra if self._scheda(x.entity_id) == self._scheda(m.entity_id)), None)
         n = n or next((x for x in qui if (x.start, x.end) == tratto and m.status == ReviewStatus.CORRECTED), None)
         if n is None:
-            return "la fonte ora non marca più queste parole, o le riconduce a un'altra scheda"
+            if m.status == ReviewStatus.REJECTED:          # rifiutata, e ora la fonte non la dà più
+                return SUPERATA
+            if (p.pk, *tratto, self._scheda(m.entity_id)) in self.sciolti:
+                return SCIOLTO
+            if any(x.status != ReviewStatus.UNREVIEWED for x in sopra):
+                return "nel passo c'è già una menzione rivista sulle stesse parole"
+            corretta = m.status == ReviewStatus.CORRECTED
+            return self._conflitto(m, p, tratto, Conflitto.Caso.ALTRA_SCHEDA if sopra else Conflitto.Caso.NON_MARCATA,
+                                   Conflitto.Vale.FONTE, self._base(m) if corretta else conflitti.fotografa([m]), sopra)
         if n.status == ReviewStatus.UNREVIEWED or not self.copia:
+            if m.status == ReviewStatus.CORRECTED and self._altra_lettura(m, n):
+                if self._conflitto(m, p, tratto, Conflitto.Caso.ALTRA_SCHEDA, Conflitto.Vale.DECISIONE,
+                                   self._base(m), [n]) == SCIOLTO:
+                    return SCIOLTO
             n.status = m.status
             if m.status == ReviewStatus.CORRECTED:         # corretta a mano: vale la scheda scelta da chi ha corretto
                 n.entity_id = m.entity_id
             da_salvare.append(n)
         self.menzioni_di[m.pk] = n.pk
         return ""
+
+    def _altra_lettura(self, m: Mention, n: Mention) -> bool:
+        """La fonte dà alla menzione corretta ``m`` una scheda nuova, né quella che dava prima né quella scelta?"""
+        ora = self._scheda(n.entity_id)
+        if ora == self._scheda(m.entity_id):
+            return False
+        if (base := self._base(m)) is not None:
+            return ora not in {self._scheda(f["entita"]) for f in base}
+        if (divisa := m.entity.attrs.get(DIVISA_DA)) is not None:                 # corretta dividendo una scheda
+            return ora != self._scheda(divisa)
+        return bool(m.source_key and n.source_key) and m.source_key != n.source_key
 
     def _rimetti(self, m: Mention, p: Passo, tratto, da_salvare, da_mettere) -> str:
         """Una menzione aggiunta dal portale o da uno studioso: la fonte non la contiene, va rimessa sul passo."""
@@ -268,11 +391,22 @@ class _Trasferimento:
             return ""
         if sopra and m.provenance == Provenance.INTERPRETATION:
             if any(x.status != ReviewStatus.UNREVIEWED for x in sopra):
+                if (p.pk, a, b, self._scheda(m.entity_id)) in self.sciolti:
+                    return SCIOLTO
                 return "nel passo c'è già una menzione rivista sulle stesse parole"
+            base, ora = self._base(m), conflitti.letture(conflitti.fotografa(sopra), self._scheda)
+            if {e for _, e in ora} - {self._scheda(m.entity_id)} and not (
+                    base is not None and ora <= conflitti.letture(base, self._scheda)):
+                if self._conflitto(m, p, tratto, Conflitto.Caso.MARCATURA, Conflitto.Vale.DECISIONE, base, sopra) == SCIOLTO:
+                    return SCIOLTO
             self.tolte += [x.pk for x in sopra]            # come quando la proposta è stata accettata
             self.menzioni_nuove[p.pk] = qui = [x for x in qui if x not in sopra]
         elif sopra:
-            return "ora la fonte marca queste parole in un altro modo"
+            if m.status == ReviewStatus.UNREVIEWED or any(x.status != ReviewStatus.UNREVIEWED for x in sopra):
+                return "ora la fonte marca queste parole in un altro modo"
+            if m.status == ReviewStatus.REJECTED:
+                return SUPERATA
+            return self._conflitto(m, p, tratto, Conflitto.Caso.MARCATURA, Conflitto.Vale.FONTE, [], sopra)
         if self.copia:
             n = Mention(entity_id=m.entity_id, surface=m.surface, source_key=m.source_key, provenance=m.provenance,
                         resp=m.resp, cert=m.cert, status=m.status)
@@ -301,11 +435,11 @@ class _Trasferimento:
                 "segment__document_id", "segment__index", "pk"):
             umana = f.status != ReviewStatus.UNREVIEWED or not f.resp.startswith(MODULO) or f.pk in decise
             coppie.append((f, umana, self.passi.trova(f.segment_id, f.segment.document_id, anche_simile=umana)))
-        simili = [(f, p) for f, _, p in coppie if p and p.simile]
-        citate: dict[int, set[int]] = defaultdict(set)
-        for s, e in Mention.objects.filter(segment_id__in={f.segment_id for f, _ in simili}).values_list("segment_id", "entity_id"):
-            citate[s].add(self._scheda(e))
-        self._carica_menzioni(p.pk for _, p in simili)
+        riviste = [(f, p) for f, umana, p in coppie if p and umana]
+        citate: dict[int, dict[int, list[Mention]]] = defaultdict(lambda: defaultdict(list))
+        for m in Mention.objects.filter(segment_id__in={f.segment_id for f, _ in riviste}).select_related("entity"):
+            citate[m.segment_id][self._scheda(m.entity_id)].append(m)
+        self._carica_menzioni(p.pk for _, p in riviste)
         date_nuove = {d.pk: d for d in Document.objects.filter(
             pk__in={p.documento for _, _, p in coppie if p}).only("pk", "attrs", "date_not_before", "date_not_after", "date_cert")}
         spostate, ridatate, copie = [], [], []
@@ -313,7 +447,7 @@ class _Trasferimento:
             motivo = "" if p else "il passo non c'è più"
             if p and p.simile:                             # testo cambiato: le schede della relazione devono esserci ancora
                 ora = {self._scheda(m.entity_id) for m in self.menzioni_nuove[p.pk]}
-                if ({self._scheda(x) for x in (f.subject_id, f.obj_id) if x} & citate[f.segment_id]) - ora:
+                if ({self._scheda(x) for x in (f.subject_id, f.obj_id) if x} & set(citate[f.segment_id])) - ora:
                     motivo = "il testo del passo è cambiato e non cita più le stesse schede"
             if motivo:
                 if umana:
@@ -334,15 +468,61 @@ class _Trasferimento:
                 if (f.not_before, f.not_after, f.date_cert) != date_del_documento(nuovo):
                     f.not_before, f.not_after, f.date_cert = date_del_documento(nuovo)
                     ridatate.append(f)
+            # decisa in Revisione, da un'anomalia: si rivede lì
+            dubbio = (self._dubbio(f, p, citate[f.segment_id]) if f.status != ReviewStatus.UNREVIEWED and f.pk not in decise
+                      else None)
+            if (aperto := self.di_relazione.get(f.pk)) is not None:
+                ora = dubbio or {"caso": aperto.caso, "fonte_ora": aperto.fonte_ora}
+                tornato = ora["caso"] == Conflitto.Caso.TESTO == aperto.caso and conflitti.stesse_parole(
+                    ora["fonte_ora"][0]["testo"], aperto.fonte_prima[0]["testo"])
+                dubbio = None if tornato else {**ora, "fonte_prima": aperto.fonte_prima, "passo_prima": aperto.passo_prima}
             if self.copia:
-                copie.append((f, p))
+                copie.append((f, p, dubbio))
             else:
+                if dubbio:
+                    self._conflitto_di_relazione(f, f, p, dubbio)
                 f.segment_id = p.pk
                 spostate.append(f)
         Factoid.objects.bulk_update(spostate, ["segment"], batch_size=A_BLOCCHI)
         if not self.copia:
             Factoid.objects.bulk_update(ridatate, ["not_before", "not_after", "date_cert"], batch_size=A_BLOCCHI)
         self._copia_relazioni(copie, decise)
+
+    def _dubbio(self, f: Factoid, p: Passo, citate: dict[int, list[Mention]]) -> dict | None:
+        """La fonte ha cambiato ciò su cui si regge la relazione? Che cosa diceva e che cosa dice, se sì."""
+        qui: dict[int, list[Mention]] = defaultdict(list)
+        for m in self.menzioni_nuove[p.pk]:
+            qui[self._scheda(m.entity_id)].append(m)
+        schede = [self._scheda(x) for x in (f.subject_id, f.obj_id) if x]
+        sparite = [m for e in schede if e in citate and e not in qui for m in citate[e]]
+        if sparite:
+            if f.status == ReviewStatus.REJECTED:          # non dice più nemmeno le schede: il rifiuto resta e basta
+                return None
+            tratti = [t for m in sparite if (t := p.tratto(m.start, m.end))]
+            ora = [x for x in self.menzioni_nuove[p.pk] if any(x.start < b and x.end > a for a, b in tratti)]
+            return {"caso": Conflitto.Caso.SCHEDE_DEL_PASSO, "fonte_prima": conflitti.fotografa(sparite),
+                    "fonte_ora": conflitti.fotografa(ora)}
+        if not p.simile:
+            return None
+        def prova(testo, menzioni):
+            tratti = [[(m.start, m.end) for m in menzioni.get(e, [])] for e in schede]
+            return conflitti.prova_di_relazione(testo, tratti[0], tratti[1] if len(tratti) > 1 else tratti[0])
+        prima, ora = prova(p.prima, citate), prova(p.testo, qui)
+        if conflitti.stesse_parole(prima, ora):
+            return None
+        return {"caso": Conflitto.Caso.TESTO, "fonte_prima": [{"testo": prima}], "fonte_ora": [{"testo": ora}]}
+
+    def _conflitto_di_relazione(self, f: Factoid, porta: Factoid, p: Passo, dubbio: dict) -> None:
+        """``porta`` è la relazione che ha la decisione nella versione nuova: ``f`` stessa in una rilettura."""
+        tipo = f.relation_type.label if f.relation_type else f.role or f.kind
+        conflitti.apri(
+            versione=self.a, dalla_versione=self.da, tipo=Conflitto.Tipo.RELAZIONE, segmento_id=p.pk, fattoide=porta,
+            vale=Conflitto.Vale.DECISIONE, **{"passo_prima": p.prima, **dubbio},
+            descrizione=f"{f.subject.label} – {tipo} – {f.obj.label if f.obj else f.value}",
+            decisione={"stato": f.status, "schede": [x for x in (f.subject_id, f.obj_id) if x], "etichetta": tipo, "nota": f.nota,
+                       "chi": f.decisa_da.get_username() if f.decisa_da else None,
+                       "quando": f.decisa_il.isoformat() if f.decisa_il else None})
+        self.in_conflitto["relazioni"] += 1
 
     def _eventi(self) -> None:
         for ev in Event.objects.filter(document__in=self.vecchi).only("pk", "document_id"):
@@ -353,12 +533,12 @@ class _Trasferimento:
         from apps.factoids.relazioni import chiave_del_modulo
         from apps.quality.models import Anomaly
         presenti: dict[tuple, Factoid] = {}
-        for pezzo in _a_blocchi({p.pk for _, p in copie}):
+        for pezzo in _a_blocchi({p.pk for _, p, _ in copie}):
             for x in Factoid.objects.filter(segment_id__in=pezzo).order_by("pk"):
                 presenti.setdefault((chiave_del_modulo(x), x.provenance), x)
         nate: dict[int, int] = {}
         eventi: dict[tuple, Event] = {}
-        for f, p in copie:
+        for f, p, dubbio in copie:
             k = (chiave_del_modulo(f, segmento=p.pk), f.provenance)
             campi = {c: getattr(f, c) for c in ("status", "nota", "decisa_da_id", "decisa_il", "relation_type_id",
                                                 "tipo_proposto_id", "cert")}
@@ -370,6 +550,8 @@ class _Trasferimento:
                     for c, v in campi.items():
                         setattr(x, c, v)
                     x.save(update_fields=[c.removesuffix("_id") for c in campi])
+                    if dubbio:
+                        self._conflitto_di_relazione(f, x, p, dubbio)
                 continue
             ev = None
             if f.event_id:
@@ -385,6 +567,8 @@ class _Trasferimento:
                 "kind", "subject_id", "obj_id", "role", "sign", "value", "not_before", "not_after", "date_cert",
                 "provenance", "resp")})
             presenti[k], nate[f.pk] = x, x.pk
+            if dubbio:
+                self._conflitto_di_relazione(f, x, p, dubbio)
         # le decisioni sulle anomalie di una relazione la nominano per numero: la copia ha le sue
         for a in Anomaly.objects.filter(target__in=[f"fattoide-{v}" for v in nate if v in decise],
                                         decision_status=Anomaly.DecisionStatus.REVIEWED):
@@ -402,6 +586,7 @@ class _Trasferimento:
         if self.copia:
             qs = qs.exclude(stato=S.PROPOSTA)
         nate: dict[int, int] = {}
+        periodi: dict[int, tuple] = {}
         for d in qs.select_related("segmento__document", "decisa_da").order_by("segmento__document_id", "segmento__index", "start", "pk"):
             umana = d.stato != S.PROPOSTA
             p = self.passi.trova(d.segmento_id, d.segmento.document_id, anche_simile=umana)
@@ -429,7 +614,7 @@ class _Trasferimento:
                         "decisa_il": d.decisa_il.isoformat() if d.decisa_il else None})
                 continue
             self.conti["date"] += umana
-            vecchia, creata_il = d.pk, d.creata_il
+            vecchia, creata_il, documento, passo_prima = d.pk, d.creata_il, d.segmento.document, d.segmento.text
             if self.copia:
                 d.pk, d._state.adding = None, True
             d.segmento_id, d.start, d.end = p.pk, *tratto
@@ -439,6 +624,22 @@ class _Trasferimento:
                 nate[vecchia] = d.pk
             if d.stato == S.ACCETTATA:                     # è la data propria del passo (REQ-ARR-32)
                 Segment.objects.filter(pk=p.pk).update(date_not_before=d.not_before, date_not_after=d.not_after)
+                if p.documento not in periodi:
+                    periodi[p.documento] = Document.objects.values_list("date_not_before", "date_not_after").get(pk=p.documento)
+                prima, ora = (documento.date_not_before, documento.date_not_after), periodi[p.documento]
+                aperto = self.di_data.get(vecchia)
+                if _fuori(d, ora) and (aperto is not None or (ora != prima and not _fuori(d, prima))):
+                    conflitti.apri(
+                        versione=self.a, dalla_versione=self.da, tipo=Conflitto.Tipo.DATA, caso=Conflitto.Caso.DATA_DOCUMENTO,
+                        segmento_id=p.pk, data=d, passo_prima=passo_prima, vale=Conflitto.Vale.DECISIONE,
+                        fonte_prima=aperto.fonte_prima if aperto else [{"testo": _periodo(prima)}],
+                        fonte_ora=[{"testo": _periodo(ora)}],
+                        descrizione=f"«{d.testo}» = {_periodo((d.not_before, d.not_after))}",
+                        decisione={"stato": d.stato, "schede": [], "etichetta": _periodo((d.not_before, d.not_after)),
+                                   "parole": d.testo, "nota": d.motivazione,
+                                   "chi": d.decisa_da.get_username() if d.decisa_da else None,
+                                   "quando": d.decisa_il.isoformat() if d.decisa_il else None})
+                    self.in_conflitto["date"] += 1
         self._voci("data", nate)
 
     # ---- concordanze
@@ -530,7 +731,9 @@ class _Trasferimento:
                               testo="; ".join(f"{x.descrizione} ({x.motivo})" for x in self.persi[:5])[:300],
                               collegamento=f"/admin/sources/lavorononritrovato/?versione__id__exact={self.a.pk}",
                               esito=Notifica.Esito.ERRORE)
-        return {"conservati": {k: v for k, v in sorted(self.conti.items()) if v}, "non_ritrovati": dict(per_tipo)}
+        return {"conservati": {k: v for k, v in sorted(self.conti.items()) if v}, "non_ritrovati": dict(per_tipo),
+                **({"in_conflitto": dict(self.in_conflitto)} if self.in_conflitto else {}),
+                **({"superate": self.superate} if self.superate else {})}
 
 
 def sposta(version: SourceVersion, vecchi: list[int]) -> dict:
@@ -550,13 +753,16 @@ def riporta(da: SourceVersion, a: SourceVersion) -> dict:
     from apps.factoids import relazioni
     from apps.networks.cache import invalida
     from apps.sources.versioni import in_uso
+    usata = in_uso(a.source) == a
     esito = _Trasferimento(da, a, Document.objects.filter(version=da), Document.objects.filter(version=a), copia=True,
-                           in_uso=in_uso(a.source) == a).esegui()
+                           in_uso=usata).esegui()
     if (da.meta or {}).get("relazioni") and not (a.meta or {}).get("relazioni"):
         relazioni.applica(a)
     a.meta = {**(a.meta or {}), "lavoro_riportato": {"da": da.pk, **esito}}
     a.save(update_fields=["meta"])
     invalida(versioni=[a.pk])
+    if usata:                                              # prima di entrare in uso non si decidono
+        conflitti.avvisa(a)
     return esito
 
 

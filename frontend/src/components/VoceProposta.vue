@@ -1,9 +1,10 @@
 <!-- Il dettaglio di una voce della casella delle proposte (REQ-UI-36): che cosa si propone, il passo con i tratti
      evidenziati, le schede coinvolte, gli avvisi e la nota; per chi amministra, le decisioni possibili per quel tipo,
      ciascuna con il suo effetto detto prima (REQ-VAL-G9). Le regole sono quelle di sempre: motivazione per rifiutare,
-     per correggere una relazione e sempre per date, dati da Wikidata e concordanze. Di una concordanza (REQ-VAL-32) si
+     per correggere una relazione e sempre per conflitti, date, dati da Wikidata e concordanze. Di una concordanza (REQ-VAL-32) si
      vedono i due documenti affiancati, con l'inizio del testo, e chi accetta può cambiare la relazione proposta.
      Di una data si possono correggere il tratto di testo e l'intervallo, e poi accettarla corretta (REQ-UI-41).
+     Di un conflitto con la fonte aggiornata (REQ-AGG-05) si vedono la fonte di prima, la decisione e la fonte di adesso.
      Di una menzione scelta tra schede omonime dal modulo (REQ-ARR-11) si vedono certezza, candidate e prove.
      Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516). AGPL-3.0-or-later -->
 <script setup lang="ts">
@@ -11,7 +12,8 @@ import { BookOpen, Check, Filter, Pencil, Undo2, X } from 'lucide-vue-next'
 import { computed, ref, watch } from 'vue'
 import { ORIGINI_RELAZIONE, RELAZIONI_CONCORDANZA, type DataCorretta, type DocumentoBreve, type EsitoVoce, type SceltaTraOmonime, type SchedaBreve, type VoceCoda } from '../api'
 import { NOMI_ARCHIVIO, SCHEMA_ID, TIPO_ENTITA, periodoEsterno, urlArchivio, urlIdentificativo } from '../etichette'
-import { EFFETTI, MOTIVO_SEMPRE, NOME_TIPO, motivazioneNecessaria, titoloVoce } from '../proposte'
+import { EFFETTI, MOTIVO_SEMPRE, NOME_TIPO, motivazioneNecessaria, titoloVoce, verbi } from '../proposte'
+import ConfrontoConflitto from './ConfrontoConflitto.vue'
 import CorreggiData from './CorreggiData.vue'
 import ProveLuogo from './ProveLuogo.vue'
 
@@ -74,14 +76,15 @@ const percento = (x: number | undefined) => (x == null ? '' : `${Math.round(x * 
 /** Dove aprire il passo nel Lettore. */
 const lettore = computed(() => {
   const v = props.voce
-  const [versione, documento] = v.tipo === 'citazione' ? [v.dettaglio.versione, v.dettaglio.documento]
+  const [versione, documento] = v.tipo === 'citazione' || v.tipo === 'conflitto' ? [v.dettaglio.versione, v.dettaglio.documento]
     : v.tipo === 'data' ? [v.dettaglio.documento.versione, v.dettaglio.documento.id]
       : v.tipo === 'relazione' ? [v.dettaglio.versione, v.dettaglio.documento_id] : [undefined, undefined]
   return versione && documento ? { name: 'lettore', params: { version: versione }, query: { documento: String(documento) } } : null
 })
 const documento = computed(() => props.voce.tipo === 'citazione' ? props.voce.dettaglio.documento_xml_id
   : props.voce.tipo === 'data' ? props.voce.dettaglio.documento.titolo || props.voce.dettaglio.documento.xml_id
-    : props.voce.tipo === 'relazione' ? props.voce.dettaglio.documento : '')
+    : props.voce.tipo === 'relazione' ? props.voce.dettaglio.documento
+      : props.voce.tipo === 'conflitto' ? props.voce.dettaglio.documento_titolo : '')
 
 function decidi(esito: EsitoVoce) {
   avviso.value = ''
@@ -127,10 +130,11 @@ defineExpose({ decidi, correggi, motiva: () => campoMotivo.value?.focus() })
   <article class="voce" :aria-labelledby="`titolo-${voce.voce}`">
     <header>
       <p class="tipo-riga"><span class="tipo" :class="voce.tipo">{{ NOME_TIPO[voce.tipo] }}</span>
-        <span class="esito" :class="voce.stato">{{ ESITO[voce.stato] }}</span></p>
+        <span class="esito" :class="voce.stato">{{ voce.tipo === 'conflitto' ? voce.stato_proprio : ESITO[voce.stato] }}</span></p>
       <h3 :id="`titolo-${voce.voce}`">{{ titoloVoce(voce) }}</h3>
       <p class="muted small">
-        <template v-if="voce.autore">{{ voce.tipo === 'scheda' || voce.tipo === 'citazione' ? `proposta da ${voce.autore}` : voce.autore }}</template>
+        <template v-if="voce.tipo === 'conflitto'">trovato aggiornando la fonte</template>
+        <template v-else-if="voce.autore">{{ voce.tipo === 'scheda' || voce.tipo === 'citazione' ? `proposta da ${voce.autore}` : voce.autore }}</template>
         <template v-if="voce.quando"> · {{ giorno(voce.quando) }}</template>
         <template v-if="voce.fonte"> · {{ voce.fonte }}</template>
         <template v-if="documento"> · <RouterLink v-if="lettore" :to="lettore">{{ documento }}</RouterLink><template v-else>{{ documento }}</template></template>
@@ -161,7 +165,8 @@ defineExpose({ decidi, correggi, motiva: () => campoMotivo.value?.focus() })
       </li>
     </ul>
 
-    <dl class="fatti small">
+    <ConfrontoConflitto v-if="voce.tipo === 'conflitto'" :conflitto="voce.dettaglio" />
+    <dl v-else class="fatti small">
       <template v-if="voce.tipo === 'relazione'">
         <dt>Origine</dt><dd>{{ ORIGINI_RELAZIONE[voce.dettaglio.origine] ?? voce.dettaglio.origine }} · {{ voce.dettaglio.resp }}</dd>
         <dt>Certezza</dt><dd>{{ CERTEZZA[voce.dettaglio.cert] ?? voce.dettaglio.cert }}</dd>
@@ -237,8 +242,8 @@ defineExpose({ decidi, correggi, motiva: () => campoMotivo.value?.focus() })
                   @keydown.meta.enter.prevent="decidi('accetta')" /></label>
       <div class="pulsanti">
         <button type="button" :disabled="lavoro" :aria-busy="inCorso === 'accetta' || (voce.tipo === 'data' && inCorso === 'correggi')" @click="decidi('accetta')"><Check :size="15" aria-hidden="true" />
-          {{ voce.tipo === 'relazione' ? 'Convalida' : correggendoData && correzione.corretta ? 'Accetta corretta' : 'Accetta' }} <kbd>A</kbd></button>
-        <button type="button" class="secondary" :disabled="lavoro" :aria-busy="inCorso === 'rifiuta'" @click="decidi('rifiuta')"><X :size="15" aria-hidden="true" /> Rifiuta <kbd>R</kbd></button>
+          {{ correggendoData && correzione.corretta ? 'Accetta corretta' : verbi(voce.tipo).accetta }} <kbd>A</kbd></button>
+        <button type="button" class="secondary" :disabled="lavoro" :aria-busy="inCorso === 'rifiuta'" @click="decidi('rifiuta')"><X :size="15" aria-hidden="true" /> {{ verbi(voce.tipo).rifiuta }} <kbd>R</kbd></button>
         <button v-if="voce.tipo === 'data'" type="button" class="secondary" :disabled="lavoro" :aria-expanded="correggendoData" @click="correggi"><Pencil :size="15" aria-hidden="true" />
           {{ correggendoData ? 'Annulla la correzione' : 'Correggi' }} <kbd>C</kbd></button>
         <label v-if="voce.tipo === 'concordanza'" class="correggi small">accettando, come
@@ -255,8 +260,8 @@ defineExpose({ decidi, correggi, motiva: () => campoMotivo.value?.focus() })
       </div>
       <p v-if="avviso || errore" class="error small" role="alert">{{ avviso || errore }}</p>
       <ul class="effetti small muted">
-        <li><strong>{{ voce.tipo === 'relazione' ? 'Convalidando' : 'Accettando' }}:</strong> {{ EFFETTI[voce.tipo].accetta }}.</li>
-        <li><strong>Rifiutando:</strong> {{ EFFETTI[voce.tipo].rifiuta }}.</li>
+        <li><strong>{{ verbi(voce.tipo).accettando }}:</strong> {{ EFFETTI[voce.tipo].accetta }}.</li>
+        <li><strong>{{ verbi(voce.tipo).rifiutando }}:</strong> {{ EFFETTI[voce.tipo].rifiuta }}.</li>
         <li v-if="EFFETTI[voce.tipo].correggi"><strong>Correggendo:</strong> {{ EFFETTI[voce.tipo].correggi }}.</li>
       </ul>
     </section>
@@ -281,7 +286,7 @@ header p { margin: 0; }
 .tipo, .esito { font-size: .75rem; padding: .05rem .45rem; border-radius: 999px; border: 1px solid var(--line); }
 .tipo.scheda { background: var(--pers-bg); } .tipo.citazione { background: var(--place-bg); } .tipo.data { background: var(--warn-bg); }
 .tipo.wikidata { background: var(--ok-bg); } .tipo.relazione { background: var(--highlight); }
-.tipo.concordanza { background: var(--crit-bg, var(--surface)); }
+.tipo.concordanza { background: var(--crit-bg, var(--surface)); } .tipo.conflitto { background: var(--warn-bg); }
 .coppia { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: .6rem; }
 .coppia section { display: flex; flex-direction: column; gap: .2rem; min-width: 0; }
 .coppia h4 { margin: 0; font-size: .95rem; } .coppia p { margin: 0; }

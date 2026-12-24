@@ -103,6 +103,18 @@ const CONCORDANZA: api.VoceCoda = {
       { codice: 'copia', etichetta: 'copia o inserto' }, { codice: 'citato', etichetta: "citato nell'altro" }],
   },
 }
+const CONFLITTO: api.VoceCoda = {
+  ...comune, voce: 'conflitto:4', id: 4, tipo: 'conflitto', autore: 'studiosa', fonte: 'Cronaca di prova', stato_proprio: 'da decidere',
+  schede: [breve(70, 'Iacopo')], contesto: [{ t: 'heredes ', ruolo: null }, { t: 'Iacobi', ruolo: 'proposta' }, { t: ' de Fogia.', ruolo: null }],
+  dettaglio: {
+    id: 4, genere: 'menzione', caso: 'altra_scheda', perche: "la fonte ora riconduce le stesse parole a un'altra scheda",
+    descrizione: '«Iacobi» → Iacopo', vale: 'fonte',
+    decisione: { stato: 'convalidato', etichetta: 'Iacopo', parole: 'Iacobi', nota: 'lo dice il testamento', chi: 'studiosa', quando: '2026-12-10T10:00:00Z' },
+    fonte_prima: [{ parole: 'Iacobi', etichetta: 'Iacopo', scheda: breve(70, 'Iacopo') }],
+    fonte_ora: [{ parole: 'Iacobi', etichetta: 'Corrado Capece', scheda: breve(71, 'Corrado Capece') }],
+    passo_prima: null, versione: 9, documento: 12, documento_titolo: 'Sezione II',
+  },
+}
 const REL2 = relazione(6, 'Corrado', 'Manfredi di Svevia')
 const VOC: api.Vocabolario = {
   livelli: [{ codice: 'parentela', etichetta: 'parentela e matrimonio' }, { codice: 'copresenza', etichetta: 'co-presenza nel testo' }],
@@ -162,7 +174,7 @@ describe('Una casella sola per proposte e relazioni (REQ-UI-36)', () => {
   it('REQ-UI-36 REQ-MOD-10 REQ-MOD-13 REQ-ARR-32 REQ-ARR-17 tutti i tipi in un elenco, con i numeri; il dettaglio a fianco dice che cosa si propone', async () => {
     const { wrapper } = await monta(ProposteCoda, {}, AMM)
     expect(ultimaCoda()).toMatchObject({ tipi: '', stato: 'attesa', ordine: 'vecchie', inizio: 0, quante: 40 })
-    expect(wrapper.findAll('.tipi .tipo').map(b => b.text())).toEqual(['Tutte 6', 'Schede 1', 'Citazioni 1', 'Date 1', 'Archivi esterni 1', 'Concordanze –', 'Relazioni 2'])
+    expect(wrapper.findAll('.tipi .tipo').map(b => b.text())).toEqual(['Tutte 6', 'Conflitti –', 'Schede 1', 'Citazioni 1', 'Date 1', 'Archivi esterni 1', 'Concordanze –', 'Relazioni 2'])
     expect(titoli(wrapper)).toEqual([
       'Carlo I d\'Angiò ricondotta a Karolus', '«Federicus Lancee» → Federico Lancia', '«anno Domini MCCLXVI, indictione nona» → 1266',
       'Davide: padre Alessandro IV papa', 'Galvano Lancia fratello o sorella di Manfredi di Svevia', 'Corrado fratello o sorella di Manfredi di Svevia',
@@ -248,6 +260,54 @@ describe('Una casella sola per proposte e relazioni (REQ-UI-36)', () => {
     expect(router.currentRoute.value.query).toEqual({ scheda: 'proposte', stato: 'tutte', ordine: 'recenti', voce: 'scheda:5' })
   })
 
+  it('REQ-AGG-05 un conflitto con la fonte aggiornata: le tre letture a confronto, si tiene la decisione o si segue la fonte', async () => {
+    const testo: api.VoceCoda = { ...structuredClone(CONFLITTO), voce: 'conflitto:5', id: 5, dettaglio: {
+      ...CONFLITTO.dettaglio as api.Conflitto, id: 5, genere: 'relazione', descrizione: 'Galvano – fratello di – Manfredi', vale: 'decisione',
+      decisione: { stato: 'convalidato', etichetta: 'fratello di', parole: '', nota: '', chi: '', quando: '' },
+      fonte_prima: null, fonte_ora: [{ testo: 'Galvanus filius Manfredi' }], passo_prima: 'Galvanus frater Manfredi venit.' } }
+    const vuoto: api.VoceCoda = { ...structuredClone(CONFLITTO), voce: 'conflitto:6', id: 6, stato: 'accettata', stato_proprio: 'tenuta la decisione',
+      dettaglio: { ...CONFLITTO.dettaglio as api.Conflitto, id: 6, fonte_ora: [] } }
+    tutte = [CONFLITTO, testo, vuoto, SCHEDA].map(v => structuredClone(v))
+    const { wrapper } = await monta(ProposteCoda, {}, AMM)
+    expect(wrapper.findAll('.tipi .tipo')[1].text()).toBe('Conflitti 2')
+    expect(aperta(wrapper)).toBe('«Iacobi» → Iacopo')
+    const c = wrapper.find('.lato-dettaglio .a-confronto')
+    expect(c.findAll('dt').map(x => x.text())).toEqual(['La fonte diceva', 'Si era deciso', 'La fonte ora dice'])
+    expect(c.find('dd.prima').text()).toBe('«Iacobi» → Iacopo')
+    expect(c.find('dd.deciso').text()).toContain('convalidato')
+    expect(c.find('dd.deciso').text()).toContain('«lo dice il testamento»')
+    expect(c.find('dd.ora a').attributes('href')).toBe('/schede/71')
+    expect(c.find('.intanto').text()).toContain('conta ciò che la fonte dice ora')
+    expect(c.find('details').exists()).toBe(false)
+    expect(wrapper.find('.lato-dettaglio a[href^="/lettore/9"]').exists()).toBe(true)
+    // le due scelte si chiamano con il loro nome, e il motivo serve per tutte e due
+    await pulsante(wrapper, 'Tieni la decisione')!.trigger('click')
+    expect(post).not.toHaveBeenCalled()
+    expect(wrapper.find('.lato-dettaglio .error').text()).toBe('Per questo tipo serve sempre una motivazione.')
+    expect(wrapper.find('.lato-dettaglio .effetti').text()).toContain('Seguendo la fonte: vale ciò che la fonte dice adesso')
+    await wrapper.find('.lato-dettaglio textarea').setValue('il curatore ha controllato')
+    post.mockResolvedValueOnce(esito(['conflitto:4']))
+    await pulsante(wrapper, 'Segui la fonte')!.trigger('click'); await attendi()
+    expect(post).toHaveBeenCalledWith('proposte/coda/decidi/', { voci: ['conflitto:4'], esito: 'rifiuta', motivazione: 'il curatore ha controllato' })
+    expect(wrapper.find('.avviso').text()).toBe('Seguita la fonte: «Iacobi» → Iacopo')
+    // una relazione: il testo di prima si apre, ciò che non è registrato si dice
+    expect(aperta(wrapper)).toBe('Galvano – fratello di – Manfredi')
+    expect(wrapper.find('dd.prima').text()).toBe('non registrato')
+    expect(wrapper.find('dd.ora').text()).toBe('Galvanus filius Manfredi')
+    expect(wrapper.find('.a-confronto details').text()).toContain('Galvanus frater Manfredi venit.')
+    expect(wrapper.find('.intanto').text()).toContain('conta la decisione già presa')
+    // scegliendone solo di questo tipo anche le decisioni insieme hanno il loro nome
+    await wrapper.find('.elenco input[type="checkbox"]').trigger('click'); await attendi()
+    post.mockResolvedValueOnce(esito(['conflitto:5'], [], { conflitto: { decise: 1, saltate: 0 } }, true))
+    await wrapper.findAll('.barra button').find(b => b.text() === 'Tieni la decisione…')!.trigger('click'); await attendi()
+    expect(wrapper.find('.barra .anteprima').text()).toContain('tieni la decisione')
+    // già sciolto: si legge come
+    await wrapper.findAll('.stati button').find(b => b.text() === 'Accettate')!.trigger('click'); await attendi()
+    expect(wrapper.find('.elenco .esito').text()).toBe('tenuta la decisione')
+    expect(wrapper.find('dd.ora').text()).toBe('queste parole non sono più marcate')
+    expect(pr.descrivi({ conflitti: 2, schede: 0, citazioni: 0, date: 0, totale: 2 })).toBe('2 proposte da decidere: 2 di decisioni in conflitto con la fonte')
+  })
+
   it('REQ-ARR-21 gli archivi esterni si filtrano per dato, nell\'indirizzo e nella richiesta', async () => {
     const { wrapper, router } = await monta(ProposteCoda, {}, `${AMM}&tipi=wikidata`)
     const dato = wrapper.findAll('.filtri label').find(l => l.text().startsWith('Dato'))!.find('select')
@@ -279,7 +339,7 @@ describe('Una casella sola per proposte e relazioni (REQ-UI-36)', () => {
     expect(post).toHaveBeenCalledWith('proposte/coda/decidi/', { voci: ['scheda:5'], esito: 'accetta', motivazione: 'confermato dai regesti' })
     expect(wrapper.find('.avviso').text()).toBe('Accettata: Carlo I d\'Angiò ricondotta a Karolus')
     expect(titoli(wrapper)).toHaveLength(5)
-    expect(wrapper.findAll('.tipi .tipo')[1].text()).toBe('Schede 0')
+    expect(wrapper.findAll('.tipi .tipo')[2].text()).toBe('Schede 0')
     expect(aperta(wrapper)).toBe('«Federicus Lancee» → Federico Lancia')
     expect(router.currentRoute.value.query.voce).toBe('citazione:31')
     expect(wrapper.find('.lato-dettaglio textarea').element).toHaveProperty('value', '')   // la motivazione non passa alla voce seguente
@@ -355,7 +415,7 @@ describe('Una casella sola per proposte e relazioni (REQ-UI-36)', () => {
     await caselle()[4].trigger('click')
     expect(wrapper.find('.barra .tutte').text()).toBe('4 scelte: 1 scheda, 1 citazione, 1 data nel testo, 1 relazione')
     expect(pulsante(wrapper, 'Correggi…')).toBeUndefined()                                   // correggere solo se sono tutte relazioni
-    expect(wrapper.find('.barra').text()).toContain('Date e dati da archivi esterni si decidono solo con una motivazione')
+    expect(wrapper.find('.barra').text()).toContain('date, concordanze e dati da archivi esterni si decidono solo con una motivazione')
 
     // l'anteprima: nulla cambia ancora
     post.mockResolvedValueOnce(esito(['scheda:5', 'citazione:31'], [

@@ -181,7 +181,8 @@ def decidi(p: PropostaMenzione, amministratore, accetta: bool, motivazione: str 
 def riapplica(versione) -> dict:
     """Dopo una rielaborazione i passi si rifanno: le proposte accettate della versione tornano sul nuovo testo.
     Quelle il cui passo non c'è più, o non contiene più lo stesso tratto, si contano e restano da guardare."""
-    fatte, perse = 0, []
+    from apps.sources.conflitti import basi_della_rilettura, rimarcata
+    fatte, perse, basi = 0, [], None
     for p in (PropostaMenzione.objects.filter(versione=versione, stato=PropostaMenzione.Stato.ACCETTATA)
               .select_related("autore", "decisa_da", "entita").order_by("decisa_il", "pk")):
         segmento = ritrova(p)                                       # la rilettura l'ha già portata sul passo nuovo
@@ -190,13 +191,15 @@ def riapplica(versione) -> dict:
             p.save(update_fields=["segmento"])
             continue
         try:
-            p.menzione_creata, _ = _marca(p, segmento, p.decisa_da.get_username() if p.decisa_da else "amministratore")
+            p.menzione_creata, tolte = _marca(p, segmento, p.decisa_da.get_username() if p.decisa_da else "amministratore")
         except PropostaError:
             perse.append(p.pk)
             p.save(update_fields=["segmento"])
             continue
         p.segmento = segmento
         p.save(update_fields=["segmento", "menzione_creata"])       # le «sostituite» restano quelle della decisione
+        basi = basi or basi_della_rilettura(versione)
+        rimarcata(p, p.menzione_creata, tolte, basi)                # la fonte ora marca altro? (REQ-AGG-05)
         fatte += 1
     return {"riapplicate": fatte, "non_ritrovate": perse}
 

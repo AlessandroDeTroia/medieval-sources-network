@@ -2,7 +2,7 @@
 
 Requisiti: REQ-AGG-08 (versione in uso), REQ-VAL-16 (regressioni rispetto alla versione precedente),
 REQ-VAL-11 (validità rispetto allo schema dichiarato dalla fonte), REQ-AGG-02 (confronto tra versioni),
-REQ-AGG-07 (reti toccate dagli aggiornamenti).
+REQ-AGG-07 (reti toccate dagli aggiornamenti), REQ-AGG-05 (conflitti tra fonte aggiornata e decisioni).
 
 ## Quale versione si usa
 
@@ -227,6 +227,47 @@ Le soglie sono una scelta di partenza, non una misura fatta su versioni vere.
   Django, «Decisioni non ritrovate». Gli amministratori ricevono una notifica.
 - **Unioni di schede** e **schede rimesse nelle reti** a mano prevalgono sulle regole della validazione.
 
+## Quando la fonte aggiornata contraddice una decisione (REQ-AGG-05)
+
+Il passo c'è ancora, ma la fonte ha cambiato proprio ciò su cui qualcuno aveva deciso. È un confronto a tre, come quando si
+uniscono due modifiche dello stesso testo ([Khanna, Kunal e Pierce 2007](https://doi.org/10.1007/978-3-540-77050-3_40)):
+com'era la fonte quando si è deciso, che cosa si è deciso, che cosa dice la fonte adesso (`backend/apps/sources/conflitti.py`).
+
+| La fonte, in quel punto | Che cosa succede |
+|---|---|
+| non è cambiata | vale la decisione |
+| è cambiata e ora dice ciò che si era deciso | vale la fonte, nessun conflitto; lo stesso se non dice più ciò che si era rifiutato |
+| è cambiata e dice un'altra cosa | **conflitto**: decide un amministratore |
+
+| Conflitto | Quando | Intanto conta |
+|---|---|---|
+| Menzione convalidata o rinviata | la fonte riconduce le stesse parole a un'altra scheda, o non le marca più | la fonte: la decisione confermava una lettura che non c'è più |
+| Menzione corretta o proposta accettata | la fonte marca quel punto in un modo diverso da prima e da quello scelto | la decisione |
+| Relazione decisa o aggiunta dal Lettore | è cambiato il testo tra le due schede (con cinque parole prima e dopo), oppure il testo è lo stesso ma la fonte riconduce i nomi ad altre schede | la decisione |
+| Data accettata di un passo | la fonte ha cambiato la data del documento, e quella del passo ora ne sta fuori | la decisione |
+
+Maiuscole, punteggiatura e varianti grafiche (u/v, i/j) non contano come cambiamento del testo di una relazione. Le cinque
+parole sono una scelta di partenza, non una misura fatta su versioni vere.
+
+**Dove si decide.** Amministrazione → Proposte, tipo «Conflitti» ([proposte-coda.md](proposte-coda.md)): solo per le versioni
+in uso. Gli amministratori ricevono una notifica quando la versione entra in uso o una rilettura ne trova di nuovi. Il motivo
+è sempre obbligatorio, perché si scavalca il lavoro del curatore dell'edizione o di chi aveva deciso.
+
+- **Tieni la decisione**: vale anche sul testo aggiornato. Una menzione torna alla scheda scelta.
+- **Segui la fonte**: vale ciò che la fonte dice adesso. Una marcatura accettata lascia il posto a quella della fonte e la
+  proposta risulta rifiutata; una relazione convalidata è rifiutata e una rifiutata torna da rivedere; la data del passo si
+  toglie. La versione di prima resta com'era.
+
+La scelta resta dopo una rilettura e nelle versioni seguenti: si torna a chiedere solo se la fonte cambia ancora in quel
+punto. Un conflitto ancora aperto passa alla versione dopo, con ciò che la fonte diceva all'inizio.
+
+**Anomalie di data.** Una decisione su un'anomalia passa alla versione nuova, ma non se riguarda la data di un documento che
+la fonte intanto ha cambiato: valeva per un'altra data. L'anomalia resta da rivedere e in Revisione si legge che cosa si era
+deciso e come è cambiata la data.
+
+Le decisioni sulle relazioni prese in Revisione, da un'anomalia, si rivedono lì e non diventano conflitti. Unioni e
+separazioni di schede non dipendono da un passo: quelle fatte a mano prevalgono sempre.
+
 `python manage.py controlla_riletture` legge soltanto, ed elenca le tracce di ciò che si è perso nelle riletture fatte prima
 del 23 dicembre 2026, quando relazioni aggiunte o corrette, date, concordanze e nomi convalidati non si conservavano.
 
@@ -236,4 +277,5 @@ del 23 dicembre 2026, quando relazioni aggiunte o corrette, date, concordanze e 
   pyschematron, GPL-3.0-or-later). Va valutato a parte, per peso delle dipendenze.
 - Riancoraggio delle annotazioni ai passi molto cambiati, con una proposta da confermare (REQ-AGG-03): oggi restano
   nell'elenco delle decisioni non ritrovate.
+- Una data di un passo riscritta dalla fonte in un altro modo non diventa un conflitto: resta tra le decisioni non ritrovate.
 - Rielaborazione dei soli documenti cambiati (REQ-AGG-04).

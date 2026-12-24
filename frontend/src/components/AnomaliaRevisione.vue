@@ -50,6 +50,10 @@ const nuove = computed(() => (a.value.evidence.divisione as { nuove: { scheda: n
 /** le schede e i passi da guardare prima di decidere, dai controlli di coerenza (REQ-VAL-21) */
 const collegate = computed(() => (a.value.evidence.collegate as { scheda: number; etichetta: string }[] | undefined) ?? [])
 const passi = computed(() => (a.value.evidence.passi as { versione: number; documento: number; titolo: string }[] | undefined) ?? [])
+/** era già stata decisa, ma intanto la fonte ha cambiato la data: la decisione non vale più da sé (REQ-AGG-05) */
+const decisaPrima = computed(() => a.value.evidence.decisa_prima as
+  { decisione: string; motivo: string; da: string | null; data_prima: (string | null)[]; data_ora: (string | null)[] } | undefined)
+const periodo = (d: (string | null)[]) => [...new Set(d.filter(Boolean))].join(' – ') || 'senza data'
 const effettoDi = (d: string) => scelte.value.find(s => s.decisione === d)?.effetto ?? ''
 const parola = (d: string) => { const e = etichettaDecisione(d); return e.charAt(0).toUpperCase() + e.slice(1) }
 
@@ -105,6 +109,9 @@ const quando = (s: string) => new Date(s).toLocaleString('it-IT', { dateStyle: '
     <p v-if="collegate.length" class="dove collegate">Schede collegate:
       <template v-for="(c, i) in collegate" :key="c.scheda"><template v-if="i">, </template><RouterLink :to="`/schede/${c.scheda}`">{{ c.etichetta }}</RouterLink></template>
     </p>
+    <p v-if="!rivista && decisaPrima" class="dove decisa-prima">Nella versione di prima era stato deciso <strong>{{ etichettaDecisione(decisaPrima.decisione) }}</strong><template
+      v-if="decisaPrima.da"> da {{ decisaPrima.da }}</template><template v-if="decisaPrima.motivo">: «{{ decisaPrima.motivo }}»</template>. Intanto la fonte ha cambiato
+      la data da {{ periodo(decisaPrima.data_prima) }} a {{ periodo(decisaPrima.data_ora) }}: va deciso di nuovo.</p>
     <p v-if="passi.length" class="dove passi">Da leggere:
       <template v-for="(p, i) in passi" :key="p.documento"><template v-if="i">, </template><RouterLink
         :to="{ name: 'lettore', params: { version: p.versione }, query: { documento: String(p.documento) } }">{{ p.titolo || 'documento' }}</RouterLink></template>
