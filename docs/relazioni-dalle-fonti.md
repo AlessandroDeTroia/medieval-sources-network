@@ -115,12 +115,8 @@ preparare con uno storico. Le regole coprono solo le formule più regolari: per 
 
 ## Controlli (REQ-VAL-21)
 
-Il controllo dell'intera base segnala due casi:
-
-- una relazione di un'entità con se stessa dopo le riconduzioni;
-- due persone ciascuna figlia dell'altra.
-
-Entrambe le anomalie entrano con la decisione «rinviare».
+Il controllo dell'intera base segnala le relazioni che si contraddicono: con se stessi, in cerchio, incompatibili tra loro o con
+le date di vita, più padri per la stessa persona. Regole e prove in [coerenza-dati.md](coerenza-dati.md).
 
 ## Che cosa manca
 

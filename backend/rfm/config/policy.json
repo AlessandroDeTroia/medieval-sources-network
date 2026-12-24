@@ -204,6 +204,41 @@
       "severity": "alta",
       "decision": "rinviare"
     },
+    "genealogia_in_cerchio": {
+      "severity": "alta",
+      "decision": "rinviare",
+      "note": "Tre o più persone, ognuna figlia della successiva: almeno una relazione, o un'unione di schede, è sbagliata"
+    },
+    "relazioni_incompatibili": {
+      "severity": "media",
+      "decision": "accettare",
+      "note": "Tra le stesse due persone relazioni che si escludono, come «figlio di» e «coniuge di»: una è sbagliata, o una delle due schede riunisce omonimi"
+    },
+    "relazione_tra_tipi_sbagliati": {
+      "severity": "media",
+      "decision": "rinviare",
+      "note": "Una relazione lega schede di un tipo che il vocabolario non ammette, per esempio «figlio di» un luogo: è sbagliata la relazione o il tipo della scheda"
+    },
+    "genitori_in_eccesso": {
+      "severity": "bassa",
+      "decision": "accettare",
+      "note": "Più genitori per la stessa persona: quasi sempre omonimi in una scheda, o lo stesso padre in due schede; media con tre o più"
+    },
+    "eta_incompatibili": {
+      "severity": "media",
+      "decision": "rinviare",
+      "note": "Le date di vita dei due parenti escludono la relazione: è sbagliata la relazione, l'identificazione o una data"
+    },
+    "date_di_vita_impossibili": {
+      "severity": "media",
+      "decision": "accettare",
+      "note": "Nascita dopo la morte, o più di cento anni di vita, secondo gli archivi esterni: identificazione o data da controllare"
+    },
+    "luogo_fuori_posto": {
+      "severity": "media",
+      "decision": "accettare",
+      "note": "Coordinate a più di 200 km dal luogo che il nome indica, o dalla zona dei luoghi citati negli stessi passi: forse un altro luogo con lo stesso nome"
+    },
     "menzione_dopo_la_morte": {
       "severity": "media",
       "decision": "accettare",

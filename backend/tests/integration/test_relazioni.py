@@ -8,7 +8,7 @@ from django.core.management import call_command
 from apps.factoids.models import Event, Factoid, Provenance, RelationType, ReviewStatus
 from apps.factoids.relazioni import applica
 from apps.prosopography.models import Entity
-from apps.quality.portal import incoherent_relations
+from apps.quality.coerenza import incoerenze
 from apps.sources.services import import_version, rielabora_versione
 from tests.conftest import FIXTURES
 
@@ -142,5 +142,6 @@ def test_controllo_relazioni_impossibili(versione_relazioni):
     doppione = Entity.objects.create(kind="person", label="Gervasius", merged_into=gervasio)
     Factoid.objects.create(kind=Factoid.Kind.RELATION, segment=seg, subject=gervasio, obj=doppione,
                            relation_type=figlio, provenance=Provenance.INFERENCE, resp="prova")
-    regole = sorted(f.rule for f in incoherent_relations())
-    assert regole == ["parentela_circolare", "relazione_con_se_stessa"]
+    regole = sorted(f.rule for f in incoerenze())
+    # la fonte dice già un altro legame tra i due, che con «figlio di» si esclude
+    assert regole == ["parentela_circolare", "relazione_con_se_stessa", "relazioni_incompatibili"]

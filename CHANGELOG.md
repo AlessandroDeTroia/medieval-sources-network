@@ -12,6 +12,7 @@ nelle citazioni di Esplora è quella di [CITATION.cff](CITATION.cff). Lo stato d
 - Esplora sul telefono: la rete si vede subito, con la mappa appena sotto; filtri e scheda di chi si tocca si aprono in un foglio sopra il disegno, i nodi si scelgono col dito.
 - Con il portale riservato si possono aprire a tutti, in sola lettura, anche le schede e le fonti con il lettore: `MSN_SEZIONI_PUBBLICHE=esplora,schede,fonti`. Ai visitatori non escono note, nomi di revisori, proposte e dati rifiutati; il testo intero si legge solo se la licenza dell'edizione lo permette. Le schede aperte entrano nei motori di ricerca, tranne quelle quasi vuote (`MSN_INDICE_MENZIONI`).
 - Il lettore mostra in testa titolo, curatori, licenza e rimando all'edizione.
+- Nuovi controlli sui dati che si contraddicono: genealogie in cerchio, relazioni che si escludono, più padri per la stessa persona, date di vita incompatibili tra parenti, luoghi con coordinate lontane da dove il nome o i passi li mettono. In Revisione ogni caso apre le schede collegate e i passi da leggere ([docs/coerenza-dati.md](docs/coerenza-dati.md)).
 - La cache ha un tetto di memoria (`MSN_CACHE_MEMORIA`, 512 MB).
 - Motori di ricerca: la presentazione del progetto si legge anche senza JavaScript, i collegamenti condivisi hanno un'immagine, il DOI è nei dati strutturati, gli indirizzi inesistenti rispondono 404 e il `noindex` delle pagine di servizio si può leggere. Interfaccia e backend vanno ricostruiti insieme: `docker compose up -d --build`.
 - Le pagine non si spostano più mentre si aprono.

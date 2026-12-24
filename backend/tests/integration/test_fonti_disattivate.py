@@ -140,7 +140,7 @@ def test_relazioni_e_gerarchie_di_una_fonte_spenta_non_si_vedono(client_amminist
     from apps.factoids.models import Factoid
     from apps.factoids.relazioni import applica
     from apps.prosopography.models import DatoEsterno
-    from apps.quality.portal import incoherent_relations
+    from apps.quality.coerenza import incoerenze
 
     applica(import_version(fonte, FIXTURES / "textor_relazioni.xml"))
     galvano = Entity.objects.get(label="Galvano Lancia")
@@ -159,7 +159,7 @@ def test_relazioni_e_gerarchie_di_una_fonte_spenta_non_si_vedono(client_amminist
         profilo = anonimo.get(f"/api/entita/{galvano.pk}/profilo/").json()["relazioni_totale"]
         livelli = anonimo.get("/api/multilivello/", {"inferenze": 1, "tipi": "person,place", "copresenza": 0})
         legami = livelli.json()["legami_totale"] if livelli.status_code == 200 else 0
-        controlli = [x for x in incoherent_relations() if x.rule == "relazione_con_se_stessa"]
+        controlli = [x for x in incoerenze() if x.rule == "relazione_con_se_stessa"]
         return tutte, di_galvano, profilo, legami, len(controlli)
 
     accesa = vista()
