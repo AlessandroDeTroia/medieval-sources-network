@@ -78,7 +78,7 @@ export function raggioNodi(valori: number[], larghezza: number, altezza: number)
   const max = valori.reduce((m, v) => Math.max(m, v), 0)
   const spazio = Math.sqrt((larghezza * altezza) / Math.max(1, valori.length))
   const ampio = Math.max(8, Math.min(16, 0.3 * spazio))
-  const minimo = Math.max(2, Math.min(3.5, 0.08 * spazio))
+  const minimo = Math.max(1.7, Math.min(3.5, 0.08 * spazio))
   const tetto = minimo + (ampio - minimo) * (0.3 + 0.7 * contrasto(valori))
   return v => minimo + (tetto - minimo) * (max > 0 ? Math.sqrt(Math.max(0, v) / max) : 0)
 }
@@ -87,6 +87,44 @@ export function spessoreLegami(pesi: number[]): (peso: number) => number {
   const max = pesi.reduce((m, w) => Math.max(m, w), 0)
   const c = contrasto(pesi)
   return w => 0.9 + 3.6 * c * (max > 0 ? Math.sqrt(Math.max(0, w) / max) : 0)
+}
+
+/** Il gruppo principale si allarga verso l'anello di chi ne è staccato (REQ-UI-62), e il centro, più fitto, più dei margini.
+ *  Ognuno si allontana lungo il suo raggio: direzioni e ordine delle distanze dal centro non cambiano, gli altri nodi restano
+ *  dove sono. Le costanti sono scelte di disegno, guardate sulle reti del portale. */
+export function allargaCentro(punti: Record<string, { x: number; y: number }>, principale: string[]): Record<string, { x: number; y: number }> {
+  if (principale.length < 3) return punti
+  const dentro = new Set(principale)
+  let x = 0, y = 0
+  for (const n of principale) { x += punti[n].x / principale.length; y += punti[n].y / principale.length }
+  const distanza = (n: string) => Math.hypot(punti[n].x - x, punti[n].y - y)
+  const crescenti = (nodi: string[]) => nodi.map(distanza).sort((a, b) => a - b)
+  // i pochi nodi più lontani, da una parte e dall'altra, non decidono la misura
+  const vicini = crescenti(principale), lontani = crescenti(Object.keys(punti).filter(n => !dentro.has(n)))
+  const ora = vicini[Math.floor((vicini.length - 1) * .98)] || 1
+  const poi = lontani.length ? Math.max(ora, .92 * lontani[Math.floor(lontani.length * .05)]) : ora
+  const nuovi = { ...punti }
+  for (const n of principale) {
+    const r = distanza(n)
+    if (!r || r >= poi) continue
+    const k = Math.max(1, poi * Math.min(1, r / ora) ** .8 / r)
+    nuovi[n] = { x: x + (punti[n].x - x) * k, y: y + (punti[n].y - y) * k }
+  }
+  return nuovi
+}
+/** Opacità dei legami (REQ-UI-61): piena finché sono pochi, poi cala con la radice di quanti ne cadono nel riquadro. Dove le
+ *  linee si sovrappongono il grigio si somma: si vede dove la rete è fitta senza che diventi una macchia sola.
+ *  Le costanti sono scelte di disegno, guardate sulle reti del portale. */
+export function opacitaLegami(quanti: number, larghezza: number, altezza: number): number {
+  const pieni = 90 * Math.min(2.5, Math.max(.5, (larghezza * altezza) / (800 * 500)))
+  return Math.max(.08, Math.min(1, Math.sqrt(pieni / Math.max(1, quanti))))
+}
+/** Un colore esadecimale reso trasparente per Sigma, che somma i colori già moltiplicati per la loro opacità. */
+export function velato(colore: string, opacita: number): string {
+  const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(colore.trim())
+  if (!m || opacita >= 1) return colore
+  const due = (x: number) => Math.round(x).toString(16).padStart(2, '0')
+  return `#${m.slice(1).map(h => due(parseInt(h, 16) * opacita)).join('')}${due(255 * opacita)}`
 }
 
 export interface VoceEvidenza { id: number; label: string; valore: number }

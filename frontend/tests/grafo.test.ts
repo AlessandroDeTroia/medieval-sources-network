@@ -6,6 +6,7 @@ import { animateNodes } from 'sigma/utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import GraphCanvas from '../src/components/GraphCanvas.vue'
 import type { GraphData } from '../src/api'
+import { spessoreLegami } from '../src/rete'
 import * as d from './dati'
 
 // Supervisore finto di ForceAtlas2 nel Web Worker: registra il grafo su cui lavora; il test fa le «iterazioni»
@@ -245,6 +246,33 @@ describe('Grafo: muovere la rete', () => {
     expect(avvisi.every(x => (x as string[] | undefined)?.includes('zIndex'))).toBe(true)
   })
 
+  it('REQ-UI-61 con molti legami le linee diventano trasparenti e sottili, i legami forti e quelli di chi si sceglie restano leggibili', async () => {
+    const n = 60, nodi = Array.from({ length: n }, (_, i) => [i, `N${i}`, 1, 'person', 0] as GraphData['nodes'][number])
+    const archi: GraphData['edges'] = []
+    for (let a = 0; a < n; a++) for (let b = a + 1; b < n; b++) archi.push([a, b, a === 0 && b === 1 ? 20 : 1])
+    const measures = Object.fromEntries(nodi.map(([id]) => [String(id), d.rete.measures['11']]))
+    const opaco = (c: unknown) => String(c).length === 9 ? parseInt(String(c).slice(7), 16) / 255 : 1
+    const w = monta({ sha256: '9'.repeat(64), nodes: nodi, edges: archi, measures })
+    const s = ultima(), g = s.graph as unknown as Grafo & { getEdgeAttributes: (e: string) => Attr }
+    const arco = (a: string, b: string) => s.settings.edgeReducer(g.edge(a, b), g.getEdgeAttributes(g.edge(a, b)))
+    expect(opaco(arco('2', '3').color)).toBeLessThan(.4)
+    expect(opaco(arco('0', '1').color)).toBeGreaterThan(1.8 * opaco(arco('2', '3').color))      // il legame più ripetuto
+    expect(Number(arco('2', '3').size)).toBeLessThan(.8 * spessoreLegami(archi.map(e => e[2]))(1))
+    await w.setProps({ selected: '2' })
+    expect(opaco(arco('2', '3').color)).toBeGreaterThanOrEqual(.49)
+    expect(opaco(arco('4', '5').color)).toBeLessThan(.4)
+    s.handlers.enterNode({ node: '4' })
+    expect(opaco(arco('4', '5').color)).toBeGreaterThanOrEqual(.49)
+    s.handlers.leaveNode({ node: '4' })
+    await w.setProps({ selected: null, accesi: [5, 6, 7] })                          // tre legami soli: tornano pieni
+    expect(opaco(arco('5', '6').color)).toBe(1)
+    expect(arco('5', '9').hidden).toBe(true)
+    // una rete piccola resta com'era, a tinta piena
+    monta(d.rete)
+    const s2 = ultima(), g2 = s2.graph as unknown as typeof g
+    expect(opaco(g2.getEdgeAttributes(g2.edge('11', '12')).color)).toBe(1)
+  })
+
   it('REQ-ANA-17 un clic su un legame lo sceglie e lo mette in risalto; le relazioni inferite a tinta chiara', async () => {
     const w = monta(d.rete, { relazioni: [{ a: 11, b: 12, colore: '#123456', inferita: true }, { a: 12, b: 21, colore: '#654321' }] })
     const s = ultima()
@@ -429,6 +457,32 @@ describe('Grafo: disposizioni', () => {
       expect(sup.ucciso).toBe(true)
       expect(w.text()).not.toContain('Disposizione in corso')
       w.unmount()
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('REQ-UI-62 rete grande: finite le forze i nodi ammucchiati si scostano; fermandole a mano restano dove sono', async () => {
+    vi.stubGlobal('Worker', class {})
+    try {
+      const distanzaMinima = (s: ReturnType<typeof ultima>) => {
+        const p = Array.from({ length: 40 }, (_, i) => s.graph.getNodeAttributes(String(i)))
+        return Math.min(...p.flatMap((a, i) => p.slice(i + 1).map(b => Math.hypot(Number(a.x) - Number(b.x), Number(a.y) - Number(b.y)))))
+      }
+      // tutti in fila, vicinissimi, tranne uno lontano che fissa la scala
+      const fila = (sup: (typeof supervisori)[number]) => sup.graph.updateEachNodeAttributes((n, a) => ({ ...a, x: n === '399' ? 1000 : Number(n) / 100, y: 0 }))
+      const w = monta(reteGrande(400))
+      await flushPromises()
+      for (let i = 0; i < 300; i++) fila(supervisori.at(-1)!)
+      await vi.waitFor(() => expect(distanzaMinima(ultima())).toBeGreaterThan(.5), { timeout: 4000 })
+      w.unmount()
+      const w2 = monta({ ...reteGrande(400), sha256: '8'.repeat(64) })
+      await flushPromises()
+      fila(supervisori.at(-1)!)
+      await pulsante(w2, 'Ferma').trigger('click')
+      await attendi(300)
+      expect(distanzaMinima(ultima())).toBeLessThan(.02)
+      w2.unmount()
     } finally {
       vi.unstubAllGlobals()
     }

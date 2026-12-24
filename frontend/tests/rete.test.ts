@@ -1,7 +1,7 @@
 // Calcoli sul grafo fatti nel browser: filtri della vista e riquadro «In evidenza» (REQ-ANA-13, REQ-ANA-14).
 import { describe, expect, it } from 'vitest'
 import type { GraphData } from '../src/api'
-import { LAVORO_MASSIMO_TRIANGOLI, componenti, contrasto, evidenze, filtra, gradiETransitivita, raggioNodi, spessoreLegami, spiegazioni, comeTesto, DEFINIZIONI, type Evidenze, type Termine } from '../src/rete'
+import { LAVORO_MASSIMO_TRIANGOLI, allargaCentro, componenti, contrasto, evidenze, filtra, gradiETransitivita, opacitaLegami, raggioNodi, spessoreLegami, velato, spiegazioni, comeTesto, DEFINIZIONI, type Evidenze, type Termine } from '../src/rete'
 
 // triangolo 1-2-3 più la coda 3-4, e la coppia staccata 5-6
 const rete: GraphData = {
@@ -179,5 +179,31 @@ describe('Grandezza di nodi e legami', () => {
     expect(s(30)).toBeGreaterThan(3)
     expect(s(1)).toBeLessThan(2)
     expect(spessoreLegami([])(0)).toBeCloseTo(0.9)
+  })
+  it('REQ-UI-61 legami: opachi se pochi, più trasparenti quanti più sono, meno in un riquadro grande', () => {
+    expect(opacitaLegami(40, 800, 500)).toBe(1)
+    expect(opacitaLegami(0, 800, 500)).toBe(1)
+    expect(opacitaLegami(1000, 800, 500)).toBeLessThan(.35)
+    expect(opacitaLegami(5000, 800, 500)).toBeLessThan(opacitaLegami(1000, 800, 500))
+    expect(opacitaLegami(1000, 1200, 800)).toBeGreaterThan(opacitaLegami(1000, 800, 500))
+    expect(opacitaLegami(1e6, 800, 500)).toBeGreaterThan(.05)                       // mai del tutto invisibili
+  })
+  it('REQ-UI-62 il gruppo principale si allarga verso l\'anello, di più al centro, senza cambiare direzioni né chi sta fuori', () => {
+    const punti: Record<string, { x: number; y: number }> = { fuori: { x: 100, y: 0 }, fuori2: { x: -100, y: 0 } }
+    const dentro: string[] = []
+    for (let r = 1; r <= 4; r++) for (let k = 0; k < 8; k++) { const n = `${r}-${k}`, t = k * Math.PI / 4; dentro.push(n); punti[n] = { x: 10 * r * Math.cos(t), y: 10 * r * Math.sin(t) } }
+    const nuovi = allargaCentro(punti, dentro)
+    const cresce = (n: string) => Math.hypot(nuovi[n].x, nuovi[n].y) / Math.hypot(punti[n].x, punti[n].y)
+    expect(cresce('1-1')).toBeGreaterThan(cresce('4-1'))
+    expect(cresce('4-1')).toBeGreaterThan(1.5)
+    expect(Math.hypot(nuovi['4-1'].x, nuovi['4-1'].y)).toBeLessThan(100)                // non copre l'anello
+    expect(Math.atan2(nuovi['2-3'].y, nuovi['2-3'].x)).toBeCloseTo(Math.atan2(punti['2-3'].y, punti['2-3'].x))
+    expect(nuovi.fuori).toEqual({ x: 100, y: 0 })
+    expect(allargaCentro(punti, ['1-1'])).toBe(punti)
+  })
+  it('REQ-UI-61 un colore velato è già moltiplicato per la sua opacità, come lo somma Sigma', () => {
+    expect(velato('#ff8000', .5)).toBe('#80400080')
+    expect(velato('#ff8000', 1)).toBe('#ff8000')
+    expect(velato('red', .5)).toBe('red')                                           // un colore non esadecimale resta com'è
   })
 })
