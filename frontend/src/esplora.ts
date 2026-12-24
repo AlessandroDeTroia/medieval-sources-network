@@ -20,8 +20,9 @@ export type Mostra = 'grafo' | 'insieme' | 'mappa' | 'matrice' | 'analisi'
 export type OrdineMatrice = 'gruppo' | 'grado' | 'nome'
 
 /** Le domande della lettura guidata. «breve» è il nome nel selettore, «etichetta» la domanda intera (titolo della
- *  lettura e suggerimento), «guida» dice come leggere il disegno che la domanda sceglie (dimensione, colore, archi). */
-export interface VoceDomanda { id: Domanda; etichetta: string; breve: string; compito: string; guida: string }
+ *  lettura e suggerimento), «guida» dice come leggere il disegno che la domanda sceglie (dimensione, colore, archi);
+ *  «guidaAvanzata» ciò che vale anche nell'avanzata, dove dimensione e colore li sceglie chi guarda. */
+export interface VoceDomanda { id: Domanda; etichetta: string; breve: string; compito: string; guida: string; guidaAvanzata?: string }
 export const DOMANDE: VoceDomanda[] = [
   { id: 'centro', etichetta: tr('Chi sta al centro'), breve: tr('Centro'), compito: tr('trovare il massimo del grado'),
     guida: tr('Nodi più grandi: più legami. In rosso i primi tre.') },
@@ -30,11 +31,13 @@ export const DOMANDE: VoceDomanda[] = [
   { id: 'gruppi', etichetta: tr('Quali gruppi'), breve: tr('Gruppi'), compito: tr('connettività: gruppi'),
     guida: tr('Un colore per gruppo: chi è citato più spesso insieme.') },
   { id: 'legami', etichetta: tr('Che relazioni dichiarano le fonti'), breve: tr('Relazioni'), compito: tr('attributi dei legami: tipo di relazione'),
-    guida: tr('Archi colorati: relazioni dichiarate, un colore per livello. Archi grigi: citati insieme.') },
+    guida: tr('Nodi più grandi: più relazioni dichiarate, in rosso i primi tre. Archi colorati: un colore per livello di relazione; grigi: citati insieme.'),
+    guidaAvanzata: tr('Archi colorati: relazioni dichiarate, un colore per livello. Archi grigi: citati insieme.') },
   { id: 'tempo', etichetta: tr('Che cosa cambia nel tempo'), breve: tr('Tempo'), compito: tr('seguire il cambiamento'),
-    guida: tr('Nodi più grandi: legami più frequenti. Scegli gli anni sulla linea del tempo.') },
-  { id: 'dove', etichetta: tr('Dove'), breve: tr('Luoghi'), compito: tr('attributi: luogo'),
-    guida: tr('Tocca una persona: sulla mappa si accendono i suoi luoghi; tocca un luogo: si accendono le sue persone.') },
+    guida: tr('In rosso chi sta al centro, periodo per periodo. Tocca un periodo, o scegli gli anni sulla linea del tempo, per vederne la rete.') },
+  { id: 'dove', etichetta: tr('Quali luoghi contano'), breve: tr('Luoghi'), compito: tr('attributi: luogo'),
+    guida: tr('Sulla mappa, linee tra i luoghi legati alle stesse persone. Nel grafo, nodi più grandi: più luoghi, in rosso i primi tre. Tocca una persona o un luogo per accendere gli altri.'),
+    guidaAvanzata: tr('Sulla mappa, linee tra i luoghi legati alle stesse persone.') },
 ]
 export const DOMANDA_PREDEFINITA: Domanda = 'centro'
 /** Esplora si apre con rete e mappa affiancate, per ogni domanda e in entrambe le modalità (REQ-UI-56). */
@@ -53,7 +56,7 @@ export const vistaEffettiva = (mostra: Mostra, modo: Modo, domanda: Domanda): Mo
   (mostra === 'matrice' && !matriceAmmessa(modo, domanda)) || (mostra === 'analisi' && !analisiAmmessa(modo)) ? MOSTRA_PREDEFINITA : mostra
 /** La misura che dà la dimensione dei nodi nella base: la decide la domanda. */
 export function misuraDellaDomanda(domanda: Domanda): string {
-  return domanda === 'ponte' ? 'ponte' : domanda === 'tempo' ? 'forza' : 'grado'
+  return domanda === 'ponte' ? 'ponte' : 'grado'
 }
 
 /** Che cosa si aggiunge o si toglie passando da una modalità all'altra (REQ-UI-16). */
@@ -313,6 +316,15 @@ export interface ContestoLettura {
   ponti?: AnalisiPonti | null
   /** di che cosa sono fatti i legami disegnati: il testo (predefinito), testo e relazioni, solo relazioni */
   legami?: 'testo' | 'entrambi' | 'relazioni'
+  /** per «Quali luoghi contano»: chi è legato a quali luoghi; null finché i legami persona–luogo non arrivano */
+  luoghi?: LuoghiInLettura | null
+  /** per «Che cosa cambia nel tempo»: chi sta al centro è già detto periodo per periodo */
+  perPeriodi?: boolean
+}
+/** Quante persone per luogo, i legami tra luoghi dal più forte e le persone disegnate legate a più luoghi. */
+export interface LuoghiInLettura {
+  persone: Map<number, number>; legami: [number, number, number][]; nome: (id: number) => string
+  chi: { id: number; label: string; luoghi: number }[]
 }
 const STESSA: Record<string, string> = { sentence: tr('nella stessa frase'), paragraph: tr('nello stesso paragrafo'), document: tr('nello stesso documento') }
 const pct = percento
@@ -406,6 +418,7 @@ function letturaTempo(out: Lettura, c: ContestoLettura, perGrado: Nodo[], adj: A
       out.frasi.push(tr('Le menzioni {0} vanno dal {1} al {2}, con il massimo nel {3}.', { 0: c.scelte.length === 1 ? tr('della persona scelta') : tr('delle persone scelte'), 1: pt[0].anno, 2: pt[pt.length - 1].anno, 3: p.anno }))
     }
   }
+  if (c.perPeriodi) return out
   out.titoloPrimi = tr('Chi sta al centro nel periodo mostrato')
   out.primi = perGrado.slice(0, 5).map(([id, label]) => ({ id, label, valore: uno(grado(adj, id), chi[0], chi[1]) }))
   return out
@@ -416,7 +429,7 @@ function letturaLegami(out: Lettura, rete: GraphData, c: ContestoLettura, chi: s
   if (!r || r === 'carico') { out.frasi.push(tr('Raccolgo le relazioni dichiarate nell\'ambito…')); return out }
   if (r === 'assenti') { out.frasi.push(tr('La versione dimostrativa non contiene le relazioni dichiarate: si leggono nel portale.')); return out }
   if (r === 'spenti') {
-    out.frasi.push(tr('Nessun livello delle relazioni è acceso: accendi parentela, uffici o signorie nella legenda sotto il grafo.'))
+    out.frasi.push(tr('Nessun livello delle relazioni è acceso: accendi parentela, uffici o signorie in «Legami», il pannello sul disegno della rete.'))
     return out
   }
   const stessa = STESSA[c.unita] ?? STESSA.sentence
@@ -470,10 +483,27 @@ function letturaDove(out: Lettura, c: ContestoLettura): Lettura {
     out.frasi.push(tr('Nessun luogo dell\'ambito ha coordinate: la mappa resta vuota finché le schede dei luoghi non sono collegate a un archivio come Wikidata o GeoNames.'))
     return out
   }
-  out.frasi.push(tr('I luoghi più citati sono {0}. Grafo e mappa si rispondono: tocca una persona e si accendono i suoi luoghi; tocca un luogo e si accendono le persone citate con esso.', { 0: luoghi.slice(0, 3).map(l => l.label).join(', ') }))
+  const l = c.luoghi?.persone.size ? c.luoghi : null
+  const perPersone = l ? [...l.persone].sort((a, b) => b[1] - a[1] || l.nome(a[0]).localeCompare(l.nome(b[0]), LOCALE)) : []
+  const persone = (n: number) => uno(n, tr('persona'), tr('persone'))
+  if (l) {
+    const [id, n] = perPersone[0], citato = luoghi[0]
+    out.frasi.push(tr('Il luogo legato a più persone è {0}: {1}.', { 0: l.nome(id), 1: persone(n) })
+      + (citato.id === id ? ` ${tr('È anche il più citato.')}` : ` ${tr('Il più citato è invece {0}, con {1}.', { 0: citato.label, 1: uno(citato.weight, tr('menzione'), tr('menzioni')) })}`))
+    const [coppia] = l.legami
+    if (coppia && coppia[2] > 1) out.frasi.push(tr('I due luoghi più uniti sono {0} e {1}: {2} legate a entrambi.', { 0: l.nome(coppia[0]), 1: l.nome(coppia[1]), 2: persone(coppia[2]) }))
+    else if (perPersone.length > 1) out.frasi.push(tr('Nessuna coppia di luoghi ha più di una persona in comune.'))
+    const chi = l.chi.filter(x => x.luoghi > 1).slice(0, 3)
+    if (chi.length) out.frasi.push(tr('Legami con più luoghi: {0}.', { 0: chi.map(x => `${x.label} (${n0(x.luoghi)})`).join(', ') }))
+  } else out.frasi.push(tr('I luoghi più citati sono {0}.', { 0: luoghi.slice(0, 3).map(x => x.label).join(', ') }))
   const tipi = (c.esplorazione?.legami_luoghi?.tipi ?? []).filter(t => t.coppie > 0)
   if (!tipi.length) out.frasi.push(tr('Il legame tra persona e luogo qui è la citazione {stessa}: non dice che la persona vi sia stata.', { stessa }))
   else out.frasi.push(tr('Oltre alla citazione {stessa}, che non dice che la persona vi sia stata, le fonti scelte legano persone e luoghi con {1}: sulla mappa ogni tipo ha il suo colore e il suo significato, e si accende dalla legenda.', { stessa, 1: tipi.map(t => `${t.etichetta} (${uno(t.coppie, tr('coppia'), tr('coppie'))}${t.origine === 'esterno' ? tr(', dato esterno') : ''})`).join(', ') }))
+  if (l) {
+    out.titoloPrimi = tr('Luoghi legati a più persone')
+    out.primi = perPersone.slice(0, 6).map(([id, n]) => ({ id, label: l.nome(id), valore: persone(n), luogo: true }))
+    return out
+  }
   out.titoloPrimi = tr('Luoghi più citati')
   out.primi = luoghi.slice(0, 6).map(l => ({ id: l.id, label: l.label, valore: uno(l.weight, tr('menzione'), tr('menzioni')), luogo: true }))
   return out

@@ -36,8 +36,9 @@ import {
   COPRESENZA_LUOGO, descriviTipi, descriviVita, legamiPersonaLuogo, morteNelPeriodo, lettura, livelliDi, luoghiInVista, luoghiPerTipo, analisiAmmessa, matriceAmmessa, misuraDellaDomanda, personePerTipo,
   relazioniNellaRete, reteSuperata, senzaNodo, tipoPrincipale,
   vistaDaIndirizzo, vistaEffettiva, vistaInIndirizzo,
-  type Domanda, type PerTipo, type RelazioniAmbito, type FaseAggiornamento, type Impronta, type Modo, type Mostra, type OrdineMatrice, type StatoVista,
+  type Domanda, type PerTipo, type RelazioniAmbito, type FaseAggiornamento, type Impronta, type Modo, type Mostra, type OrdineMatrice, type StatoVista, type LuoghiInLettura,
 } from '../esplora'
+import { ambitoDocumentato } from '../documentazione'
 import { NOMI_ARCHIVIO } from '../etichette'
 import TermineSpiegato from '../components/TermineSpiegato.vue'
 import ScegliFonti from '../components/ScegliFonti.vue'
@@ -137,9 +138,11 @@ const EXPORTS = [
 ]
 /** Nomi leggibili delle statistiche della rete (le chiavi del server sono senza accenti). */
 const NOMI_STATISTICHE: Record<string, string> = {
-  nodi: tr('nodi'), archi: tr('legami'), densita: tr('densità'), componenti: tr('componenti'), nodi_componente_principale: tr('nella componente principale'),
+  densita: tr('densità'), componenti: tr('componenti'), nodi_componente_principale: tr('nella componente principale'),
   clustering_medio: tr('clustering medio'), comunita: tr('comunità'), modularita: tr('modularità'),
 }
+/** Quanti nodi e legami lo dice solo la testata: qui non si ripetono (REQ-UI-12). */
+const statistiche = computed(() => Object.entries(stats.value).filter(([k]) => k !== 'nodi' && k !== 'archi'))
 const nomeStatistica = (k: string) => NOMI_STATISTICHE[k] ?? k.replace(/_/g, ' ')
 const fmt = (v: unknown) => typeof v === 'number' ? (Number.isInteger(v) ? String(v) : decimali(v, 4)) : String(v ?? '–')
 const num = formatoNumeri({ maximumFractionDigits: 2 })
@@ -357,16 +360,32 @@ function scegliModo(m: Modo) {
     vista.pesoMinimo = 0; vista.soloComponentePrincipale = false; massimoScelto.value = null
   }
 }
+// Ciò che una domanda ha acceso da sé, livelli delle relazioni o rete tra luoghi, si spegne passando a un'altra, se nel
+// frattempo non lo si è cambiato: ogni domanda riparte dalla stessa rete (REQ-UI-63).
+let livelliDellaDomanda = '', reteDellaDomanda = false
+const statoDeiLivelli = () => JSON.stringify([[...(q.livelli ?? [])].sort(), q.copresenza !== false, q.pesi ?? {}])
+function spegniDellaDomanda(d: Domanda) {
+  if (d !== 'legami' && livelliDellaDomanda) {
+    if (livelliDellaDomanda === statoDeiLivelli()) cambiaLivelli({ livelli: [], copresenza: true, pesi: q.pesi ?? {} })
+    livelliDellaDomanda = ''
+  }
+  if (d !== 'dove' && reteDellaDomanda) {
+    if (vs.reteLuoghi === 'auto') { vs.reteLuoghi = null; coppiaLuoghi.value = null }
+    reteDellaDomanda = false
+  }
+}
 function scegliDomanda(d: Domanda) {
+  spegniDellaDomanda(d)
+  if (d === 'dove' && vs.domanda !== 'dove' && !vs.reteLuoghi) { vs.reteLuoghi = 'auto'; reteDellaDomanda = true }
   vs.domanda = d
   // «Relazioni» accende i livelli che hanno relazioni nell'ambito, se nessuno è acceso; si spengono dalla legenda
   if (d === 'legami' && !STATIC && !q.livelli?.length) {
     const con = disponibili.value.filter(l => l.coppie > 0).map(l => l.codice)
-    if (con.length) cambiaLivelli({ livelli: con, copresenza: true, pesi: q.pesi ?? {} })
+    if (con.length) { cambiaLivelli({ livelli: con, copresenza: true, pesi: q.pesi ?? {} }); livelliDellaDomanda = statoDeiLivelli() }
   }
   pannello.value = 'lettura'
   if (d === 'tempo') tempoAperto.value = true
-  if (d === 'dove' && !conMappa.value) vs.mostra = 'insieme'          // «Dove» senza la mappa non direbbe nulla
+  if (d === 'dove' && !conMappa.value) vs.mostra = 'insieme'          // «Luoghi» senza la mappa non direbbe nulla
 }
 const vistaEff = computed<Mostra>(() => vistaEffettiva(vs.mostra, vs.modo, vs.domanda))
 const visteDisponibili = computed(() => VISTE.filter(v => (v.id !== 'matrice' || matriceAmmessa(vs.modo, vs.domanda)) && (v.id !== 'analisi' || analisiAmmessa(vs.modo))))
@@ -405,7 +424,7 @@ async function explore() {
 
 // ------------------------------------------------------------------ persone e luoghi (REQ-ANA-22)
 // I legami persona–luogo vengono dalla rete a due tipi di nodi dello stesso ambito, periodo e unità, senza la rete
-// ego: servono i luoghi di ogni persona disegnata. Si chiedono solo quando servono (mappa, «Dove», un nodo scelto).
+// ego: servono i luoghi di ogni persona disegnata. Si chiedono solo quando servono (mappa, «Luoghi», un nodo scelto).
 const collegamenti = ref<Exploration | null>(null)
 const collegamentiSenzaPeriodo = ref(false)
 let chiaveCollegamenti = ''
@@ -606,6 +625,9 @@ const massimoNodi = computed(() => massimoScelto.value ?? ((graph.value?.nodes.l
 const disegnabile = computed(() => graph.value ? filtra(graph.value, { ...vista, massimoNodi: massimoNodi.value }) : null)
 const visibile = computed(() => disegnabile.value ? senzaNodo(disegnabile.value, senza.value) : null)
 const pesoMassimo = computed(() => (graph.value?.edges ?? []).reduce((m, e) => Math.max(m, e[2]), 1))
+/** I filtri della vista lasciano fuori nodi o legami: la rete calcolata è più grande di quella disegnata. */
+const parziale = computed(() => !!graph.value && !!disegnabile.value
+  && (disegnabile.value.nascosti > 0 || disegnabile.value.edges.length < graph.value.edges.length))
 function mostraTutto() { vista.pesoMinimo = 0; vista.soloComponentePrincipale = false; massimoScelto.value = 0 }
 const adj = computed(() => visibile.value ? adiacenze(visibile.value) : null)
 // Riquadro «In evidenza» (REQ-ANA-14), calcolato nel browser sulla rete mostrata
@@ -628,16 +650,35 @@ const selectedRow = computed(() => rows.value.find(r => String(r.id) === selecte
 const stats = computed(() => graph.value?.stats ?? {})
 const archiVisibili = computed(() => visibile.value?.edges.length ?? 0)
 const nodiConLegami = computed(() => adj.value ? [...adj.value.vicini.values()].filter(m => m.size).length : 0)
+/** Chi nell'unità scelta è citato da solo: nella rete c'è, ma senza legami. */
+const nodiSenzaLegami = computed(() => (visibile.value?.nodes.length ?? 0) - nodiConLegami.value)
 
 // Lettura della domanda (REQ-CMP-02, REQ-CMP-10) e ciò che mette in risalto nel grafo
 const letturaDomanda = computed(() => visibile.value ? lettura(vs.domanda, visibile.value, {
   unita: q.unita, persone: soloPersone.value, esplorazione: result.value, dal: q.dal, al: q.al, scelte: q.persone, ponti: ponti.value,
   relazioni: relazioni.value, legami: !result.value?.livelli?.accesi.length ? 'testo' : result.value.livelli.copresenza ? 'entrambi' : 'relazioni',
+  luoghi: luoghiInLettura.value, perPeriodi: centriPeriodi.value.length > 0,
 }) : null)
 const voceDomanda = computed(() => DOMANDE.find(d => d.id === vs.domanda)!)
-const primiDomanda = computed(() => (letturaDomanda.value?.primi ?? []).filter(p => !p.luogo).slice(0, 3).map(p => p.id))
+const guidaDomanda = computed(() => !avanzata.value || (vs.domanda === 'ponte' && colore.value === 'ponti') ? voceDomanda.value.guida : voceDomanda.value.guidaAvanzata ?? '')
+/** «Tempo»: chi sta al centro nei diversi periodi, dal riquadro della documentazione; vale finché non cambia l'ambito. */
+const centriPeriodi = ref<number[]>([])
+watch(() => JSON.stringify([vs.domanda, ambitoDocumentato(exploreParams(q))]), () => { centriPeriodi.value = [] })
+const primiDomanda = computed(() => vs.domanda === 'tempo' && centriPeriodi.value.length ? centriPeriodi.value
+  : vs.domanda === 'dove' ? (luoghiInLettura.value?.chi ?? []).filter(x => x.luoghi > 0).slice(0, 3).map(x => x.id)
+  : (letturaDomanda.value?.primi ?? []).filter(p => !p.luogo).slice(0, 3).map(p => p.id))
 const misuraBase = computed(() => misuraDellaDomanda(vs.domanda))
 const dimensione = computed(() => avanzata.value ? sizeBy.value : misuraBase.value)
+/** Nella base la grandezza segue la domanda anche dove non è una misura della rete: relazioni dichiarate, luoghi (REQ-UI-63). */
+const valoriDomanda = computed<Map<number, number> | null>(() => {
+  if (avanzata.value) return null
+  if (vs.domanda === 'legami' && relazioniDisegnate.value.length) {
+    const out = new Map<number, number>()
+    for (const l of relazioniDisegnate.value) for (const id of [l.a, l.b]) out.set(id, (out.get(id) ?? 0) + 1)
+    return out
+  }
+  return vs.domanda === 'dove' && luoghiInLettura.value ? new Map(luoghiInLettura.value.chi.map(x => [x.id, x.luoghi])) : null
+})
 const colore = computed(() => avanzata.value ? colorBy.value : vs.domanda === 'gruppi' ? 'comunita' : vs.domanda === 'ponte' ? 'ponti' : 'evidenza')
 // nell'avanzata «Ponti» propone il suo disegno; lasciando la domanda tornano le scelte di prima, se non sono state cambiate
 let disegnoPrima: { size: string; color: string } | null = null
@@ -863,9 +904,19 @@ const coloriMappa = computed<Record<number, string>>(() => ({
 const rilievoMappa = computed(() => [...legamiDeiLuoghi.value.entries()].filter(([, t]) => tipoPrincipale(t) !== COPRESENZA_LUOGO).map(([id]) => id))
 // Rete tra luoghi (REQ-ANA-04): luoghi uniti dalle persone legate a entrambi, con gli stessi filtri e tipi di legame della mappa.
 const conReteLuoghi = computed(() => !!vs.reteLuoghi)
-const personeELuoghi = computed(() => conReteLuoghi.value && conMappa.value
-  ? luoghiDellePersone(legamiPL.value, legamiTipizzati.value, tipiLuogoAccesi.value, new Set(luoghiMappa.value.map(l => l.id))) : new Map<number, Set<number>>())
-const tuttiLegamiLuoghi = computed(() => legamiTraLuoghi(personeELuoghi.value))
+const luoghiDiOgnuno = computed(() => luoghiDellePersone(legamiPL.value, legamiTipizzati.value, tipiLuogoAccesi.value, new Set(luoghiMappa.value.map(l => l.id))))
+const legamiDiLuoghi = computed(() => legamiTraLuoghi(luoghiDiOgnuno.value))
+const personeELuoghi = computed(() => conReteLuoghi.value && conMappa.value ? luoghiDiOgnuno.value : new Map<number, Set<number>>())
+const tuttiLegamiLuoghi = computed(() => conReteLuoghi.value && conMappa.value ? legamiDiLuoghi.value : [])
+/** Per la lettura di «Luoghi»: persone per luogo, luoghi uniti, chi è legato a più luoghi tra le persone disegnate. */
+const luoghiInLettura = computed<LuoghiInLettura | null>(() => {
+  if (vs.domanda !== 'dove' || !luoghiDiOgnuno.value.size) return null
+  const persone = new Map<number, number>()
+  for (const suoi of luoghiDiOgnuno.value.values()) for (const l of suoi) persone.set(l, (persone.get(l) ?? 0) + 1)
+  const chi = (visibile.value?.nodes ?? []).flatMap(([id, label]) => { const n = luoghiDiOgnuno.value.get(id)?.size; return n ? [{ id, label, luoghi: n }] : [] })
+    .sort((a, b) => b.luoghi - a.luoghi || a.label.localeCompare(b.label, LOCALE))
+  return { persone, legami: legamiDiLuoghi.value, nome: nomeLuogo, chi }
+})
 /** Quelli disegnati: di tutta la mappa, del luogo scelto, o tra i luoghi della persona scelta. */
 const reteLuoghi = computed(() => legamiDaDisegnare(tuttiLegamiLuoghi.value, typeof vs.reteLuoghi === 'number' ? vs.reteLuoghi : null,
   luogo.value, chiSullaMappa.value.length ? new Set(luoghiLegati.value.keys()) : null))
@@ -1010,6 +1061,7 @@ async function ripristina(p: Passo | null) {
   navigando = true
   Object.assign(q, parseExplore(p.q))
   Object.assign(vs, p.vs)
+  livelliDellaDomanda = ''; reteDellaDomanda = false
   selected.value = p.sel; luogo.value = p.luogo; senza.value = p.senza; ordineMatrice.value = p.ordine
   notaModo.value = ''
   quantiIndietro.value = cronologia.storia.length; quantiAvanti.value = cronologia.futuro.length
@@ -1169,11 +1221,10 @@ const avvertenzeLivelli = computed(() => livelliAggiornati.value ? statoLivelli.
 const note = computed(() => {
   const r = result.value, fuoriRete = (r?.persone ?? []).filter(x => !x.nella_rete).length
   const eredi = !!(r?.esclusi.periodo && q.ereditate && r.date?.documenti_con_data_ereditata)
-  const nascosti = !!(visibile.value as { nascosti?: number } | null)?.nascosti
   return {
-    quante: [ridotta.value, r?.esclusi.periodo, eredi, vitaAttiva.value, stats.value.atti_concordanti, saved.value, nascosti, avvisoGrafo.value, narrativa.value]
+    quante: [ridotta.value, r?.esclusi.periodo, eredi, vitaAttiva.value, stats.value.atti_concordanti, saved.value, parziale.value, avvisoGrafo.value, narrativa.value]
       .filter(Boolean).length + fuoriRete + avvertenzeLivelli.value.length,
-    forti: !!ridotta.value || eredi || nascosti || fuoriRete > 0 || !sameAsSaved.value,
+    forti: !!ridotta.value || eredi || parziale.value || fuoriRete > 0 || !sameAsSaved.value,
   }
 })
 
@@ -1381,7 +1432,8 @@ onBeforeUnmount(() => {
     <div class="passi">
       <IconaAzione :icona="Undo2" :etichetta="tr('Indietro: torna al passo precedente')" lato="sinistra" :disabilitato="!quantiIndietro" @click="indietro" />
       <IconaAzione :icona="Redo2" :etichetta="tr('Avanti: rifai il passo annullato')" lato="sinistra" :disabilitato="!quantiAvanti" @click="avanti" />
-      <span v-if="graph" class="muted conteggio" :class="{ appena: appenaAggiornato, superato: superata }">{{ tr('{0} {1} con legami, {2} legami', { 0: num(nodiConLegami), 1: nodiConLegami === 1 ? nomeNodi[0] : nomeNodi[1], 2: num(archiVisibili) }) }}</span>
+      <span v-if="graph" class="muted conteggio" :class="{ appena: appenaAggiornato, superato: superata }">{{ tr('{0} {1} con legami, {2} legami', { 0: num(nodiConLegami), 1: nodiConLegami === 1 ? nomeNodi[0] : nomeNodi[1], 2: num(archiVisibili) }) }}<template
+        v-if="avanzata && nodiSenzaLegami">{{ tr(', {0} senza legami', { 0: num(nodiSenzaLegami) }) }}</template></span>
       <span v-if="loading" class="muted aggiorno"><LoaderCircle class="gira" :size="14" aria-hidden="true" /> {{ tr('aggiorno') }}</span>
     </div>
     <div class="destra">
@@ -1511,7 +1563,7 @@ onBeforeUnmount(() => {
       <template v-if="graph">
         <div class="viste-corpo" :class="[vistaEff, { superata }]" :inert="superata || undefined">
           <div v-if="conGrafo" class="riquadro-grafo">
-            <GraphCanvas v-if="visibile?.nodes.length" ref="grafo" :riempi="aSchermo || telefono" :tocco="telefono" senza-schermo :run="visibile" :size-by="dimensione" :color-by="colore" :focus="q.persone" :selected="selected"
+            <GraphCanvas v-if="visibile?.nodes.length" ref="grafo" :riempi="aSchermo || telefono" :tocco="telefono" senza-schermo :run="visibile" :size-by="dimensione" :valori="valoriDomanda" :color-by="colore" :focus="q.persone" :selected="selected"
                          :accesi="accesiGrafo" :anelli="comuni" :primi="primiDomanda" :ponti="pontiNelGrafo" :relazioni="archiRelazione"
                          :fissa="fissa" :legame="legameScelto" :morti="mortiNelPeriodo" @select="scegliNodo" @deselect="sfondo" @non-trovato="cercaFuori" @select-edge="scegliLegame">
               <!-- i tipi di legame si accendono e si spengono sul disegno, come sulla mappa -->
@@ -1617,7 +1669,7 @@ onBeforeUnmount(() => {
             <section v-if="ev" class="evidenza" aria-labelledby="evidenza-titolo">
               <h2 id="evidenza-titolo">{{ tr('In evidenza') }}</h2>
               <p class="muted small">{{ tr('Calcolato nel tuo browser sulla rete disegnata, a ogni cambio di filtro; un clic su un nome lo porta al centro del grafo.') }}
-                <template v-if="(visibile as { nascosti?: number } | null)?.nascosti">{{ ` ${tr('Le misure per nodo sono quelle della rete intera.')}` }}</template></p>
+                <template v-if="parziale">{{ ` ${tr('Le misure per nodo sono quelle della rete intera.')}` }}</template></p>
               <div class="spiegazioni">
                 <div v-for="sp in letture" :key="sp.tema" class="spiegazione">
                   <h3>{{ sp.tema }}</h3>
@@ -1629,7 +1681,6 @@ onBeforeUnmount(() => {
                 <div class="card">
                   <h3>{{ tr('La rete') }}</h3>
                   <table><tbody>
-                    <tr><td>{{ tr('nodi · legami') }}</td><td class="num">{{ num(ev.nodi) }} · {{ num(ev.archi) }}</td></tr>
                     <tr><td><TermineSpiegato :t="tr('densità')" :valore="fmt(ev.densita)" :spiega="DEFINIZIONI.densita" /></td><td class="num">{{ fmt(ev.densita) }}</td></tr>
                     <tr><td><TermineSpiegato :t="tr('grado medio')" :valore="num(ev.gradoMedio)" :spiega="DEFINIZIONI.gradoMedio" /></td><td class="num">{{ num(ev.gradoMedio) }}</td></tr>
                     <tr><td><TermineSpiegato :t="tr('centralizzazione del grado')" :valore="fmt(ev.centralizzazione)" :spiega="DEFINIZIONI.centralizzazione" /></td><td class="num">{{ fmt(ev.centralizzazione) }}</td></tr>
@@ -1670,7 +1721,7 @@ onBeforeUnmount(() => {
             </section>
 
             <details v-if="graph" class="misure" :open="misureAperte" @toggle="misureAperte = ($event.target as HTMLDetailsElement).open">
-              <summary><h2>{{ tr('Misure per nodo') }}</h2> <span class="muted small">{{ tr('{0} nodi · {1}', { 0: num(graph.nodes.length), 1: misureAperte ? tr('chiudi') : tr('apri la tabella') }) }}</span></summary>
+              <summary><h2>{{ tr('Misure per nodo') }}</h2> <span class="muted small">{{ misureAperte ? tr('chiudi') : tr('apri la tabella') }}</span></summary>
               <template v-if="misureAperte">
               <p class="muted small">{{ tr('Betweenness e closeness sulla distanza 1/peso (Newman 2001; Opsahl et al. 2010); comunità con Louvain (Blondel et al. 2008). «Ponte» conta le coppie di gruppi diversi messe in contatto nella rete disegnata (Gould e Fernandez 1989). Nella rete ego le misure sono calcolate sulla sola rete ego (Crossley et al. 2015). Si mostrano i primi 100 per la misura scelta.') }}</p>
               <div class="scorri"><table>
@@ -1723,9 +1774,6 @@ onBeforeUnmount(() => {
                 {{ tr('{0} archi su {1}; le misure sono calcolate su quelli mostrati. Per il resto restringi le fonti o il periodo, oppure cerca una persona con «trova un nodo» e stringi la rete intorno a lei.', { 0: numero(ridotta.archi), 1: numero(ridotta.archi_totali) }) }}</details></p>
           </div>
           <p v-for="a in avvertenzeLivelli" :key="a" class="small avvertenza-livelli">{{ a }}</p>
-          <p v-if="avanzata" class="small">{{ tr('{0} nodi, {1} archi nella rete calcolata · co-presenza {2}', { 0: stats.nodi ?? 0, 1: stats.archi ?? 0, 2: UNIT_LABEL[q.unita] }) }}
-            <template v-if="result?.vista?.tipo === 'personale'"> · <span class="tag personale" :title="tr('Le tue decisioni sulle schede, sopra la base comune')">{{ tr('con le mie {0} decisioni', { 0: result.vista.decisioni }) }}</span></template>
-          </p>
           <p v-if="result?.esclusi.periodo" class="muted small">{{ tr('Esclusi {0} documenti senza data e {1} fuori periodo; gli atti datati a un intervallo pesano per la parte che cade nel periodo.', { 0: result.esclusi.documenti_non_datati, 1: result.esclusi.documenti_fuori_periodo }) }}<template
               v-if="!q.ereditate && conEreditate && result.esclusi.documenti_non_datati">{{ ` ${tr('Con le date ereditate ne entrerebbero alcuni, con le avvertenze del periodo.')}` }}</template></p>
           <p v-if="result?.esclusi.periodo && q.ereditate && result.date?.documenti_con_data_ereditata"
@@ -1753,8 +1801,8 @@ onBeforeUnmount(() => {
               <a v-for="f in EXPORTS" :key="f.code" :href="`/api/reti/${saved.id}/esporta/?formato=${f.code}`" class="export">{{ f.label }}</a></template>
             · <button type="button" class="link" @click="chiudiSalvata">{{ tr('Passa ai dati attuali') }}</button>
           </p>
-          <p v-if="visibile && (visibile as { nascosti?: number }).nascosti" class="avviso small">
-            {{ tr('Si disegnano {0} nodi su {1}', { 0: num(visibile.nodes.length), 1: num(graph.nodes.length) }) }}<template v-if="massimoScelto === null">{{ ` ${tr('(la rete è grande: si parte dai più forti, per forza)')}` }}</template>{{ tr('. Statistiche e misure restano quelle della rete intera.') }}
+          <p v-if="parziale" class="avviso small">
+            {{ tr('Si disegna solo una parte della rete, che intera ha {0} e {1}', { 0: volte(graph.nodes.length, tr('nodo'), tr('nodi')), 1: volte(graph.edges.length, tr('legame'), tr('legami')) }) }}<template v-if="massimoScelto === null && massimoNodi">{{ ` ${tr('(la rete è grande: si parte dai più forti, per forza)')}` }}</template>{{ tr('. Statistiche e misure restano quelle della rete intera.') }}
             <a href="#" @click.prevent="mostraTutto">{{ tr('Disegna tutto') }}</a>.
           </p>
           <p v-if="avvisoGrafo" class="avviso-blu small">{{ avvisoGrafo }}</p>
@@ -1843,9 +1891,9 @@ onBeforeUnmount(() => {
         <template v-if="pannello === 'lettura'">
           <template v-if="letturaDomanda">
             <h2 class="rubrica">{{ letturaDomanda.titolo }}</h2>
-            <p v-if="!avanzata || vs.domanda === 'legami' || (vs.domanda === 'ponte' && colore === 'ponti')" class="guida-domanda small">{{ voceDomanda.guida }}</p>
+            <p v-if="guidaDomanda" class="guida-domanda small">{{ guidaDomanda }}</p>
             <DocumentazioneRete v-if="(vs.domanda === 'tempo' || vs.domanda === 'centro') && !saved" :parametri="exploreParams(q)" :periodi="vs.domanda === 'tempo'"
-                                @scegli="scegliNodo(String($event))" />
+                                @scegli="scegliNodo(String($event))" @periodo="setPeriod" @centri="centriPeriodi = $event" />
             <p v-for="(f, i) in letturaDomanda.frasi" :key="i" class="frase">{{ f }}</p>
             <template v-if="letturaDomanda.primi.length">
               <p class="muted small titolo-primi">{{ letturaDomanda.titoloPrimi }}</p>
@@ -1977,8 +2025,9 @@ onBeforeUnmount(() => {
         </template>
 
         <template v-else-if="pannello === 'misure' && avanzata">
+          <p v-if="parziale" class="muted small">{{ tr('Statistiche e misure della rete intera, non della sola parte disegnata.') }}</p>
           <table class="statistiche"><caption class="sr-only">{{ tr('Statistiche della rete') }}</caption>
-            <tbody><tr v-for="(v, k) in stats" :key="k"><td>{{ nomeStatistica(String(k)) }}</td><td class="num">{{ fmt(v) }}</td></tr></tbody></table>
+            <tbody><tr v-for="[k, v] in statistiche" :key="k"><td>{{ nomeStatistica(k) }}</td><td class="num">{{ fmt(v) }}</td></tr></tbody></table>
           <table class="primi-misure">
             <thead><tr><th>{{ soloPersone ? tr('Persona') : tr('Nodo') }}</th><th class="num">{{ tr('grado') }}</th><th class="num">{{ tr('forza') }}</th><th class="num">{{ tr('betw.') }}</th></tr></thead>
             <tbody><tr v-for="r in rows.slice(0, 15)" :key="r.id">
@@ -2214,7 +2263,6 @@ legend { font-size: .85rem; color: var(--muted); margin-bottom: .2rem; padding: 
 .chips { display: flex; flex-wrap: wrap; gap: .4rem; }
 .chips button { font-size: .8rem; padding: .2rem .5rem; }
 .export { margin-left: .5rem; }
-.tag.personale { background: var(--highlight); color: var(--ink); }
 /* ---- pannello di lettura */
 .riquadro-lettura { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); min-width: 0;
   position: sticky; top: .5rem; max-height: calc(100vh - 1rem); display: flex; flex-direction: column; }
@@ -2336,6 +2384,7 @@ tr.scelta { background: var(--highlight); }
 .a-schermo .lavoro > * { flex: none; }
 .a-schermo .viste-corpo { flex: 1 1 auto; margin-top: 0; grid-template-rows: minmax(0, 1fr); --altezza-mappa: 100%; }
 .a-schermo .viste-corpo.matrice { overflow: auto; }
+.a-schermo .viste-corpo.analisi { min-height: 0; }   /* scorre nel riquadro: altrimenti finisce sopra filtri e linea del tempo */
 .a-schermo .viste-corpo.insieme { grid-template-columns: minmax(0, var(--rete-fr, 1fr)) minmax(0, var(--mappa-fr, 1fr)); }
 .a-schermo .riquadro-grafo, .a-schermo .riquadro-mappa { min-height: 0; height: 100%; display: flex; flex-direction: column; }
 .a-schermo .riquadro-grafo > :not(.grafo-wrap) { flex: none; }

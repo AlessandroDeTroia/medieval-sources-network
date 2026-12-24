@@ -123,13 +123,18 @@ class Command(BaseCommand):
         (out / "esterni.json").write_text(json.dumps(esterni, ensure_ascii=False, separators=(",", ":"), default=str),
                                           encoding="utf-8")
         # profili delle schede (entita/<id>/profilo/), in 16 file per ultima cifra esadecimale dell'identificativo
-        profili = defaultdict(dict)
+        # e, per le persone, la linea del tempo (entita/<id>/linea/)
+        from apps.prosopography.linea import linea_del_tempo
+        profili, linee = defaultdict(dict), defaultdict(dict)
         for ent in Entity.objects.filter(merged_into=None).iterator(chunk_size=1000):
             profili[f"{ent.pk % 16:x}"][str(ent.pk)] = schede.profilo(ent)
-        (out / "profili").mkdir(exist_ok=True)
-        for k, v in profili.items():
-            (out / "profili" / f"{k}.json").write_text(json.dumps(v, ensure_ascii=False, separators=(",", ":")),
-                                                       encoding="utf-8")
+            if ent.kind == Entity.Kind.PERSON:
+                linee[f"{ent.pk % 16:x}"][str(ent.pk)] = linea_del_tempo(ent)
+        for cartella, parti in (("profili", profili), ("linee", linee)):
+            (out / cartella).mkdir(exist_ok=True)
+            for k, v in parti.items():
+                (out / cartella / f"{k}.json").write_text(json.dumps(v, ensure_ascii=False, separators=(",", ":")),
+                                                          encoding="utf-8")
         files = sorted(p.name for p in out.glob("*.json"))
         n = len(list((out / "esplora").glob("*.json")))
         self.stdout.write(f"Esplorazioni precalcolate: {n}")

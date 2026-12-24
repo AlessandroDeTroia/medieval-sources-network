@@ -18,6 +18,21 @@ const durate = (a: PeriodoDocumentato, b: PeriodoDocumentato, c: ConfrontoPeriod
   c.documentazione.durata >= 0.5 ? ` ${tr('I due periodi durano {0} e {1} anni: nel più lungo cambiano più persone.', { 0: a.anni, 1: b.anni })}` : ''
 
 export const nomePeriodo = (p: { dal: number; al: number }) => p.dal === p.al ? String(p.dal) : `${p.dal}–${p.al}`
+/** I parametri che contano qui: i livelli accesi e il numero di nodi riguardano il disegno, e si misura la sola co-presenza. */
+export function ambitoDocumentato(parametri: Record<string, string>): Record<string, string> {
+  const { limite: _l, livelli: _v, copresenza: _c, pesi: _p, ...resto } = parametri
+  return resto
+}
+
+/** Quanti si nominano al centro di ogni periodo. */
+export const CENTRI_PER_PERIODO = 3
+/** Chi sta al centro in ogni periodo; «entra» se non era tra i primi (dieci, dal server) del periodo precedente (REQ-UI-63). */
+export function centriPerPeriodo(periodi: PeriodoDocumentato[]) {
+  return periodi.map((p, i) => ({
+    dal: p.dal, al: p.al, nome: nomePeriodo(p),
+    centri: p.primi.slice(0, CENTRI_PER_PERIODO).map(x => ({ ...x, entra: i > 0 && !!periodi[i - 1].primi.length && !periodi[i - 1].primi.some(y => y.id === x.id) })),
+  }))
+}
 /** Quando l'archivio non è indicato al suo posto sta l'edizione, e lo si dice. */
 export const nomeFondo = (f: Pick<FondoAtti, 'nome' | 'origine'>) =>
   f.origine === 'edizione' ? tr('«{0}» (archivio non indicato)', { 0: f.nome }) : f.origine === 'registro' ? tr(f.nome.toLowerCase()) : f.nome
