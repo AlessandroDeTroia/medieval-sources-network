@@ -35,13 +35,13 @@ def test_relazioni_dalle_formule_come_inferenze(versione_relazioni):
         ("signore-di", "Tommaso conte di Acerra", "Acerra", "conte"),
         ("ufficio-in", "Gervasio de Matino", "Lucera", "castellano"),
     ]
-    assert esito["modulo"] == "rfm.relazioni.formule v0.2"
+    assert esito["modulo"] == "rfm.relazioni.formule v0.3"
     assert esito["parentela"] == 1 and esito["uffici"] == 2 and esito["origine"] == 1
     for f in Factoid.objects.filter(segment__document__version=versione_relazioni):
         assert f.provenance == Provenance.INFERENCE and f.status == ReviewStatus.UNREVIEWED
-        assert f.resp in ("rfm.relazioni.formule v0.2", "rfm.relazioni.formule v0.2, titoli v0.1") and f.cert in ("high", "medium")
+        assert f.resp in ("rfm.relazioni.formule v0.3", "rfm.relazioni.formule v0.3, titoli v0.1") and f.cert in ("high", "medium")
     versione_relazioni.refresh_from_db()
-    assert versione_relazioni.meta["relazioni"]["modulo"] == "rfm.relazioni.formule v0.2"
+    assert versione_relazioni.meta["relazioni"]["modulo"] == "rfm.relazioni.formule v0.3"
 
 
 @pytest.mark.req("REQ-ARR-18")
@@ -63,7 +63,7 @@ def test_atto_con_luogo_di_emissione_e_destinatario(versione_relazioni):
     esito = applica(versione_relazioni)
     ev = Event.objects.get(document=doc)
     assert ev.event_type == "atto" and ev.place == lucera and ev.cert == "high"
-    assert ev.provenance == Provenance.INFERENCE and ev.resp == "rfm.relazioni.formule v0.2"
+    assert ev.provenance == Provenance.INFERENCE and ev.resp == "rfm.relazioni.formule v0.3"
     p = Factoid.objects.get(event=ev)
     assert p.kind == Factoid.Kind.PARTICIPATION and p.role == "destinatario" and p.subject.label == "Gervasio de Matino"
     assert esito["atti"] == 1 and esito["luogo_di_emissione"] == 1 and esito["destinatario"] == 1
@@ -94,7 +94,7 @@ def test_una_versione_nuova_del_modulo_sostituisce_le_vecchie(versione_relazioni
     Factoid.objects.filter(segment__document__version=versione_relazioni).update(resp="rfm.relazioni.formule v0.1")
     applica(versione_relazioni)
     resp = set(Factoid.objects.filter(segment__document__version=versione_relazioni).values_list("resp", flat=True))
-    assert resp == {"rfm.relazioni.formule v0.2", "rfm.relazioni.formule v0.2, titoli v0.1"}
+    assert resp == {"rfm.relazioni.formule v0.3", "rfm.relazioni.formule v0.3, titoli v0.1"}
 
 
 @pytest.mark.req("REQ-ARR-05")
@@ -120,7 +120,7 @@ def test_rielaborazione_senza_modulo_non_lo_applica(versione_relazioni):
 def test_comando_applica_relazioni(versione_relazioni, capsys):
     call_command("applica_relazioni", versione_relazioni.pk)
     out = capsys.readouterr().out
-    assert "rfm.relazioni.formule v0.2" in out and "parentela 1" in out
+    assert "rfm.relazioni.formule v0.3" in out and "parentela 1" in out
 
 
 @pytest.mark.req("REQ-ARR-17")
@@ -184,3 +184,35 @@ def test_una_relazione_in_attesa_segue_la_scheda_citata_ora(versione_relazioni):
     applica(versione_relazioni)
     f.refresh_from_db()                                    # la stessa relazione, con il suo numero
     assert f.subject == nuova and f.status == ReviewStatus.UNREVIEWED
+
+
+@pytest.mark.req("REQ-ARR-23", "REQ-ARR-03", "REQ-ARR-05")
+def test_possesso_e_presenza_nei_luoghi_dal_testo(fonte, tmp_path, anonimo):
+    originale = (FIXTURES / "textor_relazioni.xml").read_text(encoding="utf-8")
+    passo = 'Manfredus</persName> de <placeName key="Foggia" ref="#luogo-2">Fogia</placeName> recessit.'
+    assert passo in originale
+    nuovo = ('Manfredus</persName> erat in <placeName key="Foggia" ref="#luogo-2">Fogia</placeName>. Castrum '
+             '<placeName key="Lucera" ref="#luogo-1">Lucerie</placeName>, quod tenuit <persName key="Galvano Lancia" '
+             'ref="#persona-2">Galvanus</persName>, redditum est.')
+    edizione = tmp_path / "possesso.xml"
+    edizione.write_text(originale.replace(passo, nuovo), encoding="utf-8")
+    v = import_version(fonte, edizione)
+    v.documents.update(date_not_before="1255-01-01", date_not_after="1255-12-31")
+    esito = applica(v)
+    assert esito["possesso"] == 1 and esito["presenza"] == 1
+    assert {("possesso-di", "Galvano Lancia", "Lucera", "tenuta (passata)"),
+            ("presenza-in", "Manfredi di Svevia", "Foggia", "soggiorno")} <= set(relazioni(v))
+    f = {x.relation_type.code: x for x in Factoid.objects.filter(segment__document__version=v, kind=Factoid.Kind.RELATION)}
+    possesso, presenza = f["possesso-di"], f["presenza-in"]
+    assert possesso.provenance == presenza.provenance == Provenance.INFERENCE
+    assert possesso.status == presenza.status == ReviewStatus.UNREVIEWED
+    # «tenne»: prima dell'atto, non si sa da quando; la presenza ha invece la data del documento
+    assert possesso.not_before is None and str(possesso.not_after) == "1255-12-31" and possesso.cert == "medium"
+    assert str(presenza.not_before) == "1255-01-01" and presenza.cert == "high"
+    assert RelationType.objects.get(code="possesso-di").livelli == ["economico", "feudale", "luoghi"]
+    n = Factoid.objects.count()
+    applica(v)
+    assert Factoid.objects.count() == n and Factoid.objects.filter(pk=possesso.pk).exists()
+    # nella mappa di Esplora, con le inferenze
+    coppie = {t["codice"]: t["coppie"] for t in anonimo.get("/api/esplora/", {"inferenze": 1}).json()["legami_luoghi"]["tipi"]}
+    assert coppie["possesso-di"] == 1 and coppie["presenza-in"] == 1
