@@ -265,7 +265,16 @@ export interface LineaPersona {
   menzioni: { serie: { anno: number; marcate: number; inferite: number; fuori: number }[]; senza_data: number; di_un_defunto: number }
 }
 export interface VicinoScheda { id: number; label: string; n: number }
+/** Che cosa fa chi agisce, in una cronaca, con il segno: 1 aiuto o accordo, -1 ostilità, 0 né l'uno né l'altro (REQ-ARR-22). */
+export interface AzioneNarrata { valore: string; segno: 1 | 0 | -1; tentativo: boolean }
+/** «cattura, ostilità»; «ribellione (tentativo), ostilità». */
+export function testoAzione(a: AzioneNarrata): string {
+  const segno = a.segno > 0 ? tr('aiuto o accordo') : a.segno < 0 ? tr('ostilità') : ''
+  const cosa = a.valore && a.tentativo ? tr('{0} (tentativo)', { 0: a.valore }) : a.valore || (a.tentativo ? tr('tentativo') : '')
+  return [cosa, segno].filter(Boolean).join(', ')
+}
 export interface RelazioneScheda {
+  azione?: AzioneNarrata | null
   id: number; tipo: string; lettura: string; categoria: string; altro: { id: number; label: string } | null
   fonte: string; versione: number; documento: number; provenienza: string; stato: string
   /** fatto, documento e redazione (REQ-MOD-06) */
@@ -1122,6 +1131,7 @@ export interface LegameDichiarato { a: number; b: number; tipo: string; livello:
 export interface Relazione {
   id: number; segment: number; soggetto: { id: number; label: string; kind: string }; oggetto: { id: number; label: string; kind: string }
   tipo: string; tipo_etichetta: string; livelli: string[]; fonte: string; documento: string
+  azione?: AzioneNarrata | null
   /** per aprire il passo nel lettore */
   documento_id?: number; versione?: number
   origine: 'fonte' | 'modulo' | 'studioso' | 'esterno'; provenance: string; resp: string; cert: string

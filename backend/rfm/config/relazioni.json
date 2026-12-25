@@ -1,7 +1,7 @@
 {
-  "description": "Relazioni dalle formule del testo: parentela, fedeltà, gruppi, uffici e signorie, origine, possesso e presenza nei luoghi (persone_luoghi.json), destinatario e luogo di emissione dell'atto. Regole a precisione prima che a copertura; ogni regola ha una certezza dichiarata e una valutazione su campione (docs/relazioni-dalle-fonti.md).",
+  "description": "Relazioni dalle formule del testo: parentela, fedeltà, gruppi, uffici e signorie, origine, possesso e presenza nei luoghi (persone_luoghi.json), destinatario e luogo di emissione dell'atto; nelle cronache, chi fa che cosa a chi (azioni.json). Regole a precisione prima che a copertura; ogni regola ha una certezza dichiarata e una valutazione su campione (docs/relazioni-dalle-fonti.md).",
   "module": "rfm.relazioni.formule",
-  "version": "0.4",
+  "version": "0.5",
   "provenance": "prov-inference",
   "livelli": {
     "parentela": "parentela e matrimonio",
@@ -12,7 +12,9 @@
     "militare": "militare",
     "conflitto": "giudiziario e conflittuale",
     "corrispondenza": "corrispondenza",
-    "luoghi": "persone e luoghi"
+    "luoghi": "persone e luoghi",
+    "influenza": "influenza (consigli, richieste, ordini)",
+    "comunicazione": "comunicazione (lettere, ambascerie, parole)"
   },
   "tipi": [
     {
@@ -189,6 +191,94 @@
       "oggetto": "luogo",
       "simmetrico": false,
       "significato": "secondo il passo la persona è nel luogo: vi soggiorna, vi arriva, lo assedia, vi muore o vi dà l'atto; chi dà l'atto non è il sovrano in nome del quale è scritto"
+    },
+    {
+      "code": "agisce-contro",
+      "label": "agisce contro",
+      "inverso": "subisce l'azione di",
+      "livelli": [
+        "conflitto"
+      ],
+      "oggetto": "persona",
+      "simmetrico": false,
+      "significato": "secondo il passo la persona combatte, cattura, scaccia, scomunica o colpisce l'altra; vale per quel fatto, non per un'inimicizia durevole"
+    },
+    {
+      "code": "si-ribella-a",
+      "label": "si ribella a, o rompe con",
+      "inverso": "subisce la ribellione o la rottura di",
+      "livelli": [
+        "conflitto"
+      ],
+      "oggetto": "persona",
+      "simmetrico": false,
+      "significato": "il passo racconta una ribellione o una fedeltà rotta: presuppone un legame di prima, ma non dice da quando"
+    },
+    {
+      "code": "rifiuta-fedelta-a",
+      "label": "rifiuta la fedeltà a",
+      "inverso": "si vede rifiutare la fedeltà da",
+      "livelli": [
+        "conflitto"
+      ],
+      "oggetto": "persona",
+      "simmetrico": false,
+      "significato": "il passo dice che il giuramento o l'omaggio non fu prestato: è un tentativo non riuscito, non una fedeltà"
+    },
+    {
+      "code": "giura-fedelta-a",
+      "label": "giura fedeltà o si sottomette a",
+      "inverso": "riceve la fedeltà o la sottomissione di",
+      "livelli": [
+        "feudale"
+      ],
+      "oggetto": "persona",
+      "simmetrico": false,
+      "significato": "il passo racconta l'atto del giuramento, dell'omaggio o della resa; quanto durò la fedeltà non lo dice"
+    },
+    {
+      "code": "favorisce",
+      "label": "aiuta o favorisce",
+      "inverso": "è aiutato o favorito da",
+      "livelli": [
+        "politico"
+      ],
+      "oggetto": "persona",
+      "simmetrico": false,
+      "significato": "secondo il passo la persona soccorre, libera, nomina, incorona l'altra o le concede qualcosa"
+    },
+    {
+      "code": "si-accorda-con",
+      "label": "si accorda con",
+      "inverso": "si accorda con",
+      "livelli": [
+        "politico"
+      ],
+      "oggetto": "persona",
+      "simmetrico": true,
+      "significato": "il passo racconta una pace, una tregua o un'alleanza tra i due"
+    },
+    {
+      "code": "influenza",
+      "label": "consiglia, chiede o ordina a",
+      "inverso": "riceve consigli, richieste o ordini da",
+      "livelli": [
+        "influenza"
+      ],
+      "oggetto": "persona",
+      "simmetrico": false,
+      "significato": "secondo il passo la persona cerca di far fare qualcosa all'altra, con un consiglio, una richiesta, un ordine o la persuasione; non dice se ci riuscì"
+    },
+    {
+      "code": "comunica-con",
+      "label": "si rivolge a (lettera, ambasceria, parole)",
+      "inverso": "riceve lettere, messi o parole da",
+      "livelli": [
+        "comunicazione"
+      ],
+      "oggetto": "persona",
+      "simmetrico": false,
+      "significato": "secondo il passo la persona manda una lettera o un'ambasceria all'altra, le dà notizia, le risponde o le parla"
     }
   ],
   "fonte": {

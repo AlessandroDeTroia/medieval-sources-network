@@ -21,7 +21,7 @@ import circlepack from 'graphology-layout/circlepack'
 import noverlap from 'graphology-layout-noverlap'
 import { CircleHelp } from 'lucide-vue-next'
 import type { GraphData } from '../api'
-import { allargaCentro, opacitaLegami, raggioNodi, spessoreLegami, velato } from '../rete'
+import { allargaCentro, mescola, opacitaLegami, raggioNodi, spessoreLegami, velato } from '../rete'
 import { cssVar, tema } from '../tema'
 
 const props = defineProps<{
@@ -173,12 +173,6 @@ function preparaVicini(n: string | null | undefined) {
 let opacitaRelazioni = 1
 let massimoRaggio = 0
 const sogliaNomi = (massimo: number) => Math.min(8, massimo * .55)
-/** Due colori esadecimali mescolati; se uno non è esadecimale resta il primo. */
-function mescola(a: string, b: string, quanto: number) {
-  const leggi = (x: string) => /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(x.trim())?.slice(1).map(h => parseInt(h, 16))
-  const x = leggi(a), y = leggi(b)
-  return x && y ? `#${x.map((v, i) => Math.round(v + (y[i] - v) * quanto).toString(16).padStart(2, '0')).join('')}` : a
-}
 /** Il colore di un gruppo: la tavolozza ricomincia quando i gruppi sono più dei colori. */
 const tinta = (comunita?: number) => c.palette[(comunita ?? 0) % c.palette.length]
 /** Le persone della rete ego e il nodo scelto hanno sempre l'etichetta; con «ponti» anche i primi ponti. */

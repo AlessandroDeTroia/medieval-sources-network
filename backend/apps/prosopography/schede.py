@@ -26,6 +26,7 @@ from apps.prosopography.models import DatoEsterno, Entity, ExternalId
 from apps.prosopography.vista import Vista
 from apps.sources.models import Source, SourceVersion
 from apps.sources.versioni import id_in_uso
+from rfm import azioni
 
 #: chiavi della fonte stessa, non di un archivio di autorità: non contano come identificazione
 SCHEMI_DELLA_FONTE = ("source",)
@@ -374,6 +375,7 @@ def profilo(entity: Entity, senza_rifiutate: bool = False) -> dict:
         relazioni.append({
             "id": f.pk, "tipo": tipo.label if tipo else f.value,
             "lettura": (tipo.label if soggetto else (tipo.inverse_label or tipo.label)) if tipo else f.value,
+            "azione": azioni.descrivi(tipo.code, f.value) if tipo else None,
             "categoria": tipo.core_category if tipo else "", "altro": {"id": altro.pk, "label": altro.label} if altro else None,
             "fonte": f.segment.document.version.source.title, "versione": f.segment.document.version_id,
             "documento": f.segment.document_id, "provenienza": f.provenance, "stato": f.status,

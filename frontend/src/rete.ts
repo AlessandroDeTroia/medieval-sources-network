@@ -119,6 +119,20 @@ export function opacitaLegami(quanti: number, larghezza: number, altezza: number
   const pieni = 90 * Math.min(2.5, Math.max(.5, (larghezza * altezza) / (800 * 500)))
   return Math.max(.08, Math.min(1, Math.sqrt(pieni / Math.max(1, quanti))))
 }
+/** Due colori esadecimali mescolati; se uno non è esadecimale resta il primo. */
+export function mescola(a: string, b: string, quanto: number) {
+  const leggi = (x: string) => /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(x.trim())?.slice(1).map(h => parseInt(h, 16))
+  const x = leggi(a), y = leggi(b)
+  return x && y ? `#${x.map((v, i) => Math.round(v + (y[i] - v) * quanto).toString(16).padStart(2, '0')).join('')}` : a
+}
+/** Un colore per livello, sempre lo stesso: il primo della tavolozza (il rosso delle evidenze) resta ai nodi. I livelli oltre la fine
+ *  della tavolozza riprendono i colori mescolati con l'inchiostro del tema, così due livelli non hanno mai lo stesso. */
+export function coloriDeiLivelli(codici: string[], tavolozza: string[], inchiostro: string): Record<string, string> {
+  return Object.fromEntries(codici.map((k, i) => {
+    const colore = tavolozza[(i + 1) % tavolozza.length]
+    return [k, i + 1 > tavolozza.length ? mescola(colore, inchiostro, .5) : colore]
+  }))
+}
 /** Un colore esadecimale reso trasparente per Sigma, che somma i colori già moltiplicati per la loro opacità. */
 export function velato(colore: string, opacita: number): string {
   const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(colore.trim())

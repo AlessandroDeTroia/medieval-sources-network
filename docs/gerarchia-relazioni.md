@@ -14,12 +14,14 @@ tipo letto nel passo.
 | **parente di** | parente di sangue di; legato per matrimonio a |
 | · **parente di sangue di** | figlio o figlia di; fratello o sorella di; nipote di |
 | · **legato per matrimonio a** | coniuge di; vedova di; affine di |
-| **dipende da (fedeltà o servizio)** | è fedele o vassallo di; è cavaliere di (REQ-ARR-17) |
+| **dipende da (fedeltà o servizio)** | è fedele o vassallo di; è cavaliere di (REQ-ARR-17); giura fedeltà o si sottomette a (REQ-ARR-22) |
+| **si oppone a** | agisce contro; si ribella a, o rompe con; rifiuta la fedeltà a (REQ-ARR-22) |
 | **ha un posto nel gruppo** | appartiene a; è re, duca o capo di (REQ-ARR-17) |
 | **è legato al luogo** | ha autorità sul luogo; possiede o riceve, è presente in (REQ-ARR-23); è detto «de» |
 | · **ha autorità sul luogo** | ha un ufficio in; è signore, conte o marchese di |
 
-«Erede di» sta da sé: «heres» dice chi succede, non che sia un parente.
+«Erede di» sta da sé: «heres» dice chi succede, non che sia un parente. Stanno da sé anche «aiuta o favorisce»,
+«si accorda con», «consiglia, chiede o ordina a» e «si rivolge a» ([relazioni-dalle-cronache.md](relazioni-dalle-cronache.md)).
 
 I raggruppamenti sono scelte editoriali del portale, non categorie delle fonti, e vanno discussi con gli storici. Due sono
 da leggere con cautela:

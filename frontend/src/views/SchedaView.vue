@@ -13,7 +13,7 @@ import {
 import { computed, ref, watch, type Component } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { CITAZIONE, VERSIONE_CITATA } from '../crediti'
-import { STATIC, get, type Entity, type LineaPersona, type Menzione, type Page, type Passo, type ProfiloScheda, type VicinoScheda } from '../api'
+import { STATIC, get, testoAzione, type Entity, type LineaPersona, type Menzione, type Page, type Passo, type ProfiloScheda, type VicinoScheda } from '../api'
 import { usaAttesa } from '../attesa'
 import CambiaTipo from '../components/CambiaTipo.vue'
 import CorreggiUnione from '../components/CorreggiUnione.vue'
@@ -266,7 +266,8 @@ const CATEGORIE: Record<string, string> = {
   parentela: tr('Parentela'), ufficio: tr('Uffici e signorie'), origine: tr('Origine'), politico: tr('politico-istituzionale'),
   feudale: tr('feudale e di dipendenza'), economico: tr('economico e patrimoniale'), ecclesiastico: tr('ecclesiastico'),
   militare: tr('militare'), conflitto: tr('giudiziario e conflittuale'), corrispondenza: tr('corrispondenza'),
-  luoghi: tr('persone e luoghi'), altro: tr('Altre'),
+  luoghi: tr('persone e luoghi'), influenza: tr('influenza (consigli, richieste, ordini)'),
+  comunicazione: tr('comunicazione (lettere, ambascerie, parole)'), altro: tr('Altre'),
 }
 const maiuscola = (s: string) => s.charAt(0).toLocaleUpperCase(LOCALE) + s.slice(1)
 const relazioniPerCategoria = computed(() => {
@@ -484,6 +485,7 @@ const gruppiVicini = computed<{ titolo: string; voci: VicinoScheda[]; classe: st
             <li v-for="r in voci" :key="r.id">
               <span class="lettura">{{ r.lettura }}</span>
               <RouterLink v-if="r.altro" :to="{ name: 'scheda', params: { id: r.altro.id } }">{{ r.altro.label }}</RouterLink>
+              <span v-if="r.azione" class="small">· {{ testoAzione(r.azione) }}</span>
               <span class="muted small">· {{ tr(r.stato) }}<template v-if="inferita(r.provenienza)"> · <Sparkles :size="13" class="inferita" aria-hidden="true" /> {{ tr('inferita') }}</template></span>
               <span v-if="!aperta('lettore')" class="small muted">{{ r.fonte }}</span>
               <RouterLink v-else class="apri small" :to="{ name: 'lettore', params: { version: r.versione }, query: { documento: String(r.documento) } }">{{ r.fonte }} <ArrowUpRight :size="13" aria-hidden="true" /></RouterLink>

@@ -77,6 +77,17 @@
       "assegnabile": false,
       "padre": "legato-al-luogo",
       "significato": "la persona vi esercita un ufficio o ne ha la signoria: due poteri di natura diversa, qui contati insieme"
+    },
+    {
+      "code": "si-oppone-a",
+      "label": "si oppone a",
+      "inverso": "ha contro",
+      "livelli": ["conflitto"],
+      "oggetto": "persona",
+      "simmetrico": false,
+      "assegnabile": false,
+      "padre": null,
+      "significato": "la persona agisce contro un'altra, le si ribella o le rifiuta la fedeltà"
     }
   ],
   "padri": {
@@ -95,6 +106,14 @@
     "signore-di": "autorita-su",
     "possesso-di": "legato-al-luogo",
     "presenza-in": "legato-al-luogo",
-    "origine-da": "legato-al-luogo"
+    "origine-da": "legato-al-luogo",
+    "agisce-contro": "si-oppone-a",
+    "si-ribella-a": "si-oppone-a",
+    "rifiuta-fedelta-a": "si-oppone-a",
+    "giura-fedelta-a": "dipende-da",
+    "favorisce": null,
+    "si-accorda-con": null,
+    "influenza": null,
+    "comunica-con": null
   }
 }

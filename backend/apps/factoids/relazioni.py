@@ -6,7 +6,8 @@ come evento con il luogo di emissione e il destinatario. Tutto ciò che produce 
 certezza; non tocca le menzioni né i dati della fonte.
 
 Legge anche i titoli di una persona che non dicono né luogo né gruppo: fattoidi di attributo, una volta per
-documento, con le regole di ``rfm.titoli`` (REQ-MOD-03).
+documento, con le regole di ``rfm.titoli`` (REQ-MOD-03). Nelle fonti narrative legge anche chi fa che cosa a chi, con il segno
+(REQ-ARR-22, ``rfm.azioni``).
 
 Si può riapplicare: ciò che il modulo (in qualunque sua versione) aveva prodotto e ritrova resta lo
 stesso fattoide, con il suo numero, così le anomalie che lo nominano valgono ancora; ciò che non
@@ -30,9 +31,9 @@ from django.db import transaction
 from apps.factoids import date_dei_fatti
 from apps.factoids.models import Event, Factoid, Provenance, RelationType, ReviewStatus
 from apps.prosopography.models import Entity
-from apps.sources.models import Document, Segment, SourceVersion
+from apps.sources.models import Document, Segment, Source, SourceVersion
+from rfm import azioni, titoli
 from rfm import relazioni as regole
-from rfm import titoli
 from rfm.avanzamento import ciclo
 
 TIPO_ATTO = "atto"
@@ -42,7 +43,8 @@ DALLA_FONTE = "marcata dalla fonte"
 
 
 #: ciò che il modulo riscrive su un fattoide non rivisto che ritrova
-AGGIORNATI = ["subject_id", "obj_id", "event_id", "not_before", "not_after", "date_cert", "date_origine", "resp", "cert"]
+AGGIORNATI = ["subject_id", "obj_id", "event_id", "not_before", "not_after", "date_cert", "date_origine", "resp", "cert",
+              "sign"]
 
 
 def resp_di(cfg: dict) -> str:
@@ -185,6 +187,14 @@ def applica(version: SourceVersion, path: str | Path = regole.CONFIG) -> dict:
                          not_before=None if a.passato else doc.date_not_before, not_after=doc.date_not_after,
                          date_cert=doc.date_cert or "", provenance=Provenance.INFERENCE, resp=resp, cert=a.certezza), a.regola)
 
+    def azione(seg: Segment, x: azioni.Azione) -> None:
+        doc = seg.document
+        aggiungi(Factoid(kind=Factoid.Kind.RELATION, segment=seg, subject_id=x.soggetto, obj_id=x.oggetto,
+                         relation_type=tipi[x.tipo], value=x.valore, sign=x.segno,
+                         not_before=doc.date_not_before, not_after=doc.date_not_after, date_cert=doc.date_cert or "",
+                         provenance=Provenance.INFERENCE, resp=resp, cert=x.certezza), "azioni")
+
+    narrativa = version.source.kind == Source.Kind.NARRATIVA     # negli atti le stesse parole sono formule, non racconto
     segmenti = (Segment.objects.filter(document__version=version).select_related("document")
                 .prefetch_related("mentions").order_by("document_id", "index"))
     per_documento: dict[int, list[tuple[Segment, list[regole.M]]]] = {}
@@ -199,6 +209,10 @@ def applica(version: SourceVersion, path: str | Path = regole.CONFIG) -> dict:
         asserzioni = regole.asserzioni_segmento(seg.text, ms, cfg)
         for a in asserzioni:
             relazione(seg, a)
+        if narrativa:
+            for x in azioni.azioni(seg.text, ms):
+                if scheda(x.soggetto) != scheda(x.oggetto):          # due voci della fonte per la stessa persona
+                    azione(seg, x)
         # titoli senza luogo né gruppo (REQ-MOD-03); quelli che una relazione dice già non si ripetono
         for t in titoli.titoli_segmento(seg.text, ms, asserzioni):
             if (chi := (seg.document_id, scheda(t.soggetto), t.valore)) in detti:
