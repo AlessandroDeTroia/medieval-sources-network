@@ -77,17 +77,31 @@ def _resp(modulo: str, versione: str) -> str:
     return f"{modulo} {versione}"
 
 
+def resp_dei_nomi() -> str:
+    return _resp(NOME, non_marcate.VERSIONE)
+
+
+def resp_delle_date() -> str:
+    return _resp(NOME, date_nel_testo.VERSIONE)
+
+
+def opzioni_delle_date(op: dict) -> dict:
+    return {"anno_minimo": int(op["anno_minimo"]), "anno_massimo": int(op["anno_massimo"]), "stile": op["stile_indizione"],
+            "stile_anno": op["stile_anno"]}
+
+
 @transaction.atomic
-def nomi(versione, segmenti) -> dict:
-    """Menzioni inferite per i nomi noti non marcati nei passi della versione."""
+def nomi(versione, segmenti, documenti: list[int] | None = None) -> dict:
+    """Menzioni inferite per i nomi noti non marcati nei passi della versione, o dei soli ``documenti`` (REQ-AGG-04)."""
     diz = dizionario()
-    resp = _resp(NOME, non_marcate.VERSIONE)
-    rifatte = Mention.objects.filter(segment__document__version=versione, resp__startswith=f"{NOME} ",
+    resp = resp_dei_nomi()
+    qui = {"segment__document__version": versione} if documenti is None else {"segment__document__in": documenti}
+    rifatte = Mention.objects.filter(**qui, resp__startswith=f"{NOME} ",
                                      status=ReviewStatus.UNREVIEWED).delete()[1].get("factoids.Mention", 0)
     occupati: dict[int, list[tuple[int, int]]] = defaultdict(list)
     rifiutati: dict[int, list[tuple[int, int, int]]] = defaultdict(list)     # stesso tratto, stessa scheda: non torna
     canon = _canoniche()
-    for seg, a, b, e, stato in (Mention.objects.filter(segment__document__version=versione)
+    for seg, a, b, e, stato in (Mention.objects.filter(**qui)
                                 .values_list("segment_id", "start", "end", "entity_id", "status")):
         if stato == ReviewStatus.REJECTED:
             rifiutati[seg].append((a, b, canon.get(e, e)))
@@ -107,13 +121,15 @@ def nomi(versione, segmenti) -> dict:
 
 
 @transaction.atomic
-def date(versione, segmenti, anno_minimo: int, anno_massimo: int, stile: str, stile_anno: str = stili_anno.AUTO) -> dict:
-    """Proposte di data per le date scritte e non marcate nei passi della versione."""
-    resp = _resp(NOME, date_nel_testo.VERSIONE)
-    rifatte, _ = DataNelTesto.objects.filter(segmento__document__version=versione, stato=DataNelTesto.Stato.PROPOSTA).delete()
+def date(versione, segmenti, anno_minimo: int, anno_massimo: int, stile: str, stile_anno: str = stili_anno.AUTO,
+         documenti: list[int] | None = None) -> dict:
+    """Proposte di data per le date scritte e non marcate nei passi della versione, o dei soli ``documenti``."""
+    resp = resp_delle_date()
+    qui = {"segmento__document__version": versione} if documenti is None else {"segmento__document__in": documenti}
+    rifatte, _ = DataNelTesto.objects.filter(**qui, stato=DataNelTesto.Stato.PROPOSTA).delete()
     decise: dict[int, list[tuple[int, int]]] = defaultdict(list)
     rifiutate: dict[int, list[tuple[int, int, str, str]]] = defaultdict(list)   # stesso tratto, stessa data: non torna
-    for seg, a, b, stato, nb, na, ev in (DataNelTesto.objects.filter(segmento__document__version=versione)
+    for seg, a, b, stato, nb, na, ev in (DataNelTesto.objects.filter(**qui)
                                          .values_list("segmento_id", "start", "end", "stato", "not_before", "not_after",
                                                       "evidenza")):
         if stato == DataNelTesto.Stato.RIFIUTATA:
@@ -167,8 +183,7 @@ def cerca(lavoro: Arricchimento) -> dict:
             esito["nomi_nuovi"] = proponi(versione, segmenti, lavoro.avviato_da, float(op["precisione_minima"]))
         fase("date nei passi")
         if op["date"]:
-            esito["date"] = date(versione, segmenti, int(op["anno_minimo"]), int(op["anno_massimo"]), op["stile_indizione"],
-                                 op["stile_anno"])
+            esito["date"] = date(versione, segmenti, **opzioni_delle_date(op))
     return esito
 
 

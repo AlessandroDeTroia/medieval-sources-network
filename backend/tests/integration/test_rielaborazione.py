@@ -42,7 +42,7 @@ def test_rielaborazione_conserva_decisioni_stati_esito_e_coreferenza(versione, s
     anomalie_prima = Anomaly.objects.filter(version=versione).count()
     menzioni_prima = Mention.objects.filter(segment__document__version=versione).count()
 
-    r = rielabora_versione(versione)
+    r = rielabora_versione(versione, completa=True)
 
     versione.refresh_from_db()
     assert r["prima"]["menzioni"] == menzioni_prima and r["dopo"]["menzioni"] == menzioni_prima
@@ -58,7 +58,7 @@ def test_rielaborazione_conserva_decisioni_stati_esito_e_coreferenza(versione, s
     assert versione.meta["rielaborata_il"] == r["quando"] and versione.meta["rielaborazioni"] == [r]
     assert versione.runs.filter(trigger=ValidationRun.Trigger.REPROCESS).count() == 1
     # una seconda rielaborazione si aggiunge alla storia
-    rielabora_versione(versione)
+    rielabora_versione(versione, completa=True)
     versione.refresh_from_db()
     assert len(versione.meta["rielaborazioni"]) == 2
 
@@ -77,7 +77,7 @@ def test_rielaborazione_applica_la_lettura_nuova(versione, settings, tmp_path):
     originale = info.factory
     info.factory = lambda: TextorConnector(cfg / "textor.json")
     try:
-        r = rielabora_versione(versione)
+        r = rielabora_versione(versione, completa=True)
     finally:
         info.factory = originale
     assert r["dopo"]["menzioni"] == r["prima"]["menzioni"] - 2           # Luceriam, Fogia
@@ -87,7 +87,9 @@ def test_rielaborazione_applica_la_lettura_nuova(versione, settings, tmp_path):
 @pytest.mark.req("REQ-ARR-05")
 def test_comando(versione, capsys):
     call_command("rielabora_versione", str(versione.pk))
-    assert f"cronaca-prova v{versione.pk} (textor 0.3.0): documenti 2 → 2" in capsys.readouterr().out
+    assert f"cronaca-prova v{versione.pk} (textor 0.3.0): documenti 2 → 2 (0 rifatti, 2 uguali)" in capsys.readouterr().out
+    call_command("rielabora_versione", str(versione.pk), "--completa")
+    assert "(2 rifatti, 0 uguali)" in capsys.readouterr().out
     call_command("rielabora_versione", "--fonte", "cronaca-prova")
     call_command("rielabora_versione", "--tutte")
     with pytest.raises(CommandError, match="indicare"):

@@ -114,7 +114,7 @@ def test_una_convalida_che_la_fonte_smentisce_aspetta_una_scelta(v, nuova, ammin
         decidi(c, amministratore, False, "ripenso")
     # la scelta resta riportando di nuovo, rileggendo e nella versione dopo, se la fonte lì non cambia ancora
     conservazione.riporta(v, w)
-    rielabora_versione(w)
+    rielabora_versione(w, completa=True)
     assert stato(menzione(w)) == ("Iacopo", ReviewStatus.CORRECTED)
     x = nuova(ALTRO, nome="terza")
     assert stato(menzione(x)) == ("Iacopo", ReviewStatus.CORRECTED) and Conflitto.objects.count() == 1
@@ -125,7 +125,7 @@ def test_una_convalida_che_la_fonte_smentisce_aspetta_una_scelta(v, nuova, ammin
     assert [f["label"] for f in c.fonte_prima] == ["Corrado Capece"]
     decidi(c, amministratore, False, "ha ragione il curatore")
     assert stato(menzione(y)) == ("Riccardo de Trentenaria", ReviewStatus.VALIDATED)
-    rielabora_versione(y)
+    rielabora_versione(y, completa=True)
     assert stato(menzione(y)) == ("Riccardo de Trentenaria", ReviewStatus.VALIDATED)
 
 
@@ -136,7 +136,7 @@ def test_seguita_la_fonte_il_conflitto_non_torna(v, nuova, amministratore):
     decidi(Conflitto.objects.get(), amministratore, False, "il curatore ha controllato")
     assert stato(menzione(w)) == ("Corrado Capece", ReviewStatus.VALIDATED)
     conservazione.riporta(v, w)
-    rielabora_versione(w)
+    rielabora_versione(w, completa=True)
     conservazione.riporta(v, w)
     assert stato(menzione(w)) == ("Corrado Capece", ReviewStatus.VALIDATED)
     assert Conflitto.objects.count() == 1 and not LavoroNonRitrovato.objects.exists()
@@ -151,7 +151,7 @@ def test_la_fonte_non_marca_piu_le_parole(v, nuova, amministratore):
     decidi(c, amministratore, True, "è comunque lui")
     m = menzione(w)
     assert stato(m) == ("Iacopo", ReviewStatus.VALIDATED) and m.provenance == Provenance.INTERPRETATION and "admin" in m.resp
-    rielabora_versione(w)
+    rielabora_versione(w, completa=True)
     assert stato(menzione(w)) == ("Iacopo", ReviewStatus.VALIDATED) and Conflitto.objects.count() == 1
 
 
@@ -170,7 +170,7 @@ def test_un_conflitto_aperto_passa_alla_versione_dopo(v, nuova):
 def test_un_conflitto_aperto_segue_il_passo_in_una_rilettura(v, nuova, amministratore):
     convalida(v)
     w = nuova(ALTRO)
-    rielabora_versione(w)
+    rielabora_versione(w, completa=True)
     c = Conflitto.objects.get()
     assert c.segmento.document.version_id == w.pk and c.segmento.text[c.start:c.end] == "Iacobi"
     decidi(c, amministratore, True, "è lui")
@@ -187,13 +187,13 @@ def test_la_fonte_cambia_dove_una_proposta_accettata_la_corregge(v, nuova, ammin
     assert [[f["label"] for f in x] for x in (c.fonte_prima, c.fonte_ora)] == [["Iacopo"], ["Corrado Capece"]]
     assert stato(menzione(w)) == ("Corradino", ReviewStatus.VALIDATED)                               # intanto vale la correzione
     conservazione.riporta(v, w)
-    rielabora_versione(w)
+    rielabora_versione(w, completa=True)
     assert Conflitto.objects.filter(stato="da decidere").count() == 1
     decidi(Conflitto.objects.get(), amministratore, False, "ha ragione il curatore")
     assert stato(menzione(w)) == ("Corrado Capece", ReviewStatus.VALIDATED)
     p.refresh_from_db()
     assert p.stato == PropostaMenzione.Stato.RIFIUTATA and "ha ragione il curatore" in p.motivazione
-    rielabora_versione(w)                                                   # la proposta non torna
+    rielabora_versione(w, completa=True)                                                   # la proposta non torna
     assert stato(menzione(w)) == ("Corrado Capece", ReviewStatus.VALIDATED)
 
 
@@ -202,7 +202,7 @@ def test_tenuta_la_correzione_non_si_richiede(v, nuova, amministratore):
     marca(v, amministratore, "Iacobi", "Corradino")
     w = nuova(ALTRO)
     decidi(Conflitto.objects.get(), amministratore, True, "resta Corradino")
-    rielabora_versione(w)
+    rielabora_versione(w, completa=True)
     x = nuova(ALTRO, nome="terza")
     assert stato(menzione(w)) == stato(menzione(x)) == ("Corradino", ReviewStatus.VALIDATED) and Conflitto.objects.count() == 1
 

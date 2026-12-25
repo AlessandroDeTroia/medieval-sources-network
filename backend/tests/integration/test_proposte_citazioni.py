@@ -138,7 +138,7 @@ def test_errori_varianti_e_rielaborazione(versione, client_studioso, client_ammi
     p = PropostaMenzione.objects.get()
     client_amministratore.post(f"{url}{p.pk}/esito/", {"esito": "accettata"}, format="json")
     # rielaborando la versione la marcatura accettata torna sul nuovo passo
-    voce = rielabora_versione(versione)
+    voce = rielabora_versione(versione, completa=True)
     assert voce["proposte_citazioni"] == {"riapplicate": 1, "non_ritrovate": []}
     s2 = passo(versione, "Galvanus")
     assert s2.pk != s.pk
