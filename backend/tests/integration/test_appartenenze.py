@@ -223,10 +223,9 @@ def _altra_versione(fonte, tmp_path, cambia):
 
 def test_indizi_ed_eventi_seguono_il_passo_in_una_rilettura(v, client_amministratore, gervasio, ordine, battaglia, relazione):
     m = nuova(client_amministratore, gervasio, ordine, indizio={"fattoide": relazione.pk})
-    prima = Indizio.objects.get().segment_id
     rielabora_versione(v)
     i = Indizio.objects.get()
-    assert i.segment_id not in (None, prima) and i.fattoide_id == relazione.pk
+    assert i.segment.document.version_id == v.pk and i.fattoide.segment_id == i.segment_id
     ora = client_amministratore.get(URL, {"scheda": gervasio.pk}).json()[0]
     assert (ora["id"], ora["sostegno"]) == (m["id"], "dichiarata")
     e = client_amministratore.get(EVENTI, {"scheda": gervasio.pk}).json()
