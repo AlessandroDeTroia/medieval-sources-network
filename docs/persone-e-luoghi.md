@@ -22,10 +22,10 @@ provenienza e certezza. I tipi previsti sono:
 | Tipo | Esempio | Da dove viene |
 |---|---|---|
 | **citati insieme** | persona e luogo nella stessa frase o nello stesso atto | co-presenza nel testo |
-| **presenza** | luogo di emissione di un atto, battaglia, assedio, soggiorno | oggi solo le presenze dei sovrani dai Regesta Imperii, dato esterno; dalle fonti (datazione topica, «apud», «in castris», eventi) prevista |
+| **presenza** | luogo di emissione di un atto, battaglia, assedio, soggiorno | modulo delle relazioni (`presenza-in`): «apud», «in obsidione», verbi di soggiorno e arrivo, chi dà l'atto nella datazione; per i sovrani anche i Regesta Imperii, dato esterno |
 | **ufficio o giurisdizione** | giustiziere di Capitanata, castellano di Lucera | modulo delle relazioni (`ufficio-in`) |
 | **signoria** | conte di Acerra, signore di un castello | modulo delle relazioni (`signore-di`) |
-| **possesso** | feudo, casale, beni | concessioni, inventari, cedole (previsto) |
+| **possesso** | feudo, casale, beni | modulo delle relazioni (`possesso-di`): concessioni e tenute; inventari e cedole no |
 | **origine** | «de Luceria», «natus in» | modulo delle relazioni (`origine-da`) |
 
 Il tipo cambia la lettura. I luoghi di **presenza** di una persona raccontano i suoi spostamenti; i luoghi **citati
@@ -98,7 +98,7 @@ Pseudo-Iamsilla, con i soli legami «citati insieme».
 
 ## Com'è oggi
 
-*Stato al 23 dicembre 2026.*
+*Stato al 25 dicembre 2026.*
 
 **Gli stessi filtri del grafo** (REQ-ANA-33). Luoghi, legami e conteggi della mappa seguono ciò che il grafo mostra:
 
@@ -129,7 +129,7 @@ meno citati sono disegnati sopra, con un bordo chiaro, e il clic ha qualche pixe
   vocabolario (`rfm/config/relazioni.json`, campo `significato`), non nel codice dell'interfaccia; la presenza dei
   Regesta è segnata come dato esterno;
 - ogni luogo ha **sempre** il colore del legame acceso **che dice di più** (REQ-ANA-37), nell'ordine presenza, ufficio,
-  signoria, origine, poi gli altri tipi dichiarati, infine la co-presenza. Prima i colori comparivano solo dopo aver scelto
+  signoria, possesso, origine, poi gli altri tipi dichiarati, infine la co-presenza. Prima i colori comparivano solo dopo aver scelto
   una persona, e senza scelta tutti i luoghi erano blu. «Citati insieme» ha ora il blu dei luoghi, perché sono quasi tutti;
   gli altri tipi, pochi, hanno tinte lontane dal blu e stanno sopra. Li distingue il colore, non la grandezza:
   tra luoghi solo citati restano tutti piccoli, perché un luogo molto citato come la Sicilia, disegnato sopra, copriva i
@@ -139,7 +139,7 @@ meno citati sono disegnati sopra, con un bordo chiaro, e il clic ha qualche pixe
 - un clic sullo sfondo della mappa toglie la scelta, come nel grafo;
 - scelto un luogo, nel grafo restano accese le persone legate con i tipi accesi, e il pannello le elenca con i loro
   tipi, anche quando non sono disegnate nel grafo (il nome arriva con la risposta);
-- un luogo legato solo da un ufficio, una signoria, un'origine o una presenza entra sulla mappa anche se nessuno lo
+- un luogo legato solo da un ufficio, una signoria, un possesso, un'origine o una presenza entra sulla mappa anche se nessuno lo
   cita insieme a una persona;
 - le note della mappa (il pulsante «i» sotto lo zoom) dicono che cosa resta fuori: i luoghi legati senza coordinate, e i legami trovati dal modulo delle
   relazioni che aspettano ancora una revisione, con un pulsante per includere le menzioni inferite;
@@ -201,8 +201,12 @@ sovrano: non rifiutate, collegate a un luogo del portale, e solo per i sovrani c
 le filtra per data. Valgono gli avvisi del modulo sulla licenza dei dati di Müller-Crepon e coautori
 (`docs/regesta-imperii.md`).
 
-**Che cosa manca.** Il possesso e la presenza letta dalle fonti (luogo di emissione con l'autore dell'atto,
-battaglie, soggiorni) non sono ancora assegnati; i percorsi sulla mappa (REQ-ANA-24) e la rete a due modi con
+**Possesso e presenza dalle fonti** (dal 25 dicembre 2026). Il modulo delle relazioni assegna anche `possesso-di` e
+`presenza-in`, con regole e misure in `docs/relazioni-dalle-fonti.md`. Sulla mappa la presenza letta nel passo e quella dei
+Regesta Imperii restano due voci distinte, perché la seconda è un dato esterno. Il sovrano in nome del quale l'atto è scritto
+non riceve una presenza dal luogo di emissione: la riceve chi dà l'atto («per manus»), con certezza media.
+
+**Che cosa manca.** I percorsi sulla mappa (REQ-ANA-24) e la rete a due modi con
 le sue misure (REQ-ANA-23) sono previsti.
 
 **API.** `GET /api/esplora/` restituisce `legami_luoghi`: `tipi` (codice, etichetta, significato, origine,

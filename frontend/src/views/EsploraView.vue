@@ -483,7 +483,7 @@ const legamiPL = computed(() => {
   const chi = personeInVista.value
   return legamiPersonaLuogo(collegamenti.value).filter(([p, , w]) => w >= vista.pesoMinimo && (!chi || chi.has(p)))
 })
-// Tipi di legame persona–luogo (REQ-ARR-23, REQ-UI-15): oltre ai «citati insieme», uffici, signorie, origine e presenze,
+// Tipi di legame persona–luogo (REQ-ARR-23, REQ-UI-15): oltre ai «citati insieme», uffici, signorie, possessi, origine e presenze,
 // ognuno con il suo colore e il suo significato scritto; si accendono e si spengono dalla legenda sopra la mappa.
 const legamiTipizzati = computed(() => {
   const tutti = result.value?.legami_luoghi?.legami ?? [], chi = personeInVista.value
@@ -504,7 +504,7 @@ const coloriTipiLuogo = computed<Record<string, string>>(() => {
   return Object.fromEntries(tipiLuogo.value.map((t, i) => [t.codice, i === 0 ? cssVar('--place', '#1d5b7a') : tavolozza[TINTE_TIPI[(i - 1) % TINTE_TIPI.length] % tavolozza.length]]))
 })
 /** Posti nella tavolozza del tema: rosso, ocra, verde, viola, poi le altre; il secondo è il blu dei luoghi. */
-const TINTE_TIPI = [3, 0, 2, 4, 5, 6, 7]
+const TINTE_TIPI = [3, 0, 2, 4, 6, 5, 7]
 function alternaTipoLuogo(codice: string) {
   const accesi = new Set(tipiLuogoAccesi.value)
   if (accesi.has(codice)) accesi.delete(codice)
@@ -1639,7 +1639,7 @@ onBeforeUnmount(() => {
                 <p v-if="luoghiSenzaPersone.length" class="senza-persone"><span class="campione" :style="{ background: coloreSenzaPersone }" aria-hidden="true"></span>{{ tr('{0} senza persone {1}', { 0: volte(luoghiSenzaPersone.length, tr('luogo citato'), tr('luoghi citati')), 1: UNIT_LABEL[q.unita] }) }}</p>
                 <PerSaperneDiPiu v-if="significatiAccesi.length" class="significati-mappa">
                   <p v-if="conReteLuoghi" class="significato-rete-luoghi"><strong>{{ tr('Rete tra luoghi') }}</strong>{{ tr('. {SIGNIFICATO_RETE_LUOGHI} Chi è legato a molti luoghi li unisce tutti tra loro: per questo si parte dai legami con più persone in comune. Una regione è disegnata come un punto.', { SIGNIFICATO_RETE_LUOGHI }) }}</p>
-                  <p>{{ tr('Un luogo legato in più modi ha il colore del legame che dice di più: presenza, ufficio, signoria, origine, poi la citazione.') }}</p>
+                  <p>{{ tr('Un luogo legato in più modi ha il colore del legame che dice di più: presenza, ufficio, signoria, possesso, origine, poi la citazione.') }}</p>
                   <ul class="significati">
                     <li v-for="t in significatiAccesi" :key="t.codice"><strong>{{ t.etichetta }}</strong>: {{ t.significato }}<template
                       v-if="t.origine === 'esterno'">{{ ' ' }}<span class="esterno">{{ tr('dato esterno') }}</span></template></li>
