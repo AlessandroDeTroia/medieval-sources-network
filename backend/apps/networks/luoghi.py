@@ -70,7 +70,7 @@ def raccogli(versions, p: dict) -> dict:
     periodo = period_bounds(spec.filters)
     vista = p["vista"]
     _, vocab = vocabolario()
-    tipi_luogo = {c: t for c, t in vocab.items() if t.get("oggetto") == "luogo"}
+    tipi_luogo = {c: t for c, t in vocab.items() if t.get("oggetto") == "luogo" and not t.get("generale")}
     soggetti = [k for k in p["tipi"] if k != "place"] or ["person"]
 
     conta: dict[tuple, list] = {}

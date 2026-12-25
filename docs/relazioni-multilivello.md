@@ -48,7 +48,7 @@ esempio «ha un ufficio in» sta in «politico-istituzionale» e in «persone e 
   Esempio delle prove: «Riccardus, heredes Iacobi». La formula non legge «heredes» dopo una virgola, perché negli
   elenchi apre di solito un'altra voce; lo studioso che legge il passo può aggiungere la relazione.
 
-API: `GET /api/relazioni/` (filtri `stato`, `livello`, `tipo`, `fonte`, `entita`, `origine`), `POST /api/relazioni/`
+API: `GET /api/relazioni/` (filtri `stato`, `livello`, `tipo`, che comprende i più specifici, `fonte`, `entita`, `origine`), `POST /api/relazioni/`
 e `POST /api/relazioni/{id}/decidi/` (solo amministratori), `GET /api/livelli/` per il vocabolario.
 
 ## Le misure

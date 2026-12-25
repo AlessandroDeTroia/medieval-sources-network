@@ -39,7 +39,8 @@ from django.db.models.functions import Coalesce
 from django.utils import timezone
 
 from apps.factoids import citazioni, multilivello
-from apps.factoids.models import Conflitto, Factoid, PropostaMenzione, RelationType, ReviewStatus
+from apps.factoids.models import Conflitto, Factoid, PropostaMenzione, ReviewStatus
+from apps.factoids.relazioni import tipo_del_vocabolario
 from apps.prosopography.models import DatoEsterno, Entity, Proposta
 from apps.prosopography.vista import Vista, applica_proposta
 from apps.prosopography.wikidata import decidi as decidi_dato
@@ -326,7 +327,7 @@ class Decisione:
         if esito == "correggi" and data_corretta is None:
             if not self.tipo_relazione:
                 raise DatiNonValidi("per correggere serve il tipo di relazione giusto")
-            self.rt = RelationType.objects.filter(code=self.tipo_relazione).first()
+            self.rt = tipo_del_vocabolario(self.tipo_relazione)
             if self.rt is None:
                 raise DatiNonValidi(f"tipo di relazione sconosciuto: {self.tipo_relazione}")
 

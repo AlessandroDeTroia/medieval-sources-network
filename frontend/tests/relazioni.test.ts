@@ -9,6 +9,7 @@ import * as api from '../src/api'
 import LivelliRelazioni from '../src/components/LivelliRelazioni.vue'
 import NuovaRelazione from '../src/components/NuovaRelazione.vue'
 import { azzeraSessione, sessione } from '../src/sessione'
+import { inGerarchia } from '../src/tipi-relazione'
 import { monta } from './aiuti'
 
 const get = api.get as unknown as ReturnType<typeof vi.fn>
@@ -17,9 +18,9 @@ const post = api.post as unknown as ReturnType<typeof vi.fn>
 const VOC: api.Vocabolario = {
   livelli: [{ codice: 'parentela', etichetta: 'parentela e matrimonio' }, { codice: 'politico', etichetta: 'politico-istituzionale' },
     { codice: 'copresenza', etichetta: 'co-presenza nel testo' }],
-  tipi: [{ codice: 'figlio-di', etichetta: 'figlio o figlia di', inverso: 'genitore di', livelli: ['parentela'], oggetto: 'persona', simmetrico: false },
-    { codice: 'fratello-di', etichetta: 'fratello o sorella di', inverso: 'fratello o sorella di', livelli: ['parentela'], oggetto: 'persona', simmetrico: true },
-    { codice: 'ufficio-in', etichetta: 'ha un ufficio in', inverso: 'è sede dell\'ufficio di', livelli: ['politico', 'luoghi'], oggetto: 'luogo', simmetrico: false }],
+  tipi: [{ codice: 'figlio-di', etichetta: 'figlio o figlia di', inverso: 'genitore di', livelli: ['parentela'], oggetto: 'persona', simmetrico: false, padre: null, generale: false, assegnabile: true },
+    { codice: 'fratello-di', etichetta: 'fratello o sorella di', inverso: 'fratello o sorella di', livelli: ['parentela'], oggetto: 'persona', simmetrico: true, padre: null, generale: false, assegnabile: true },
+    { codice: 'ufficio-in', etichetta: 'ha un ufficio in', inverso: 'è sede dell\'ufficio di', livelli: ['politico', 'luoghi'], oggetto: 'luogo', simmetrico: false, padre: null, generale: false, assegnabile: true }],
   regole: { 'fratelli-per-genitore-comune': 'A figlio di P e B figlio di P: A e B fratelli' },
 }
 const livello = (codice: string, etichetta: string, legami: number, origini: Record<string, number>): api.MisureLivello => ({
@@ -114,6 +115,26 @@ describe('Livelli delle relazioni in Esplora', () => {
     expect(get).toHaveBeenLastCalledWith('multilivello/', { copresenza: '0', esterni: 'no', deduzioni: '1' })
     expect(wrapper.text()).toContain('Dedotte (1)')
     expect(wrapper.text()).toContain('Manfredi – Corrado: fratelli')
+  })
+})
+
+describe('Tipi di relazione in gerarchia (REQ-MOD-05)', () => {
+  const tipo = (codice: string, padre: string | null, assegnabile = true): api.TipoRelazione =>
+    ({ codice, etichetta: codice, inverso: codice, livelli: ['parentela'], oggetto: 'persona', simmetrico: false, padre, generale: !assegnabile, assegnabile })
+  it('REQ-MOD-05 ogni tipo segue il suo padre; un padre che manca dall\'elenco non fa sparire il tipo', () => {
+    const t = [tipo('figlio-di', 'consanguineo-di'), tipo('erede-di', null), tipo('consanguineo-di', 'parente-di'), tipo('parente-di', null), tipo('fedele-di', 'assente')]
+    expect(inGerarchia(t).map(x => [x.codice, x.profondita])).toEqual([['erede-di', 0], ['parente-di', 0], ['consanguineo-di', 1], ['figlio-di', 2], ['fedele-di', 0]])
+  })
+  it('REQ-MOD-05 il riquadro «Livelli» conta i tipi di un livello, i generali sopra i più specifici', async () => {
+    const riga = (codice: string, etichetta: string, profondita: number, coppie: number): api.TipoContato =>
+      ({ codice, etichetta, padre: null, profondita, generale: profondita < 2, coppie })
+    get.mockResolvedValue({ ...MULTI, livelli: MULTI.livelli.map(l => l.codice === 'parentela' ? { ...l, gerarchia: [
+      riga('parente-di', 'parente di', 0, 3), riga('consanguineo-di', 'parente di sangue di', 1, 3), riga('figlio-di', 'figlio o figlia di', 2, 2), riga('nipote-di', 'nipote di', 2, 2)] } : l) })
+    const { wrapper } = await monta(LivelliRelazioni, { parametri: {} })
+    await flushPromises()
+    expect(wrapper.findAll('tr.tipo').map(r => r.text())).toEqual(
+      ['parente di 3', 'parente di sangue di 3', 'figlio o figlia di 2', 'nipote di 2'])
+    expect(wrapper.text()).toContain('può essere minore della loro somma')
   })
 })
 

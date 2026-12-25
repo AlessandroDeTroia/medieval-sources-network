@@ -4,6 +4,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { get, post, type Mention, type Relazione, type TipoRelazione, type Vocabolario } from '../api'
+import { inGerarchia } from '../tipi-relazione'
 
 const props = defineProps<{ segmento: number; soggetto: Mention; menzioni: Mention[] }>()
 const emit = defineEmits<{ aggiunta: [r: Relazione] }>()
@@ -26,7 +27,7 @@ const altre = computed(() => {
   return props.menzioni.filter(m => m.entity !== props.soggetto.entity && !viste.has(m.entity) && viste.add(m.entity))
 })
 const scelta = computed(() => altre.value.find(m => m.entity === oggetto.value))
-const tipiAdatti = computed(() => tipi.value.filter(t => !scelta.value || (t.oggetto === 'luogo') === (scelta.value.kind === 'place')))
+const tipiAdatti = computed(() => inGerarchia(tipi.value.filter(t => t.assegnabile !== false)).filter(t => !scelta.value || (t.oggetto === 'luogo') === (scelta.value.kind === 'place')))
 
 async function aggiungi() {
   errore.value = ''; occupato.value = true

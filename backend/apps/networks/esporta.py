@@ -87,6 +87,8 @@ def _stratifica(g: nx.Graph, stato: dict, strati: dict) -> None:
     pesi = stato["pesi"]
     g.graph["livelli"] = [*stato["accesi"], *([livelli.COPRESENZA] if stato["copresenza"] else [])]
     g.graph["pesi_dei_livelli"] = "; ".join(f"{k}: {pesi.get(k, 1):g}" for k in g.graph["livelli"])
+    if stato["relazioni"]:                              # livelli ristretti a un tipo e ai più specifici (REQ-MOD-05)
+        g.graph["relazioni_dei_livelli"] = "; ".join(f"{k}: {t}" for k, t in stato["relazioni"].items())
     g.graph["livelli_dei_tipi"] = {k: t["livelli"] for k, t in vocabolario()[1].items()}
     for r in strati["archi"]:
         g[r["a"]][r["b"]].update({k: r[k] for k in ("strati", "tipi", "origini", "certezze", "validato")})

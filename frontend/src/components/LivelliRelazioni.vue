@@ -66,11 +66,18 @@ const divisi = computed(() => comunita.value ? divisiNotevoli(comunita.value) : 
         <table class="per-livello"><caption class="sr-only">{{ tr('Legami per livello') }}</caption>
           <thead><tr><th>{{ tr('Livello') }}</th><th class="num">{{ tr('legami') }}</th><th class="num">{{ tr('nodi') }}</th><th>{{ tr('da dove') }}</th></tr></thead>
           <tbody>
-            <tr v-for="l in pieni" :key="l.codice">
-              <td>{{ l.etichetta }}</td><td class="num">{{ num(l.legami) }}</td><td class="num">{{ num(l.nodi) }}</td>
-              <td class="small muted">{{ origini(l.origini) }}</td></tr>
+            <template v-for="l in pieni" :key="l.codice">
+              <tr>
+                <td>{{ l.etichetta }}</td><td class="num">{{ num(l.legami) }}</td><td class="num">{{ num(l.nodi) }}</td>
+                <td class="small muted">{{ origini(l.origini) }}</td></tr>
+              <template v-if="(l.gerarchia?.length ?? 0) > 1">
+                <tr v-for="t in l.gerarchia" :key="t.codice" class="tipo small">
+                  <td colspan="4" :style="{ paddingLeft: `${t.profondita + 1.2}rem` }">{{ t.etichetta }} <strong>{{ num(t.coppie) }}</strong></td></tr>
+              </template>
+            </template>
           </tbody>
         </table>
+        <p v-if="pieni.some(l => (l.gerarchia?.length ?? 0) > 1)" class="muted small">{{ tr('Un tipo generale comprende quelli rientrati sotto di esso e conta ogni coppia una volta sola: il suo numero può essere minore della loro somma.') }}</p>
         <p v-if="vuoti.length" class="muted small">{{ tr('Senza legami: {0}.', { 0: vuoti.join(', ') }) }}</p>
         <p v-if="dati.inferenze_incluse" class="small">{{ tr('Comprese {0} relazioni non ancora riviste.', { 0: num(dati.inferenze_incluse) }) }}</p>
 
@@ -141,6 +148,7 @@ const divisi = computed(() => comunita.value ? divisiNotevoli(comunita.value) : 
 .opzioni label { margin: 0; font-size: .85rem; }
 .avvertenze { padding-left: 1rem; color: var(--warn, #8a5a00); }
 .per-livello { width: 100%; font-size: .9rem; }
+tr.tipo td { color: var(--muted); border: 0; padding-top: 0; padding-bottom: .15rem; }
 .gruppi-livelli { list-style: none; padding: 0; margin: .3rem 0; font-size: .9rem; }
 .gruppi-livelli li + li { margin-top: .35rem; }
 .link { background: transparent; border: 0; padding: 0; min-height: 0; color: var(--link); cursor: pointer; text-align: left; font: inherit; }
