@@ -42,6 +42,7 @@ Sono state esaminate cinque esportazioni: Pseudo Iamsilla, Saba Malaspina, Pier 
 | Nomi | solo figli diretti del paragrafo | anche annidati in `seg`, `lem`, `quote` o in un altro nome |
 | Apparato | il testo delle varianti finiva nel testo | si tiene il lemma, varianti e note restano fuori |
 | Gruppi | non letti | `orgName` → gruppo, dal `listOrg` con il suo `@role` |
+| Relazioni | non lette | `relation` e `affiliation`, se l'edizione le marca (REQ-ARR-17, [relazioni-dalle-fonti.md](relazioni-dalle-fonti.md)); al 25 dicembre 2026 nessuna lo fa |
 | Lettere | non distinte | ogni `div` con paragrafi è un'unità; le lettere con regesto diventano documenti con titolo, tipo, regesto e datazione dell'editore |
 | Date | nessuna | «Dat.: …» del regesto: giorno, mese o anno, «ante» e «post» (un solo estremo), «?» e «ca.» (certezza bassa), «estate/autunno 1251» (certezza media) |
 

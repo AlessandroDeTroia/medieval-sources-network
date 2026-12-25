@@ -14,7 +14,7 @@ from pathlib import Path
 
 from lxml import etree
 
-from rfm import attribuzione
+from rfm import attribuzione, relazioni_fonte
 from rfm import datazione_fonte as dz_fonte
 from rfm.dates import data_italiana
 from rfm.model import Corpus, Entity, Mention, Segment
@@ -281,6 +281,8 @@ class TextorConnector:
         corpus.issues += attribuzione.anomalie(source_id, cert_estranei, resp_rotti)
         corpus.meta["statistiche"] = {**stats, "documenti_con_regesto": len(corpus.documents),
                                       "date_editore": sum(1 for d in corpus.documents.values() if d["not_before"] or d["not_after"])}
+        relazioni_fonte.riporta(corpus, relazioni_fonte.leggi(root, nomi_resp), lambda r: f"{source_id}#{r.lstrip('#')}",
+                                resp=self.cfg["resp"], cert=self.cfg["cert"])
         corpus.meta["datazione"] = self.datazione(root, corpus.documents)
         return corpus
 

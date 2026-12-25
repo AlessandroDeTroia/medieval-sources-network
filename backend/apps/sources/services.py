@@ -245,6 +245,8 @@ def _costruisci(version: SourceVersion, corpus, connector, stored: Path, trigger
         Mention(segment=seg_map[m.segment_id], entity=entity_map[m.entity_id], start=m.start, end=m.end,
                 surface=m.surface[:500], source_key=m.key or "", provenance=m.provenance, resp=m.resp, cert=m.cert)
         for m in corpus.mentions if m.entity_id in entity_map], batch_size=2000)
+    from apps.factoids.relazioni import crea_dalla_fonte
+    crea_dalla_fonte(corpus, seg_map, entity_map)                    # le relazioni che la fonte ha già marcato (REQ-ARR-17)
     esito = letto() if letto else None
     invalida(versioni=[version.pk])                                  # bulk_create non manda i segnali: le cache vanno rifatte
 
