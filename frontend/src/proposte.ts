@@ -7,7 +7,7 @@ import { RELAZIONI_CONCORDANZA, STATIC, TIPI_DECISIONE, get, type DaDecidere, ty
 import { SCHEMA_ID } from './etichette'
 
 export const INTERVALLO_MS = 60_000
-const ZERO: DaDecidere = { conflitti: 0, schede: 0, citazioni: 0, date: 0, wikidata: 0, concordanze: 0, relazioni: 0, totale: 0 }
+const ZERO: DaDecidere = { conflitti: 0, schede: 0, citazioni: 0, date: 0, wikidata: 0, concordanze: 0, relazioni: 0, partecipazioni: 0, titoli: 0, totale: 0 }
 export const daDecidere = ref<DaDecidere>({ ...ZERO })
 
 let timer: ReturnType<typeof setInterval> | null = null
@@ -37,7 +37,7 @@ export function descrivi(d: DaDecidere): string {
   if (!d.totale) return 'nessuna proposta da decidere'
   const parti = [[d.conflitti ?? 0, 'di decisioni in conflitto con la fonte'], [d.schede, 'sulle schede'], [d.citazioni, 'sulle citazioni'], [d.date, 'di date nel testo'],
     [d.wikidata ?? 0, 'da archivi esterni'], [d.concordanze ?? 0, 'di concordanze tra documenti'],
-    [d.relazioni ?? 0, 'di relazioni da rivedere']]
+    [d.relazioni ?? 0, 'di relazioni da rivedere'], [d.partecipazioni ?? 0, 'di partecipazioni ad atti'], [d.titoli ?? 0, 'di titoli']]
     .filter(([n]) => n).map(([n, t]) => `${n} ${t}`)
   return `${d.totale} ${d.totale === 1 ? 'proposta' : 'proposte'} da decidere: ${parti.join(', ')}`
 }
@@ -52,6 +52,8 @@ export const TIPI_VOCE: { tipo: TipoVoce; nome: string; uno: string }[] = [
   { tipo: 'wikidata', nome: 'Archivi esterni', uno: 'dato da un archivio esterno' },
   { tipo: 'concordanza', nome: 'Concordanze', uno: 'concordanza' },
   { tipo: 'relazione', nome: 'Relazioni', uno: 'relazione' },
+  { tipo: 'partecipazione', nome: 'Partecipazioni', uno: 'partecipazione' },
+  { tipo: 'titolo', nome: 'Titoli', uno: 'titolo' },
 ]
 export const NOME_TIPO = Object.fromEntries(TIPI_VOCE.map(t => [t.tipo, t.uno])) as Record<TipoVoce, string>
 
@@ -87,6 +89,8 @@ export function titoloVoce(v: VoceCoda): string {
       const d = v.dettaglio
       return `${d.soggetto.label} ${d.tipo_etichetta} ${d.oggetto.label}`
     }
+    case 'partecipazione': return `${v.dettaglio.soggetto.label}, ${v.dettaglio.valore_etichetta} in «${v.dettaglio.documento}»`
+    case 'titolo': return `${v.dettaglio.soggetto.label}: ${v.dettaglio.valore_etichetta}`
   }
 }
 
@@ -98,16 +102,19 @@ export const MOTIVO_SEMPRE: ReadonlySet<TipoVoce> = new Set(['conflitto', 'data'
 /** Serve la motivazione? Per quei tipi sempre; per gli altri per rifiutare e correggere. */
 export const motivazioneNecessaria = (tipo: TipoVoce, esito: EsitoVoce) => MOTIVO_SEMPRE.has(tipo) || esito !== 'accetta'
 
+/** I tipi letti da un passo da un modulo: si convalidano, e se la lettura è sbagliata si correggono. */
+export const DAL_PASSO: ReadonlySet<TipoVoce> = new Set(['relazione', 'partecipazione', 'titolo'])
 /** Come si chiamano le due scelte: di un conflitto (REQ-AGG-05) si tiene la decisione o si segue la fonte. */
 export function verbi(tipo: TipoVoce): { accetta: string; rifiuta: string; accettando: string; rifiutando: string } {
   if (tipo === 'conflitto') return { accetta: 'Tieni la decisione', rifiuta: 'Segui la fonte', accettando: 'Tenendo la decisione', rifiutando: 'Seguendo la fonte' }
   const rifiuto = { rifiuta: 'Rifiuta', rifiutando: 'Rifiutando' }
-  return tipo === 'relazione' ? { accetta: 'Convalida', accettando: 'Convalidando', ...rifiuto } : { accetta: 'Accetta', accettando: 'Accettando', ...rifiuto }
+  return DAL_PASSO.has(tipo) ? { accetta: 'Convalida', accettando: 'Convalidando', ...rifiuto } : { accetta: 'Accetta', accettando: 'Accettando', ...rifiuto }
 }
 /** Che cosa è stato fatto, detto dopo la decisione. */
 export function fatto(tipo: TipoVoce, esito: EsitoVoce): string {
   if (tipo === 'conflitto') return esito === 'accetta' ? 'Tenuta la decisione' : 'Seguita la fonte'
-  if (esito === 'accetta') return tipo === 'relazione' ? 'Convalidata' : 'Accettata'
+  if (tipo === 'titolo') return { accetta: 'Convalidato', rifiuta: 'Rifiutato', correggi: 'Corretto' }[esito]
+  if (esito === 'accetta') return DAL_PASSO.has(tipo) ? 'Convalidata' : 'Accettata'
   return esito === 'rifiuta' ? 'Rifiutata' : 'Corretta'
 }
 
@@ -126,4 +133,8 @@ export const EFFETTI: Record<TipoVoce, Partial<Record<EsitoVoce, string>>> = {
     rifiuta: 'i due documenti restano separati e la coppia non si ripropone' },
   relazione: { accetta: 'la relazione è convalidata ed entra nelle reti a più livelli',
     rifiuta: 'la relazione esce dalle reti, dalle schede e da Esplora', correggi: 'la relazione prende il tipo scelto ed entra nelle reti' },
+  partecipazione: { accetta: 'la partecipazione è convalidata e resta tra gli atti della scheda; non crea legami nelle reti',
+    rifiuta: 'l\'atto esce dalla scheda e la partecipazione non si ripropone', correggi: 'la partecipazione prende il ruolo scelto; il modulo non ripropone quello di prima' },
+  titolo: { accetta: 'il titolo è convalidato e resta nella panoramica della scheda; non crea legami nelle reti',
+    rifiuta: 'il titolo di questo passo esce dalla scheda e non si ripropone', correggi: 'la scheda mostra il titolo scelto; il modulo non ripropone quello di prima' },
 }

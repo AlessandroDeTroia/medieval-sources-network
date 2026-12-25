@@ -4,7 +4,7 @@
      - Filtri comuni: tipo (con i numeri), stato, testo, scheda (come proposta, come bersaglio o entrambe), fonte e,
        per le relazioni, livello e origine, per gli archivi esterni il tipo di dato. Un filtro che non vale per un tipo lo esclude, e il tipo si spegne.
        Tutto sta nell'indirizzo, così si torna e si condivide.
-     - Tasti: J/K scorrono, X sceglie, A accetta, R rifiuta, C corregge una relazione, / cerca, ? mostra i tasti,
+     - Tasti: J/K scorrono, X sceglie, A accetta, R rifiuta, C corregge (relazioni, partecipazioni, titoli e date), / cerca, ? mostra i tasti,
        Esc annulla. Dopo una decisione si passa da soli alla voce seguente.
      - Più voci, anche di tipi diversi (Maiuscolo per un intervallo), o «tutte quelle dei filtri»: prima l'anteprima
        per tipo di che cosa si decide e che cosa si salta, poi la conferma (come REQ-UI-35).
@@ -17,7 +17,7 @@ import {
   ORIGINI_RELAZIONE, elimina, get, post, type DataCorretta, type EsitoCoda, type EsitoVoce, type PaginaCoda, type SchedaBreve, type Source,
   type TipoVoce, type Vocabolario, type VoceCoda,
 } from '../api'
-import { DATI_ESTERNI, EFFETTI, NOME_TIPO, TIPI_VOCE, aggiornaDaDecidere, fatto, motivazioneNecessaria, titoloVoce, verbi } from '../proposte'
+import { DAL_PASSO, DATI_ESTERNI, EFFETTI, NOME_TIPO, TIPI_VOCE, aggiornaDaDecidere, fatto, motivazioneNecessaria, titoloVoce, verbi } from '../proposte'
 import { sessione } from '../sessione'
 import Rotella from './Rotella.vue'
 import VoceProposta from './VoceProposta.vue'
@@ -137,7 +137,7 @@ const inCorso = ref('')
 const lavoro = computed(() => !!inCorso.value)
 const erroreVoce = ref('')
 const avviso = ref('')
-async function decidiUna(v: VoceCoda, d: { esito: EsitoVoce; motivazione: string; tipo_relazione?: string; relazione_concordanza?: string; data_corretta?: DataCorretta }) {
+async function decidiUna(v: VoceCoda, d: { esito: EsitoVoce; motivazione: string; tipo_relazione?: string; valore_corretto?: string; relazione_concordanza?: string; data_corretta?: DataCorretta }) {
   inCorso.value = d.esito
   erroreVoce.value = ''
   try {
@@ -206,8 +206,23 @@ const tipiDelleScelte = computed<Partial<Record<TipoVoce, number>>>(() => {
   for (const k of scelte.value) { const t = k.split(':')[0] as TipoVoce; out[t] = (out[t] ?? 0) + 1 }
   return Object.fromEntries(Object.entries(out).filter(([t]) => !tipiScelti.value.size || tipiScelti.value.has(t as TipoVoce)))
 })
-const soloRelazioni = computed(() => Object.keys(tipiDelleScelte.value).every(t => t === 'relazione')
-  && (tipiDelleScelte.value.relazione ?? 0) > 0)
+/** Il tipo delle voci scelte, se è uno solo tra quelli che si correggono insieme. */
+const daCorreggere = computed(() => {
+  const tipi = Object.entries(tipiDelleScelte.value).filter(([, n]) => n).map(([t]) => t as TipoVoce)
+  return tipi.length === 1 && DAL_PASSO.has(tipi[0]) ? tipi[0] : null
+})
+/** Tra che cosa si corregge: tipi di relazione, ruoli o titoli; i ruoli e i titoli li porta ogni voce dell'elenco. */
+const correzioni = computed(() => {
+  if (!daCorreggere.value) return []
+  if (daCorreggere.value === 'relazione') return voc.value?.tipi ?? []
+  const v = voci.value.find(x => x.tipo === daCorreggere.value)
+  if (v?.tipo !== 'partecipazione' && v?.tipo !== 'titolo') return []
+  return [{ codice: v.dettaglio.valore, etichetta: v.dettaglio.valore_etichetta }, ...v.dettaglio.valori_possibili]
+    .sort((a, b) => a.etichetta.localeCompare(b.etichetta, 'it'))
+})
+const CHE_COSA: Partial<Record<TipoVoce, [string, string]>> = { relazione: ['il tipo', 'Tipo giusto per le relazioni scelte'],
+  partecipazione: ['il ruolo', 'Ruolo giusto per le partecipazioni scelte'], titolo: ['il titolo', 'Titolo giusto per le voci scelte'] }
+watch(daCorreggere, () => { insieme.tipo = '' })
 const soloConflitti = computed(() => Object.keys(tipiDelleScelte.value).every(t => t === 'conflitto')
   && (tipiDelleScelte.value.conflitto ?? 0) > 0)
 const elencoTipi = (m: Partial<Record<TipoVoce, number>>) => TIPI_VOCE.filter(t => m[t.tipo])
@@ -220,12 +235,12 @@ const erroreInsieme = ref('')
 const corpo = (prova: boolean) => ({
   ...(tutteDeiFiltri.value ? { filtri: { ...parametri.value } } : { voci: [...scelte.value] }),
   esito: insieme.esito, motivazione: insieme.motivazione.trim(),
-  ...(insieme.esito === 'correggi' ? { tipo_relazione: insieme.tipo } : {}), anteprima: prova,
+  ...(insieme.esito === 'correggi' ? { [daCorreggere.value === 'relazione' ? 'tipo_relazione' : 'valore_corretto']: insieme.tipo } : {}), anteprima: prova,
 })
 async function prepara(esito: EsitoVoce) {
   erroreInsieme.value = ''
   resoconto.value = null
-  if (esito === 'correggi' && !insieme.tipo) { erroreInsieme.value = 'Scegli il tipo giusto delle relazioni.'; return }
+  if (esito === 'correggi' && !insieme.tipo) { erroreInsieme.value = 'Scegli la correzione da applicare.'; return }
   insieme.esito = esito
   inCorso.value = `insieme-${esito}`
   try { anteprima.value = await post<EsitoCoda>('proposte/coda/decidi/', corpo(true)) }
@@ -326,6 +341,8 @@ onMounted(() => {
 onBeforeUnmount(() => { window.removeEventListener('resize', misura); document.removeEventListener('keydown', premuto); osserva?.disconnect() })
 
 const giorno = (s: string | null) => (s ? new Date(s).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' }) : '')
+/** Il colore di un tipo; «titolo» è già la classe del titolo della riga. */
+const classeTipo = (t: TipoVoce) => (t === 'titolo' ? 'di-titolo' : t)
 const ESITO_BREVE: Record<string, string> = { accettata: 'accettata', rifiutata: 'rifiutata' }
 </script>
 
@@ -338,7 +355,7 @@ const ESITO_BREVE: Record<string, string> = { accettata: 'accettata', rifiutata:
       <button type="button" class="tipo" :aria-pressed="!tipiScelti.size" @click="alternaTipo(null)">
         Tutte <span class="n">{{ caricando && !totaleTipi ? '…' : totaleTipi.toLocaleString('it-IT') }}</span></button>
       <template v-for="t in TIPI_VOCE" :key="t.tipo">
-        <button v-if="amministratore || t.tipo === 'scheda' || t.tipo === 'citazione'" type="button" class="tipo" :class="t.tipo"
+        <button v-if="amministratore || t.tipo === 'scheda' || t.tipo === 'citazione'" type="button" class="tipo" :class="classeTipo(t.tipo)"
                 :aria-pressed="tipiScelti.has(t.tipo)" :disabled="perTipo[t.tipo] === undefined && !tipiScelti.has(t.tipo)"
                 :title="perTipo[t.tipo] === undefined ? 'Non vale con questi filtri' : ''" @click="alternaTipo(t.tipo)">
           {{ t.nome }} <span class="n">{{ perTipo[t.tipo] === undefined ? '–' : perTipo[t.tipo]!.toLocaleString('it-IT') }}</span></button>
@@ -383,7 +400,7 @@ const ESITO_BREVE: Record<string, string> = { accettata: 'accettata', rifiutata:
       <p><kbd>J</kbd> <kbd>K</kbd> voce seguente e precedente (nell'elenco anche <kbd>↓</kbd> <kbd>↑</kbd>) · <kbd>/</kbd> cerca ·
         <kbd>Esc</kbd> annulla la scelta o chiude</p>
       <p v-if="amministratore"><kbd>X</kbd> sceglie la voce aperta (con <kbd>Maiuscolo</kbd> un intervallo) · <kbd>A</kbd> accetta ·
-        <kbd>R</kbd> rifiuta · <kbd>C</kbd> corregge il tipo di una relazione o apre la correzione di una data · <kbd>Ctrl</kbd>+<kbd>Invio</kbd> nella motivazione accetta.
+        <kbd>R</kbd> rifiuta · <kbd>C</kbd> corregge il tipo di una relazione, un ruolo o un titolo, o apre la correzione di una data · <kbd>Ctrl</kbd>+<kbd>Invio</kbd> nella motivazione accetta.
         Dopo una decisione si apre la voce seguente.</p>
     </div>
 
@@ -408,9 +425,9 @@ const ESITO_BREVE: Record<string, string> = { accettata: 'accettata', rifiutata:
             <div class="azioni">
               <button type="button" :disabled="lavoro" :aria-busy="inCorso === 'insieme-accetta'" @click="prepara('accetta')">{{ verbi(soloConflitti ? 'conflitto' : 'scheda').accetta }}…</button>
               <button type="button" class="secondary" :disabled="lavoro" :aria-busy="inCorso === 'insieme-rifiuta'" @click="prepara('rifiuta')">{{ verbi(soloConflitti ? 'conflitto' : 'scheda').rifiuta }}…</button>
-              <template v-if="soloRelazioni && voc">
-                <select v-model="insieme.tipo" aria-label="Tipo giusto per le relazioni scelte">
-                  <option value="">correggi il tipo…</option><option v-for="t in voc.tipi" :key="t.codice" :value="t.codice">{{ t.etichetta }}</option></select>
+              <template v-if="daCorreggere && correzioni.length">
+                <select v-model="insieme.tipo" :aria-label="CHE_COSA[daCorreggere]?.[1]">
+                  <option value="">correggi {{ CHE_COSA[daCorreggere]?.[0] }}…</option><option v-for="t in correzioni" :key="t.codice" :value="t.codice">{{ t.etichetta }}</option></select>
                 <button type="button" class="secondary" :disabled="lavoro || !insieme.tipo" :aria-busy="inCorso === 'insieme-correggi'" @click="prepara('correggi')">Correggi…</button>
               </template>
             </div>
@@ -447,7 +464,7 @@ const ESITO_BREVE: Record<string, string> = { accettata: 'accettata', rifiutata:
                    :aria-label="`Scegli: ${titoloVoce(v)}`" @click="scegli(v, $event)" />
             <span v-else class="vuoto" aria-hidden="true" />
             <button :id="`riga-${v.voce}`" type="button" class="riga" :aria-current="v.voce === apertaChiave ? 'true' : undefined" @click="apri(v)">
-              <span class="prima-riga"><span class="tipo" :class="v.tipo">{{ NOME_TIPO[v.tipo] }}</span>
+              <span class="prima-riga"><span class="tipo" :class="classeTipo(v.tipo)">{{ NOME_TIPO[v.tipo] }}</span>
                 <span v-if="v.stato !== 'attesa'" class="esito" :class="v.stato">{{ v.tipo === 'conflitto' ? v.stato_proprio : ESITO_BREVE[v.stato] }}</span>
                 <span v-if="v.avvisi.length" class="n-avvisi" :title="v.avvisi.join('; ')">{{ v.avvisi.length }} {{ v.avvisi.length === 1 ? 'avviso' : 'avvisi' }}</span>
                 <span class="quando">{{ giorno(v.quando) }}</span></span>
@@ -531,7 +548,8 @@ kbd { font-family: var(--font-data); font-size: .72rem; padding: 0 .28rem; borde
 .prima-riga { display: flex; gap: .35rem; align-items: center; font-size: .72rem; }
 .prima-riga .tipo { font-size: .72rem; padding: 0 .4rem; cursor: inherit; }
 .tipo.scheda { background: var(--pers-bg); } .tipo.citazione { background: var(--place-bg); } .tipo.data { background: var(--warn-bg); }
-.tipo.wikidata { background: var(--ok-bg); } .tipo.relazione { background: var(--surface); }
+.tipo.wikidata { background: var(--ok-bg); } .tipo.relazione, .tipo.partecipazione { background: var(--surface); }
+.tipo.di-titolo { background: var(--pers-bg); }
 .tipo.concordanza { background: var(--crit-bg, var(--surface)); } .tipo.conflitto { background: var(--warn-bg); }
 .tipi .tipo[aria-pressed=true] { background: var(--accent); }
 .esito { padding: 0 .35rem; border-radius: 999px; border: 1px solid currentColor; }

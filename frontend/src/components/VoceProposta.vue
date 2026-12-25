@@ -6,13 +6,14 @@
      Di una data si possono correggere il tratto di testo e l'intervallo, e poi accettarla corretta (REQ-UI-41).
      Di un conflitto con la fonte aggiornata (REQ-AGG-05) si vedono la fonte di prima, la decisione e la fonte di adesso.
      Di una menzione scelta tra schede omonime dal modulo (REQ-ARR-11) si vedono certezza, candidate e prove.
+     Di una partecipazione a un atto si corregge il ruolo, di un titolo il titolo, dal vocabolario (REQ-MOD-03).
      Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516). AGPL-3.0-or-later -->
 <script setup lang="ts">
 import { BookOpen, Check, Filter, Pencil, Undo2, X } from 'lucide-vue-next'
 import { computed, ref, watch } from 'vue'
-import { ORIGINI_RELAZIONE, RELAZIONI_CONCORDANZA, type DataCorretta, type DocumentoBreve, type EsitoVoce, type SceltaTraOmonime, type SchedaBreve, type VoceCoda } from '../api'
+import { ORIGINI_RELAZIONE, RELAZIONI_CONCORDANZA, type AttributoInCoda, type DataCorretta, type DocumentoBreve, type EsitoVoce, type SceltaTraOmonime, type SchedaBreve, type VoceCoda } from '../api'
 import { NOMI_ARCHIVIO, SCHEMA_ID, TIPO_ENTITA, periodoEsterno, urlArchivio, urlIdentificativo } from '../etichette'
-import { EFFETTI, MOTIVO_SEMPRE, NOME_TIPO, motivazioneNecessaria, titoloVoce, verbi } from '../proposte'
+import { DAL_PASSO, EFFETTI, MOTIVO_SEMPRE, NOME_TIPO, motivazioneNecessaria, titoloVoce, verbi } from '../proposte'
 import ConfrontoConflitto from './ConfrontoConflitto.vue'
 import CorreggiData from './CorreggiData.vue'
 import ProveLuogo from './ProveLuogo.vue'
@@ -21,7 +22,7 @@ const props = defineProps<{ voce: VoceCoda; amministratore: boolean; lavoro?: bo
   /** l'azione di cui si aspetta la risposta: la rotellina sta su quel pulsante */
   inCorso?: string; errore?: string }>()
 const emit = defineEmits<{
-  decidi: [d: { esito: EsitoVoce; motivazione: string; tipo_relazione?: string; relazione_concordanza?: string; data_corretta?: DataCorretta }]
+  decidi: [d: { esito: EsitoVoce; motivazione: string; tipo_relazione?: string; valore_corretto?: string; relazione_concordanza?: string; data_corretta?: DataCorretta }]
   ritira: []
   scheda: [s: SchedaBreve]
 }>()
@@ -54,6 +55,15 @@ const decidibile = computed(() => props.amministratore && props.voce.stato === '
 const sempreMotivo = computed(() => MOTIVO_SEMPRE.has(props.voce.tipo))
 const CERTEZZA: Record<string, string> = { high: 'alta', medium: 'media', low: 'bassa' }
 const ESITO: Record<string, string> = { attesa: 'da decidere', accettata: 'accettata', rifiutata: 'rifiutata' }
+/** Il dettaglio di una partecipazione o di un titolo. */
+const attributo = computed<AttributoInCoda | null>(() => props.voce.tipo === 'partecipazione' || props.voce.tipo === 'titolo' ? props.voce.dettaglio : null)
+/** Le letture tra cui correggere: tipi di relazione, ruoli o titoli. */
+const correzioni = computed(() => props.voce.tipo === 'relazione' ? props.voce.dettaglio.tipi_possibili : attributo.value?.valori_possibili ?? [])
+const DA_CORREGGERE: Partial<Record<VoceCoda['tipo'], [string, string, string]>> = {
+  relazione: ['correggi il tipo…', 'Tipo giusto della relazione', 'Scegli il tipo giusto.'],
+  partecipazione: ['correggi il ruolo…', 'Ruolo giusto nell\'atto', 'Scegli il ruolo giusto.'],
+  titolo: ['correggi il titolo…', 'Titolo giusto', 'Scegli il titolo giusto.'],
+}
 const giorno = (s: string | null) => (s ? new Date(s).toLocaleDateString('it-IT') : '')
 /** I due documenti di una concordanza, con l'inizio del testo e dove aprirli nel Lettore. */
 const coppia = computed(() => {
@@ -78,12 +88,12 @@ const lettore = computed(() => {
   const v = props.voce
   const [versione, documento] = v.tipo === 'citazione' || v.tipo === 'conflitto' ? [v.dettaglio.versione, v.dettaglio.documento]
     : v.tipo === 'data' ? [v.dettaglio.documento.versione, v.dettaglio.documento.id]
-      : v.tipo === 'relazione' ? [v.dettaglio.versione, v.dettaglio.documento_id] : [undefined, undefined]
+      : v.tipo === 'relazione' || v.tipo === 'partecipazione' || v.tipo === 'titolo' ? [v.dettaglio.versione, v.dettaglio.documento_id] : [undefined, undefined]
   return versione && documento ? { name: 'lettore', params: { version: versione }, query: { documento: String(documento) } } : null
 })
 const documento = computed(() => props.voce.tipo === 'citazione' ? props.voce.dettaglio.documento_xml_id
   : props.voce.tipo === 'data' ? props.voce.dettaglio.documento.titolo || props.voce.dettaglio.documento.xml_id
-    : props.voce.tipo === 'relazione' ? props.voce.dettaglio.documento
+    : props.voce.tipo === 'relazione' || props.voce.tipo === 'partecipazione' || props.voce.tipo === 'titolo' ? props.voce.dettaglio.documento
       : props.voce.tipo === 'conflitto' ? props.voce.dettaglio.documento_titolo : '')
 
 function decidi(esito: EsitoVoce) {
@@ -92,7 +102,7 @@ function decidi(esito: EsitoVoce) {
   const dataAperta = correggendoData.value && esito === 'accetta'
   if (dataAperta && correzione.value.errore) { avviso.value = 'La data corretta non è valida.'; return }
   if (esito === 'correggi' && !nuovoTipo.value) {
-    avviso.value = 'Scegli il tipo giusto.'
+    avviso.value = DA_CORREGGERE[props.voce.tipo]?.[2] ?? ''
     sceltaTipo.value?.focus()
     return
   }
@@ -108,7 +118,7 @@ function decidi(esito: EsitoVoce) {
     emit('decidi', { esito: 'correggi', motivazione: motivazione.value.trim(), data_corretta: correzione.value.corretta })
     return
   }
-  emit('decidi', { esito, motivazione: motivazione.value.trim(), ...(esito === 'correggi' ? { tipo_relazione: nuovoTipo.value } : {}),
+  emit('decidi', { esito, motivazione: motivazione.value.trim(), ...(esito !== 'correggi' ? {} : props.voce.tipo === 'relazione' ? { tipo_relazione: nuovoTipo.value } : { valore_corretto: nuovoTipo.value }),
     ...(cambiata ? { relazione_concordanza: relazioneConcordanza.value } : {}) })
 }
 function correggi() {
@@ -119,7 +129,7 @@ function correggi() {
     correzione.value = { corretta: null, errore: '' }
     return
   }
-  if (props.voce.tipo !== 'relazione') return
+  if (!DAL_PASSO.has(props.voce.tipo)) return
   if (nuovoTipo.value) decidi('correggi')
   else sceltaTipo.value?.focus()
 }
@@ -147,6 +157,10 @@ defineExpose({ decidi, correggi, motiva: () => campoMotivo.value?.focus() })
       <mark class="soggetto">{{ voce.dettaglio.soggetto.label }}</mark> {{ voce.dettaglio.tipo_etichetta }}
       <mark class="oggetto">{{ voce.dettaglio.oggetto.label }}</mark>
       <template v-if="!voce.contesto.some(p => p.ruolo)"> · le due schede non sono marcate in questo tratto del passo</template></p>
+    <p v-if="attributo && voce.contesto" class="legenda small muted">
+      <mark class="soggetto">{{ attributo.soggetto.label }}</mark> {{ voce.tipo === 'titolo' ? 'è detto' : 'partecipa all\'atto come' }}
+      <mark v-if="voce.tipo === 'titolo'" class="titolo">{{ attributo.valore_etichetta }}</mark><strong v-else>{{ attributo.valore_etichetta }}</strong>
+      <template v-if="!voce.contesto.some(p => p.ruolo)"> · la scheda non è marcata in questo tratto del passo</template></p>
     <RouterLink v-if="lettore" :to="lettore" class="apri small"><BookOpen :size="14" aria-hidden="true" /> Apri il passo nel Lettore</RouterLink>
 
     <div v-if="coppia.length" class="coppia">
@@ -171,6 +185,15 @@ defineExpose({ decidi, correggi, motiva: () => campoMotivo.value?.focus() })
         <dt>Origine</dt><dd>{{ ORIGINI_RELAZIONE[voce.dettaglio.origine] ?? voce.dettaglio.origine }} · {{ voce.dettaglio.resp }}</dd>
         <dt>Certezza</dt><dd>{{ CERTEZZA[voce.dettaglio.cert] ?? voce.dettaglio.cert }}</dd>
         <dt>Livelli</dt><dd>{{ voce.dettaglio.livelli.join(', ') || '—' }}</dd>
+      </template>
+      <template v-else-if="attributo">
+        <dt>{{ voce.tipo === 'titolo' ? 'Titolo' : 'Ruolo' }}</dt><dd>{{ attributo.valore_etichetta }}<template v-if="attributo.valore_significato">: {{ attributo.valore_significato }}</template></dd>
+        <template v-if="attributo.valore_proposto"><dt>Prima</dt><dd>{{ attributo.valore_proposto }} (lettura del modulo)</dd></template>
+        <template v-if="attributo.luogo"><dt>Luogo</dt><dd>{{ attributo.luogo }}</dd></template>
+        <template v-if="attributo.not_before"><dt>Data</dt><dd>{{ attributo.not_before }}<template
+          v-if="attributo.not_after && attributo.not_after !== attributo.not_before"> – {{ attributo.not_after }}</template> (del documento)</dd></template>
+        <dt>Origine</dt><dd>{{ ORIGINI_RELAZIONE[attributo.origine] ?? attributo.origine }} · {{ attributo.resp }}</dd>
+        <dt>Certezza</dt><dd>{{ CERTEZZA[attributo.cert] ?? attributo.cert }}</dd>
       </template>
       <template v-else-if="voce.tipo === 'data'">
         <dt>Data</dt><dd>{{ voce.dettaglio.not_before }}<template v-if="voce.dettaglio.not_after !== voce.dettaglio.not_before"> – {{ voce.dettaglio.not_after }}</template>
@@ -240,7 +263,7 @@ defineExpose({ decidi, correggi, motiva: () => campoMotivo.value?.focus() })
     <section v-if="decidibile" class="decidi" aria-label="Decidere">
       <CorreggiData v-if="voce.tipo === 'data' && correggendoData" :key="voce.voce" :data="voce.dettaglio" @cambia="correzione = $event" />
       <label class="motivo">Motivazione <span class="muted small">{{ sempreMotivo ? '(sempre obbligatoria per questo tipo)'
-        : '(obbligatoria per rifiutare' + (voce.tipo === 'relazione' ? ' o correggere)' : ')') }}</span>
+        : '(obbligatoria per rifiutare' + (DAL_PASSO.has(voce.tipo) ? ' o correggere)' : ')') }}</span>
         <textarea ref="campoMotivo" v-model="motivazione" rows="2" @keydown.ctrl.enter.prevent="decidi('accetta')"
                   @keydown.meta.enter.prevent="decidi('accetta')" /></label>
       <div class="pulsanti">
@@ -253,10 +276,10 @@ defineExpose({ decidi, correggi, motiva: () => campoMotivo.value?.focus() })
           <select v-model="relazioneConcordanza" aria-label="Relazione tra i due documenti">
             <option v-for="r in voce.dettaglio.relazioni_possibili" :key="r.codice" :value="r.codice">{{ r.etichetta }}</option>
           </select></label>
-        <span v-if="voce.tipo === 'relazione' && voce.dettaglio.tipi_possibili.length" class="correggi">
-          <select ref="sceltaTipo" v-model="nuovoTipo" aria-label="Tipo giusto della relazione">
-            <option value="">correggi il tipo…</option>
-            <option v-for="t in voce.dettaglio.tipi_possibili" :key="t.codice" :value="t.codice">{{ t.etichetta }}</option>
+        <span v-if="correzioni.length" class="correggi">
+          <select ref="sceltaTipo" v-model="nuovoTipo" :aria-label="DA_CORREGGERE[voce.tipo]?.[1]">
+            <option value="">{{ DA_CORREGGERE[voce.tipo]?.[0] }}</option>
+            <option v-for="t in correzioni" :key="t.codice" :value="t.codice">{{ t.etichetta }}</option>
           </select>
           <button type="button" class="secondary" :disabled="lavoro || !nuovoTipo" :aria-busy="inCorso === 'correggi'" @click="decidi('correggi')"><Pencil :size="15" aria-hidden="true" /> Correggi <kbd>C</kbd></button>
         </span>
@@ -288,7 +311,8 @@ header p { margin: 0; }
 .tipo-riga { display: flex; gap: .4rem; align-items: center; }
 .tipo, .esito { font-size: .75rem; padding: .05rem .45rem; border-radius: 999px; border: 1px solid var(--line); }
 .tipo.scheda { background: var(--pers-bg); } .tipo.citazione { background: var(--place-bg); } .tipo.data { background: var(--warn-bg); }
-.tipo.wikidata { background: var(--ok-bg); } .tipo.relazione { background: var(--highlight); }
+.tipo.wikidata { background: var(--ok-bg); } .tipo.relazione, .tipo.partecipazione { background: var(--highlight); }
+.tipo.titolo { background: var(--pers-bg); }
 .tipo.concordanza { background: var(--crit-bg, var(--surface)); } .tipo.conflitto { background: var(--warn-bg); }
 .coppia { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: .6rem; }
 .coppia section { display: flex; flex-direction: column; gap: .2rem; min-width: 0; }
@@ -301,7 +325,7 @@ mark { padding: 0 .1rem; border-radius: 2px; background: var(--highlight); color
 mark.soggetto { background: var(--pers-bg); box-shadow: inset 0 -2px 0 var(--pers); }
 mark.oggetto { background: var(--place-bg); box-shadow: inset 0 -2px 0 var(--place); }
 mark.proposta { background: var(--warn-bg); box-shadow: inset 0 -2px 0 var(--warn); }
-mark.data { background: var(--ok-bg); box-shadow: inset 0 -2px 0 var(--ok); }
+mark.data, mark.titolo { background: var(--ok-bg); box-shadow: inset 0 -2px 0 var(--ok); }
 .legenda { margin: -.25rem 0 0; }
 .apri { display: inline-flex; align-items: center; gap: .3rem; align-self: flex-start; }
 .schede { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: .3rem 1rem; }

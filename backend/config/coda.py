@@ -1,6 +1,6 @@
 """Coda unica delle proposte (REQ-UI-36): tutto ciò che aspetta la decisione di un amministratore, in un posto solo.
 
-Sette tipi, ciascuno con le sue regole, che qui restano quelle di sempre (le funzioni che decidono sono le stesse
+Nove tipi, ciascuno con le sue regole, che qui restano quelle di sempre (le funzioni che decidono sono le stesse
 delle code separate):
 
 - ``conflitto``: decisioni già prese su un punto che la fonte aggiornata ha cambiato (REQ-AGG-05), solo delle versioni in
@@ -12,19 +12,21 @@ delle code separate):
   cariche, eventi e identificativi VIAF e GND da Wikidata (REQ-ARR-21) e luoghi riconosciuti su GeoNames (REQ-ARR-16), senza le presenze dei Regesta, che sono un'altra cosa;
 - ``concordanza``: due documenti di edizioni diverse che il portale propone come lo stesso atto, una copia o un
   regesto (REQ-VAL-32), solo tra versioni in uso; chi decide può cambiare la relazione proposta;
-- ``relazione``: relazioni dei passi ancora da rivedere (REQ-ARR-17), di ogni origine, solo delle versioni in uso.
+- ``relazione``: relazioni dei passi ancora da rivedere (REQ-ARR-17), di ogni origine, solo delle versioni in uso;
+- ``partecipazione``: chi partecipa a un atto e con quale ruolo (REQ-MOD-03); si può correggere il ruolo;
+- ``titolo``: titoli e uffici di una persona letti senza luogo né gruppo (REQ-MOD-03); si può correggere il titolo.
 
 Con una scheda scelta, ``ruolo`` dice come deve comparire: ``proposta`` (la scheda di cui si propone qualcosa, il
 soggetto di una relazione o di un dato), ``bersaglio`` (la scheda verso cui la si unisce, l'oggetto) o ``entrambe``.
 Nelle citazioni e nelle date la scheda conta in tutti e due i casi; nelle concordanze, se è citata in uno dei due
 documenti.
 
-Lo stato si legge allo stesso modo per tutti: ``attesa``, ``accettata`` (per le relazioni: convalidate o corrette),
+Lo stato si legge allo stesso modo per tutti: ``attesa``, ``accettata`` (per relazioni, partecipazioni e titoli: convalidati o corretti),
 ``rifiutata``. Un filtro che non vale per un tipo lo esclude: con una fonte scelta non compaiono le proposte sulle
 schede, che non hanno una fonte; con un livello o un'origine restano solo le relazioni.
 
 L'elenco «tutti i tipi» li mette uno dopo l'altro, prima i conflitti e quelli che vengono da una persona (schede, citazioni), poi
-quelli dei moduli (date, Wikidata, concordanze, relazioni), ciascuno dal più vecchio o dal più recente; così le pagine sono
+quelli dei moduli (date, Wikidata, concordanze, relazioni, partecipazioni, titoli), ciascuno dal più vecchio o dal più recente; così le pagine sono
 esatte anche con migliaia di relazioni.
 
 Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516), AGPL-3.0-or-later
@@ -34,11 +36,11 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Case, F, Q, When
 from django.db.models.functions import Coalesce
 from django.utils import timezone
 
-from apps.factoids import citazioni, multilivello
+from apps.factoids import attributi, citazioni, multilivello
 from apps.factoids.models import Conflitto, Factoid, PropostaMenzione, RelationType, ReviewStatus
 from apps.prosopography.models import DatoEsterno, Entity, Proposta
 from apps.prosopography.vista import Vista, applica_proposta
@@ -52,7 +54,9 @@ from rfm.errori import DatiNonValidi, messaggio
 
 #: archivi che danno proposte: parentele i primi due, cariche, eventi e identificativi Wikidata, luoghi GeoNames
 ARCHIVI_ESTERNI = ("wikidata", "norman-sicily", "geonames")
-TIPI = ("conflitto", "scheda", "citazione", "data", "wikidata", "concordanza", "relazione")
+TIPI = ("conflitto", "scheda", "citazione", "data", "wikidata", "concordanza", "relazione", "partecipazione", "titolo")
+#: i tipi che sono fattoidi di un passo: si decidono in blocco e si correggono
+FATTOIDI = ("relazione", "partecipazione", "titolo")
 STATI = ("attesa", "accettata", "rifiutata")
 #: che cosa propone un archivio esterno: si sceglie con ``dato``
 DATI = tuple(str(t) for t in (DatoEsterno.Tipo.PARENTELA, DatoEsterno.Tipo.CARICA, DatoEsterno.Tipo.EVENTO,
@@ -63,6 +67,8 @@ MASSIMO_IN_BLOCCO = 20_000
 #: chi decide deve sempre motivare per questi tipi (anche accettando); per gli altri solo rifiutando o correggendo
 MOTIVO_SEMPRE = frozenset({"conflitto", "data", "wikidata", "concordanza"})
 
+_STATI_FATTOIDE = {"attesa": [ReviewStatus.UNREVIEWED, ReviewStatus.DEFERRED], "rifiutata": [ReviewStatus.REJECTED],
+                   "accettata": [ReviewStatus.VALIDATED, ReviewStatus.CORRECTED]}
 _STATI_DI = {
     "conflitto": {"attesa": [Conflitto.Stato.APERTO], "accettata": [Conflitto.Stato.TENUTA],
                   "rifiutata": [Conflitto.Stato.SEGUITA]},
@@ -76,11 +82,10 @@ _STATI_DI = {
                  "rifiutata": [DatoEsterno.Stato.RIFIUTATO]},
     "concordanza": {"attesa": [Concordanza.Stato.PROPOSTA], "accettata": [Concordanza.Stato.ACCETTATA],
                     "rifiutata": [Concordanza.Stato.RIFIUTATA]},
-    "relazione": {"attesa": [ReviewStatus.UNREVIEWED, ReviewStatus.DEFERRED], "accettata": [ReviewStatus.VALIDATED, ReviewStatus.CORRECTED],
-                  "rifiutata": [ReviewStatus.REJECTED]},
+    **{t: _STATI_FATTOIDE for t in FATTOIDI},
 }
 _CAMPO_STATO = {"conflitto": "stato", "scheda": "stato", "citazione": "stato", "data": "stato", "wikidata": "stato", "concordanza": "stato",
-               "relazione": "status"}
+               **{t: "status" for t in FATTOIDI}}
 
 
 def stato_di(tipo: str, valore: str) -> str:
@@ -239,6 +244,17 @@ def queryset(tipo: str, f: Filtri, utente):
             qs = qs.filter(tipo=f.dato)
         if t:
             qs = qs.filter(Q(entita__label__icontains=t) | Q(etichetta__icontains=t) | Q(oggetto__label__icontains=t))
+    elif tipo in attributi.GENERI:
+        qs = attributi.fattoidi(tipo)
+        if ids is not None:
+            qs = qs.none() if f.ruolo == "bersaglio" else qs.filter(subject_id__in=ids)      # non c'è un oggetto
+        if f.fonte is not None:
+            qs = qs.filter(segment__document__version__source_id=f.fonte)
+        if t:
+            detti = [k for k, nome in attributi.vocabolario(tipo).items() if t.casefold() in nome.casefold()]
+            campo = attributi.campo(tipo)
+            qs = qs.filter(Q(subject__label__icontains=t) | Q(**{f"{campo}__icontains": t}) | Q(**{f"{campo}__in": detti})
+                           | Q(segment__document__title__icontains=t))
     else:
         qs = multilivello.relazioni({k: v for k, v in (("livello", f.livello), ("origine", f.origine),
                                                        ("tipo", f.tipo_relazione)) if v})
@@ -306,11 +322,12 @@ def leggi_chiavi(chiavi) -> dict[str, list[int]]:
 class Decisione:
     """Lo stesso esito per molte voci, anche di tipi diversi; ``prova`` dice che cosa succederebbe senza decidere.
 
-    Ogni voce si decide da sé (una che non si può decidere non ferma le altre, e si dice perché). Le relazioni si
+    Ogni voce si decide da sé (una che non si può decidere non ferma le altre, e si dice perché). Relazioni, partecipazioni e titoli si
     decidono in blocco con un aggiornamento solo, e la cache delle reti si svuota una volta alla fine."""
 
     def __init__(self, utente, esito: str, motivazione: str = "", tipo_relazione: str | None = None,
-                 relazione_concordanza: str | None = None, data_corretta: dict | None = None):
+                 relazione_concordanza: str | None = None, data_corretta: dict | None = None,
+                 valore_corretto: str | None = None):
         if esito not in ESITI:
             raise DatiNonValidi(f"esito: {', '.join(ESITI)}")
         self.relazione_concordanza = relazione_concordanza or None
@@ -322,8 +339,11 @@ class Decisione:
         self.data_corretta = data_corretta
         if data_corretta is not None and (esito != "correggi" or not isinstance(data_corretta, dict)):
             raise DatiNonValidi("«data_corretta» vuole un oggetto con start, end, da, a e vale solo per correggere")
+        self.valore_corretto = valore_corretto or None          # il ruolo di una partecipazione o il titolo giusto
+        if self.valore_corretto and (esito != "correggi" or data_corretta is not None or self.tipo_relazione):
+            raise DatiNonValidi("«valore_corretto» vale solo per correggere un ruolo o un titolo")
         self.rt = None
-        if esito == "correggi" and data_corretta is None:
+        if esito == "correggi" and data_corretta is None and self.valore_corretto is None:
             if not self.tipo_relazione:
                 raise DatiNonValidi("per correggere serve il tipo di relazione giusto")
             self.rt = RelationType.objects.filter(code=self.tipo_relazione).first()
@@ -340,6 +360,19 @@ class Decisione:
         if self.esito == "correggi":
             return "per correggere serve una nota"
         return None
+
+    def _non_si_corregge(self, tipo: str) -> str | None:
+        """Perché questa correzione non vale per un tipo; None se vale o se non si sta correggendo."""
+        if self.esito != "correggi":
+            return None
+        if self.data_corretta is not None:
+            return None if tipo == "data" else "tratto e data si correggono solo in una data"
+        if self.valore_corretto is None:
+            return None if tipo == "relazione" else "si corregge il tipo solo di una relazione"
+        if tipo not in attributi.GENERI:
+            return "si correggono così solo i ruoli e i titoli"
+        return None if self.valore_corretto in attributi.vocabolario(tipo) else (
+            "ruolo sconosciuto" if tipo == "partecipazione" else "titolo sconosciuto")
 
     def _oggetti(self, tipo: str, ids: list[int]) -> dict[int, object]:
         f = Filtri(tipi=(tipo,), stato="")
@@ -361,10 +394,9 @@ class Decisione:
                 errori.append({"voce": chiave(tipo, pk), "errore": perche})
                 conto["saltate"] += 1
 
-            if self.esito == "correggi" and tipo != ("relazione" if self.data_corretta is None else "data"):
+            if motivo := self._non_si_corregge(tipo):
                 for pk in ids:
-                    salta(pk, "si corregge il tipo solo di una relazione" if self.data_corretta is None
-                          else "tratto e data si correggono solo in una data")
+                    salta(pk, motivo)
                 continue
             if self.data_corretta is not None and len(ids) > 1:
                 for pk in ids:
@@ -375,8 +407,8 @@ class Decisione:
                     salta(pk, motivo)
                 continue
             oggetti = self._oggetti(tipo, ids)
-            if tipo == "relazione":
-                relazioni_cambiate |= self._relazioni(ids, oggetti, prova, decise, salta, conto)
+            if tipo in FATTOIDI:
+                relazioni_cambiate |= self._fattoidi(tipo, ids, oggetti, prova, decise, salta, conto)
                 continue
             for pk in ids:
                 o = oggetti.get(pk)
@@ -425,14 +457,16 @@ class Decisione:
             decidi_concordanza(o, self.utente, accetta, self.motivazione,
                                self.relazione_concordanza if accetta else None)
 
-    def _relazioni(self, ids, oggetti, prova, decise, salta, conto) -> bool:
+    def _fattoidi(self, tipo, ids, oggetti, prova, decise, salta, conto) -> bool:
         buone = []
         for pk in ids:
             r = oggetti.get(pk)
             if r is None:
-                salta(pk, "relazione inesistente o di una fonte non in uso")
-            elif r.status not in _STATI_DI["relazione"]["attesa"]:
-                salta(pk, f"è già {stato_di('relazione', r.status)}")
+                salta(pk, f"{tipo} inesistente o di una fonte non in uso")
+            elif r.status not in _STATI_FATTOIDE["attesa"]:
+                salta(pk, f"è già {stato_di(tipo, r.status)}")
+            elif self.valore_corretto is not None and getattr(r, attributi.campo(tipo)) == self.valore_corretto:
+                salta(pk, "ha già questo ruolo" if tipo == "partecipazione" else "ha già questo titolo")
             elif self.rt is not None and (self.rt.oggetto == "luogo") != (r.obj.kind == "place"):
                 salta(pk, f"«{self.rt.label}» vuole come oggetto "
                           f"{'un luogo' if self.rt.oggetto == 'luogo' else 'una persona o un gruppo'}")
@@ -441,7 +475,7 @@ class Decisione:
             else:
                 buone.append(pk)
         conto["decise"] += len(buone)
-        decise.extend(chiave("relazione", pk) for pk in buone)
+        decise.extend(chiave(tipo, pk) for pk in buone)
         if prova or not buone:
             return False
         stato = {"accetta": ReviewStatus.VALIDATED, "rifiuta": ReviewStatus.REJECTED, "correggi": ReviewStatus.CORRECTED}
@@ -450,9 +484,13 @@ class Decisione:
         if self.rt is not None:
             campi["relation_type"] = self.rt
             campi["tipo_proposto"] = Coalesce("tipo_proposto", "relation_type")      # il modulo non lo ripropone
+        if self.valore_corretto is not None:
+            campi[attributi.campo(tipo)] = self.valore_corretto
+            # resta la prima lettura, quella del modulo
+            campi["valore_proposto"] = Case(When(valore_proposto="", then=F(attributi.campo(tipo))), default=F("valore_proposto"))
         with transaction.atomic():
-            Factoid.objects.filter(pk__in=buone, status__in=_STATI_DI["relazione"]["attesa"]).update(**campi)
-        return True
+            Factoid.objects.filter(pk__in=buone, status__in=_STATI_FATTOIDE["attesa"]).update(**campi)
+        return tipo == "relazione"                   # partecipazioni e titoli non entrano nelle reti
 
 
 def scelte_dai_filtri(f: Filtri, utente) -> dict[str, list[int]]:
@@ -483,4 +521,6 @@ def da_decidere() -> dict:
     out["concordanze"] = Concordanza.objects.filter(stato=Concordanza.Stato.PROPOSTA, documento_a__version_id__in=in_uso,
                                                     documento_b__version_id__in=in_uso).count()
     out["relazioni"] = multilivello.relazioni({}).filter(status__in=_STATI_DI["relazione"]["attesa"]).count()
+    for nome, tipo in (("partecipazioni", "partecipazione"), ("titoli", "titolo")):
+        out[nome] = attributi.fattoidi(tipo).filter(status__in=_STATI_FATTOIDE["attesa"]).count()
     return {**out, "totale": sum(out.values())}

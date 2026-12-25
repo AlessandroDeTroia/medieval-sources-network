@@ -18,6 +18,7 @@ from collections import Counter, defaultdict
 from django.core.cache import cache
 from django.db.models import Count, F, Max, Min, Q, QuerySet
 
+from apps.factoids.attributi import atti_della_scheda, titoli_della_scheda
 from apps.factoids.models import Factoid, Mention, Provenance
 from apps.networks.cache import CHIAVE_MENZIONI, DURATA, chiave, di_versione, generazioni, memorizza
 from apps.prosopography.models import DatoEsterno, Entity, ExternalId
@@ -377,6 +378,7 @@ def profilo(entity: Entity, senza_rifiutate: bool = False) -> dict:
             "documento": f.segment.document_id, "provenienza": f.provenance, "stato": f.status,
         })
     n_rel = tutte.count()
+    atti, n_atti = atti_della_scheda(ids, versioni)
     # cariche ed eventi di un archivio esterno che un amministratore ha accettato (REQ-ARR-21), con la provenienza
     accettati = [{"id": d.pk, "tipo": d.tipo, "etichetta": d.etichetta or d.oggetto_qid, "tempo": d.tempo,
                   "archivio": d.archivio, "elemento": d.elemento}
@@ -388,4 +390,5 @@ def profilo(entity: Entity, senza_rifiutate: bool = False) -> dict:
         "ricondotte": [{"id": pk, "label": lab} for pk, lab in Entity.objects.filter(pk__in=ids[1:]).order_by("label").values_list("pk", "label")],
         **dalle_menzioni(ids, versioni),
         "relazioni": relazioni, "relazioni_totale": n_rel, "accettati": accettati,
+        "titoli": titoli_della_scheda(ids, versioni), "atti": atti, "atti_totale": n_atti,
     }

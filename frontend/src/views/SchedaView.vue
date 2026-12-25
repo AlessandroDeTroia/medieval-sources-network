@@ -338,7 +338,7 @@ const gruppiVicini = computed<{ titolo: string; voci: VicinoScheda[]; classe: st
               :aria-controls="`pannello-${v.id}`" :tabindex="vista === v.id ? 0 : -1" :title="v.nome" @click="apri(v.id)" @keydown="tasti($event, i)">
         <component :is="v.icona" :size="17" aria-hidden="true" /><span class="etichetta">{{ v.nome }}</span>
         <span v-if="v.id === 'menzioni' && profilo" class="n">{{ n(profilo.menzioni.totale) }}</span>
-        <span v-if="v.id === 'relazioni' && profilo?.relazioni_totale" class="n">{{ profilo.relazioni_totale }}</span>
+        <span v-if="v.id === 'relazioni' && (profilo?.relazioni_totale || profilo?.atti_totale)" class="n">{{ (profilo.relazioni_totale ?? 0) + (profilo.atti_totale ?? 0) }}</span>
         <span v-if="v.id === 'archivi' && archiviValidi.length" class="n">{{ archiviValidi.length }}</span>
       </button>
     </div>
@@ -397,6 +397,18 @@ const gruppiVicini = computed<{ titolo: string; voci: VicinoScheda[]; classe: st
                 <Sparkles v-if="inferita(r.provenienza)" :size="13" class="inferita" :aria-label="tr('inferita')" /></li>
             </ul>
             <button v-if="profilo.relazioni_totale > 5" type="button" class="link small" @click="apri('relazioni')">{{ tr('Tutte le {0} relazioni', { 0: profilo.relazioni_totale }) }}</button>
+          </section>
+
+          <section v-if="profilo.titoli?.length" class="card">
+            <h2>{{ tr('Titoli e uffici nelle fonti') }}</h2>
+            <p class="muted small">{{ tr('Come la chiamano i passi, senza dire dove. Quelli con') }} <Sparkles :size="13" :aria-label="tr('la stella')" /> {{ tr('sono inferenze da verificare.') }}</p>
+            <ul class="relazioni">
+              <li v-for="t in profilo.titoli" :key="t.valore">{{ t.etichetta }}
+                <span class="muted small">· {{ t.documenti === 1 ? tr('1 documento') : tr('{0} documenti', { 0: n(t.documenti) }) }}<template v-if="anniDi(t)"> · {{ anniDi(t) }}</template></span>
+                <Sparkles v-if="!t.convalidato && inferita(t.provenienza)" :size="13" class="inferita" :aria-label="tr('inferita')" />
+                <RouterLink v-if="aperta('lettore')" class="small" :to="{ name: 'lettore', params: { version: t.versione }, query: { documento: String(t.documento) } }">{{ t.fonte }}</RouterLink>
+                <span v-else class="small muted">{{ t.fonte }}</span></li>
+            </ul>
           </section>
 
           <section v-if="profilo.accettati?.length && !conLinea" class="card">
@@ -476,6 +488,17 @@ const gruppiVicini = computed<{ titolo: string; voci: VicinoScheda[]; classe: st
               <RouterLink v-else class="apri small" :to="{ name: 'lettore', params: { version: r.versione }, query: { documento: String(r.documento) } }">{{ r.fonte }} <ArrowUpRight :size="13" aria-hidden="true" /></RouterLink>
             </li>
           </ul>
+        </section>
+        <section v-if="profilo?.atti?.length" class="card">
+          <h2>{{ tr('Partecipazione agli atti') }}</h2>
+          <ul class="relazioni lunga">
+            <li v-for="x in profilo.atti" :key="x.id">
+              <span class="lettura">{{ x.etichetta }}</span>
+              <RouterLink v-if="aperta('lettore')" :to="{ name: 'lettore', params: { version: x.versione }, query: { documento: String(x.documento) } }">{{ x.atto }}</RouterLink><span v-else>{{ x.atto }}</span>
+              <span class="muted small"><template v-if="anniDi(x)">· {{ anniDi(x) }} </template>· {{ tr(x.stato) }}<template v-if="inferita(x.provenienza)"> · <Sparkles :size="13" class="inferita" aria-hidden="true" /> {{ tr('inferita') }}</template> · {{ x.fonte }}</span>
+            </li>
+          </ul>
+          <p v-if="(profilo.atti_totale ?? 0) > profilo.atti.length" class="muted small">{{ tr('Si mostrano i primi {0} atti di {1}.', { 0: profilo.atti.length, 1: profilo.atti_totale ?? 0 }) }}</p>
         </section>
         <p v-if="!profilo && caricoProfilo"><Rotella :testo="tr('Carico le relazioni…')" /></p>
         <p v-else-if="!profilo?.relazioni.length" class="muted">{{ tr('Nessuna relazione letta nelle fonti per questa scheda.') }}</p>

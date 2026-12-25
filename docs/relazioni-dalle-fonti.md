@@ -120,6 +120,10 @@ preparare con uno storico. Le regole coprono solo le formule più regolari: per 
 Il controllo dell'intera base segnala le relazioni che si contraddicono: con se stessi, in cerchio, incompatibili tra loro o con
 le date di vita, più padri per la stessa persona. Regole e prove in [coerenza-dati.md](coerenza-dati.md).
 
+## Titoli e ruoli
+
+I titoli senza luogo né gruppo e i ruoli negli atti li produce lo stesso modulo: [titoli-e-ruoli.md](titoli-e-ruoli.md).
+
 ## Che cosa manca
 
 - **Presenza**: da formule come «apud», «in castris», «existens in», o dall'emittente dell'atto con certezza media.

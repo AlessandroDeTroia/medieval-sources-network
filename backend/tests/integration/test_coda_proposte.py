@@ -55,7 +55,8 @@ def test_tutti_i_tipi_in_un_elenco_con_conteggi_e_contatore(coda, client_amminis
     r = client_amministratore.get(URL)
     assert r.status_code == 200
     d = r.json()
-    assert d["per_tipo"] == {"conflitto": 0, "scheda": 1, "citazione": 1, "data": 1, "wikidata": 1, "concordanza": 0, "relazione": 2}
+    assert d["per_tipo"] == {"conflitto": 0, "scheda": 1, "citazione": 1, "data": 1, "wikidata": 1, "concordanza": 0, "relazione": 2,
+                             "partecipazione": 0, "titolo": 0}
     assert d["totale"] == 6
     assert [v["tipo"] for v in d["risultati"]] == ["scheda", "citazione", "data", "wikidata", "relazione", "relazione"]
     assert all(v["stato"] == "attesa" and v["voce"] == f"{v['tipo']}:{v['id']}" for v in d["risultati"])
@@ -67,7 +68,8 @@ def test_tutti_i_tipi_in_un_elenco_con_conteggi_e_contatore(coda, client_amminis
     assert [p["ruolo"] for p in cit["contesto"]] == [None, "proposta", None] and cit["autore"] == "studioso"
     # il contatore del menu conta tutto ciò che aspetta, relazioni comprese
     assert client_amministratore.get("/api/proposte/da-decidere/").json() == {
-        "conflitti": 0, "schede": 1, "citazioni": 1, "date": 1, "wikidata": 1, "concordanze": 0, "relazioni": 2, "totale": 6}
+        "conflitti": 0, "schede": 1, "citazioni": 1, "date": 1, "wikidata": 1, "concordanze": 0, "relazioni": 2,
+        "partecipazioni": 0, "titoli": 0, "totale": 6}
     # pagine esatte attraverso i tipi
     p = client_amministratore.get(URL, {"inizio": 3, "quante": 2}).json()
     assert [v["tipo"] for v in p["risultati"]] == ["wikidata", "relazione"] and p["totale"] == 6
@@ -79,8 +81,10 @@ def test_filtri_comuni_e_filtri_che_escludono_i_tipi(coda, client_amministratore
     get = lambda **q: client_amministratore.get(URL, q).json()
     assert get(tipi="relazione,data")["totale"] == 3
     assert get(livello="parentela")["per_tipo"] == {"relazione": 1}          # i tipi a cui il filtro non si applica escono
-    assert get(fonte=versione.source_id)["per_tipo"] == {"conflitto": 0, "citazione": 1, "data": 1, "concordanza": 0, "relazione": 2}   # le schede non hanno fonte
-    assert get(scheda=coda["lancia"].pk)["per_tipo"] == {"conflitto": 0, "scheda": 1, "citazione": 1, "data": 0, "wikidata": 0, "concordanza": 0, "relazione": 0}
+    assert get(fonte=versione.source_id)["per_tipo"] == {"conflitto": 0, "citazione": 1, "data": 1, "concordanza": 0, "relazione": 2,
+                                                     "partecipazione": 0, "titolo": 0}   # le schede non hanno fonte
+    assert get(scheda=coda["lancia"].pk)["per_tipo"] == {"conflitto": 0, "scheda": 1, "citazione": 1, "data": 0, "wikidata": 0, "concordanza": 0, "relazione": 0,
+                                                         "partecipazione": 0, "titolo": 0}
     assert get(scheda=coda["b"].pk, ruolo="bersaglio", tipi="relazione,wikidata")["totale"] == 2
     assert get(scheda=coda["b"].pk, ruolo="proposta", tipi="relazione,wikidata")["totale"] == 0
     assert get(q="Lucera di prova")["totale"] == 1
