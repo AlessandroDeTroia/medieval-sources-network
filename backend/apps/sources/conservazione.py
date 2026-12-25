@@ -30,7 +30,7 @@ from difflib import SequenceMatcher
 from django.db import transaction
 from django.db.models import Q
 
-from apps.factoids.models import Conflitto, Event, Factoid, Mention, PropostaMenzione, Provenance, ReviewStatus
+from apps.factoids.models import Conflitto, DateOrigine, Event, Factoid, Mention, PropostaMenzione, Provenance, ReviewStatus
 from apps.prosopography.divisioni import DIVISA_DA
 from apps.sources import conflitti
 from apps.sources.conflitti import MODULI_SUI_NOMI
@@ -41,6 +41,8 @@ DISTACCO = 0.05              # il secondo passo più simile deve restare più lo
 VICINI = 30                  # quanti posti prima e dopo si guarda per un passo cambiato
 DOCUMENTI_IN_MEMORIA = 50
 A_BLOCCHI = 2000
+#: la data del fatto con chi l'ha scritta (REQ-MOD-06)
+DATE_A_MANO = ("not_before", "not_after", "date_cert", "date_origine", "date_nota", "date_da_id", "date_il")
 CONFLITTO, SUPERATA, SCIOLTO = "conflitto", "superata", "sciolto"      # che cosa è di una decisione che non passa com'era
 
 
@@ -458,12 +460,14 @@ class _Trasferimento:
                         "tipo": f.relation_type.code if f.relation_type else "", "status": f.status, "nota": f.nota,
                         "cert": f.cert, "provenance": f.provenance, "resp": f.resp,
                         "decisa_da": f.decisa_da.get_username() if f.decisa_da else None,
-                        "decisa_il": f.decisa_il.isoformat() if f.decisa_il else None})
+                        "decisa_il": f.decisa_il.isoformat() if f.decisa_il else None,
+                        **({"data_del_fatto": [str(f.not_before), str(f.not_after), f.date_cert, f.date_nota]}
+                           if f.date_origine == DateOrigine.STUDIOSO else {})})
                 continue
             self.conti["relazioni"] += umana
             # la data è quella del documento che attesta: se la lettura nuova l'ha cambiata, la relazione la segue
             vecchio, nuovo = f.segment.document, date_nuove[p.documento]
-            if not any("date_originali" in (d.attrs or {}) for d in (vecchio, nuovo)) and (
+            if f.date_origine == DateOrigine.DOCUMENTO and not any("date_originali" in (d.attrs or {}) for d in (vecchio, nuovo)) and (
                     f.not_before, f.not_after) == (vecchio.date_not_before, vecchio.date_not_after):
                 if (f.not_before, f.not_after, f.date_cert) != date_del_documento(nuovo):
                     f.not_before, f.not_after, f.date_cert = date_del_documento(nuovo)
@@ -550,6 +554,8 @@ class _Trasferimento:
                     for c, v in campi.items():
                         setattr(x, c, v)
                     x.save(update_fields=[c.removesuffix("_id") for c in campi])
+                    if f.date_origine == DateOrigine.STUDIOSO:       # la data scritta da uno studioso è parte della decisione
+                        Factoid.objects.filter(pk=x.pk).update(**{c: getattr(f, c) for c in DATE_A_MANO})
                     if dubbio:
                         self._conflitto_di_relazione(f, x, p, dubbio)
                 continue
@@ -564,7 +570,7 @@ class _Trasferimento:
                             "event_type", "label", "place_id", "not_before", "not_after", "provenance", "resp", "cert")}))
                 ev = eventi[chi]
             x = Factoid.objects.create(segment_id=p.pk, event=ev, **campi, **{c: getattr(f, c) for c in (
-                "kind", "subject_id", "obj_id", "role", "sign", "value", "not_before", "not_after", "date_cert",
+                "kind", "subject_id", "obj_id", "role", "sign", "value", *DATE_A_MANO,
                 "provenance", "resp")})
             presenti[k], nate[f.pk] = x, x.pk
             if dubbio:
@@ -640,6 +646,8 @@ class _Trasferimento:
                                    "quando": d.decisa_il.isoformat() if d.decisa_il else None})
                     self.in_conflitto["date"] += 1
         self._voci("data", nate)
+        from apps.factoids.date_dei_fatti import ridata
+        ridata(segment__document__in=self.nuovi)           # i passi hanno ritrovato le loro date: i fatti le seguono
 
     # ---- concordanze
     def concordanze(self) -> None:

@@ -228,6 +228,8 @@ def _su_documento(a: Anomaly, d, decisione: str, motivo: str, altre) -> bool:
     else:
         return False
     d.save(update_fields=["attrs", "date_not_before", "date_not_after", "date_cert"])
+    from apps.factoids.date_dei_fatti import ridata
+    ridata(segment__document=d.pk)                         # le relazioni «prima del documento» ne seguono la data
     return True
 
 

@@ -35,6 +35,8 @@ from collections.abc import Iterable
 from datetime import date
 from pathlib import Path
 
+from rfm import attribuzione
+
 NS = {"tei": "http://www.tei-c.org/ns/1.0"}
 FUORI = ("[not(ancestor::tei:publicationStmt or ancestor::tei:editionStmt or ancestor::tei:revisionDesc"
          " or ancestor::tei:encodingDesc)]")
@@ -118,6 +120,7 @@ def _periodo(intervalli: list[tuple[date, date]], origine: str, nota: str) -> di
 def dalle_intestazioni(intestazioni: Iterable, limiti: tuple[int, int], ns: dict = NS) -> tuple[dict, list[dict]]:
     """Periodo coperto e redazione dalle intestazioni TEI dell'opera; con le date scartate perché implausibili."""
     trovati: dict[str, list] = {}
+    certezze: dict[str, set] = {}
     note: dict[str, list[str]] = {}
     scartate: list[dict] = []
     for h in intestazioni:
@@ -130,15 +133,20 @@ def dalle_intestazioni(intestazioni: Iterable, limiti: tuple[int, int], ns: dict
                     scartate.append({"campo": campo, "da": i[0].isoformat(), "a": i[1].isoformat(), "dove": descrizione})
                     continue
                 trovati.setdefault(campo, []).append(i)
+                certezze.setdefault(campo, set()).add(attribuzione.certezza(el.get("cert")))
                 if descrizione not in note.setdefault(campo, []):
                     note[campo].append(descrizione)
     out = {}
     for campo in ("copertura", "redazione", "redazione_testimone"):
         p = _periodo(trovati.get(campo, []), "tei", "; ".join(note.get(campo, [])) + " nell'intestazione TEI")
         if p:
+            if campo != "copertura":
+                # con più date vale la più incerta; se nessuna porta @cert resta vuota: la certezza non si indovina
+                p["certezza"] = next((c for c in ("low", "medium", "high") if c in certezze[campo]), "")
             out[campo] = p
     if "redazione" not in out and "redazione_testimone" in out:
-        out["redazione"] = out["redazione_testimone"]
+        # la data del manoscritto dice solo che l'opera non è posteriore: come data di redazione è poco certa
+        out["redazione"] = {**out["redazione_testimone"], "certezza": "low"}
     out.pop("redazione_testimone", None)
     return out, scartate
 
@@ -182,7 +190,7 @@ def inferisci(intestazioni: Iterable = (), documenti: dict | None = None, testi:
     """Periodo coperto (TEI → anni dell'edizione → documenti → testo) e redazione (solo TEI), con ciò che si è scartato.
 
     Il risultato va in ``corpus.meta["datazione"]``: ``{"copertura": {da, a, origine, nota, elementi} | None,
-    "redazione": … | None, "scartate": [...], "documenti_scartati": n, "date_nel_testo_scartate": n}``.
+    "redazione": … (con la sua certezza) | None, "scartate": [...], "documenti_scartati": n, "date_nel_testo_scartate": n}``.
     """
     limiti = limiti or limiti_della_politica()
     dal_tei, scartate = dalle_intestazioni(intestazioni, limiti, ns)

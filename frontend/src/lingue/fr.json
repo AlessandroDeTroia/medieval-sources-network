@@ -1805,5 +1805,19 @@
  "fuori dalla vita": "hors de la vie",
  "dopo il {0}": "après {0}",
  "entro il {0}": "au plus tard en {0}",
- "Nascita e morte": "Naissance et mort"
+ "Nascita e morte": "Naissance et mort",
+ "Il fatto risulta posteriore al documento che lo attesta.": "Le fait apparaît postérieur au document qui l'atteste.",
+ "Il fatto risulta posteriore alla redazione dell'opera.": "Le fait apparaît postérieur à la rédaction de l'œuvre.",
+ "dal passo": "d'après le passage",
+ "il passo ne parla al passato": "le passage en parle au passé",
+ "scritta da uno studioso": "saisie par un chercheur",
+ "dal {0} in poi": "à partir de {0}",
+ "certezza non dichiarata": "certitude non déclarée",
+ "Fatto": "Fait",
+ "Documento": "Document",
+ "Redazione dell'opera": "Rédaction de l'œuvre",
+ "non detta: vale quella del documento": "non indiquée : celle du document vaut",
+ "non detta": "non indiquée",
+ "non nota": "non connue",
+ "Date del fatto, del documento e della redazione": "Dates du fait, du document et de la rédaction"
 }

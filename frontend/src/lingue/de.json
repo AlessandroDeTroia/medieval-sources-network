@@ -1805,5 +1805,19 @@
  "fuori dalla vita": "außerhalb der Lebenszeit",
  "dopo il {0}": "nach {0}",
  "entro il {0}": "spätestens {0}",
- "Nascita e morte": "Geburt und Tod"
+ "Nascita e morte": "Geburt und Tod",
+ "Il fatto risulta posteriore al documento che lo attesta.": "Die Tatsache erscheint später als die Urkunde, die sie bezeugt.",
+ "Il fatto risulta posteriore alla redazione dell'opera.": "Die Tatsache erscheint später als die Abfassung des Werks.",
+ "dal passo": "aus der Textstelle",
+ "il passo ne parla al passato": "die Textstelle spricht davon in der Vergangenheit",
+ "scritta da uno studioso": "von Forschenden eingetragen",
+ "dal {0} in poi": "ab {0}",
+ "certezza non dichiarata": "Sicherheit nicht angegeben",
+ "Fatto": "Tatsache",
+ "Documento": "Dokument",
+ "Redazione dell'opera": "Abfassung des Werks",
+ "non detta: vale quella del documento": "nicht genannt: es gilt das Datum des Dokuments",
+ "non detta": "nicht genannt",
+ "non nota": "nicht bekannt",
+ "Date del fatto, del documento e della redazione": "Datierung von Tatsache, Dokument und Abfassung"
 }

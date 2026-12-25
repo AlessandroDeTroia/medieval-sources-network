@@ -231,6 +231,8 @@ def _togli(c: Conflitto, utente, motivazione: str) -> None:
     d.stato, d.motivazione, d.decisa_da, d.decisa_il = DataNelTesto.Stato.RIFIUTATA, motivo, utente, timezone.now()
     d.save(update_fields=["stato", "motivazione", "decisa_da", "decisa_il"])
     Segment.objects.filter(pk=d.segmento_id).update(date_not_before=None, date_not_after=None)
+    from apps.factoids.date_dei_fatti import ridata
+    ridata(segment=d.segmento_id)                          # i fatti di quel passo tornano alla data del documento
 
 
 def fotografa(menzioni) -> list[dict]:

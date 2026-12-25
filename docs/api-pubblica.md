@@ -70,6 +70,10 @@ stessi passi, non che si conoscessero. `provenienza` distingue il testo dell'edi
 variante: i conteggi completi sono nella scheda principale. Le relazioni sono al più 200, e `relazioni_totale` dice quante
 sono in tutto.
 
+**Date delle relazioni.** Ogni relazione ha in `date` tre intervalli, `fatto`, `documento` e `redazione`, con `da`, `a` e `certezza`
+(vuota se nessuno la dichiara). Se `fatto.origine` è `documento` il passo non dice quando, e la data è quella del
+documento ([tre-date.md](tre-date.md)).
+
 **Licenza e citazione.** I dati derivati da una fonte seguono la licenza della fonte: va rispettata e citata, con il
 curatore.
 

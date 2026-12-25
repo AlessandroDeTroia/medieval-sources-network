@@ -168,6 +168,12 @@ function dopoDecisione(decise: string[], corrente?: string) {
     void carica().then(() => { if (prossima) apri(voci.value.find(x => x.voce === prossima.voce)) })
   }
 }
+/** Data del fatto salvata o tolta (REQ-MOD-06): se la voce era da decidere ora è convalidata, altrimenti si rilegge. */
+function datata(v: VoceCoda) {
+  avviso.value = `Data aggiornata: ${titoloVoce(v)}`
+  if (v.stato === 'attesa') dopoDecisione([v.voce], v.voce)
+  else void carica()
+}
 async function ritira(v: VoceCoda) {
   inCorso.value = 'ritira'
   try { await elimina(`proposte-citazioni/${v.id}/`); avviso.value = `Ritirata: ${titoloVoce(v)}`; dopoDecisione([v.voce], v.voce); void carica() }
@@ -470,7 +476,7 @@ const ESITO_BREVE: Record<string, string> = { accettata: 'accettata', rifiutata:
       <div class="lato-dettaglio" :aria-busy="lavoro">
         <button v-if="aperta" type="button" class="secondary indietro" @click="chiudi"><ArrowLeft :size="15" aria-hidden="true" /> Elenco</button>
         <VoceProposta v-if="aperta" ref="dettaglio" :voce="aperta" :amministratore="amministratore" :lavoro="lavoro" :in-corso="inCorso" :errore="erroreVoce"
-                      @decidi="d => decidiUna(aperta!, d)" @ritira="ritira(aperta!)" @scheda="scegliScheda" />
+                      @decidi="d => decidiUna(aperta!, d)" @ritira="ritira(aperta!)" @datata="datata(aperta!)" @scheda="scegliScheda" />
         <p v-else-if="voci.length" class="muted vuota">Scegli una voce dall'elenco<template v-if="amministratore">, o premi <kbd>J</kbd></template>.</p>
       </div>
     </div>

@@ -110,15 +110,19 @@ def applica(fonte: Source, datazione: dict | None, salva: bool = True) -> list[s
         if AFFIDABILITA.get(nuovo["origine"], 0) < AFFIDABILITA.get(attuale, 0):
             continue
         da, a = date.fromisoformat(nuovo["da"]), date.fromisoformat(nuovo["a"])
+        cert = (nuovo.get("certezza") or "") if campo == "redazione" else ""
         nota = _nota(fonte, campo, _riga(campo, nuovo["origine"], nuovo.get("nota") or ""))
-        if (getattr(fonte, f"{campo}_da"), getattr(fonte, f"{campo}_a"), attuale, fonte.datazione_nota) == \
-                (da, a, nuovo["origine"], nota):
+        if (getattr(fonte, f"{campo}_da"), getattr(fonte, f"{campo}_a"), attuale, getattr(fonte, f"{campo}_cert", ""),
+            fonte.datazione_nota) == (da, a, nuovo["origine"], cert, nota):
             continue
         setattr(fonte, f"{campo}_da", da)
         setattr(fonte, f"{campo}_a", a)
         setattr(fonte, f"{campo}_origine", nuovo["origine"])
         fonte.datazione_nota = nota
         cambiati += [f"{campo}_da", f"{campo}_a", f"{campo}_origine", "datazione_nota"]
+        if campo == "redazione":
+            fonte.redazione_cert = cert
+            cambiati.append("redazione_cert")
     if cambiati and salva:
         fonte.save(update_fields=sorted(set(cambiati)))
     return cambiati

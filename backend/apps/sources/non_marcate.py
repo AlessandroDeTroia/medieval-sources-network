@@ -22,6 +22,7 @@ from collections import defaultdict
 from django.db import transaction
 from django.utils import timezone
 
+from apps.factoids.date_dei_fatti import ridata
 from apps.factoids.models import Cert, Mention, Provenance, ReviewStatus
 from apps.networks.cache import invalida
 from apps.prosopography.models import Arricchimento, Entity
@@ -267,8 +268,10 @@ def decidi_data(d: DataNelTesto, utente, accetta: bool, motivazione: str, corret
         if d.del_passo:
             seg.date_not_before, seg.date_not_after = d.not_before, d.not_after
             seg.save(update_fields=["date_not_before", "date_not_after"])
-            invalida()                           # le date dei passi entrano in Esplora e nei profili
     d.stato = DataNelTesto.Stato.ACCETTATA if accetta else DataNelTesto.Stato.RIFIUTATA
     d.motivazione, d.decisa_da, d.decisa_il = motivazione.strip(), utente, timezone.now()
     d.save()
+    if accetta and d.del_passo:
+        ridata(segment=d.segmento_id)            # i fatti detti in quel passo hanno ora la sua data (REQ-MOD-06)
+        invalida()                               # le date dei passi entrano in Esplora e nei profili
     return d

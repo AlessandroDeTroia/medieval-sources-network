@@ -40,7 +40,7 @@ class SourceAdmin(admin.ModelAdmin):
                                     "cambiate qui diventano «scritte a mano» e il portale non le tocca più; per tornare "
                                     "a quelle inferite dai connettori (REQ-ARR-30) scegliere l'origine «nessuna».",
                      "fields": ["copertura_da", "copertura_a", "copertura_origine", "redazione_da", "redazione_a",
-                                "redazione_origine", "datazione_nota"]}),
+                                "redazione_cert", "redazione_origine", "datazione_nota"]}),
                  ("Versione in uso", {
                      "description": "Vale l'ultima versione importata. Per usarne una precedente servono il motivo "
                                     "e il pannello «Versioni in uso» dell'amministrazione: qui si legge soltanto.",
@@ -50,7 +50,7 @@ class SourceAdmin(admin.ModelAdmin):
     def save_model(self, request, obj, form, change):
         """Date cambiate a mano: origine «scritta a mano», salvo che l'origine sia stata scelta esplicitamente."""
         for campo in ("copertura", "redazione"):
-            if ({f"{campo}_da", f"{campo}_a"} & set(form.changed_data)) and f"{campo}_origine" not in form.changed_data:
+            if ({f"{campo}_da", f"{campo}_a", f"{campo}_cert"} & set(form.changed_data)) and f"{campo}_origine" not in form.changed_data:
                 setattr(obj, f"{campo}_origine", Source.OrigineData.MANUALE)
         super().save_model(request, obj, form, change)
 

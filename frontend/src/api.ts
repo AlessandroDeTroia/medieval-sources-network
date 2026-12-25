@@ -3,6 +3,7 @@
 import { LINGUA, tr } from './lingua'
 import { traduciRisposta, traduciTesto } from './lingue/server'
 import { faccetteSchede, filtraSchede, ordinaSchede, paginaSchede, type FiltriSchede } from './schede'
+import type { DataConCertezza, TreDate } from './tre-date'
 
 export interface Page<T> { count: number; next: string | null; previous: string | null; results: T[] }
 
@@ -43,7 +44,7 @@ export interface FonteInElenco {
   testo_aperto?: boolean
   copertura: [string | null, string | null]; redazione: [string | null, string | null]
   /** da dove vengono le date (REQ-UI-45): '' | manuale | tei | catalogo | documenti | testo; nota con chi lo dice */
-  datazione?: { copertura: string; redazione: string; nota: string }
+  datazione?: { copertura: string; redazione: string; redazione_certezza?: string; nota: string }
   gruppo: number | null; ordine: number | null; attiva: boolean; disattivata_motivo?: string; versioni?: number
   in_uso: { id: number; etichetta: string; importata: string; esito?: string; fissata?: boolean } | null
   contenuto: { documenti: number; menzioni: number; persone: number; luoghi: number }
@@ -256,6 +257,8 @@ export interface VicinoScheda { id: number; label: string; n: number }
 export interface RelazioneScheda {
   id: number; tipo: string; lettura: string; categoria: string; altro: { id: number; label: string } | null
   fonte: string; versione: number; documento: number; provenienza: string; stato: string
+  /** fatto, documento e redazione (REQ-MOD-06) */
+  date?: TreDate
 }
 export interface Anomaly {
   id: number; version: number | null; ambito: 'versione' | 'portale'; code: string; level: string; rule: string
@@ -581,7 +584,7 @@ export interface LegamiLuoghi {
   persone: Record<string, string>
 }
 /** L'edizione che si legge: titolo, curatori, provenienza e licenza accompagnano sempre il testo (REQ-NF-23). */
-export interface FonteDelTesto { titolo: string; curatori: string; portale: string; indirizzo: string; licenza: string; versione: string }
+export interface FonteDelTesto { titolo: string; curatori: string; portale: string; indirizzo: string; licenza: string; versione: string; redazione?: TreDate['redazione'] }
 export interface TextPage { version: number; documents: TextDocument[]; totale_documenti: number; pagina: number; pagine: number; fonte?: FonteDelTesto }
 export interface DocIndexEntry { id: number; xml_id: string; title: string; date_not_before: string | null; date_not_after: string | null; pagina: number }
 
@@ -591,7 +594,7 @@ export interface Gemello {
   id: number; relazione: string; relazione_etichetta: string; stato: 'proposta' | 'accettata'; origine: 'tavola' | 'proposta'
   tavola: string; documento: number; versione: number; titolo: string; fonte: string
 }
-export interface TextDocument { id: number; xml_id: string; title: string; date_not_before?: string | null; date_not_after?: string | null; doc_type?: string; datazione?: Datazione | null; concordanze?: Gemello[]; segments: { id: number; index: number; paragraph: number; text: string; mentions: Mention[] }[] }
+export interface TextDocument { id: number; xml_id: string; title: string; date_not_before?: string | null; date_not_after?: string | null; date_cert?: string; doc_type?: string; datazione?: Datazione | null; concordanze?: Gemello[]; segments: { id: number; index: number; paragraph: number; text: string; mentions: Mention[]; data?: DataConCertezza }[] }
 export interface Project {
   name: string; author: string; email: string; orcid: string; license: string
   plugins: { tipo: string; nome: string; versione: string; descrizione: string; riferimenti: string[] }[]
@@ -1088,6 +1091,8 @@ export interface Relazione {
   documento_id?: number; versione?: number
   origine: 'fonte' | 'modulo' | 'studioso' | 'esterno'; provenance: string; resp: string; cert: string
   status: 'non verificato' | 'convalidato' | 'corretto' | 'rifiutato' | 'rinviato'; nota: string; decisa_da: string | null; decisa_il: string | null; contesto: string
+  /** fatto, documento e redazione (REQ-MOD-06); la nota, chi e quando di una data scritta da uno studioso */
+  date?: TreDate; date_nota?: string; date_da?: string | null; date_il?: string | null
 }
 export const ORIGINI_RELAZIONE: Record<string, string> = {
   fonte: 'dichiarata dalla fonte', modulo: 'dalle formule (inferenza)', studioso: 'letta da uno studioso',
