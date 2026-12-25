@@ -24,6 +24,7 @@ from pathlib import Path
 
 from django.db import transaction
 
+from apps.factoids import date_dei_fatti
 from apps.factoids.models import Event, Factoid, Provenance, RelationType, ReviewStatus
 from apps.prosopography.models import Entity
 from apps.sources.models import Document, Segment, SourceVersion
@@ -37,7 +38,7 @@ DALLA_FONTE = "marcata dalla fonte"
 
 
 #: ciò che il modulo riscrive su un fattoide non rivisto che ritrova
-AGGIORNATI = ["subject_id", "obj_id", "event_id", "not_before", "not_after", "date_cert", "resp", "cert"]
+AGGIORNATI = ["subject_id", "obj_id", "event_id", "not_before", "not_after", "date_cert", "date_origine", "resp", "cert"]
 
 
 def resp_di(cfg: dict) -> str:
@@ -142,8 +143,11 @@ def applica(version: SourceVersion, path: str | Path = regole.CONFIG) -> dict:
                  .values_list("pk", "kind").distinct())
     conteggi: Counter = Counter()
     nuovi: list[Factoid] = []
+    certezze = date_dei_fatti.certezze_dei_passi(Segment.objects.filter(document__version=version).values("pk"))
 
     def aggiungi(f: Factoid, regola: str) -> None:
+        if f.kind == Factoid.Kind.RELATION:          # la data del passo, se ne ha una sua (REQ-MOD-06)
+            date_dei_fatti.assegna(f, certezze)
         k = chiave_del_modulo(f, scheda=scheda)
         if f.obj_id and (f.segment_id, f.relation_type_id, scheda(f.subject_id), scheda(f.obj_id)) in dichiarate:
             conteggi["gia_nella_fonte"] += 1

@@ -22,6 +22,7 @@ from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 
+from apps.factoids import date_dei_fatti
 from apps.factoids.models import Cert, Factoid, Mention, Provenance, RelationType, ReviewStatus
 from apps.factoids.relazioni import tipo_del_vocabolario
 from apps.networks import explore as esplora
@@ -121,9 +122,10 @@ def dichiarate(versioni, tipi_schede, inferenze: bool, periodo, vista, esterni: 
                                     segment__document__version__in=versioni)
              .nelle_reti()
              .values_list("pk", "subject_id", "subject__kind", "obj_id", "obj__kind", "relation_type__code",
-                          "provenance", "cert", "status", "not_before", "not_after",
+                          "provenance", "cert", "status", "date_origine", "not_before", "not_after",
                           "segment__document__date_not_before", "segment__document__date_not_after"))
-    for pk, s, sk, o, ok, codice, prov, cert, stato, nb, na, dnb, dna in fatti.iterator(chunk_size=5000):
+    for pk, s, sk, o, ok, codice, prov, cert, stato, origine, nb, na, dnb, dna in fatti.iterator(chunk_size=5000):
+        nb, na = date_dei_fatti.vale(origine, nb, na, dnb, dna)
         t = tipi.get(codice, {})
         if sk not in tipi_schede or ok not in tipi_schede:
             fuori["tipo_di_scheda"] += 1
@@ -134,7 +136,7 @@ def dichiarate(versioni, tipi_schede, inferenze: bool, periodo, vista, esterni: 
         if not validato and not inferenze:
             fuori["inferenze_non_riviste"] += 1
             continue
-        dentro = _nel_periodo(nb or dnb, na or dna, periodo)
+        dentro = _nel_periodo(nb, na, periodo)
         if not dentro:
             fuori["non_datate" if dentro is None else "fuori_periodo"] += 1
             continue
@@ -142,7 +144,7 @@ def dichiarate(versioni, tipi_schede, inferenze: bool, periodo, vista, esterni: 
         if a is None or b is None:
             fuori["schede_escluse"] += 1
             continue
-        if vivi and not all(vivi.ammette(e, nb or dnb, na or dna) for e, k in ((a, sk), (b, ok)) if k == "person"):
+        if vivi and not all(vivi.ammette(e, nb, na) for e, k in ((a, sk), (b, ok)) if k == "person"):
             fuori["non_in_vita"] += 1
             continue
         tipo_scheda[a], tipo_scheda[b] = sk, ok
@@ -303,8 +305,11 @@ def decidi(f: Factoid, utente, esito: str, nota: str, tipo: str | None = None) -
 
 
 @transaction.atomic
-def aggiungi(utente, segmento: int, soggetto: int, oggetto: int, tipo: str, certezza: str, nota: str) -> Factoid:
-    """Relazione letta da uno studioso in un passo: interpretazione dichiarata, con chi l'ha registrata."""
+def aggiungi(utente, segmento: int, soggetto: int, oggetto: int, tipo: str, certezza: str, nota: str,
+             data: dict | None = None) -> Factoid:
+    """Relazione letta da uno studioso in un passo: interpretazione dichiarata, con chi l'ha registrata. ``data`` (``da``,
+    ``a``, ``certezza``, ``nota``) è quella del fatto, se il passo o uno studio la dicono; senza, vale quella del passo o
+    del documento (REQ-MOD-06)."""
     seg = Segment.objects.filter(pk=segmento).first()
     _deve(seg is not None, "passo inesistente")
     _deve(seg.document.version_id in set(id_versioni_in_uso()),
@@ -320,11 +325,17 @@ def aggiungi(utente, segmento: int, soggetto: int, oggetto: int, tipo: str, cert
           f"«{rt.label}» vuole come oggetto {'un luogo' if attese == 'place' else 'una persona o un gruppo'}")
     presenti = set(Mention.objects.filter(segment=seg).values_list("entity_id", flat=True))
     _deve(a.pk in presenti or b.pk in presenti, "almeno una delle due schede deve essere citata nel passo")
-    f = Factoid.objects.create(
+    f = Factoid(
         kind=Factoid.Kind.RELATION, segment=seg, subject=a, obj=b, relation_type=rt,
         provenance=Provenance.INTERPRETATION, resp=f"studioso {utente.get_username()}", cert=certezza,
-        status=ReviewStatus.VALIDATED, nota=(nota or "").strip(), decisa_da=utente, decisa_il=timezone.now(),
-        not_before=seg.document.date_not_before, not_after=seg.document.date_not_after)
+        status=ReviewStatus.VALIDATED, nota=(nota or "").strip(), decisa_da=utente, decisa_il=timezone.now())
+    if data and (data.get("da") or data.get("a")):
+        date_dei_fatti.scrivi(f, utente, str(data.get("da") or ""), str(data.get("a") or ""),
+                              str(data.get("certezza") or certezza), str(data.get("nota") or nota))
+    else:
+        for campo, valore in zip(date_dei_fatti.CAMPI, date_dei_fatti.del_passo(seg, date_dei_fatti.certezze_dei_passi([seg.pk]))):
+            setattr(f, campo, valore)
+    f.save()
     _invalida()
     return f
 
@@ -342,7 +353,7 @@ def relazioni(filtri: dict):
     vecchie o non scelte nemmeno (REQ-AGG-08), come nel profilo della scheda e in Esplora."""
     qs = (Factoid.objects.filter(kind=Factoid.Kind.RELATION, obj__isnull=False,
                                  segment__document__version_id__in=id_versioni_in_uso())
-          .select_related("subject", "obj", "relation_type", "segment__document__version__source", "decisa_da")
+          .select_related("subject", "obj", "relation_type", "segment__document__version__source", "decisa_da", "date_da")
           .order_by("segment__document__version__source__title", "segment__document_id", "segment__index", "pk"))
     if s := filtri.get("stato"):
         qs = qs.filter(status=s)

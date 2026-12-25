@@ -10,11 +10,13 @@ import { ORIGINI_RELAZIONE } from '../api'
 import { breve } from '../esplora'
 import { NOMI_ARCHIVIO } from '../etichette'
 import { aperta } from '../sessione'
+import type { TreDate as TreDateFatto } from '../tre-date'
+import TreDate from './TreDate.vue'
 
 export interface SchedaBreve { id: number; label: string; kind: string }
 export interface VoceProfilo {
   chiave: string; soggetto: SchedaBreve; oggetto: SchedaBreve | null; tipo: string; origine: string; stato?: string
-  inferita: boolean; contesto?: string; fonte?: string; versione?: number; documento_id?: number
+  inferita: boolean; contesto?: string; fonte?: string; versione?: number; documento_id?: number; date?: TreDateFatto
 }
 export interface GruppoProfilo { codice: string; etichetta: string; colore: string; acceso: boolean; voci: VoceProfilo[] }
 
@@ -51,6 +53,7 @@ const STATO_BREVE: Record<string, string> = { 'non verificato': tr('da rivedere'
           <span v-if="v.inferita" class="inferita" :title="tr('Letta dalle formule e non ancora rivista: è un\'inferenza')">{{ tr('inferita') }}</span>
           <template v-if="v.contesto">
             <p class="passo">«{{ v.contesto }}»</p>
+            <TreDate v-if="v.date" class="date" :date="v.date" />
             <span v-if="!aperta('lettore')" class="apri small muted">{{ v.fonte ?? tr('fonte') }}</span>
             <RouterLink v-else-if="v.versione && v.documento_id" class="apri small" :title="tr('Apri il passo nel lettore: {0}', { 0: v.fonte ?? '' })"
                         :to="{ name: 'lettore', params: { version: v.versione }, query: { documento: String(v.documento_id) } }">{{ v.fonte ?? tr('fonte') }} <ArrowUpRight :size="12" aria-hidden="true" /></RouterLink>
@@ -74,5 +77,6 @@ const STATO_BREVE: Record<string, string> = { 'non verificato': tr('da rivedere'
 .inferita { font-size: .72rem; border: 1px dashed currentColor; border-radius: 3px; padding: 0 .25rem; margin-left: .3rem; color: var(--warn, #8a5a00); }
 .passo { font-size: .8rem; margin: .15rem 0 0 .6rem; padding-left: .45rem; border-left: 2px solid var(--line); max-width: none;
   display: -webkit-box; -webkit-line-clamp: 4; line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.date { margin: .15rem 0 0 1.05rem; }
 .apri { margin-left: 1.05rem; display: inline-flex; align-items: center; gap: .1rem; }
 </style>

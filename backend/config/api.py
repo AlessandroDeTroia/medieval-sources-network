@@ -21,6 +21,7 @@ from apps.networks.services import export_run
 from apps.networks.tasks import compute_network, verify_network
 from apps.factoids import multilivello
 from apps.factoids import citazioni
+from apps.factoids.date_dei_fatti import certezze_dei_passi, data_a_mano, della_redazione, tre_date
 from apps.factoids.models import Factoid, Mention, PropostaMenzione
 from apps.prosopography import normansicily, schede
 from apps.prosopography.gerarchia import riepilogo, scelte
@@ -657,6 +658,7 @@ class SourceVersionViewSet(viewsets.ReadOnlyModelViewSet):
         out = []
         pagina = list(docs.prefetch_related("segments__mentions__entity")[start:start + self.TEXT_PAGE])
         datazioni = per_documento(ids=[d.pk for d in pagina])          # data propria o ereditata (REQ-ARR-26)
+        certezze = certezze_dei_passi([s.pk for d in pagina for s in d.segments.all() if s.date_not_before or s.date_not_after])
         gemelli = concordanze_dei_documenti([d.pk for d in pagina], bool(request.user.is_staff))
         for d in pagina:
             dz_ = datazioni.get(d.pk)
@@ -664,7 +666,10 @@ class SourceVersionViewSet(viewsets.ReadOnlyModelViewSet):
                         "date_not_before": d.date_not_before, "date_not_after": d.date_not_after,
                         "date_cert": d.date_cert, "attrs": d.attrs,
                         "datazione": dz_.come_dict() if dz_ else None, "concordanze": gemelli.get(d.pk, []), "segments": [
-                {"id": s.pk, "index": s.index, "paragraph": s.paragraph, "text": s.text, "mentions": menzioni_del_passo(s)}
+                {"id": s.pk, "index": s.index, "paragraph": s.paragraph, "text": s.text, "mentions": menzioni_del_passo(s),
+                 # la data dei fatti detti nel passo, quando ne ha una propria (REQ-MOD-06)
+                 **({"data": {"da": s.date_not_before, "a": s.date_not_after, "certezza": certezze.get(s.pk, "")}}
+                    if s.date_not_before or s.date_not_after else {})}
                 for s in d.segments.all()]})
         if visitatore(request):
             out = pubblico.documenti(out)
@@ -673,7 +678,8 @@ class SourceVersionViewSet(viewsets.ReadOnlyModelViewSet):
                          "pagina": page, "pagine": pages,
                          # chi riusa o legge un'edizione ne vede sempre titolo, curatori, licenza e provenienza
                          "fonte": {"titolo": s.title, "curatori": s.editor, "portale": s.portal, "indirizzo": s.portal_url,
-                                   "licenza": pubblico.licenza(version), "versione": version.label}})
+                                   "licenza": pubblico.licenza(version), "versione": version.label,
+                                   "redazione": della_redazione(s)}})
 
     @action(detail=True)
     def indice(self, request, pk=None):
@@ -1906,12 +1912,32 @@ class RelazioneSerializer(serializers.ModelSerializer):
     origine = serializers.SerializerMethodField()
     contesto = serializers.SerializerMethodField()
     decisa_da = serializers.SlugRelatedField(slug_field="username", read_only=True)
+    date_da = serializers.SlugRelatedField(slug_field="username", read_only=True)
+    # l'intervallo che vale per il fatto, suo o del documento, e le tre date insieme (REQ-MOD-06)
+    not_before = serializers.SerializerMethodField()
+    not_after = serializers.SerializerMethodField()
+    date = serializers.SerializerMethodField()
 
     class Meta:
         model = Factoid
         fields = ["id", "segment", "soggetto", "oggetto", "tipo", "tipo_etichetta", "livelli", "fonte", "documento",
                   "documento_id", "versione", "origine", "provenance", "resp", "cert", "status", "nota", "decisa_da", "decisa_il", "contesto",
-                  "not_before", "not_after"]
+                  "not_before", "not_after", "date", "date_nota", "date_da", "date_il"]
+
+    @staticmethod
+    def _tre(f) -> dict:
+        if not hasattr(f, "_tre_date"):
+            f._tre_date = tre_date(f)
+        return f._tre_date
+
+    def get_date(self, f):
+        return self._tre(f)
+
+    def get_not_before(self, f):
+        return self._tre(f)["fatto"]["da"]
+
+    def get_not_after(self, f):
+        return self._tre(f)["fatto"]["a"]
 
     def get_origine(self, f):
         return multilivello.ORIGINE.get(f.provenance, "fonte")
@@ -1941,7 +1967,8 @@ class RelazioneViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
         try:
             f = multilivello.aggiungi(request.user, int(d.get("segmento") or 0), int(d.get("soggetto") or 0),
                                       int(d.get("oggetto") or 0), str(d.get("tipo") or ""),
-                                      str(d.get("certezza") or "medium"), str(d.get("nota") or ""))
+                                      str(d.get("certezza") or "medium"), str(d.get("nota") or ""),
+                                      d["data"] if isinstance(d.get("data"), dict) else None)
         except (TypeError, ValueError) as exc:
             return Response({"errore": messaggio(exc)}, status=400)
         return Response(RelazioneSerializer(f).data, status=201)
@@ -1956,13 +1983,25 @@ class RelazioneViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
             return Response({"errore": messaggio(exc)}, status=400)
         return Response(RelazioneSerializer(f).data)
 
+    @action(detail=True, methods=["post"], permission_classes=[permissions.IsAdminUser])
+    def data(self, request, pk=None):
+        """La data propria del fatto (``da``, ``a``, ``certezza``, ``nota``) o, con ``togli``, il ritorno a quella del
+        passo o del documento (REQ-MOD-06)."""
+        d = request.data
+        try:
+            f = data_a_mano(self.get_object(), request.user, str(d.get("da") or ""), str(d.get("a") or ""),
+                            str(d.get("certezza") or "medium"), str(d.get("nota") or ""), d.get("togli") is True)
+        except ValueError as exc:
+            return Response({"errore": messaggio(exc)}, status=400)
+        return Response(RelazioneSerializer(f).data)
+
 
 class RelazioneEsploraSerializer(RelazioneSerializer):
     """Una relazione come la legge Esplora: senza chi l'ha decisa, le note di revisione e il responsabile."""
     class Meta(RelazioneSerializer.Meta):
         fields = ["id", "segment", "soggetto", "oggetto", "tipo", "tipo_etichetta", "livelli", "fonte", "documento",
                   "documento_id", "versione", "origine", "provenance", "cert", "status", "contesto",
-                  "not_before", "not_after"]
+                  "not_before", "not_after", "date"]
 
 
 @api_view(["GET"])

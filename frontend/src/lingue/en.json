@@ -1846,5 +1846,19 @@
  "fuori dalla vita": "outside the lifetime",
  "dopo il {0}": "after {0}",
  "entro il {0}": "by {0}",
- "Nascita e morte": "Birth and death"
+ "Nascita e morte": "Birth and death",
+ "Il fatto risulta posteriore al documento che lo attesta.": "The fact appears later than the document that attests it.",
+ "Il fatto risulta posteriore alla redazione dell'opera.": "The fact appears later than the composition of the work.",
+ "dal passo": "from the passage",
+ "il passo ne parla al passato": "the passage speaks of it as past",
+ "scritta da uno studioso": "entered by a scholar",
+ "dal {0} in poi": "from {0} onwards",
+ "certezza non dichiarata": "certainty not stated",
+ "Fatto": "Fact",
+ "Documento": "Document",
+ "Redazione dell'opera": "Composition of the work",
+ "non detta: vale quella del documento": "not stated: the document's date applies",
+ "non detta": "not stated",
+ "non nota": "not known",
+ "Date del fatto, del documento e della redazione": "Dates of the fact, the document and the composition"
 }

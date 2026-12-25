@@ -117,3 +117,21 @@ def test_comando_rilegge_le_versioni_gia_importate(fonte, tmp_path, settings):
     esito = dz.dalle_versioni_in_uso(rileggi=True)
     assert esito["file_non_leggibili"] == 1 and esito["errori"][0].startswith(fonte.slug)
     call_command("aggiorna_coperture")
+
+
+@pytest.mark.req("REQ-MOD-06")
+def test_la_certezza_della_redazione_segue_la_sua_data(fonte):
+    dz.applica(fonte, {"redazione": {**P("1285-01-01", "1285-12-31", "tei"), "certezza": "medium"}})
+    fonte.refresh_from_db()
+    assert fonte.redazione_cert == "medium"
+    assert "redazione_cert" in dz.applica(fonte, {"redazione": {**P("1285-01-01", "1285-12-31", "tei"), "certezza": "high"}})
+    from apps.sources.gruppi import panoramica
+    assert next(r for r in panoramica()["fonti"] if r["id"] == fonte.pk)["datazione"]["redazione_certezza"] == "high"
+
+    class Modulo:
+        changed_data = ["redazione_cert"]
+    fonte.redazione_cert = "low"                                  # cambiata nel pannello: ora è scritta a mano
+    SourceAdmin(Source, AdminSite()).save_model(None, fonte, Modulo(), True)
+    assert dz.applica(fonte, {"redazione": {**P("1285-01-01", "1285-12-31", "tei"), "certezza": "high"}}) == []
+    fonte.refresh_from_db()
+    assert (fonte.redazione_cert, fonte.redazione_origine) == ("low", "manuale")
