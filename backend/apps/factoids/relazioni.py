@@ -1,10 +1,12 @@
 """Modulo delle relazioni: applica le regole di ``rfm.relazioni`` a una versione importata.
 
 Produce fattoidi di relazione (parentela, uffici e signorie, origine) e, per i documenti, l'atto
-come evento con il luogo di emissione e il destinatario. Legge anche i titoli di una persona che non dicono né luogo né
-gruppo (fattoidi di attributo, ``rfm.titoli``), una volta per documento. Tutto ciò che produce è un'inferenza
+come evento con il luogo di emissione e il destinatario. Tutto ciò che produce è un'inferenza
 (provenienza «prov-inference»), con il modulo e la sua versione come responsabile, la regola e la
 certezza; non tocca le menzioni né i dati della fonte.
+
+Legge anche i titoli di una persona che non dicono né luogo né gruppo: fattoidi di attributo, una volta per
+documento, con le regole di ``rfm.titoli`` (REQ-MOD-03).
 
 Si può riapplicare: ciò che il modulo (in qualunque sua versione) aveva prodotto e ritrova resta lo
 stesso fattoide, con il suo numero, così le anomalie che lo nominano valgono ancora; ciò che non
