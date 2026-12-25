@@ -810,7 +810,7 @@ const profilo = computed<GruppoProfilo[]>(() => {
   const metti = (k: string, v: VoceProfilo) => voci.set(k, [...(voci.get(k) ?? []), v])
   for (const r of relazioniScelta.value) {
     const v: VoceProfilo = { chiave: `f${r.id}`, soggetto: r.soggetto, oggetto: r.oggetto, tipo: r.tipo_etichetta, origine: r.origine,
-      stato: r.status, inferita: inferita(r), contesto: r.contesto, fonte: r.fonte, versione: r.versione, documento_id: r.documento_id }
+      stato: r.status, inferita: inferita(r), contesto: r.contesto, fonte: r.fonte, versione: r.versione, documento_id: r.documento_id, date: r.date }
     for (const k of r.livelli.length ? r.livelli : ['altro']) metti(k, v)
   }
   for (const l of relazioniDisegnate.value) {

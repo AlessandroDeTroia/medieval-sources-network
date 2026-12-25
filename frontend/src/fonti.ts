@@ -2,6 +2,7 @@
 // Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516), AGPL-3.0-or-later
 import { LOCALE, tr } from './lingua'
 import type { FonteInElenco, GruppoFonti } from './api'
+import { CERTEZZA } from './etichette'
 
 export type StatoRevisione = 'non importata' | 'da rivedere' | 'rivista' | 'senza anomalie'
 export type FiltroStato = '' | StatoRevisione | 'disattivate'
@@ -110,7 +111,9 @@ export const ORIGINI_DATA: Record<string, string> = {
 export function datazione(f: Pick<FonteInElenco, 'copertura' | 'redazione' | 'datazione'>): { testo: string; nota: string } {
   const c = anni(f.copertura), r = anni(f.redazione)
   const oc = ORIGINI_DATA[f.datazione?.copertura ?? ''], or = ORIGINI_DATA[f.datazione?.redazione ?? '']
-  const parti = [c && (oc ? `${c} (${oc})` : c), r && `${tr('redatta {0}', { 0: r })}${or && or !== oc ? ` (${or})` : ''}`].filter(Boolean)
+  const cert = f.datazione?.redazione_certezza
+  const dettagli = [or !== oc && or, cert && tr('certezza {0}', { 0: CERTEZZA[cert] ?? cert })].filter(Boolean).join(', ')
+  const parti = [c && (oc ? `${c} (${oc})` : c), r && `${tr('redatta {0}', { 0: r })}${dettagli && ` (${dettagli})`}`].filter(Boolean)
   return { testo: parti.join(', '), nota: f.datazione?.nota ?? '' }
 }
 

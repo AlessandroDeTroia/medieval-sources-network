@@ -15,7 +15,9 @@ import { NOMI_ARCHIVIO, SCHEMA_ID, TIPO_ENTITA, periodoEsterno, urlArchivio, url
 import { EFFETTI, MOTIVO_SEMPRE, NOME_TIPO, motivazioneNecessaria, titoloVoce, verbi } from '../proposte'
 import ConfrontoConflitto from './ConfrontoConflitto.vue'
 import CorreggiData from './CorreggiData.vue'
+import DataDelFatto from './DataDelFatto.vue'
 import ProveLuogo from './ProveLuogo.vue'
+import TreDate from './TreDate.vue'
 
 const props = defineProps<{ voce: VoceCoda; amministratore: boolean; lavoro?: boolean
   /** l'azione di cui si aspetta la risposta: la rotellina sta su quel pulsante */
@@ -23,6 +25,8 @@ const props = defineProps<{ voce: VoceCoda; amministratore: boolean; lavoro?: bo
 const emit = defineEmits<{
   decidi: [d: { esito: EsitoVoce; motivazione: string; tipo_relazione?: string; relazione_concordanza?: string; data_corretta?: DataCorretta }]
   ritira: []
+  /** la relazione ha una data del fatto nuova, o non l'ha più (REQ-MOD-06) */
+  datata: []
   scheda: [s: SchedaBreve]
 }>()
 
@@ -171,6 +175,7 @@ defineExpose({ decidi, correggi, motiva: () => campoMotivo.value?.focus() })
         <dt>Origine</dt><dd>{{ ORIGINI_RELAZIONE[voce.dettaglio.origine] ?? voce.dettaglio.origine }} · {{ voce.dettaglio.resp }}</dd>
         <dt>Certezza</dt><dd>{{ CERTEZZA[voce.dettaglio.cert] ?? voce.dettaglio.cert }}</dd>
         <dt>Livelli</dt><dd>{{ voce.dettaglio.livelli.join(', ') || '—' }}</dd>
+        <template v-if="voce.dettaglio.date"><dt>Date</dt><dd><TreDate :date="voce.dettaglio.date" /></dd></template>
       </template>
       <template v-else-if="voce.tipo === 'data'">
         <dt>Data</dt><dd>{{ voce.dettaglio.not_before }}<template v-if="voce.dettaglio.not_after !== voce.dettaglio.not_before"> – {{ voce.dettaglio.not_after }}</template>
@@ -233,6 +238,9 @@ defineExpose({ decidi, correggi, motiva: () => campoMotivo.value?.focus() })
         </template>
       </template>
     </dl>
+
+    <DataDelFatto v-if="voce.tipo === 'relazione' && amministratore && !['rifiutato', 'rinviato'].includes(voce.dettaglio.status)" :key="voce.voce"
+                  :relazione="voce.dettaglio" @datata="emit('datata')" />
 
     <ul v-if="voce.avvisi.length" class="avvisi small"><li v-for="(a, i) in voce.avvisi" :key="i">{{ a }}</li></ul>
     <p v-if="voce.nota" class="nota small"><strong>Nota di chi propone:</strong> {{ voce.nota }}</p>

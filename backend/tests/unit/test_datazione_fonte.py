@@ -62,15 +62,25 @@ def test_intestazione_tei():
     assert out["copertura"]["origine"] == "tei" and out["copertura"]["elementi"] == 2
     assert "settingDesc" in out["copertura"]["nota"] and "textClass" in out["copertura"]["nota"]
     assert out["redazione"] == {"da": "1285-03-29", "a": "1285-03-29", "origine": "tei", "elementi": 1,
-                                "nota": "data di creazione dell'opera (creation) nell'intestazione TEI"}
+                                "nota": "data di creazione dell'opera (creation) nell'intestazione TEI", "certezza": ""}
     assert scartate == []                     # pubblicazione, edizione, codifica e revisioni non si guardano nemmeno
     senza_creazione = etree.fromstring(INTESTAZIONE.replace('<creation><date when="1285-03-29">29 marzo 1285</date></creation>', ""))
     r = dzf.dalle_intestazioni([senza_creazione], LIM)[0]["redazione"]
     assert (r["da"], r["a"]) == ("1290-01-01", "1310-12-31") and "testimone manoscritto" in r["nota"]
+    assert r["certezza"] == "low"             # il manoscritto dice solo che l'opera non è posteriore
     moderna = etree.fromstring(f'<teiHeader xmlns="{T}"><profileDesc><settingDesc><date when="1965"/></settingDesc>'
                                f'<creation><date when="1999"/></creation></profileDesc></teiHeader>')
     out, scartate = dzf.dalle_intestazioni([moderna], LIM)
     assert out == {} and [s["campo"] for s in scartate] == ["copertura", "redazione"]
+
+
+@pytest.mark.req("REQ-MOD-06")
+@pytest.mark.parametrize("date,attesa", [
+    ('<date when="1285" cert="high"/>', "high"), ('<date when="1285"/>', ""), ('<date when="1285" cert="unknown"/>', "low"),
+    ('<date when="1285" cert="0.8"/>', ""), ('<date when="1280" cert="high"/><date when="1285" cert="medium"/>', "medium")])
+def test_certezza_della_redazione(date, attesa):
+    h = etree.fromstring(f'<teiHeader xmlns="{T}"><profileDesc><creation>{date}</creation></profileDesc></teiHeader>')
+    assert dzf.dalle_intestazioni([h], LIM)[0]["redazione"]["certezza"] == attesa
 
 
 @pytest.mark.req("REQ-ARR-30")

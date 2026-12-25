@@ -79,6 +79,9 @@ class Source(models.Model):
         TESTO = "testo", "date marcate nel testo"
 
     copertura_origine = models.CharField(max_length=10, choices=OrigineData.choices, blank=True, default="")
+    # quanto è certa la data di redazione, come per i documenti e i fatti (REQ-MOD-06); vuota: nessuno lo dichiara
+    redazione_cert = models.CharField(max_length=10, blank=True, default="", choices=[
+        ("high", "alta"), ("medium", "media"), ("low", "bassa")], help_text="Certezza della data di redazione")
     redazione_origine = models.CharField(max_length=10, choices=OrigineData.choices, blank=True, default="")
 
     # Versione in uso (REQ-AGG-08): vuota vuol dire «l'ultima importata», che è la regola. Un amministratore può

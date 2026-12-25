@@ -16,6 +16,7 @@ from __future__ import annotations
 from collections import Counter, defaultdict
 from datetime import date
 
+from apps.factoids.date_dei_fatti import vale
 from apps.factoids.models import Factoid, Mention, Provenance, ReviewStatus
 from apps.networks.vita import filtro as filtro_vita
 from apps.prosopography.models import DatoEsterno, Entity
@@ -93,8 +94,8 @@ def raccogli(versions, p: dict) -> dict:
             kind=Factoid.Kind.RELATION, relation_type__code__in=list(tipi_luogo), segment__document__version__in=versions,
             subject__kind__in=[*soggetti, "place"], obj__kind__in=[*soggetti, "place"],
             provenance=Provenance.INFERENCE, status=ReviewStatus.UNREVIEWED).values_list(
-            "not_before", "not_after", "segment__document__date_not_before", "segment__document__date_not_after")
-        fuori["inferenze_non_riviste"] = sum(_nel_periodo(nb or db, na or da, periodo) for nb, na, db, da in da_rivedere)
+            "date_origine", "not_before", "not_after", "segment__document__date_not_before", "segment__document__date_not_after")
+        fuori["inferenze_non_riviste"] = sum(_nel_periodo(*vale(*r), periodo) for r in da_rivedere)
     for x in legami:
         if x.tipo not in tipi_luogo:
             continue

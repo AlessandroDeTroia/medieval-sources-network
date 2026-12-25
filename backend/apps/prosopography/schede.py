@@ -18,6 +18,7 @@ from collections import Counter, defaultdict
 from django.core.cache import cache
 from django.db.models import Count, F, Max, Min, Q, QuerySet
 
+from apps.factoids.date_dei_fatti import tre_date
 from apps.factoids.models import Factoid, Mention, Provenance
 from apps.networks.cache import CHIAVE_MENZIONI, DURATA, chiave, di_versione, generazioni, memorizza
 from apps.prosopography.models import DatoEsterno, Entity, ExternalId
@@ -375,6 +376,7 @@ def profilo(entity: Entity, senza_rifiutate: bool = False) -> dict:
             "categoria": tipo.core_category if tipo else "", "altro": {"id": altro.pk, "label": altro.label} if altro else None,
             "fonte": f.segment.document.version.source.title, "versione": f.segment.document.version_id,
             "documento": f.segment.document_id, "provenienza": f.provenance, "stato": f.status,
+            "date": tre_date(f),
         })
     n_rel = tutte.count()
     # cariche ed eventi di un archivio esterno che un amministratore ha accettato (REQ-ARR-21), con la provenienza

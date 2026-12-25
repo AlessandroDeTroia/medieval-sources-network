@@ -26,6 +26,7 @@ import PresenzeRegesta from '../components/PresenzeRegesta.vue'
 import ProponiCitazione from '../components/ProponiCitazione.vue'
 import Rotella from '../components/Rotella.vue'
 import SigleArchivi from '../components/SigleArchivi.vue'
+import TreDate from '../components/TreDate.vue'
 import { CERTEZZA, NOMI_ARCHIVIO, PROVENIENZA, TIPO_ENTITA, attributi, identificativi, periodoEsterno, urlArchivio } from '../etichette'
 import { PERMESSI_SCHEDA } from '../permessi'
 import { anniDi, evidenzia, iniziale, schedaVista, ultimoIndirizzo } from '../schede'
@@ -474,6 +475,7 @@ const gruppiVicini = computed<{ titolo: string; voci: VicinoScheda[]; classe: st
               <span class="muted small">· {{ tr(r.stato) }}<template v-if="inferita(r.provenienza)"> · <Sparkles :size="13" class="inferita" aria-hidden="true" /> {{ tr('inferita') }}</template></span>
               <span v-if="!aperta('lettore')" class="small muted">{{ r.fonte }}</span>
               <RouterLink v-else class="apri small" :to="{ name: 'lettore', params: { version: r.versione }, query: { documento: String(r.documento) } }">{{ r.fonte }} <ArrowUpRight :size="13" aria-hidden="true" /></RouterLink>
+              <TreDate v-if="r.date" :date="r.date" />
             </li>
           </ul>
         </section>
