@@ -44,7 +44,7 @@ def test_tipi_con_significato_e_legami_dalle_formule(base, anonimo):
     n = {e.label: e.pk for e in Entity.objects.all()}
     senza = legami(anonimo)
     per = {t["codice"]: t for t in senza["tipi"]}
-    assert list(per) == ["ufficio-in", "signore-di", "origine-da", "presenza"]
+    assert list(per) == ["ufficio-in", "signore-di", "origine-da", "possesso-di", "presenza-in", "presenza"]
     assert all(t["significato"] for t in senza["tipi"])                       # il significato è sempre scritto
     assert "non dice che vi abitasse" in per["origine-da"]["significato"]
     assert per["presenza"]["origine"] == "esterno" and per["ufficio-in"]["origine"] == "fonte"
@@ -58,7 +58,8 @@ def test_tipi_con_significato_e_legami_dalle_formule(base, anonimo):
         [tommaso, n["Acerra"], "signore-di", 1, 0]])
     assert all(x[5][0].startswith("f") for x in con["legami"])                # la prova: il fattoide del passo
     assert con["persone"] == {str(gervasio): "Gervasio de Matino", str(tommaso): "Tommaso conte di Acerra"}
-    assert {t["codice"]: t["coppie"] for t in con["tipi"]} == {"ufficio-in": 1, "signore-di": 1, "origine-da": 1, "presenza": 0}
+    assert {t["codice"]: t["coppie"] for t in con["tipi"]} == {"ufficio-in": 1, "signore-di": 1, "origine-da": 1,
+                                                              "possesso-di": 0, "presenza-in": 0, "presenza": 0}
     # senza coordinate i luoghi non vanno sulla mappa, e lo si conta; con le coordinate ci vanno
     assert con["luoghi"] == [] and con["senza_coordinate"] == 3
     for label, lat, lon in (("Foggia", 41.46, 15.55), ("Lucera", 41.5, 15.33)):

@@ -265,6 +265,8 @@ describe('Tipi di legame persona–luogo (REQ-ARR-23, REQ-UI-15)', () => {
 
   it('REQ-UI-15 il tipo che dà il colore e la descrizione, dal più forte', () => {
     expect(tipoPrincipale(new Map([['copresenza', 5], ['origine-da', 1], ['ufficio-in', 1]]))).toBe('ufficio-in')
+    expect(tipoPrincipale(new Map([['ufficio-in', 5], ['possesso-di', 2], ['presenza-in', 1]]))).toBe('presenza-in')
+    expect(tipoPrincipale(new Map([['origine-da', 5], ['possesso-di', 1]]))).toBe('possesso-di')
     expect(tipoPrincipale(new Map([['copresenza', 5], ['nuovo-tipo', 1]]))).toBe('nuovo-tipo')
     expect(tipoPrincipale(new Map([['copresenza', 5]]))).toBe('copresenza')
     const t = new Map([['copresenza', 3], ['origine-da', 1], ['presenza', 2]])
