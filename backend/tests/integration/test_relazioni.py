@@ -39,7 +39,7 @@ def test_relazioni_dalle_formule_come_inferenze(versione_relazioni):
     assert esito["parentela"] == 1 and esito["uffici"] == 2 and esito["origine"] == 1
     for f in Factoid.objects.filter(segment__document__version=versione_relazioni):
         assert f.provenance == Provenance.INFERENCE and f.status == ReviewStatus.UNREVIEWED
-        assert f.resp == "rfm.relazioni.formule v0.4" and f.cert in ("high", "medium")
+        assert f.resp in ("rfm.relazioni.formule v0.4", "rfm.relazioni.formule v0.4, titoli v0.1") and f.cert in ("high", "medium")
     versione_relazioni.refresh_from_db()
     assert versione_relazioni.meta["relazioni"]["modulo"] == "rfm.relazioni.formule v0.4"
 
@@ -94,7 +94,7 @@ def test_una_versione_nuova_del_modulo_sostituisce_le_vecchie(versione_relazioni
     Factoid.objects.filter(segment__document__version=versione_relazioni).update(resp="rfm.relazioni.formule v0.1")
     applica(versione_relazioni)
     resp = set(Factoid.objects.filter(segment__document__version=versione_relazioni).values_list("resp", flat=True))
-    assert resp == {"rfm.relazioni.formule v0.4"}
+    assert resp == {"rfm.relazioni.formule v0.4", "rfm.relazioni.formule v0.4, titoli v0.1"}
 
 
 @pytest.mark.req("REQ-ARR-05")
@@ -126,6 +126,7 @@ def test_comando_applica_relazioni(versione_relazioni, capsys):
 @pytest.mark.req("REQ-ARR-17")
 def test_comando_senza_relazioni(fonte, fixture_path, capsys):
     v = import_version(fonte, fixture_path)
+    Mention.objects.filter(segment__document__version=v).delete()          # senza nomi non c'è nulla da leggere
     call_command("applica_relazioni", v.pk)
     assert "nessuna relazione trovata" in capsys.readouterr().out
 

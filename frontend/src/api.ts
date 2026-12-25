@@ -221,6 +221,15 @@ export interface Menzione {
 }
 /** Un passo con il testo intero e le sue menzioni, come nel Lettore (`segmenti/<id>/`). */
 export interface Passo { id: number; index: number; paragraph: number; text: string; documento: number; versione: number; mentions: Mention[] }
+/** Un titolo di una persona: in quanti documenti si legge, tra quali anni, e un passo da aprire. */
+export interface TitoloScheda {
+  valore: string; etichetta: string; documenti: number; da: number | null; a: number | null
+  convalidato: boolean; provenienza: string; documento: number; versione: number; fonte: string
+}
+export interface AttoScheda {
+  id: number; ruolo: string; etichetta: string; atto: string; documento: number; versione: number; fonte: string
+  da: number | null; a: number | null; provenienza: string; stato: string
+}
 /** Profilo della scheda (REQ-UI-25): conteggi nelle versioni in uso, vicini negli stessi passi, relazioni. */
 export interface ProfiloScheda {
   scheda: number; ricondotte: { id: number; label: string }[]
@@ -230,6 +239,8 @@ export interface ProfiloScheda {
   anni: { serie: { anno: number; menzioni: number }[]; da: number | null; a: number | null; senza_data: number }
   persone: VicinoScheda[]; luoghi: VicinoScheda[]; gruppi: VicinoScheda[]
   relazioni: RelazioneScheda[]; relazioni_totale: number
+  /** titoli e uffici letti senza luogo né gruppo, e atti a cui la persona partecipa (REQ-MOD-03) */
+  titoli?: TitoloScheda[]; atti?: AttoScheda[]; atti_totale?: number
   /** cariche ed eventi di un archivio esterno accettati da un amministratore (REQ-ARR-21) */
   accettati?: { id: number; tipo: 'carica' | 'evento'; etichetta: string; tempo: DatoEsterno['tempo']; archivio: string; elemento: string }[]
 }
@@ -946,7 +957,8 @@ export interface AnteprimaCitazione {
 }
 /** Proposte che aspettano un amministratore, per tipo (REQ-UI-32). */
 export interface DaDecidere {
-  conflitti?: number; schede: number; citazioni: number; date: number; wikidata?: number; concordanze?: number; relazioni?: number; totale: number
+  conflitti?: number; schede: number; citazioni: number; date: number; wikidata?: number; concordanze?: number; relazioni?: number
+  partecipazioni?: number; titoli?: number; totale: number
 }
 
 /** Un documento in breve, come lo danno concordanze e date nel testo. */
@@ -968,22 +980,32 @@ export type ConcordanzaInCoda = Concordanza & {
 }
 
 // ------------------------------------------------------------------ coda unica delle proposte (REQ-UI-36)
-export type TipoVoce = 'conflitto' | 'scheda' | 'citazione' | 'data' | 'wikidata' | 'concordanza' | 'relazione'
+export type TipoVoce = 'conflitto' | 'scheda' | 'citazione' | 'data' | 'wikidata' | 'concordanza' | 'relazione' | 'partecipazione' | 'titolo'
 export type StatoVoce = 'attesa' | 'accettata' | 'rifiutata'
 export type EsitoVoce = 'accetta' | 'rifiuta' | 'correggi'
 /** Un pezzo del passo: i tratti con un ruolo si evidenziano (le due schede di una relazione, il tratto proposto, la data). */
-export interface PezzoPasso { t: string; ruolo: null | 'soggetto' | 'oggetto' | 'proposta' | 'data' }
+export interface PezzoPasso { t: string; ruolo: null | 'soggetto' | 'oggetto' | 'proposta' | 'data' | 'titolo' }
 interface VoceComune {
   voce: string; id: number; stato: StatoVoce; stato_proprio: string; autore: string; quando: string | null
   fonte: string | null; contesto: PezzoPasso[] | null; schede: SchedaBreve[]; avvisi: string[]; nota: string
   motivazione: string; decisa_da: string | null; decisa_il: string | null
 }
 export type RelazioneInCoda = Relazione & { tipi_possibili: { codice: string; etichetta: string }[] }
+/** Una partecipazione a un atto, con il ruolo, o un titolo di una persona (REQ-MOD-03). */
+export interface AttributoInCoda {
+  id: number; segment: number; soggetto: SchedaBreve; valore: string; valore_etichetta: string; valore_significato: string
+  /** la lettura del modulo, se qualcuno l'ha corretta */
+  valore_proposto: string
+  documento: string; documento_id: number; versione: number; origine: 'fonte' | 'modulo' | 'studioso'; resp: string; cert: string
+  status: string; not_before: string | null; not_after: string | null; date_origine?: string; luogo: string
+  valori_possibili: { codice: string; etichetta: string }[]
+}
 export type VoceCoda = VoceComune & (
   | { tipo: 'conflitto'; dettaglio: Conflitto }
   | { tipo: 'scheda'; dettaglio: Proposta } | { tipo: 'citazione'; dettaglio: PropostaCitazione }
   | { tipo: 'data'; dettaglio: DataNelTesto } | { tipo: 'wikidata'; dettaglio: DatoEsterno }
-  | { tipo: 'concordanza'; dettaglio: ConcordanzaInCoda } | { tipo: 'relazione'; dettaglio: RelazioneInCoda })
+  | { tipo: 'concordanza'; dettaglio: ConcordanzaInCoda } | { tipo: 'relazione'; dettaglio: RelazioneInCoda }
+  | { tipo: 'partecipazione' | 'titolo'; dettaglio: AttributoInCoda })
 /** Una cosa che la fonte dice in un punto: una marcatura (parole e scheda) oppure un tratto di testo o una data. */
 export type LetturaFonte = { testo: string } | { parole: string; etichetta: string; scheda: SchedaBreve | null }
 /** Una decisione già presa su un punto che la fonte aggiornata ha cambiato (REQ-AGG-05). */

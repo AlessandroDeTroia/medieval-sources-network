@@ -142,11 +142,11 @@ MODULI: dict[str, Modulo] = {m.nome: m for m in [
            gruppo=UNA_FONTE, breve="Tra schede con lo stesso nome, propone quella giusta per ogni menzione.",
            produce="proposte"),
     Modulo("relazioni-formule", "Relazioni dalle formule",
-           "Parentele, uffici e signorie, origine, possesso e presenza nei luoghi, e atti con luogo di emissione e "
-           "destinatario, letti dalle formule del testo nell'ultima versione di ogni fonte. Conserva ciò che è già stato rivisto.",
+           "Parentele, uffici e signorie, origine, possesso e presenza nei luoghi, titoli delle persone, e atti con luogo "
+           "di emissione e destinatario, letti dalle formule del testo nell'ultima versione di ogni fonte. Conserva ciò che è già stato rivisto.",
            _relazioni, documentazione="docs/relazioni-dalle-fonti.md",
-           gruppo=TUTTE, breve="Legge parentele, uffici, origini, possessi e presenze dalle formule del testo.",
-           produce="relazioni inferite"),
+           gruppo=TUTTE, breve="Legge parentele, uffici, origini, possessi, presenze e titoli dalle formule del testo.",
+           produce="relazioni e titoli inferiti"),
     Modulo("wikidata-biografie", "Dati biografici da Wikidata",
            "Date, cariche, eventi, parentele e identificativi VIAF e GND delle persone con un identificativo Wikidata, "
            "come dati esterni; parentele, cariche, eventi e identificativi che mancano alla base diventano proposte per "

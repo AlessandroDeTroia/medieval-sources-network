@@ -19,8 +19,7 @@ from apps.networks import explore as exploration
 from apps.networks.esporta import VistaCambiata, esporta_vista
 from apps.networks.services import export_run
 from apps.networks.tasks import compute_network, verify_network
-from apps.factoids import multilivello
-from apps.factoids import citazioni
+from apps.factoids import attributi, citazioni, multilivello
 from apps.factoids.date_dei_fatti import certezze_dei_passi, data_a_mano, della_redazione, tre_date
 from apps.factoids.models import Factoid, Mention, PropostaMenzione
 from apps.prosopography import normansicily, schede
@@ -1384,7 +1383,7 @@ class PropostaViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
     def coda_elenco(self, request):
         """La coda unica (REQ-UI-36): conflitti tra la fonte aggiornata e le decisioni (REQ-AGG-05), proposte sulle schede e sulle citazioni, date nel testo, dati da Wikidata e
         concordanze tra documenti e relazioni da rivedere, in un elenco solo. Filtri: ``tipi``
-        (conflitto,scheda,citazione,data,wikidata,concordanza,relazione),
+        (conflitto,scheda,citazione,data,wikidata,concordanza,relazione,partecipazione,titolo),
         ``stato`` (attesa, accettata, rifiutata, tutte), ``scheda``, ``fonte``, ``q``, e per le relazioni ``livello``,
         ``origine``, ``tipo_relazione``, per gli archivi esterni ``dato`` (parentela, carica, evento, identificativo,
         luogo); ``ordine`` vecchie o recenti; ``inizio`` e ``quante`` (al più 100). Chi non
@@ -1406,7 +1405,7 @@ class PropostaViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
         """Lo stesso esito per più voci della coda, anche di tipi diversi: ``voci`` (["relazione:12", "scheda:3"]) o
         ``filtri`` (tutte quelle in attesa che rispondono ai filtri), ``esito`` (accetta, rifiuta, correggi: le
         relazioni con ``tipo_relazione``, una data alla volta con ``data_corretta`` = {start, end, da, a}, che la
-        accetta corretta), ``motivazione``; per le concordanze accettate ``relazione_concordanza`` cambia
+        accetta corretta; partecipazioni e titoli con ``valore_corretto``, il ruolo o il titolo giusto), ``motivazione``; per le concordanze accettate ``relazione_concordanza`` cambia
         la relazione proposta. Con ``anteprima: true`` dice che cosa succederebbe, per
         tipo, senza decidere. Di un conflitto ``accetta`` tiene la decisione e ``rifiuta`` segue la fonte. Rifiutare e
         correggere chiedono una motivazione; conflitti, date, dati da Wikidata e concordanze sempre."""
@@ -1415,7 +1414,8 @@ class PropostaViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
         d = request.data
         try:
             dec = coda.Decisione(request.user, str(d.get("esito") or ""), str(d.get("motivazione") or ""),
-                                 d.get("tipo_relazione"), d.get("relazione_concordanza"), d.get("data_corretta"))
+                                 d.get("tipo_relazione"), d.get("relazione_concordanza"), d.get("data_corretta"),
+                                 d.get("valore_corretto"))
             if d.get("filtri") is not None:
                 if not isinstance(d["filtri"], dict):
                     raise DatiNonValidi("«filtri» vuole un oggetto, come i parametri della coda")
@@ -2110,6 +2110,8 @@ def voce_coda(tipo: str, o, request, tratti=None, tipi=None) -> dict:
                 "fonte": f"{d['fonti']['a']} ↔ {d['fonti']['b']}", "contesto": None, "schede": [], "avvisi": [],
                 "nota": "", "motivazione": d["motivazione"], "decisa_da": d["decisa_da"], "decisa_il": d["decisa_il"],
                 "stato_proprio": d["stato"], "dettaglio": d}
+    if tipo in attributi.GENERI:
+        return _voce_attributo(tipo, o, tratti)
     d = RelazioneSerializer(o, context=ctx).data
     d["tipi_possibili"] = [{"codice": rt.code, "etichetta": rt.label} for rt in (tipi if tipi is not None else _tipi_relazione())
                            if (rt.oggetto == "luogo") == (o.obj.kind == "place") and rt.code != d["tipo"]]
@@ -2118,6 +2120,23 @@ def voce_coda(tipo: str, o, request, tratti=None, tipi=None) -> dict:
             "schede": [d["soggetto"], d["oggetto"]], "avvisi": [], "nota": "",
             "motivazione": d["nota"], "decisa_da": d["decisa_da"], "decisa_il": d["decisa_il"],
             "stato_proprio": d["status"], "dettaglio": d}
+
+
+def _voce_attributo(tipo: str, f, tratti=None) -> dict:
+    """Una partecipazione a un atto o un titolo (REQ-MOD-03), con le letture tra cui scegliere per correggere."""
+    doc, ora = f.segment.document, getattr(f, attributi.campo(tipo))
+    voci, fatto = attributi.vocabolario(tipo), tre_date(f)["fatto"]
+    d = {"id": f.pk, "segment": f.segment_id, "soggetto": SchedaMinima(f.subject).data, "valore": ora, "valore_etichetta": attributi.etichetta(f),
+         "valore_significato": attributi.significato(f),
+         "valore_proposto": voci.get(f.valore_proposto, f.valore_proposto), "documento": str(doc), "documento_id": doc.pk, "versione": doc.version_id,
+         "origine": multilivello.ORIGINE.get(f.provenance, "fonte"), "resp": f.resp, "cert": f.cert, "status": f.status,
+         "not_before": fatto["da"], "not_after": fatto["a"], "date_origine": fatto["origine"],
+         "luogo": f.event.place.label if f.event_id and f.event.place_id else "",
+         "valori_possibili": [{"codice": k, "etichetta": v} for k, v in voci.items() if k != ora]}
+    return {"autore": f.resp, "quando": None, "fonte": doc.version.source.title, "contesto": _pezzi(f.segment.text, tratti or []),
+            "schede": [d["soggetto"]], "avvisi": [], "nota": "", "motivazione": f.nota,
+            "decisa_da": f.decisa_da.get_username() if f.decisa_da else None, "decisa_il": f.decisa_il,
+            "stato_proprio": f.status, "dettaglio": d}
 
 
 def _voce_conflitto(c) -> dict:
@@ -2134,7 +2153,7 @@ def _voce_conflitto(c) -> dict:
     tratti = [(c.start, c.end, "proposta")] if c.start is not None else [(c.data.start, c.data.end, "data")] if c.data_id else []
     if seg and c.fattoide_id:
         f = c.fattoide
-        tratti = _menzioni_relazioni([f])[f.pk]
+        tratti = (_menzioni_relazioni if f.kind == Factoid.Kind.RELATION else attributi.tratti)([f])[f.pk]
     stesso = seg is not None and seg.text == c.passo_prima
     return {"autore": d.get("chi") or "", "quando": c.creato_il, "fonte": c.versione.source.title,
             "contesto": _pezzi(seg.text, tratti) if seg else None,
@@ -2190,9 +2209,10 @@ def _tipi_relazione():
 def voci_coda(voci, request) -> list[dict]:
     tratti = _menzioni_relazioni([o for t, o in voci if t == "relazione"])
     tipi = _tipi_relazione() if tratti else None
+    tratti |= attributi.tratti([o for t, o in voci if t in attributi.GENERI])
     out = []
     for tipo, o in voci:
-        v = voce_coda(tipo, o, request, tratti.get(o.pk) if tipo == "relazione" else None, tipi)
+        v = voce_coda(tipo, o, request, tratti.get(o.pk) if tipo in coda.FATTOIDI else None, tipi)
         out.append({"voce": coda.chiave(tipo, o.pk), "tipo": tipo, "id": o.pk,
                     "stato": coda.stato_di(tipo, v["stato_proprio"]), **v})
     return out

@@ -53,7 +53,7 @@ def del_passo(seg: Segment, certezze: dict[int, str], passato: bool = False) -> 
 
 
 def assegna(f: Factoid, certezze: dict[int, str]) -> None:
-    """La data di una relazione appena letta da un modulo. Chi la crea le dà quella del documento; se le ha tolto l'inizio
+    """La data di una relazione o di un titolo appena letti da un modulo. Chi la crea le dà quella del documento; se le ha tolto l'inizio
     vuol dire che il passo parla del passato."""
     doc = f.segment.document
     passato = f.date_origine == DateOrigine.PRIMA or bool(
@@ -65,7 +65,7 @@ def ridata(**dove) -> int:
     """Rifà le date che vengono dai passi, dopo che un passo o un documento ha cambiato la sua. ``dove`` sono filtri sui
     fattoidi (``segment=…``, ``segment__document__in=…``). Le date scritte da uno studioso restano; i fattoidi di
     partecipazione hanno la data dell'atto."""
-    qs = (Factoid.objects.filter(kind=Factoid.Kind.RELATION, **dove).exclude(date_origine=DateOrigine.STUDIOSO)
+    qs = (Factoid.objects.exclude(kind=Factoid.Kind.PARTICIPATION).filter(**dove).exclude(date_origine=DateOrigine.STUDIOSO)
           .filter(Q(segment__date_not_before__isnull=False) | Q(segment__date_not_after__isnull=False)
                   | ~Q(date_origine=DateOrigine.DOCUMENTO)).select_related("segment__document"))
     certezze = certezze_dei_passi(qs.values("segment_id"))

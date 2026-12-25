@@ -19,6 +19,8 @@ Il vecchio indirizzo `?scheda=relazioni` porta alla casella con le sole relazion
 | Date | una data scritta nel passo e non marcata (REQ-ARR-32) | il modulo «non-marcati» | `non-marcati.md` |
 | Archivi esterni | una parentela verso un'altra persona del portale (REQ-ARR-21, REQ-ARR-34); una carica, un evento o un identificativo VIAF o GND (REQ-ARR-21); il luogo di GeoNames che corrisponde a una scheda (REQ-ARR-16) | la lettura di Wikidata, del Norman Sicily Project o di GeoNames | `wikidata.md`, `norman-sicily.md`, `geonames.md` |
 | Relazioni | una relazione tra due schede letta in un passo (REQ-ARR-17) | moduli, fonti, studiosi | `relazioni-multilivello.md` |
+| Partecipazioni | chi partecipa a un atto e con quale ruolo (REQ-MOD-03) | il modulo delle relazioni | `titoli-e-ruoli.md` |
+| Titoli | un titolo o un ufficio di una persona, senza luogo (REQ-MOD-03) | il modulo delle relazioni | `titoli-e-ruoli.md` |
 | Concordanze | lo stesso atto in due edizioni: stesso atto, regesto, copia o inserto, citato (REQ-VAL-32) | `proponi_concordanze`, solo amministratori | `abbinamento.md` |
 
 Le relazioni contano nel numero sulla voce Amministrazione del menu e sulla scheda Proposte (REQ-UI-32). Solo le
@@ -53,7 +55,7 @@ Per ogni voce il dettaglio mostra:
 
 - tipo, stato, titolo in una riga, chi propone e quando, fonte e documento, con un collegamento al Lettore;
 - il **passo** con i tratti evidenziati: il tratto proposto (citazioni), la data (date), soggetto e oggetto
-  (relazioni). Per le relazioni c'è una legenda. Se le due schede non sono marcate nel tratto mostrato, lo dice;
+  (relazioni), la persona e le parole del titolo (partecipazioni, titoli). Per le relazioni c'è una legenda. Se le due schede non sono marcate nel tratto mostrato, lo dice;
 - per un **conflitto**, che cosa diceva la fonte, che cosa si era deciso (chi, quando, perché) e che cosa dice la fonte
   adesso, con ciò che conta finché non si sceglie e il passo com'era, se il testo è cambiato;
 - le **schede** coinvolte, ciascuna con il collegamento e con l'imbuto che filtra la casella su di essa;
@@ -73,6 +75,7 @@ Le regole di ogni tipo restano quelle di prima:
 | Date | motivazione obbligatoria | motivazione obbligatoria | il testo, la data o l'intervallo, e una motivazione |
 | Archivi esterni | motivazione obbligatoria | motivazione obbligatoria | — |
 | Relazioni | «convalida», nota facoltativa | nota obbligatoria | il tipo giusto e una nota |
+| Partecipazioni, titoli | «convalida», nota facoltativa | nota obbligatoria | il ruolo o il titolo giusto, dal vocabolario, e una nota |
 
 Una relazione si corregge solo con un tipo adatto al suo oggetto (persona o luogo), diverso da quello che ha.
 
@@ -103,7 +106,7 @@ proposto legge l'esito e la motivazione.
 | `X` | sceglie la voce aperta; con `Maiuscolo` sceglie l'intervallo dall'ultima scelta |
 | `A` | accetta, o convalida una relazione |
 | `R` | rifiuta; senza motivazione porta nel campo della motivazione |
-| `C` | corregge il tipo di una relazione; senza tipo porta nella sua scelta. Per una data apre e chiude la correzione |
+| `C` | corregge il tipo di una relazione, un ruolo o un titolo; senza scelta porta nell'elenco. Per una data apre e chiude la correzione |
 | `/` | va alla ricerca |
 | `?` | mostra e nasconde i tasti |
 | `Esc` | esce da un campo, chiude l'anteprima, annulla la scelta, sul telefono torna all'elenco |
@@ -117,7 +120,7 @@ Si sceglie con le caselle accanto alle voci, anche di tipi diversi; con `Maiusco
 casella in cima sceglie tutte le voci mostrate. Poi **«Scegli tutte le N dei filtri»** sceglie anche quelle non
 ancora caricate, fino a 20.000.
 
-Accetta…, Rifiuta… e (se le scelte sono tutte relazioni) Correggi… non decidono subito. Prima arriva l'**anteprima**,
+Accetta…, Rifiuta… e (se le scelte sono tutte relazioni, tutte partecipazioni o tutti titoli) Correggi… non decidono subito. Prima arriva l'**anteprima**,
 che per ogni tipo dice:
 
 - quante voci si decidono e che cosa succede;
@@ -145,8 +148,8 @@ scorrimento una dentro l'altra.
 | Chiamata | Chi | Che cosa |
 |---|---|---|
 | `GET /api/proposte/coda/` | con accesso | una pagina della casella: `{totale, inizio, quante, per_tipo, risultati}`. Parametri: `tipi` (separati da virgole), `stato` (`attesa`, `accettata`, `rifiutata`, vuoto o `tutte`), `q`, `scheda`, `ruolo` (`proposta`, `bersaglio`, `entrambe`), `fonte`, `livello`, `origine`, `tipo_relazione`, `ordine` (`vecchie`, `recenti`), `inizio`, `quante` (al più 100). Chi non amministra vede solo le sue proposte sulle schede e sulle citazioni |
-| `POST /api/proposte/coda/decidi/` | amministratori | `voci` (`["relazione:12", "scheda:3"]`) oppure `filtri` (gli stessi parametri), `esito` (`accetta`, `rifiuta`, `correggi`), `motivazione`, `tipo_relazione` (per correggere una relazione), `data_corretta` (per correggere una data: `{start, end, da, a}`, con `da` e `a` come `AAAA`, `AAAA-MM` o `AAAA-MM-GG`), `anteprima`. Risponde `{decise, errori: [{voce, errore}], per_tipo: {tipo: {decise, saltate}}, prova}` |
-| `GET /api/proposte/da-decidere/` | amministratori | `{schede, citazioni, date, wikidata, relazioni, totale}` |
+| `POST /api/proposte/coda/decidi/` | amministratori | `voci` (`["relazione:12", "scheda:3"]`) oppure `filtri` (gli stessi parametri), `esito` (`accetta`, `rifiuta`, `correggi`), `motivazione`, `tipo_relazione` (per correggere una relazione), `valore_corretto` (per correggere un ruolo o un titolo), `data_corretta` (per correggere una data: `{start, end, da, a}`, con `da` e `a` come `AAAA`, `AAAA-MM` o `AAAA-MM-GG`), `anteprima`. Risponde `{decise, errori: [{voce, errore}], per_tipo: {tipo: {decise, saltate}}, prova}` |
+| `GET /api/proposte/da-decidere/` | amministratori | `{schede, citazioni, date, wikidata, relazioni, partecipazioni, titoli, totale}` |
 
 Ogni voce ha i campi comuni (`voce`, `tipo`, `id`, `stato`, `stato_proprio`, `autore`, `quando`, `fonte`,
 `contesto` come pezzi `{t, ruolo}`, `schede`, `avvisi`, `nota`, `motivazione`, `decisa_da`, `decisa_il`). Ha poi il
