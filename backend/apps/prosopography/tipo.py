@@ -13,7 +13,7 @@ Che cosa cambia e che cosa no:
   faccette e la mappa, che leggono il tipo della scheda; la cache di Esplora si invalida da sé al salvataggio;
 - una nuova versione della fonte riusa la scheda per la sua chiave e non le rimette il tipo della marcatura;
 - coordinate e identificativi esterni restano: tornando al tipo di prima si ritrovano;
-- le appartenenze (persona → gruppo) bloccano il cambio quando non avrebbero più senso: vanno tolte prima, così
+- le appartenenze (persona → gruppo) bloccano il cambio quando non avrebbero più senso: vanno ritirate prima, così
   nessun legame resta tra schede di tipo sbagliato senza che lo si veda.
 
 Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516), AGPL-3.0-or-later.
@@ -50,11 +50,11 @@ def problemi(entita: Entity, nuovo: str) -> list[str]:
         return [f"la scheda è ricondotta a «{principale.label}»: il tipo si cambia dalla scheda principale"]
     ids = [entita.pk, *Entity.objects.filter(merged_into=entita).values_list("pk", flat=True)]
     out = []
-    if nuovo != Entity.Kind.PERSON and (n := Membership.objects.filter(person_id__in=ids).count()):
+    if nuovo != Entity.Kind.PERSON and (n := Membership.objects.filter(person_id__in=ids, stato=Membership.Stato.ATTIVA).count()):
         out.append(f"la scheda è membro di {n} grupp{'o' if n == 1 else 'i'}: un {_nome(nuovo)} non può esserlo; "
-                   "togliere prima le appartenenze")
-    if nuovo != Entity.Kind.GROUP and (n := Membership.objects.filter(group_id__in=ids).count()):
-        out.append(f"la scheda ha {n} membr{'o' if n == 1 else 'i'}: solo un gruppo ne ha; togliere prima le appartenenze")
+                   "ritirare prima le appartenenze")
+    if nuovo != Entity.Kind.GROUP and (n := Membership.objects.filter(group_id__in=ids, stato=Membership.Stato.ATTIVA).count()):
+        out.append(f"la scheda ha {n} membr{'o' if n == 1 else 'i'}: solo un gruppo ne ha; ritirare prima le appartenenze")
     return out
 
 

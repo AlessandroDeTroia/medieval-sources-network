@@ -206,7 +206,7 @@ API:
 
 ## Le decisioni seguono il testo
 
-Relazioni riviste o aggiunte dal Lettore, menzioni riviste, date del testo, concordanze e proposte di marcatura stanno
+Relazioni riviste o aggiunte dal Lettore, indizi delle appartenenze, partecipazioni agli eventi, menzioni riviste, date del testo, concordanze e proposte di marcatura stanno
 attaccate a un passo. Quando il testo si rifà, ogni passo si ritrova nello stesso documento
 (`backend/apps/sources/conservazione.py`):
 

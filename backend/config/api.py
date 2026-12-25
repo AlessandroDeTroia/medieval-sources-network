@@ -12,6 +12,7 @@ from rest_framework.response import Response
 
 from config import coda, pubblico, seo
 from config.accesso import PuoEsportareReti, visitatore
+from config.gruppi_ed_eventi import AppartenenzaViewSet, EventoViewSet
 
 from apps.networks.models import NetworkCheck, NetworkRun, NetworkSpec
 from apps.notifications.api import AttivitaViewSet, NotificaViewSet
@@ -2219,6 +2220,8 @@ def voci_coda(voci, request) -> list[dict]:
 
 
 router.register("relazioni", RelazioneViewSet, basename="relazioni")
+router.register("appartenenze", AppartenenzaViewSet, basename="appartenenze")
+router.register("eventi", EventoViewSet, basename="eventi")
 router.register("arricchimenti", ArricchimentoViewSet, basename="arricchimenti")
 router.register("corpora", CorpusViewSet)
 router.register("fonti", SourceViewSet)

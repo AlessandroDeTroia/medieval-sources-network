@@ -54,11 +54,37 @@ class NameVariant(models.Model):
 
 
 class Membership(models.Model):
-    """Appartenenza datata di una persona a un gruppo."""
+    """Appartenenza di una persona a un gruppo o a un'istituzione: un'affermazione di uno studioso (REQ-MOD-04).
+
+    Ha un ruolo, un periodo, una certezza e gli indizi che la sostengono (``factoids.Indizio``), ciascuno con il suo
+    passo. Nessun modulo ne crea: né il comparire insieme né una comunità calcolata sono un'appartenenza. Una ritirata
+    resta scritta, con il motivo, e non conta (``apps.factoids.appartenenze``).
+    """
+    class Stato(models.TextChoices):
+        ATTIVA = "attiva"
+        RITIRATA = "ritirata"
+
     person = models.ForeignKey(Entity, on_delete=models.CASCADE, related_name="memberships")
     group = models.ForeignKey(Entity, on_delete=models.CASCADE, related_name="members")
+    ruolo = models.CharField(max_length=20, default="membro", help_text="Voce di rfm/config/appartenenze.json")
+    ruolo_nella_fonte = models.CharField(max_length=200, blank=True, help_text="Come lo chiama la fonte: «magister militum»")
+    # il periodo scritto da uno studioso; se manca, si mostra quello dei passi che la attestano
     not_before = models.DateField(null=True, blank=True)
     not_after = models.DateField(null=True, blank=True)
+    periodo_nota = models.TextField(blank=True, help_text="Da dove viene il periodo")
+    cert = models.CharField(max_length=10, default="medium", help_text="high, medium o low")
+    motivazione = models.TextField(blank=True)
+    stato = models.CharField(max_length=10, choices=Stato.choices, default=Stato.ATTIVA)
+    creata_da = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    creata_il = models.DateTimeField(auto_now_add=True, null=True)
+    storia = models.JSONField(default=list, blank=True, help_text="Chi ha cambiato che cosa, quando e perché")
+
+    class Meta:
+        verbose_name = "appartenenza"
+        verbose_name_plural = "appartenenze"
+
+    def __str__(self):
+        return f"{self.person} → {self.group} ({self.ruolo})"
 
 
 class DecisionePersonale(models.Model):
