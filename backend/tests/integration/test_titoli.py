@@ -5,7 +5,7 @@ Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-
 import pytest
 
 from apps.factoids.models import Factoid, Mention, Provenance, ReviewStatus
-from apps.factoids.relazioni import applica
+from apps.factoids.relazioni import MODULO, applica
 from apps.sources.services import import_version, rielabora_versione
 from tests.conftest import FIXTURES
 
@@ -41,7 +41,7 @@ def decidi(client, voce, esito, **altro):
 def test_il_modulo_legge_i_titoli_come_inferenze(v, titolo):
     assert (titolo.subject.label, titolo.value) == ("Gervasio de Matino", "cavaliere")
     assert (titolo.provenance, titolo.status, titolo.obj_id) == (Provenance.INFERENCE, ATTESA, None)
-    assert titolo.resp == "rfm.relazioni.formule v0.2, titoli v0.1"
+    assert titolo.resp.startswith(MODULO) and titolo.resp.endswith(", titoli v0.1")
     # l'ufficio con il luogo («castellanus castri Lucerie», «comes Acerre») resta soltanto una relazione
     assert not Factoid.objects.filter(kind=Factoid.Kind.ATTRIBUTE, value__in=["castellano", "conte"]).exists()
     # rilanciato, ritrova lo stesso titolo con lo stesso numero

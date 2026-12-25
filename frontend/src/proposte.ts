@@ -89,7 +89,7 @@ export function titoloVoce(v: VoceCoda): string {
       const d = v.dettaglio
       return `${d.soggetto.label} ${d.tipo_etichetta} ${d.oggetto.label}`
     }
-    case 'partecipazione': return `${v.dettaglio.soggetto.label}, ${v.dettaglio.valore_etichetta} in «${v.dettaglio.documento}»`
+    case 'partecipazione': return `${v.dettaglio.soggetto.label}, ${v.dettaglio.valore_etichetta}: ${v.dettaglio.documento}`
     case 'titolo': return `${v.dettaglio.soggetto.label}: ${v.dettaglio.valore_etichetta}`
   }
 }

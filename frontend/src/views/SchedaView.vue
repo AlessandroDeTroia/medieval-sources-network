@@ -402,7 +402,7 @@ const gruppiVicini = computed<{ titolo: string; voci: VicinoScheda[]; classe: st
           <section v-if="profilo.titoli?.length" class="card">
             <h2>{{ tr('Titoli e uffici nelle fonti') }}</h2>
             <p class="muted small">{{ tr('Come la chiamano i passi, senza dire dove. Quelli con') }} <Sparkles :size="13" :aria-label="tr('la stella')" /> {{ tr('sono inferenze da verificare.') }}</p>
-            <ul class="relazioni">
+            <ul class="relazioni titoli">
               <li v-for="t in profilo.titoli" :key="t.valore">{{ t.etichetta }}
                 <span class="muted small">· {{ t.documenti === 1 ? tr('1 documento') : tr('{0} documenti', { 0: n(t.documenti) }) }}<template v-if="anniDi(t)"> · {{ anniDi(t) }}</template></span>
                 <Sparkles v-if="!t.convalidato && inferita(t.provenienza)" :size="13" class="inferita" :aria-label="tr('inferita')" />
@@ -495,7 +495,7 @@ const gruppiVicini = computed<{ titolo: string; voci: VicinoScheda[]; classe: st
             <li v-for="x in profilo.atti" :key="x.id">
               <span class="lettura">{{ x.etichetta }}</span>
               <RouterLink v-if="aperta('lettore')" :to="{ name: 'lettore', params: { version: x.versione }, query: { documento: String(x.documento) } }">{{ x.atto }}</RouterLink><span v-else>{{ x.atto }}</span>
-              <span class="muted small"><template v-if="anniDi(x)">· {{ anniDi(x) }} </template>· {{ tr(x.stato) }}<template v-if="inferita(x.provenienza)"> · <Sparkles :size="13" class="inferita" aria-hidden="true" /> {{ tr('inferita') }}</template> · {{ x.fonte }}</span>
+              <span class="muted small"><template v-if="anniDi(x)">{{ `${anniDi(x)} · ` }}</template>{{ tr(x.stato) }}<template v-if="inferita(x.provenienza)"> · <Sparkles :size="13" class="inferita" aria-hidden="true" /> {{ tr('inferita') }}</template> · {{ x.fonte }}</span>
             </li>
           </ul>
           <p v-if="(profilo.atti_totale ?? 0) > profilo.atti.length" class="muted small">{{ tr('Si mostrano i primi {0} atti di {1}.', { 0: profilo.atti.length, 1: profilo.atti_totale ?? 0 }) }}</p>
@@ -605,6 +605,7 @@ const gruppiVicini = computed<{ titolo: string; voci: VicinoScheda[]; classe: st
 .fonti .barra { height: 6px; background: var(--highlight); border-radius: 3px; overflow: hidden; }
 .fonti .barra span { display: block; height: 100%; background: var(--accent); }
 .relazioni { margin: 0; padding-left: 1.1rem; font-size: .92rem; display: grid; gap: .2rem; }
+.relazioni.titoli li > * + * { margin-left: .35rem; }
 .relazioni.lunga { list-style: none; padding: 0; gap: .45rem; }
 .relazioni.lunga li { display: flex; flex-wrap: wrap; gap: .4rem; align-items: baseline; }
 .lettura { color: var(--muted); }

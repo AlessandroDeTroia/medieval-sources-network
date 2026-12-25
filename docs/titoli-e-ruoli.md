@@ -80,6 +80,9 @@ importate; le partecipazioni già lette entrano nella casella da sole.
 
 - Dai titoli al plurale («iudices», «milites») non si legge nulla.
 - Un titolo lontano dal nome, o di una persona non marcata, non si legge.
+- I titoli seguono la scheda a cui la fonte riconduce il nome. Dove una scheda riunisce più omonimi, i titoli si
+  mescolano: nel terzo volume di Huillard-Bréholles la scheda «Henricus» risulta re, abate e vescovo. È un segno che la
+  scheda va divisa ([schede-da-dividere.md](schede-da-dividere.md)).
 - Un titolo o una partecipazione non si aggiungono ancora a mano dal Lettore.
 - Autore, testimoni e scrittore non si riconoscono da soli (REQ-ARR-12, REQ-ARR-14).
 - L'API pubblica delle schede non dà ancora titoli e atti.

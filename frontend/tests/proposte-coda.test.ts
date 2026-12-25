@@ -544,7 +544,7 @@ describe('Partecipazioni agli atti e titoli (REQ-MOD-03)', () => {
   it('REQ-MOD-03 REQ-VAL-G9 il passo con la persona e il titolo, il significato del ruolo, il Lettore e l\'effetto di ogni scelta', async () => {
     tutte = [PARTE, TITOLO].map(v => structuredClone(v))
     const { wrapper } = await monta(ProposteCoda, {}, AMM)
-    expect(titoli(wrapper)).toEqual(['Gervasio de Matino, destinatario in «Mandato 12»', 'Gervasio de Matino: cavaliere'])
+    expect(titoli(wrapper)).toEqual(['Gervasio de Matino, destinatario: Mandato 12', 'Gervasio de Matino: cavaliere'])
     expect(wrapper.find('.lato-dettaglio .fatti').text()).toContain('a chi l\'atto è indirizzato')
     expect(wrapper.find('.lato-dettaglio .effetti').text()).toContain('non crea legami nelle reti')
     await wrapper.findAll('.elenco .riga')[1].trigger('click'); await attendi()
