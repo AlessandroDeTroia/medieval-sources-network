@@ -1,8 +1,8 @@
 """Il lavoro umano sui passi passa da una lettura all'altra di una fonte (REQ-ARR-05, REQ-ARR-17, REQ-MOD-03).
 
 Rileggere una versione (``rielabora_versione``) rifà documenti, passi e menzioni; importarne una nuova ne fa altri
-accanto. Ciò che le persone hanno deciso sta attaccato ai passi: relazioni riviste o aggiunte dal Lettore, menzioni
-riviste, date del testo, concordanze, proposte di marcatura. Qui ogni passo vecchio si ritrova tra i nuovi e il lavoro
+accanto. Ciò che le persone hanno deciso sta attaccato ai passi: relazioni riviste o aggiunte dal Lettore, partecipazioni
+e titoli rivisti, menzioni riviste, date del testo, concordanze, proposte di marcatura. Qui ogni passo vecchio si ritrova tra i nuovi e il lavoro
 lo segue:
 
 - **rilettura** (:func:`sposta`): le righe restano le stesse, con il loro numero, e cambia solo il passo a cui puntano.
@@ -561,7 +561,7 @@ class _Trasferimento:
         for f, p, dubbio in copie:
             k = (chiave_del_modulo(f, segmento=p.pk, scheda=self._scheda), f.provenance)
             campi = {c: getattr(f, c) for c in ("status", "nota", "decisa_da_id", "decisa_il", "relation_type_id",
-                                                "tipo_proposto_id", "cert")}
+                                                "tipo_proposto_id", "valore_proposto", "role", "value", "cert")}
             x = presenti.get(k)
             if x is not None:
                 nate[f.pk] = x.pk
@@ -586,7 +586,7 @@ class _Trasferimento:
                             "event_type", "label", "place_id", "not_before", "not_after", "provenance", "resp", "cert")}))
                 ev = eventi[chi]
             x = Factoid.objects.create(segment_id=p.pk, event=ev, **campi, **{c: getattr(f, c) for c in (
-                "kind", "subject_id", "obj_id", "role", "sign", "value", *DATE_A_MANO,
+                "kind", "subject_id", "obj_id", "sign", *DATE_A_MANO,
                 "provenance", "resp")})
             presenti[k], nate[f.pk] = x, x.pk
             if dubbio:

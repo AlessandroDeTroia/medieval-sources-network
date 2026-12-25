@@ -367,7 +367,7 @@ NODE_COLUMNS = esporta.MISURE
 def intestazione(nome: str, sha256: str, params: dict) -> dict:
     """Ciò che accompagna ogni rete esportata: nome, impronta, parametri e attribuzione."""
     return {"rete": nome, "impronta": sha256, "parametri": json.dumps(params, ensure_ascii=False, sort_keys=True),
-            "autore": "Alessandro De Troia (ORCID 0009-0004-0661-6516) – Medieval Sources Network",
+            "autore": "Alessandro De Troia (ORCID 0009-0004-0661-6516) e Fulvio Delle Donne – Medieval Sources Network",
             "crediti": settings.MSN_PROJECT["crediti"], "licenza": "CC BY-NC-SA 4.0"}
 
 

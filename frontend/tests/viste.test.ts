@@ -341,6 +341,26 @@ describe('Schede', () => {
     expect(wrapper.find('details').text()).toContain('iamsilla#persona-1')
   })
 
+  it('REQ-MOD-03 titoli e uffici nella panoramica, partecipazione agli atti tra le relazioni, ciascuno con il passo', async () => {
+    const titolo = { valore: 'cavaliere', etichetta: 'cavaliere', documenti: 1, da: 1239, a: 1239, convalidato: false,
+      provenienza: 'prov-inference', documento: 5, versione: 7, fonte: 'Registro' }
+    const profilo = { ...d.profilo, titoli: [titolo, { ...titolo, valore: 'giudice', etichetta: 'giudice', documenti: 3, a: 1241, convalidato: true }],
+      atti: [{ id: 9, ruolo: 'destinatario', etichetta: 'destinatario', atto: 'Mandato 12', documento: 6, versione: 7, fonte: 'Registro',
+        da: 1239, a: 1239, provenienza: 'prov-inference', stato: 'non verificato' }], atti_totale: 1 }
+    simulaApi(api as never, { 'entita/11/': d.manfredi, 'entita/11/profilo/': profilo, 'entita/11/menzioni/': d.page([]) })
+    const { wrapper } = await monta(SchedaView, { id: '11' }, '/schede/11')
+    const carta = wrapper.findAll('section.card').find(s => s.find('h2').text() === 'Titoli e uffici nelle fonti')!
+    const righe = carta.findAll('li')
+    expect(righe[0].text()).toContain('1 documento · 1239')
+    expect(righe[1].text()).toContain('3 documenti · 1239–1241')
+    expect(righe.map(r => r.find('.inferita').exists())).toEqual([true, false])          // un titolo convalidato non è più un'ipotesi
+    expect(righe[0].find('a').attributes('href')).toBe('/lettore/7?documento=5')
+    await wrapper.findAll('[role=tab]').find(t => t.text().startsWith('Relazioni'))!.trigger('click'); await flushPromises()
+    const atti = wrapper.findAll('section.card').find(s => s.find('h2').text() === 'Partecipazione agli atti')!
+    expect(atti.text()).toContain('destinatario')
+    expect(atti.find('a').attributes('href')).toBe('/lettore/7?documento=6')
+  })
+
   it('REQ-UI-25 variante ricondotta, luogo, profilo assente', async () => {
     simulaApi(api as never, { 'entita/12/': d.rinaldo, 'entita/13/': { ...d.manfredi, id: 13, label: 'Rinaldo, vescovo di Ostia' },
       'entita/12/menzioni/': d.page([]), 'entita/21/': d.lucera, 'entita/21/menzioni/': d.page([]),
@@ -1866,7 +1886,7 @@ describe('Esplora, banco di lavoro', () => {
     expect(voci.Rete).toContain(`impronta ${'e'.repeat(64)}`)
     expect(voci.Avvertenze).toContain('Rete secondo l\'autore della fonte narrativa')
     expect(voci.Attribuzione).toContain('Alessandro De Troia (alessandrodetroia@gmail.com, ORCID 0009-0004-0661-6516)')
-    expect(voci.Attribuzione).toContain('prof. Fulvio Delle Donne (https://www.fulviodelledonne.it)')
+    expect(voci.Attribuzione).toContain('e da Fulvio Delle Donne (https://www.fulviodelledonne.it)')
     expect(voci.Attribuzione).toContain('progetto CESURA (https://www.cesura.info)')
     expect(voci.Citazione).toMatch(/^Alessandro De Troia e Fulvio Delle Donne, Medieval Sources Network \(versione [\d.]+, https:\/\/doi\.org\/\S+\), rete «Chi sta al centro», Pseudo-Iamsilla, Historia · modalità base, fonti: Pseudo-Iamsilla, Historia \(Textor\), versione 7, impronta eeeeeeeeeeeeeeee, /)
     await bottone(wrapper, 'Copia la citazione').trigger('click')

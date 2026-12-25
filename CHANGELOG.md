@@ -33,6 +33,7 @@ nelle citazioni di Esplora è quella di [CITATION.cff](CITATION.cff). Lo stato d
 - La cache ha un tetto di memoria (`MSN_CACHE_MEMORIA`, 512 MB).
 - Si importano anche le edizioni con un codice più lungo di 50 caratteri: in Textor sono 464. L'aggiornamento allunga una colonna della base, senza toccare i dati.
 - Motori di ricerca: la presentazione del progetto si legge anche senza JavaScript, i collegamenti condivisi hanno un'immagine, il DOI è nei dati strutturati, gli indirizzi inesistenti rispondono 404 e il `noindex` delle pagine di servizio si può leggere. Interfaccia e backend vanno ricostruiti insieme: `docker compose up -d --build`.
+- Titoli e uffici delle persone («cavaliere», «notaio», «giudice») si leggono accanto ai nomi, anche quando il passo non dice dove. Con le partecipazioni agli atti entrano nella casella delle proposte, dove si convalidano, si rifiutano o si correggono, e nelle schede ([docs/titoli-e-ruoli.md](docs/titoli-e-ruoli.md)). La base di dati va migrata; per avere i titoli va riavviato «Relazioni dalle formule».
 - Le pagine non si spostano più mentre si aprono.
 - Esito delle proposte a Textor letto nel formato delle risposte vere: una proposta chiusa dai curatori non si chiede più ogni notte, l'avviso arriva solo se una voce è stata decisa, e si vede se i curatori l'hanno modificata e quando.
 - `stato_textor --mostra` stampa com'è fatta la risposta di Textor sulle proposte, senza chiave né testi.

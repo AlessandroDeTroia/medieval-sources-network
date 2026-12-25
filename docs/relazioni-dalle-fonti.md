@@ -245,6 +245,10 @@ non un campione, è stata confrontata con il passo da Claude: la valutazione va 
 Il controllo dell'intera base segnala le relazioni che si contraddicono: con se stessi, in cerchio, incompatibili tra loro o con
 le date di vita, più padri per la stessa persona. Regole e prove in [coerenza-dati.md](coerenza-dati.md).
 
+## Titoli e ruoli
+
+I titoli senza luogo né gruppo e i ruoli negli atti li produce lo stesso modulo: [titoli-e-ruoli.md](titoli-e-ruoli.md).
+
 ## Che cosa manca
 
 - **Uffici di Chiesa** (vescovi, abati, canonici) e **duchi e principi di un luogo**: i due casi più frequenti tra quelli che sfuggono.
