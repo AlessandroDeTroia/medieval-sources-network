@@ -148,7 +148,7 @@ non un campione, è stata confrontata con il passo da Claude: la valutazione va 
 
 | Regola | Edizioni usate per scrivere le regole | Altre edizioni | Errori |
 |---|---|---|---|
-| possesso | 96 su 96 | 45 su 45 | — |
+| possesso | 95 su 95 | 45 su 45 | — |
 | presenza, data dell'atto | 81 su 81 | 112 su 112 | — |
 | presenza, soggiorno, arrivo, assedio, battaglia, morte | 24 su 24 | 12 su 12 | prima delle correzioni 2 su 6 |
 

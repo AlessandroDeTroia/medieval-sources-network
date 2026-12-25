@@ -79,8 +79,11 @@ def _dativo(nome: str) -> bool:
     return (_parole(nome) or [""])[0].endswith(("o", "i", "e"))
 
 
-def _di_un_parente(cfg: dict, prima: list[str]) -> bool:
-    """«Guilielmo, nepoti Ade Morrerii, concessio castri…»: la concessione è al nipote, non ad Ada."""
+def _di_un_altro(cfg: dict, prima: list[str]) -> bool:
+    """«Guilielmo, nepoti Ade Morrerii, concessio castri…»: la concessione è al nipote, non ad Ada. «Roberto, dom. de
+    Bellomonte, donatur terra…»: è a Roberto, e Bellomonte è il suo titolo."""
+    if prima and prima[-1] == "de":
+        return True
     j = len(prima)
     while j and prima[j - 1] in (*cfg["titoli_prima"], "quondam", "quond", "qd", "condam", "olim", "dicti", "predicti"):
         j -= 1
@@ -89,7 +92,7 @@ def _di_un_parente(cfg: dict, prima: list[str]) -> bool:
 
 def _concessione(cfg: dict, nome: str, prima: list[str], tra: list[str]) -> bool:
     c = cfg["concessione"]
-    if _di_un_parente(cfg, prima):
+    if _di_un_altro(cfg, prima):
         return False
     i = _salta(tra, 0, cfg["titoli"])
     if i < len(tra) and tra[i] in c["prima"]:

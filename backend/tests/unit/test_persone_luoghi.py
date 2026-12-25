@@ -73,6 +73,7 @@ def test_presenza(passo, persona, luogo, valore):
 @pytest.mark.req("REQ-ARR-23", "REQ-ARR-24")
 @pytest.mark.parametrize("passo", [
     "Guilielmo, mil., nepoti {P:Ade Morrerii}, exequtoria concessionis casalis {L:Casamassime}",   # riceve il nipote
+    "Dom. Roberto castellano de Salpamis dom. de {P:Bellomonte} donatur terra {L:Sarni}",         # riceve Roberto
     "{P:Karolus} concedit castrum {L:Atini}",                                    # chi concede non possiede
     "({P:Honorato Fornerio}, mil., mandat Rex ut revocetur concessio castri {L:Rocce}",   # concessione revocata
     "({P:Philippo de Alneto} fam. donatur terra Tursii in {L:Basilicata})",      # il bene è Tursi, non la Basilicata
