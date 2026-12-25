@@ -42,8 +42,11 @@ def test_livelli_disponibili_e_motivi_dei_livelli_spenti(base, anonimo):
     assert "copresenza" not in per and list(per)[0] == "parentela"            # nell'ordine del vocabolario
     # il fratello letto dalle formule non è ancora rivisto: senza menzioni inferite resta fuori
     assert per["parentela"]["coppie"] == 0 and "Nessuna relazione" in per["parentela"]["motivo"]
-    assert "luoghi" in per["politico"]["motivo"] and "luoghi" in per["feudale"]["motivo"]   # legano persone e luoghi
-    assert "vocabolario" in per["militare"]["motivo"]                                      # nessun tipo ancora
+    assert "aggiungendo i luoghi" in per["luoghi"]["motivo"]                                # tutti i tipi legano a luoghi
+    # questi livelli hanno anche tipi tra persone e gruppi, ma qui le relazioni trovate vanno verso luoghi
+    assert "tipi di nodo" in per["politico"]["motivo"] and "tipi di nodo" in per["feudale"]["motivo"]
+    assert "Nessuna relazione" in per["militare"]["motivo"]
+    assert "vocabolario" in per["ecclesiastico"]["motivo"]                                 # nessun tipo ancora
     per = {x["codice"]: x for x in esplora(anonimo, inferenze=1, tipi="person,place")["livelli"]["disponibili"]}
     assert per["parentela"]["coppie"] == 1 and per["parentela"]["motivo"] is None
     assert per["politico"]["coppie"] == 1 and per["luoghi"]["coppie"] == 3

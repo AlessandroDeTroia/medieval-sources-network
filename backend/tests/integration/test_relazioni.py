@@ -35,13 +35,13 @@ def test_relazioni_dalle_formule_come_inferenze(versione_relazioni):
         ("signore-di", "Tommaso conte di Acerra", "Acerra", "conte"),
         ("ufficio-in", "Gervasio de Matino", "Lucera", "castellano"),
     ]
-    assert esito["modulo"] == "rfm.relazioni.formule v0.2"
+    assert esito["modulo"] == "rfm.relazioni.formule v0.4"
     assert esito["parentela"] == 1 and esito["uffici"] == 2 and esito["origine"] == 1
     for f in Factoid.objects.filter(segment__document__version=versione_relazioni):
         assert f.provenance == Provenance.INFERENCE and f.status == ReviewStatus.UNREVIEWED
-        assert f.resp == "rfm.relazioni.formule v0.2" and f.cert in ("high", "medium")
+        assert f.resp == "rfm.relazioni.formule v0.4" and f.cert in ("high", "medium")
     versione_relazioni.refresh_from_db()
-    assert versione_relazioni.meta["relazioni"]["modulo"] == "rfm.relazioni.formule v0.2"
+    assert versione_relazioni.meta["relazioni"]["modulo"] == "rfm.relazioni.formule v0.4"
 
 
 @pytest.mark.req("REQ-ARR-18")
@@ -63,7 +63,7 @@ def test_atto_con_luogo_di_emissione_e_destinatario(versione_relazioni):
     esito = applica(versione_relazioni)
     ev = Event.objects.get(document=doc)
     assert ev.event_type == "atto" and ev.place == lucera and ev.cert == "high"
-    assert ev.provenance == Provenance.INFERENCE and ev.resp == "rfm.relazioni.formule v0.2"
+    assert ev.provenance == Provenance.INFERENCE and ev.resp == "rfm.relazioni.formule v0.4"
     p = Factoid.objects.get(event=ev)
     assert p.kind == Factoid.Kind.PARTICIPATION and p.role == "destinatario" and p.subject.label == "Gervasio de Matino"
     assert esito["atti"] == 1 and esito["luogo_di_emissione"] == 1 and esito["destinatario"] == 1
@@ -94,7 +94,7 @@ def test_una_versione_nuova_del_modulo_sostituisce_le_vecchie(versione_relazioni
     Factoid.objects.filter(segment__document__version=versione_relazioni).update(resp="rfm.relazioni.formule v0.1")
     applica(versione_relazioni)
     resp = set(Factoid.objects.filter(segment__document__version=versione_relazioni).values_list("resp", flat=True))
-    assert resp == {"rfm.relazioni.formule v0.2"}
+    assert resp == {"rfm.relazioni.formule v0.4"}
 
 
 @pytest.mark.req("REQ-ARR-05")
@@ -120,7 +120,7 @@ def test_rielaborazione_senza_modulo_non_lo_applica(versione_relazioni):
 def test_comando_applica_relazioni(versione_relazioni, capsys):
     call_command("applica_relazioni", versione_relazioni.pk)
     out = capsys.readouterr().out
-    assert "rfm.relazioni.formule v0.2" in out and "parentela 1" in out
+    assert "rfm.relazioni.formule v0.4" in out and "parentela 1" in out
 
 
 @pytest.mark.req("REQ-ARR-17")

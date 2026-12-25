@@ -61,7 +61,8 @@ def diagnose(corpus, xml_path: str) -> list[dict]:
         row("Ruoli", ASSENTE,
             "nessun ruolo nelle menzioni; categorie sociali su "
             f"{sum(roles.values())} persone ({', '.join(f'{k} {v}' for k, v in roles.most_common())})"),
-        row("Relazioni", ASSENTE, f"{_count(root, '//tei:relation')} relazioni"),
+        row("Relazioni", PARZIALE if corpus.relations else ASSENTE,
+            f"{stat.get('relazioni_marcate', 0)} relazioni marcate, {stat.get('relazioni_importate', 0)} importate"),
         row("Eventi", ASSENTE, f"{_count(root, '//tei:event')} eventi"),
         row("Indici", PRESENTE, "listPerson, listPlace e listBibl in standOff"),
         row("Tipologia", ASSENTE, "non dichiarata nella fonte; il connettore la registra come cronaca"),
