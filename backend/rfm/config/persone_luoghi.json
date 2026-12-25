@@ -1,0 +1,65 @@
+{
+  "description": "Possesso e presenza nei luoghi dalle formule del testo (REQ-ARR-23): parole ammesse tra una persona e un luogo. Una parola fuori da questi elenchi fa tacere la regola. Valutazione in docs/relazioni-dalle-fonti.md.",
+  "titoli": ["mil", "miles", "militis", "militi", "fam", "familiaris", "familiari", "cons", "consiliarius", "consiliario", "cler", "clericus", "clerico", "vallectus", "vallecto", "hostiario", "et", "noster", "nostro", "nostri", "fidelis", "fideli", "dilecto", "regio", "nobilis", "nobili", "vir", "viro", "seu"],
+  "titoli_prima": ["mag", "magistri", "magistrum", "magistro", "dom", "domini", "dominum", "domino", "domni", "domnum", "nob", "nobilis", "nobilem", "viri", "virum", "iud", "iudicis", "iudicem", "not", "notarii", "notarium", "venerabilis", "fr", "fratris", "fratrem"],
+  "parente_di": ["nepoti", "nepotis", "nepos", "filio", "filii", "filius", "filie", "filia", "f", "uxori", "uxoris", "uxor", "relicte", "relicta", "vidue", "fratri", "frater", "sorori", "soror", "heredi", "heredes", "heredibus", "procuratori"],
+  "beni": {
+    "feudi": ["castri", "castrum", "castra", "castrorum", "casalis", "casale", "casalia", "casalium", "terre", "terra", "terram", "terrarum", "civitatis", "civitas", "civitatem", "comitatus", "comitatum", "baronie", "baronia", "baroniam", "pheudum", "pheudi", "feudum", "feudi", "insulam", "insule", "ville", "villam"],
+    "quote": ["medietas", "medietatis", "medietatem", "tertia", "tertie", "tertiam", "quarta", "quarte", "quartam", "quinta", "quinte", "quintam", "sexta", "sexte", "sextam", "octava", "octave", "octavam", "nona", "none", "nonam", "decima", "decime", "decimam", "pars", "partis", "partem", "partes", "partium", "unius", "duarum", "duorum", "totius"],
+    "sparsi": ["bona", "bonorum", "possessiones", "possessionum", "domus", "domum", "domorum", "domos", "apothece", "apothecarum", "apotecarum", "apothecas", "petie", "petia", "petiam", "terre", "terra", "terram", "terras", "terrarum", "vinee", "vineam", "vineas", "casalia", "casale", "casalium"],
+    "aggettivi": ["nonnulla", "nonnulle", "nonnullorum", "nonnullarum", "nonnullas", "quedam", "quasdam", "quorumdam", "quorundam", "quarumdam", "quarundam", "quoddam", "quandam", "certa", "certe", "certorum", "certarum", "omnia", "omnium", "alia", "feudalia", "pheudalia", "feudalium", "pheudalium", "burgensatica", "stabilia", "stabilium", "unam", "duo", "duas", "tria"],
+    "dove": ["in", "sita", "site", "sitarum", "sitorum", "civitate", "castro", "villa", "terra", "tenimento", "territorio", "pertinentiis", "pertinenciis", "pertin"]
+  },
+  "concessione": {
+    "certezza": "high",
+    "valore": "concessione",
+    "atti": ["concessio", "donatio", "donatur", "donantur", "conceditur", "conceduntur", "donat", "concedit", "concessimus", "concessit", "donavit", "donavimus"],
+    "attivi": ["donat", "concedit", "concessit", "donavit"],
+    "esecutorie": ["exequtoria", "executoria"],
+    "in_esecutoria": ["concessionis", "donationis"],
+    "prima": ["cui"],
+    "dopo": ["rex", "a", "rege", "curia"]
+  },
+  "tenuta": {
+    "certezza": "high",
+    "valore": "tenuta",
+    "verbi": ["tenet", "tenuit", "tenebat", "possidet", "possidebat", "possedit", "possidens", "tenens"],
+    "prima": ["qui", "que", "nunc", "olim", "tunc", "ad", "presens"]
+  },
+  "gia_di": {
+    "certezza": "medium",
+    "valore": "tenuta (passata)",
+    "relativi": ["quod", "quam", "que", "quem", "quas"],
+    "fu": ["fuit", "fuerunt"],
+    "tempo": ["quondam", "quond", "qd", "condam", "olim", "dudum", "pridem", "nunc", "actenus", "hactenus", "predictus", "dictus", "predicti", "dicti", "domini", "dominus", "dom", "mag", "magistri"],
+    "distanza_beni": 6,
+    "beni_sparsi": ["bona", "bonorum", "bonis", "possessiones", "possessionum"]
+  },
+  "data": {
+    "certezza": "medium",
+    "valore": "data dell'atto",
+    "formule": ["dat", "data", "datum", "actum"],
+    "luogo_prima": ["in", "apud", "aput", "castris", "obsidione", "urbe", "felici", "civitate", "castro", "palatio", "campis"],
+    "per": ["per", "manus", "manum"],
+    "massimo_parole": 5
+  },
+  "soggiorno": {
+    "certezza": "high",
+    "apposizioni": ["rex", "rege", "imperator", "imperatore", "papa", "princeps", "principe", "dux", "duce", "comes", "comite", "marchio", "marchione"],
+    "avverbi": ["autem", "vero", "igitur", "itaque", "enim", "quoque", "ergo", "etiam", "adhuc", "tunc", "nunc", "iam", "olim", "ipse", "idem", "qui", "cum", "dum", "ibi", "ibidem", "personaliter", "interim", "postea", "tandem", "demum", "inde", "statim", "feliciter", "prospere", "exercitu", "suo", "sua", "comitiva", "tota", "gente"],
+    "preposizioni_stare": ["apud", "aput", "in"],
+    "preposizioni_arrivo": ["apud", "aput", "in", "ad", "usque"],
+    "nomi_di_luogo": ["civitate", "civitatem", "urbe", "urbem", "castro", "castrum", "terra", "terram", "villa", "villam", "oppidum", "oppido", "insula", "insulam", "obsidione", "partibus"],
+    "stare": ["erat", "esset", "existeret", "existens", "existente", "existenti", "morabatur", "moratur", "moraretur", "moram", "trahens", "trahebat", "traheret", "faciens", "faciebat", "morans", "morante", "commorans", "commorante", "commorabatur", "commoraretur", "stetit", "residens", "residente", "celebrat", "celebravit", "celebrauit", "hiemavit", "hyemavit"],
+    "arrivare": ["venit", "uenit", "veniens", "veniente", "pervenit", "peruenit", "perveniens", "perveniente", "pervenisset", "venisset", "accessit", "intravit", "intrauit", "applicuit", "applicans", "rediit", "reversus", "reuersus", "ingressus", "profectus", "est", "revertitur", "redit", "ingreditur"],
+    "da_soli_no": ["est", "moram", "trahens", "trahebat", "traheret", "faciens", "faciebat"],
+    "festa": ["natalem", "natale", "pascha", "domini", "magnifice", "solemniter", "sollempniter", "colloquium", "curiam", "generale", "generalem"],
+    "morire": ["obiit", "decessit", "moritur", "defunctus", "obeunte", "expiravit", "mortuus"],
+    "assediare": ["obsedit", "obsidet", "obsidens", "obsidebat"],
+    "combattere": ["pugnat", "pugnavit", "pugnauit", "dimicat", "dimicavit", "dimicauit", "conflixit", "congreditur", "devicit", "deuicit", "devincit", "debellavit", "debellauit", "victus", "devictus", "deuictus", "superatus", "captus", "capitur", "interfectus", "occisus", "occubuit"],
+    "valori": {"combattere": "battaglia", "stare": "soggiorno", "arrivare": "arrivo", "morire": "morte", "assediare": "assedio"},
+    "non_soggetto_dopo": ["cum", "ad", "a", "ab", "de", "pro", "per", "contra", "sub", "ex", "post", "propter", "inter", "adversus", "versus", "si", "nisi", "ne", "non", "nec"],
+    "nominativi_in_o": ["oddo", "odo", "otto", "guido", "hugo", "ugo", "leo", "marchio", "bruno", "otho"],
+    "ablativi": ["existente", "existenti", "morante", "commorante", "residente", "veniente", "perveniente", "obeunte"]
+  }
+}

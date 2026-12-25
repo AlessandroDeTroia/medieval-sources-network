@@ -14,6 +14,7 @@ Regole (rfm/config/relazioni.json):
   «Thomas comes Acerre» → signore di Acerra; «dominus» solo con «castri», «casalis», «terre»;
 - origine: «Ligorio Caraczulo, de Neapoli» (con la virgola) → detto «de» Napoli; senza virgola
   «de» può indicare provenienza o movimento e la regola tace;
+- possesso e presenza nei luoghi: ``rfm.persone_luoghi``;
 - destinatario dell'atto: la prima persona dopo «Scriptum est» o «Mandatur», con in mezzo al più titoli
   («mag.», «nob. viro»); «Scriptum est eidem. Cum…» non dà destinatario.
 
@@ -36,7 +37,7 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from rfm import tipi_relazione
+from rfm import persone_luoghi, tipi_relazione
 
 CONFIG = Path(__file__).parent / "config" / "relazioni.json"
 
@@ -52,7 +53,7 @@ class M:
 
 @dataclass
 class Asserzione:
-    regola: str                  # parentela, uffici, origine, destinatario
+    regola: str                  # parentela, uffici, origine, possesso, presenza, destinatario
     tipo: str                    # codice del tipo di relazione, o «destinatario»
     soggetto: object
     oggetto: object | None
@@ -60,6 +61,7 @@ class Asserzione:
     valore: str = ""             # per uffici e signorie: giustiziere, conte...
     prova: str = ""              # il testo che regge l'asserzione
     estremi: tuple[int, int] = field(default=(0, 0))
+    passato: bool = False        # vale prima della data del documento («castrum X, quod tenuit Y»)
 
 
 def carica(path: str | Path = CONFIG) -> dict:
@@ -160,6 +162,9 @@ def asserzioni_segmento(testo: str, menzioni: list[M], cfg: dict) -> list[Asserz
                 x.estremi = (a.start, b.end)
                 out.append(x)
                 break
+    out += [Asserzione(regola, tipo, persona, luogo, certezza, valore=valore, prova=testo[da:a_], estremi=(da, a_),
+                       passato=valore == persone_luoghi.carica()["gia_di"]["valore"])
+            for regola, tipo, persona, luogo, certezza, valore, da, a_ in persone_luoghi.legami(testo, ms)]
     return out
 
 

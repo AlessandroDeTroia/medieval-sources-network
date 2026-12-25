@@ -4,7 +4,7 @@ La co-presenza nel testo («citati insieme») si legge dalla rete a due tipi di 
 ciascuno con il suo significato scritto (docs/persone-e-luoghi.md):
 
 - le **relazioni dei passi** verso un luogo (vocabolario comune, tipi con ``oggetto: luogo``: ufficio o
-  giurisdizione, signoria, origine), nello stesso ambito, periodo, vista e scelta sulle inferenze di Esplora;
+  giurisdizione, signoria, origine, possesso, presenza), nello stesso ambito, periodo, vista e scelta sulle inferenze di Esplora;
 - le **presenze dei sovrani** dai Regesta Imperii (dati esterni, non da un passo): solo quelle che la scheda già
   mostra, cioè non rifiutate e collegate a un luogo del portale, e solo per le schede citate nelle fonti scelte con gli
   stessi filtri della rete (periodo e menzioni inferite, REQ-ANA-33).

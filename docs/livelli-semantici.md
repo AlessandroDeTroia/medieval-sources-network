@@ -98,7 +98,7 @@ nulla da mostrare oltre la co-presenza. L'ordine è quindi:
    regole di inferenza (REQ-ARR-17, REQ-ARR-19). Si prova su una base temporanea, misurando quante relazioni trova
    e quante ne conferma uno studioso su un campione.
    *Avviato il 7 dicembre 2026:* vocabolario con livelli e modulo delle formule versione 0.2
-   (`docs/relazioni-dalle-fonti.md`).
+   (`docs/relazioni-dalle-fonti.md`). *25 dicembre 2026:* possesso e presenza nei luoghi.
 3. **Esplora a livelli** (REQ-ANA-15…17, REQ-RET-02) sui dati del passo 2.
    *Avviato il 18 dicembre 2026:* raccolta per livello, revisione e aggiunta a mano delle relazioni, misure per livello
    e tra livelli nel riquadro «Livelli» di Esplora, deduzioni di parentela (`docs/relazioni-multilivello.md`).
