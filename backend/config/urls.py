@@ -13,7 +13,7 @@ from config.seo import robots_txt, sitemap_indice, sitemap_pagine, sitemap_sched
 
 admin.site.site_header = "Medieval Sources Network – amministrazione"
 admin.site.site_title = "Medieval Sources Network"
-admin.site.index_title = ("Implementato da Alessandro De Troia con la collaborazione del prof. Fulvio Delle Donne, "
+admin.site.index_title = ("Implementato da Alessandro De Troia e da Fulvio Delle Donne, "
                           "progetto CESURA")
 
 urlpatterns = [
