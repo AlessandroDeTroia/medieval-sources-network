@@ -177,7 +177,7 @@ export function personeDi(legami: LegamePL[], luogo: number): Map<number, number
 /** «Citati insieme»: la co-presenza nel testo, letta dalla rete a due tipi di nodi. */
 export const COPRESENZA_LUOGO = 'copresenza'
 /** Dal legame che dice di più a quello che dice di meno: dà il colore a un luogo legato in più modi. */
-export const ORDINE_TIPI_LUOGO = ['presenza', 'ufficio-in', 'signore-di', 'origine-da']
+export const ORDINE_TIPI_LUOGO = ['presenza-in', 'presenza', 'ufficio-in', 'signore-di', 'possesso-di', 'origine-da']
 /** Per un luogo (o una persona): attestazioni per tipo di legame. */
 export type PerTipo = Map<string, number>
 const somma = (t: PerTipo) => [...t.values()].reduce((a, b) => a + b, 0)

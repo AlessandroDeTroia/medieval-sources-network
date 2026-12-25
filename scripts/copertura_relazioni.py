@@ -46,6 +46,7 @@ def leggi(edizione: str, connettore: str, textor: Path, mezzogiorno: Path):
 def misura(campione: dict, textor: Path, mezzogiorno: Path, dettagli: bool = False) -> dict[tuple[str, str], Counter]:
     """Per insieme ed edizione: relazioni marcate a mano, trovate dalle regole, trovate e giuste."""
     cfg = regole.carica()
+    cercati = set(campione["tipi_cercati"])          # gli altri tipi nessuno li ha marcati: non si sa se sono giusti
     simmetrici = {t["code"] for t in cfg["tipi"] if t["simmetrico"]}
 
     def chiave(a, tipo, b):
@@ -70,7 +71,8 @@ def misura(campione: dict, textor: Path, mezzogiorno: Path, dettagli: bool = Fal
             ms = menzioni[seg.id]
             chi = {(m.start, m.end): m.entity for m in ms}
             attese = {chiave(chi[tuple(a)], tipo, chi[tuple(b)]) for a, tipo, b in passo["relazioni"]}
-            trovate = {chiave(x.soggetto, x.tipo, x.oggetto) for x in regole.asserzioni_segmento(seg.text, ms, cfg)}
+            trovate = {chiave(x.soggetto, x.tipo, x.oggetto) for x in regole.asserzioni_segmento(seg.text, ms, cfg)
+                       if x.tipo in cercati}
             qui.update(passi=1, a_mano=len(attese), trovate=len(trovate), giuste=len(attese & trovate))
             if dettagli:
                 for segno, quali in (("manca", attese - trovate), ("in più", trovate - attese)):

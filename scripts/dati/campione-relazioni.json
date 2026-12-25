@@ -1,5 +1,6 @@
 {"nota": "Campione marcato a mano per REQ-ARR-17 (docs/relazioni-dalle-fonti.md). Per ogni passo: posto nell'edizione, impronta SHA-256 (prime 16 cifre) del testo, relazioni tra due menzioni marcate dalla fonte, con le posizioni di soggetto e oggetto. Il testo non c'è, perché le edizioni hanno la loro licenza.",
  "marcato_da": "Claude, da ripetere da uno storico", "marcato_il": "2026-12-25", 
+ "tipi_cercati": ["figlio-di", "coniuge-di", "vedova-di", "fratello-di", "affine-di", "nipote-di", "erede-di", "fedele-di", "cavaliere-di", "a-capo-di", "membro-di", "ufficio-in", "signore-di", "origine-da"],
  "edizioni": {
   "alim-codice-diplomatico-verginiano-06": {"insieme": "sviluppo", "connettore": "textor", "passi": [
    {"indice": 118, "impronta": "bc1884e269643ea6", "relazioni": [[[4, 12], "membro-di", [279, 292]]]},

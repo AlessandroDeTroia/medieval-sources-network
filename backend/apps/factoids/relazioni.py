@@ -1,6 +1,6 @@
 """Modulo delle relazioni: applica le regole di ``rfm.relazioni`` a una versione importata.
 
-Produce fattoidi di relazione (parentela, fedeltà, gruppi, uffici e signorie, origine) e, per i documenti, l'atto
+Produce fattoidi di relazione (parentela, fedeltà, gruppi, uffici e signorie, origine, possesso e presenza nei luoghi) e, per i documenti, l'atto
 come evento con il luogo di emissione e il destinatario. Tutto ciò che produce è un'inferenza
 (provenienza «prov-inference»), con il modulo e la sua versione come responsabile, la regola e la
 certezza; non tocca le menzioni né i dati della fonte.
@@ -148,9 +148,9 @@ def applica(version: SourceVersion, path: str | Path = regole.CONFIG) -> dict:
     def relazione(seg: Segment, a: regole.Asserzione) -> None:
         doc = seg.document
         aggiungi(Factoid(kind=Factoid.Kind.RELATION, segment=seg, subject_id=a.soggetto, obj_id=a.oggetto,
-                         relation_type=tipi[a.tipo], value=a.valore, not_before=doc.date_not_before,
-                         not_after=doc.date_not_after, date_cert=doc.date_cert or "",
-                         provenance=Provenance.INFERENCE, resp=resp, cert=a.certezza), a.regola)
+                         relation_type=tipi[a.tipo], value=a.valore,
+                         not_before=None if a.passato else doc.date_not_before, not_after=doc.date_not_after,
+                         date_cert=doc.date_cert or "", provenance=Provenance.INFERENCE, resp=resp, cert=a.certezza), a.regola)
 
     segmenti = (Segment.objects.filter(document__version=version).select_related("document")
                 .prefetch_related("mentions").order_by("document_id", "index"))

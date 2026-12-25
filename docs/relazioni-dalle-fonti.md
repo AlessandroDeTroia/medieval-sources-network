@@ -190,8 +190,55 @@ tutte le relazioni del vocabolario tra due menzioni marcate.
   fratelli in elenco («Stephano et Berardo, fratribus»); «de» senza virgola.
 - Una rete di relazioni dalle formule è quindi **un minimo**: che due persone non vi siano legate non vuol dire che la fonte non lo dica.
 - Il campione conta le regole che leggono un passo per volta; «fidelis noster», che ha bisogno di tutto l'atto, resta fuori.
+- Possesso e presenza nei luoghi non erano ancora nel vocabolario quando il campione è stato letto: restano fuori dal conto.
 - I passi sono stati segnati da Claude, non da uno storico. Il campione (`scripts/dati/campione-relazioni.json`: posto, impronta del testo e
   relazioni, senza il testo delle edizioni) si può correggere, e `scripts/copertura_relazioni.py` rifà il conto.
+
+## Possesso e presenza nei luoghi (REQ-ARR-23, dalla versione 0.4)
+
+Le regole stanno in `backend/rfm/persone_luoghi.py`, le parole ammesse in `backend/rfm/config/persone_luoghi.json`. Come per le
+altre, tra persona e luogo ci possono essere solo le parole della formula: una in più fa tacere la regola.
+
+| Tipo | Valore | Esempio | Certezza |
+|---|---|---|---|
+| `possesso-di` | concessione | «Oddoni de Tremblay mil. et fam. donatur castrum Atini» | alta |
+| `possesso-di` | tenuta | «Leonardus Lamberti possidet quedam bona in Sicilia» | alta |
+| `possesso-di` | tenuta (passata) | «castrum Moliterni, quod actenus tenuit Riccardus de Monte Nigro» | media |
+| `presenza-in` | data dell'atto | «Dat. Neapoli per manus Bartholomei de Capua» | media |
+| `presenza-in` | soggiorno, arrivo, assedio, battaglia, morte | «princeps apud Venusium morans», «Rogerius rex obsedit Barum» | alta |
+
+**Che cosa vuol dire.**
+
+- **Possesso** è ciò che la fonte chiama tenere, possedere o ricevere, non una proprietà in senso moderno: il feudo è una
+  tenuta istituzionale e condizionata ([Fernández-Aceves 2017](https://etheses.whiterose.ac.uk/id/eprint/19719/), pp. 14, 17-18). Con «bona in» il
+  possesso riguarda beni che stanno nel luogo, non il luogo.
+- Nella **concessione** la persona è chi riceve, mai chi concede. Il registro prova che la concessione fu scritta, non che ebbe
+  effetto.
+- La **tenuta passata** («quod fuit», «quod tenuit») vale prima dell'atto, non si sa da quando: il fattoide ha solo la data
+  finale.
+- Nella **data dell'atto** è presente chi dà l'atto (cancelliere, protonotaro, logoteta), non il re. È un'evidenza
+  probabile, non esplicita, nel senso di [Opitz et al. 2026](https://doi.org/10.1007/978-3-032-21321-1_46): la formula dice chi risponde dell'atto e
+  dove è datato. Per questo la certezza è media.
+
+**Misura del 25 dicembre 2026.** Le regole sono state scritte su 16 edizioni documentarie di Mezzogiorno medievale (Registri
+angioini I, IV, VII, XXVII e altre) e 9 cronache di Textor, poi provate su altre 15 edizioni documentarie (Registri
+angioini II, VIII, XIII, XXVI, XLIV e altre) e su altre cronache di Textor non usate per scriverle. Ogni asserzione prodotta,
+non un campione, è stata confrontata con il passo da Claude: la valutazione va ripetuta da uno storico.
+
+| Regola | Edizioni usate per scrivere le regole | Altre edizioni | Errori |
+|---|---|---|---|
+| possesso | 95 su 95 | 45 su 45 | — |
+| presenza, data dell'atto | 81 su 81 | 112 su 112 | — |
+| presenza, soggiorno, arrivo, assedio, battaglia, morte | 24 su 24 | 12 su 12 | prima delle correzioni 2 su 6 |
+
+- Le cifre sono quelle **dopo le correzioni**. Tra le altre edizioni la regola del soggiorno aveva sbagliato due volte: una porta («portam
+  sancti Leonardi in Baroli existentem») e un etnico marcato come luogo («qui erat Apulus»). Le due correzioni, le battaglie e i
+  titoli dopo il nome («Rogerius rex obsedit») sono stati aggiunti guardando anche quei passi: per le cronache la seconda
+  colonna non è quindi una prova indipendente, e i casi sono pochi.
+- La precisione dice se la relazione corrisponde al passo. Come per le altre regole, a volte la fonte marca solo una
+  parte del nome («casale Trani in Valle Gratis», «Bartholomeum» per Bartolomeo di Capua): la relazione vale per la scheda indicata dalla
+  fonte, che va corretta a parte.
+- La **copertura** non è misurata, ed è bassa: le cronache danno pochi casi, perché il verbo è spesso lontano dal nome.
 
 ## Controlli (REQ-VAL-21)
 
@@ -200,10 +247,10 @@ le date di vita, più padri per la stessa persona. Regole e prove in [coerenza-d
 
 ## Che cosa manca
 
-- **Presenza**: da formule come «apud», «in castris», «existens in», o dall'emittente dell'atto con certezza media.
-- **Possesso**: concessioni, «tenebat … ex dono».
 - **Uffici di Chiesa** (vescovi, abati, canonici) e **duchi e principi di un luogo**: i due casi più frequenti tra quelli che sfuggono.
 - **Relazioni fuori dal vocabolario** incontrate nei campioni: procuratore, nunzio, socio, cittadino di, re di un luogo, familiare, liberto.
+- **Presenza**: il soggetto lontano dal verbo o sottinteso; i testimoni e le parti di un atto; i testi in volgare.
+- **Possesso**: più persone insieme («possident»), confini delle terre, inventari e cedole.
 - **Altri ruoli nell'atto**: autore, esecutore, testimone.
 - **Relazioni delle cronache «chi fa che cosa a chi»** (REQ-ARR-22).
 - **Inferenze su inversi e composizioni** (REQ-ARR-19): fratelli per genitore comune e affinità per matrimonio
@@ -213,12 +260,14 @@ le date di vita, più padri per la stessa persona. Regole e prove in [coerenza-d
 
 Letti per intero: Pasin, Bradley 2015 (copia dell'autore); Opitz et al. 2026 (preprint arXiv 2602.17663);
 Chastang, Torres Aguilar, Tannier 2021; Moraes Costa, Kröger, Popp 2026. Bradley, Short 2005 è citato per la
-definizione del modello, già in uso nel portale. I DOI sono verificati; DHQ e CEUR non assegnano DOI.
+definizione del modello, già in uso nel portale. Fernández-Aceves 2017 è letto in parte, per il significato di feudo. I DOI sono verificati; DHQ e CEUR non assegnano DOI.
 
 - Bradley J., Short H. (2005), Texts into databases: the evolving field of new-style prosopography, *Literary and
   Linguistic Computing* 20 (suppl.), 3–24, [doi:10.1093/llc/fqi022](https://doi.org/10.1093/llc/fqi022).
 - Chastang P., Torres Aguilar S., Tannier X. (2021), A named entity recognition model for medieval Latin charters,
   *Digital Humanities Quarterly* 15(4), [digitalhumanities.org/dhq/vol/15/4/000574](https://digitalhumanities.org/dhq/vol/15/4/000574/000574.html).
+- Fernández-Aceves H. (2017), *County and Nobility in Norman Italy (1130–1189)*, tesi di dottorato, University of Leeds,
+  [etheses.whiterose.ac.uk/id/eprint/19719](https://etheses.whiterose.ac.uk/id/eprint/19719/).
 - Moraes Costa L., Kröger B., Popp C. (2026), Schema-driven information extraction from medieval Latin Regesten: a
   four-way evaluation of GLiNER2 for ontology population, *SemDH 2026*, CEUR-WS 4212,
   [ceur-ws.org/Vol-4212/short2.pdf](https://ceur-ws.org/Vol-4212/short2.pdf).

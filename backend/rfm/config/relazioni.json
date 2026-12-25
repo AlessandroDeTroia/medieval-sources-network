@@ -1,5 +1,5 @@
 {
-  "description": "Relazioni dalle formule del testo: parentela, fedeltà, gruppi, uffici e signorie, origine, destinatario e luogo di emissione dell'atto. Regole a precisione prima che a copertura; ogni regola ha una certezza dichiarata e una valutazione su campione (docs/relazioni-dalle-fonti.md).",
+  "description": "Relazioni dalle formule del testo: parentela, fedeltà, gruppi, uffici e signorie, origine, possesso e presenza nei luoghi (persone_luoghi.json), destinatario e luogo di emissione dell'atto. Regole a precisione prima che a copertura; ogni regola ha una certezza dichiarata e una valutazione su campione (docs/relazioni-dalle-fonti.md).",
   "module": "rfm.relazioni.formule",
   "version": "0.4",
   "provenance": "prov-inference",
@@ -165,6 +165,30 @@
       "oggetto": "luogo",
       "simmetrico": false,
       "significato": "la persona è detta «de» quel luogo: è l'origine o un predicato di famiglia, non dice che vi abitasse né che vi sia stata in quel momento"
+    },
+    {
+      "code": "possesso-di",
+      "label": "possiede o riceve (feudo, beni)",
+      "inverso": "è posseduto o ricevuto da",
+      "livelli": [
+        "economico",
+        "feudale",
+        "luoghi"
+      ],
+      "oggetto": "luogo",
+      "simmetrico": false,
+      "significato": "secondo il passo la persona tiene, riceve in concessione o ha tenuto il luogo, una sua parte o beni che vi stanno: dice un possesso, spesso a condizioni, non che vi abitasse"
+    },
+    {
+      "code": "presenza-in",
+      "label": "è presente in",
+      "inverso": "vi è presente",
+      "livelli": [
+        "luoghi"
+      ],
+      "oggetto": "luogo",
+      "simmetrico": false,
+      "significato": "secondo il passo la persona è nel luogo: vi soggiorna, vi arriva, lo assedia, vi muore o vi dà l'atto; chi dà l'atto non è il sovrano in nome del quale è scritto"
     }
   ],
   "fonte": {
