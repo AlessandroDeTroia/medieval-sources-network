@@ -132,6 +132,7 @@ def test_crediti_con_collaborazione_e_progetto(anonimo):
                   "Fulvio Delle Donne", "CESURA"):
         assert parte in data["crediti"]
     from django.contrib import admin
+    assert ") e da Fulvio Delle Donne" in data["crediti"]
     assert "Fulvio Delle Donne" in admin.site.index_title and "CESURA" in admin.site.index_title
 
 

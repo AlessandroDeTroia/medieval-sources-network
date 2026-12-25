@@ -213,6 +213,7 @@ describe('Guscio dell\'applicazione', () => {
     expect(w.find('.attribution').text()).toContain('Alessandro De Troia')
     expect(w.find('.attribution').text()).toContain('0009-0004-0661-6516')
     // REQ-NF-12: crediti completi, con i collegamenti
+    expect(w.find('.attribution').text().replace(/\s+/g, ' ')).toMatch(/^Sito implementato da Alessandro De Troia \(.+\) e da Fulvio Delle Donne nel contesto del progetto CESURA$/)
     expect(w.find('.attribution').text()).toContain('Fulvio Delle Donne')
     expect(w.find('.attribution').text()).toContain('CESURA')
     const link = w.findAll('.attribution a').map(a => a.attributes('href'))

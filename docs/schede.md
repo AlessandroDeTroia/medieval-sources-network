@@ -134,6 +134,7 @@ Le azioni sono icone con suggerimento:
   - persone, luoghi e gruppi «citati con», cioè nominati negli stessi passi, con il numero di passi in comune. Accanto
     si dice che non vuol dire che si conoscessero, come in Esplora;
   - le prime relazioni;
+  - titoli e uffici letti nei passi senza un luogo, con documenti e anni ([titoli-e-ruoli.md](titoli-e-ruoli.md));
   - gli attributi della scheda, senza i campi interni.
 - **Menzioni.** La forma è evidenziata nel suo passo: la parola chiave nel contesto
   ([Luhn 1960](https://doi.org/10.1002/asi.5090110403)). Ogni menzione mostra:
@@ -144,7 +145,7 @@ Le azioni sono icone con suggerimento:
   Le menzioni si filtrano per fonte e per forma. Chi ha un account può aggiungere le schede che ha ricondotto a questa.
 - **Relazioni.** Sono raggruppate per categoria (parentela, uffici e signorie, origine). Per ciascuna ci sono la lettura
   dal lato della scheda («fratello di», «castellano di», o il loro inverso), lo stato di verifica, la stella delle
-  inferenze e il rimando al passo.
+  inferenze e il rimando al passo. Sotto, gli atti a cui la persona partecipa, con il ruolo.
 - **Archivi esterni.** In alto tutti gli identificatori con i collegamenti e le chiavi della fonte; sotto, affiancati, i dati di
   Wikidata, del Norman Sicily Project e i luoghi proposti da GeoNames; poi le presenze dai Regesta Imperii.
 - **Decisioni.** «Che cosa puoi fare qui» e le decisioni personali sulla scheda (unire, separare, escludere, proporre).
@@ -362,7 +363,8 @@ da capo e con la cache, e quante volte l'elenco è stato rifatto mentre misurava
   - fonti;
   - anni;
   - persone, luoghi e gruppi negli stessi passi;
-  - relazioni.
+  - relazioni;
+  - `titoli`, `atti` (i primi 50) e `atti_totale`.
 - `GET /api/entita/<id>/linea/` dà la linea del tempo di una persona: vita, dati degli archivi esterni, menzioni per anno e
   provenienza, incoerenze.
 - `GET /api/entita/<id>/menzioni/`: con `fonte`, `forma`, `vista=personale`. Con `versioni=tutte` dà anche le versioni

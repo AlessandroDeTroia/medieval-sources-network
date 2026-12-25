@@ -177,7 +177,7 @@ describe('Una casella sola per proposte e relazioni (REQ-UI-36)', () => {
   it('REQ-UI-36 REQ-MOD-10 REQ-MOD-13 REQ-ARR-32 REQ-ARR-17 tutti i tipi in un elenco, con i numeri; il dettaglio a fianco dice che cosa si propone', async () => {
     const { wrapper } = await monta(ProposteCoda, {}, AMM)
     expect(ultimaCoda()).toMatchObject({ tipi: '', stato: 'attesa', ordine: 'vecchie', inizio: 0, quante: 40 })
-    expect(wrapper.findAll('.tipi .tipo').map(b => b.text())).toEqual(['Tutte 6', 'Conflitti –', 'Schede 1', 'Citazioni 1', 'Date 1', 'Archivi esterni 1', 'Concordanze –', 'Relazioni 2'])
+    expect(wrapper.findAll('.tipi .tipo').map(b => b.text())).toEqual(['Tutte 6', 'Conflitti –', 'Schede 1', 'Citazioni 1', 'Date 1', 'Archivi esterni 1', 'Concordanze –', 'Relazioni 2', 'Partecipazioni –', 'Titoli –'])
     expect(titoli(wrapper)).toEqual([
       'Carlo I d\'Angiò ricondotta a Karolus', '«Federicus Lancee» → Federico Lancia', '«anno Domini MCCLXVI, indictione nona» → 1266',
       'Davide: padre Alessandro IV papa', 'Galvano Lancia fratello o sorella di Manfredi di Svevia', 'Corrado fratello o sorella di Manfredi di Svevia',
@@ -539,6 +539,72 @@ describe('Una casella sola per proposte e relazioni (REQ-UI-36)', () => {
     get.mockRejectedValue(new Error('rete assente'))
     const rotta = (await monta(ProposteCoda, {}, AMM)).wrapper
     expect(rotta.find('.error').text()).toBe('rete assente')
+  })
+})
+
+describe('Partecipazioni agli atti e titoli (REQ-MOD-03)', () => {
+  const attributo = (tipo: 'partecipazione' | 'titolo', id: number, valore: string, altri: [string, string][]): api.VoceCoda => ({
+    ...comune, voce: `${tipo}:${id}`, id, tipo, autore: 'rfm.relazioni.formule v0.2', quando: null, fonte: 'Cronaca di prova',
+    stato_proprio: 'non verificato', schede: [breve(3, 'Gervasio de Matino')],
+    contesto: [{ t: 'Gervasius', ruolo: 'soggetto' }, { t: ', ', ruolo: null }, { t: 'mil.', ruolo: tipo === 'titolo' ? 'titolo' : null }],
+    dettaglio: {
+      id, segment: 3, soggetto: breve(3, 'Gervasio de Matino'), valore, valore_etichetta: valore,
+      valore_significato: tipo === 'partecipazione' ? 'a chi l\'atto è indirizzato' : '', valore_proposto: '', documento: 'Mandato 12',
+      documento_id: 2, versione: 1, origine: 'modulo', resp: 'rfm.relazioni.formule v0.2', cert: 'high', status: 'non verificato',
+      not_before: '1239-10-05', not_after: '1239-10-05', luogo: '', valori_possibili: altri.map(([codice, etichetta]) => ({ codice, etichetta })),
+    },
+  })
+  const TITOLO = attributo('titolo', 41, 'cavaliere', [['notaio', 'notaio'], ['giudice', 'giudice']])
+  const TITOLO2 = attributo('titolo', 42, 'giudice', [['notaio', 'notaio'], ['cavaliere', 'cavaliere']])
+  const PARTE = attributo('partecipazione', 40, 'destinatario', [['testimone', 'testimone'], ['scrittore', 'notaio o scrittore']])
+
+  it('REQ-MOD-03 REQ-VAL-G9 il passo con la persona e il titolo, il significato del ruolo, il Lettore e l\'effetto di ogni scelta', async () => {
+    tutte = [PARTE, TITOLO].map(v => structuredClone(v))
+    const { wrapper } = await monta(ProposteCoda, {}, AMM)
+    expect(titoli(wrapper)).toEqual(['Gervasio de Matino, destinatario: Mandato 12', 'Gervasio de Matino: cavaliere'])
+    expect(wrapper.find('.lato-dettaglio .fatti').text()).toContain('a chi l\'atto è indirizzato')
+    expect(wrapper.find('.lato-dettaglio .effetti').text()).toContain('non crea legami nelle reti')
+    await wrapper.findAll('.elenco .riga')[1].trigger('click'); await attendi()
+    expect(wrapper.find('.lato-dettaglio .passo mark.titolo').text()).toBe('mil.')
+    expect(wrapper.find('.lato-dettaglio .legenda').text()).toContain('è detto')
+    expect(wrapper.find('.lato-dettaglio a.apri').attributes('href')).toBe('/lettore/1?documento=2')
+  })
+
+  it('REQ-MOD-03 si convalida senza nota; per correggere servono la voce del vocabolario e una nota', async () => {
+    tutte = [PARTE, TITOLO].map(v => structuredClone(v))
+    post.mockImplementation(async (_: string, d: { voci: string[] }) => esito(d.voci))
+    const { wrapper } = await monta(ProposteCoda, {}, AMM)
+    await wrapper.find('select[aria-label="Ruolo giusto nell\'atto"]').setValue('testimone')
+    await pulsante(wrapper, 'Correggi')!.trigger('click'); await attendi()
+    expect(post).not.toHaveBeenCalled()
+    expect(wrapper.find('.lato-dettaglio [role=alert]').text()).toBe('Per correggere serve una nota.')
+    await wrapper.find('.lato-dettaglio textarea').setValue('sottoscrive')
+    await pulsante(wrapper, 'Correggi')!.trigger('click'); await attendi()
+    expect(post).toHaveBeenLastCalledWith('proposte/coda/decidi/',
+      { voci: ['partecipazione:40'], esito: 'correggi', motivazione: 'sottoscrive', valore_corretto: 'testimone' })
+    expect(aperta(wrapper)).toBe('Gervasio de Matino: cavaliere')
+    await premi('a')
+    expect(post).toHaveBeenLastCalledWith('proposte/coda/decidi/', { voci: ['titolo:41'], esito: 'accetta', motivazione: '' })
+    expect(wrapper.find('.avviso').text()).toBe('Convalidato: Gervasio de Matino: cavaliere')
+  })
+
+  it('REQ-MOD-03 REQ-UI-35 più titoli si correggono insieme; con tipi diversi no', async () => {
+    tutte = [PARTE, TITOLO, TITOLO2].map(v => structuredClone(v))
+    post.mockImplementation(async (_: string, d: { voci: string[]; anteprima?: boolean }) =>
+      esito(d.voci, [], { titolo: { decise: d.voci.length, saltate: 0 } }, d.anteprima))
+    const { wrapper } = await monta(ProposteCoda, {}, AMM)
+    const caselle = wrapper.findAll('.elenco input[type=checkbox]')
+    const scelta = 'select[aria-label="Titolo giusto per le voci scelte"]'
+    await caselle[1].trigger('click'); await caselle[2].trigger('click')
+    expect(wrapper.findAll(`${scelta} option`).map(o => o.text())).toEqual(['correggi il titolo…', 'cavaliere', 'giudice', 'notaio'])
+    await wrapper.find(scelta).setValue('notaio')
+    await wrapper.find('.barra .motivo').setValue('riletti')
+    await pulsante(wrapper, 'Correggi…')!.trigger('click'); await attendi()
+    expect(post).toHaveBeenLastCalledWith('proposte/coda/decidi/',
+      { voci: ['titolo:41', 'titolo:42'], esito: 'correggi', motivazione: 'riletti', valore_corretto: 'notaio', anteprima: true })
+    await pulsante(wrapper, 'Indietro')!.trigger('click')
+    await wrapper.findAll('.elenco input[type=checkbox]')[0].trigger('click')
+    expect(wrapper.find(scelta).exists()).toBe(false)
   })
 })
 

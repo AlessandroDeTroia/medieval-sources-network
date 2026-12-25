@@ -5,10 +5,13 @@ come evento con il luogo di emissione e il destinatario. Tutto ciò che produce 
 (provenienza «prov-inference»), con il modulo e la sua versione come responsabile, la regola e la
 certezza; non tocca le menzioni né i dati della fonte.
 
+Legge anche i titoli di una persona che non dicono né luogo né gruppo: fattoidi di attributo, una volta per
+documento, con le regole di ``rfm.titoli`` (REQ-MOD-03).
+
 Si può riapplicare: ciò che il modulo (in qualunque sua versione) aveva prodotto e ritrova resta lo
 stesso fattoide, con il suo numero, così le anomalie che lo nominano valgono ancora; ciò che non
 ritrova e nessuno ha rivisto si toglie; ciò che uno studioso ha convalidato, corretto o rifiutato
-resta e non si ricrea, nemmeno con il tipo che aveva prima della correzione né se intanto una delle
+resta e non si ricrea, nemmeno con il tipo, il ruolo o il titolo che aveva prima della correzione né se intanto una delle
 sue schede è stata ricondotta a un'altra. Usa solo le menzioni
 che vengono dalla fonte (anche quelle che la fonte stessa dichiara inferite dalla sua procedura),
 non quelle aggiunte dai moduli del portale e non riviste, per non costruire inferenze del portale
@@ -29,6 +32,7 @@ from apps.factoids.models import Event, Factoid, Provenance, RelationType, Revie
 from apps.prosopography.models import Entity
 from apps.sources.models import Document, Segment, SourceVersion
 from rfm import relazioni as regole
+from rfm import titoli
 from rfm.avanzamento import ciclo
 
 TIPO_ATTO = "atto"
@@ -80,8 +84,13 @@ def _chiave(segment_id, kind, subject_id, obj_id, type_id, role, value) -> tuple
 def chiave_del_modulo(f: Factoid, segmento: int | None = None, scheda: Callable[[int], int] = int) -> tuple:
     """La chiave di un fattoide con il tipo che gli aveva dato chi l'ha prodotto, prima di una correzione. ``scheda`` dà la
     scheda principale: la stessa relazione resta la stessa anche dopo un'unione."""
+    ruolo, valore = f.role, f.value
+    if f.valore_proposto and f.kind == Factoid.Kind.PARTICIPATION:
+        ruolo = f.valore_proposto
+    elif f.valore_proposto:
+        valore = f.valore_proposto
     return _chiave(segmento or f.segment_id, f.kind, scheda(f.subject_id), scheda(f.obj_id) if f.obj_id else None,
-                   f.tipo_proposto_id or f.relation_type_id, f.role, f.value)
+                   f.tipo_proposto_id or f.relation_type_id, ruolo, valore)
 
 
 def crea_dalla_fonte(corpus, passi: dict[str, Segment], schede: dict[str, Entity]) -> int:
@@ -136,12 +145,15 @@ def applica(version: SourceVersion, path: str | Path = regole.CONFIG,
     rivisti: set[tuple] = set()
     corretti_senza_origine: set[tuple] = set()       # corretti prima che si ricordasse il tipo del modulo
     da_rivedere: dict[tuple, list[Factoid]] = defaultdict(list)
-    for f in prodotti.order_by("pk"):
+    titoli_rivisti: set[tuple] = set()               # documento, scheda, titolo: valgono per tutto il documento
+    for f in prodotti.select_related("segment").order_by("pk"):
         k = chiave_del_modulo(f, scheda=scheda)
         if f.status == ReviewStatus.UNREVIEWED:
             da_rivedere[k].append(f)
             continue
         rivisti.add(k)
+        if f.kind == Factoid.Kind.ATTRIBUTE:
+            titoli_rivisti.add((f.segment.document_id, scheda(f.subject_id), f.valore_proposto or f.value))
         if f.status == ReviewStatus.CORRECTED and f.tipo_proposto_id is None:
             corretti_senza_origine.add((*k[:4], *k[5:]))
     ritrovati: list[Factoid] = []
@@ -158,7 +170,7 @@ def applica(version: SourceVersion, path: str | Path = regole.CONFIG,
     certezze = date_dei_fatti.certezze_dei_passi(Segment.objects.filter(document__in=scelti).values("pk"))
 
     def aggiungi(f: Factoid, regola: str) -> None:
-        if f.kind == Factoid.Kind.RELATION:          # la data del passo, se ne ha una sua (REQ-MOD-06)
+        if f.kind != Factoid.Kind.PARTICIPATION:     # la data del passo, se ne ha una sua (REQ-MOD-06)
             date_dei_fatti.assegna(f, certezze)
         k = chiave_del_modulo(f, scheda=scheda)
         if f.obj_id and (f.segment_id, f.relation_type_id, scheda(f.subject_id), scheda(f.obj_id)) in dichiarate:
@@ -188,13 +200,28 @@ def applica(version: SourceVersion, path: str | Path = regole.CONFIG,
     segmenti = (Segment.objects.filter(document__in=scelti).select_related("document")
                 .prefetch_related("mentions").order_by("document_id", "index"))
     per_documento: dict[int, list[tuple[Segment, list[regole.M]]]] = {}
+    resp_titoli = titoli.resp(resp)
+    detti: set[tuple] = set()                        # titoli già letti: uno per persona e documento
     for seg in ciclo(segmenti.iterator(chunk_size=2000), totale=segmenti.count(), fase="frasi"):
         ms = [regole.M(m.start, m.end, kinds.get(m.entity_id, ""), m.entity_id) for m in seg.mentions.all()
               if not m.resp.startswith("rfm.") and m.status != ReviewStatus.REJECTED
               and not (m.resp.startswith("non-marcati ") and m.status == ReviewStatus.UNREVIEWED)]
         per_documento.setdefault(seg.document_id, []).append((seg, ms))
-        for a in regole.asserzioni_segmento(seg.text, ms, cfg):
+        doc = seg.document
+        asserzioni = regole.asserzioni_segmento(seg.text, ms, cfg)
+        for a in asserzioni:
             relazione(seg, a)
+        # titoli senza luogo né gruppo (REQ-MOD-03); quelli che una relazione dice già non si ripetono
+        for t in titoli.titoli_segmento(seg.text, ms, asserzioni):
+            if (chi := (seg.document_id, scheda(t.soggetto), t.valore)) in detti:
+                continue
+            detti.add(chi)
+            if chi in titoli_rivisti:
+                conteggi["gia_rivisti"] += 1
+                continue
+            aggiungi(Factoid(kind=Factoid.Kind.ATTRIBUTE, segment=seg, subject_id=t.soggetto, value=t.valore,
+                             not_before=doc.date_not_before, not_after=doc.date_not_after, date_cert=doc.date_cert or "",
+                             provenance=Provenance.INFERENCE, resp=resp_titoli, cert=t.certezza), "titoli")
 
     luoghi = set(Entity.objects.filter(kind=Entity.Kind.PLACE).values_list("pk", flat=True))
     atti_esistenti = {e.document_id: e for e in Event.objects.filter(document__in=scelti, resp__startswith=modulo)}

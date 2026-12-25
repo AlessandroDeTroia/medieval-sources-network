@@ -127,6 +127,8 @@ class Factoid(models.Model):
     relation_type = models.ForeignKey(RelationType, null=True, blank=True, on_delete=models.PROTECT)
     tipo_proposto = models.ForeignKey(RelationType, null=True, blank=True, on_delete=models.PROTECT, related_name="+",
                                       help_text="Il tipo di prima, se qualcuno l'ha corretto: il modulo non lo ripropone")
+    valore_proposto = models.CharField(max_length=300, blank=True, help_text="Il ruolo o il titolo di prima, se qualcuno "
+                                       "l'ha corretto: il modulo non lo ripropone (REQ-MOD-03)")
     event = models.ForeignKey(Event, null=True, blank=True, on_delete=models.CASCADE, related_name="participations")
     role = models.CharField(max_length=100, blank=True)
     sign = models.SmallIntegerField(default=1, help_text="1 positivo, -1 negativo")
