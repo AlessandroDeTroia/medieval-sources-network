@@ -406,6 +406,12 @@ Le regole sono comuni ai connettori (`backend/rfm/attribuzione.py`). Un `@cert` 
 `certezza_non_riconosciuta`; un `@resp` verso un `xml:id` non descritto apre `responsabile_non_descritto`.
 Per le versioni già importate: `python manage.py rielabora_versione --tutte`.
 
+## Relazioni marcate (REQ-ARR-17, 25 dicembre 2026)
+
+Il connettore importa le `relation` e le `affiliation` dei documenti e di `persone.xml` tra persone e luoghi degli indici o
+collegati a Wikidata; un nome senza rimando non si può citare in una relazione. Al 25 dicembre 2026 i file non ne contengono.
+Regole e segnalazioni in [relazioni-dalle-fonti.md](relazioni-dalle-fonti.md).
+
 ## Opzioni del connettore (REQ-UI-30, 15 dicembre 2026)
 
 Si tarano in Amministrazione → Moduli e valgono dalla prossima importazione o rielaborazione. La mappatura JSON resta il riferimento; le opzioni la cambiano solo nei punti dichiarati.
