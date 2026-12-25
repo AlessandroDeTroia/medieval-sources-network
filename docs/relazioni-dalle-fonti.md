@@ -7,7 +7,8 @@ Nota per REQ-ARR-12, 14, 17, 18, 23, 24 e REQ-VAL-21. Prima versione del modulo 
 
 ## Da dove si parte
 
-Nelle fonti importate le relazioni marcate sono zero. Mezzogiorno medievale marca persone e luoghi ma nessun ruolo né
+Nelle fonti importate le relazioni marcate sono zero (ricontrollato il 25 dicembre 2026 su 128 edizioni di Textor, su quattro
+edizioni di Mezzogiorno medievale e sul suo indice delle persone). Mezzogiorno medievale marca persone e luoghi ma nessun ruolo né
 relazione; Textor marca persone e luoghi nelle cronache. Le reti del portale sono quindi solo di co-presenza. Le
 fonti però dichiarano spesso il legame con formule fisse: «Guerrerius de Montefusculo, filius Thomasii», «Gentilis de
 Grandinato, Iustitiarius Calabrie», «Ligorio Caraczulo, de Neapoli», «Scriptum est Philippo de Amalphia», e la
@@ -45,11 +46,35 @@ Ne seguono le scelte del modulo:
 - **tutto resta inferenza** (REQ-ARR-03), con regola, certezza, versione del modulo e passo;
 - **valutazione sui dati veri prima dell'uso** (REQ-ARR-24).
 
-## Che cosa fa la versione 0.2
+## Le relazioni già marcate dalla fonte
+
+Se un'edizione marca una relazione, il connettore la importa con la fonte (`backend/rfm/relazioni_fonte.py`). È
+un'asserzione della fonte, non un'inferenza: entra subito nelle analisi e in revisione risulta «dalla fonte».
+
+- **Che cosa si legge.** In TEI, `relation` con `@active` e `@passive` o con `@mutual`, e `affiliation` di una persona con il
+  rimando a un gruppo. Vale per Textor e per Mezzogiorno medievale, compreso `persone.xml`. I file openMGH non marcano
+  nomi, quindi non possono marcare relazioni tra loro.
+- **Il tipo.** I nomi della fonte si riconducono al vocabolario comune: i codici del portale, le parole latine della parentela,
+  i nomi inglesi e italiani più usati («parent», «sibling», «figlio di») e i termini dell'ontologia SNAP
+  (`snap:FatherOf`). L'elenco è nella sezione «fonte» di `relazioni.json`, dove si aggiungono i nomi nuovi.
+- **Il passo.** Nel portale un'asserzione ha sempre un passo: quello che la fonte indica (`@source`, `@corresp`), altrimenti il
+  primo che cita le due schede, altrimenti il primo che ne cita una. Negli ultimi due casi il passo dice dove le schede
+  compaiono, non necessariamente dove si legge la relazione.
+- **Ciò che non si importa è segnalato** ai curatori: nome che il vocabolario non ha, rimando a una scheda che non c'è,
+  relazione incompleta, schede che nessun passo cita.
+- **Riletture e versioni nuove.** Il connettore le riscrive a ogni lettura; le decisioni prese su di loro restano e non le
+  raddoppiano. Se la fonte marca una relazione, il modulo delle formule non la ripete nello stesso passo.
+
+Finché nessuna edizione marca relazioni, questa parte non porta dati: è provata su file di prova, non su un'edizione vera.
+
+## Che cosa fa la versione 0.4
 
 | Regola | Esempio | Produce | Certezza |
 |---|---|---|---|
-| parentela | «Fulco nepos predicti Petri» | figlio di, coniuge, vedova, fratello, nipote, erede di | alta |
+| parentela | «Fulco nepos predicti Petri»; «Conradus, imperatoris Friderici filius» | figlio di, coniuge, vedova, fratello, nipote, erede di | alta |
+| fedeltà | «Rinaldo, vassallo mag. Gaufridi»; «Giroldus miles Petri» | fedele o vassallo di; cavaliere di | media |
+| emittente | «Petrus de Vinea, dilectus fidelis noster» in un atto che comincia «Fridericus, Dei gratia…» | fedele di chi emette l'atto | media |
+| gruppi | «Alaricus, rex Gothorum»; «rex Anglorum Henricus»; «frater Iohannes de ordine Predicatorum» | re, duca o capo di un gruppo; appartiene a un gruppo | media |
 | uffici e signorie | «Bonifacius de Galiberto, mil., fam., Iustitiarius Terre Laboris»; «Thomas comes Acerre» | ufficio in un luogo (giustiziere, secreto, castellano, baiulo, vicario, capitano, portolano, conestabile…); signore, conte, marchese di | media |
 | origine | «Robertus de Antiniano, de Capua» | detto «de» un luogo | media |
 | destinatario | «Scriptum est mag. Palmerio de Riso» | partecipazione all'atto con ruolo «destinatario» | media |
@@ -64,7 +89,16 @@ Accorgimenti nati dalla valutazione:
 - «de» senza virgola dopo un nome non dà origine: nelle cronache indica spesso provenienza o movimento («princeps de
   Acerris»);
 - «heredes» dopo una virgola apre di solito un'altra voce di un elenco e non dà parentela;
-- tra la formula d'indirizzo e il destinatario sono ammessi solo titoli («mag.», «nob. viro»).
+- tra la formula d'indirizzo e il destinatario sono ammessi solo titoli («mag.», «nob. viro»);
+- il nome del gruppo deve essere al genitivo, e la parola che regge la relazione deve concordare con la persona:
+  «Henricus rex Anglos vicit» non fa di Enrico il re degli Angli;
+- «Thomasio, filio Osmundi, justitiario» non dà l'ufficio a Osmundo: dopo una parentela la virgola può tornare al primo nome.
+
+**«Miles» e «fidelis».** Il titolo «miles» da solo non dice di chi: è un attributo della persona (REQ-MOD-03), non una
+relazione, e la regola continua a saltarlo. Dà una relazione solo se il testo dice di chi. «Fidelis noster» invece lo dice: è fedele
+di chi parla. La regola lega la persona all'emittente se l'intitolazione lo nomina nei primi tre passi e se nell'unità non ce n'è
+un'altra; altrimenti tace. È anche una formula di cortesia della cancelleria: dice come l'atto chiama quella persona, non prova un
+giuramento.
 
 Il vocabolario dei tipi (`backend/rfm/config/relazioni.json`) è comune a tutte le fonti (REQ-ARR-18). Per ogni tipo
 dice i livelli semantici (parentela, politico, feudale, economico, luoghi…), la lettura dal lato dell'oggetto
@@ -111,11 +145,56 @@ La prima versione (0.1) aveva errori che la 0.2 corregge:
 - «Comestabulo» letto come conte;
 - due «heredes» negli elenchi letti come parentela.
 
-La **copertura** non è misurata: per dirla serve un campione marcato a mano di tutte le relazioni presenti, da
-preparare con uno storico. Le regole coprono solo le formule più regolari: per esempio solo 6 destinatari su circa
+Le regole coprono solo le formule più regolari: per esempio solo 6 destinatari su circa
 80 «Scriptum est», perché spesso il destinatario è un ufficio senza nome («Camerario Urbis»).
 
-## Possesso e presenza nei luoghi (REQ-ARR-23, versione 0.3)
+### Versione 0.4: precisione
+
+Prova del 25 dicembre 2026. Le regole sono state scritte su 53 edizioni di Textor e su quattro di Mezzogiorno medievale, ritoccate
+su altre 40 e infine provate su 35 mai viste, tra cui gli altri volumi della *Historia diplomatica* di Huillard-Bréholles, Ottone di
+Frisinga e Romualdo Salernitano: la tabella riguarda queste ultime, dove quasi tutti i casi vengono da Huillard-Bréholles. Ha letto i passi Claude: la valutazione va ripetuta da uno storico.
+
+| Regola | Prodotte | Lette | Sbagliate alla prima prova |
+|---|---|---|---|
+| parentela | 161 | 161 | 2: «Henrico Salaxesio, Constantini filii» e un caso simile, voci di un elenco |
+| gruppi | 52 | 52 | — |
+| uffici e signorie | 139 | 78 | 3: «Thomasio, filio Osmundi, justitiario», attribuito a Osmundo |
+| emittente («fidelis noster») | 92 | 92 | 2: «fidelis noster, Ricardus», voci di un elenco; «scultetus Aquensis», marcata solo la città |
+
+- Gli errori della tabella sono stati corretti dopo la lettura: oggi la versione 0.4 non li produce più. Le cifre dicono quanto
+  sbagliava sulle edizioni che non aveva visto, cioè tra lo 0 e il 4%.
+- La regola dell'emittente è stata scritta guardando anche altri passi della *Historia diplomatica*: i suoi 92 casi vengono
+  tutti da lì, e su altre cancellerie non è provata.
+- In una decina di casi di parentela la fonte ha marcato come un nome solo due persone vicine («Johannes de Idronto Alexandro filio
+  Henrici»): la relazione vale per la scheda indicata dalla fonte, che va corretta a parte.
+- «X miles Y», «X fidelis Y» e «X vassallus Y», con il nome del signore, non compaiono mai tra due nomi marcati nelle edizioni
+  provate: la precisione di questa regola **non è misurata**.
+
+### Copertura
+
+La copertura dice quante delle relazioni che un lettore trova nel testo sono trovate anche dalle regole. Sono stati estratti a sorte
+dei passi con almeno due schede marcate, una delle quali di persona, e lunghi al più 900 caratteri; ognuno è stato letto segnando
+tutte le relazioni del vocabolario tra due menzioni marcate.
+
+| Campione | Passi | Relazioni lette | Trovate dalla 0.2 | Trovate dalla 0.4 | In più, sbagliate |
+|---|---|---|---|---|---|
+| di sviluppo: 7 edizioni su cui si sono scritte le regole | 210 | 55 | 11 (20%) | 25 (45%) | 0 |
+| **di controllo: 7 edizioni su cui le regole non sono state scritte** | 168 | 37 | 3 (8%) | **5 (14%)** | 0 |
+
+- Il numero da tenere è quello **di controllo**. Il campione di sviluppo è stato letto prima di finire le regole, e alcune parole sono
+  entrate guardando ciò che mancava: la sua copertura è ottimistica.
+- Trentasette relazioni sono poche: la copertura vera può stare all'incirca tra il 6 e il 28% (intervallo di Wilson al 95%).
+- La parte trovata cambia molto con la fonte: nel campione di sviluppo da 0 su 5 nello Pseudo-Iamsilla a 6 su 8 in Matteo Paris.
+- **Che cosa sfugge di più:** gli uffici di Chiesa («Eberardus venerabilis Salzburgensis archiepiscopus»), che il vocabolario ammette
+  ma nessuna regola legge; i duchi e i principi di un luogo («Heinrico duce Saxoniae»); la parentela detta da lontano o con «eius»; i
+  fratelli in elenco («Stephano et Berardo, fratribus»); «de» senza virgola.
+- Una rete di relazioni dalle formule è quindi **un minimo**: che due persone non vi siano legate non vuol dire che la fonte non lo dica.
+- Il campione conta le regole che leggono un passo per volta; «fidelis noster», che ha bisogno di tutto l'atto, resta fuori.
+- Possesso e presenza nei luoghi non erano ancora nel vocabolario quando il campione è stato letto: restano fuori dal conto.
+- I passi sono stati segnati da Claude, non da uno storico. Il campione (`scripts/dati/campione-relazioni.json`: posto, impronta del testo e
+  relazioni, senza il testo delle edizioni) si può correggere, e `scripts/copertura_relazioni.py` rifà il conto.
+
+## Possesso e presenza nei luoghi (REQ-ARR-23, dalla versione 0.4)
 
 Le regole stanno in `backend/rfm/persone_luoghi.py`, le parole ammesse in `backend/rfm/config/persone_luoghi.json`. Come per le
 altre, tra persona e luogo ci possono essere solo le parole della formula: una in più fa tacere la regola.
@@ -172,6 +251,8 @@ I titoli senza luogo né gruppo e i ruoli negli atti li produce lo stesso modulo
 
 ## Che cosa manca
 
+- **Uffici di Chiesa** (vescovi, abati, canonici) e **duchi e principi di un luogo**: i due casi più frequenti tra quelli che sfuggono.
+- **Relazioni fuori dal vocabolario** incontrate nei campioni: procuratore, nunzio, socio, cittadino di, re di un luogo, familiare, liberto.
 - **Presenza**: il soggetto lontano dal verbo o sottinteso; i testimoni e le parti di un atto; i testi in volgare.
 - **Possesso**: più persone insieme («possident»), confini delle terre, inventari e cedole.
 - **Altri ruoli nell'atto**: autore, esecutore, testimone.

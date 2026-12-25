@@ -2,8 +2,11 @@
 
 Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516).
 """
+from datetime import date
+
 import pytest
 
+from apps.factoids.date_dei_fatti import ridata
 from apps.factoids.models import Factoid, Mention, Provenance, ReviewStatus
 from apps.factoids.relazioni import MODULO, applica
 from apps.sources.services import import_version, rielabora_versione
@@ -143,3 +146,20 @@ def test_nella_scheda_ci_sono_titoli_e_atti_senza_i_rifiutati(titolo, partecipaz
     decidi(client_amministratore, f"partecipazione:{partecipazione.pk}", "rifiuta", motivazione="è un omonimo")
     d = anonimo.get(profilo).json()
     assert d["titoli"][0]["convalidato"] and (d["atti"], d["atti_totale"]) == ([], 0)
+
+
+@pytest.mark.req("REQ-MOD-03", "REQ-MOD-06")
+def test_il_titolo_ha_la_data_del_passo_se_ne_ha_una_sua(v, titolo, anonimo, client_amministratore):
+    s = titolo.segment
+    s.date_not_before, s.date_not_after = date(1266, 2, 26), date(1266, 2, 26)
+    s.save()
+    ridata(segment=s.pk)
+    titolo.refresh_from_db()
+    assert (titolo.not_before, titolo.date_origine) == (date(1266, 2, 26), "passo")
+    applica(v)                                                    # e il modulo, rilanciato, la conserva
+    titolo.refresh_from_db()
+    assert titolo.not_after == date(1266, 2, 26)
+    t = anonimo.get(f"/api/entita/{titolo.subject_id}/profilo/").json()["titoli"][0]
+    assert (t["da"], t["a"]) == (1266, 1266)
+    d = client_amministratore.get(URL, {"tipi": "titolo"}).json()["risultati"][0]["dettaglio"]
+    assert (d["not_before"], d["date_origine"]) == ("1266-02-26", "passo")

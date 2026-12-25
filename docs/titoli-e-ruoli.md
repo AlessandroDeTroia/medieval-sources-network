@@ -32,7 +32,7 @@ Lo stesso titolo della stessa persona si propone **una volta per documento**, ne
 in un passo, non torna da un altro passo dello stesso documento.
 
 Ogni titolo nasce come inferenza non verificata, con il nome del modulo, la versione delle regole e la certezza (alta o
-media). La data è quella del documento: dice quando la persona è chiamata così, non da quando a quando ebbe l'ufficio.
+media). La data è quella del passo, se ne ha una sua, altrimenti quella del documento: dice quando la persona è chiamata così, non da quando a quando ebbe l'ufficio.
 
 ### Quanto sbaglia
 
@@ -73,7 +73,7 @@ Ciò che è rifiutato o rinviato non si vede. Titoli e partecipazioni **non crea
 
 ## Attivazione
 
-La base di dati va migrata (`factoids/0008`). I titoli arrivano riavviando «Relazioni dalle formule» sulle edizioni già
+La base di dati va migrata (`factoids/0010`). I titoli arrivano riavviando «Relazioni dalle formule» sulle edizioni già
 importate; le partecipazioni già lette entrano nella casella da sole.
 
 ## Limiti

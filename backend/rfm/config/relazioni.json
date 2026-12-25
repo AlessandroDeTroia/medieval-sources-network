@@ -1,7 +1,7 @@
 {
-  "description": "Relazioni dalle formule del testo: parentela, uffici e signorie, origine, possesso e presenza nei luoghi (persone_luoghi.json), destinatario e luogo di emissione dell'atto. Regole a precisione prima che a copertura; ogni regola ha una certezza dichiarata e una valutazione su campione (docs/relazioni-dalle-fonti.md).",
+  "description": "Relazioni dalle formule del testo: parentela, fedeltà, gruppi, uffici e signorie, origine, possesso e presenza nei luoghi (persone_luoghi.json), destinatario e luogo di emissione dell'atto. Regole a precisione prima che a copertura; ogni regola ha una certezza dichiarata e una valutazione su campione (docs/relazioni-dalle-fonti.md).",
   "module": "rfm.relazioni.formule",
-  "version": "0.3",
+  "version": "0.4",
   "provenance": "prov-inference",
   "livelli": {
     "parentela": "parentela e matrimonio",
@@ -87,6 +87,51 @@
       "simmetrico": false
     },
     {
+      "code": "fedele-di",
+      "label": "è fedele o vassallo di",
+      "inverso": "ha per fedele o vassallo",
+      "livelli": [
+        "feudale"
+      ],
+      "oggetto": "persona",
+      "simmetrico": false,
+      "significato": "secondo il passo la persona è fedele, vassallo o uomo ligio di un'altra, o di un gruppo: «fidelis noster» in un atto è anche una formula di cortesia della cancelleria, non prova da solo un giuramento"
+    },
+    {
+      "code": "cavaliere-di",
+      "label": "è cavaliere (miles) di",
+      "inverso": "ha per cavaliere",
+      "livelli": [
+        "feudale",
+        "militare"
+      ],
+      "oggetto": "persona",
+      "simmetrico": false,
+      "significato": "il passo dice di chi la persona è «miles»; il solo titolo «miles», senza dire di chi, non dà una relazione"
+    },
+    {
+      "code": "a-capo-di",
+      "label": "è re, duca o capo di (gruppo)",
+      "inverso": "ha per re, duca o capo",
+      "livelli": [
+        "politico"
+      ],
+      "oggetto": "persona",
+      "simmetrico": false,
+      "significato": "secondo il passo la persona è re, duca, principe, imperatore o maestro di un popolo o di un ordine"
+    },
+    {
+      "code": "membro-di",
+      "label": "appartiene a (gruppo)",
+      "inverso": "ha tra i suoi",
+      "livelli": [
+        "politico"
+      ],
+      "oggetto": "persona",
+      "simmetrico": false,
+      "significato": "il passo dice che la persona è di quell'ordine, di quella casa o di quella gente; essere citati insieme non basta"
+    },
+    {
       "code": "ufficio-in",
       "label": "ha un ufficio in",
       "inverso": "è sede dell'ufficio di",
@@ -146,6 +191,24 @@
       "significato": "secondo il passo la persona è nel luogo: vi soggiorna, vi arriva, lo assedia, vi muore o vi dà l'atto; chi dà l'atto non è il sovrano in nome del quale è scritto"
     }
   ],
+  "fonte": {
+    "nota": "Relazioni già marcate dalla fonte (TEI relation e affiliation): a che tipo del vocabolario corrisponde ogni nome. «inverso»: nella fonte il soggetto è l'altro («active» è genitore di «passive»). I nomi si confrontano senza maiuscole, trattini e «of» finale, così valgono anche i termini di SNAP (snap:FatherOf). Valgono da sé i codici del vocabolario e le parole latine della parentela.",
+    "diretti": {
+      "child": "figlio-di", "son": "figlio-di", "daughter": "figlio-di", "figlio": "figlio-di", "figlia": "figlio-di",
+      "spouse": "coniuge-di", "husband": "coniuge-di", "wife": "coniuge-di", "coniuge": "coniuge-di", "marito": "coniuge-di", "moglie": "coniuge-di",
+      "widow": "vedova-di", "vedova": "vedova-di",
+      "sibling": "fratello-di", "brother": "fratello-di", "sister": "fratello-di", "fratello": "fratello-di", "sorella": "fratello-di",
+      "nephew": "nipote-di", "niece": "nipote-di", "grandchild": "nipote-di", "grandson": "nipote-di", "granddaughter": "nipote-di", "nipote": "nipote-di",
+      "heir": "erede-di", "erede": "erede-di",
+      "vassal": "fedele-di", "vassallo": "fedele-di", "fedele": "fedele-di", "knight": "cavaliere-di", "cavaliere": "cavaliere-di",
+      "member": "membro-di", "membro": "membro-di", "affiliation": "membro-di"
+    },
+    "inversi": {
+      "parent": "figlio-di", "father": "figlio-di", "mother": "figlio-di", "padre": "figlio-di", "madre": "figlio-di", "genitore": "figlio-di",
+      "uncle": "nipote-di", "aunt": "nipote-di", "zio": "nipote-di", "zia": "nipote-di",
+      "grandparent": "nipote-di", "grandfather": "nipote-di", "grandmother": "nipote-di", "nonno": "nipote-di", "nonna": "nipote-di"
+    }
+  },
   "parentela": {
     "certezza": "high",
     "parole": {
@@ -182,7 +245,14 @@
       "heredes": "erede-di",
       "heredi": "erede-di",
       "heredibus": "erede-di",
-      "heredum": "erede-di"
+      "heredum": "erede-di",
+      "f.": "figlio-di",
+      "fil.": "figlio-di",
+      "rel.": "vedova-di",
+      "germanus": "fratello-di",
+      "germani": "fratello-di",
+      "germano": "fratello-di",
+      "germanum": "fratello-di"
     },
     "inversi": {
       "pater": "figlio-di",
@@ -203,13 +273,116 @@
       "militis",
       "dicti",
       "predicti",
-      "pred."
+      "pred.",
+      "qd.",
+      "quond.",
+      "condam.",
+      "dom.",
+      "domni",
+      "mag.",
+      "magistri",
+      "not.",
+      "notarii",
+      "iud.",
+      "iudicis",
+      "nob.",
+      "viri",
+      "regis",
+      "imperatoris",
+      "comitis",
+      "ducis",
+      "principis"
+    ],
+    "nominativi": [
+      "filius",
+      "filia",
+      "uxor",
+      "frater",
+      "soror",
+      "germanus",
+      "nepos",
+      "pater",
+      "mater"
+    ],
+    "genitivo_dopo": [
+      "fratello-di"
+    ],
+    "posposte": [
+      "filius",
+      "filia",
+      "filio",
+      "filium",
+      "filiam",
+      "uxor",
+      "frater",
+      "soror",
+      "nepos"
     ],
     "senza_virgola": [
       "erede-di"
     ]
   },
+  "fedelta": {
+    "certezza": "medium",
+    "parole": {
+      "fidelis": ["fedele-di", ["nom", "gen"]],
+      "fideli": ["fedele-di", ["dat", "abl"]],
+      "fidelem": ["fedele-di", ["acc"]],
+      "vassallus": ["fedele-di", ["nom"]],
+      "vassalli": ["fedele-di", ["gen"]],
+      "vassallo": ["fedele-di", ["dat", "abl"]],
+      "vassallum": ["fedele-di", ["acc"]],
+      "vasallus": ["fedele-di", ["nom"]],
+      "vasalli": ["fedele-di", ["gen"]],
+      "vasallo": ["fedele-di", ["dat", "abl"]],
+      "vasallum": ["fedele-di", ["acc"]],
+      "ligius": ["fedele-di", ["nom"]],
+      "ligii": ["fedele-di", ["gen"]],
+      "ligio": ["fedele-di", ["dat", "abl"]],
+      "ligium": ["fedele-di", ["acc"]],
+      "miles": ["cavaliere-di", ["nom"]],
+      "militis": ["cavaliere-di", ["gen"]],
+      "militi": ["cavaliere-di", ["dat"]],
+      "militem": ["cavaliere-di", ["acc"]],
+      "milite": ["cavaliere-di", ["abl"]]
+    },
+    "prima": ["homo", "homini", "hominem", "dilectus", "dilecti", "dilecto", "dilectum", "et", "familiaris", "familiari", "familiarem"],
+    "dopo": ["homo", "homini", "hominem", "dicti", "predicti", "pred.", "ipsius", "eiusdem", "domini", "domni", "dom.", "ven.", "venerabilis", "mag.", "magistri", "nob.", "nobilis", "viri", "quondam", "quond.", "qd.", "regis", "imperatoris", "ducis", "principis", "comitis", "pape"],
+    "emittente": {
+      "certezza": "medium",
+      "segmenti": 3,
+      "possessivi": {
+        "noster": ["nom"], "nostri": ["gen"], "nostro": ["dat", "abl"], "nostrum": ["acc"],
+        "meus": ["nom"], "mei": ["gen"], "meo": ["dat", "abl"], "meum": ["acc"]
+      },
+      "prima_del_nome": "(?:in nomine [^,.]{0,60}[,.]?\\s*(?:amen[,.]?\\s*)?)?(?:(?:nos|ego)\\s+)?",
+      "formula": "\\s*,?\\s*(?:etc\\b|[^.;:]{0,70}?\\b(?:dei|divina)\\s+(?:\\w+\\s+)?(?:gratia|gracia|clementia|miseratione|providentia)\\b)",
+      "massimo_parole": 6,
+      "etnici": ["ensis", "ensi", "ensem", "ense"],
+      "riempitivi": ["et", "de", "dilectus", "dilecti", "dilecto", "dilectum", "familiaris", "familiari", "familiarem", "miles", "militis", "militi", "militem", "mil.", "notarius", "notarii", "notario", "notarium", "comes", "comitis", "comiti", "comitem", "consanguineus", "consanguineum", "consanguineo", "consanguinei", "affinis", "affini", "affinem", "consiliarius", "consiliarii", "consiliario", "consiliarium", "iudex", "iudicis", "iudici", "iudicem", "magister", "magistri", "magistro", "magistrum", "episcopus", "episcopi", "episcopo", "episcopum", "electus", "electi", "electo", "electum", "venerabilis"]
+    }
+  },
+  "gruppi": {
+    "certezza": "medium",
+    "genitivo": ["orum", "arum", "ium", "onum", "abum", "templi", "hospitalis"],
+    "capi": {
+      "rex": ["re", ["nom"]], "regis": ["re", ["gen"]], "regi": ["re", ["dat"]], "regem": ["re", ["acc"]], "rege": ["re", ["abl"]],
+      "regina": ["regina", ["nom", "abl"]], "regine": ["regina", ["gen", "dat"]], "reginae": ["regina", ["gen", "dat"]], "reginam": ["regina", ["acc"]],
+      "dux": ["duca", ["nom"]], "ducis": ["duca", ["gen"]], "duci": ["duca", ["dat"]], "ducem": ["duca", ["acc"]], "duce": ["duca", ["abl"]],
+      "princeps": ["principe", ["nom"]], "principis": ["principe", ["gen"]], "principi": ["principe", ["dat"]], "principem": ["principe", ["acc"]], "principe": ["principe", ["abl"]],
+      "imperator": ["imperatore", ["nom"]], "imperatoris": ["imperatore", ["gen"]], "imperatori": ["imperatore", ["dat"]], "imperatorem": ["imperatore", ["acc"]], "imperatore": ["imperatore", ["abl"]],
+      "magister": ["maestro", ["nom"]], "magistri": ["maestro", ["gen"]], "magistro": ["maestro", ["dat", "abl"]], "magistrum": ["maestro", ["acc"]]
+    },
+    "prima": ["dei", "divina", "gratia", "gracia", "favente", "clementia", "olim", "quondam", "tunc", "venerabilis", "illustris", "invictissimus"],
+    "dopo": ["domus", "domorum", "hospitalis", "ordinis", "militie", "sacre", "sancte", "fratrum"],
+    "appartenenza": {
+      "formule": ["de ordine", "ordinis", "de domo", "de genere", "ex genere", "genere", "de gente", "ex gente", "gente", "de natione", "natione"],
+      "prima": ["frater", "fratris", "fratri", "fratrem", "fratre", "fr."],
+      "dopo": ["fratrum", "sancte", "sacre", "militie", "hospitalis"]
+    }
+  },
   "uffici": {
+    "dopo_parentela": ["filius", "filii", "filio", "filium", "filia", "filie", "filiam", "frater", "fratris", "fratri", "fratrem", "nepos", "nepotis", "nepoti", "nepotem", "uxor", "uxoris", "uxori", "uxorem"],
     "certezza": "medium",
     "massimo_parole": 6,
     "titoli": [
@@ -228,7 +401,11 @@
       "fidelis noster",
       "dilectus",
       "regius",
-      "regii"
+      "regii",
+      "regalis",
+      "imperialis",
+      "publicus",
+      "cler."
     ],
     "dopo": [
       "regni",
@@ -253,9 +430,25 @@
         "ufficio-in",
         "giustiziere"
       ],
+      "iusticiari": [
+        "ufficio-in",
+        "giustiziere"
+      ],
+      "justitiari": [
+        "ufficio-in",
+        "giustiziere"
+      ],
+      "justiciari": [
+        "ufficio-in",
+        "giustiziere"
+      ],
       "secret": [
         "ufficio-in",
         "secreto"
+      ],
+      "notari": [
+        "ufficio-in",
+        "notaio"
       ],
       "castellan": [
         "ufficio-in",
@@ -321,12 +514,38 @@
         "signore-di",
         "signore"
       ],
+      "dom.": [
+        "signore-di",
+        "signore"
+      ],
       "comestabul": [
         "ufficio-in",
         "conestabile"
+      ],
+      "marescall": [
+        "ufficio-in",
+        "maresciallo"
+      ],
+      "senescall": [
+        "ufficio-in",
+        "siniscalco"
+      ],
+      "cappellan": [
+        "ufficio-in",
+        "cappellano"
+      ],
+      "custodiam": [
+        "ufficio-in",
+        "custode"
       ]
     },
+    "signoria_senza": ["in"],
     "signoria_richiede": {
+      "dom.": [
+        "castri",
+        "casalis",
+        "terre"
+      ],
       "dominus": [
         "castri",
         "casalis",
@@ -345,6 +564,10 @@
     },
     "radici": [
       "iustitiari",
+      "iusticiari",
+      "justitiari",
+      "justiciari",
+      "notari",
       "secret",
       "castellan",
       "baiul",
@@ -353,7 +576,13 @@
       "portulan",
       "magistr",
       "camerari",
-      "comestabul"
+      "comestabul",
+      "marescall",
+      "senescall",
+      "cappellan"
+    ],
+    "senza_accordo": [
+      "custodiam"
     ],
     "accordo_senza_virgola": true,
     "nominativi_in_s": [

@@ -1,6 +1,6 @@
 """Modulo delle relazioni: applica le regole di ``rfm.relazioni`` a una versione importata.
 
-Produce fattoidi di relazione (parentela, uffici e signorie, origine, possesso e presenza nei luoghi) e, per i documenti, l'atto
+Produce fattoidi di relazione (parentela, fedeltà, gruppi, uffici e signorie, origine, possesso e presenza nei luoghi) e, per i documenti, l'atto
 come evento con il luogo di emissione e il destinatario. Tutto ciò che produce è un'inferenza
 (provenienza «prov-inference»), con il modulo e la sua versione come responsabile, la regola e la
 certezza; non tocca le menzioni né i dati della fonte.
@@ -15,7 +15,7 @@ resta e non si ricrea, nemmeno con il tipo, il ruolo o il titolo che aveva prima
 sue schede è stata ricondotta a un'altra. Usa solo le menzioni
 che vengono dalla fonte (anche quelle che la fonte stessa dichiara inferite dalla sua procedura),
 non quelle aggiunte dai moduli del portale e non riviste, per non costruire inferenze del portale
-su altre inferenze del portale.
+su altre inferenze del portale. Una relazione che la fonte ha già marcato nello stesso passo non si ripete.
 
 Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516). AGPL-3.0-or-later.
 """
@@ -27,6 +27,7 @@ from pathlib import Path
 
 from django.db import transaction
 
+from apps.factoids import date_dei_fatti
 from apps.factoids.models import Event, Factoid, Provenance, RelationType, ReviewStatus
 from apps.prosopography.models import Entity
 from apps.sources.models import Document, Segment, SourceVersion
@@ -36,10 +37,12 @@ from rfm.avanzamento import ciclo
 
 TIPO_ATTO = "atto"
 MODULO = "rfm.relazioni.formule v"                   # ogni versione del modulo
+#: ruolo delle relazioni che la fonte stessa marca: le scrive il connettore, che le rifà a ogni lettura
+DALLA_FONTE = "marcata dalla fonte"
 
 
 #: ciò che il modulo riscrive su un fattoide non rivisto che ritrova
-AGGIORNATI = ["subject_id", "obj_id", "event_id", "not_before", "not_after", "date_cert", "resp", "cert"]
+AGGIORNATI = ["subject_id", "obj_id", "event_id", "not_before", "not_after", "date_cert", "date_origine", "resp", "cert"]
 
 
 def resp_di(cfg: dict) -> str:
@@ -71,6 +74,25 @@ def chiave_del_modulo(f: Factoid, segmento: int | None = None, scheda: Callable[
         valore = f.valore_proposto
     return _chiave(segmento or f.segment_id, f.kind, scheda(f.subject_id), scheda(f.obj_id) if f.obj_id else None,
                    f.tipo_proposto_id or f.relation_type_id, ruolo, valore)
+
+
+def crea_dalla_fonte(corpus, passi: dict[str, Segment], schede: dict[str, Entity]) -> int:
+    """Le relazioni che la fonte ha già marcato (REQ-ARR-17): asserzioni sue, non inferenze del portale."""
+    if not corpus.relations:
+        return 0
+    tipi = assicura_vocabolario(regole.carica())
+    fattoidi = []
+    for r in corpus.relations:
+        a, b, seg = schede[r.subject_id], schede[r.object_id], passi[r.segment_id]
+        if a.pk == b.pk:                                         # due voci della fonte, una scheda sola nel portale
+            continue
+        da, al, cert = date_del_documento(seg.document)
+        fattoidi.append(Factoid(
+            kind=Factoid.Kind.RELATION, segment=seg, subject=a, obj=b, relation_type=tipi[r.type], role=DALLA_FONTE,
+            not_before=da, not_after=al, date_cert=cert, provenance=r.provenance, resp=r.resp[:200], cert=r.cert,
+            nota=f"Nella fonte: «{r.name}»" if r.name else ""))
+    Factoid.objects.bulk_create(fattoidi, batch_size=2000)
+    return len(fattoidi)
 
 
 def date_del_documento(doc: Document) -> tuple:
@@ -106,14 +128,25 @@ def applica(version: SourceVersion, path: str | Path = regole.CONFIG) -> dict:
         if f.status == ReviewStatus.CORRECTED and f.tipo_proposto_id is None:
             corretti_senza_origine.add((*k[:4], *k[5:]))
     ritrovati: list[Factoid] = []
+    dichiarate: set[tuple] = set()                   # ciò che la fonte marca già, nei due sensi se è simmetrico
+    for f in Factoid.objects.filter(segment__document__version=version, role=DALLA_FONTE).select_related("relation_type"):
+        a, b = scheda(f.subject_id), scheda(f.obj_id)
+        for t in {f.relation_type_id, f.tipo_proposto_id or f.relation_type_id}:
+            dichiarate |= {(f.segment_id, t, a, b)} | ({(f.segment_id, t, b, a)} if f.relation_type.symmetric else set())
 
     kinds = dict(Entity.objects.filter(mentions__segment__document__version=version)
                  .values_list("pk", "kind").distinct())
     conteggi: Counter = Counter()
     nuovi: list[Factoid] = []
+    certezze = date_dei_fatti.certezze_dei_passi(Segment.objects.filter(document__version=version).values("pk"))
 
     def aggiungi(f: Factoid, regola: str) -> None:
+        if f.kind != Factoid.Kind.PARTICIPATION:     # la data del passo, se ne ha una sua (REQ-MOD-06)
+            date_dei_fatti.assegna(f, certezze)
         k = chiave_del_modulo(f, scheda=scheda)
+        if f.obj_id and (f.segment_id, f.relation_type_id, scheda(f.subject_id), scheda(f.obj_id)) in dichiarate:
+            conteggi["gia_nella_fonte"] += 1
+            return
         if k in rivisti or (*k[:4], *k[5:]) in corretti_senza_origine:
             conteggi["gia_rivisti"] += 1
             return
@@ -128,6 +161,13 @@ def applica(version: SourceVersion, path: str | Path = regole.CONFIG) -> dict:
             nuovi.append(f)
         conteggi[regola] += 1
 
+    def relazione(seg: Segment, a: regole.Asserzione) -> None:
+        doc = seg.document
+        aggiungi(Factoid(kind=Factoid.Kind.RELATION, segment=seg, subject_id=a.soggetto, obj_id=a.oggetto,
+                         relation_type=tipi[a.tipo], value=a.valore,
+                         not_before=None if a.passato else doc.date_not_before, not_after=doc.date_not_after,
+                         date_cert=doc.date_cert or "", provenance=Provenance.INFERENCE, resp=resp, cert=a.certezza), a.regola)
+
     segmenti = (Segment.objects.filter(document__version=version).select_related("document")
                 .prefetch_related("mentions").order_by("document_id", "index"))
     per_documento: dict[int, list[tuple[Segment, list[regole.M]]]] = {}
@@ -141,11 +181,7 @@ def applica(version: SourceVersion, path: str | Path = regole.CONFIG) -> dict:
         doc = seg.document
         asserzioni = regole.asserzioni_segmento(seg.text, ms, cfg)
         for a in asserzioni:
-            aggiungi(Factoid(kind=Factoid.Kind.RELATION, segment=seg, subject_id=a.soggetto, obj_id=a.oggetto,
-                             relation_type=tipi[a.tipo], value=a.valore,
-                             not_before=None if a.passato else doc.date_not_before,
-                             not_after=doc.date_not_after, date_cert=doc.date_cert or "",
-                             provenance=Provenance.INFERENCE, resp=resp, cert=a.certezza), a.regola)
+            relazione(seg, a)
         # titoli senza luogo né gruppo (REQ-MOD-03); quelli che una relazione dice già non si ripetono
         for t in titoli.titoli_segmento(seg.text, ms, asserzioni):
             if (chi := (seg.document_id, scheda(t.soggetto), t.valore)) in detti:
@@ -167,7 +203,12 @@ def applica(version: SourceVersion, path: str | Path = regole.CONFIG) -> dict:
         luogo = (doc.attrs or {}).get("luogo")
         luogo = luogo if luogo in luoghi else None
         dest = None
-        for seg, ms in per_documento.get(doc.pk, []):
+        passi = per_documento.get(doc.pk, [])
+        if chi := regole.emittente([(seg.text, ms) for seg, ms in passi], cfg):      # «fidelis noster»: di chi emette l'atto
+            for seg, ms in passi:
+                for a in regole.fedeli_dell_emittente(seg.text, ms, chi, cfg):
+                    relazione(seg, a)
+        for seg, ms in passi:
             d = regole.destinatario(seg.text, ms, cfg["atto"])
             if d:
                 dest = (seg, d)

@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 
+from apps.factoids.date_dei_fatti import vale
 from apps.factoids.models import Factoid, Mention, ReviewStatus
 from apps.sources.versioni import id_in_uso
 from rfm import titoli as regole
@@ -85,7 +86,8 @@ def titoli_della_scheda(ids: list[int], versioni: list[int]) -> list[dict]:
     documenti = defaultdict(set)
     qs = Factoid.objects.filter(kind=Factoid.Kind.ATTRIBUTE, subject_id__in=ids, segment__document__version_id__in=versioni)
     for f in qs.nelle_reti().order_by("pk").values(
-            "value", "status", "provenance", "not_before", "not_after", "segment__document_id",
+            "value", "status", "provenance", "date_origine", "not_before", "not_after", "segment__document_id",
+            "segment__document__date_not_before", "segment__document__date_not_after",
             "segment__document__version_id", "segment__document__version__source__title"):
         t = per.setdefault(f["value"], {
             "valore": f["value"], "etichetta": f["value"], "documenti": 0, "da": None, "a": None,
@@ -96,10 +98,12 @@ def titoli_della_scheda(ids: list[int], versioni: list[int]) -> list[dict]:
             t.update(documento=f["segment__document_id"], versione=f["segment__document__version_id"],
                      fonte=f["segment__document__version__source__title"], provenienza=f["provenance"])
         t["convalidato"] = t["convalidato"] or deciso
-        if f["not_before"]:
-            t["da"] = min(t["da"] or 9999, f["not_before"].year)
-        if f["not_after"]:
-            t["a"] = max(t["a"] or 0, f["not_after"].year)
+        da, a = vale(f["date_origine"], f["not_before"], f["not_after"], f["segment__document__date_not_before"],
+                     f["segment__document__date_not_after"])
+        if da:
+            t["da"] = min(t["da"] or 9999, da.year)
+        if a:
+            t["a"] = max(t["a"] or 0, a.year)
     for v, t in per.items():
         t["documenti"] = len(documenti[v])
     return sorted(per.values(), key=lambda t: (-t["documenti"], t["valore"]))

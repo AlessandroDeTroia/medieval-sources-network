@@ -38,6 +38,14 @@ class ReviewStatus(models.TextChoices):
 FUORI_DALLE_RETI = (ReviewStatus.REJECTED, ReviewStatus.DEFERRED)
 
 
+class DateOrigine(models.TextChoices):
+    """Da dove viene la data del fatto (REQ-MOD-06, ``apps.factoids.date_dei_fatti``)."""
+    DOCUMENTO = "documento", "la data del documento che lo attesta"
+    PASSO = "passo", "la data propria del passo"
+    PRIMA = "prima", "prima della data del passo o del documento, che ne parla al passato"
+    STUDIOSO = "studioso", "scritta da uno studioso"
+
+
 class NelleReti(models.QuerySet):
     def nelle_reti(self):
         """Senza ciò che uno studioso ha rifiutato o rinviato (REQ-VAL-D7)."""
@@ -128,6 +136,11 @@ class Factoid(models.Model):
     not_before = models.DateField(null=True, blank=True)
     not_after = models.DateField(null=True, blank=True)
     date_cert = models.CharField(max_length=10, choices=Cert.choices, blank=True)
+    # la data del fatto non è quella del documento: se è solo copiata da lì, lo si dice (REQ-MOD-06)
+    date_origine = models.CharField(max_length=10, choices=DateOrigine.choices, default=DateOrigine.DOCUMENTO)
+    date_nota = models.TextField(blank=True, help_text="Per una data scritta da uno studioso: da dove viene")
+    date_da = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    date_il = models.DateTimeField(null=True, blank=True)
     provenance = models.CharField(max_length=30, choices=Provenance.choices)
     resp = models.CharField(max_length=200)
     cert = models.CharField(max_length=10, choices=Cert.choices, default=Cert.HIGH)

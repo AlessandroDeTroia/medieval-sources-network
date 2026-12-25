@@ -8,7 +8,7 @@ Ogni frase, paragrafo e documento ha una data. Se non ne ha una propria, la ered
 
 | Livello | Da dove viene la data |
 |---|---|
-| segmento (frase o paragrafo) | data propria, quando il testo la dà (oggi nessun connettore la riempie) |
+| segmento (frase o paragrafo) | data propria, quando il testo la dà e un amministratore l'accetta; vale anche per i fatti detti nel passo ([tre-date.md](tre-date.md)) |
 | documento | data dell'atto o della sezione, dalla fonte |
 | fonte | periodo coperto dall'opera: i fatti narrati o gli atti registrati |
 | raccolta | periodo coperto dalla raccolta; con più raccolte, l'intervallo che le contiene tutte |

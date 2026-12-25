@@ -53,6 +53,19 @@ class Mention:
 
 
 @dataclass
+class Relation:
+    """Relazione tra due entità già marcata dalla fonte (REQ-ARR-17), agganciata a un passo."""
+    type: str                    # codice del vocabolario del portale (config/relazioni.json)
+    subject_id: str
+    object_id: str
+    segment_id: str
+    provenance: str
+    resp: str
+    cert: str = "high"
+    name: str = ""               # come la chiama la fonte
+
+
+@dataclass
 class Anomaly:
     id: str
     level: str                   # edizione | dati estratti | confronto | base dati
@@ -73,6 +86,7 @@ class Corpus:
     entities: dict[str, Entity] = field(default_factory=dict)
     segments: list[Segment] = field(default_factory=list)
     mentions: list[Mention] = field(default_factory=list)
+    relations: list[Relation] = field(default_factory=list)
     # unità documentarie (fonti documentarie): chiave = Segment.div, valori con titolo, tipologia,
     # date come intervallo ISO (not_before/not_after), certezza e attributi (clausola, tradizione, luogo)
     documents: dict[str, dict] = field(default_factory=dict)
@@ -87,6 +101,7 @@ class Corpus:
             "entities": [asdict(e) for e in self.entities.values()],
             "segments": [asdict(s) for s in self.segments],
             "mentions": [asdict(m) for m in self.mentions],
+            "relations": [asdict(r) for r in self.relations],
             "documents": self.documents,
             "issues": self.issues,
         }

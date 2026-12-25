@@ -6,7 +6,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("factoids", "0007_conflitti_con_la_fonte"),
+        ("factoids", "0009_date_dei_fatti"),
     ]
 
     operations = [

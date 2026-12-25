@@ -19,7 +19,7 @@ class RelationTypeAdmin(admin.ModelAdmin):
 class FactoidAdmin(admin.ModelAdmin):
     list_display = ["kind", "subject", "relation_type", "obj", "provenance", "cert", "status"]
     list_filter = ["kind", "provenance", "status"]
-    raw_id_fields = ["segment", "subject", "obj", "event"]
+    raw_id_fields = ["segment", "subject", "obj", "event", "date_da"]
 
 
 @admin.register(PropostaMenzione)

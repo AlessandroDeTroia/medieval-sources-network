@@ -47,7 +47,7 @@ from pathlib import Path
 
 from lxml import etree
 
-from rfm import abbinamento, attribuzione
+from rfm import abbinamento, attribuzione, relazioni_fonte
 from rfm import datazione_fonte as dz_fonte
 from rfm.dates import (STILI_INDIZIONE, anni_di_regno, anno_di_regno_citato, anno_di_regno_in_testo, deduci_data, indiction_in_text,
                         indictions_in, interval)
@@ -515,6 +515,7 @@ class MezzogiornoConnector:
         edition_meta: dict = {}
         changes: list[str] = []
         seg_index = m_index = 0
+        marcate: list[relazioni_fonte.Marcata] = []
 
         for name, data in members:
             root = etree.fromstring(data, PARSER)
@@ -523,6 +524,7 @@ class MezzogiornoConnector:
             div = f"documento {doc_id}"
             resp_names = {r.get(XML_ID): self._text((self._xp(r, "tei:name") or [None])[0])
                           for r in self._xp(root, "//tei:titleStmt/tei:respStmt") if r.get(XML_ID)}
+            marcate += relazioni_fonte.leggi(root, resp_names)
             if not edition_meta:
                 edition_meta = self._edition_meta(root)
             changes += [str(c) for c in self._xp(root, self.cfg["edition"]["changes"])]
@@ -705,6 +707,7 @@ class MezzogiornoConnector:
                 "chiavi_persone": len({e.attrs.get("chiave") for e in corpus.entities.values() if e.kind == "person"}),
             },
         }
+        self._relazioni(corpus, path, marcate)
         # periodo coperto (REQ-ARR-30): ogni file è un documento, e le date nelle intestazioni sono le sue; per la
         # fonte valgono gli anni del volume dichiarati dall'edizione a stampa, poi le date dei documenti
         corpus.meta["datazione"] = dz_fonte.inferisci(
@@ -903,6 +906,23 @@ class MezzogiornoConnector:
         return eid
 
     # ------------------------------------------------------------- diagnosi
+    def _relazioni(self, corpus: Corpus, path: Path, marcate: list) -> None:
+        """Relazioni marcate nei documenti e in persone.xml (REQ-ARR-17), tra le voci degli indici e di Wikidata."""
+        def scheda(ref: str) -> str | None:
+            if m := self.wikidata_ref.match(ref):
+                uri = self.cfg["places"]["wikidata_canonical"].format(qid=m.group(1))
+                return next((e.id for e in corpus.entities.values() if uri in e.external_ids), None)
+            voce = ref.rsplit("#", 1)[-1]
+            return next((e for e in (f"mm-persone#{voce}", f"mm-luoghi#{voce}") if e in corpus.entities), None)
+
+        spec = {"resp": self.cfg["resp"]["default"], "vocabolario": relazioni_fonte.Vocabolario()}
+        relazioni_fonte.riporta(corpus, marcate, scheda, **spec)
+        indice = self.find_authority(path, self.cfg["persons"]["authority"])
+        if indice:
+            root = etree.parse(str(indice), PARSER).getroot()
+            relazioni_fonte.riporta(corpus, relazioni_fonte.leggi(root, attribuzione.responsabili(root)), scheda,
+                                    indice=indice.name, **spec)
+
     def diagnose(self, corpus, path=None) -> list[dict]:
         """Profilo di copertura dell'edizione (REQ-CON-05) dai dati letti e dalle statistiche del connettore."""
         from rfm.diagnosis import ASSENTE, AUTOMATICO, PARZIALE, PRESENTE
@@ -954,7 +974,9 @@ class MezzogiornoConnector:
                 f"{pct(st.get('menzioni_con_resp', 0), men)}, @cert su {pct(st.get('menzioni_con_cert', 0), men)}; "
                 + ", ".join(f"{k} {v}" for k, v in sorted(prov.items()))),
             row("Istituzioni e gruppi", ASSENTE, "nessuna orgName marcata"),
-            row("Ruoli e relazioni", ASSENTE, "nessun ruolo né relazione marcati nelle menzioni"),
+            row("Ruoli e relazioni", PARZIALE if corpus.relations else ASSENTE,
+                f"nessun ruolo marcato nelle menzioni; {st.get('relazioni_marcate', 0)} relazioni marcate, "
+                f"{st.get('relazioni_importate', 0)} importate"),
             row("Versione", PARZIALE,
                 f"{meta.get('version') or 'nessuna data di revisione'}; DOI "
                 f"{'presente' if meta.get('doi') else 'assente'} (dell'opera complessiva), licenza "

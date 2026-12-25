@@ -2,7 +2,7 @@
 
 Rileggere una versione (``rielabora_versione``) rifà documenti, passi e menzioni; importarne una nuova ne fa altri
 accanto. Ciò che le persone hanno deciso sta attaccato ai passi: relazioni riviste o aggiunte dal Lettore, partecipazioni
-e titoli riviste, menzioni riviste, date del testo, concordanze, proposte di marcatura. Qui ogni passo vecchio si ritrova tra i nuovi e il lavoro
+e titoli rivisti, menzioni riviste, date del testo, concordanze, proposte di marcatura. Qui ogni passo vecchio si ritrova tra i nuovi e il lavoro
 lo segue:
 
 - **rilettura** (:func:`sposta`): le righe restano le stesse, con il loro numero, e cambia solo il passo a cui puntano.
@@ -30,7 +30,7 @@ from difflib import SequenceMatcher
 from django.db import transaction
 from django.db.models import Q
 
-from apps.factoids.models import Conflitto, Event, Factoid, Mention, PropostaMenzione, Provenance, ReviewStatus
+from apps.factoids.models import Conflitto, DateOrigine, Event, Factoid, Mention, PropostaMenzione, Provenance, ReviewStatus
 from apps.prosopography.divisioni import DIVISA_DA
 from apps.sources import conflitti
 from apps.sources.conflitti import MODULI_SUI_NOMI
@@ -41,6 +41,8 @@ DISTACCO = 0.05              # il secondo passo più simile deve restare più lo
 VICINI = 30                  # quanti posti prima e dopo si guarda per un passo cambiato
 DOCUMENTI_IN_MEMORIA = 50
 A_BLOCCHI = 2000
+#: la data del fatto con chi l'ha scritta (REQ-MOD-06)
+DATE_A_MANO = ("not_before", "not_after", "date_cert", "date_origine", "date_nota", "date_da_id", "date_il")
 CONFLITTO, SUPERATA, SCIOLTO = "conflitto", "superata", "sciolto"      # che cosa è di una decisione che non passa com'era
 
 
@@ -420,12 +422,17 @@ class _Trasferimento:
 
     # ---- relazioni e atti
     def relazioni(self) -> None:
-        from apps.factoids.relazioni import MODULO, date_del_documento
+        from apps.factoids.relazioni import DALLA_FONTE, MODULO, chiave_del_modulo, date_del_documento
         from apps.quality.models import Anomaly
         decise = {int(t.removeprefix("fattoide-")): None for t in Anomaly.objects.filter(
             target__startswith="fattoide-", decision_status=Anomaly.DecisionStatus.REVIEWED).values_list("target", flat=True)
             if t.removeprefix("fattoide-").isdigit()}
-        qs = Factoid.objects.filter(segment__document__in=self.vecchi)
+        # le relazioni che la fonte marca le ha già riscritte il connettore: passano solo le decisioni su di loro
+        qs = Factoid.objects.filter(segment__document__in=self.vecchi).exclude(
+            Q(role=DALLA_FONTE, status=ReviewStatus.UNREVIEWED) & ~Q(pk__in=decise))
+        rilette = {chiave_del_modulo(x, segmento=-1, scheda=self._scheda): x for x in Factoid.objects.filter(
+            segment__document__in=self.nuovi, role=DALLA_FONTE).select_related("segment").order_by("-pk")}
+        doppie: list[int] = []
         if self.copia:
             qs = qs.filter(~Q(status=ReviewStatus.UNREVIEWED) | ~Q(resp__startswith=MODULO) | Q(pk__in=decise))
         else:
@@ -434,7 +441,17 @@ class _Trasferimento:
         for f in qs.select_related("segment__document", "subject", "obj", "relation_type", "decisa_da", "event").order_by(
                 "segment__document_id", "segment__index", "pk"):
             umana = f.status != ReviewStatus.UNREVIEWED or not f.resp.startswith(MODULO) or f.pk in decise
-            coppie.append((f, umana, self.passi.trova(f.segment_id, f.segment.document_id, anche_simile=umana)))
+            p = self.passi.trova(f.segment_id, f.segment.document_id, anche_simile=umana)
+            if f.role == DALLA_FONTE:
+                x = rilette.get(chiave_del_modulo(f, segmento=-1, scheda=self._scheda))
+                if x is None and f.status == ReviewStatus.REJECTED:      # rifiutata, e ora la fonte non la dà più
+                    self.superate += 1
+                    continue
+                if x is not None and not self.copia:       # la riga con la decisione prende il posto di quella appena riletta
+                    doppie.append(x.pk)
+                if x is not None and (p is None or p.pk != x.segment_id):  # la fonte la dà ancora, ma in un altro passo
+                    p = Passo(x.segment_id, x.segment.document_id, x.segment.index, f.segment.text, x.segment.text)
+            coppie.append((f, umana, p))
         riviste = [(f, p) for f, umana, p in coppie if p and umana]
         citate: dict[int, dict[int, list[Mention]]] = defaultdict(lambda: defaultdict(list))
         for m in Mention.objects.filter(segment_id__in={f.segment_id for f, _ in riviste}).select_related("entity"):
@@ -458,12 +475,14 @@ class _Trasferimento:
                         "tipo": f.relation_type.code if f.relation_type else "", "status": f.status, "nota": f.nota,
                         "cert": f.cert, "provenance": f.provenance, "resp": f.resp,
                         "decisa_da": f.decisa_da.get_username() if f.decisa_da else None,
-                        "decisa_il": f.decisa_il.isoformat() if f.decisa_il else None})
+                        "decisa_il": f.decisa_il.isoformat() if f.decisa_il else None,
+                        **({"data_del_fatto": [str(f.not_before), str(f.not_after), f.date_cert, f.date_nota]}
+                           if f.date_origine == DateOrigine.STUDIOSO else {})})
                 continue
             self.conti["relazioni"] += umana
             # la data è quella del documento che attesta: se la lettura nuova l'ha cambiata, la relazione la segue
             vecchio, nuovo = f.segment.document, date_nuove[p.documento]
-            if not any("date_originali" in (d.attrs or {}) for d in (vecchio, nuovo)) and (
+            if f.date_origine == DateOrigine.DOCUMENTO and not any("date_originali" in (d.attrs or {}) for d in (vecchio, nuovo)) and (
                     f.not_before, f.not_after) == (vecchio.date_not_before, vecchio.date_not_after):
                 if (f.not_before, f.not_after, f.date_cert) != date_del_documento(nuovo):
                     f.not_before, f.not_after, f.date_cert = date_del_documento(nuovo)
@@ -483,6 +502,7 @@ class _Trasferimento:
                     self._conflitto_di_relazione(f, f, p, dubbio)
                 f.segment_id = p.pk
                 spostate.append(f)
+        Factoid.objects.filter(pk__in=doppie).delete()
         Factoid.objects.bulk_update(spostate, ["segment"], batch_size=A_BLOCCHI)
         if not self.copia:
             Factoid.objects.bulk_update(ridatate, ["not_before", "not_after", "date_cert"], batch_size=A_BLOCCHI)
@@ -550,6 +570,8 @@ class _Trasferimento:
                     for c, v in campi.items():
                         setattr(x, c, v)
                     x.save(update_fields=[c.removesuffix("_id") for c in campi])
+                    if f.date_origine == DateOrigine.STUDIOSO:       # la data scritta da uno studioso è parte della decisione
+                        Factoid.objects.filter(pk=x.pk).update(**{c: getattr(f, c) for c in DATE_A_MANO})
                     if dubbio:
                         self._conflitto_di_relazione(f, x, p, dubbio)
                 continue
@@ -564,7 +586,7 @@ class _Trasferimento:
                             "event_type", "label", "place_id", "not_before", "not_after", "provenance", "resp", "cert")}))
                 ev = eventi[chi]
             x = Factoid.objects.create(segment_id=p.pk, event=ev, **campi, **{c: getattr(f, c) for c in (
-                "kind", "subject_id", "obj_id", "sign", "not_before", "not_after", "date_cert",
+                "kind", "subject_id", "obj_id", "sign", *DATE_A_MANO,
                 "provenance", "resp")})
             presenti[k], nate[f.pk] = x, x.pk
             if dubbio:
@@ -640,6 +662,8 @@ class _Trasferimento:
                                    "quando": d.decisa_il.isoformat() if d.decisa_il else None})
                     self.in_conflitto["date"] += 1
         self._voci("data", nate)
+        from apps.factoids.date_dei_fatti import ridata
+        ridata(segment__document__in=self.nuovi)           # i passi hanno ritrovato le loro date: i fatti le seguono
 
     # ---- concordanze
     def concordanze(self) -> None:

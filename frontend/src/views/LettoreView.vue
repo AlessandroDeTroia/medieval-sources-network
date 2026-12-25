@@ -13,10 +13,12 @@ import { STATIC, get, type DocIndexEntry, type Mention, type TextPage } from '..
 import NuovaRelazione from '../components/NuovaRelazione.vue'
 import ProponiCitazione from '../components/ProponiCitazione.vue'
 import Rotella from '../components/Rotella.vue'
+import TreDate from '../components/TreDate.vue'
 import { CERTEZZA, PROVENIENZA } from '../etichette'
 import { licenza } from '../fonti'
 import { tr } from '../lingua'
 import { impostaTesta } from '../seo'
+import type { DataConCertezza, TreDate as DateDelPasso } from '../tre-date'
 import { aperta, caricaSessione, sessione, visitatore } from '../sessione'
 
 const props = defineProps<{ version: string }>()
@@ -25,7 +27,7 @@ const router = useRouter()
 const data = ref<TextPage | null>(null)
 const index = ref<DocIndexEntry[]>([])
 const active = ref<Mention | null>(null)
-type Seg = { id: number; text: string; mentions: Mention[] }
+type Seg = { id: number; text: string; mentions: Mention[]; data?: DataConCertezza }
 const activeSeg = ref<Seg | null>(null)
 const error = ref('')
 const search = ref('')
@@ -47,6 +49,14 @@ function pieces(text: string, mentions: Mention[]): Piece[] {
 
 const diritti = computed(() => licenza(data.value?.fonte?.licenza ?? ''))
 const fmtDate = (a?: string | null, b?: string | null) => !a && !b ? '' : a === b || !b ? (a ?? '') : !a ? b : `${a} – ${b}`
+/** Le tre date di ciò che dice il passo scelto (REQ-MOD-06): sua, se ne ha una, o del documento; e quella dell'opera. */
+const datePasso = computed<DateDelPasso | null>(() => {
+  const s = activeSeg.value, d = data.value?.documents.find(x => x.segments.some(y => y.id === s?.id))
+  const redazione = data.value?.fonte?.redazione
+  if (!s || !d || !redazione) return null
+  const documento = { da: d.date_not_before ?? null, a: d.date_not_after ?? null, certezza: d.date_cert ?? '' }
+  return { fatto: s.data ? { ...s.data, origine: 'passo' } : { ...documento, origine: 'documento' }, documento, redazione }
+})
 const results = computed(() => {
   const q = search.value.trim().toLowerCase()
   if (!q) return []
@@ -211,6 +221,7 @@ watch(() => [route.query.pagina, route.query.documento], load)
         <p>{{ tr('Entità:') }} <template v-if="!aperta('scheda')">{{ active.label }}</template><RouterLink v-else :to="{ name: 'scheda', params: { id: active.entity } }">{{ active.label }}</RouterLink></p>
         <p>{{ tr('Provenienza:') }} {{ PROVENIENZA[active.provenance] ?? active.provenance }}<br>{{ tr('Certezza:') }} {{ CERTEZZA[active.cert] ?? active.cert }}
           <template v-if="active.resp"><br>{{ tr('Responsabile:') }} {{ active.resp }}</template></p>
+        <TreDate v-if="datePasso" class="date-passo" :date="datePasso" />
         <button v-if="puoProporre" type="button" class="secondary proponi-da" @click="daMenzione">{{ tr('Proponi una correzione') }}</button>
         <NuovaRelazione v-if="!STATIC && sessione.amministratore && activeSeg" :segmento="activeSeg.id" :soggetto="active" :menzioni="activeSeg.mentions" />
       </template>

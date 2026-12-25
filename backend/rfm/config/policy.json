@@ -101,6 +101,26 @@
       "decision": "accettare",
       "note": "@resp punta a un xml:id che l'intestazione non descrive: la menzione conserva il puntatore com'è nella fonte"
     },
+    "relazione_tipo_ignoto": {
+      "severity": "bassa",
+      "decision": "rinviare",
+      "note": "La fonte marca una relazione con un nome che il vocabolario non ha: per importarla si aggiunge il nome in config/relazioni.json (sezione «fonte») e si rilegge la versione"
+    },
+    "relazione_scheda_ignota": {
+      "severity": "bassa",
+      "decision": "rinviare",
+      "note": "La relazione rimanda a una persona, un gruppo o un luogo che l'edizione non descrive: non si importa; va corretta nell'edizione"
+    },
+    "relazione_incompleta": {
+      "severity": "bassa",
+      "decision": "rinviare",
+      "note": "Alla relazione manca una delle due parti o la direzione, o il tipo non ammette quelle schede: non si importa; va corretta nell'edizione"
+    },
+    "relazione_senza_passo": {
+      "severity": "bassa",
+      "decision": "rinviare",
+      "note": "Nessun passo cita le schede della relazione: nel portale ogni asserzione ha un passo, quindi non si importa"
+    },
     "tipologia_discordante": {
       "severity": "bassa",
       "decision": "accettare",

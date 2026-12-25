@@ -23,6 +23,7 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.renderers import JSONRenderer
 from rest_framework.response import Response
 
+from apps.factoids.date_dei_fatti import tre_date
 from apps.factoids.models import Factoid, Mention
 from apps.prosopography import schede
 from apps.prosopography.models import Entity, ExternalId
@@ -188,7 +189,7 @@ def _relazioni(ids: list[int], versioni: list[int]) -> dict:
     qs = (Factoid.objects.filter(Q(subject_id__in=ids) | Q(obj_id__in=ids), kind=Factoid.Kind.RELATION,
                                  segment__document__version_id__in=versioni).nelle_reti())
     righe = []
-    for f in (qs.select_related("relation_type", "subject", "obj", "segment__document__version")
+    for f in (qs.select_related("relation_type", "subject", "obj", "segment__document__version__source")
               .order_by("relation_type__label", "pk")[:MASSIMO_RELAZIONI]):
         soggetto, t = f.subject_id in ids, f.relation_type
         altro = f.obj if soggetto else f.subject
@@ -196,7 +197,8 @@ def _relazioni(ids: list[int], versioni: list[int]) -> dict:
                       "lettura": (t.label if soggetto else (t.inverse_label or t.label)) if t else f.value,
                       "con": {"id": altro.pk, "nome": altro.label} if altro else None,
                       "fonte": f.segment.document.version.source_id, "documento": f.segment.document.title,
-                      "provenienza": f.provenance, "stato": f.status})
+                      "provenienza": f.provenance, "stato": f.status,
+                      "date": {k: v for k, v in tre_date(f).items() if k != "avvisi"}})
     return {"relazioni": righe, "relazioni_totale": len(righe) if len(righe) < MASSIMO_RELAZIONI else qs.count()}
 
 
