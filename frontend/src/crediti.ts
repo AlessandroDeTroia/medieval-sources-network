@@ -1,4 +1,4 @@
-// Crediti del portale, in un posto solo (REQ-NF-12): chi l'ha implementato, con chi e in quale progetto.
+// Crediti del portale, in un posto solo (REQ-NF-12): i due autori e il progetto.
 // Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516), AGPL-3.0-or-later
 import { LOCALE, tr } from './lingua'
 export const CREDITI = {
@@ -9,8 +9,8 @@ export const CREDITI = {
   email: 'alessandrodetroia@gmail.com',
   orcid: '0009-0004-0661-6516',
   orcidUrl: 'https://orcid.org/0009-0004-0661-6516',
-  collaborazione: 'prof. Fulvio Delle Donne',
-  collaborazioneUrl: 'https://www.fulviodelledonne.it',
+  coautore: 'Fulvio Delle Donne',
+  coautoreUrl: 'https://www.fulviodelledonne.it',
   progetto: 'CESURA',
   progettoUrl: 'https://www.cesura.info',
 } as const
@@ -50,7 +50,7 @@ export const VERSIONE_CITATA = tr('versione {0}{1}', { 0: RILASCIO.versione, 1: 
 export const CITAZIONE_TESTO = tr('{0}. {1}, ideato e realizzato per {2} da {3}, {VERSIONE_CITATA}, {5}', { 0: CREDITI.portale, 1: CITAZIONE.descrizione, 2: CITAZIONE.ente, 3: CITAZIONE.autori, VERSIONE_CITATA, 5: CITAZIONE.url })
 
 /** I crediti in una frase, per esportazioni, citazioni e testi senza collegamenti. */
-export const CREDITI_TESTO = tr('{0}, implementato da {1} ({2}, ORCID {3}) con la collaborazione del {4} ({5}) nel contesto del progetto {6} ({7})', { 0: CREDITI.portale, 1: CREDITI.autore, 2: CREDITI.email, 3: CREDITI.orcid, 4: CREDITI.collaborazione, 5: CREDITI.collaborazioneUrl, 6: CREDITI.progetto, 7: CREDITI.progettoUrl })
+export const CREDITI_TESTO = tr('{0}, implementato da {1} ({2}, ORCID {3}) e da {4} ({5}) nel contesto del progetto {6} ({7})', { 0: CREDITI.portale, 1: CREDITI.autore, 2: CREDITI.email, 3: CREDITI.orcid, 4: CREDITI.coautore, 5: CREDITI.coautoreUrl, 6: CREDITI.progetto, 7: CREDITI.progettoUrl })
 
 /** I progetti a cui il portale è legato, nella pagina «Il progetto» (REQ-UI-49): testi ricavati dai loro siti. */
 export const PROGETTI_COLLEGATI = [

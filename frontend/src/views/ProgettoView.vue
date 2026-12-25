@@ -135,7 +135,7 @@ onBeforeUnmount(() => window.removeEventListener('scroll', segui))
         <p><strong>{{ C.autore }}</strong>{{ tr(': ideazione, progettazione e sviluppo del portale.') }}
           <a :href="`mailto:${C.email}`">{{ C.email }}</a>, ORCID <a :href="C.orcidUrl">{{ C.orcid }}</a></p>
         <p><strong>Fulvio Delle Donne</strong>{{ tr(': collaborazione al progetto nel contesto di {0}.', { 0: C.progetto }) }}
-          <a :href="C.collaborazioneUrl">fulviodelledonne.it</a></p>
+          <a :href="C.coautoreUrl">fulviodelledonne.it</a></p>
         <p>{{ tr('Le edizioni restano dei rispettivi curatori, che ne hanno la responsabilità scientifica.') }}</p>
       </div>
     </section>
