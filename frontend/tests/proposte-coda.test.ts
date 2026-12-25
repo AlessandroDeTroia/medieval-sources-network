@@ -118,7 +118,10 @@ const CONFLITTO: api.VoceCoda = {
 const REL2 = relazione(6, 'Corrado', 'Manfredi di Svevia')
 const VOC: api.Vocabolario = {
   livelli: [{ codice: 'parentela', etichetta: 'parentela e matrimonio' }, { codice: 'copresenza', etichetta: 'co-presenza nel testo' }],
-  tipi: [{ codice: 'figlio-di', etichetta: 'figlio o figlia di', inverso: 'genitore di', livelli: ['parentela'], oggetto: 'persona', simmetrico: false }],
+  tipi: [
+    { codice: 'unito-per-matrimonio', etichetta: 'legato per matrimonio a', inverso: 'legato per matrimonio a', livelli: ['parentela'], oggetto: 'persona', simmetrico: true, padre: null, generale: true, assegnabile: false },
+    { codice: 'figlio-di', etichetta: 'figlio o figlia di', inverso: 'genitore di', livelli: ['parentela'], oggetto: 'persona', simmetrico: false, padre: null, generale: false, assegnabile: true },
+    { codice: 'coniuge-di', etichetta: 'coniuge di', inverso: 'coniuge di', livelli: ['parentela'], oggetto: 'persona', simmetrico: true, padre: 'unito-per-matrimonio', generale: false, assegnabile: true }],
   regole: {},
 }
 
@@ -221,7 +224,7 @@ describe('Una casella sola per proposte e relazioni (REQ-UI-36)', () => {
     expect(ultimaCoda()).toMatchObject({ tipi: 'relazione' })
     expect(titoli(wrapper)).toHaveLength(2)
     // per le relazioni ci sono anche livello e origine (la co-presenza non è un livello da rivedere)
-    expect(wrapper.findAll('.filtri label').map(l => l.text().split(' ')[0])).toEqual(['Cerca', 'Fonte', 'Livello', 'Origine'])
+    expect(wrapper.findAll('.filtri label').map(l => l.text().split(' ')[0])).toEqual(['Cerca', 'Fonte', 'Livello', 'Relazione', 'Origine'])
     expect(wrapper.findAll('.filtri select')[1].findAll('option').map(o => o.text())).toEqual(['tutti', 'parentela e matrimonio'])
     // solo le fonti attive
     expect(wrapper.findAll('.filtri select')[0].findAll('option').map(o => o.text())).toEqual(['tutte', 'Cronaca di prova'])
@@ -444,6 +447,20 @@ describe('Una casella sola per proposte e relazioni (REQ-UI-36)', () => {
     expect(wrapper.find('.barra .tutte').text()).toBe('2 scelte: 1 data nel testo, 1 relazione')
   })
 
+  it('REQ-MOD-05 si filtra per tipo di relazione, in gerarchia; un tipo che raggruppa non si dà a una relazione', async () => {
+    tutte = [relazione(100, 'Galvano Lancia', 'Manfredi di Svevia')]
+    const { wrapper, router } = await monta(ProposteCoda, {}, `${AMM}&tipi=relazione`)
+    const filtro = wrapper.findAll('.filtri label').find(l => l.text().startsWith('Relazione'))!.find('select')
+    expect(filtro.findAll('option').map(o => o.element.textContent)).toEqual(['tutte', 'legato per matrimonio a', '\u2003coniuge di', 'figlio o figlia di'])
+    await filtro.setValue('unito-per-matrimonio'); await attendi()
+    expect(router.currentRoute.value.query.tipo_relazione).toBe('unito-per-matrimonio')
+    expect(ultimaCoda()).toMatchObject({ tipo_relazione: 'unito-per-matrimonio' })
+    await wrapper.find('.barra .tutte input').setValue(true)
+    expect(wrapper.findAll('select[aria-label="Tipo giusto per le relazioni scelte"] option').map(o => o.attributes('value'))).toEqual(['', 'coniuge-di', 'figlio-di'])
+    await pulsante(wrapper, 'Togli i filtri')!.trigger('click'); await attendi()
+    expect(router.currentRoute.value.query.tipo_relazione).toBeUndefined()
+  })
+
   it('REQ-UI-36 REQ-ARR-17 tutte le voci dei filtri, oltre quelle caricate; le relazioni si correggono insieme', async () => {
     tutte = Array.from({ length: 45 }, (_, i) => relazione(100 + i, `Persona ${i}`, 'Manfredi di Svevia'))
     const { wrapper } = await monta(ProposteCoda, {}, `${AMM}&tipi=relazione`)
@@ -460,7 +477,7 @@ describe('Una casella sola per proposte e relazioni (REQ-UI-36)', () => {
     post.mockResolvedValueOnce(esito([], [], { relazione: { decise: 45, saltate: 0 } }, true))
     await pulsante(wrapper, 'Correggi…')!.trigger('click'); await attendi()
     expect(post).toHaveBeenLastCalledWith('proposte/coda/decidi/', {
-      filtri: { tipi: 'relazione', stato: 'attesa', q: '', scheda: '', ruolo: '', fonte: '', livello: '', origine: '', dato: '', ordine: 'vecchie' },
+      filtri: { tipi: 'relazione', stato: 'attesa', q: '', scheda: '', ruolo: '', fonte: '', livello: '', tipo_relazione: '', origine: '', dato: '', ordine: 'vecchie' },
       esito: 'correggi', motivazione: 'lettura sbagliata di frater', tipo_relazione: 'figlio-di', anteprima: true,
     })
     expect(wrapper.find('.anteprima').text()).toContain('Relazioni: si correggono 45')

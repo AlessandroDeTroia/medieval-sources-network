@@ -42,7 +42,7 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from rfm import persone_luoghi
+from rfm import persone_luoghi, tipi_relazione
 
 CONFIG = Path(__file__).parent / "config" / "relazioni.json"
 
@@ -70,7 +70,9 @@ class Asserzione:
 
 
 def carica(path: str | Path = CONFIG) -> dict:
-    return json.loads(Path(path).read_text(encoding="utf-8"))
+    """Le regole e il vocabolario, con la gerarchia dei tipi (REQ-MOD-05)."""
+    cfg = json.loads(Path(path).read_text(encoding="utf-8"))
+    return {**cfg, "tipi": tipi_relazione.applica(cfg["tipi"])}
 
 
 def _parole(testo: str) -> list[str]:

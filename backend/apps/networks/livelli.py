@@ -22,12 +22,13 @@ Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-
 """
 from __future__ import annotations
 
-from collections import Counter
+from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 
 import networkx as nx
 
 from rfm import multilivello as mm
+from rfm import tipi_relazione
 from rfm.errori import DatiNonValidi
 
 COPRESENZA = mm.COPRESENZA
@@ -78,14 +79,39 @@ def leggi(query) -> dict:
         accesi = k in livelli or (k == COPRESENZA and copresenza)
         if livelli and accesi and w != 1:               # solo i pesi che contano: stessa rete, stessa chiave
             pesi[k] = w
-    return {"livelli": livelli, "copresenza": copresenza, "pesi": dict(sorted(pesi.items()))}
+    return {"livelli": livelli, "copresenza": copresenza, "pesi": dict(sorted(pesi.items())),
+            "relazioni": _relazioni(query.get("relazioni") or "", noti, livelli)}
+
+
+def _relazioni(raw, noti: dict[str, str], accesi: list[str]) -> dict[str, dict]:
+    """Il tipo a cui si restringe un livello acceso (REQ-MOD-05): ``relazioni=parentela:consanguineo-di,luoghi:autorita-su``.
+
+    Con il tipo scelto si tengono i tipi che comprende: la rete salvata dice da sé che cosa conta, anche se poi la
+    gerarchia cambia."""
+    from apps.factoids.multilivello import vocabolario
+    _, tipi = vocabolario()
+    out: dict[str, dict] = {}
+    for voce in (raw if isinstance(raw, list) else str(raw).split(",")):
+        if not voce.strip():
+            continue
+        k, _, tipo = (x.strip() for x in voce.partition(":"))
+        if k not in noti:
+            raise LivelliError(f"relazioni per un livello non previsto: {k}")
+        if tipo not in tipi or k not in tipi[tipo]["livelli"]:
+            raise LivelliError(f"tipo di relazione non previsto nel livello {k}: {tipo}")
+        if k in accesi:                                 # solo i livelli accesi contano: stessa rete, stessa chiave
+            out[k] = {"tipo": tipo, "compresi": sorted(tipi_relazione.compresi(tipo, tipi_relazione.padri(tipi)))}
+    return dict(sorted(out.items()))
 
 
 def filtri(p: dict) -> dict:
     """Da mettere nei filtri della specifica di rete; vuoto senza livelli (impronte di prima invariate)."""
     if not p.get("livelli"):
         return {}
-    return {"livelli": {"accesi": list(p["livelli"]), "copresenza": bool(p["copresenza"]), "pesi": dict(p["pesi"])}}
+    out = {"accesi": list(p["livelli"]), "copresenza": bool(p["copresenza"]), "pesi": dict(p["pesi"])}
+    if p.get("relazioni"):                              # solo se chiesto: le impronte di prima restano
+        out["relazioni"] = dict(p["relazioni"])
+    return {"livelli": out}
 
 
 # ------------------------------------------------------------------ raccolta
@@ -112,14 +138,17 @@ def raccogli(versions, kinds: list[str], include_inferred: bool, filters: dict |
 
 
 def disponibili(r: Raccolta, kinds: list[str], accesi: list[str]) -> list[dict]:
-    """Per ogni livello: quante coppie lega nell'ambito e, se nessuna, perché il livello resta spento."""
+    """Per ogni livello: quante coppie lega nell'ambito, in tutto e per tipo di relazione in gerarchia (REQ-MOD-05), e,
+    se nessuna, perché il livello resta spento."""
     from apps.factoids.multilivello import vocabolario
     _, tipi = vocabolario()
     coppie: dict[str, set] = {k: set() for k in etichette()}
+    per_tipo: dict[str, dict[str, set]] = {k: defaultdict(set) for k in coppie}
     for x in r.legami:
         for liv in x.livelli:
             if liv in coppie and x.a != x.b:
                 coppie[liv].add((min(x.a, x.b), max(x.a, x.b)))
+                per_tipo[liv][x.tipo].add((min(x.a, x.b), max(x.a, x.b)))
     out = []
     for k, nome in etichette().items():
         n = len(coppie[k])
@@ -135,7 +164,8 @@ def disponibili(r: Raccolta, kinds: list[str], accesi: list[str]) -> list[dict]:
             else:
                 motivo = ("Nessuna relazione di questo livello nelle fonti scelte: il livello non le riguarda, o le "
                           "relazioni non sono ancora state raccolte o riviste.")
-        out.append({"codice": k, "etichetta": nome, "coppie": n, "acceso": k in accesi, "motivo": motivo})
+        out.append({"codice": k, "etichetta": nome, "coppie": n, "acceso": k in accesi, "motivo": motivo,
+                    "tipi": tipi_relazione.albero(per_tipo[k], tipi)})
     return out
 
 
@@ -153,7 +183,7 @@ def sovrapponi(g: nx.Graph, units, r: Raccolta, conf: dict) -> nx.Graph:
     pesi = {k: float(v) for k, v in (conf.get("pesi") or {}).items()}
     pc = pesi.get(COPRESENZA, 1.0)
     rel: dict[tuple[int, int], dict] = {}
-    for x in r.legami:
+    for x in tipi_relazione.restringi(r.legami, conf.get("relazioni")):
         livelli = [liv for liv in x.livelli if liv in accesi]
         if x.a == x.b or not livelli:
             continue

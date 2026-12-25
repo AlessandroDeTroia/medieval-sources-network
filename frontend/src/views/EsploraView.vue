@@ -39,6 +39,7 @@ import {
   type Domanda, type PerTipo, type RelazioniAmbito, type FaseAggiornamento, type Impronta, type Modo, type Mostra, type OrdineMatrice, type StatoVista, type LuoghiInLettura,
 } from '../esplora'
 import { ambitoDocumentato } from '../documentazione'
+import { coppieDi, nomeRistretto } from '../tipi-relazione'
 import { NOMI_ARCHIVIO } from '../etichette'
 import TermineSpiegato from '../components/TermineSpiegato.vue'
 import ScegliFonti from '../components/ScegliFonti.vue'
@@ -365,7 +366,7 @@ function scegliModo(m: Modo) {
 // Ciò che una domanda ha acceso da sé, livelli delle relazioni o rete tra luoghi, si spegne passando a un'altra, se nel
 // frattempo non lo si è cambiato: ogni domanda riparte dalla stessa rete (REQ-UI-63).
 let livelliDellaDomanda = '', reteDellaDomanda = false
-const statoDeiLivelli = () => JSON.stringify([[...(q.livelli ?? [])].sort(), q.copresenza !== false, q.pesi ?? {}])
+const statoDeiLivelli = () => JSON.stringify([[...(q.livelli ?? [])].sort(), q.copresenza !== false, q.pesi ?? {}, q.relazioni ?? {}])
 function spegniDellaDomanda(d: Domanda) {
   if (d !== 'legami' && livelliDellaDomanda) {
     if (livelliDellaDomanda === statoDeiLivelli()) cambiaLivelli({ livelli: [], copresenza: true, pesi: q.pesi ?? {} })
@@ -435,7 +436,7 @@ const servonoCollegamenti = computed(() => conMappa.value || vs.domanda === 'dov
 async function caricaCollegamenti() {
   if (!servonoCollegamenti.value || !result.value) return
   // senza i livelli delle relazioni: qui un peso è «citati insieme», e le relazioni accese nel grafo lo gonfierebbero
-  const soloTesto = { livelli: [], copresenza: true, pesi: {} }
+  const soloTesto = { livelli: [], copresenza: true, pesi: {}, relazioni: {} }
   if (q.tipi.includes('place') && q.tipi.includes('person') && !q.persone.length && !q.livelli?.length) {
     collegamenti.value = result.value; collegamentiSenzaPeriodo.value = false; caricandoCollegamenti.value = false
     chiaveCollegamenti = ''                            // una risposta ancora in arrivo sarebbe di altri filtri
@@ -579,12 +580,14 @@ function paramsOfRun(run: NetworkRun): Record<string, string> {
     persone: f.persona == null ? [] : ([] as number[]).concat(f.persona as number | number[]),
     vita: (f.vita as ModoVita) ?? '',
     personale: !!f.decisioni, ereditate: f.date === 'ereditate', edizioniSeparate: f.concordanze === 'separate',
-    ...(f.livelli ? livelliDaFiltri(f.livelli as { accesi?: string[]; copresenza?: boolean; pesi?: Record<string, number> }) : {}),
+    ...(f.livelli ? livelliDaFiltri(f.livelli as FiltriLivelli) : {}),
   })
 }
 
-function livelliDaFiltri(l: { accesi?: string[]; copresenza?: boolean; pesi?: Record<string, number> }) {
-  return { livelli: l.accesi ?? [], copresenza: l.copresenza !== false, pesi: l.pesi ?? {} }
+interface FiltriLivelli { accesi?: string[]; copresenza?: boolean; pesi?: Record<string, number>; relazioni?: Record<string, { tipo: string }> }
+function livelliDaFiltri(l: FiltriLivelli) {
+  return { livelli: l.accesi ?? [], copresenza: l.copresenza !== false, pesi: l.pesi ?? {},
+    relazioni: Object.fromEntries(Object.entries(l.relazioni ?? {}).map(([k, v]) => [k, v.tipo])) }
 }
 
 // Decisioni personali sulle schede (REQ-MOD-09): quante sono, per l'interruttore della vista
@@ -710,7 +713,8 @@ const etichetteLivelli = computed<Record<string, string>>(() => Object.fromEntri
 /** I livelli calcolati sono quelli chiesti: finché la risposta non arriva, le relazioni sono «in arrivo». */
 const livelliAggiornati = computed(() => !!statoLivelli.value
   && [...statoLivelli.value.accesi].sort().join() === [...(q.livelli ?? [])].sort().join()
-  && statoLivelli.value.copresenza === (q.copresenza !== false || !q.livelli?.length))
+  && statoLivelli.value.copresenza === (q.copresenza !== false || !q.livelli?.length)
+  && (q.livelli ?? []).every(k => (statoLivelli.value?.relazioni?.[k] ?? '') === (q.relazioni?.[k] ?? '')))
 const relazioni = computed<RelazioniAmbito | 'carico' | 'spenti' | 'assenti' | null>(() => {
   if (STATIC) return 'assenti'                        // la versione dimostrativa non ha le relazioni
   if (!q.livelli?.length) return 'spenti'
@@ -718,7 +722,7 @@ const relazioni = computed<RelazioniAmbito | 'carico' | 'spenti' | 'assenti' | n
   if (!r?.livelli || !livelliAggiornati.value) return 'carico'
   return {
     archi: r.strati?.archi ?? [], livelli: etichetteLivelli.value, accesi: r.livelli.accesi, copresenza: r.livelli.copresenza,
-    coppie: Object.fromEntries(r.livelli.disponibili.map(l => [l.codice, l.coppie])),
+    coppie: Object.fromEntries(r.livelli.disponibili.map(l => [l.codice, coppieDi(l, q.relazioni?.[l.codice])])),
   }
 })
 const DEFAULT_PALETTE = '#7a2e1d,#1d5b7a,#2f6b3a,#a06a00,#5b3d7a,#7a5b1d,#1d7a6b,#7a1d4f'
@@ -737,10 +741,11 @@ const archiRelazione = computed(() => relazioniDisegnate.value.length
   ? relazioniDisegnate.value.map(l => ({ a: l.a, b: l.b, colore: coloriLivello.value[livelloDi(l)] ?? '#888', inferita: !l.validato })) : null)
 const conInferite = computed(() => relazioniDisegnate.value.some(l => !l.validato))
 const nodiConRelazioni = computed(() => vs.domanda === 'legami' ? [...new Set(relazioniDisegnate.value.flatMap(l => [l.a, l.b]))] : [])
-function cambiaLivelli(v: { livelli: string[]; copresenza: boolean; pesi: Record<string, number> }) {
+function cambiaLivelli(v: { livelli: string[]; copresenza: boolean; pesi: Record<string, number>; relazioni?: Record<string, string> }) {
   q.livelli = v.livelli
   q.copresenza = v.livelli.length ? v.copresenza : true
   q.pesi = v.pesi
+  q.relazioni = v.relazioni ?? {}
 }
 /** La legenda dei legami dentro il riquadro della rete (REQ-UI-43): come sulla mappa, aperta con la sola rete e chiusa accanto
  *  alla mappa o su uno schermo stretto; chi la apre o la chiude decide per quella vista. */
@@ -748,7 +753,7 @@ const pannelloRete = reactive<Record<string, boolean>>({})
 const legendaReteAperta = computed(() => pannelloRete[vistaEff.value] ?? (vistaEff.value === 'grafo' && !telefono.value))
 function apriLegendaRete() { pannelloRete[vistaEff.value] = !legendaReteAperta.value }
 const legendaRete = computed(() => !statoLivelli.value || !disponibili.value.length ? null : {
-  disponibili: disponibili.value, accesi: q.livelli ?? [], copresenza: q.copresenza !== false, pesi: q.pesi ?? {}, colori: coloriLivello.value,
+  disponibili: disponibili.value, accesi: q.livelli ?? [], copresenza: q.copresenza !== false, pesi: q.pesi ?? {}, relazioni: q.relazioni ?? {}, colori: coloriLivello.value,
   avanzata: avanzata.value, unita: UNIT_LABEL[q.unita], inferite: conInferite.value, aperta: legendaReteAperta.value,
 })
 /** Peso nel testo di un legame (unità in comune), anche con i livelli accesi: «compare con» parla solo del testo. */
@@ -770,7 +775,7 @@ const nomeTipo = (t: string) => tipiRelazione.value[t] ?? t.replace(/-/g, ' ')
 /** Disposizione ferma quando cambiano solo i livelli: il confronto si legge sullo stesso disegno (REQ-ANA-17). */
 const fissa = ref(false)
 let baseDisegno = ''
-const senzaLivelli = (p: Record<string, string>) => { const { livelli: _l, copresenza: _c, pesi: _p, ...resto } = p; return exploreKey(resto) }
+const senzaLivelli = (p: Record<string, string>) => { const { livelli: _l, copresenza: _c, pesi: _p, relazioni: _t, ...resto } = p; return exploreKey(resto) }
 
 // Relazioni della scheda scelta (persona, luogo o gruppo), come le registra la revisione
 const relazioniScelta = ref<Relazione[]>([])
@@ -866,7 +871,7 @@ watch(() => [dettaglioLegame.value?.a, dettaglioLegame.value?.b, dettaglioLegame
   const mio = ++legameId
   passiInsieme.value = null; proveRelazioni.value = []; proveInArrivo.value = false
   if (!d || STATIC) return
-  const { persona: _p, raggio: _r, limite: _l, livelli: _v, copresenza: _c, pesi: _w, ...ambito } = exploreParams(q)
+  const { persona: _p, raggio: _r, limite: _l, livelli: _v, copresenza: _c, pesi: _w, relazioni: _t, ...ambito } = exploreParams(q)
   if (d.testo > 0) {
     passiInsieme.value = 'carico'
     get<PassiInsieme>('esplora/legame/', { ...ambito, a: String(d.a), b: String(d.b) })
@@ -1024,6 +1029,10 @@ const narrativa = computed(() => {
 })
 
 // ------------------------------------------------------------------ etichette delle scelte attive (REQ-UI-12)
+function nomeLivelloAcceso(k: string): string {
+  const l = disponibili.value.find(x => x.codice === k)
+  return l ? nomeRistretto(l, q.relazioni?.[k]) : k
+}
 interface Etichetta { testo: string; togli?: () => void; aria?: string; tipo?: string }
 const etichette = computed<Etichetta[]>(() => {
   const out: Etichetta[] = [{ testo: scopeLabel.value, togli: scopeLabel.value === tr('tutto il portale') ? undefined : togliAmbito, aria: tr('Torna a tutte le fonti') }]
@@ -1041,7 +1050,7 @@ const etichette = computed<Etichetta[]>(() => {
   if (q.edizioniSeparate) out.push({ testo: tr('edizioni contate da sé'), togli: () => { q.edizioniSeparate = false },
     aria: tr('Conta una volta lo stesso atto in più edizioni'), tipo: 'concordanze' })
   if (q.livelli?.length) out.push({
-    testo: tr('con {0}{1}', { 0: [...q.livelli].sort((a, b) => ordineLivelli(a) - ordineLivelli(b)).map(k => etichetteLivelli.value[k] ?? k).join(', '), 1: q.copresenza === false ? tr(', senza co-presenza') : '' }),
+    testo: tr('con {0}{1}', { 0: [...q.livelli].sort((a, b) => ordineLivelli(a) - ordineLivelli(b)).map(nomeLivelloAcceso).join(', '), 1: q.copresenza === false ? tr(', senza co-presenza') : '' }),
     togli: () => cambiaLivelli({ livelli: [], copresenza: true, pesi: {} }), aria: tr('Spegni i livelli delle relazioni'), tipo: 'livelli' })
   if (vista.pesoMinimo > 0) out.push({ testo: tr('peso almeno {0}', { 0: num(vista.pesoMinimo) }), togli: () => { vista.pesoMinimo = 0 }, aria: tr('Togli il peso minimo'), tipo: 'disegno' })
   if (massimoScelto.value) out.push({ testo: tr('i {0} nodi più forti', { 0: num(massimoScelto.value) }), togli: () => { massimoScelto.value = null }, aria: tr('Togli il limite ai nodi disegnati'), tipo: 'disegno' })
@@ -2466,7 +2475,7 @@ tr.scelta { background: var(--highlight); }
 .telefono .apri-note, .telefono .apri-tempo, .telefono .campi-periodo input, .telefono .comandi-tempo :deep(.scelta-filtro) { min-height: 40px; }
 .telefono .comandi-tempo :deep(.sapere > button) { min-width: 32px; min-height: 40px; justify-content: center; }
 .telefono .etichette .togli, .telefono .comandi-tempo :deep(.togli) { min-width: 36px; min-height: 36px; }
-.telefono .tipo-luogo, .telefono .accendi-rete, .telefono .testa-pannello, .telefono :deep(.livelli-legenda :is(.testa, .livello)) { min-height: 36px; }
+.telefono .tipo-luogo, .telefono .accendi-rete, .telefono .testa-pannello, .telefono :deep(.livelli-legenda :is(.testa, .livello, .tipi-livello)) { min-height: 36px; }
 .telefono .primi li { margin-bottom: 0; }
 .telefono .primi .link { padding: .35rem 0; }
 /* sotto i 16 px iOS ingrandisce la pagina quando si tocca un campo, e la vista resta spostata */

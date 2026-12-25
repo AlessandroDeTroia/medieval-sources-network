@@ -16,6 +16,7 @@ ROOT = Path(__file__).resolve().parents[3]
 TESTI = json.loads((ROOT / "frontend" / "src" / "lingue" / "server.json").read_text(encoding="utf-8"))
 
 VOCABOLARIO = ROOT / "backend" / "rfm" / "config" / "relazioni.json"
+GERARCHIA = VOCABOLARIO.with_name("gerarchia_relazioni.json")
 
 
 def _nel_codice() -> str:
@@ -36,7 +37,7 @@ def test_i_nomi_di_livelli_e_relazioni_sono_tutti_traducibili():
     vocabolario = json.loads(VOCABOLARIO.read_text(encoding="utf-8"))
 
     trovate = set(vocabolario["livelli"].values())
-    for t in vocabolario["tipi"]:
+    for t in [*vocabolario["tipi"], *json.loads(GERARCHIA.read_text(encoding="utf-8"))["generali"]]:
         trovate |= {t[k] for k in ("label", "inverso", "significato") if t.get(k)}
     assert len(trovate) > 20 and trovate - set(TESTI) == set()
 
@@ -49,7 +50,7 @@ def test_i_nomi_di_titoli_e_ruoli_sono_tutti_traducibili():
 @pytest.mark.req("REQ-UI-57")
 def test_ogni_testo_da_tradurre_c_e_ancora_nel_codice_del_server():
     """Se una frase cambia nel server e non qui, nelle altre lingue tornerebbe in italiano senza che nessuno lo dica."""
-    codice = (_nel_codice() + VOCABOLARIO.read_text(encoding="utf-8")
+    codice = (_nel_codice() + VOCABOLARIO.read_text(encoding="utf-8") + GERARCHIA.read_text(encoding="utf-8")
               + " ".join(v["valore"] for v in titoli.valori()) + " ".join(r["etichetta"] for r in titoli.ruoli())).lower()   # «Registri perduti» nelle frasi è minuscolo
     perse = []
     for testo in TESTI:

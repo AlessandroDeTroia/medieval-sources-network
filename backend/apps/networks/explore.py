@@ -345,6 +345,7 @@ def _livelli_disponibili(versions, p: dict, raccolta=None) -> list[dict]:
     spec = spec_for(p)
     chiave = {"versioni": sorted((v.pk, v.sha256) for v in versions), "tipi": p["tipi"], "inferenze": p["inferenze"],
               "dal": p["dal"], "al": p["al"], "ambito": bool(spec.filters.get("ambito")), "vita": p["vita"],
+              "formato": 2,                                         # 2: con i tipi di relazione in gerarchia
               "vista": None if p["vista"].vuota else p["vista"].impronta()}
 
     def conta():
@@ -367,6 +368,7 @@ def _explore(p: dict, versions) -> dict:
     result = analyse(spec, versions, u, limite=p["limite"], pivot=PIVOT_ESPLORA, grafo=grafo)
     result["livelli"] = {
         "accesi": p["livelli"], "copresenza": p["copresenza"], "pesi": p["pesi"],
+        "relazioni": {k: v["tipo"] for k, v in p["relazioni"].items()},
         "disponibili": _livelli_disponibili(versions, p, r),
         "avvertenze": result.get("strati", {}).pop("avvertenze", []),
     }
@@ -377,7 +379,7 @@ def _explore(p: dict, versions) -> dict:
         **result,
         "ambito": {k: p[k] for k in SCOPE_KEYS},
         "filtri": {k: p[k] for k in ("tipi", "unita", "inferenze", "dal", "al", "persona", "persone", "raggio", "date",
-                                     "concordanze", "limite", "livelli", "copresenza", "pesi", "vita")},
+                                     "concordanze", "limite", "livelli", "copresenza", "pesi", "relazioni", "vita")},
         "disponibili": _faccette(versions, p),
         "esclusi": {"documenti_non_datati": len(u.excluded["non_datati"]),
                     "documenti_fuori_periodo": len(u.excluded["fuori_periodo"]),

@@ -1107,6 +1107,37 @@ describe('Esplora, banco di lavoro', () => {
     expect(wrapper.find('.riquadro-lettura h2').text()).toBe('Manfredi di Svevia')
   })
 
+  it('REQ-MOD-05 un livello acceso si restringe a un tipo di relazione dalla legenda, e la scelta si vede tra i filtri', async () => {
+    const t = (codice: string, etichetta: string, profondita: number, coppie: number) => ({ codice, etichetta, padre: null, profondita, generale: profondita < 2, coppie })
+    const conTipi = LIVELLI.map(l => l.codice === 'parentela'
+      ? { ...l, tipi: [t('parente-di', 'parente di', 0, 2), t('consanguineo-di', 'parente di sangue di', 1, 1), t('fratello-di', 'fratello o sorella di', 2, 1), t('unito-per-matrimonio', 'legato per matrimonio a', 1, 1)] }
+      : { ...l, tipi: l.coppie ? [t('signore-di', 'è signore di', 0, 1)] : [] })
+    const risposta = (p: Record<string, string>) => {
+      const r = conLivelli(p, conTipi)
+      return { ...r, livelli: { ...r.livelli!, relazioni: Object.fromEntries((p.relazioni ?? '').split(',').filter(Boolean).map(x => x.split(':'))) } }
+    }
+    simulaApi(api as never, { ...risposte(risposta), 'livelli/': { livelli: [], tipi: [] } })
+    const { wrapper, router } = await monta(EsploraView, {}, '/esplora?livelli=feudale,parentela', { GraphCanvas: false })
+    const tendine = () => wrapper.findAll('.livelli-legenda select.tipi-livello')
+    const filtri = () => wrapper.findAll('.etichette li').map(l => l.find('span').text())
+    expect(tendine()).toHaveLength(1)                                              // un livello con un tipo solo non ha che scegliere
+    expect(tendine()[0].findAll('option').map(o => o.element.textContent)).toEqual(
+      ['tutte le relazioni', 'parente di · 2', '\u2003parente di sangue di · 1', '\u2003\u2003fratello o sorella di · 1', '\u2003legato per matrimonio a · 1'])
+    await tendine()[0].setValue('consanguineo-di')
+    await attendi()
+    expect(router.currentRoute.value.query.relazioni).toBe('parentela:consanguineo-di')
+    expect(chiamate().at(-1)).toMatchObject({ livelli: 'feudale,parentela', relazioni: 'parentela:consanguineo-di' })
+    expect(filtri()).toContain('con parentela e matrimonio (parente di sangue di), feudale')
+    expect(wrapper.findAll('.livelli-legenda .livello')[1].text()).toMatch(/1$/)   // il numero segue la scelta
+    // spento il livello, la restrizione se ne va con lui
+    await wrapper.findAll('.livelli-legenda .livello')[1].trigger('click')
+    await attendi()
+    expect(router.currentRoute.value.query.relazioni).toBeUndefined()
+    await wrapper.findAll('.livelli-legenda .livello')[1].trigger('click')
+    await attendi()
+    expect((tendine()[0].element as HTMLSelectElement).value).toBe('')
+  })
+
   it('REQ-ANA-15 REQ-ANA-16 REQ-UI-12 «Relazioni»: i livelli si accendono sul grafo, con colore, legenda e lettura che li confronta con la co-presenza', async () => {
     const esplora = vi.fn(conLivelli)
     simulaApi(api as never, { ...risposte(esplora), 'livelli/': { livelli: [], tipi: [{ codice: 'fratello-di', etichetta: 'fratello di' }, { codice: 'signore-di', etichetta: 'signore di' }] } })
