@@ -2,7 +2,7 @@
      - Elenco a sinistra e dettaglio a destra, come una casella di posta; sul telefono il dettaglio copre l'elenco e
        «← Elenco» torna indietro. La casella occupa l'altezza che resta nello schermo e i due lati scorrono da soli.
      - Filtri comuni: tipo (con i numeri), stato, testo, scheda (come proposta, come bersaglio o entrambe), fonte e,
-       per le relazioni, livello e origine, per gli archivi esterni il tipo di dato. Un filtro che non vale per un tipo lo esclude, e il tipo si spegne.
+       per le relazioni, livello, tipo (uno generale comprende i più specifici, REQ-MOD-05) e origine, per gli archivi esterni il tipo di dato. Un filtro che non vale per un tipo lo esclude, e il tipo si spegne.
        Tutto sta nell'indirizzo, così si torna e si condivide.
      - Tasti: J/K scorrono, X sceglie, A accetta, R rifiuta, C corregge una relazione, / cerca, ? mostra i tasti,
        Esc annulla. Dopo una decisione si passa da soli alla voce seguente.
@@ -19,6 +19,7 @@ import {
 } from '../api'
 import { DATI_ESTERNI, EFFETTI, NOME_TIPO, TIPI_VOCE, aggiornaDaDecidere, fatto, motivazioneNecessaria, titoloVoce, verbi } from '../proposte'
 import { sessione } from '../sessione'
+import { inGerarchia, rientrato } from '../tipi-relazione'
 import Rotella from './Rotella.vue'
 import VoceProposta from './VoceProposta.vue'
 
@@ -31,7 +32,7 @@ const amministratore = computed(() => !!sessione.value.amministratore)
 const q = (k: string) => (typeof route.query[k] === 'string' ? (route.query[k] as string) : '')
 const filtri = computed(() => ({
   tipi: q('tipi'), stato: route.query.stato === undefined ? (amministratore.value ? 'attesa' : 'tutte') : q('stato'),
-  q: q('q'), scheda: q('entita'), ruolo: q('ruolo') || 'entrambe', fonte: q('fonte'), livello: q('livello'),
+  q: q('q'), scheda: q('entita'), ruolo: q('ruolo') || 'entrambe', fonte: q('fonte'), livello: q('livello'), tipoRelazione: q('tipo_relazione'),
   origine: q('origine'), dato: q('dato'), ordine: q('ordine') || 'vecchie',
 }))
 const tipiScelti = computed(() => new Set(filtri.value.tipi.split(',').filter(Boolean) as TipoVoce[]))
@@ -51,10 +52,10 @@ function alternaTipo(t: TipoVoce | null) {
 const schedaNome = computed(() => q('entita_nome') || `scheda ${filtri.value.scheda}`)
 function scegliScheda(s: SchedaBreve) { imposta({ entita: String(s.id), entita_nome: s.label, ruolo: undefined }) }
 const filtriAccesi = computed(() => !!(filtri.value.tipi || filtri.value.q || filtri.value.scheda || filtri.value.fonte
-  || filtri.value.livello || filtri.value.origine || filtri.value.dato))
+  || filtri.value.livello || filtri.value.tipoRelazione || filtri.value.origine || filtri.value.dato))
 function azzera() {
   imposta({ tipi: undefined, q: undefined, entita: undefined, entita_nome: undefined, ruolo: undefined, fonte: undefined,
-    livello: undefined, origine: undefined, dato: undefined })
+    livello: undefined, tipo_relazione: undefined, origine: undefined, dato: undefined })
   testo.value = ''
 }
 const conArchivi = computed(() => amministratore.value && (!tipiScelti.value.size || tipiScelti.value.has('wikidata')))
@@ -77,7 +78,7 @@ const errore = ref('')
 const parametri = computed(() => {
   const f = filtri.value
   return { tipi: f.tipi, stato: f.stato, q: f.q, scheda: f.scheda, ruolo: f.scheda ? f.ruolo : '', fonte: f.fonte,
-    livello: f.livello, origine: f.origine, dato: f.dato, ordine: f.ordine }
+    livello: f.livello, tipo_relazione: f.tipoRelazione, origine: f.origine, dato: f.dato, ordine: f.ordine }
 })
 let richiesta = 0
 async function carica(da = 0) {
@@ -267,6 +268,7 @@ const motivoMancante = computed(() => !insieme.motivazione.trim()
 
 // ------------------------------------------------------------------ vocabolario e fonti per i filtri
 const voc = ref<Vocabolario | null>(null)
+const tipiInOrdine = computed(() => inGerarchia(voc.value?.tipi ?? []))
 const fonti = ref<Source[]>([])
 onMounted(async () => {
   const [v, f] = await Promise.allSettled([amministratore.value ? get<Vocabolario>('livelli/') : Promise.resolve(null),
@@ -367,6 +369,10 @@ const ESITO_BREVE: Record<string, string> = { accettata: 'accettata', rifiutata:
           <option value="">tutti</option>
           <option v-for="l in (voc?.livelli ?? []).filter(x => x.codice !== 'copresenza')" :key="l.codice" :value="l.codice">{{ l.etichetta }}</option>
         </select></label>
+        <label>Relazione <select :value="filtri.tipoRelazione" title="Un tipo generale comprende i più specifici, rientrati sotto di esso" @change="imposta({ tipo_relazione: ($event.target as HTMLSelectElement).value })">
+          <option value="">tutte</option>
+          <option v-for="t in tipiInOrdine" :key="t.codice" :value="t.codice">{{ rientrato(t.etichetta, t.profondita) }}</option>
+        </select></label>
         <label>Origine <select :value="filtri.origine" @change="imposta({ origine: ($event.target as HTMLSelectElement).value })">
           <option value="">tutte</option><option value="fonte">{{ ORIGINI_RELAZIONE.fonte }}</option>
           <option value="modulo">{{ ORIGINI_RELAZIONE.modulo }}</option><option value="studioso">{{ ORIGINI_RELAZIONE.studioso }}</option>
@@ -416,7 +422,7 @@ const ESITO_BREVE: Record<string, string> = { accettata: 'accettata', rifiutata:
               <button type="button" class="secondary" :disabled="lavoro" :aria-busy="inCorso === 'insieme-rifiuta'" @click="prepara('rifiuta')">{{ verbi(soloConflitti ? 'conflitto' : 'scheda').rifiuta }}…</button>
               <template v-if="soloRelazioni && voc">
                 <select v-model="insieme.tipo" aria-label="Tipo giusto per le relazioni scelte">
-                  <option value="">correggi il tipo…</option><option v-for="t in voc.tipi" :key="t.codice" :value="t.codice">{{ t.etichetta }}</option></select>
+                  <option value="">correggi il tipo…</option><option v-for="t in tipiInOrdine.filter(x => x.assegnabile !== false)" :key="t.codice" :value="t.codice">{{ t.etichetta }}</option></select>
                 <button type="button" class="secondary" :disabled="lavoro || !insieme.tipo" :aria-busy="inCorso === 'insieme-correggi'" @click="prepara('correggi')">Correggi…</button>
               </template>
             </div>

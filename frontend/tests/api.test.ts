@@ -70,6 +70,15 @@ describe('API del server', () => {
     expect(api.exploreKey({ b: '2', a: '1' })).toBe('a=1&b=2')
   })
 
+  it('REQ-MOD-05 il tipo a cui è ristretto un livello sta nell\'indirizzo, solo se il livello è acceso', async () => {
+    const api = await import('../src/api')
+    const q = { ...api.EMPTY_QUERY, livelli: ['parentela', 'luoghi'], relazioni: { parentela: 'consanguineo-di', luoghi: 'autorita-su', feudale: 'dipende-da' } }
+    const p = api.exploreParams(q)
+    expect(p).toEqual({ livelli: 'luoghi,parentela', relazioni: 'luoghi:autorita-su,parentela:consanguineo-di' })
+    expect(api.parseExplore(p).relazioni).toEqual({ parentela: 'consanguineo-di', luoghi: 'autorita-su' })
+    expect(api.exploreParams(api.parseExplore(p))).toEqual(p)
+    expect(api.parseExplore({ relazioni: 'parentela' }).relazioni).toEqual({})
+  })
   it('REQ-ANA-15 livelli, co-presenza e pesi nell\'indirizzo: stessa scelta, stesso indirizzo', async () => {
     const api = await import('../src/api')
     const q = { ...api.EMPTY_QUERY, livelli: ['parentela', 'feudale', 'parentela', 'copresenza'], copresenza: false,

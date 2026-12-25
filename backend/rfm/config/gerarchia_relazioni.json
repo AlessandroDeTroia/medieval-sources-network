@@ -1,0 +1,100 @@
+{
+  "description": "Gerarchia dei tipi di relazione (REQ-MOD-05): i tipi generali e, per ogni tipo di relazioni.json, il suo padre. Scegliere un tipo generale comprende i più specifici. «null»: il tipo sta da sé. Un tipo elencato qui che relazioni.json non ha ancora non conta. Criteri in docs/gerarchia-relazioni.md.",
+  "generali": [
+    {
+      "code": "parente-di",
+      "label": "parente di",
+      "inverso": "parente di",
+      "livelli": ["parentela"],
+      "oggetto": "persona",
+      "simmetrico": true,
+      "assegnabile": true,
+      "padre": null,
+      "significato": "tra le due persone c'è una parentela, di sangue o per matrimonio; da solo vale quando il passo non dice quale"
+    },
+    {
+      "code": "consanguineo-di",
+      "label": "parente di sangue di",
+      "inverso": "parente di sangue di",
+      "livelli": ["parentela"],
+      "oggetto": "persona",
+      "simmetrico": true,
+      "assegnabile": true,
+      "padre": "parente-di",
+      "significato": "le due persone sono dello stesso sangue; da solo vale quando il passo dice «consanguineus» senza precisare il grado"
+    },
+    {
+      "code": "unito-per-matrimonio",
+      "label": "legato per matrimonio a",
+      "inverso": "legato per matrimonio a",
+      "livelli": ["parentela"],
+      "oggetto": "persona",
+      "simmetrico": true,
+      "assegnabile": false,
+      "padre": "parente-di",
+      "significato": "il legame passa per un matrimonio: coniugi, vedove, affini"
+    },
+    {
+      "code": "dipende-da",
+      "label": "dipende da (fedeltà o servizio)",
+      "inverso": "ha alle sue dipendenze",
+      "livelli": ["feudale"],
+      "oggetto": "persona",
+      "simmetrico": false,
+      "assegnabile": false,
+      "padre": null,
+      "significato": "la persona è legata a un'altra, o a un gruppo, da fedeltà o servizio: fedeli, vassalli, cavalieri"
+    },
+    {
+      "code": "legato-al-gruppo",
+      "label": "ha un posto nel gruppo",
+      "inverso": "ha tra i suoi, o a capo",
+      "livelli": ["politico"],
+      "oggetto": "persona",
+      "simmetrico": false,
+      "assegnabile": false,
+      "padre": null,
+      "significato": "la persona fa parte di un gruppo o lo guida"
+    },
+    {
+      "code": "legato-al-luogo",
+      "label": "è legato al luogo",
+      "inverso": "è legato alla persona",
+      "livelli": ["luoghi"],
+      "oggetto": "luogo",
+      "simmetrico": false,
+      "assegnabile": false,
+      "padre": null,
+      "significato": "qualunque legame dichiarato tra una persona e un luogo: autorità, possesso, presenza, origine"
+    },
+    {
+      "code": "autorita-su",
+      "label": "ha autorità sul luogo",
+      "inverso": "è sotto l'autorità di",
+      "livelli": ["luoghi"],
+      "oggetto": "luogo",
+      "simmetrico": false,
+      "assegnabile": false,
+      "padre": "legato-al-luogo",
+      "significato": "la persona vi esercita un ufficio o ne ha la signoria: due poteri di natura diversa, qui contati insieme"
+    }
+  ],
+  "padri": {
+    "figlio-di": "consanguineo-di",
+    "fratello-di": "consanguineo-di",
+    "nipote-di": "consanguineo-di",
+    "coniuge-di": "unito-per-matrimonio",
+    "vedova-di": "unito-per-matrimonio",
+    "affine-di": "unito-per-matrimonio",
+    "erede-di": null,
+    "fedele-di": "dipende-da",
+    "cavaliere-di": "dipende-da",
+    "membro-di": "legato-al-gruppo",
+    "a-capo-di": "legato-al-gruppo",
+    "ufficio-in": "autorita-su",
+    "signore-di": "autorita-su",
+    "possesso-di": "legato-al-luogo",
+    "presenza-in": "legato-al-luogo",
+    "origine-da": "legato-al-luogo"
+  }
+}

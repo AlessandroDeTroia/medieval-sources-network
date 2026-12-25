@@ -94,7 +94,7 @@ export interface SchedaQualita {
   rete?: number | null; calcolata?: string | null; persone?: string[]
   costruzione?: {
     metodo: string; unita: string; tipi: string[]; inferenze: boolean; vista_personale: boolean; sha256: string
-    filtri: { dal?: number; al?: number; livelli?: { accesi?: string[]; copresenza?: boolean } }
+    filtri: { dal?: number; al?: number; livelli?: { accesi?: string[]; copresenza?: boolean; relazioni?: Record<string, { tipo: string }> } }
   }
   struttura?: {
     nodi: number; archi: number; grado: { media: number; min: number; max: number } | null; senza_legami: number; densita: number | null
@@ -386,13 +386,16 @@ export interface ExploreQuery {
   copresenza?: boolean
   /** pesi dei livelli accesi diversi da 1 (modalità avanzata); nell'indirizzo «pesi=copresenza:0.5,parentela:2» */
   pesi?: Record<string, number>
+  /** il tipo a cui è ristretto un livello acceso, con i più specifici (REQ-MOD-05); nell'indirizzo
+   *  «relazioni=parentela:consanguineo-di» */
+  relazioni?: Record<string, string>
 }
 /** Nodi mostrati per impostazione: oltre, la rete si riduce ai più legati (REQ-NF-06). */
 export const LIMITE_NODI = 1500
 export const LIMITI_NODI = [500, 1500, 3000, 5000] as const
 export const EMPTY_QUERY: ExploreQuery = {
   fonti: [], portale: '', tipo_fonte: '', raccolta: '', tipi: ['person'], unita: 'sentence', inferenze: false,
-  dal: null, al: null, persone: [], raggio: 1, personale: false, ereditate: false, vita: '', livelli: [], copresenza: true, pesi: {},
+  dal: null, al: null, persone: [], raggio: 1, personale: false, ereditate: false, vita: '', livelli: [], copresenza: true, pesi: {}, relazioni: {},
 }
 /** Il livello della co-presenza nel testo, accanto a quelli delle relazioni (REQ-ANA-15). */
 export const COPRESENZA = 'copresenza'
@@ -469,9 +472,11 @@ export interface Documentazione {
   } | null
   non_datati: number; senza_archivio: number; soglie: { nido: number; simile: number; minimo_atti: number }
 }
-export interface LivelloDisponibile { codice: string; etichetta: string; coppie: number; acceso: boolean; motivo: string | null }
+export interface LivelloDisponibile { codice: string; etichetta: string; coppie: number; acceso: boolean; motivo: string | null; tipi?: TipoContato[] }
+/** Un tipo di relazione in gerarchia, dopo il suo padre, con le coppie distinte che comprende (REQ-MOD-05). */
+export interface TipoContato { codice: string; etichetta: string; padre: string | null; profondita: number; generale: boolean; coppie: number }
 export interface StatoLivelli {
-  accesi: string[]; copresenza: boolean; pesi: Record<string, number>; disponibili: LivelloDisponibile[]; avvertenze: string[]
+  accesi: string[]; copresenza: boolean; pesi: Record<string, number>; relazioni?: Record<string, string>; disponibili: LivelloDisponibile[]; avvertenze: string[]
 }
 /** Un arco con relazioni: peso per livello (co-presenza compresa), tipi, origini, certezze, almeno una non inferita. */
 export interface ArcoStrati {
@@ -536,6 +541,9 @@ export function exploreParams(q: ExploreQuery): Record<string, string> {
       .filter(([k, v]) => (livelli.includes(k) || (k === COPRESENZA && copresenza)) && v > 0 && v !== 1)
       .sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => `${k}:${Math.min(v, PESO_MASSIMO)}`)
     if (pesi.length) out.pesi = pesi.join(',')
+    const relazioni = Object.entries(q.relazioni ?? {}).filter(([k, v]) => livelli.includes(k) && v)
+      .sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => `${k}:${v}`)
+    if (relazioni.length) out.relazioni = relazioni.join(',')
   }
   return Object.fromEntries(Object.entries(out).sort(([a], [b]) => a.localeCompare(b)))
 }
@@ -558,6 +566,8 @@ export function parseExplore(raw: Record<string, unknown>): ExploreQuery {
     copresenza: str('copresenza') !== '0',
     pesi: Object.fromEntries((str('pesi') ?? '').split(',').map(x => x.split(':'))
       .filter(([k, v]) => k && v !== undefined && Number(v) > 0).map(([k, v]) => [k.trim(), Number(v)])),
+    relazioni: Object.fromEntries((str('relazioni') ?? '').split(',').map(x => x.split(':').map(y => y.trim()))
+      .filter(([k, v]) => k && v)),
   }
 }
 
@@ -1049,16 +1059,19 @@ export interface ElencoNotifiche { non_lette: number; notifiche: Notifica[] }
 export interface PreferenzeNotifiche { spenti: TipoNotifica[]; tipi: { tipo: TipoNotifica; etichetta: string }[] }
 
 // ---------------------------------------------------------------- relazioni a più livelli (REQ-ARR-17, REQ-ANA-16)
-export interface TipoRelazione { codice: string; etichetta: string; inverso: string; livelli: string[]; oggetto: 'persona' | 'luogo'; simmetrico: boolean }
+export interface TipoRelazione { codice: string; etichetta: string; inverso: string; livelli: string[]; oggetto: 'persona' | 'luogo'; simmetrico: boolean
+  /** il tipo più generale che lo comprende; «generale»: raggruppa altri tipi; «assegnabile»: si può dare a una relazione (REQ-MOD-05) */
+  padre: string | null; generale: boolean; assegnabile: boolean }
 export interface Vocabolario { livelli: { codice: string; etichetta: string }[]; tipi: TipoRelazione[]; regole: Record<string, string> }
 export interface NodoPrimo { id: number; nome: string; grado: number }
 export interface MisureLivello {
   codice: string; etichetta: string; nodi: number; legami: number; densita: number; componenti: number
   componente_maggiore: number; primi: NodoPrimo[]; origini: Record<string, number>; tipi: Record<string, number>
+  gerarchia?: TipoContato[]
 }
 export interface Multilivello {
   modulo: string; livelli: MisureLivello[]
-  aggregata: Omit<MisureLivello, 'codice' | 'etichetta' | 'origini' | 'tipi'>
+  aggregata: Omit<MisureLivello, 'codice' | 'etichetta' | 'origini' | 'tipi' | 'gerarchia'>
   sovrapposizione: { coppie: { a: string; b: string; comuni: number; jaccard: number }[]; media: number; coppie_collegate: number; coppie_in_piu_livelli: number }
   partecipazione: { id: number; nome: string; o: number; P: number; livelli: number; gradi: Record<string, number> }[]
   distribuzione: Record<string, number>

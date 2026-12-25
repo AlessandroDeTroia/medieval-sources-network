@@ -305,7 +305,8 @@ grafo, in entrambe le modalità. La rete diventa così una rete multiplex (Kivel
 - **Dichiarata o inferita.** Le relazioni lette dalle formule e non ancora riviste hanno lo stesso colore, più tenue e
   sottile di quelle dichiarate o convalidate, e la legenda lo dice.
 - **Indirizzo e reti salvate.** Livelli, co-presenza e pesi stanno nell'indirizzo citabile
-  (`livelli=feudale,parentela&copresenza=0&pesi=parentela:2`, sempre in ordine), nei filtri e nell'impronta della
+  (`livelli=feudale,parentela&copresenza=0&pesi=parentela:2`, e `relazioni=parentela:consanguineo-di` se un livello è
+  ristretto a un tipo, `gerarchia-relazioni.md`, sempre in ordine), nei filtri e nell'impronta della
   rete salvata, e si combinano con ambito, periodo, persone e luoghi. La scelta attiva compare tra le etichette
   rimovibili («con parentela e matrimonio, feudale»).
 - **La domanda «Relazioni»** accende tutti i livelli con relazioni nell'ambito, se nessuno è acceso, e mette in luce

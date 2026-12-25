@@ -20,7 +20,7 @@ const durate = (a: PeriodoDocumentato, b: PeriodoDocumentato, c: ConfrontoPeriod
 export const nomePeriodo = (p: { dal: number; al: number }) => p.dal === p.al ? String(p.dal) : `${p.dal}–${p.al}`
 /** I parametri che contano qui: i livelli accesi e il numero di nodi riguardano il disegno, e si misura la sola co-presenza. */
 export function ambitoDocumentato(parametri: Record<string, string>): Record<string, string> {
-  const { limite: _l, livelli: _v, copresenza: _c, pesi: _p, ...resto } = parametri
+  const { limite: _l, livelli: _v, copresenza: _c, pesi: _p, relazioni: _r, ...resto } = parametri
   return resto
 }
 

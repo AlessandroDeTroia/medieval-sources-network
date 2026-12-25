@@ -14,6 +14,7 @@ nelle citazioni di Esplora è quella di [CITATION.cff](CITATION.cff). Lo stato d
 - Esplora, modalità avanzata: quanti nodi e legami si vedono lo dice solo la testata, che conta a parte chi è senza legami; se ne è disegnata una parte, una nota dice quant'è grande la rete intera.
 - La vista «Analisi» torna a scorrere nel suo riquadro: il testo finiva sopra i filtri attivi e la linea del tempo.
 - Esplora si apre con rete e mappa affiancate; una vista scelta resta nell'indirizzo.
+- Le relazioni hanno una gerarchia: «parente di sangue di» comprende figli, fratelli e nipoti, «ha autorità sul luogo» uffici e signorie. In Esplora un livello acceso si restringe a un tipo dalla legenda dei legami, con il numero di coppie accanto; in Amministrazione → Proposte si filtrano le relazioni allo stesso modo ([docs/gerarchia-relazioni.md](docs/gerarchia-relazioni.md)). Interfaccia e backend vanno ricostruiti insieme.
 - I comandi per riposizionare i nodi della rete ci sono anche nella modalità base.
 - Conflitti con la fonte aggiornata: quando una versione nuova cambia proprio ciò su cui si era deciso, la casella delle proposte mette a confronto la fonte di prima, la decisione e la fonte di adesso, e si sceglie quale vale. La scelta resta nelle versioni seguenti ([docs/versioni-e-schema.md](docs/versioni-e-schema.md)). La base di dati va migrata.
 - Le sezioni di Esplora si allargano e si restringono trascinandone i bordi, e il browser ricorda le misure; al computer rete e mappa partono più grandi.

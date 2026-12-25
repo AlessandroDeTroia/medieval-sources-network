@@ -24,6 +24,7 @@ from django.utils import timezone
 
 from apps.factoids import date_dei_fatti
 from apps.factoids.models import Cert, Factoid, Mention, Provenance, RelationType, ReviewStatus
+from apps.factoids.relazioni import tipo_del_vocabolario
 from apps.networks import explore as esplora
 from apps.networks.services import collect_units, graph_from_units, period_bounds
 from apps.prosopography.models import DatoEsterno, Entity
@@ -31,6 +32,7 @@ from apps.prosopography.schede import id_versioni_in_uso
 from apps.sources.models import Segment
 from rfm import multilivello as mm
 from rfm import relazioni as regole
+from rfm import tipi_relazione
 from rfm.errori import DatiNonValidi
 
 #: rapporto di un archivio esterno (Wikidata, Norman Sicily Project) -> (tipo, la scheda del dato è il soggetto?)
@@ -48,6 +50,12 @@ def vocabolario() -> tuple[dict[str, str], dict[str, dict]]:
     """Livelli (codice -> etichetta) e tipi del vocabolario comune."""
     cfg = regole.carica(regole.CONFIG)
     return {**cfg["livelli"], mm.COPRESENZA: "co-presenza nel testo"}, {t["code"]: t for t in cfg["tipi"]}
+
+
+def con_specifici(codice: str) -> set[str]:
+    """Il tipo e tutti i più specifici (REQ-MOD-05), compresi quelli aggiunti dagli amministratori sotto di esso."""
+    padri = dict(RelationType.objects.values_list("code", "parent__code"))
+    return tipi_relazione.compresi(codice, {**padri, **tipi_relazione.padri(vocabolario()[1])})
 
 
 def parametri(query, utente=None) -> dict:
@@ -225,10 +233,10 @@ def valuta(query, utente=None) -> dict:
     from apps.networks.cache import memorizza
     p = parametri(query, utente)
     chiave = {**{k: p[k] for k in ("fonti", "portale", "tipo_fonte", "raccolta", "tipi", "unita", "dal", "al",
-                                   "date", "vita", "inferenze", "livelli", "esterni", "deduzioni", "copresenza")},
+                                   "date", "vita", "inferenze", "livelli", "relazioni", "esterni", "deduzioni", "copresenza")},
               "vista": None if p["vista"].vuota else p["vista"].impronta(),
               "versioni": sorted(v.pk for v in esplora.latest_versions(esplora.scope_sources(p))),
-              "formato": 3}                                  # 3: con le comunità per livello
+              "formato": 4}                                  # 4: con i tipi in gerarchia
     risultato, in_cache = memorizza("multilivello", chiave, lambda: _valuta(p))
     return {**risultato, "dalla_cache": in_cache}
 
@@ -236,11 +244,13 @@ def valuta(query, utente=None) -> dict:
 def _valuta(p: dict) -> dict:
     etichette, tipi = vocabolario()
     legami, nomi, info, pronti = raccogli(p)
-    v = mm.valuta(legami, p["livelli"], etichette, nomi, deduzioni=p["deduzioni"], pronti=pronti)
+    v = mm.valuta(legami, p["livelli"], etichette, nomi, deduzioni=p["deduzioni"], pronti=pronti, tipi=tipi,
+                  relazioni=p["relazioni"])
+    legami = tipi_relazione.restringi(legami, p["relazioni"])
     return {
         "modulo": f"{mm.MODULO} {mm.VERSIONE}",
         "ambito": {k: p[k] for k in ("fonti", "portale", "tipo_fonte", "raccolta", "tipi", "unita", "dal", "al",
-                                      "inferenze", "livelli", "esterni", "deduzioni", "copresenza")},
+                                      "inferenze", "livelli", "relazioni", "esterni", "deduzioni", "copresenza")},
         "regole": mm.REGOLE if p["deduzioni"] else {},
         "inferenze_incluse": sum(1 for x in legami if not x.validato),
         **info, **asdict(v), **elenco(legami, p["livelli"], tipi),
@@ -283,7 +293,7 @@ def decidi(f: Factoid, utente, esito: str, nota: str, tipo: str | None = None) -
     _deve(esito == "convalidato" or bool(nota), "per rifiutare o correggere serve una nota")
     if esito == "corretto":
         _deve(bool(tipo), "per correggere serve il nuovo tipo")
-        rt = RelationType.objects.filter(code=tipo).first()
+        rt = tipo_del_vocabolario(tipo)
         _deve(rt is not None, f"tipo di relazione sconosciuto: {tipo}")
         if f.tipo_proposto_id is None:               # il primo tipo, quello del modulo: così non lo ripropone
             f.tipo_proposto = f.relation_type
@@ -304,7 +314,7 @@ def aggiungi(utente, segmento: int, soggetto: int, oggetto: int, tipo: str, cert
     _deve(seg is not None, "passo inesistente")
     _deve(seg.document.version_id in set(id_versioni_in_uso()),
           "il passo è di una fonte disattivata o di una versione non in uso: la relazione non conterebbe")
-    rt = RelationType.objects.filter(code=tipo).first()
+    rt = tipo_del_vocabolario(tipo)
     _deve(rt is not None, f"tipo di relazione sconosciuto: {tipo}")
     a, b = Entity.objects.filter(pk=soggetto).first(), Entity.objects.filter(pk=oggetto).first()
     _deve(a is not None and b is not None, "scheda inesistente")
@@ -337,6 +347,7 @@ def _invalida() -> None:
 
 def relazioni(filtri: dict):
     """Le relazioni per la revisione, con passo e schede; filtri: stato, livello, tipo, fonte, entita, origine.
+    Un tipo generale comprende i più specifici (REQ-MOD-05).
 
     Solo quelle delle versioni in uso: le fonti disattivate non contano da nessuna parte (REQ-AGG-09), e le versioni
     vecchie o non scelte nemmeno (REQ-AGG-08), come nel profilo della scheda e in Esplora."""
@@ -347,7 +358,7 @@ def relazioni(filtri: dict):
     if s := filtri.get("stato"):
         qs = qs.filter(status=s)
     if t := filtri.get("tipo"):
-        qs = qs.filter(relation_type__code=t)
+        qs = qs.filter(relation_type__code__in=con_specifici(t))
     if liv := filtri.get("livello"):
         qs = qs.filter(relation_type__livelli__contains=[liv])
     if f := filtri.get("fonte"):

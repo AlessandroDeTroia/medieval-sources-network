@@ -40,6 +40,8 @@ from dataclasses import dataclass, field
 
 import networkx as nx
 
+from rfm import tipi_relazione
+
 MODULO = "rfm.multilivello"
 VERSIONE = "0.1"
 COPRESENZA = "copresenza"
@@ -387,6 +389,17 @@ def _riassunto(g: nx.Graph) -> tuple[dict, dict]:
     return dict(origini), dict(tipi)
 
 
+def _gerarchia(g: nx.Graph, livello: str, tipi: dict[str, dict] | None) -> list[dict]:
+    """I tipi di un livello in gerarchia; la co-presenza non ha tipi."""
+    if not tipi or livello == COPRESENZA:
+        return []
+    coppie: dict[str, set] = defaultdict(set)
+    for a, b, d in g.edges(data=True):
+        for t in d["tipi"]:
+            coppie[t].add(_coppia(a, b))
+    return tipi_relazione.albero(coppie, tipi)
+
+
 @dataclass
 class Valutazione:
     livelli: list[dict] = field(default_factory=list)
@@ -403,20 +416,26 @@ class Valutazione:
 
 def valuta(legami: list[Legame], livelli: list[str], etichette: dict[str, str] | None = None,
            nomi: dict[int, str] | None = None, deduzioni: bool = False, primi: int = PRIMI,
-           pronti: dict[str, nx.Graph] | None = None) -> Valutazione:
-    """Misure per livello e tra livelli sui ``livelli`` scelti (la co-presenza è ``COPRESENZA``)."""
+           pronti: dict[str, nx.Graph] | None = None, tipi: dict[str, dict] | None = None,
+           relazioni: dict[str, dict] | None = None) -> Valutazione:
+    """Misure per livello e tra livelli sui ``livelli`` scelti (la co-presenza è ``COPRESENZA``).
+
+    ``relazioni`` restringe un livello a un tipo e ai più specifici (REQ-MOD-05), dopo le deduzioni: le premesse di una
+    deduzione valgono anche se il loro tipo non è tra quelli scelti. Con il vocabolario ``tipi`` ogni livello ha i suoi
+    tipi in gerarchia, con le coppie che ognuno comprende."""
     etichette, nomi = etichette or {}, nomi or {}
     scartate = Counter()
     dedotti = deduci(legami, scartate) if deduzioni else []
-    tutti = list(legami) + dedotti
+    dedotti = tipi_relazione.restringi(dedotti, relazioni)
+    tutti = tipi_relazione.restringi(legami, relazioni) + dedotti
     gs = strati(tutti, livelli, pronti)
     insiemi = coppie_per_livello(gs)
     v = Valutazione()
     for liv in livelli:
         g = gs[liv]
-        origini, tipi = _riassunto(g)
+        origini, conteggi = _riassunto(g)
         v.livelli.append({"codice": liv, "etichetta": etichette.get(liv, liv), **misure(g, nomi, primi),
-                          "origini": origini, "tipi": tipi})
+                          "origini": origini, "tipi": conteggi, "gerarchia": _gerarchia(g, liv, tipi)})
     v.aggregata = misure_aggregata(gs, insiemi, nomi, primi)
     v.sovrapposizione = sovrapposizione(gs, insiemi)
     part = partecipazione(gs)

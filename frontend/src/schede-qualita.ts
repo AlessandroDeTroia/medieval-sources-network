@@ -171,12 +171,14 @@ function rete(s: SchedaQualita): Sezione[] {
   const k = s.costruzione!, x = s.struttura!, n = s.nodi!, f = k.filtri
   const troppo = (nome: string, v: string | null) => v ?? (x.non_calcolate.includes(nome) ? tr('non calcolata: rete troppo grande') : '–')
   const accesi = f.livelli?.accesi?.length ?? 0
+  const ristrette = Object.values(f.livelli?.relazioni ?? {}).map(x => x.tipo.replace(/-/g, ' '))     // REQ-MOD-05
   const piu = s.ridotta
   return [
     { id: 'rete', titolo: tr('Come è fatta la rete'), blocchi: [{ tipo: 'voci', righe: [
       [tr('Tipo di rete'), tr('non orientata, con pesi')],
       [tr('I nodi sono'), k.tipi.map(t => TIPI_ENTITA[t] ?? t).join(', ')],
       [tr('Un legame vuol dire'), accesi && f.livelli?.copresenza === false ? tr('uniti da una relazione dichiarata') : accesi ? tr('citati insieme {0}, o uniti da una relazione dichiarata', { 0: UNITA[k.unita] ?? k.unita }) : tr('citati insieme {0}', { 0: UNITA[k.unita] ?? k.unita })],
+      ...(accesi && ristrette.length ? [[tr('Relazioni ristrette a'), ristrette.join(', ')] as [string, string]] : []),
       [tr('Il peso dice'), accesi ? tr('quante volte, con il peso scelto per ogni relazione') : f.dal != null || f.al != null ? tr('quante volte, contando ogni documento per la parte della sua data che cade nel periodo') : tr('quante volte')],
       [tr('Periodo'), f.dal != null || f.al != null ? anni(f.dal ?? null, f.al ?? null) : tr('tutto')],
       ...(s.persone?.length ? [[tr('Attorno a'), s.persone.join(', ')] as [string, string]] : []),

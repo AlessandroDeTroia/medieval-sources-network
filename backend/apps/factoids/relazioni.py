@@ -53,7 +53,24 @@ def assicura_vocabolario(cfg: dict) -> dict[str, RelationType]:
             "label": t["label"], "inverse_label": t["inverso"], "livelli": t["livelli"],
             "core_category": t["livelli"][0], "symmetric": t["simmetrico"], "oggetto": t["oggetto"],
             "area": "comune"})
+    for t in cfg["tipi"]:                            # i padri dopo, quando ci sono tutti (REQ-MOD-05)
+        padre = out.get(t.get("padre"))
+        if out[t["code"]].parent_id != (padre.pk if padre else None):
+            out[t["code"]].parent = padre
+            out[t["code"]].save(update_fields=["parent"])
     return out
+
+
+def tipo_del_vocabolario(codice: str) -> RelationType | None:
+    """Il tipo da dare a una relazione, da chi la rivede o la aggiunge; nessuno se è sconosciuto o serve solo a raggruppare.
+
+    I tipi arrivano nel database quando gira il modulo: uno nuovo del vocabolario entra qui, se lo si sceglie prima."""
+    cfg = regole.carica()
+    voce = next((t for t in cfg["tipi"] if t["code"] == codice), None)
+    if voce is not None and not voce["assegnabile"]:
+        return None
+    rt = RelationType.objects.filter(code=codice).first()
+    return rt or (assicura_vocabolario(cfg)[codice] if voce is not None else None)
 
 
 def _chiave(segment_id, kind, subject_id, obj_id, type_id, role, value) -> tuple:

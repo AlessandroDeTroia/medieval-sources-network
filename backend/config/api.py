@@ -1882,11 +1882,13 @@ def multilivello_view(request):
 @api_view(["GET"])
 @permission_classes([permissions.AllowAny])
 def livelli_view(request):
-    """Livelli semantici e tipi di relazione del vocabolario comune (REQ-ARR-18)."""
+    """Livelli semantici e tipi di relazione del vocabolario comune (REQ-ARR-18), con il tipo più generale di ognuno
+    (``padre``) e se si può dare a una relazione o serve solo a raggruppare (``assegnabile``, REQ-MOD-05)."""
     etichette, tipi = multilivello.vocabolario()
     return Response({"livelli": [{"codice": k, "etichetta": v} for k, v in etichette.items()],
                      "tipi": [{"codice": t["code"], "etichetta": t["label"], "inverso": t["inverso"],
-                               "livelli": t["livelli"], "oggetto": t["oggetto"], "simmetrico": t["simmetrico"]}
+                               "livelli": t["livelli"], "oggetto": t["oggetto"], "simmetrico": t["simmetrico"],
+                               "padre": t["padre"], "generale": t["generale"], "assegnabile": t["assegnabile"]}
                               for t in tipi.values()],
                      "regole": multilivello.mm.REGOLE})
 
@@ -1949,7 +1951,8 @@ class RelazioneViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
     """Relazioni dei passi da rivedere o già decise; un amministratore le decide o ne aggiunge di nuove.
 
     Filtri: ``stato``, ``livello``, ``tipo``, ``fonte``, ``entita`` (con le schede ricondotte a essa), ``con`` (con
-    ``entita``: solo le relazioni tra le due schede), ``origine`` (fonte, modulo, studioso).
+    ``entita``: solo le relazioni tra le due schede), ``origine`` (fonte, modulo, studioso). Un ``tipo`` generale comprende
+    i più specifici (REQ-MOD-05).
     """
     serializer_class = RelazioneSerializer
     permission_classes = [permissions.AllowAny]
@@ -2180,7 +2183,8 @@ def _estratto(doc, quanto: int = 400) -> str:
 
 def _tipi_relazione():
     from apps.factoids.models import RelationType
-    return list(RelationType.objects.order_by("label"))
+    solo_gruppi = [c for c, t in multilivello.vocabolario()[1].items() if not t["assegnabile"]]
+    return list(RelationType.objects.exclude(code__in=solo_gruppi).order_by("label"))
 
 
 def voci_coda(voci, request) -> list[dict]:
