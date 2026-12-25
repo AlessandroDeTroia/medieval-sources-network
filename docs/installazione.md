@@ -595,7 +595,9 @@ Quando un aggiornamento cambia il modo in cui un connettore legge le fonti, le v
 docker compose exec web python manage.py rielabora_versione --tutte        # oppure: --fonte mm-ra04, o i numeri di versione
 ```
 
-Ogni versione viene riletta dal suo originale conservato. Restano:
+Ogni versione viene riletta dal suo originale conservato. Si rifanno solo i documenti in cui la lettura è cambiata
+([versioni-e-schema.md](versioni-e-schema.md)); con `--completa` tutti. La prima volta dopo l'aggiornamento che ha introdotto
+le impronte (REQ-AGG-04) si rifanno comunque tutti: da lì in poi si riconoscono quelli uguali. Restano:
 - le decisioni sulle anomalie;
 - l'esito cambiato a mano con motivazione;
 - ciò che è stato deciso sui passi: relazioni riviste o aggiunte dal Lettore, menzioni riviste, date del testo,

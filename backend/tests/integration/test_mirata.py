@@ -70,7 +70,7 @@ def data(segmento, parola, resp=None):
 
 
 def affermazioni(versione):
-    return sorted((f.kind, f.relation_type.code if f.relation_type else f.role, f.subject.label, f.obj.label if f.obj else "",
+    return sorted((f.kind, f.relation_type.code if f.relation_type else f.role or f.value, f.subject.label, f.obj.label if f.obj else "",
                    f.status, f.nota, f.segment.text, str(f.not_before), f.event.document.version_id == versione.pk if f.event else None)
                   for f in Factoid.objects.filter(segment__document__version=versione))
 
@@ -131,11 +131,12 @@ def test_senza_impronta_o_con_un_altra_scheda_il_documento_si_rifa(v):
 
 @pytest.mark.req("REQ-AGG-04", "REQ-ARR-17")
 def test_se_il_modulo_delle_relazioni_e_cambiato_rilegge_tutto(v):
-    v.meta["relazioni"]["modulo"] = "rfm.relazioni.formule v0.1"
-    v.save()
-    Factoid.objects.all().delete()
-    assert rielabora_versione(v)["documenti_rifatti"] == 0
-    assert Factoid.objects.filter(segment__document__version=v).exists()
+    for vecchio in ({"modulo": "rfm.relazioni.formule v0.1"}, {"modulo_titoli": None}):       # anche solo quello dei titoli
+        v.meta["relazioni"].update(vecchio)
+        v.save()
+        Factoid.objects.all().delete()
+        assert rielabora_versione(v)["documenti_rifatti"] == 0
+        assert Factoid.objects.filter(segment__document__version=v).exists()
 
 
 # ------------------------------------------------------------------ versione nuova
@@ -161,6 +162,7 @@ def test_nella_versione_nuova_i_moduli_leggono_solo_i_documenti_cambiati(v, font
     data(nel_secondo, "heredes")
     ml.decidi(Factoid.objects.get(relation_type__code="fratello-di"), studioso, "corretto", "nota mia", "nipote-di")
     prima = affermazioni(v)
+    assert "attributo" in {x[0] for x in prima}                           # anche i titoli delle persone
     w = nuova(fonte, tmp_path, FRASE)
     assert w.meta["mirata"]["rispetto_a"] == v.pk
     assert w.meta["mirata"]["documenti"] == {"uguali": 1, "cambiati": 1, "nuovi": 0, "tolti": 0}

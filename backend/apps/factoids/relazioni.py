@@ -115,8 +115,9 @@ def crea_dalla_fonte(corpus, passi: dict[str, Segment], schede: dict[str, Entity
 
 
 def e_attuale(usato: dict) -> bool:
-    """Il modulo che ha dato ``usato`` (``SourceVersion.meta["relazioni"]``) è quello di adesso?"""
-    return usato.get("modulo") == resp_di(regole.carica())
+    """Il modulo che ha dato ``usato`` (``SourceVersion.meta["relazioni"]``) è quello di adesso, titoli compresi?"""
+    resp = resp_di(regole.carica())
+    return (usato.get("modulo"), usato.get("modulo_titoli")) == (resp, titoli.resp(resp))
 
 
 def date_del_documento(doc: Document) -> tuple:
@@ -275,8 +276,8 @@ def applica(version: SourceVersion, path: str | Path = regole.CONFIG,
     from apps.networks.cache import invalida
     invalida(versioni=())                                       # bulk_create non manda i segnali
     version.meta = {**(version.meta or {}), "relazioni": (
-        {"modulo": resp, **dict(conteggi)} if documenti is None else
-        {**((version.meta or {}).get("relazioni") or {}), "modulo": resp,
+        {"modulo": resp, "modulo_titoli": resp_titoli, **dict(conteggi)} if documenti is None else
+        {**((version.meta or {}).get("relazioni") or {}), "modulo": resp, "modulo_titoli": resp_titoli,
          "ultima_mirata": {"documenti": len(documenti), **dict(conteggi)}})}
     version.save(update_fields=["meta"])
     return {"modulo": resp, **dict(conteggi)}
