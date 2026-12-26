@@ -53,7 +53,7 @@ Titoli e nome del sito seguono lo stile di Textor («Textor · Edizioni digitali
 | `/schede/<id>` | Medieval Sources Network · *Nome* (persona/luogo/gruppo); nella descrizione le fonti che lo citano | `WebPage` con `about`: `Person`, `Place` (con coordinate), `Organization`; varianti del nome; `sameAs` verso Wikidata se la scheda è identificata | sì, tranne le schede quasi vuote (vedi sotto); una scheda ricondotta a un'altra ha come canonico la principale |
 | `/lettore/<versione>` | Medieval Sources Network · *Titolo della fonte* · lettore del testo | `CreativeWork` con curatore, edizione digitale d'origine, licenza, DOI | sì; le versioni precedenti hanno come canonico la versione in uso |
 | `/schede`, `/esplora` | titolo e descrizione propri | – | sì |
-| `/privacy`, `/note-legali`, `/come-citare` | titolo e descrizione propri | – | no (`noindex, follow`) |
+| `/privacy`, `/note-legali`, `/come-citare`, `/suggerimenti` | titolo e descrizione propri | – | no (`noindex, follow`) |
 | `/accedi`, `/amministrazione`, `/revisione`, indirizzi inesistenti | – | – | no (`noindex, follow`) |
 
 **Testata aggiornata mentre si naviga.** Passando da una pagina all'altra senza ricaricare, l'interfaccia aggiorna
@@ -66,7 +66,7 @@ di servizio: un motore che non può leggerle non vede il loro `noindex` e può e
 collegano ([documentazione di Google](https://developers.google.com/search/docs/crawling-indexing/block-indexing)). Nelle installazioni ad
 accesso riservato (`MSN_ACCESSO_RISERVATO=True`) esclude tutto, e le mappe del sito non esistono. Con alcune sezioni aperte a
 tutti (`MSN_SEZIONI_PUBBLICHE`, REQ-NF-14, REQ-NF-23) `robots.txt` lascia passare solo la pagina iniziale e quelle sezioni, che hanno la loro
-testata indicizzabile, e le pagine collegate da ogni pagina (`/accedi`, `/privacy`, `/note-legali`, `/come-citare`), che
+testata indicizzabile, e le pagine collegate da ogni pagina (`/accedi`, `/privacy`, `/note-legali`, `/come-citare`, `/suggerimenti`), che
 si leggono solo per trovarvi il `noindex`; le altre pagine restano fuori dagli indici e senza dati. Lascia passare anche gli script
 (`/assets/`) e le sole letture dell'API che servono a disegnare quelle pagine: Google esegue il JavaScript e indicizza la
 pagina come la vede, e con script e dati bloccati vedrebbe una pagina vuota. Di schede e lettore restano fuori gli

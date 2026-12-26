@@ -28,14 +28,16 @@ const ITALIANO = conLingua('/privacy', 'it')
 
     <h2>{{ tr('Quali dati, e perché') }}</h2>
     <h3>{{ tr('Chi consulta il portale') }}</h3>
-    <p>{{ tr('Il portale tiene un registro delle richieste con data e ora, pagina o dato richiesto, esito, tipo di browser e pagina di provenienza, senza l\'indirizzo IP. L\'indirizzo IP serve a rispondere e a contare per un minuto le richieste e i tentativi di accesso, per fermare gli abusi; può comparire nei messaggi d\'errore del server. La base giuridica è il legittimo interesse a tenere il portale sicuro e funzionante (art. 6, par. 1, lett. f).') }}</p>
+    <p>{{ tr('Il portale tiene un registro delle richieste con data e ora, pagina o dato richiesto, esito, tipo di browser e pagina di provenienza, senza l\'indirizzo IP. L\'indirizzo IP serve a rispondere e a contare per un minuto le richieste e i tentativi di accesso, e per un\'ora i suggerimenti inviati, per fermare gli abusi; può comparire nei messaggi d\'errore del server. La base giuridica è il legittimo interesse a tenere il portale sicuro e funzionante (art. 6, par. 1, lett. f).') }}</p>
     <h3>{{ tr('Chi ha un account') }}</h3>
     <p>{{ tr('Gli account li crea un amministratore. Il portale conserva nome utente, password in forma cifrata non reversibile, date di creazione e dell\'ultimo accesso e, se indicati, nome e indirizzo email. Conserva anche ciò che si fa con l\'account: decisioni, proposte e segnalazioni con le loro motivazioni, lavori avviati, notifiche e preferenze. Il nome utente resta accanto alle decisioni e alle proposte, perché si sappia chi ha stabilito un dato, e può vederlo chi consulta quei dati. La base giuridica è la fornitura del servizio richiesto con l\'account (art. 6, par. 1, lett. b) e, per la storia delle decisioni, il legittimo interesse a documentare la ricerca (lett. f).') }}</p>
     <h3>{{ tr('Chi ha una chiave dell\'API') }}</h3>
     <p>{{ tr('Si conservano nome, indirizzo email e uso dichiarato di chi risponde della chiave, con le date di rilascio, scadenza, revoca e ultimo uso e il numero di richieste del giorno. Servono a fornire il servizio e a contattare il responsabile (art. 6, par. 1, lett. b).') }}</p>
+    <h3>{{ tr('Chi invia un suggerimento') }}</h3>
+    <p>{{ tr('Si conservano nome, cognome, indirizzo email, istituto di riferimento se indicato, testo e data. Li leggono solo gli amministratori, per valutare il suggerimento e rispondere; non si pubblicano. La base giuridica è il legittimo interesse a migliorare il portale con le osservazioni di chi lo usa (art. 6, par. 1, lett. f).') }}</p>
     <h3>{{ tr('Chi scrive un\'email') }}</h3>
     <p>{{ tr('L\'indirizzo e il contenuto del messaggio si usano per rispondere (art. 6, par. 1, lett. f).') }}</p>
-    <p>{{ tr('Consultare le parti pubbliche non richiede di fornire dati oltre a quelli tecnici. Per avere un account o una chiave servono quelli indicati qui sopra. Nessuna decisione che riguarda gli utenti è presa in modo automatizzato.') }}</p>
+    <p>{{ tr('Consultare le parti pubbliche non richiede di fornire dati oltre a quelli tecnici. Per avere un account o una chiave, o per inviare un suggerimento, servono quelli indicati qui sopra. Nessuna decisione che riguarda gli utenti è presa in modo automatizzato.') }}</p>
 
     <h2>{{ tr('Cookie e memoria del browser') }}</h2>
     <div class="scorri">
@@ -69,7 +71,8 @@ const ITALIANO = conLingua('/privacy', 'it')
       <li><strong>{{ tr('Account:') }}</strong> {{ tr('finché l\'account esiste. Se viene eliminato, si eliminano anche le decisioni personali, le proposte, le segnalazioni e le notifiche; il nome utente può restare nella storia dei dati a cui ha contribuito.') }}</li>
       <li><strong>{{ tr('Notifiche:') }}</strong> {{ tr('di quelle già lette si tengono le 200 più recenti.') }}</li>
       <li><strong>{{ tr('Chiavi dell\'API:') }}</strong> {{ tr('finché un amministratore non le cancella, dopo la revoca o la scadenza.') }}</li>
-      <li><strong>{{ tr('Copie di sicurezza:') }}</strong> {{ tr('contengono anche gli account e le chiavi. Su Google Drive restano quelle degli ultimi 14 giorni e la prima di ogni mese per 12 mesi, poi altri 30 giorni nel cestino. Un dato cancellato dal portale può quindi restare nelle copie fino a quel termine.') }}</li>
+      <li><strong>{{ tr('Suggerimenti:') }}</strong> {{ tr('finché servono a valutarli e a rispondere, poi li cancella un amministratore; si può chiederlo in ogni momento.') }}</li>
+      <li><strong>{{ tr('Copie di sicurezza:') }}</strong> {{ tr('contengono anche gli account, le chiavi e i suggerimenti. Su Google Drive restano quelle degli ultimi 14 giorni e la prima di ogni mese per 12 mesi, poi altri 30 giorni nel cestino. Un dato cancellato dal portale può quindi restare nelle copie fino a quel termine.') }}</li>
     </ul>
 
     <h2>{{ tr('I propri diritti') }}</h2>

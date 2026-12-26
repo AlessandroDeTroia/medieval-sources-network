@@ -94,6 +94,7 @@ Sviluppo senza Docker: `backend/` (Python 3.12, `pip install -r requirements.txt
 | Il progetto | Presentazione del portale: motivi, fonti, autori, collegamenti a CESURA, Textor e Mezzogiorno medievale; aperta anche ai visitatori: [docs/interfaccia.md](docs/interfaccia.md#il-progetto) |
 | Informativa sulla privacy | Dati personali trattati, cookie, servizi esterni, conservazione e diritti; dal piè di pagina, sempre leggibile senza accesso: [docs/privacy.md](docs/privacy.md) |
 | Lingue | La parte pubblica in italiano, inglese, tedesco e francese, con un indirizzo per lingua; glossario e come aggiungerne altre: [docs/lingue.md](docs/lingue.md) |
+| Suggerimenti | Chiunque scrive a chi cura il portale, senza account; protezione antispam senza servizi esterni; si leggono in Amministrazione: [docs/suggerimenti.md](docs/suggerimenti.md) |
 | Note legali, Come citare | Crediti, licenze e citazione del portale, dal piè di pagina: [docs/privacy.md](docs/privacy.md) |
 | Coda di revisione | Anomalie della validazione e decisioni con motivazione obbligatoria |
 | Amministrazione | A schede (panoramica, edizioni con le loro versioni, arricchimenti, proposte, notifiche, progetto); catalogo con panoramica, filtri a faccette e pagine; notifiche con la campanella; navigazione con icone: [docs/interfaccia.md](docs/interfaccia.md) |
