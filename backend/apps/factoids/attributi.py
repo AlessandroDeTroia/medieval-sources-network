@@ -12,6 +12,8 @@ from __future__ import annotations
 
 from collections import defaultdict
 
+from django.db.models import Q
+
 from apps.factoids.date_dei_fatti import vale
 from apps.factoids.models import Factoid, Mention, ReviewStatus
 from apps.sources.versioni import id_in_uso
@@ -20,6 +22,8 @@ from rfm import titoli as regole
 #: i due tipi della casella: genere del fattoide e campo che porta la lettura da correggere
 GENERI = {"partecipazione": (Factoid.Kind.PARTICIPATION, "role"), "titolo": (Factoid.Kind.ATTRIBUTE, "value")}
 MASSIMO_NELLA_SCHEDA = 50
+#: le partecipazioni a un evento che non è un atto: le scrive uno studioso, con altri ruoli (REQ-MOD-04, ``eventi``)
+DI_UN_EVENTO = Q(event__isnull=False, event__document__isnull=True)
 
 
 def campo(tipo: str) -> str:
@@ -28,8 +32,9 @@ def campo(tipo: str) -> str:
 
 def fattoidi(tipo: str):
     """Le partecipazioni o i titoli dei passi delle versioni in uso, con ciò che serve a mostrarli."""
-    return Factoid.objects.filter(kind=GENERI[tipo][0], segment__document__version_id__in=id_in_uso()).select_related(
+    qs = Factoid.objects.filter(kind=GENERI[tipo][0], segment__document__version_id__in=id_in_uso()).select_related(
         "subject", "event__place", "segment__document__version__source", "decisa_da")
+    return qs.exclude(DI_UN_EVENTO) if tipo == "partecipazione" else qs
 
 
 def vocabolario(tipo: str) -> dict[str, str]:
@@ -112,7 +117,7 @@ def titoli_della_scheda(ids: list[int], versioni: list[int]) -> list[dict]:
 def atti_della_scheda(ids: list[int], versioni: list[int]) -> tuple[list[dict], int]:
     """Gli atti a cui una persona partecipa, con il ruolo; i primi, e quanti sono in tutto. Senza rifiutati e rinviati."""
     qs = Factoid.objects.filter(kind=Factoid.Kind.PARTICIPATION, subject_id__in=ids,
-                                segment__document__version_id__in=versioni).nelle_reti()
+                                segment__document__version_id__in=versioni).nelle_reti().exclude(DI_UN_EVENTO)
     righe = [{"id": f.pk, "ruolo": f.role, "etichetta": etichetta(f), "atto": str(f.segment.document), "documento": f.segment.document_id,
               "versione": f.segment.document.version_id, "fonte": f.segment.document.version.source.title,
               "da": f.not_before.year if f.not_before else None, "a": f.not_after.year if f.not_after else None,

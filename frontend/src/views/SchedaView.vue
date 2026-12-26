@@ -15,11 +15,13 @@ import { useRoute, useRouter } from 'vue-router'
 import { CITAZIONE, VERSIONE_CITATA } from '../crediti'
 import { STATIC, get, type Entity, type LineaPersona, type Menzione, type Page, type Passo, type ProfiloScheda, type VicinoScheda } from '../api'
 import { usaAttesa } from '../attesa'
+import AppartenenzeScheda from '../components/AppartenenzeScheda.vue'
 import CambiaTipo from '../components/CambiaTipo.vue'
 import CorreggiUnione from '../components/CorreggiUnione.vue'
 import CosaPuoiFare from '../components/CosaPuoiFare.vue'
 import DatiWikidata from '../components/DatiWikidata.vue'
 import DecisioniScheda from '../components/DecisioniScheda.vue'
+import EventiScheda from '../components/EventiScheda.vue'
 import IconaAzione from '../components/IconaAzione.vue'
 import LineaVita from '../components/LineaVita.vue'
 import PresenzeRegesta from '../components/PresenzeRegesta.vue'
@@ -94,6 +96,7 @@ function tipoCambiato(e: { scheda: Entity; avvisi: string[] }) {
   esito.value = [`«${e.scheda.label}» ora è ${TIPO_ENTITA[e.scheda.kind] === 'persona' ? 'una' : 'un'} ${TIPO_ENTITA[e.scheda.kind] ?? e.scheda.kind}.`, ...e.avvisi].join(' · ')
   void carica()
 }
+const quanteRelazioni = computed(() => { const p = profilo.value; return p ? (p.relazioni_totale ?? 0) + (p.atti_totale ?? 0) + (p.appartenenze?.filter(x => x.stato === 'attiva').length ?? 0) + (p.eventi?.length ?? 0) : 0 })
 const vicini = computed(() => (profilo.value?.persone.length ?? 0) + (profilo.value?.luoghi.length ?? 0) + (profilo.value?.gruppi.length ?? 0))
 
 // ------------------------------------------------------------------ dati
@@ -339,7 +342,7 @@ const gruppiVicini = computed<{ titolo: string; voci: VicinoScheda[]; classe: st
               :aria-controls="`pannello-${v.id}`" :tabindex="vista === v.id ? 0 : -1" :title="v.nome" @click="apri(v.id)" @keydown="tasti($event, i)">
         <component :is="v.icona" :size="17" aria-hidden="true" /><span class="etichetta">{{ v.nome }}</span>
         <span v-if="v.id === 'menzioni' && profilo" class="n">{{ n(profilo.menzioni.totale) }}</span>
-        <span v-if="v.id === 'relazioni' && (profilo?.relazioni_totale || profilo?.atti_totale)" class="n">{{ (profilo.relazioni_totale ?? 0) + (profilo.atti_totale ?? 0) }}</span>
+        <span v-if="v.id === 'relazioni' && quanteRelazioni" class="n">{{ quanteRelazioni }}</span>
         <span v-if="v.id === 'archivi' && archiviValidi.length" class="n">{{ archiviValidi.length }}</span>
       </button>
     </div>
@@ -478,6 +481,8 @@ const gruppiVicini = computed<{ titolo: string; voci: VicinoScheda[]; classe: st
       <template v-else-if="vista === 'relazioni'">
         <p class="muted small">{{ tr('Relazioni lette nelle formule dei testi («fratello di», «castellano di»…) dal modulo delle relazioni, oppure dichiarate dalla fonte. Quelle con') }}
           <Sparkles :size="13" :aria-label="tr('la stella')" /> {{ tr('sono inferenze da verificare.') }}</p>
+        <AppartenenzeScheda v-if="profilo?.appartenenze && entity.kind !== 'place'" :scheda="entity" :voci="profilo.appartenenze" @cambiate="carica" />
+        <EventiScheda v-if="profilo?.eventi" :scheda="entity" :voci="profilo.eventi" @cambiati="carica" />
         <section v-for="[cat, voci] in relazioniPerCategoria" :key="cat" class="card">
           <h2>{{ maiuscola(CATEGORIE[cat] ?? cat) }}</h2>
           <ul class="relazioni lunga">

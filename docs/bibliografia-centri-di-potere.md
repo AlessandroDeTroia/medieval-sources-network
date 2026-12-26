@@ -208,7 +208,7 @@ Per il portale:
 Il limite è netto: il giudice cerca una colpa oltre ogni ragionevole dubbio, lo storico la spiegazione più probabile. Si
 prende la struttura della prova, non la sua soglia.
 
-→ REQ-MOD-04 (precisato).
+→ REQ-MOD-04 (realizzato: [gruppi-ed-eventi.md](gruppi-ed-eventi.md)).
 
 ### Più reti, non una sola
 

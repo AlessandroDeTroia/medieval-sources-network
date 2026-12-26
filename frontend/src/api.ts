@@ -241,6 +241,8 @@ export interface ProfiloScheda {
   relazioni: RelazioneScheda[]; relazioni_totale: number
   /** titoli e uffici letti senza luogo né gruppo, e atti a cui la persona partecipa (REQ-MOD-03) */
   titoli?: TitoloScheda[]; atti?: AttoScheda[]; atti_totale?: number
+  /** appartenenze ai gruppi ed eventi che non sono atti, scritti da uno studioso (REQ-MOD-04) */
+  appartenenze?: Appartenenza[]; eventi?: EventoScheda[]
   /** cariche ed eventi di un archivio esterno accettati da un amministratore (REQ-ARR-21) */
   accettati?: { id: number; tipo: 'carica' | 'evento'; etichetta: string; tempo: DatoEsterno['tempo']; archivio: string; elemento: string }[]
 }
@@ -264,6 +266,29 @@ export interface LineaPersona {
   /** pesi per anno, dalle date proprie dei documenti; `fuori` è la parte che cade fuori dalla vita */
   menzioni: { serie: { anno: number; marcate: number; inferite: number; fuori: number }[]; senza_data: number; di_un_defunto: number }
 }
+/** Dove si legge un passo; senza versione, la fonte in uso non lo contiene più. */
+export interface PassoCitato { fonte: string; versione: number | null; documento: number | null; titolo: string; passo: string }
+export interface PeriodoAttestato { da: string | null; a: string | null; origine: 'studioso' | 'passi'; nota?: string }
+export interface IndizioAppartenenza extends PassoCitato {
+  id: number; tipo: string; etichetta: string; contrario: boolean; conta: boolean; da: string | null; a: string | null; nota: string
+  /** solo per chi ha un account */
+  cambiato?: boolean; da_chi?: string | null
+}
+export interface Appartenenza {
+  id: number; persona: SchedaBreve; gruppo: SchedaBreve; ruolo: string; ruolo_etichetta: string; ruolo_nella_fonte: string; certezza: string
+  sostegno: 'dichiarata' | 'concordi' | 'debole' | 'senza'; sostegno_etichetta: string; contrari: number; stato: 'attiva' | 'ritirata'
+  motivazione: string; periodo: PeriodoAttestato; indizi: IndizioAppartenenza[]
+  troppo_certa?: boolean; storia?: { che: string; da: string; motivo: string; il: string }[]; creata_da?: string | null
+}
+/** Una relazione letta in un passo che potrebbe sostenere un'appartenenza: da leggere, non un'appartenenza. */
+export interface PossibileAppartenenza extends PassoCitato { fattoide: number; persona: SchedaBreve; gruppo: SchedaBreve; relazione: string; ruolo: string; stato: string }
+export interface PartecipanteEvento extends PassoCitato { id: number; scheda: SchedaBreve; ruolo: string; ruolo_etichetta: string; parte: string; nota: string }
+export interface EventoScheda {
+  id: number; tipo: string; tipo_etichetta: string; nome: string; luogo: SchedaBreve | null; certezza: string
+  periodo: PeriodoAttestato; partecipanti: PartecipanteEvento[]
+}
+export interface VoceVocabolario { codice: string; etichetta: string; significato?: string; basta?: boolean }
+export interface VocabolarioGruppi { ruoli: VoceVocabolario[]; indizi: VoceVocabolario[]; sostegni: VoceVocabolario[]; eventi: VoceVocabolario[]; ruoli_evento: VoceVocabolario[] }
 export interface VicinoScheda { id: number; label: string; n: number }
 export interface RelazioneScheda {
   id: number; tipo: string; lettura: string; categoria: string; altro: { id: number; label: string } | null

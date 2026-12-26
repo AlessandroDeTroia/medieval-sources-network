@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import Conflitto, Event, Factoid, Mention, PropostaMenzione, RelationType
+from .models import Conflitto, Event, Factoid, Indizio, Mention, PropostaMenzione, RelationType
 
 
 @admin.register(Mention)
@@ -42,3 +42,10 @@ class ConflittoAdmin(admin.ModelAdmin):
 
 
 admin.site.register(Event)
+
+
+@admin.register(Indizio)
+class IndizioAdmin(admin.ModelAdmin):
+    list_display = ("appartenenza", "tipo", "contrario", "riferimento")
+    list_filter = ("tipo", "contrario")
+    raw_id_fields = ("appartenenza", "segment", "fattoide", "aggiunto_da")

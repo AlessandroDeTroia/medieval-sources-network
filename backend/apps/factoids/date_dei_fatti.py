@@ -64,8 +64,8 @@ def assegna(f: Factoid, certezze: dict[int, str]) -> None:
 def ridata(**dove) -> int:
     """Rifà le date che vengono dai passi, dopo che un passo o un documento ha cambiato la sua. ``dove`` sono filtri sui
     fattoidi (``segment=…``, ``segment__document__in=…``). Le date scritte da uno studioso restano; i fattoidi di
-    partecipazione hanno la data dell'atto."""
-    qs = (Factoid.objects.exclude(kind=Factoid.Kind.PARTICIPATION).filter(**dove).exclude(date_origine=DateOrigine.STUDIOSO)
+    partecipazione a un atto hanno la data dell'atto, quelli a un altro evento la data del loro passo (REQ-MOD-04)."""
+    qs = (Factoid.objects.exclude(kind=Factoid.Kind.PARTICIPATION, event__document__isnull=False).filter(**dove).exclude(date_origine=DateOrigine.STUDIOSO)
           .filter(Q(segment__date_not_before__isnull=False) | Q(segment__date_not_after__isnull=False)
                   | ~Q(date_origine=DateOrigine.DOCUMENTO)).select_related("segment__document"))
     certezze = certezze_dei_passi(qs.values("segment_id"))
