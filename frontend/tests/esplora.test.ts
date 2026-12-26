@@ -63,9 +63,12 @@ describe('Domande, viste e indirizzo', () => {
   })
 })
 
+/** La lettura con le sole parole delle frasi; su che cosa poggiano si prova in prove.test.ts. */
+const leggiTesti = (...a: Parameters<typeof lettura>) => { const l = lettura(...a); return { ...l, frasi: l.frasi.map(f => f.testo) } }
+
 describe('Letture in parole (REQ-CMP-02, REQ-CMP-10)', () => {
   it('REQ-ANA-15 REQ-ANA-16 REQ-CMP-10 «Relazioni»: stati, relazioni dei livelli accesi che coincidono o no con la co-presenza', () => {
-    const leggi = (relazioni: Parameters<typeof lettura>[2]['relazioni'], persone = true) => lettura('legami', rete, { ...ctx, persone, relazioni })
+    const leggi = (relazioni: Parameters<typeof lettura>[2]['relazioni'], persone = true) => leggiTesti('legami', rete, { ...ctx, persone, relazioni })
     expect(leggi(null).frasi).toEqual(['Raccolgo le relazioni dichiarate nell\'ambito…'])
     expect(leggi('carico').frasi).toEqual(['Raccolgo le relazioni dichiarate nell\'ambito…'])
     expect(leggi('spenti').frasi[0]).toBe('Nessun livello delle relazioni è acceso: accendi parentela, uffici o signorie in «Legami», il pannello sul disegno della rete.')
@@ -101,23 +104,23 @@ describe('Letture in parole (REQ-CMP-02, REQ-CMP-10)', () => {
   })
 
   it('REQ-ANA-15 con i livelli accesi il legame non è solo la citazione insieme', () => {
-    expect(lettura('centro', rete, { ...ctx, legami: 'entrambi' }).frasi[0]).toContain('compare nella stessa frase o in una relazione dichiarata con 3 persone')
-    expect(lettura('centro', rete, { ...ctx, legami: 'relazioni' }).frasi[0]).toContain('compare in una relazione dichiarata con 3 persone')
+    expect(leggiTesti('centro', rete, { ...ctx, legami: 'entrambi' }).frasi[0]).toContain('compare nella stessa frase o in una relazione dichiarata con 3 persone')
+    expect(leggiTesti('centro', rete, { ...ctx, legami: 'relazioni' }).frasi[0]).toContain('compare in una relazione dichiarata con 3 persone')
   })
 
   it('chi sta al centro: il primo per legami, centro condiviso o netto', () => {
-    const l = lettura('centro', rete, ctx)
+    const l = leggiTesti('centro', rete, ctx)
     expect(l.titolo).toBe('Chi sta al centro')
     expect(l.frasi[0]).toBe('Al centro c\'è Arrigo di Sicilia: compare nella stessa frase con 3 persone, il 50% di quelle con almeno un legame.')
-    expect(l.frasi[1]).toContain('Il centro è condiviso: Corrado e Bonifacio')
+    expect(l.frasi[1]).toBe('Il primo non stacca gli altri: seguono Corrado (3), Bonifacio (2).')
     expect(l.primi.slice(0, 2).map(p => [p.label, p.valore])).toEqual([['Arrigo di Sicilia', '3 persone'], ['Corrado', '3 persone']])
     const stella: GraphData = { ...rete, nodes: rete.nodes.slice(0, 6), edges: [[1, 2, 1], [1, 3, 1], [1, 4, 1], [1, 5, 1], [1, 6, 1]] }
-    expect(lettura('centro', stella, { ...ctx, unita: 'document', persone: false }).frasi)
+    expect(leggiTesti('centro', stella, { ...ctx, unita: 'document', persone: false }).frasi)
       .toEqual(['Al centro c\'è Arrigo di Sicilia: compare nello stesso documento con 5 nodi, il 100% di quelli con almeno un legame.',
-        'Nessun altro si avvicina: ha più del doppio dei legami del secondo, Bonifacio (1).'])
+        'Il primo stacca gli altri: il secondo è Bonifacio (1).'])
   })
   it('REQ-ANA-36 chi fa da ponte: chi unisce i gruppi accanto al centro, e il centro a parte', () => {
-    const l = lettura('ponte', rete, ctx)
+    const l = leggiTesti('ponte', rete, ctx)
     expect(l.frasi[0]).toBe('Il primo ponte tra gruppi è Bonifacio: con 2 legami mette in contatto 2 gruppi e sta a un passo da Corrado. '
       + 'Una coppia di persone di gruppi diversi si raggiunge in due passi solo da lì.')
     expect(l.frasi).toContain('Bonifacio è anche la prima porta verso il centro: 1 persona arriva a un nodo centrale, in due passi, solo da lì.')
@@ -125,38 +128,38 @@ describe('Letture in parole (REQ-CMP-02, REQ-CMP-10)', () => {
     expect(l.primi).toEqual([{ id: 2, label: 'Bonifacio', valore: '2 gruppi · a un passo da Corrado' }])
   })
   it('quali gruppi: comunità e parti separate', () => {
-    const l = lettura('gruppi', rete, ctx)
+    const l = leggiTesti('gruppi', rete, ctx)
     expect(l.frasi[0]).toBe('Si distinguono 2 gruppi di persone citate più spesso insieme. Il maggiore (4) ruota attorno a Arrigo di Sicilia; il secondo (3) attorno a Corrado.')
     expect(l.frasi[1]).toBe('Tutte le persone sono collegate tra loro, direttamente o per tramite.')
     const spezzata = { ...rete, edges: rete.edges.filter(([a, b]) => !(a === 2 && b === 3)) }
-    expect(lettura('gruppi', spezzata, ctx).frasi[1]).toContain('La rete ha 2 parti non collegate tra loro: la maggiore ne raccoglie 4')
+    expect(leggiTesti('gruppi', spezzata, ctx).frasi[1]).toContain('La rete ha 2 parti non collegate tra loro: la maggiore ne raccoglie 4')
     expect(l.primi[0].valore).toBe('gruppo 1, 4 persone')
   })
   it('che cosa cambia nel tempo: date, periodo e persone scelte; senza date lo dice', () => {
     const e = d.esplorazione({ persona_nel_tempo: [{ anno: 1250, menzioni: 1 }, { anno: 1266, menzioni: 4 }] })
-    const l = lettura('tempo', rete, { ...ctx, esplorazione: e, dal: 1260, al: null, scelte: [11] })
+    const l = leggiTesti('tempo', rete, { ...ctx, esplorazione: e, dal: 1260, al: null, scelte: [11] })
     expect(l.frasi[0]).toBe('4 documenti datati tra il 1250 e il 1270; l\'anno con più documenti è il 1250 (2). 1 documento non ha data.')
     expect(l.frasi[1]).toBe('Nel periodo 1260–… al centro c\'è Arrigo di Sicilia, con 3 persone.')
     expect(l.frasi[2]).toBe('Le menzioni della persona scelta vanno dal 1250 al 1266, con il massimo nel 1266.')
-    expect(lettura('tempo', rete, { ...ctx, esplorazione: e }).frasi[1]).toMatch(/^Tocca un anno/)
-    expect(lettura('tempo', { ...rete, edges: [] }, { ...ctx, esplorazione: e, al: 1250 }).frasi[1]).toBe('Nel periodo …–1250 non ci sono legami.')
+    expect(leggiTesti('tempo', rete, { ...ctx, esplorazione: e }).frasi[1]).toMatch(/^Tocca un anno/)
+    expect(leggiTesti('tempo', { ...rete, edges: [] }, { ...ctx, esplorazione: e, al: 1250 }).frasi[1]).toBe('Nel periodo …–1250 non ci sono legami.')
     const senza = d.esplorazione()
     senza.disponibili = { ...senza.disponibili, anni: null, linea_del_tempo: [] }
-    expect(lettura('tempo', rete, { ...ctx, esplorazione: senza }).frasi[0]).toMatch(/^Le fonti scelte non hanno documenti datati/)
+    expect(leggiTesti('tempo', rete, { ...ctx, esplorazione: senza }).frasi[0]).toMatch(/^Le fonti scelte non hanno documenti datati/)
   })
   it('dove: luoghi più citati e portata del legame; senza coordinate lo dice', () => {
     const e = d.esplorazione({ luoghi: [{ id: 21, label: 'Lucera', lat: 41, lon: 15, weight: 2 }, { id: 22, label: 'Napoli', lat: 40, lon: 14, weight: 5 }] })
-    const l = lettura('dove', rete, { ...ctx, esplorazione: e })
+    const l = leggiTesti('dove', rete, { ...ctx, esplorazione: e })
     expect(l.frasi[0]).toBe('I luoghi più citati sono Napoli, Lucera.')
     expect(l.frasi[1]).toBe('Il legame tra persona e luogo qui è la citazione nella stessa frase: non dice che la persona vi sia stata.')
     expect(l.primi).toEqual([{ id: 22, label: 'Napoli', valore: '5 menzioni', luogo: true }, { id: 21, label: 'Lucera', valore: '2 menzioni', luogo: true }])
-    expect(lettura('dove', rete, { ...ctx, esplorazione: d.esplorazione({ luoghi: [] }) }).frasi[0]).toMatch(/^Nessun luogo dell'ambito ha coordinate/)
+    expect(leggiTesti('dove', rete, { ...ctx, esplorazione: d.esplorazione({ luoghi: [] }) }).frasi[0]).toMatch(/^Nessun luogo dell'ambito ha coordinate/)
     // REQ-UI-15 con altri tipi di legame: si dice quali, con quante coppie, e che il dato esterno è esterno
     const tipi: api.TipoLegameLuogo[] = [
       { codice: 'ufficio-in', etichetta: 'ha un ufficio in', significato: 's', origine: 'fonte', coppie: 2 },
       { codice: 'signore-di', etichetta: 'è signore di', significato: 's', origine: 'fonte', coppie: 0 },
       { codice: 'presenza', etichetta: 'presenza (Regesta Imperii)', significato: 's', origine: 'esterno', coppie: 1 }]
-    const conTipi = lettura('dove', rete, { ...ctx, esplorazione: { ...e, legami_luoghi: { tipi, legami: [], totale: 3, luoghi: [], senza_coordinate: 0, fuori: {}, persone: {} } } })
+    const conTipi = leggiTesti('dove', rete, { ...ctx, esplorazione: { ...e, legami_luoghi: { tipi, legami: [], totale: 3, luoghi: [], senza_coordinate: 0, fuori: {}, persone: {} } } })
     expect(conTipi.frasi[1]).toBe('Oltre alla citazione nella stessa frase, che non dice che la persona vi sia stata, le fonti scelte legano persone e '
       + 'luoghi con ha un ufficio in (2 coppie), presenza (Regesta Imperii) (1 coppia, dato esterno): sulla mappa ogni tipo ha il suo colore '
       + 'e il suo significato, e si accende dalla legenda.')
@@ -164,7 +167,7 @@ describe('Letture in parole (REQ-CMP-02, REQ-CMP-10)', () => {
   it('REQ-UI-63 quali luoghi contano: persone legate, luoghi uniti, chi è legato a più luoghi', () => {
     const e = d.esplorazione({ luoghi: [{ id: 21, label: 'Lucera', lat: 41, lon: 15, weight: 2 }, { id: 22, label: 'Napoli', lat: 40, lon: 14, weight: 5 }] })
     const nome = (id: number) => id === 21 ? 'Lucera' : 'Napoli'
-    const leggi = (persone: [number, number][], n: number, luoghi = 2) => lettura('dove', rete, { ...ctx, esplorazione: e,
+    const leggi = (persone: [number, number][], n: number, luoghi = 2) => leggiTesti('dove', rete, { ...ctx, esplorazione: e,
       luoghi: { persone: new Map(persone), legami: [[21, 22, n]], nome, chi: [{ id: 1, label: 'Arrigo di Sicilia', luoghi }] } })
     const l = leggi([[21, 4], [22, 3]], 2)
     expect(l.frasi.slice(0, 3)).toEqual(['Il luogo legato a più persone è Lucera: 4 persone. Il più citato è invece Napoli, con 5 menzioni.',
@@ -175,7 +178,7 @@ describe('Letture in parole (REQ-CMP-02, REQ-CMP-10)', () => {
     expect(m.frasi[2]).toMatch(/^Il legame tra persona e luogo/)
   })
   it('rete vuota', () => {
-    expect(lettura('centro', { ...rete, edges: [] }, ctx).frasi).toEqual(['Nessun legame visibile con le scelte attuali.'])
+    expect(leggiTesti('centro', { ...rete, edges: [] }, ctx).frasi).toEqual(['Nessun legame visibile con le scelte attuali.'])
   })
 })
 

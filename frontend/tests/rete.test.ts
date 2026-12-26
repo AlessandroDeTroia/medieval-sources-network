@@ -105,15 +105,17 @@ describe('In evidenza', () => {
     const [coes, centro, ponte, gruppi] = sp.map(comeTesto)
     expect(coes).toBe('La rete è molto densa: ogni nodo è legato in media a 1,7 altri. '
       + 'È divisa in 2 parti separate; la maggiore raccoglie il 67% dei nodi. '
-      + 'Vuol dire che molti compaiono nello stesso documento con molti altri: un ambiente ristretto, in cui quasi tutti si incontrano.')
+      + 'Vuol dire che molti compaiono nello stesso documento con molti altri.')
     expect(centro).toContain('La rete è raccolta attorno ad alcuni centri.')
     expect(centro).toContain('Il nodo con più legami è Guido: 3 legami, il 60% degli altri nodi.')
     expect(centro).toContain('emerge invece Carlo (forza)')
-    expect(centro).toContain('Carlo ha meno legami ma con figure a loro volta centrali')
+    expect(centro).toContain('Carlo ha meno legami ma con nodi a loro volta centrali: è il primo per eigenvector.')
     expect(ponte).toContain("L'intermediario principale è Guido: da lì passa il 40% dei percorsi più brevi")
     expect(ponte).toContain('centro e intermediazione coincidono')
     expect(gruppi).toBe('Si distinguono 3 comunità, ben separate; la maggiore, con 3 nodi, ruota attorno a Carlo. '
-      + 'Ci sono molti triangoli chiusi: gli amici degli amici si conoscono. Con la co-presenza è in parte atteso, perché chi compare nella stessa unità è legato a tutti gli altri.')
+      + 'Ci sono molti triangoli chiusi: chi è legato allo stesso nodo spesso è legato anche tra sé. Con la co-presenza è in parte atteso, perché chi compare nella stessa unità è legato a tutti gli altri.')
+    // e i legami da cui vengono le frasi, per leggerne i passi
+    expect(sp.every(x => x.coppie!.length > 0 && x.coppie!.length <= 3)).toBe(true)
     // ogni termine porta il valore e la definizione
     const termini = sp.flatMap(x => x.pezzi).filter((p): p is Termine => typeof p !== 'string')
     expect(termini.find(t => t.t === 'molto densa')).toEqual({ t: 'molto densa', valore: 'densità 0,33', spiega: DEFINIZIONI.densita })
@@ -127,17 +129,26 @@ describe('In evidenza', () => {
     expect(testo({ densita: 0.05, componenti: 1, quotaPrincipale: 1 })).toContain('è rada')
     expect(testo({ densita: 0.05, componenti: 1, quotaPrincipale: 1 })).toContain('È tutta collegata')
     expect(testo({ densita: 0.05, componenti: 1 }, { unita: 'sentence' })).toContain('Ognuno compare nella stessa frase con pochi altri')
-    expect(testo({ densita: 0.01, quotaPrincipale: 0.3, componenti: 5 })).toContain('cerchie che non compaiono mai nella stessa unità')
+    expect(testo({ densita: 0.01, quotaPrincipale: 0.3, componenti: 5 })).toContain('le parti non compaiono mai nella stessa unità')
     expect(testo({ densita: 0.01, quotaPrincipale: 0.8 }, { unita: 'paragraph' })).toContain('le fonti non mettono mai nello stesso paragrafo con il gruppo principale')
     expect(testo({ densita: 0.01 })).toContain('molto rada')
     expect(testo({ centralizzazione: 0.7 })).toContain('accentrata')
-    expect(testo({ centralizzazione: 0.7 })).toContain('quasi tutto passa da qui')
+    expect(testo({ centralizzazione: 0.7 })).toContain('I legami si concentrano su pochi nodi.')
     expect(testo({ centralizzazione: 0.1 })).toContain('diffusa, senza un centro netto')
-    expect(testo({ centralizzazione: 0.1 })).toContain('Nessuno domina')
+    expect(testo({ centralizzazione: 0.1 })).toContain('Nessun nodo raccoglie molti più legami degli altri.')
     expect(testo({}, { modularita: 0.35 })).toContain('riconoscibili')
     expect(testo({}, { modularita: 0.1 })).toContain('poco separate')
     expect(testo({ transitivita: 0.3 })).toContain('una parte dei triangoli chiusi')
     expect(testo({ transitivita: 0.1 })).toContain('pochi triangoli chiusi: i legami non formano cerchie chiuse')
+    expect(testo({ transitivita: 0.3 })).not.toContain('catene')
+    // la scala usata si legge accanto, con il valore (REQ-CMP-10)
+    const soglie = (x: Partial<Evidenze>, c = {}) => spiegazioni({ ...e, ...x }, c).map(s => s.soglia)
+    expect(soglie({ densita: 0.05 })[0]).toBe('densità 0,05: «rada» da 0,03, «abbastanza densa» da 0,10')
+    expect(soglie({ densita: 0.01 })[0]).toBe('densità 0,01: «molto rada» sotto 0,03')
+    expect(soglie({ densita: 0.4, centralizzazione: 0.1 }).slice(0, 2)).toEqual(['densità 0,40: «molto densa» da 0,30', 'centralizzazione 0,10: «diffusa, senza un centro netto» sotto 0,20'])
+    expect(soglie({ transitivita: 0.1 }, { modularita: 0.35 })[3]).toBe('modularità 0,35: «riconoscibili» da 0,30, «ben separate» da 0,40; transitività 0,10: «pochi triangoli chiusi» sotto 0,20')
+    // nessuna frase dice che cosa voglia dire la rete nella storia: spetta allo studioso
+    for (const x of [{ centralizzazione: 0.7 }, { centralizzazione: 0.1 }, { densita: 0.5 }]) expect(testo(x)).not.toMatch(/potere|influenza|prestigi|domina/)
     expect(testo({ transitivita: null })).not.toContain('triangoli')
     expect(testo({ conInferenze: 4 })).toContain('Attenzione: il 67% dei nodi ha menzioni inferite')
     // senza intermediari, senza ponti diversi dal primo, con un solo nodo
@@ -145,7 +156,7 @@ describe('In evidenza', () => {
     const stessi = { ...e.primi, grado: [e.primi.forza[0]], eigenvector: [e.primi.forza[0]] }
     const ponte = { id: 1, label: 'Carlo', valore: 2, grado: 3, gruppi: 2, coppie: 2, centri: [3], porta: 2, soli: 2 }
     const t = testo({ primi: stessi, ponti: { ...e.ponti, ponti: [ponte], porte: [ponte] } })
-    expect(t).toContain('Lo stesso nodo è anche il più prestigioso')
+    expect(t).toContain('Lo stesso nodo è anche il primo per eigenvector')
     expect(t).not.toContain('emerge invece')
     expect(t).toContain('Tolti i nodi centrali, il primo ponte tra gruppi è Carlo: con 3 legami mette in contatto 2 gruppi e sta a un passo da Guido.')
     expect(t).toContain('È anche la prima porta verso il centro: 2 nodi ci arrivano, in due passi, solo da lì.')

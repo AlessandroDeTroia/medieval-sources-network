@@ -76,6 +76,7 @@ const RIGHE: [string, (p: PeriodoDocumentato) => string][] = [
     <template v-if="dati">
       <template v-if="periodi">
         <p v-for="(c, i) in confronti" :key="i" class="small" :class="{ avviso: c.avviso }">{{ c.testo }}</p>
+        <p v-if="confronti.length" class="muted small soglie">{{ tr('soglia: {0}', { 0: tr('una voce cambia da {0} in su, tra 0 e 1; servono almeno {1} documenti per periodo', { 0: num(dati.soglie.simile), 1: dati.soglie.minimo_atti }) }) }}</p>
         <p v-if="spostato" class="small spostato" role="status">{{ spostato }}</p>
         <div v-if="centri.some(p => p.centri.length)" class="centri-periodo">
           <p class="muted small">{{ tr('Chi sta al centro, periodo per periodo') }}</p>
@@ -88,7 +89,8 @@ const RIGHE: [string, (p: PeriodoDocumentato) => string][] = [
           </dl>
         </div>
       </template>
-      <p v-if="fondo && (fondo.avviso || !periodi)" class="small fondo" :class="{ avviso: fondo.avviso }">{{ fondo.testo }}</p>
+      <p v-if="fondo && (fondo.avviso || !periodi)" class="small fondo" :class="{ avviso: fondo.avviso }">{{ fondo.testo }}
+        <span class="soglie">{{ tr('soglia: {0}', { 0: tr('quota di documenti o di legami per dire che un fondo domina, {0}', { 0: pct(dati.soglie.nido) }) }) }}</span></p>
 
       <details v-if="periodi && dati.periodi.length">
         <summary>{{ tr('Documenti e rete per periodo') }}<Rotella v-if="carico" /></summary>
@@ -135,6 +137,8 @@ th, td { text-align: left; vertical-align: top; padding: .25rem .3rem; text-tran
 tbody th { font-weight: 500; }
 .confini { display: flex; flex-wrap: wrap; gap: .4rem .8rem; align-items: center; margin: .5rem 0; font-size: .85rem; }
 .confini input { width: 5.2rem; }
+.soglie { font-size: .8rem; }
+span.soglie { display: block; margin-top: .2rem; }
 .fondi { padding-left: 1.1rem; }
 .centri-periodo > p { margin: 0 0 .2rem; }
 .centri-periodo dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: .25rem .6rem; margin: 0 0 .5rem; font-size: .85rem; }

@@ -40,6 +40,8 @@ import {
   type Domanda, type PerTipo, type RelazioniAmbito, type FaseAggiornamento, type Impronta, type Modo, type Mostra, type OrdineMatrice, type StatoVista, type LuoghiInLettura,
 } from '../esplora'
 import { ambitoDocumentato } from '../documentazione'
+import { ambitoDeiPassi, conBase, limitiLettura, passiInsieme as leggiPassiInsieme, relazioniTra } from '../prove'
+import BaseFrase from '../components/BaseFrase.vue'
 import { coppieDi, nomeRistretto } from '../tipi-relazione'
 import { NOMI_ARCHIVIO } from '../etichette'
 import TermineSpiegato from '../components/TermineSpiegato.vue'
@@ -693,7 +695,7 @@ const ponteScelto = computed(() => {
 })
 const ev = computed(() => visibile.value?.nodes.length ? evidenze(visibile.value, 3, ponti.value!) : null)
 const letture = computed(() => ev.value
-  ? spiegazioni(ev.value, { unita: q.unita, modularita: visibile.value?.nascosti ? undefined : stats.value.modularita })
+  ? spiegazioni(ev.value, { unita: q.unita, modularita: modularitaDisegnata.value })
   : [])
 const pct = percento
 const selectedRow = computed(() => rows.value.find(r => String(r.id) === selected.value))
@@ -707,8 +709,23 @@ const nodiSenzaLegami = computed(() => (visibile.value?.nodes.length ?? 0) - nod
 const letturaDomanda = computed(() => visibile.value ? lettura(vs.domanda, visibile.value, {
   unita: q.unita, persone: soloPersone.value, esplorazione: result.value, dal: q.dal, al: q.al, scelte: q.persone, ponti: ponti.value,
   relazioni: relazioni.value, legami: !result.value?.livelli?.accesi.length ? 'testo' : result.value.livelli.copresenza ? 'entrambi' : 'relazioni',
-  luoghi: luoghiInLettura.value, perPeriodi: centriPeriodi.value.length > 0,
+  luoghi: luoghiInLettura.value, perPeriodi: centriPeriodi.value.length > 0, modularita: modularitaDisegnata.value,
 }) : null)
+/** La modularità è della rete calcolata: vale per le frasi solo se il disegno la mostra tutta. */
+const modularitaDisegnata = computed(() => parziale.value || senza.value !== null ? undefined : stats.value.modularita)
+/** Che cosa rende incerte tutte le frasi, scritto accanto a loro e non nelle note (REQ-CMP-10). */
+const limitiFrasi = computed(() => visibile.value ? limitiLettura(visibile.value, {
+  intera: parziale.value ? { nodi: graph.value!.nodes.length, legami: graph.value!.edges.length } : null,
+  ridotta: ridotta.value ? { nodi: ridotta.value.nodi_totali, legami: ridotta.value.archi_totali } : null,
+  senza: senza.value !== null ? nomeDi(senza.value) : null,
+  periodo: !saved.value && result.value?.esclusi.periodo ? { senzaData: result.value.esclusi.documenti_non_datati, ereditate: q.ereditate ? result.value.date?.quota_peso_ereditato ?? 0 : 0 } : null,
+}) : [])
+/** Ciò che serve per leggere i passi sotto una frase. In «Luoghi» i legami possono venire da relazioni anche a livelli spenti. */
+const perIPassi = computed(() => ({
+  ambito: ambitoDeiPassi(q), relazioni: vs.domanda === 'dove' || !!q.livelli?.length,
+  copresenza: vs.domanda === 'dove' ? tipiLuogoAccesi.value.has(COPRESENZA_LUOGO) : q.copresenza !== false,
+  nome: (id: number) => adj.value?.etichetta.get(id) ?? (nomiCollegati.value.get(id) || nomeLuogoNoto(id) || nomeDi(id)),
+}))
 const voceDomanda = computed(() => DOMANDE.find(d => d.id === vs.domanda)!)
 const guidaDomanda = computed(() => !avanzata.value || (vs.domanda === 'ponte' && colore.value === 'ponti') ? voceDomanda.value.guida : voceDomanda.value.guidaAvanzata ?? '')
 /** «Tempo»: chi sta al centro nei diversi periodi, dal riquadro della documentazione; vale finché non cambia l'ambito. */
@@ -910,17 +927,16 @@ watch(() => [dettaglioLegame.value?.a, dettaglioLegame.value?.b, dettaglioLegame
   const mio = ++legameId
   passiInsieme.value = null; proveRelazioni.value = []; proveInArrivo.value = false
   if (!d || STATIC) return
-  const { persona: _p, raggio: _r, limite: _l, livelli: _v, copresenza: _c, pesi: _w, relazioni: _t, ...ambito } = exploreParams(q)
   if (d.testo > 0) {
     passiInsieme.value = 'carico'
-    get<PassiInsieme>('esplora/legame/', { ...ambito, a: String(d.a), b: String(d.b) })
+    leggiPassiInsieme(ambitoDeiPassi(q), d.a, d.b)
       .then(r => { if (mio === legameId) passiInsieme.value = r }, () => { if (mio === legameId) passiInsieme.value = 'errore' })
   }
   if (d.conRelazioni) {
     proveInArrivo.value = true
     try {
-      const r = await get<Page<Relazione>>('esplora/relazioni/', { entita: String(d.a), con: String(d.b) })
-      if (mio === legameId) proveRelazioni.value = r.results.filter(x => x.status !== 'rifiutato' && x.status !== 'rinviato')
+      const r = await relazioniTra(d.a, d.b)
+      if (mio === legameId) proveRelazioni.value = r
     } catch { /* le prove dei passi sono un di più */ }
     finally { if (mio === legameId) proveInArrivo.value = false }
   }
@@ -966,7 +982,7 @@ const luoghiInLettura = computed<LuoghiInLettura | null>(() => {
   for (const suoi of luoghiDiOgnuno.value.values()) for (const l of suoi) persone.set(l, (persone.get(l) ?? 0) + 1)
   const chi = (visibile.value?.nodes ?? []).flatMap(([id, label]) => { const n = luoghiDiOgnuno.value.get(id)?.size; return n ? [{ id, label, luoghi: n }] : [] })
     .sort((a, b) => b.luoghi - a.luoghi || a.label.localeCompare(b.label, LOCALE))
-  return { persone, legami: legamiDiLuoghi.value, nome: nomeLuogo, chi }
+  return { persone, legami: legamiDiLuoghi.value, nome: nomeLuogo, chi, diOgnuno: luoghiDiOgnuno.value }
 })
 /** Quelli disegnati: di tutta la mappa, del luogo scelto, o tra i luoghi della persona scelta. */
 const reteLuoghi = computed(() => legamiDaDisegnare(tuttiLegamiLuoghi.value, typeof vs.reteLuoghi === 'number' ? vs.reteLuoghi : null,
@@ -1053,8 +1069,9 @@ const viciniScelto = computed(() => viciniTesto.value.slice(0, 6))
 const gradoScelto = computed(() => viciniTesto.value.length)
 const luoghiScelto = computed(() => selected.value
   ? [...luoghiPerTipo(legamiPL.value, legamiTipizzati.value, [Number(selected.value)], tipiLuogoAccesi.value).entries()].slice(0, 8) : [])
-const nomeLuogo = (id: number) => (collegamenti.value?.luoghi ?? []).find(l => l.id === id)?.label
+const nomeLuogoNoto = (id: number) => (collegamenti.value?.luoghi ?? []).find(l => l.id === id)?.label
   ?? luoghiMappa.value.find(l => l.id === id)?.label
+const nomeLuogo = (id: number) => nomeLuogoNoto(id)
   ?? nomiCollegati.value.get(id) ?? tr('luogo {id}', { id })
 const nomiCollegati = computed(() => new Map((collegamenti.value?.nodes ?? []).map(n => [n[0], n[1]])))
 const nomePersona = (id: number) => nomiCollegati.value.get(id) ?? nomeDi(id)
@@ -1162,7 +1179,8 @@ const scheda = computed(() => [
   [tr('Fonti'), fontiUsate.value.join('; ') || scopeLabel.value],
   [tr('Rete'), tr('{0}{1} citati {2}; {3} con legami, {4} legami disegnati; impronta {5}', { 0: KIND_LABEL[q.tipi[0]] ?? tr('nodi'), 1: q.tipi.length > 1 ? ` ${tr('e altri tipi')}` : '', 2: UNIT_LABEL[q.unita], 3: nodiConLegami.value, 4: archiVisibili.value, 5: graph.value?.sha256 ?? '–' })],
   [tr('Scelte'), descrizioneScelte.value],
-  [tr('Lettura'), (letturaDomanda.value?.frasi ?? []).join(' ')],
+  [tr('Lettura'), (letturaDomanda.value?.frasi ?? []).map(conBase).join(' ')],
+  ...(limitiFrasi.value.length ? [[tr('Limiti della lettura'), limitiFrasi.value.join(' ')]] : []),
   ...(conMappa.value && significatiAccesi.value.length
     ? [[tr('Legami persona–luogo'), significatiAccesi.value.map(t => `${t.etichetta}${t.origine === 'esterno' ? ` ${tr('(dato esterno)')}` : ''}: ${t.significato}`).join('; ')]] : []),
   ...(conMappa.value && conReteLuoghi.value ? [[tr('Rete tra luoghi'), tr('{SIGNIFICATO_RETE_LUOGHI} Disegnati {1} su {2}, con almeno {3} in comune.', { SIGNIFICATO_RETE_LUOGHI, 1: volte(reteLuoghi.value.legami.length, tr('legame'), tr('legami')), 2: num(reteLuoghi.value.totale), 3: volte(reteLuoghi.value.soglia, tr('persona'), tr('persone')) })]] : []),
@@ -1728,9 +1746,11 @@ onBeforeUnmount(() => {
                 <div v-for="sp in letture" :key="sp.tema" class="spiegazione">
                   <h3>{{ sp.tema }}</h3>
                   <p><template v-for="(pz, i) in sp.pezzi" :key="i"><template v-if="typeof pz === 'string'">{{ pz }}</template><TermineSpiegato v-else v-bind="pz" /></template></p>
+                  <BaseFrase :base="sp" v-bind="perIPassi" :relazioni="!!q.livelli?.length" :copresenza="q.copresenza !== false" />
                 </div>
               </div>
-              <p class="muted small">{{ tr('Frasi fisse con i valori di questa rete; le soglie sono indicative. Passa sopra le parole sottolineate, o toccale, per vedere il valore e che cosa misura.') }}</p>
+              <ul v-if="limitiFrasi.length" class="limiti-lettura small" :aria-label="tr('Limiti della lettura')"><li v-for="t in limitiFrasi" :key="t">{{ t }}</li></ul>
+              <p class="muted small">{{ tr('Frasi fisse con i valori di questa rete. Le soglie le sceglie il portale e non sono test statistici. L\'interpretazione storica spetta a chi legge. Passa sopra le parole sottolineate, o toccale, per vedere il valore e che cosa misura.') }}</p>
               <div class="evidenza-griglia">
                 <div class="card">
                   <h3>{{ tr('La rete') }}</h3>
@@ -1949,7 +1969,11 @@ onBeforeUnmount(() => {
             <p v-if="guidaDomanda" class="guida-domanda small">{{ guidaDomanda }}</p>
             <DocumentazioneRete v-if="(vs.domanda === 'tempo' || vs.domanda === 'centro') && !saved" :parametri="exploreParams(q)" :periodi="vs.domanda === 'tempo'"
                                 @scegli="scegliNodo(String($event))" @periodo="setPeriod" @centri="centriPeriodi = $event" />
-            <p v-for="(f, i) in letturaDomanda.frasi" :key="i" class="frase">{{ f }}</p>
+            <template v-for="(f, i) in letturaDomanda.frasi" :key="`${vs.domanda}-${i}`">
+              <p class="frase">{{ f.testo }}</p>
+              <BaseFrase :base="f" v-bind="perIPassi" />
+            </template>
+            <ul v-if="limitiFrasi.length" class="limiti-lettura small" :aria-label="tr('Limiti della lettura')"><li v-for="t in limitiFrasi" :key="t">{{ t }}</li></ul>
             <template v-if="letturaDomanda.primi.length">
               <p class="muted small titolo-primi">{{ letturaDomanda.titoloPrimi }}</p>
               <ol class="primi">
@@ -1958,7 +1982,7 @@ onBeforeUnmount(() => {
                   <small class="muted"> {{ p.valore }}</small></li>
               </ol>
             </template>
-            <p class="muted small">{{ tr('Frasi fisse riempite con i numeri della rete disegnata; le soglie sono indicative. L\'interpretazione storica spetta a chi legge.') }}</p>
+            <p class="muted small">{{ tr('Frasi fisse riempite con i numeri della rete disegnata. Le soglie le sceglie il portale e non sono test statistici. L\'interpretazione storica spetta a chi legge.') }}<template v-if="STATIC">{{ ` ${tr('I passi si leggono nel portale.')}` }}</template></p>
           </template>
           <p v-else-if="ambitoInArrivo || aprendoRete || loading"><Rotella :testo="tr('Aspetto la rete…')" /></p>
           <p v-else class="muted">{{ tr('Nessuna rete da leggere con queste scelte.') }}</p>
@@ -2291,6 +2315,8 @@ legend { font-size: .85rem; color: var(--muted); margin-bottom: .2rem; padding: 
 .prove-legame { display: grid; grid-template-columns: auto 1fr; gap: .1rem .6rem; margin: .4rem 0; }
 .prove-legame dt { color: var(--muted); }
 .prove-legame dd { margin: 0; }
+.limiti-lettura { margin: .2rem 0 .8rem; padding: .4rem .6rem .4rem 1.5rem; background: var(--highlight); border-radius: 4px; max-width: none; }
+.limiti-lettura li + li { margin-top: .2rem; }
 .passi-legame { list-style: none; padding-left: 0; }
 .passi-legame li { margin: .2rem 0 .45rem; }
 .passo { font-size: .8rem; margin: .15rem 0 0; padding-left: .45rem; border-left: 2px solid var(--line); max-width: none;
