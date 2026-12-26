@@ -563,6 +563,40 @@ describe('Esplora', () => {
     expect(chiamate().at(-1)).toEqual({})
   })
 
+  it('REQ-UI-65 solo il termine finale: con quasi tutte le date ereditate entrano anche quelle, e si possono togliere', async () => {
+    const poche = () => { const e = d.esplorazione(); e.disponibili.documenti = { totale: 9, datati: 2, non_datati: 7, date_ereditate: { origini: { documento: 2, fonte: 5, nessuna: 2 }, ampiezza_media_ereditate_anni: 50 } }
+      e.disponibili.anni_con_ereditate = { min: 1200, max: 1300 }; return e }
+    simulaApi(api as never, risposte({ 'esplora/': poche }))
+    const { wrapper, router } = await monta(EsploraView, {}, '/esplora')
+    const [dal, al] = wrapper.findAll('.campi-periodo input')
+    expect(dal.attributes('placeholder')).toBe('1200')                          // gli anni della linea del tempo sotto
+    const scrivi = async (c: typeof al, v: string) => { await c.setValue(v); await c.trigger('change'); await attendi() }
+    await scrivi(al, '1250')
+    expect(chiamate().at(-1)).toEqual({ al: '1250', date: 'ereditate' })
+    expect(wrapper.find('.ereditate-automatiche').text()).toContain('solo 2 documenti hanno una data propria; altri 5')
+    await scrivi(al, '')                                                        // tutte e due vuote: nessun filtro, com'era prima
+    expect(chiamate().at(-1)).toEqual({})
+    expect(wrapper.find('.ereditate-automatiche').exists()).toBe(false)
+    await scrivi(dal, '1240')
+    expect(chiamate().at(-1)).toEqual({ dal: '1240', date: 'ereditate' })
+    await wrapper.find('.ereditate-automatiche .spiegazione button').trigger('click')
+    await attendi()
+    expect(chiamate().at(-1)).toEqual({ dal: '1240' })
+    await scrivi(al, '1230')                                                    // la scelta di toglierle resta
+    expect(chiamate().at(-1)).toEqual({ dal: '1230', al: '1230' })
+    const prima = chiamate().length
+    await scrivi(al, '12.5')
+    expect(chiamate()).toHaveLength(prima)
+    expect((al.element as HTMLInputElement).value).toBe('1230')
+    wrapper.findComponent({ name: 'TimeLine' }).vm.$emit('anteprima', { dal: 1210, al: null })
+    await flushPromises()
+    expect([dal, al].map(c => (c.element as HTMLInputElement).value)).toEqual(['1210', ''])
+    expect(chiamate()).toHaveLength(prima)                                      // trascinando non si calcola ancora
+    // un indirizzo condiviso dà la rete di chi l'ha condiviso: le ereditate non si aggiungono da sole
+    await router.push('/esplora?al=1250'); await attendi()
+    expect(chiamate().at(-1)).toEqual({ al: '1250' })
+  })
+
   it('REQ-ANA-10 periodo non applicabile senza documenti datati', async () => {
     const senzaDate = d.esplorazione()
     senzaDate.disponibili = { ...senzaDate.disponibili, anni: null, linea_del_tempo: [] }

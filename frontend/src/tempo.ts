@@ -38,6 +38,21 @@ export function intorno(periodo: Finestra, limiti: Finestra): Finestra {
   return dentro(a < da ? limiti : { da, a }, limiti)
 }
 
+/** Un periodo scelto: un estremo vuoto (null) non mette limiti da quel lato; vuoti tutti e due, nessun periodo. */
+export interface Periodo { dal: number | null; al: number | null }
+
+/** Un anno scritto in una casella del periodo. Se scavalca l'altro estremo, l'altro lo segue: mai un periodo al contrario. */
+export function conEstremo(p: Periodo, quale: 'dal' | 'al', anno: number | null): Periodo {
+  const n = { ...p, [quale]: anno }
+  if (n.dal === null || n.al === null || n.dal <= n.al) return n
+  return { dal: anno, al: anno }
+}
+
+/** Il periodo tra due anni dell'arco dei dati: un estremo al bordo dell'arco non è un limite, e la sua casella resta vuota. */
+export function aperto(f: Finestra, limiti: Finestra): Periodo {
+  return { dal: f.da <= limiti.da ? null : f.da, al: f.a >= limiti.a ? null : f.a }
+}
+
 /** Ogni quanti anni scrivere una data perché le scritte non si tocchino. */
 export function passoTacche(pixelPerAnno: number, spazio = 42): number {
   return [1, 2, 5, 10, 20, 50, 100, 200].find(p => p * pixelPerAnno >= spazio) ?? 500

@@ -540,12 +540,14 @@ export function exploreParams(q: ExploreQuery): Record<string, string> {
 export function parseExplore(raw: Record<string, unknown>): ExploreQuery {
   const str = (k: string) => (Array.isArray(raw[k]) ? raw[k][0] : raw[k]) as string | undefined
   const num = (k: string) => { const v = str(k); return v !== undefined && v !== '' && !isNaN(Number(v)) ? Number(v) : null }
+  let dal = num('dal'), al = num('al')
+  if (dal !== null && al !== null && dal > al) [dal, al] = [al, dal]        // come il server: un periodo al contrario si raddrizza
   return {
     fonti: (str('fonti') ?? '').split(',').filter(Boolean).map(Number).filter(n => !isNaN(n)),
     portale: str('portale') ?? '', tipo_fonte: str('tipo_fonte') ?? '', raccolta: str('raccolta') ?? '',
     tipi: (str('tipi') ?? 'person').split(',').filter(Boolean), unita: str('unita') || 'sentence',
     inferenze: ['1', 'true'].includes(str('inferenze') ?? ''),
-    dal: num('dal'), al: num('al'), raggio: num('raggio') ?? 1,
+    dal, al, raggio: num('raggio') ?? 1,
     persone: [...new Set((str('persona') ?? '').split(',').filter(Boolean).map(Number).filter(n => !isNaN(n)))],
     personale: str('vista') === 'personale', ereditate: str('date') === 'ereditate',
     vita: (['possibili', 'note'] as const).find(v => v === str('vita')) ?? '',

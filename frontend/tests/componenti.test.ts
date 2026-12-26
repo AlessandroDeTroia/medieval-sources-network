@@ -279,7 +279,7 @@ describe('Linea del tempo', () => {
     expect(w.emitted('period')!.at(-1)).toEqual([1250, 1253])
     await w.setProps({ dal: null, al: 1251 })
     await w.findAll('g.year')[3].trigger('click', { shiftKey: true })
-    expect(w.emitted('period')!.at(-1)).toEqual([1251, 1253])
+    expect(w.emitted('period')!.at(-1)).toEqual([null, 1253])                    // l'inizio era senza limite e lo resta
   })
 
   it('REQ-ANA-06 menzioni della persona sovrapposte; tacche diradate su periodi lunghi', () => {

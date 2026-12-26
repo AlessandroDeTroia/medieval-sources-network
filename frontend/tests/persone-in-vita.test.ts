@@ -69,12 +69,12 @@ describe('Solo persone in vita', () => {
     simulaApi(api as never, { ...risposte(), 'esplora/': eredi })
     const { wrapper } = await monta(EsploraView, {}, '/esplora?vita=possibili')
     expect(wrapper.text()).toMatch(/chi è citato nei 2\s+documenti senza data resta sempre/)
-    expect(wrapper.find('.vita-cronache').exists()).toBe(false)
+    expect(wrapper.find('.periodo-cronache').exists()).toBe(false)
     const { wrapper: w2, router } = await monta(EsploraView, {}, '/esplora?dal=1265&al=1267&vita=possibili')
     expect(w2.text()).not.toContain('Scegli un periodo')
-    await w2.find('.vita-cronache .spiegazione button').trigger('click')
+    await w2.find('.periodo-cronache .spiegazione button').trigger('click')
     await vi.waitFor(() => expect(router.currentRoute.value.query.date).toBe('ereditate'))
-    await vi.waitFor(() => expect(w2.find('.vita-cronache').exists()).toBe(false))
+    await vi.waitFor(() => expect(w2.find('.periodo-cronache').exists()).toBe(false))
   })
 
   it('REQ-ANA-35 senza periodo né documenti datati si dice che cosa manca; senza date nell\'ambito la scelta non c\'è', async () => {
