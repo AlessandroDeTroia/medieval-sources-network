@@ -1180,6 +1180,7 @@ export const ORIGINI_RELAZIONE: Record<string, string> = {
 
 // ------------------------------------------------------------------ proposte verso Textor (REQ-CON-11, REQ-CON-13)
 export type OrigineTextor = 'citazione' | 'menzione' | 'data' | 'unione' | 'wikidata'
+  | 'marcatura' | 'voce' | 'tipo' | 'relazione' | 'anomalia'
 /** Una voce dell'API delle proposte di Textor, esattamente come partirebbe. */
 export interface VoceVersoTextor {
   type: 'markup' | 'suggestion' | 'correction'; document: string; ref: string; find: string; replace?: string

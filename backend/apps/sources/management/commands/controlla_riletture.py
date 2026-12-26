@@ -75,7 +75,7 @@ class Command(BaseCommand):
 
         self._titolo("Cose già inviate a Textor che nella base non ci sono più")
         righe = []
-        for origine, modello in (("menzione", Mention), ("data", DataNelTesto)):
+        for origine, modello in (("menzione", Mention), ("marcatura", Mention), ("data", DataNelTesto)):
             voci = list(VoceTextor.objects.filter(origine=origine))
             vive = set(modello.objects.filter(pk__in=[v.origine_id for v in voci]).values_list("pk", flat=True))
             righe += [f"{origine} in {v.edizione}: {v.descrizione or v.voce}" for v in voci if v.origine_id not in vive]

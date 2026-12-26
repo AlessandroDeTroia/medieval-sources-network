@@ -72,11 +72,9 @@ def _candidate(ctx, f: dict):
 
 
 def _passo(c) -> dict | None:
-    m = c.menzione
-    seg, a, b = ((m.segment, m.start, m.end) if m else
-                 (c.dati["data"].segmento, c.dati["data"].start, c.dati["data"].end) if "data" in c.dati else (None, 0, 0))
-    if seg is None:
+    if c.dove is None:
         return None
+    seg, a, b = c.dove
     t = seg.text
     i, j = max(0, a - 90), min(len(t), b + 90)
     return {"prima": ("…" if i else "") + t[i:a], "tratto": t[a:b], "dopo": t[b:j] + ("…" if j < len(t) else ""),
@@ -114,8 +112,8 @@ def _scelti(ctx, d) -> list:
 @api_view(["GET"])
 @permission_classes([permissions.IsAdminUser])
 def textor_candidate(request):
-    """Che cosa si può proporre a Textor e non è ancora stato inviato: ``origine`` (citazione, menzione, data, unione,
-    wikidata, anche più d'una), ``fonte``, ``q``; ``inizio`` e ``quante`` (al più 100). Per la pagina, la voce che
+    """Che cosa si può proporre a Textor e non è ancora stato inviato: ``origine`` (una o più di
+    ``verso_textor.ORIGINI``), ``fonte``, ``q``; ``inizio`` e ``quante`` (al più 100). Per la pagina, la voce che
     partirebbe o il perché non può partire."""
     try:
         f = _filtri(request.query_params)

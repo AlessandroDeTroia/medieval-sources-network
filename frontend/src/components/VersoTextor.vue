@@ -19,6 +19,11 @@ const ORIGINI: Record<OrigineTextor, { nome: string; spiega: string }> = {
   data: { nome: 'Date nel testo', spiega: 'date lette nel testo e accettate' },
   unione: { nome: 'Unioni', spiega: 'due voci dello standOff riconosciute come la stessa persona, luogo o gruppo' },
   wikidata: { nome: 'Wikidata', spiega: 'identificazioni con Wikidata che l\'edizione non riporta' },
+  marcatura: { nome: 'Nomi da correggere', spiega: 'nomi che l\'edizione marca, da ricondurre a un\'altra voce o da non marcare' },
+  voce: { nome: 'Voci dell\'indice', spiega: 'voci unite in Revisione e nomi ricondotti a una voce dell\'indice' },
+  tipo: { nome: 'Tipi sbagliati', spiega: 'per esempio un luogo marcato come persona' },
+  relazione: { nome: 'Relazioni', spiega: 'relazioni marcate dall\'edizione, corrette o rifiutate' },
+  anomalia: { nome: 'Segnalazioni', spiega: 'date, marcature e difetti del file segnalati dai controlli e rivisti' },
 }
 const TIPO: Record<string, string> = { markup: 'marcatura', suggestion: 'suggerimento', correction: 'correzione' }
 const ESITO_DTS: Record<string, string> = { confermato: 'ok', diverso: 'critico', 'non verificabile': 'attenzione', 'non verificato': 'attenzione' }
@@ -169,8 +174,8 @@ async function aggiornaStato() {
 <template>
   <section class="card verso-textor" aria-labelledby="verso-textor-titolo">
     <h2 id="verso-textor-titolo"><Send :size="18" aria-hidden="true" /> Proposte verso Textor</h2>
-    <p class="muted">Ciò che il portale ha deciso sulle edizioni di Textor (marcature accettate, nomi convalidati, date, unioni,
-      identificazioni con Wikidata) si può proporre ai curatori di Textor, che decidono se applicarlo. Si sceglie che cosa
+    <p class="muted">Ciò che il portale ha deciso sulle edizioni di Textor (marcature accettate, nomi convalidati o corretti, date,
+      voci dell'indice, identificazioni con Wikidata, segnalazioni) si può proporre ai curatori di Textor, che decidono se applicarlo. Si sceglie che cosa
       inviare, si controlla l'anteprima e si conferma: nulla parte da solo.</p>
     <p v-if="dati && !dati.chiave" class="avviso" role="note">Manca la chiave di Textor: si vedono le candidate e l'anteprima,
       ma per inviare va inserita in <RouterLink :to="{ query: { scheda: 'moduli', modulo: 'connector/textor' } }">Moduli → textor</RouterLink>.</p>

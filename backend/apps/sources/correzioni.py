@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import re
 from collections import Counter, defaultdict
+from dataclasses import dataclass
 
 from django.conf import settings
 from django.db.models import Q
@@ -65,11 +66,22 @@ def _periodo(da, a) -> str:
     return str(da or a or "") if da == a or not (da and a) else f"{da} – {a}"
 
 
+@dataclass
+class Decisione:
+    """Una correzione con ciò che serve a proporla a Textor (``verso_textor``)."""
+    correzione: Correzione
+    #: come si chiama tra le voci inviate a Textor: prima il nome di chi la propone già, per ultimo il suo
+    chiavi: list[tuple[str, int]]
+    segmento: Segment | None = None
+    tratto: tuple[int, int] | None = None
+    documento: int | None = None           # per ciò che riguarda un documento intero
+
+
 class _Raccolta:
-    def __init__(self, v: SourceVersion):
+    def __init__(self, v: SourceVersion, canon: dict[int, int] | None = None):
         self.v, self.slug = v, v.source.slug
-        self.righe: list[tuple[tuple, Correzione]] = []
-        self.canon = _canoniche()
+        self.righe: list[tuple[tuple, Decisione]] = []
+        self.canon = _canoniche() if canon is None else canon
         self.membri: dict[int, set[int]] = defaultdict(set)
         for pk, c in self.canon.items():
             self.membri[c] |= {pk, c}
@@ -99,7 +111,7 @@ class _Raccolta:
         self.chiavi: dict[int, list[str]] = defaultdict(list)
         self.wd: dict[int, dict[str, int]] = defaultdict(dict)
         for pk, eid, schema, valore in ExternalId.objects.filter(
-                entity_id__in=tutte, scheme__in=("source", "wikidata")).order_by("pk").values_list(
+                entity_id__in=tutte, scheme__in=("source", "wikidata"), ignored=False).order_by("pk").values_list(
                 "pk", "entity_id", "scheme", "value"):
             if schema == "source":
                 self.chiavi[eid].append(valore)
@@ -137,7 +149,8 @@ class _Raccolta:
 
     # ---- righe
     def aggiungi(self, tipo: str, cosa: str, numero: int, nell_edizione: str, proposta: str, seg: Segment | None = None,
-                 tratto: tuple[int, int] | None = None, textor: tuple[str, int] | None = None, **altro) -> None:
+                 tratto: tuple[int, int] | None = None, textor: list[tuple[str, int]] | None = None, doc: int | None = None,
+                 **altro) -> None:
         c = Correzione(f"{cosa}:{numero}", tipo, nell_edizione, proposta, **altro)
         if seg is not None:
             c.documento, c.titolo, c.passo = seg.document.xml_id, seg.document.title, self._passo(seg)
@@ -147,10 +160,11 @@ class _Raccolta:
                 i, j = max(0, a - INTORNO), min(len(t), b + INTORNO)
                 c.prima, c.parole, c.dopo = ("…" if i else "") + t[i:a], t[a:b], t[b:j] + ("…" if j < len(t) else "")
                 c.occorrenza = sum(1 for m in re.finditer(f"(?={re.escape(c.parole)})", t) if m.start() <= a)
-        if x := self.inviate.get(textor or (cosa, numero)):
+        chiavi = textor or [(cosa, numero)]
+        if x := next((self.inviate[k] for k in chiavi if k in self.inviate), None):
             c.textor = f"inviata il {_giorno(x.invio.inviato_il)}: {x.esito or 'esito da leggere'}" if x.invio.inviato_il else ""
         posto = (seg.index if seg is not None else -1, tratto[0] if tratto else 0, numero)
-        self.righe.append(((list(TIPI).index(tipo), *posto), c))
+        self.righe.append(((list(TIPI).index(tipo), *posto), Decisione(c, chiavi, seg, tratto, doc)))
 
     @staticmethod
     def _passo(seg: Segment) -> str:
@@ -181,20 +195,21 @@ class _Raccolta:
                 self.aggiungi("marcatura", "citazione" if p else "menzione", p.pk if p else m.pk,
                               nell_edizione or ("non registrato" if base is None else "non marcato"), self.descrivi(m.entity_id), **dove,
                               motivo=(p.motivazione or p.nota) if p else "", decisa_il=_giorno(p.decisa_il) if p else "",
-                              origine="letta da uno studioso e accettata nel portale")
+                              origine="letta da uno studioso e accettata nel portale", textor=None if p else [("marcatura", m.pk)])
             elif del_modulo:
                 if m.status != S.REJECTED:               # rifiutare un'inferenza non tocca l'edizione
                     self.aggiungi("marcatura", "menzione", m.pk, "non marcato", self.descrivi(m.entity_id), **dove,
                                   certezza=CERTEZZE.get(m.cert, ""), origine=f"trovata da {m.resp} e convalidata nel portale")
             elif m.status == S.REJECTED:
                 self.aggiungi("togliere", "menzione", m.pk, f"marcato come {self.descrivi(m.entity_id)}", "togliere la marcatura",
-                              **dove, origine="rivista nel portale")
+                              **dove, origine="rivista nel portale", textor=[("marcatura", m.pk)])
             elif m.status == S.CORRECTED:
                 base, divisa = basi.di(m), m.entity.attrs.get(DIVISA_DA)
                 era = base[0]["label"] if base else self.descrivi(divisa) if divisa else m.source_key or "un'altra voce"
                 motivo, il = self._divisione(m.entity) if divisa and not base else ("", "")
                 self.aggiungi("marcatura", "menzione", m.pk, f"marcato come {era}", self.descrivi(m.entity_id), **dove, motivo=motivo,
-                              decisa_il=il, origine="scheda divisa nel portale: riuniva più persone" if motivo else "corretta nel portale")
+                              decisa_il=il, origine="scheda divisa nel portale: riuniva più persone" if motivo else "corretta nel portale",
+                              textor=[("marcatura", m.pk)])
 
     @staticmethod
     def _divisione(e: Entity) -> tuple[str, str]:
@@ -225,19 +240,17 @@ class _Raccolta:
         return None
 
     def voci(self) -> None:
-        esempi: dict[int, Mention] = {}
-        for m in self._della_fonte().filter(entity_id__in=self.dell_edizione).select_related("segment__document").order_by(
-                "entity_id", "segment__index", "start").distinct("entity_id"):
-            esempi[m.entity_id] = m
+        righe: list[tuple[int, tuple, dict]] = []
+
+        def aggiungi(pk: int, *cosa, **altro) -> None:
+            righe.append((pk, cosa, altro))
         proposte = self._motivi_delle_proposte()
         for pk in sorted(self.dell_edizione):
             e = self.schede.get(pk)
             if e is None:
                 continue
-            m = esempi.get(pk)
-            dove = {"seg": m.segment, "tratto": (m.start, m.end)} if m else {}
             nome = f"{e.label}" + (f" (voce {self.voce(pk)})" if self.voce(pk) else "")
-            self._tipo(e, nome, dove)
+            self._tipo(e, nome, aggiungi)
             gruppo = self.gruppo(pk)
             # la voce che resta: la principale se è dell'indice, altrimenti la prima
             tiene = next((x for x in sorted(gruppo, key=lambda x: (x != self.scheda(pk), x)) if self.voce(x)), None)
@@ -247,30 +260,36 @@ class _Raccolta:
                     comune = {"motivo": motivo, "decisa_il": (d.get("il") or "")[:10], "origine": "schede unite nel portale"}
                     altra = f"{self.schede[tiene].label} (voce {self.voce(tiene)})"
                     if self.voce(pk):
-                        self.aggiungi("unione", "voce", pk, f"{nome} e {altra} sono due voci", f"una voce sola: {altra}", **dove, **comune,
-                                      textor=("unione", d["proposta"]) if d.get("proposta") else None)
+                        aggiungi(pk, "unione", "voce", pk, f"{nome} e {altra} sono due voci", f"una voce sola: {altra}", **comune,
+                                 textor=[*([("unione", d["proposta"])] if d.get("proposta") else []), ("voce", pk)])
                     else:
-                        self.aggiungi("identificazione", "voce", pk, f"{nome}: senza voce dell'indice", altra, **dove, **comune)
+                        aggiungi(pk, "identificazione", "voce", pk, f"{nome}: senza voce dell'indice", altra, **comune)
                 continue
             qid = {q: (x, n) for x in sorted(gruppo) for q, n in self.wd[x].items()}
             if self.wd[pk] or len(qid) != 1:               # già identificata, o identificativi in contrasto
                 continue
             q, (x, n) = next(iter(qid.items()))
             if d := self._deciso(pk, x):
-                self.aggiungi("identificazione", "voce", pk, f"{nome}: senza Wikidata", f"{self.schede[x].label}, https://www.wikidata.org/wiki/{q}",
-                              **dove, motivo=d.get("motivo") or proposte.get(d.get("proposta"), ""), decisa_il=(d.get("il") or "")[:10],
-                              origine="unita nel portale a una scheda già identificata", textor=("wikidata", n))
+                aggiungi(pk, "identificazione", "voce", pk, f"{nome}: senza Wikidata", f"{self.schede[x].label}, https://www.wikidata.org/wiki/{q}",
+                         motivo=d.get("motivo") or proposte.get(d.get("proposta"), ""), decisa_il=(d.get("il") or "")[:10],
+                         origine="unita nel portale a una scheda già identificata", textor=[("wikidata", n)])
+        # il passo d'esempio, il primo in cui l'edizione cita la voce, si legge solo per le righe che ci sono
+        esempi = {m.entity_id: m for m in self._della_fonte().filter(entity_id__in={pk for pk, _, _ in righe}).select_related(
+            "segment__document").order_by("entity_id", "segment__index", "start").distinct("entity_id")} if righe else {}
+        for pk, cosa, altro in righe:
+            m = esempi.get(pk)
+            self.aggiungi(*cosa, **({"seg": m.segment, "tratto": (m.start, m.end)} if m else {}), **altro)
 
     def _motivi_delle_proposte(self) -> dict[int, str]:
         from apps.prosopography.models import Proposta
         ids = {x["proposta"] for e in self.schede.values() for x in e.attrs.get("storia") or [] if x.get("proposta")}
         return {pk: a or b for pk, a, b in Proposta.objects.filter(pk__in=ids).values_list("pk", "motivazione", "nota")}
 
-    def _tipo(self, e: Entity, nome: str, dove: dict) -> None:
+    def _tipo(self, e: Entity, nome: str, aggiungi) -> None:
         cambi = [x for x in e.attrs.get("storia") or [] if x.get("tipo") == "cambia-tipo"]
         if cambi and cambi[0]["da_tipo"] != e.kind:
-            self.aggiungi("tipo", "tipo", e.pk, f"{nome}: {NOMI_TIPI.get(cambi[0]['da_tipo'])}", NOMI_TIPI.get(e.kind, e.kind), **dove,
-                          motivo=cambi[-1].get("motivo") or "", decisa_il=(cambi[-1].get("il") or "")[:10], origine="tipo cambiato nel portale")
+            aggiungi(e.pk, "tipo", "tipo", e.pk, f"{nome}: {NOMI_TIPI.get(cambi[0]['da_tipo'])}", NOMI_TIPI.get(e.kind, e.kind),
+                     motivo=cambi[-1].get("motivo") or "", decisa_il=(cambi[-1].get("il") or "")[:10], origine="tipo cambiato nel portale")
 
     # ---- relazioni e anomalie
     def relazioni(self, riviste: dict[str, Anomaly]) -> None:
@@ -308,22 +327,23 @@ class _Raccolta:
                 proposta = "voci distinte: il rinvio o l'identificativo in comune va corretto"
             else:
                 proposta = "la marcatura non regge: da rivedere"
-            seg = tratto = None
+            seg = tratto = documento = None
             if ogg["tipo"] == "documento":
                 doc = Document.objects.get(pk=ogg["ids"][0])
                 letta = doc.attrs.get("date_originali") or [doc.date_not_before, doc.date_not_after]
                 detto += f" Data nell'edizione: {_periodo(*letta)}." if any(letta) else ""
                 comune |= {"documento": doc.xml_id, "titolo": doc.title}
+                documento = doc.pk
             elif ogg["ids"]:
                 m = self._della_fonte().filter(entity_id__in=ogg["ids"]).select_related("segment__document").order_by("segment__index", "start").first()
                 seg, tratto = (m.segment, (m.start, m.end)) if m else (None, None)
-            self.aggiungi("segnalazione", "anomalia", a.pk, detto, proposta, seg, tratto, **comune)
+            self.aggiungi("segnalazione", "anomalia", a.pk, detto, proposta, seg, tratto, doc=documento, **comune)
 
 
-def raccogli(v: SourceVersion) -> tuple[list[Correzione], int]:
-    """Le correzioni di una versione, nell'ordine di lettura, e quante decisioni restano fuori perché in conflitto con la
-    fonte aggiornata."""
-    r = _Raccolta(v)
+def decisioni(v: SourceVersion, canon: dict[int, int] | None = None) -> tuple[list[Decisione], int]:
+    """Le correzioni di una versione, nell'ordine di lettura, e quante restano fuori perché in conflitto con la fonte
+    aggiornata. ``canon``: le schede unite, se chi chiama le ha già lette."""
+    r = _Raccolta(v, canon)
     r._carica_schede()
     r.nomi()
     r.date()
@@ -331,7 +351,13 @@ def raccogli(v: SourceVersion) -> tuple[list[Correzione], int]:
     r.relazioni({a.target: a for a in Anomaly.objects.filter(target__startswith="fattoide-", decision=D.REJECT,
                                                              decision_status=Anomaly.DecisionStatus.REVIEWED).order_by("pk")})
     r.anomalie()
-    return [c for _, c in sorted(r.righe, key=lambda x: x[0])], r.sospese
+    return [d for _, d in sorted(r.righe, key=lambda x: x[0])], r.sospese
+
+
+def raccogli(v: SourceVersion) -> tuple[list[Correzione], int]:
+    """Come ``decisioni``, solo ciò che va nel file."""
+    righe, sospese = decisioni(v)
+    return [d.correzione for d in righe], sospese
 
 
 def _versione(fonte: Source) -> SourceVersion:
