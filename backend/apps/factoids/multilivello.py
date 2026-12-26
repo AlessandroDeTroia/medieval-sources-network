@@ -302,6 +302,8 @@ def decidi(f: Factoid, utente, esito: str, nota: str, tipo: str | None = None) -
         f.sign = _segno(rt)
     f.status, f.nota, f.decisa_da, f.decisa_il = esito, nota, utente, timezone.now()
     f.save(update_fields=["status", "nota", "decisa_da", "decisa_il", "relation_type", "tipo_proposto", "sign"])
+    from apps.sources.conflitti import chiudi_superati
+    chiudi_superati(utente, nota, fattoide=f)
     _invalida()
     return f
 

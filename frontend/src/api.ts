@@ -1067,6 +1067,8 @@ export interface PaginaCoda { totale: number; inizio: number; quante: number; pe
 export interface EsitoCoda {
   decise: string[]; errori: { voce: string; errore: string }[]
   per_tipo: Partial<Record<TipoVoce, { decise: number; saltate: number }>>; prova: boolean
+  /** conflitti chiusi da sé, perché ciò che si è deciso li ha messi a posto (REQ-AGG-05) */
+  chiuse?: string[]
 }
 /** Il tratto e la data giusti, dati da chi decide (REQ-UI-41). */
 export interface DataCorretta { start: number; end: number; da: string; a: string }

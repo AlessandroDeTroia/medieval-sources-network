@@ -171,12 +171,6 @@ def _a_blocchi(valori, quanti: int = A_BLOCCHI):
         yield valori[i:i + quanti]
 
 
-def _fuori(d: DataNelTesto, periodo: tuple) -> bool:
-    """La data del passo sta tutta fuori dal periodo del documento? Senza periodo non si può dire."""
-    da, a = periodo
-    return bool((da and d.not_after < da) or (a and d.not_before > a))
-
-
 def _periodo(periodo: tuple) -> str:
     da, a = (str(x) if x else "" for x in periodo)
     return (da if da == a else f"{da} – {a}") if da or a else "senza data"
@@ -244,6 +238,8 @@ class _Trasferimento:
                 c.save(update_fields=["segmento", "start", "end", "fonte_ora"])
         self.sciolti = {(s, i, j, self._scheda(d["schede"][0])) for s, i, j, d in qui.exclude(
             stato=Conflitto.Stato.APERTO).values_list("segmento", "start", "end", "decisione")}
+        self.relazioni_sciolte = dict(Conflitto.objects.filter(versione=self.a, tipo=Conflitto.Tipo.RELAZIONE).exclude(
+            stato=Conflitto.Stato.APERTO).order_by("decisa_il").values_list("fattoide", "decisa_il"))
 
     def _conflitto(self, m: Mention, p: Passo, tratto, caso: str, vale: str, prima: list | None, ora: list[Mention]) -> str:
         """La fonte ha cambiato ciò che qualcuno aveva deciso su una menzione; dice che ne è della decisione."""
@@ -515,7 +511,8 @@ class _Trasferimento:
         for m in self.menzioni_nuove[p.pk]:
             qui[self._scheda(m.entity_id)].append(m)
         schede = [self._scheda(x) for x in (f.subject_id, f.obj_id) if x]
-        sparite = [m for e in schede if e in citate and e not in qui for m in citate[e]]
+        # conta solo ciò che marcava la fonte: le menzioni dei moduli e delle proposte accettate tornano sul passo più tardi
+        sparite = [m for e in schede if e in citate and e not in qui for m in citate[e] if conflitti.della_fonte(m)]
         if sparite:
             if f.status == ReviewStatus.REJECTED:          # non dice più nemmeno le schede: il rifiuto resta e basta
                 return None
@@ -572,6 +569,9 @@ class _Trasferimento:
             if x is not None:
                 nate[f.pk] = x.pk
                 # vale la decisione più recente: chi ha già deciso di nuovo sulla versione nuova non si tocca
+                sciolta = self.relazioni_sciolte.get(x.pk)       # seguita la fonte, può essere tornata da rivedere
+                if sciolta and not (f.decisa_il and f.decisa_il > sciolta):
+                    continue
                 if x.status == ReviewStatus.UNREVIEWED or (f.decisa_il and x.decisa_il and f.decisa_il > x.decisa_il):
                     for c, v in campi.items():
                         setattr(x, c, v)
@@ -680,7 +680,7 @@ class _Trasferimento:
                     periodi[p.documento] = Document.objects.values_list("date_not_before", "date_not_after").get(pk=p.documento)
                 prima, ora = (documento.date_not_before, documento.date_not_after), periodi[p.documento]
                 aperto = self.di_data.get(vecchia)
-                if _fuori(d, ora) and (aperto is not None or (ora != prima and not _fuori(d, prima))):
+                if conflitti.fuori(d, ora) and (aperto is not None or (ora != prima and not conflitti.fuori(d, prima))):
                     conflitti.apri(
                         versione=self.a, dalla_versione=self.da, tipo=Conflitto.Tipo.DATA, caso=Conflitto.Caso.DATA_DOCUMENTO,
                         segmento_id=p.pk, data=d, passo_prima=passo_prima, vale=Conflitto.Vale.DECISIONE,
@@ -825,6 +825,7 @@ def riporta(da: SourceVersion, a: SourceVersion) -> dict:
     esito = _Trasferimento(da, a, Document.objects.filter(version=da), Document.objects.filter(version=a), copia=True,
                            in_uso=usata).esegui()
     fatto = mirata.moduli(da, a)
+    conflitti.chiudi_superati(versione=a)
     a.meta = {**(a.meta or {}), "lavoro_riportato": {"da": da.pk, **esito}, "mirata": fatto}
     a.save(update_fields=["meta"])
     invalida(versioni=[a.pk])

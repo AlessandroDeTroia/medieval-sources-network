@@ -47,6 +47,7 @@ from apps.prosopography.models import DatoEsterno, Entity, Proposta
 from apps.prosopography.vista import Vista, applica_proposta
 from apps.prosopography.wikidata import decidi as decidi_dato
 from apps.sources.concordanze import decidi as decidi_concordanza
+from apps.sources.conflitti import chiudi_superati
 from apps.sources.conflitti import decidi as decidi_conflitto
 from apps.sources.models import Concordanza, DataNelTesto
 from apps.sources.non_marcate import decidi_data, leggi_correzione
@@ -71,7 +72,7 @@ MOTIVO_SEMPRE = frozenset({"conflitto", "data", "wikidata", "concordanza"})
 _STATI_FATTOIDE = {"attesa": [ReviewStatus.UNREVIEWED, ReviewStatus.DEFERRED], "rifiutata": [ReviewStatus.REJECTED],
                    "accettata": [ReviewStatus.VALIDATED, ReviewStatus.CORRECTED]}
 _STATI_DI = {
-    "conflitto": {"attesa": [Conflitto.Stato.APERTO], "accettata": [Conflitto.Stato.TENUTA],
+    "conflitto": {"attesa": [Conflitto.Stato.APERTO], "accettata": [Conflitto.Stato.TENUTA, Conflitto.Stato.ALTROVE],
                   "rifiutata": [Conflitto.Stato.SEGUITA]},
     "scheda": {"attesa": [Proposta.Stato.IN_ATTESA], "accettata": [Proposta.Stato.ACCETTATA],
                "rifiutata": [Proposta.Stato.RIFIUTATA]},
@@ -385,6 +386,7 @@ class Decisione:
         errori: list[dict] = []
         per_tipo: dict[str, dict[str, int]] = {}
         relazioni_cambiate = False
+        conflitti_aperti = set() if prova else _conflitti_aperti()
         for tipo in TIPI:
             ids = per.get(tipo)
             if not ids:
@@ -440,7 +442,9 @@ class Decisione:
                 decise.append(chiave(tipo, pk))
         if relazioni_cambiate and not prova:
             multilivello._invalida()
-        return {"decise": decise, "errori": errori, "per_tipo": per_tipo, "prova": prova}
+        # rimesso a posto un punto se ne chiudono altri, che non sono tra le voci decise: chi guarda l'elenco li vede uscire
+        chiuse = {chiave("conflitto", pk) for pk in conflitti_aperti - _conflitti_aperti()} - set(decise) if conflitti_aperti else ()
+        return {"decise": decise, "errori": errori, "per_tipo": per_tipo, "prova": prova, "chiuse": sorted(chiuse)}
 
     def _uno(self, tipo: str, o) -> None:
         accetta = self.esito == "accetta"
@@ -491,7 +495,12 @@ class Decisione:
             campi["valore_proposto"] = Case(When(valore_proposto="", then=F(attributi.campo(tipo))), default=F("valore_proposto"))
         with transaction.atomic():
             Factoid.objects.filter(pk__in=buone, status__in=_STATI_FATTOIDE["attesa"]).update(**campi)
+            chiudi_superati(self.utente, self.motivazione, fattoide__in=buone)
         return tipo == "relazione"                   # partecipazioni e titoli non entrano nelle reti
+
+
+def _conflitti_aperti() -> set[int]:
+    return set(Conflitto.objects.filter(stato=Conflitto.Stato.APERTO).values_list("pk", flat=True))
 
 
 def scelte_dai_filtri(f: Filtri, utente) -> dict[str, list[int]]:

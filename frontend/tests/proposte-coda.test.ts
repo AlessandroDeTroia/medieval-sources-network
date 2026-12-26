@@ -311,6 +311,18 @@ describe('Una casella sola per proposte e relazioni (REQ-UI-36)', () => {
     expect(pr.descrivi({ conflitti: 2, schede: 0, citazioni: 0, date: 0, totale: 2 })).toBe('2 proposte da decidere: 2 di decisioni in conflitto con la fonte')
   })
 
+  it('REQ-AGG-05 deciso un conflitto escono anche quelli che la decisione ha messo a posto', async () => {
+    const altro = (id: number): api.VoceCoda => ({ ...structuredClone(CONFLITTO), voce: `conflitto:${id}`, id,
+      dettaglio: { ...CONFLITTO.dettaglio as api.Conflitto, id, descrizione: `conflitto ${id}` } })
+    tutte = [structuredClone(CONFLITTO), altro(5), altro(6)]
+    const { wrapper } = await monta(ProposteCoda, {}, AMM)
+    await wrapper.find('.lato-dettaglio textarea').setValue('è lui')
+    post.mockResolvedValueOnce({ ...esito(['conflitto:4']), chiuse: ['conflitto:5', 'conflitto:99'] })      // la 99 non è nell'elenco
+    await pulsante(wrapper, 'Tieni la decisione')!.trigger('click'); await attendi()
+    expect(wrapper.findAll('.tipi .tipo')[1].text()).toBe('Conflitti 1')
+    expect(aperta(wrapper)).toBe('conflitto 6')
+  })
+
   it('REQ-ARR-21 gli archivi esterni si filtrano per dato, nell\'indirizzo e nella richiesta', async () => {
     const { wrapper, router } = await monta(ProposteCoda, {}, `${AMM}&tipi=wikidata`)
     const dato = wrapper.findAll('.filtri label').find(l => l.text().startsWith('Dato'))!.find('select')

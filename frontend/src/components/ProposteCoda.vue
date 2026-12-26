@@ -146,13 +146,14 @@ async function decidiUna(v: VoceCoda, d: { esito: EsitoVoce; motivazione: string
     if (r.errori.length) { erroreVoce.value = r.errori[0].errore; return }
     const titolo = titoloVoce(v)
     avviso.value = `${fatto(v.tipo, d.esito)}: ${titolo}`
-    dopoDecisione([v.voce], v.voce)
+    dopoDecisione([v.voce], v.voce, r.chiuse)
   } catch (e) { erroreVoce.value = (e as Error).message } finally { inCorso.value = '' }
 }
 /** Le voci decise escono dall'elenco «da decidere» e si apre la seguente; con gli altri stati si ricarica. */
-function dopoDecisione(decise: string[], corrente?: string) {
+function dopoDecisione(decise: string[], corrente?: string, chiuse: string[] = []) {
   void aggiornaDaDecidere()
-  const via = new Set(decise)
+  // i conflitti chiusi da sé escono con la voce decisa, se sono in questo elenco
+  const via = new Set([...decise, ...chiuse.filter(k => voci.value.some(v => v.voce === k))])
   const i = corrente ? voci.value.findIndex(x => x.voce === corrente) : -1
   if (filtri.value.stato === 'attesa') {
     for (const v of voci.value) if (via.has(v.voce)) perTipo.value[v.tipo] = Math.max(0, (perTipo.value[v.tipo] ?? 1) - 1)
@@ -273,7 +274,7 @@ async function conferma() {
     tutteDeiFiltri.value = false
     scelte.value = new Set([...scelte.value].filter(k => rimaste.has(k)))   // restano scelte quelle non decise
     insieme.motivazione = ''
-    if (tutte) { void aggiornaDaDecidere(); void carica() } else dopoDecisione(r.decise, r.decise.includes(apertaChiave.value) ? apertaChiave.value : undefined)
+    if (tutte) { void aggiornaDaDecidere(); void carica() } else dopoDecisione(r.decise, r.decise.includes(apertaChiave.value) ? apertaChiave.value : undefined, r.chiuse)
   } catch (e) { erroreInsieme.value = (e as Error).message } finally { inCorso.value = '' }
 }
 const NOME_ESITO = computed<Record<EsitoVoce, string>>(() => soloConflitti.value

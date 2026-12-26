@@ -169,6 +169,8 @@ def decidi(p: PropostaMenzione, amministratore, accetta: bool, motivazione: str 
             p.entita = principale(p.entita)
         p.segmento = segmento
         p.menzione_creata, p.sostituite = _marca(p, segmento, amministratore.get_username())
+        from apps.sources.conflitti import chiudi_superati
+        chiudi_superati(amministratore, motivazione, segmento=segmento)      # il punto è a posto: niente più da scegliere
         transaction.on_commit(invalida)              # menzioni cambiate: reti e schede si ricalcolano
     p.stato = PropostaMenzione.Stato.ACCETTATA if accetta else PropostaMenzione.Stato.RIFIUTATA
     p.motivazione = motivazione

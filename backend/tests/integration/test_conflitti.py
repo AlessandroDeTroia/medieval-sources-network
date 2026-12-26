@@ -337,3 +337,163 @@ def test_i_conflitti_si_sciolgono_dalla_casella(v, nuova, fonte, amministratore,
     assert fatto["decise"] == [voce["voce"]] and stato(menzione(w)) == ("Iacopo", ReviewStatus.CORRECTED)
     decisa = client_amministratore.get(CODA, {"tipi": "conflitto", "stato": "accettata"}).json()["risultati"][0]
     assert (decisa["stato_proprio"], decisa["motivazione"], decisa["decisa_da"]) == ("tenuta la decisione", "è lui", "admin")
+
+
+# ------------------------------------------------------------------ messi a posto da un'altra parte
+def aperti():
+    return list(Conflitto.objects.filter(stato="da decidere").values_list("tipo", "caso"))
+
+
+@pytest.mark.req("REQ-AGG-05", "REQ-MOD-13")
+def test_marcato_di_nuovo_dal_lettore_il_conflitto_si_chiude(v, nuova, amministratore):
+    convalida(v)
+    w = nuova(ALTRO)
+    marca(w, amministratore, "Iacobi", "Corradino")                         # né la decisione né la fonte
+    c = Conflitto.objects.get()
+    assert (c.stato, c.decisa_da) == ("risolto altrove", amministratore) and "letto così" in c.motivazione
+    conservazione.riporta(v, w)
+    rielabora_versione(w, completa=True)
+    assert stato(menzione(w)) == ("Corradino", ReviewStatus.VALIDATED) and Conflitto.objects.count() == 1
+
+
+@pytest.mark.req("REQ-AGG-05", "REQ-MOD-13")
+def test_corretta_di_nuovo_una_correzione_il_conflitto_non_torna(v, nuova, amministratore):
+    marca(v, amministratore, "Iacobi", "Corradino")
+    w = nuova(ALTRO)
+    marca(w, amministratore, "Iacobi", "Riccardo de Trentenaria")
+    assert not aperti()
+    rielabora_versione(w, completa=True)
+    assert stato(menzione(w)) == ("Riccardo de Trentenaria", ReviewStatus.VALIDATED) and not aperti()
+    x = nuova(ALTRO, nome="terza")
+    assert stato(menzione(x)) == ("Riccardo de Trentenaria", ReviewStatus.VALIDATED) and not aperti()
+
+
+@pytest.mark.req("REQ-AGG-05")
+def test_altre_marcature_del_passo_non_chiudono_il_conflitto(v, nuova, amministratore):
+    convalida(v)
+    w = nuova(ALTRO)
+    m = menzione(w)
+    altra = next(p for p in m.segment.text.split() if len(p) > 4 and p.isalpha() and p != "Iacobi"
+                 and not m.segment.mentions.filter(surface__contains=p).exists())
+    marca(w, amministratore, altra, "Corradino")
+    assert aperti() == [("menzione", "altra_scheda")]
+
+
+@pytest.mark.req("REQ-AGG-05", "REQ-ARR-28")
+def test_unite_le_due_schede_non_c_e_piu_nulla_da_scegliere(v, nuova):
+    from apps.prosopography.unioni import unisci
+    convalida(v)
+    w = nuova(ALTRO)
+    unisci(scheda("Riccardo de Trentenaria"), scheda("Corradino"), "admin", "altre due")
+    assert aperti()
+    unisci(scheda("Iacopo"), scheda("Corrado Capece"), "admin", "la stessa persona")
+    c = Conflitto.objects.get()
+    assert c.stato == "risolto altrove" and "la stessa persona" in c.motivazione
+    assert menzione(w).status == ReviewStatus.VALIDATED                     # la convalida vale di nuovo
+
+
+@pytest.mark.req("REQ-AGG-05", "REQ-ARR-17")
+@pytest.mark.parametrize("dove", ["scheda", "revisione", "nome"])
+def test_messa_a_posto_la_relazione_il_conflitto_si_chiude(v, nuova, amministratore, dove):
+    from apps.factoids import multilivello as ml
+    trova = lambda ver: Factoid.objects.get(segment__document__version=ver, kind="relazione", obj__label="Manfredi di Svevia")
+    ml.decidi(trova(v), amministratore, "convalidato", "chiaro")
+    w = nuova(('key="Manfredi di Svevia" ref="#persona-1">Manfredi', 'key="Corradino" ref="#persona-4">Manfredi'))
+    assert aperti() == [("relazione", "schede_del_passo")]
+    if dove == "scheda":
+        ml.decidi(trova(w), amministratore, "rifiutato", "non più")
+    elif dove == "revisione":
+        from apps.quality.effetti import decidi as decidi_anomalia
+        a = Anomaly.objects.create(version=w, rule="x", key="x|f", target=f"fattoide-{trova(w).pk}", level="edizione", severity="media",
+                                   message="x", code="A1", decision="accettare")
+        decidi_anomalia(a, "rifiutare", "non regge", amministratore)
+    else:
+        f = trova(w)
+        m = f.segment.mentions.get(entity=scheda("Corradino"))
+        decidi_proposta(proponi(amministratore, f.segment, m.start, m.end, scheda("Manfredi di Svevia")), amministratore, True, "è lui")
+    assert not aperti() and Conflitto.objects.get().stato == "risolto altrove"
+
+
+@pytest.mark.req("REQ-AGG-05")
+def test_la_data_del_documento_messa_da_parte_chiude_il_conflitto(v, fonte, studioso, amministratore):
+    from apps.quality.effetti import decidi as decidi_anomalia
+    def versione_con(anno, impronta):
+        ver = SourceVersion.objects.create(source=fonte, sha256=impronta, file_path=impronta, outcome="accettato")
+        d = Document.objects.create(version=ver, xml_id="d", date_not_before=date(anno, 1, 1), date_not_after=date(anno, 12, 31))
+        return ver, Segment.objects.create(document=d, index=0, text="Actum anno quinquagesimo quarto")
+    a, s = versione_con(1254, "a")
+    DataNelTesto.objects.create(segmento=s, start=6, end=31, testo="anno quinquagesimo quarto", not_before=date(1254, 1, 1),
+                                not_after=date(1254, 12, 31), precisione="anno", certezza="high", resp="x", stato="accettata",
+                                motivazione="letta", decisa_da=studioso)
+    b, _ = versione_con(1266, "b")
+    conservazione.riporta(a, b)
+    assert aperti() == [("data", "data_documento")]
+    x = Anomaly.objects.create(version=b, rule="indizione_discordante", key="indizione_discordante|d", target="d", level="edizione",
+                               severity="media", message="x", code="A1", decision="accettare")
+    decidi_anomalia(x, "rifiutare", "anno sbagliato", amministratore)
+    assert not aperti()
+
+
+# ------------------------------------------------------------------ una rilettura non ne inventa e non li riapre
+@pytest.mark.req("REQ-AGG-05", "REQ-ARR-17")
+@pytest.mark.parametrize("da", ["proposta", "modulo"])
+def test_una_relazione_su_un_nome_aggiunto_dal_portale_non_e_un_conflitto(v, nuova, amministratore, da):
+    """Difetto del 26 dicembre 2026: il nome torna sul passo dopo le relazioni, e a ogni rilettura sembrava sparito."""
+    from apps.factoids import multilivello as ml
+    if da == "proposta":
+        marca(v, amministratore, "Iacobi", "Corradino")
+    else:
+        Mention.objects.filter(pk=menzione(v).pk).update(entity=scheda("Corradino"), provenance=Provenance.INFERENCE, resp="rfm.coref prova v1")
+    m = menzione(v)
+    f = ml.aggiungi(amministratore, m.segment_id, m.entity_id, scheda("Manfredi di Svevia").pk, "fratello-di", "high", "letta")
+    rielabora_versione(v, completa=True)
+    f.refresh_from_db()
+    assert f.status == ReviewStatus.VALIDATED and not Conflitto.objects.exists()
+    nuova(nome="uguale")
+    assert not Conflitto.objects.exists()
+
+
+@pytest.mark.req("REQ-AGG-05", "REQ-ARR-17")
+def test_una_relazione_tornata_da_rivedere_non_riapre_il_conflitto(v, nuova, amministratore):
+    from apps.factoids import multilivello as ml
+    f = Factoid.objects.get(relation_type__code="fratello-di")
+    ml.decidi(f, amministratore, "rifiutato", "non è lui")
+    w = nuova((" frater ", " filius "), nome="testo")
+    decidi(Conflitto.objects.get(), amministratore, False, "si rivede")
+    conservazione.riporta(v, w)
+    assert Factoid.objects.get(segment__document__version=w, relation_type__code="fratello-di").status == ReviewStatus.UNREVIEWED
+    assert Conflitto.objects.count() == 1
+    ml.decidi(f, amministratore, "convalidato", "ripensandoci")              # una decisione più recente passa ancora
+    conservazione.riporta(v, w)
+    assert Factoid.objects.get(segment__document__version=w, relation_type__code="fratello-di").status == ReviewStatus.VALIDATED
+
+
+@pytest.mark.req("REQ-AGG-05", "REQ-UI-36")
+def test_la_casella_dice_quali_altri_conflitti_si_sono_chiusi(v, nuova, amministratore, client_amministratore):
+    from apps.factoids import multilivello as ml
+    f = Factoid.objects.get(segment__document__version=v, kind="relazione", obj__label="Manfredi di Svevia")
+    ml.decidi(f, amministratore, "convalidato", "chiaro")
+    convalida(v, parole="Manfredi")
+    nuova(('key="Manfredi di Svevia" ref="#persona-1">Manfredi', 'key="Corradino" ref="#persona-4">Manfredi'))
+    m, r = Conflitto.objects.get(tipo="menzione"), Conflitto.objects.get(tipo="relazione")
+    corpo = {"voci": [f"conflitto:{m.pk}"], "esito": "accetta", "motivazione": "è Manfredi"}
+    assert client_amministratore.post(DECIDI, {**corpo, "anteprima": True}, format="json").json()["chiuse"] == []
+    fatto = client_amministratore.post(DECIDI, corpo, format="json").json()
+    assert fatto["decise"] == [f"conflitto:{m.pk}"] and fatto["chiuse"] == [f"conflitto:{r.pk}"]
+    assert client_amministratore.get(CODA, {"tipi": "conflitto"}).json()["totale"] == 0
+    assert client_amministratore.get(CODA, {"tipi": "conflitto", "stato": "accettata"}).json()["totale"] == 2
+
+
+@pytest.mark.req("REQ-AGG-05")
+def test_la_migrazione_chiude_quelli_gia_a_posto_e_lascia_gli_altri(v, nuova):
+    from importlib import import_module
+
+    from django.apps import apps
+    convalida(v)
+    w = nuova(ALTRO)
+    migra = import_module("apps.factoids.migrations.0012_conflitti_risolti_altrove").chiudi_quelli_a_posto
+    migra(apps, None)
+    assert aperti()
+    Mention.objects.filter(pk=menzione(w).pk).update(entity=scheda("Iacopo"), status=ReviewStatus.CORRECTED)
+    migra(apps, None)
+    assert not aperti()

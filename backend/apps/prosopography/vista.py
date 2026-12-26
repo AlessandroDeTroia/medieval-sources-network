@@ -239,6 +239,10 @@ def applica_proposta(proposta: Proposta, amministratore, accetta: bool, motivazi
                        "da": proposta.autore.get_username(), "accettata_da": amministratore.get_username(),
                        "il": timezone.now().isoformat(timespec="seconds")})
         e.save()
+        if proposta.tipo == "unisci":
+            from apps.factoids.citazioni import principale
+            from apps.sources.conflitti import schede_unite
+            schede_unite(principale(e), motivazione or proposta.nota)
         DecisionePersonale.objects.filter(utente=proposta.autore, entita=e, tipo=proposta.tipo,
                                           bersaglio=proposta.bersaglio).delete()
     proposta.stato = Proposta.Stato.ACCETTATA if accetta else Proposta.Stato.RIFIUTATA
