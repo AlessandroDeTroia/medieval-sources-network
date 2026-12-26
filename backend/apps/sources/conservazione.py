@@ -608,6 +608,7 @@ class _Trasferimento:
             a.evidence = {**(a.evidence or {}), "fattoide": nuovo}
             if not Anomaly.objects.filter(version=a.version_id, key=a.key).exists():
                 a.save(force_insert=True)
+        self._voci("relazione", nate)
 
     # ---- indizi delle appartenenze (REQ-MOD-04)
     def indizi(self) -> None:
@@ -765,9 +766,21 @@ class _Trasferimento:
                     origine=origine, origine_id=nuovo, edizione=v.edizione).exists():
                 VoceTextor.objects.filter(pk=v.pk).update(origine_id=nuovo)
 
+    def _voci_delle_anomalie(self) -> None:
+        """Le anomalie si ritrovano per chiave: la versione nuova ha già le sue, con le decisioni ereditate."""
+        from apps.quality.models import Anomaly
+        if not self.copia:                                     # in una rilettura le righe sono le stesse
+            return
+        inviate = VoceTextor.objects.filter(origine="anomalia").values("origine_id")
+        vecchie = dict(Anomaly.objects.filter(version=self.da, pk__in=inviate).values_list("key", "pk"))
+        self._voci("anomalia", {vecchie[k]: pk for k, pk in Anomaly.objects.filter(
+            version=self.a, key__in=list(vecchie)).values_list("key", "pk")})
+
     def esegui(self) -> dict:
+        self._voci_delle_anomalie()
         self.menzioni()
         self._voci("menzione", self.menzioni_di)
+        self._voci("marcatura", self.menzioni_di)
         self.relazioni()
         self.indizi()
         self.date()

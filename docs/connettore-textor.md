@@ -180,7 +180,7 @@ proposte di prova.
 ### Le proposte dal portale (REQ-CON-11)
 
 Nella pagina **Amministrazione**, scheda **«Verso Textor»** (solo amministratori), sono elencate le candidate:
-ciò che il portale ha deciso sulle edizioni di Textor in uso e non ha ancora inviato. Sono di cinque tipi.
+ciò che il portale ha deciso sulle edizioni di Textor in uso e non ha ancora inviato. Sono di dieci tipi.
 
 | Nel portale | Verso Textor |
 | --- | --- |
@@ -190,7 +190,22 @@ ciò che il portale ha deciso sulle edizioni di Textor in uso e non ha ancora in
 | data nel testo accettata (REQ-ARR-32) | `suggestion`, con l'intervallo, la clausola e l'esito dell'indizione |
 | unione accettata di due voci dello `standOff` | `suggestion` sul primo passo della prima, con i due `@xml:id` |
 | identificazione con Wikidata di una voce dello `standOff`, se l'edizione non la riporta già | `suggestion` |
+| nome che l'edizione marca, ricondotto a un'altra scheda o rifiutato | `suggestion` sul passo |
+| voci dell'indice unite in Revisione, senza una proposta; nomi senza voce ricondotti a una voce | `suggestion` su un passo d'esempio |
+| voce del tipo sbagliato, per esempio un luogo marcato come persona | `suggestion` su un passo d'esempio |
+| relazione marcata dall'edizione, corretta o rifiutata (REQ-ARR-17) | `suggestion` sul passo |
+| segnalazione dei controlli, rivista (data di un documento, marcatura sospetta, difetto del file) | `suggestion` sul passo, o sul primo passo del documento |
 | correzione del testo | nessuna: il portale non modifica il testo delle fonti (REQ-CON-04) |
+
+Le ultime cinque righe della tabella, prima della correzione del testo, sono le stesse decisioni del file
+[per i curatori](correzioni-curatori.md) (REQ-ARR-06): entra ciò che gli altri tipi non propongono già, e ciò che si invia è
+segnato nel file con l'esito. Partono sempre come suggerimento con la nota (che cosa dice l'edizione, la proposta, il
+motivo), senza `find` né `replace`: decidono i curatori come cambiare il TEI. Ciò che riguarda l'edizione intera, come i
+metadati mancanti, non ha un passo; la documentazione di Textor non dice se `ref` si può omettere, quindi la riga resta
+nell'elenco ma non si può scegliere, e si manda con il file.
+
+Non si propone ciò che non vale più: un'unione accettata e poi annullata, una marcatura accettata e poi rifiutata, una
+decisione in conflitto con la fonte aggiornata (REQ-AGG-05), finché non si scioglie.
 
 Per una marcatura, `find` è il **TEI dell'unità**, non il testo piano del portale: si prende dall'originale importato
 e si scrive con le entità XML (`&amp;`). `occurrence` conta le volte che `find` compare nel TEI dell'unità prima del
@@ -222,7 +237,9 @@ identificativi Wikidata e le unioni tra schede; non una lettura per scheda. Sull
 query e 5,8 s a 12 query e 0,05 s, con le stesse candidate. Su una base di prova con 20 edizioni sintetiche e
 24.000 schede si passa da 9.000 query e 31 s a 11 query e 0,25 s. Prima, su una base più grande o su un server più
 lento, la pagina poteva superare il tempo massimo di una richiesta (120 secondi) e restare su «Carico…». La
-citazione di una riga si cerca solo quando la riga si mostra o si invia.
+citazione di una riga si cerca solo quando la riga si mostra o si invia. I tipi che vengono dalle correzioni per i curatori
+si leggono edizione per edizione: su 20 edizioni sintetiche con 24.000 schede e 120.000 menzioni l'elenco passa da 0,13 a
+1,6 s (26 dicembre 2026, base di prova).
 
 ### L'esito delle proposte (REQ-CON-13)
 

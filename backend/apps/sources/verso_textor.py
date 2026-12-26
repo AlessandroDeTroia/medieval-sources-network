@@ -7,7 +7,15 @@ Che cosa si può proporre, sempre dopo la decisione di un amministratore del por
 - ``menzione``: un nome non marcato trovato da un modulo (inferenza) e convalidato;
 - ``data``: una data scritta nel testo e accettata (REQ-ARR-32);
 - ``unione``: due voci dello ``standOff`` della stessa edizione ricondotte a una sola scheda (REQ-MOD-10);
-- ``wikidata``: una scheda identificata con un elemento di Wikidata che lo ``standOff`` dell'edizione non riporta.
+- ``wikidata``: una scheda identificata con un elemento di Wikidata che lo ``standOff`` dell'edizione non riporta;
+- ``marcatura``: un nome che l'edizione marca, ricondotto a un'altra scheda o da non marcare;
+- ``voce``: una voce dell'indice unita a un'altra in Revisione, o un nome senza voce che ne ha trovata una;
+- ``tipo``: una voce del tipo sbagliato;
+- ``relazione``: una relazione marcata dall'edizione, corretta o rifiutata (REQ-ARR-17);
+- ``anomalia``: una segnalazione dei controlli, rivista, su una data, una marcatura o un difetto del file.
+
+Le ultime cinque vengono dalle correzioni per i curatori (``apps.sources.correzioni``, REQ-ARR-06) e sono sempre
+suggerimenti: ci entra ciò che le prime cinque non propongono già.
 
 Le prime due diventano una voce ``markup`` (lo stesso testo dentro ``persName``, ``placeName`` od ``orgName`` con
 ``@ref`` allo ``standOff``) se la scheda viene dallo ``standOff`` di quell'edizione e il nome sta in un solo nodo di
@@ -41,13 +49,15 @@ from django.db import IntegrityError, transaction
 from django.utils import timezone
 from lxml import etree
 
-from apps.factoids.models import Mention, PropostaMenzione, Provenance, ReviewStatus
+from apps.factoids.models import Conflitto, Mention, PropostaMenzione, Provenance, ReviewStatus
 from apps.prosopography.models import Entity, ExternalId, Proposta
 from apps.prosopography.vista import Vista
 from rfm import textor_passi as tp
+from rfm.correzioni import Correzione
 
-from . import chiavi, textor_proposte
-from .models import DataNelTesto, Edizione, InvioTextor, SourceVersion, VoceTextor
+from . import chiavi, correzioni, textor_proposte
+from .models import DataNelTesto, Edizione, InvioTextor, Segment, SourceVersion, VoceTextor
+from .non_marcate import _canoniche
 from .versioni import versioni_in_uso
 from rfm.errori import DatiNonValidi, ErrorePubblico
 
@@ -59,6 +69,19 @@ ORIGINI = {
     "data": "date nel testo accettate",
     "unione": "unioni di schede dell'edizione",
     "wikidata": "identificazioni Wikidata",
+    "marcatura": "nomi marcati da correggere o da togliere",
+    "voce": "voci dell'indice unite o ritrovate in Revisione",
+    "tipo": "voci del tipo sbagliato",
+    "relazione": "relazioni marcate, da correggere",
+    "anomalia": "segnalazioni dei controlli",
+}
+#: le origini che vengono dalle correzioni per i curatori (REQ-ARR-06)
+DALLE_CORREZIONI = frozenset({"marcatura", "voce", "tipo", "relazione", "anomalia"})
+#: come comincia la nota di un suggerimento, per tipo di correzione
+TITOLI = {
+    "marcatura": "Marcatura da correggere", "togliere": "Marcatura da togliere", "unione": "Voci dell'indice da unire",
+    "identificazione": "Nome da ricondurre a una voce dell'indice", "tipo": "Voce del tipo sbagliato",
+    "relazione": "Relazione da rivedere", "segnalazione": "Da controllare",
 }
 #: voci al più in una richiesta: oltre, la proposta per un'edizione si divide in più richieste
 VOCI_PER_RICHIESTA = 100
@@ -86,7 +109,8 @@ class Cambiata(ErrorePubblico, RuntimeError):
 def _nota_generale() -> str:
     nome = settings.MSN_PROJECT.get("name", "Medieval Sources Network")
     return (f"Proposte da {nome}: ogni voce è stata decisa da un amministratore del portale. Il testo della fonte "
-            "non si corregge: si propongono marcature, date e identificazioni, con le prove.")
+            "non si corregge: si propongono marcature, date, identificazioni e correzioni della marcatura e "
+            "dell'indice, con le prove.")
 
 
 # ------------------------------------------------------------------ candidate
@@ -108,6 +132,24 @@ class Candidato:
             self._cercato = True
             self.m = _ancora(*self.cerca)
         return self.m
+
+    @property
+    def dove(self) -> tuple[Segment, int, int] | None:
+        """Il passo e il tratto a cui la voce si riferisce; il tratto è vuoto se riguarda tutto il passo."""
+        if self.menzione:
+            return self.menzione.segment, self.menzione.start, self.menzione.end
+        if d := self.dati.get("data"):
+            return d.segmento, d.start, d.end
+        if (d := self.dati.get("decisione")) and (seg := d.segmento or self._del_documento(d.documento)):
+            return seg, *(d.tratto or (0, 0))
+        return None
+
+    def _del_documento(self, pk: int | None) -> Segment | None:
+        """Il primo passo di un documento, per ciò che lo riguarda tutto."""
+        if pk is not None and "primo_passo" not in self.dati:
+            self.dati["primo_passo"] = (Segment.objects.filter(document=pk).exclude(riferimento={}).order_by("index").first()
+                                        or Segment.objects.filter(document=pk).order_by("index").first())
+        return self.dati.get("primo_passo")
 
     @property
     def chiave(self) -> str:
@@ -239,28 +281,40 @@ def _wikidata_dello_standoff(ctx: Contesto, v: SourceVersion) -> dict[str, set[s
 
 def elenca(ctx: Contesto, origini=None, fonte: int | None = None) -> list[Candidato]:
     """Tutte le candidate non ancora inviate, nell'ordine delle origini e dei passi."""
-    origini = set(origini or ORIGINI)
+    chieste = set(origini or ORIGINI)
+    # un'unione può venire da una proposta: «voce» prende solo quelle che «unione» non propone già
+    origini = chieste | ({"unione"} if "voce" in chieste else set())
     versioni = [v for v in ctx.versioni if fonte is None or v.source_id == fonte]
     per_id = {v.pk: v for v in versioni}
     out: list[Candidato] = []
     if not versioni:
         return out
+    # ciò che è in conflitto con la fonte aggiornata resta sospeso finché non si decide che cosa vale (REQ-AGG-05)
+    aperti = Conflitto.objects.filter(versione__in=versioni, stato=Conflitto.Stato.APERTO)
+    date_sospese = {c.data_id for c in aperti if c.tipo == Conflitto.Tipo.DATA}
+    tratti_sospesi = {(c.segmento_id, c.start, c.end) for c in aperti if c.tipo == Conflitto.Tipo.MENZIONE}
     if "citazione" in origini:
         qs = (PropostaMenzione.objects.filter(stato=PropostaMenzione.Stato.ACCETTATA,
                                               menzione_creata__segment__document__version__in=versioni)
+              .exclude(menzione_creata__status=ReviewStatus.REJECTED)
               .select_related("menzione_creata__segment__document", "menzione_creata__entity").order_by("pk"))
         for pm in qs:
             m = pm.menzione_creata
+            if (m.segment_id, m.start, m.end) in tratti_sospesi:
+                continue
             v = per_id[m.segment.document.version_id]
             ed = ctx.edizione(v)
             if ctx.nuovo("citazione", pm.pk, ed):
                 out.append(Candidato("citazione", pm.pk, ed, v, f"«{m.surface}» → {m.entity.label}", m,
                                      {"motivazione": pm.motivazione}))
     if "menzione" in origini:
-        qs = (Mention.objects.filter(provenance=Provenance.INFERENCE, status=ReviewStatus.VALIDATED,
+        # «corretta»: la scheda a cui il modulo la riconduceva è stata divisa, e una persona ha detto a chi va (REQ-VAL-22)
+        qs = (Mention.objects.filter(provenance=Provenance.INFERENCE, status__in=[ReviewStatus.VALIDATED, ReviewStatus.CORRECTED],
                                      segment__document__version__in=versioni)
               .select_related("segment__document", "entity").order_by("segment__document__version_id", "segment__index", "start"))
         for m in qs:
+            if (m.segment_id, m.start, m.end) in tratti_sospesi:
+                continue
             v = per_id[m.segment.document.version_id]
             ed = ctx.edizione(v)
             if ctx.nuovo("menzione", m.pk, ed):
@@ -269,6 +323,8 @@ def elenca(ctx: Contesto, origini=None, fonte: int | None = None) -> list[Candid
         qs = (DataNelTesto.objects.filter(stato=DataNelTesto.Stato.ACCETTATA, segmento__document__version__in=versioni)
               .select_related("segmento__document").order_by("pk"))
         for d in qs:
+            if d.pk in date_sospese:
+                continue
             v = per_id[d.segmento.document.version_id]
             ed = ctx.edizione(v)
             if ctx.nuovo("data", d.pk, ed):
@@ -278,6 +334,8 @@ def elenca(ctx: Contesto, origini=None, fonte: int | None = None) -> list[Candid
         unioni = Proposta.objects.filter(stato=Proposta.Stato.ACCETTATA, tipo="unisci", bersaglio__isnull=False
                                          ).select_related("entita", "bersaglio").order_by("pk")
         for pr in unioni:
+            if pr.bersaglio_id not in ctx.alias(pr.entita_id):         # accettata e poi annullata: non vale più
+                continue
             for v in versioni:
                 ed = ctx.edizione(v)
                 if not ctx.nuovo("unione", pr.pk, ed):
@@ -316,7 +374,23 @@ def elenca(ctx: Contesto, origini=None, fonte: int | None = None) -> list[Candid
             entita = schede[canonica]
             out.append(Candidato("wikidata", pk, ed, v, f"{entita.label} = {qid}",
                                  dati={"xid": xid, "qid": qid, "entita": entita}, cerca=(ctx.alias(eid), v)))
-    return out
+    if nuove := origini & DALLE_CORREZIONI:
+        gia = {(c.origine, c.origine_id, c.edizione) for c in out}
+        canon = _canoniche()
+        for v in versioni:
+            ed = ctx.edizione(v)
+            for d in correzioni.decisioni(v, canon)[0]:
+                origine, numero = d.chiavi[-1]
+                if origine in nuove and not any((*k, ed) in gia or not ctx.nuovo(*k, ed) for k in d.chiavi):
+                    out.append(Candidato(origine, numero, ed, v, _descrizione(d.correzione), dati={"decisione": d}))
+    ordine = list(ORIGINI)
+    return sorted((c for c in out if c.origine in chieste), key=lambda c: ordine.index(c.origine))
+
+
+def _descrizione(x: Correzione) -> str:
+    if x.tipo in ("marcatura", "togliere"):
+        return f"«{x.parole}»: {x.proposta}"
+    return f"{x.nell_edizione.rstrip('.')} → {x.proposta}"
 
 
 def filtra(candidati: list[Candidato], testo: str = "") -> list[Candidato]:
@@ -327,7 +401,7 @@ def filtra(candidati: list[Candidato], testo: str = "") -> list[Candidato]:
 # ------------------------------------------------------------------ voci
 def _passo(c: Candidato) -> tuple[dict, str]:
     """Il riferimento del passo della candidata e il «document» delle proposte («edizione/chiave del testo»)."""
-    seg = c.menzione.segment if c.menzione else (c.dati["data"].segmento if "data" in c.dati else None)
+    seg = c.dove[0] if c.dove else None
     if seg is None or not seg.riferimento.get("ref"):
         raise Escluso("il passo non ha ancora il riferimento DTS: aggiorna i riferimenti dei passi (avviso in alto)")
     return seg.riferimento, f"{c.edizione}/{seg.riferimento.get('testo', '')}"
@@ -410,6 +484,8 @@ def costruisci(ctx: Contesto, c: Candidato) -> tuple[dict, dict]:
                         + _motivo(d.motivazione)
                         + " Si suggerisce di marcarla con date/@when o @notBefore/@notAfter.")
         return voce, extra
+    if c.origine in DALLE_CORREZIONI:
+        return _suggerimento(ctx, c), extra
     m = c.menzione
     if m is None:
         raise Escluso("la scheda non compare in nessun passo con riferimento di questa versione")
@@ -427,6 +503,38 @@ def costruisci(ctx: Contesto, c: Candidato) -> tuple[dict, dict]:
                         f"(https://www.wikidata.org/wiki/{q}), che lo standOff dell'edizione non riporta. "
                         f"Il passo è un esempio in cui compare «{m.surface}».")
     return voce, extra
+
+
+def _suggerimento(ctx: Contesto, c: Candidato) -> dict:
+    """Una correzione per i curatori come suggerimento: che cosa dice l'edizione, che cosa si propone e perché. Sempre
+    una nota, mai una sostituzione: le parole sono già dentro un elemento dell'edizione, o la correzione riguarda
+    l'indice e non il passo."""
+    d = c.dati["decisione"]
+    x: Correzione = d.correzione
+    if c.dove is None:
+        raise Escluso("riguarda l'edizione intera, non un passo; si manda ai curatori con il file delle correzioni, "
+                      "da Fonti e corpus")
+    rif, documento = _passo(c)
+    sul_passo = x.tipo in ("marcatura", "togliere")
+    if sul_passo:                                # le parole devono essere ancora quelle dell'originale
+        try:
+            _frammento(ctx, c, rif, *d.tratto, x.parole)
+        except tp.NonMarcabile:
+            pass
+    volta = f" ({x.occorrenza}ª volta nel passo)" if sul_passo and (x.occorrenza or 1) > 1 else ""
+    nota = (f"{TITOLI[x.tipo]}" + (f": «{x.parole}»{volta}" if sul_passo else "")
+            + f". Nell'edizione: {_corto(x.nell_edizione)}. Proposta: {_corto(x.proposta)}. "
+            + f"{x.origine[:1].upper()}{x.origine[1:]}" + _motivo(x.motivo))
+    if d.documento is not None:
+        nota += " Riguarda tutto il documento: il passo è il primo."
+    elif x.parole and x.tipo not in ("marcatura", "togliere", "relazione"):
+        nota += f" Il passo è un esempio in cui compare «{x.parole}»."
+    return {"type": "suggestion", "document": documento, "ref": rif["ref"], "note": nota}
+
+
+def _corto(testo: str, massimo: int = 600) -> str:
+    t = testo.strip().rstrip(".")
+    return t if len(t) <= massimo else t[:massimo].rsplit(" ", 1)[0] + "…"
 
 
 # ------------------------------------------------------------------ anteprima e invio

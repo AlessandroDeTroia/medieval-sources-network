@@ -28,7 +28,7 @@ const RIGHE = [
     versione: 3, passo: null, tipo: null, voce: null, motivo: 'il nome è già marcato nell\'edizione' },
 ]
 const CANDIDATE = (chiave = true) => ({ totale: 3, inizio: 0, quante: 30, origini: ['citazione', 'menzione', 'data', 'unione', 'wikidata'],
-  per_origine: { citazione: 0, menzione: 2, data: 1, unione: 0, wikidata: 0 }, fonti: [{ id: 7, titolo: 'Cronaca', edizione: 'cronaca', candidate: 3 }],
+  per_origine: { citazione: 0, menzione: 2, data: 1, unione: 0, wikidata: 0, marcatura: 1, voce: 0, tipo: 0, relazione: 0, anomalia: 0 }, fonti: [{ id: 7, titolo: 'Cronaca', edizione: 'cronaca', candidate: 3 }],
   fonti_textor: 1, chiave, risultati: structuredClone(RIGHE) })
 const ANTEPRIMA = (chiave = true) => ({ impronta: 'abc123', voci: 1, chiave, escluse: [{ chiave: 'data:2@cronaca', descrizione: '«venit»: 1255', motivo: 'il passo non si trova più' }],
   richieste: [{ edizione: 'cronaca', corpo: { edition: 'cronaca', id: 'msn-0123456789abcdef0123', note: 'Proposte da MSN', items: [VOCE] },
@@ -63,6 +63,7 @@ describe('Verso Textor (REQ-CON-11, REQ-CON-13)', () => {
     expect(righe[2].find('input').attributes('disabled')).toBeDefined()
     expect(righe[2].text()).toContain('Non si invia: il nome è già marcato')
     expect(wrapper.find('.origini').text()).toContain('Nomi non marcati 2')
+    expect(wrapper.find('.origini').text()).toContain('Nomi da correggere 1')
     await bottone(wrapper, 'Date nel testo').trigger('click')
     await flushPromises()
     expect(get).toHaveBeenLastCalledWith('textor/candidate/', expect.objectContaining({ origine: 'data' }))

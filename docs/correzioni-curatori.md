@@ -5,9 +5,10 @@ nell'indice, una data che non torna. Da **Fonti e corpus**, il comando «Correzi
 sono, per tipo, e le mette in un file da mandare ai curatori. Lo vedono solo gli amministratori. Il portale non manda nulla
 da sé.
 
-Per le edizioni di Textor resta la via diretta, [Verso Textor](connettore-textor.md), che propone le marcature già pronte
-da applicare. Il file serve a tutte le altre e a chi vuole leggere le correzioni insieme; ciò che è già stato inviato a
-Textor è segnato, con l'esito.
+Per le edizioni di Textor resta la via diretta, [Verso Textor](connettore-textor.md), che propone le stesse correzioni ai
+curatori: le marcature già pronte da applicare, le altre come suggerimenti. Resta fuori solo ciò che riguarda l'edizione
+intera e non un passo. Il file serve a tutte le altre edizioni e a chi vuole leggere le correzioni insieme; ciò che è già
+stato inviato a Textor è segnato, con l'esito.
 
 ## Che cosa contiene
 

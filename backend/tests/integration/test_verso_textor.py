@@ -91,7 +91,8 @@ def test_solo_gli_amministratori(decise, client, client_studioso):
 @pytest.mark.req("REQ-CON-11")
 def test_candidate_con_la_voce_che_partirebbe(decise, client_amministratore, textor):
     d = client_amministratore.get(LISTA).json()
-    assert d["per_origine"] == {"citazione": 0, "menzione": 2, "data": 1, "unione": 1, "wikidata": 1}
+    assert d["per_origine"] == {"citazione": 0, "menzione": 2, "data": 1, "unione": 1, "wikidata": 1,
+                                "marcatura": 0, "voce": 0, "tipo": 0, "relazione": 0, "anomalia": 0}
     assert d["fonti"] == [{"id": decise["rex"].segment.document.version.source_id, "titolo": "Cronaca di prova",
                            "edizione": "cronaca", "candidate": 5}] and not d["chiave"]
     per = {r["chiave"]: r for r in d["risultati"]}
@@ -114,6 +115,101 @@ def test_candidate_con_la_voce_che_partirebbe(decise, client_amministratore, tex
     assert client_amministratore.get(LISTA, {"q": "consiglieri"}).json()["totale"] == 1
     assert client_amministratore.get(LISTA, {"origine": "correzione"}).status_code == 400
     assert textor.richieste == []                                     # elencare non chiama Textor
+
+
+def _voci(client, origine):
+    return {r["chiave"].split("@")[0]: r for r in client.get(LISTA, {"origine": origine}).json()["risultati"]}
+
+
+@pytest.mark.req("REQ-CON-11")
+def test_unione_annullata_non_si_propone(decise, client_amministratore, amministratore, textor):
+    from apps.prosopography.vista import separa_comune
+    assert list(_voci(client_amministratore, "unione")) == [f"unione:{decise['unione'].pk}"]
+    separa_comune(_entita("persona-6"), amministratore, "sono due persone")
+    assert _voci(client_amministratore, "unione,voce") == {}
+
+
+@pytest.mark.req("REQ-CON-11", "REQ-ARR-06")
+def test_nomi_marcati_da_correggere_o_togliere(decise, client_amministratore, textor):
+    v = decise["rex"].segment.document.version
+    m = Mention.objects.filter(segment__document__version=v, surface="Galvano").first()
+    m.status = ReviewStatus.REJECTED
+    m.save()
+    r = _voci(client_amministratore, "marcatura")[f"marcatura:{m.pk}"]
+    assert r["descrizione"] == "«Galvano»: togliere la marcatura" and r["passo"]["tratto"] == "Galvano"
+    assert r["tipo"] == "suggestion" and set(r["voce"]) == {"type", "document", "ref", "note"}      # mai una sostituzione
+    assert r["voce"]["note"] == ("Marcatura da togliere: «Galvano». Nell'edizione: marcato come Galvano Lancia (persona; voce "
+                                 "#persona-2; Wikidata Q9000002). Proposta: togliere la marcatura. Rivista nel portale.")
+    m.status, m.entity = ReviewStatus.CORRECTED, _entita("persona-3")
+    m.save()
+    r = _voci(client_amministratore, "marcatura")[f"marcatura:{m.pk}"]
+    assert "Proposta: Gervasio de Matino" in r["voce"]["note"] and "voce #persona-3" in r["voce"]["note"]
+
+
+@pytest.mark.req("REQ-CON-11", "REQ-VAL-22")
+def test_nome_non_marcato_di_una_scheda_divisa_resta_una_marcatura(decise, client_amministratore, textor):
+    Mention.objects.filter(pk=decise["rex"].pk).update(status=ReviewStatus.CORRECTED, entity=_entita("persona-3"))
+    r = _voci(client_amministratore, "menzione,marcatura")
+    assert r[f"menzione:{decise['rex'].pk}"]["voce"]["replace"] == '<persName ref="#persona-3">rex</persName>'
+    assert not any(k.startswith("marcatura") for k in r)
+
+
+@pytest.mark.req("REQ-CON-11", "REQ-ARR-06")
+def test_voci_unite_in_revisione_tipi_e_segnalazioni(decise, client_amministratore, amministratore, textor):
+    from apps.prosopography.tipo import cambia_tipo
+    from apps.prosopography.unioni import unisci
+    from apps.quality.effetti import D
+    from apps.quality.models import Anomaly
+    v = decise["rex"].segment.document.version
+    unisci(_entita("persona-1"), _entita("persona-2"), "admin", "stessa persona")
+    cambia_tipo(_entita("persona-3"), "place", amministratore, "è un casale")
+    doc = decise["rex"].segment.document
+
+    def rivista(regola, bersaglio):
+        return Anomaly.objects.create(version=v, code="A", level="edizione", rule=regola, severity="media", target=bersaglio,
+                                      message=f"messaggio {regola}.", decision=D.REJECT if "indizione" in regola else D.ACCEPT,
+                                      decision_status=Anomaly.DecisionStatus.REVIEWED, reason="visto")
+    data, file = rivista("indizione_discordante", doc.xml_id), rivista("metadati_mancanti", "cronaca-prova")
+    r = _voci(client_amministratore, "voce,tipo,anomalia")
+    voce = next(x for k, x in r.items() if k.startswith("voce:"))
+    assert voce["voce"]["note"].startswith("Voci dell'indice da unire. Nell'edizione: ") and "stessa persona." in voce["voce"]["note"]
+    assert "Il passo è un esempio" in voce["voce"]["note"] and sum(k.startswith("voce:") for k in r) == 1
+    tipo = r[f"tipo:{_entita('persona-3').pk}"]["voce"]
+    assert "Proposta: luogo." in tipo["note"] and "è un casale" in tipo["note"]
+    assert "il passo è il primo" in r[f"anomalia:{data.pk}"]["voce"]["note"]
+    assert r[f"anomalia:{file.pk}"]["voce"] is None and "file delle correzioni" in r[f"anomalia:{file.pk}"]["motivo"]
+    # l'unione che viene da una proposta resta una volta sola, tra le unioni
+    assert not any("persona-6" in x["descrizione"] for x in r.values())
+
+
+@pytest.mark.req("REQ-CON-11", "REQ-ARR-06")
+def test_una_correzione_inviata_non_torna_ed_e_segnata_nel_file(decise, client_amministratore, amministratore, textor):
+    from apps.sources.correzioni import raccogli
+    v = decise["rex"].segment.document.version
+    m = Mention.objects.filter(segment__document__version=v, surface="Galvano").first()
+    m.status = ReviewStatus.REJECTED
+    m.save()
+    chiavi.salva("textor", CHIAVE, amministratore)
+    filtri = {"origine": "marcatura"}
+    a = client_amministratore.post(ANTEPRIMA, {"filtri": filtri}, format="json").json()
+    assert a["voci"] == 1
+    textor.risposte = [(201, {"id": 5})]
+    assert client_amministratore.post(INVIA, {"filtri": filtri, "conferma": a["impronta"]}, format="json").status_code == 200
+    assert _voci(client_amministratore, "marcatura") == {}
+    riga = next(c for c in raccogli(v)[0] if c.tipo == "togliere")
+    assert riga.textor.startswith("inviata il ")
+
+
+@pytest.mark.req("REQ-CON-11", "REQ-AGG-05")
+def test_cio_che_e_in_conflitto_aspetta(decise, client_amministratore, textor):
+    from apps.factoids.models import Conflitto
+    d, rex = decise["data"], decise["rex"]
+    v = rex.segment.document.version
+    Conflitto.objects.create(versione=v, tipo="data", caso="testo", vale="decisione", descrizione="x", data=d, segmento=d.segmento)
+    Conflitto.objects.create(versione=v, tipo="menzione", caso="marcatura", vale="decisione", descrizione="x", segmento=rex.segment,
+                             start=rex.start, end=rex.end, decisione={"parole": "rex", "schede": [rex.entity_id]})
+    r = _voci(client_amministratore, "data,menzione")
+    assert list(r) == [f"menzione:{decise['consilium'].pk}"]
 
 
 @pytest.mark.req("REQ-CON-11")

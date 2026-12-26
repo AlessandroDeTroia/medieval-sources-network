@@ -205,6 +205,31 @@ def test_la_versione_nuova_riceve_una_copia_delle_decisioni(v, fonte, studioso, 
     assert fotografia(w) == prima
 
 
+@pytest.mark.req("REQ-CON-11", "REQ-ARR-06")
+def test_le_correzioni_gia_inviate_seguono_la_versione_nuova(v, fonte, studioso, tmp_path):
+    """Una correzione inviata a Textor non si ripropone quando l'edizione si reimporta: la voce passa alla riga nuova."""
+    rivedi(v, studioso)
+    m = Mention.objects.filter(segment__document__version=v, surface="Gervasius").first()
+    Mention.objects.filter(pk=m.pk).update(status=ReviewStatus.REJECTED)
+    f = Factoid.objects.get(segment__document__version=v, relation_type__code="ufficio-in")
+    a = Anomaly.objects.filter(version=v).first() or Anomaly.objects.create(
+        version=v, code="A", level="edizione", rule="prova", severity="media", target="x", message="x", decision="rinviare")
+    invio = InvioTextor.objects.create(edizione="e", id_esterno="x", richiesta={})
+    VoceTextor.objects.bulk_create([
+        VoceTextor(invio=invio, edizione="e", posizione=i, origine=o, origine_id=n, tipo="suggestion", voce={})
+        for i, (o, n) in enumerate((("marcatura", m.pk), ("relazione", f.pk), ("anomalia", a.pk), ("voce", m.entity_id)))])
+    w = nuova_versione(fonte, tmp_path)
+    if not Anomaly.objects.filter(version=w, key=a.key).exists():        # il controllo non la ritrova: si mette a mano
+        Anomaly.objects.create(version=w, key=a.key, code=a.code, level=a.level, rule=a.rule, severity=a.severity, target=a.target,
+                               message=a.message, decision=a.decision)
+        conservazione.riporta(v, w)
+    ora = dict(VoceTextor.objects.values_list("origine", "origine_id"))
+    assert Mention.objects.get(pk=ora["marcatura"]).segment.document.version_id == w.pk
+    assert Mention.objects.get(pk=ora["marcatura"]).status == ReviewStatus.REJECTED
+    assert Factoid.objects.get(pk=ora["relazione"]).segment.document.version_id == w.pk
+    assert Anomaly.objects.get(pk=ora["anomalia"]).version_id == w.pk and ora["voce"] == m.entity_id
+
+
 @pytest.mark.req("REQ-ARR-17", "REQ-MOD-03")
 def test_un_passo_poco_cambiato_si_ritrova_e_uno_riscritto_resta_da_rifare(v, fonte, studioso, amministratore, tmp_path):
     rivedi(v, studioso)
