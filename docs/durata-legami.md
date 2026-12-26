@@ -72,4 +72,7 @@ Regole in `rfm/config/durata.json` e `rfm/durata.py`; raccolta in `apps/networks
 
 ## Riferimenti
 
-Rosé 2011, 2016 e 2017, Lemercier 2015: voci complete in [bibliografia-medievalsna.md](bibliografia-medievalsna.md).
+- Rosé 2011, 2016 e 2017: voci complete in [bibliografia-medievalsna.md](bibliografia-medievalsna.md).
+- Lemercier C., «Formal network methods in history: why and how?», in G. Fertig (a cura di), *Social Networks,
+  Political Institutions, and Rural Societies*, Turnhout, Brepols, 2015, 281–310,
+  [doi:10.1484/M.RURHE-EB.4.00198](https://doi.org/10.1484/M.RURHE-EB.4.00198).
