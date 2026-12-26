@@ -178,12 +178,14 @@ def decidi(p: PropostaMenzione, amministratore, accetta: bool, motivazione: str 
     return p
 
 
-def riapplica(versione) -> dict:
+def riapplica(versione, tenuti=()) -> dict:
     """Dopo una rielaborazione i passi si rifanno: le proposte accettate della versione tornano sul nuovo testo.
-    Quelle il cui passo non c'è più, o non contiene più lo stesso tratto, si contano e restano da guardare."""
+    Quelle il cui passo non c'è più, o non contiene più lo stesso tratto, si contano e restano da guardare.
+    Nei documenti ``tenuti``, che la rilettura non ha rifatto, le marcature ci sono già."""
     from apps.sources.conflitti import basi_della_rilettura, rimarcata
     fatte, perse, basi = 0, [], None
     for p in (PropostaMenzione.objects.filter(versione=versione, stato=PropostaMenzione.Stato.ACCETTATA)
+              .exclude(segmento__document__in=list(tenuti))
               .select_related("autore", "decisa_da", "entita").order_by("decisa_il", "pk")):
         segmento = ritrova(p)                                       # la rilettura l'ha già portata sul passo nuovo
         if segmento is None or p.entita_id is None:

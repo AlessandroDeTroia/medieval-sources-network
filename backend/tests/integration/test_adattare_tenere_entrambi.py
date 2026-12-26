@@ -52,14 +52,14 @@ def test_voce_di_rinvio_separata_e_ricondotta(versione, client_amministratore):
     assert voce.merged_into is None and voce.attrs["storia"][-1]["tipo"] == "separa"
     assert _decidi(client_amministratore, a, "tenere entrambi")["effetto"]["cambiati"] == 0
 
-    rielabora_versione(versione)                                    # la rilettura non rifà l'unione
+    rielabora_versione(versione, completa=True)                                    # la rilettura non rifà l'unione
     _rilegge(voce, a)
     assert voce.merged_into is None and a.decision == "tenere entrambi"
 
     _decidi(client_amministratore, a, "adattare")
     _rilegge(voce)
     assert voce.merged_into == principale
-    rielabora_versione(versione)
+    rielabora_versione(versione, completa=True)
     _rilegge(voce)
     assert voce.merged_into == principale
 
@@ -84,7 +84,7 @@ def test_una_rilettura_non_annulla_cio_che_si_decide_dopo(versione, client_ammin
     voce.attrs["storia"].append({"tipo": "unisci", "bersaglio": altra.pk})
     voce.merged_into = altra
     voce.save()
-    rielabora_versione(versione)
+    rielabora_versione(versione, completa=True)
     _rilegge(voce)
     assert voce.merged_into == altra
 

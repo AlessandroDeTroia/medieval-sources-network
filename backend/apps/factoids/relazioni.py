@@ -102,6 +102,8 @@ def crea_dalla_fonte(corpus, passi: dict[str, Segment], schede: dict[str, Entity
     tipi = assicura_vocabolario(regole.carica())
     fattoidi = []
     for r in corpus.relations:
+        if r.segment_id not in passi:                            # in un documento rimasto uguale: c'è già (REQ-AGG-04)
+            continue
         a, b, seg = schede[r.subject_id], schede[r.object_id], passi[r.segment_id]
         if a.pk == b.pk:                                         # due voci della fonte, una scheda sola nel portale
             continue
@@ -114,12 +116,20 @@ def crea_dalla_fonte(corpus, passi: dict[str, Segment], schede: dict[str, Entity
     return len(fattoidi)
 
 
+def e_attuale(usato: dict) -> bool:
+    """Il modulo che ha dato ``usato`` (``SourceVersion.meta["relazioni"]``) è quello di adesso, titoli compresi?"""
+    resp = resp_di(regole.carica())
+    return (usato.get("modulo"), usato.get("modulo_titoli")) == (resp, titoli.resp(resp))
+
+
 def date_del_documento(doc: Document) -> tuple:
     return doc.date_not_before, doc.date_not_after, doc.date_cert or ""
 
 
 @transaction.atomic
-def applica(version: SourceVersion, path: str | Path = regole.CONFIG) -> dict:
+def applica(version: SourceVersion, path: str | Path = regole.CONFIG,
+            documenti: list[int] | None = None) -> dict:
+    """Con ``documenti`` il modulo legge e rifà solo quelli: il resto della versione resta com'è (REQ-AGG-04)."""
     from apps.sources.non_marcate import _canoniche
     cfg = regole.carica(path)
     resp = resp_di(cfg)
@@ -129,9 +139,12 @@ def applica(version: SourceVersion, path: str | Path = regole.CONFIG) -> dict:
         return canon.get(pk, pk)
 
     tipi = assicura_vocabolario(cfg)
+    scelti = Document.objects.filter(version=version)
+    if documenti is not None:
+        scelti = scelti.filter(pk__in=documenti)
 
     modulo = f"{cfg['module']} v"                    # ogni versione del modulo: la nuova sostituisce le vecchie
-    prodotti = Factoid.objects.filter(segment__document__version=version, resp__startswith=modulo)
+    prodotti = Factoid.objects.filter(segment__document__in=scelti, resp__startswith=modulo)
     rivisti: set[tuple] = set()
     corretti_senza_origine: set[tuple] = set()       # corretti prima che si ricordasse il tipo del modulo
     da_rivedere: dict[tuple, list[Factoid]] = defaultdict(list)
@@ -148,16 +161,16 @@ def applica(version: SourceVersion, path: str | Path = regole.CONFIG) -> dict:
             corretti_senza_origine.add((*k[:4], *k[5:]))
     ritrovati: list[Factoid] = []
     dichiarate: set[tuple] = set()                   # ciò che la fonte marca già, nei due sensi se è simmetrico
-    for f in Factoid.objects.filter(segment__document__version=version, role=DALLA_FONTE).select_related("relation_type"):
+    for f in Factoid.objects.filter(segment__document__in=scelti, role=DALLA_FONTE).select_related("relation_type"):
         a, b = scheda(f.subject_id), scheda(f.obj_id)
         for t in {f.relation_type_id, f.tipo_proposto_id or f.relation_type_id}:
             dichiarate |= {(f.segment_id, t, a, b)} | ({(f.segment_id, t, b, a)} if f.relation_type.symmetric else set())
 
-    kinds = dict(Entity.objects.filter(mentions__segment__document__version=version)
+    kinds = dict(Entity.objects.filter(mentions__segment__document__in=scelti)
                  .values_list("pk", "kind").distinct())
     conteggi: Counter = Counter()
     nuovi: list[Factoid] = []
-    certezze = date_dei_fatti.certezze_dei_passi(Segment.objects.filter(document__version=version).values("pk"))
+    certezze = date_dei_fatti.certezze_dei_passi(Segment.objects.filter(document__in=scelti).values("pk"))
 
     def aggiungi(f: Factoid, regola: str) -> None:
         if f.kind != Factoid.Kind.PARTICIPATION:     # la data del passo, se ne ha una sua (REQ-MOD-06)
@@ -195,7 +208,7 @@ def applica(version: SourceVersion, path: str | Path = regole.CONFIG) -> dict:
                          provenance=Provenance.INFERENCE, resp=resp, cert=x.certezza), "azioni")
 
     narrativa = version.source.kind == Source.Kind.NARRATIVA     # negli atti le stesse parole sono formule, non racconto
-    segmenti = (Segment.objects.filter(document__version=version).select_related("document")
+    segmenti = (Segment.objects.filter(document__in=scelti).select_related("document")
                 .prefetch_related("mentions").order_by("document_id", "index"))
     per_documento: dict[int, list[tuple[Segment, list[regole.M]]]] = {}
     resp_titoli = titoli.resp(resp)
@@ -226,11 +239,11 @@ def applica(version: SourceVersion, path: str | Path = regole.CONFIG) -> dict:
                              provenance=Provenance.INFERENCE, resp=resp_titoli, cert=t.certezza), "titoli")
 
     luoghi = set(Entity.objects.filter(kind=Entity.Kind.PLACE).values_list("pk", flat=True))
-    atti_esistenti = {e.document_id: e for e in Event.objects.filter(document__version=version, resp__startswith=modulo)}
+    atti_esistenti = {e.document_id: e for e in Event.objects.filter(document__in=scelti, resp__startswith=modulo)}
     atti_ritrovati: set[int] = set()
     rivisti_negli_atti = set(prodotti.filter(event__isnull=False).exclude(status=ReviewStatus.UNREVIEWED)
                              .values_list("event_id", flat=True))
-    for doc in ciclo(list(Document.objects.filter(version=version).order_by("pk")), fase="atti"):
+    for doc in ciclo(list(scelti.order_by("pk")), fase="atti"):
         luogo = (doc.attrs or {}).get("luogo")
         luogo = luogo if luogo in luoghi else None
         dest = None
@@ -272,10 +285,13 @@ def applica(version: SourceVersion, path: str | Path = regole.CONFIG) -> dict:
     for i in range(0, len(superati), 5000):
         Factoid.objects.filter(pk__in=superati[i:i + 5000]).delete()
     # restano gli atti di oggi e quelli a cui è legato qualcosa di rivisto o di aggiunto a mano
-    Event.objects.filter(document__version=version, resp__startswith=modulo, participations__isnull=True).exclude(
+    Event.objects.filter(document__in=scelti, resp__startswith=modulo, participations__isnull=True).exclude(
         pk__in=atti_ritrovati).delete()
     from apps.networks.cache import invalida
     invalida(versioni=())                                       # bulk_create non manda i segnali
-    version.meta = {**(version.meta or {}), "relazioni": {"modulo": resp, **dict(conteggi)}}
+    version.meta = {**(version.meta or {}), "relazioni": (
+        {"modulo": resp, "modulo_titoli": resp_titoli, **dict(conteggi)} if documenti is None else
+        {**((version.meta or {}).get("relazioni") or {}), "modulo": resp, "modulo_titoli": resp_titoli,
+         "ultima_mirata": {"documenti": len(documenti), **dict(conteggi)}})}
     version.save(update_fields=["meta"])
     return {"modulo": resp, **dict(conteggi)}

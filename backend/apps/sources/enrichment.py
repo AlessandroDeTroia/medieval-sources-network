@@ -25,7 +25,8 @@ from apps.sources.models import Segment, SourceVersion
 
 
 @transaction.atomic
-def apply_coreference_rule(version: SourceVersion, rule_path: str | Path) -> int:
+def apply_coreference_rule(version: SourceVersion, rule_path: str | Path, documenti: list[int] | None = None) -> int:
+    """Quante menzioni aggiunge. Con ``documenti`` si guarda solo in quelli (REQ-AGG-04)."""
     rule = json.loads(Path(rule_path).read_text(encoding="utf-8"))
     resp = f"{rule['module']} v{rule['version']}"
     source_mentions = Mention.objects.filter(segment__document__version=version)
@@ -35,9 +36,10 @@ def apply_coreference_rule(version: SourceVersion, rule_path: str | Path) -> int
         raise ValueError(f"Entità «{rule['target_key']}» non trovata nella versione {version.pk}")
 
     # la regola si può riapplicare; ciò che uno studioso ha già rivisto resta, e lì sotto non si ripropone
-    source_mentions.filter(resp=resp, status=ReviewStatus.UNREVIEWED).delete()
+    qui = {"document__version": version} if documenti is None else {"document__in": documenti}
+    source_mentions.filter(resp=resp, status=ReviewStatus.UNREVIEWED, segment__in=Segment.objects.filter(**qui)).delete()
     pattern = re.compile(rule["pattern"], re.I)
-    segments = (Segment.objects.filter(document__version=version, document__xml_id__in=rule["divisions"])
+    segments = (Segment.objects.filter(**qui, document__xml_id__in=rule["divisions"])
                 .prefetch_related("mentions"))
     new = []
     for seg in segments.iterator(chunk_size=2000):
