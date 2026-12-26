@@ -72,7 +72,7 @@ indirizzi con una domanda (`?q=…`, `?pagina=…`): sono combinazioni senza fin
 calcolo per il server. `Crawl-delay: 5` chiede ai motori che lo seguono (Google no) di non correre. Le mappe del sito
 contengono solo le pagine aperte, e dei testi solo quelli con una licenza che permette di leggerli.
 
-**Mappe del sito** (protocollo sitemaps.org). `/sitemap.xml` è un indice che rimanda a `sitemap-pagine.xml` (pagine
+**Mappe del sito** (protocollo sitemaps.org). Con il portale riservato `robots.txt` comincia con `Disallow: /` e apre per nome anche i file delle mappe: chiusi, Search Console le segnava «Impossibile recuperare». Un test controlla che le mappe e ogni indirizzo che elencano siano permessi da `robots.txt`. `/sitemap.xml` è un indice che rimanda a `sitemap-pagine.xml` (pagine
 principali e lettore di ogni fonte attiva, con la data della versione in uso) e a `sitemap-schede-1.xml`,
 `sitemap-schede-2.xml`… con 50 000 schede per file, il limite del protocollo. L'elenco si ricava dall'indice delle schede già
 in cache, senza ricontare le menzioni.
