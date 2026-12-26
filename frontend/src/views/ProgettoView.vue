@@ -165,6 +165,7 @@ onBeforeUnmount(() => window.removeEventListener('scroll', segui))
         <p>{{ tr('Il codice è libero, con licenza AGPL-3.0-or-later, e si legge su') }}
           <a href="https://github.com/AlessandroDeTroia/medieval-sources-network">GitHub</a>{{ tr('. I dati ricavati dalle fonti seguono la licenza delle edizioni di origine: CC BY-NC-SA 4.0 per Textor e Mezzogiorno medievale.') }}</p>
         <p>{{ tr('La forma da usare per citare il portale è in') }} <RouterLink :to="{ name: 'come-citare' }">{{ tr('Come citare') }}</RouterLink>.</p>
+        <p>{{ tr('Per segnalare un errore o proporre un miglioramento c\'è la pagina') }} <RouterLink :to="{ name: 'suggerimenti' }">{{ tr('Suggerimenti') }}</RouterLink>.</p>
       </div>
     </section>
     </div>

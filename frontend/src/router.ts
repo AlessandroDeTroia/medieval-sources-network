@@ -31,6 +31,7 @@ export const router = createRouter({
     { path: '/come-citare', name: 'come-citare', component: () => import('./views/ComeCitareView.vue'), meta: { title: tr('Come citare'), descrizione: tr('La forma da usare per citare Medieval Sources Network.') } },
     { path: '/note-legali', name: 'note-legali', component: () => import('./views/NoteLegaliView.vue'), meta: { title: tr('Note legali'), descrizione: tr('Crediti e licenze di codice, dati, mappe e caratteri di Medieval Sources Network.') } },
     { path: '/privacy', name: 'privacy', component: () => import('./views/PrivacyView.vue'), meta: { title: tr('Informativa sulla privacy'), descrizione: tr('Quali dati personali tratta Medieval Sources Network, perché, per quanto tempo e come esercitare i propri diritti.') } },
+    { path: '/suggerimenti', name: 'suggerimenti', component: () => import('./views/SuggerimentiView.vue'), meta: { title: tr('Suggerimenti'), descrizione: tr('Scrivere a chi cura Medieval Sources Network per segnalare un errore, proporre una fonte o un miglioramento.') } },
     // indirizzi delle versioni precedenti, che riunivano costruzione e analisi in due viste
     { path: '/costruttore', redirect: { name: 'esplora' } },
     { path: '/analisi/:id?', redirect: to => ({ name: 'esplora', query: to.params.id ? { rete: String(to.params.id) } : {} }) },

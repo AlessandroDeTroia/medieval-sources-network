@@ -221,7 +221,7 @@ describe('Guscio dell\'applicazione', () => {
       'https://www.fulviodelledonne.it', 'https://www.cesura.info']))
     // REQ-UI-52: piè di pagina di una riga, con i soli collegamenti
     expect(w.findAll('footer a').map(a => [a.text(), a.attributes('href')])).toEqual([['CESURA', 'https://www.cesura.info'],
-      ['Come citare', '/come-citare'], ['Note legali', '/note-legali'], ['Privacy', '/privacy']])
+      ['Suggerimenti', '/suggerimenti'], ['Come citare', '/come-citare'], ['Note legali', '/note-legali'], ['Privacy', '/privacy']])
     expect(w.findAll('nav.principale a')).toHaveLength(7)
     expect(w.find('.demo').exists()).toBe(false)
     // REQ-NF-13: pagina di servizio, titolo breve e fuori dagli indici
@@ -235,7 +235,7 @@ describe('Router', () => {
     const { router } = await import('../src/router')
     const rotte = router.getRoutes()
     expect(rotte.map(r => r.name).filter(Boolean).sort()).toEqual(
-      ['accedi', 'amministrazione', 'bibliografia', 'come-citare', 'esplora', 'fonti', 'lettore', 'note-legali', 'privacy', 'progetto', 'qualita', 'revisione', 'scheda', 'schede'])
+      ['accedi', 'amministrazione', 'bibliografia', 'come-citare', 'esplora', 'fonti', 'lettore', 'note-legali', 'privacy', 'progetto', 'qualita', 'revisione', 'scheda', 'schede', 'suggerimenti'])
     for (const r of rotte.filter(r => r.name)) {
       expect(r.meta.title).toBeTruthy()
       const c = r.components!.default as unknown

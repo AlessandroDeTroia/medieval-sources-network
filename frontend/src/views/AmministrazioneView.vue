@@ -1,13 +1,13 @@
 <!-- Amministrazione a schede (REQ-UI-20): panoramica, edizioni con le loro versioni (REQ-UI-39, REQ-AGG-08),
      arricchimenti (REQ-ARR-25), proposte e relazioni in una casella sola (REQ-UI-36), notifiche (REQ-UI-18), progetto e moduli
      installati, con le opzioni dei connettori (la chiave di Textor, REQ-CON-12, sta nel connettore «textor»), e le
-     proposte verso Textor con il loro esito (REQ-CON-11, REQ-CON-13) e le chiavi dell'API pubblica (REQ-NF-15), solo
-     per gli amministratori.
+     proposte verso Textor con il loro esito (REQ-CON-11, REQ-CON-13) e le chiavi dell'API pubblica (REQ-NF-15) e i
+     suggerimenti di chi consulta il portale (REQ-UI-67), solo per gli amministratori.
      Una scheda alla volta, aperta dall'indirizzo (?scheda=…) così si può tornare e condividere; si vedono solo le
      schede che il proprio ruolo può usare. Schede con il modello ARIA (frecce, Home, Fine).
      Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516). AGPL-3.0-or-later -->
 <script setup lang="ts">
-import { Activity, BellRing, BookOpen, GitMerge, Info, KeyRound, LayoutDashboard, Puzzle, Send, Sparkles } from 'lucide-vue-next'
+import { Activity, BellRing, BookOpen, GitMerge, Info, KeyRound, LayoutDashboard, MessageSquare, Puzzle, Send, Sparkles } from 'lucide-vue-next'
 import { computed, nextTick, onMounted, ref, watch, type Component } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { STATIC, get, type Project } from '../api'
@@ -21,6 +21,7 @@ import MieDecisioni from '../components/MieDecisioni.vue'
 import ProposteCoda from '../components/ProposteCoda.vue'
 import RegistroAttivita from '../components/RegistroAttivita.vue'
 import Rotella from '../components/Rotella.vue'
+import SuggerimentiRicevuti from '../components/SuggerimentiRicevuti.vue'
 import VersioniInUso from '../components/VersioniInUso.vue'
 import VersoTextor from '../components/VersoTextor.vue'
 import { inCorso } from '../attivita'
@@ -37,6 +38,7 @@ const SCHEDE: Scheda[] = [
   { id: 'proposte', nome: 'Proposte', icona: GitMerge, per: 'accesso' },
   { id: 'textor', nome: 'Verso Textor', icona: Send, per: 'amministratori' },
   { id: 'api', nome: 'Chiavi API', icona: KeyRound, per: 'amministratori' },
+  { id: 'suggerimenti', nome: 'Suggerimenti', icona: MessageSquare, per: 'amministratori' },
   { id: 'notifiche', nome: 'Notifiche', icona: BellRing, per: 'accesso' },
   { id: 'progetto', nome: 'Progetto', icona: Info, per: 'tutti' },
 ]
@@ -142,6 +144,7 @@ onMounted(async () => { try { project.value = await get<Project>('progetto/') } 
     </template>
     <VersoTextor v-else-if="attiva === 'textor'" />
     <ChiaviApi v-else-if="attiva === 'api'" />
+    <SuggerimentiRicevuti v-else-if="attiva === 'suggerimenti'" />
     <PreferenzeNotifiche v-else-if="attiva === 'notifiche'" />
 
     <template v-else>
