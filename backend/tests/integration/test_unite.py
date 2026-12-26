@@ -216,7 +216,7 @@ def test_la_divisione_resta_dopo_una_rilettura(versione):
         segment=m.segment, entity=e, surface="x", start=0, end=0, provenance="prov-edition", resp="x")
     d = dividi(e, [{"da": 1200, "a": 1200, "menzioni": [m.pk]}, {"da": 1300, "a": 1300, "menzioni": [altra.pk, 0]}], "admin", "prova")
     nuova = d["nuove"][0]["scheda"]
-    rielabora_versione(versione)
+    rielabora_versione(versione, completa=True)
     assert Mention.objects.get(entity=nuova).segment.index == posto[0]
     assert Mention.objects.filter(entity=nuova, start=posto[1], end=posto[2], status="corretto").exists()
 

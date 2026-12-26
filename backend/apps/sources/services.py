@@ -22,7 +22,7 @@ from apps.networks.cache import invalida
 from apps.prosopography.models import Entity, ExternalId
 from apps.quality.controls import findings_from_validator, start_run, sync
 from apps.quality.models import MappingRule, Threshold, ThresholdProfile, ValidationRun
-from apps.sources import conflitti, conservazione, opzioni, versioni
+from apps.sources import conflitti, conservazione, mirata, opzioni, versioni
 from apps.sources.models import Document, Segment, Source, SourceVersion
 from rfm import plugins
 from rfm.diagnosis import diagnose
@@ -155,10 +155,12 @@ def _decisa_a_mano(e: Entity, tipi: set[str]) -> str:
     return next((v["tipo"] for v in reversed(e.attrs.get("storia") or []) if v.get("tipo") in tipi), "")
 
 
-def _costruisci(version: SourceVersion, corpus, connector, stored: Path, trigger: str, letto=None) -> dict | None:
+def _costruisci(version: SourceVersion, corpus, connector, stored: Path, trigger: str, letto=None,
+                solo_cambiati: bool = False) -> dict | None:
     """Salva (o risalva) una versione: metadati e indicatori, entità, documenti, segmenti, menzioni e il
     primo controllo. Serve all'importazione e alla rielaborazione (rielabora_versione), che con ``letto`` porta le
-    decisioni sui passi nuovi prima dei controlli: restituisce ciò che ``letto`` restituisce."""
+    decisioni sui passi nuovi prima dei controlli: restituisce ciò che ``letto`` restituisce. ``letto`` riceve i
+    documenti rimasti dov'erano: con ``solo_cambiati`` quelli in cui la lettura non cambia niente (REQ-AGG-04)."""
     source = version.source
     profile_rows, validator, indicators, evaluation = _analizza(version, corpus, connector, stored)
     version.label = corpus.meta.get("version") or corpus.meta.get("textor_version") or ""
@@ -212,7 +214,14 @@ def _costruisci(version: SourceVersion, corpus, connector, stored: Path, trigger
     segments_by_div = defaultdict(list)
     for s in corpus.segments:
         segments_by_div[s.div].append(s)
+    lette = mirata.impronte(corpus, entity_map, set(validator.dates_held))
+    chiavi = {div: (corpus.documents.get(div) or {}).get("xml_id") or div for div in lette}
+    tenuti = mirata.da_tenere(version, chiavi, lette) if solo_cambiati else {}
+    if tenuti:
+        mirata.riallinea(version, {pk: segments_by_div[div][0].index for div, pk in tenuti.items() if segments_by_div.get(div)})
     for div, d in corpus.documents.items():
+        if div in tenuti:
+            continue
         attrs = dict(d.get("attrs", {}))
         if attrs.get("luogo") in entity_map:
             attrs["luogo"] = entity_map[attrs["luogo"]].pk
@@ -224,14 +233,16 @@ def _costruisci(version: SourceVersion, corpus, connector, stored: Path, trigger
             attrs["date_cert_originale"] = (d.get("date_cert") or "")[:10]
         docs[div] = Document.objects.create(
             version=version, xml_id=d.get("xml_id") or div, title=(d.get("title") or div)[:500],
-            doc_type=(d.get("doc_type") or "")[:50], attrs=attrs,
+            doc_type=(d.get("doc_type") or "")[:50], attrs=attrs, impronta=lette[div],
             date_not_before=None if held or not d.get("not_before") else date.fromisoformat(d["not_before"]),
             date_not_after=None if held or not d.get("not_after") else date.fromisoformat(d["not_after"]),
             date_cert=(d.get("date_cert") or "")[:10] if not held else "")
     for div, segs in segments_by_div.items():
+        if div in tenuti:
+            continue
         doc = docs.get(div)
         if doc is None:
-            doc = Document.objects.create(version=version, xml_id=div,
+            doc = Document.objects.create(version=version, xml_id=div, impronta=lette[div],
                                           title=f"{corpus.meta.get('title', '')} – {div}",
                                           doc_type="cronaca" if source.kind == Source.Kind.NARRATIVA else "")
             docs[div] = doc
@@ -241,13 +252,14 @@ def _costruisci(version: SourceVersion, corpus, connector, stored: Path, trigger
             for s in segs])
         seg_map.update({s.id: obj for s, obj in zip(segs, created)})
 
+    uguali = {s.id for div in tenuti for s in segments_by_div.get(div, ())}
     Mention.objects.bulk_create([
         Mention(segment=seg_map[m.segment_id], entity=entity_map[m.entity_id], start=m.start, end=m.end,
                 surface=m.surface[:500], source_key=m.key or "", provenance=m.provenance, resp=m.resp, cert=m.cert)
-        for m in corpus.mentions if m.entity_id in entity_map], batch_size=2000)
+        for m in corpus.mentions if m.entity_id in entity_map and m.segment_id not in uguali], batch_size=2000)
     from apps.factoids.relazioni import crea_dalla_fonte
     crea_dalla_fonte(corpus, seg_map, entity_map)                    # le relazioni che la fonte ha già marcato (REQ-ARR-17)
-    esito = letto() if letto else None
+    esito = letto(list(tenuti.values())) if letto else None
     invalida(versioni=[version.pk])                                  # bulk_create non manda i segnali: le cache vanno rifatte
 
     # primo controllo della versione: registrato, con le anomalie e le decisioni predefinite
@@ -266,8 +278,9 @@ def _costruisci(version: SourceVersion, corpus, connector, stored: Path, trigger
 
 # ------------------------------------------------------------------ rielaborazione (REQ-ARR-05)
 @transaction.atomic
-def rielabora_versione(version: SourceVersion) -> dict:
-    """Rilegge l'originale conservato con il connettore attuale e rifà documenti, segmenti e menzioni.
+def rielabora_versione(version: SourceVersion, completa: bool = False) -> dict:
+    """Rilegge l'originale conservato con il connettore attuale e rifà documenti, segmenti e menzioni dove la lettura è
+    cambiata: gli altri documenti restano dove sono (REQ-AGG-04). Con ``completa`` si rifanno tutti.
 
     Restano: la versione (stessa impronta, stesso originale), le anomalie con le decisioni prese (la
     chiave è regola + bersaglio e il nuovo controllo le ritrova), l'esito cambiato a mano, le entità del portale con le
@@ -291,27 +304,35 @@ def rielabora_versione(version: SourceVersion) -> dict:
              "entita": mentions.values("entity").distinct().count()}
     regole = set(mentions.filter(provenance=Provenance.INFERENCE, resp__startswith="rfm.coref")
                  .values_list("resp", flat=True).distinct())
-    relazioni_applicate = bool((version.meta or {}).get("relazioni"))
+    relazioni_applicate = (version.meta or {}).get("relazioni")
 
     corpus = connector.load(stored, source.slug)
-    for k in ("file", "imported_on", "lavoro_riportato"):  # dati della prima importazione
+    for k in ("file", "imported_on", "lavoro_riportato", "mirata", "relazioni"):  # dati della prima importazione e dei moduli
         if version.meta.get(k):
             corpus.meta[k] = version.meta[k]
     storia = list(version.meta.get("rielaborazioni", []))
-    # i documenti di prima si tolgono solo quando le decisioni sono passate ai nuovi
-    lavoro = _costruisci(version, corpus, connector, stored, ValidationRun.Trigger.REPROCESS,
-                         letto=lambda: conservazione.sposta(version, vecchi))
+    tenuti: list[int] = []
 
-    proposte = riapplica_proposte(version)              # le marcature accettate dagli amministratori (REQ-MOD-13)
+    def porta(rimasti: list[int]) -> dict:
+        tenuti.extend(rimasti)
+        # i documenti di prima si tolgono solo quando le decisioni sono passate ai nuovi
+        return conservazione.sposta(version, sorted(set(vecchi) - set(rimasti)), rimasti)
+    lavoro = _costruisci(version, corpus, connector, stored, ValidationRun.Trigger.REPROCESS, letto=porta,
+                         solo_cambiati=not completa)
+    rifatti = None if completa else list(version.documents.exclude(pk__in=tenuti).values_list("pk", flat=True))
+
+    proposte = riapplica_proposte(version, tenuti)              # le marcature accettate dagli amministratori (REQ-MOD-13)
     riapplicate = {}
     for path in sorted(Path(settings.RFM_CONFIG_DIR).glob("coref_*.json")):
         rule = json.loads(path.read_text(encoding="utf-8"))
         if f"{rule['module']} v{rule['version']}" in regole:
-            riapplicate[path.name] = apply_coreference_rule(version, path)
+            riapplicate[path.name] = apply_coreference_rule(version, path, rifatti)
 
     relazioni = {}
     if relazioni_applicate:
-        relazioni = modulo_relazioni.applica(version)
+        # se il modulo è cambiato rilegge tutto, anche i documenti rimasti uguali
+        relazioni = modulo_relazioni.applica(
+            version, documenti=rifatti if modulo_relazioni.e_attuale(relazioni_applicate) else None)
         relazioni["stati_ripristinati"] = lavoro["conservati"].get("relazioni", 0)
 
     nuove = Mention.objects.filter(segment__document__version=version)
@@ -320,6 +341,7 @@ def rielabora_versione(version: SourceVersion) -> dict:
     plugin = plugins.get("connector", source.connector)
     voce = {"quando": date.today().isoformat(), "connettore": f"{plugin.name} {plugin.version}",
             "opzioni": opzioni.valori("connector", plugin.name) if plugin.opzioni else {}, "prima": prima,
+            "documenti_rifatti": dopo["documenti"] - len(tenuti), "documenti_uguali": len(tenuti),
             "dopo": dopo, "coreferenza": riapplicate, "relazioni": relazioni,
             "stati_ripristinati": lavoro["conservati"].get("menzioni", 0),
             "stati_non_ritrovati": lavoro["non_ritrovati"].get("menzione", 0), "proposte_citazioni": proposte,

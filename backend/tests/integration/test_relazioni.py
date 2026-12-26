@@ -103,7 +103,7 @@ def test_rielaborazione_riapplica_il_modulo_e_ritrova_le_revisioni(versione_rela
     f = Factoid.objects.get(segment__document__version=versione_relazioni, relation_type__code="ufficio-in")
     f.status = ReviewStatus.CORRECTED
     f.save()
-    r = rielabora_versione(versione_relazioni)
+    r = rielabora_versione(versione_relazioni, completa=True)
     assert r["relazioni"]["uffici"] + r["relazioni"].get("gia_rivisti", 0) == 2
     assert r["relazioni"]["stati_ripristinati"] == 1
     assert Factoid.objects.get(segment__document__version=versione_relazioni,
@@ -112,7 +112,7 @@ def test_rielaborazione_riapplica_il_modulo_e_ritrova_le_revisioni(versione_rela
 
 @pytest.mark.req("REQ-ARR-05")
 def test_rielaborazione_senza_modulo_non_lo_applica(versione_relazioni):
-    r = rielabora_versione(versione_relazioni)
+    r = rielabora_versione(versione_relazioni, completa=True)
     assert r["relazioni"] == {} and not Factoid.objects.exists()
 
 

@@ -61,7 +61,7 @@ def test_va_bene_rimette_in_rete_una_scheda_esclusa_all_importazione(versione, a
     assert "Davide" in _in_rete(versione)
     revalidate_version(versione)                                 # il controllo notturno non cambia la scelta
     assert "Davide" in _in_rete(versione)
-    rielabora_versione(versione)                                 # e nemmeno una rielaborazione
+    rielabora_versione(versione, completa=True)                                 # e nemmeno una rielaborazione
     assert "Davide" in _in_rete(versione)
 
 

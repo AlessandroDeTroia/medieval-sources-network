@@ -158,7 +158,7 @@ def test_le_date_restano_dopo_una_rilettura_e_in_una_versione_nuova(v, fonte, am
     a_mano, dal_passo = relazione(v), relazione(v, "signore-di")
     dd.data_a_mano(a_mano, amministratore, "1254", certezza="low", nota="mia")
     decidi_data(proponi(dal_passo.segment, certezza="medium"), amministratore, True, "x")
-    rielabora_versione(v)
+    rielabora_versione(v, completa=True)
     assert del_fatto(relazione(v)) == (ANNO_1254, "low", "studioso")
     assert del_fatto(relazione(v, "signore-di")) == (ANNO_1254, "medium", "passo")
 

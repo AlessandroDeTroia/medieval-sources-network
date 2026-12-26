@@ -90,6 +90,6 @@ def test_esito_dell_edizione_solo_amministratori_con_motivazione(due_edizioni, s
     assert v1.outcome == "accettato" and v1.outcome_decided_at is not None
     # la rielaborazione non cambia un esito deciso con motivazione
     from apps.sources.services import rielabora_versione
-    rielabora_versione(v1)
+    rielabora_versione(v1, completa=True)
     v1.refresh_from_db()
     assert v1.outcome == "accettato"
