@@ -468,6 +468,8 @@ def _robots_pubblico() -> str:
     # si leggono per trovarvi il «noindex»: bloccate, i motori non lo vedrebbero e potrebbero elencarle
     righe += [r for x in LINGUE for p in ("/accedi", *SEMPRE_APERTE)
               for r in (f"Allow: {con_lingua(p, x)}$", f"Allow: {con_lingua(p, x)}?")]
+    # le mappe del sito stesse: con «Disallow: /» Google non le legge («Impossibile recuperare» in Search Console)
+    righe += ["Allow: /sitemap.xml$", "Allow: /sitemap-pagine.xml$", "Allow: /sitemap-schede-*.xml$"]
     return "\n".join(["User-agent: *", "Disallow: /", *righe, "Allow: /assets/", "Allow: /favicon.svg$", f"Allow: {ANTEPRIMA}$",
                       "Crawl-delay: 5"]) + "\n\n"
 

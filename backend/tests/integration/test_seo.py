@@ -446,3 +446,41 @@ def test_codici_di_verifica_dei_motori_nella_pagina_iniziale(client, settings):
     assert "google-site-verification" not in chiedi_testa(client, "/esplora")  # solo nella pagina iniziale
     settings.VERIFICA_GOOGLE, settings.VERIFICA_BING = [], []
     assert "verification" not in chiedi_testa(client, "/") and "msvalidate" not in chiedi_testa(client, "/")
+
+
+def _permesso(robots: str, percorso: str) -> bool:
+    """Come Google legge robots.txt (RFC 9309): vince la regola più lunga che combacia, a parità «Allow»; * e $."""
+    migliore = None
+    for riga in robots.splitlines():
+        chiave, _, valore = riga.partition(":")
+        chiave, valore = chiave.strip().lower(), valore.strip()
+        if chiave not in ("allow", "disallow") or not valore:
+            continue
+        fine = valore.endswith("$")
+        corpo = valore[:-1] if fine else valore
+        if re.match("^" + ".*".join(map(re.escape, corpo.split("*"))) + ("$" if fine else ""), percorso):
+            if migliore is None or len(valore) > migliore[0] or (len(valore) == migliore[0] and chiave == "allow"):
+                migliore = (len(valore), chiave)
+    return migliore is None or migliore[1] == "allow"
+
+
+@pytest.mark.req("REQ-NF-13", "REQ-NF-23")
+@pytest.mark.parametrize("sezioni", [["esplora"], ["esplora", "schede", "fonti"]])
+def test_robots_lascia_leggere_le_mappe_e_ogni_indirizzo_che_elencano(versione, anonimo, settings, sezioni):
+    """Con «Disallow: /» le mappe del sito restavano bloccate: Search Console le segnava «Impossibile recuperare»."""
+    settings.ACCESSO_RISERVATO, settings.SEZIONI_PUBBLICHE = True, sezioni
+    settings.MSN_URL_PUBBLICO = sito = "https://network.cesura.info"
+    robots = anonimo.get("/robots.txt").content.decode()
+    assert not _permesso(robots, "/api/fonti/") and not _permesso(robots, "/revisione")      # il resto resta chiuso
+    mappe = [s.text for s in ET.fromstring(anonimo.get("/sitemap.xml").content).findall("s:sitemap/s:loc", NS)]
+    indirizzi = []
+    for mappa in ["/sitemap.xml", *(m.removeprefix(sito) for m in mappe)]:
+        assert _permesso(robots, mappa), mappa
+        r = anonimo.get(mappa)
+        assert r.status_code == 200 and r["Content-Type"].startswith("application/xml"), mappa
+        indirizzi += [u.text.removeprefix(sito) for u in ET.fromstring(r.content).findall("s:url/s:loc", NS)]
+    assert indirizzi and "/esplora" in indirizzi
+    if "schede" in sezioni:
+        assert "/schede" in indirizzi and "/fonti" in indirizzi
+    bloccati = [i for i in indirizzi if not _permesso(robots, i)]
+    assert not bloccati, bloccati
