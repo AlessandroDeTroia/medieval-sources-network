@@ -20,7 +20,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch, t
 import { useRoute, useRouter } from 'vue-router'
 import {
   testoAzione,
-  EMPTY_QUERY, LIMITE_NODI, LIMITI_NODI, NotPrecomputed, ORIGINI_RELAZIONE, STATIC, exploreKey, exploreParams, get, parseExplore,
+  EMPTY_QUERY, LIMITE_NODI, LIMITI_NODI, MIE_DECISIONI, NotPrecomputed, ORIGINI_RELAZIONE, STATIC, exploreKey, exploreParams, get, parseExplore,
   type Decisione, type Exploration, type ExploreQuery, type ModoVita, type NetworkRun, type Page,
   type ArcoStrati, type PassiInsieme, type Relazione, type ScopeOptions, type SourceVersion, type Vocabolario,
 } from '../api'
@@ -1516,6 +1516,8 @@ onBeforeUnmount(() => {
         <label v-if="!STATIC && sessione.autenticato && (mieDecisioni || q.personale)" class="check">
           <input v-model="q.personale" type="checkbox" />
           <span>{{ tr('con le mie decisioni sulle schede') }} <small class="muted">({{ mieDecisioni }})</small></span></label>
+        <p v-if="!STATIC && sessione.autenticato && mieDecisioni" class="mie-decisioni small">
+          <RouterLink :to="MIE_DECISIONI">{{ tr('Vedi le mie decisioni e proponile') }}</RouterLink></p>
         <p v-if="q.personale && result?.vista?.tipo === 'comune'" class="avviso small">
           {{ tr('Non ci sono decisioni personali da applicare: la rete è quella della base comune.') }}</p>
         <SceltaInFiltro v-if="(avail && avail.menzioni.inferite) || q.inferenze" :attiva="q.inferenze" :testo="tr('con menzioni inferite')"
@@ -2169,6 +2171,7 @@ legend { font-size: .85rem; color: var(--muted); margin-bottom: .2rem; padding: 
 .small { font-size: .8rem; }
 .altro { margin: 0 .2rem; }
 .avvisi { margin-bottom: .7rem; }
+.mie-decisioni { margin: .1rem 0 .5rem; }
 .avviso { background: var(--warn-bg); color: var(--warn); border-radius: 4px; padding: .4rem .6rem; font-size: .85rem; }
 .avviso.forte { background: var(--crit-bg); color: var(--crit); }
 .avviso.automatico { background: var(--highlight); color: var(--ink); }

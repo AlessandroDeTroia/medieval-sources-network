@@ -1,11 +1,11 @@
-<!-- Menu dell'utente (REQ-UI-19): iniziale del nome come avatar; nel menu il ruolo, il tema, le preferenze delle
+<!-- Menu dell'utente (REQ-UI-19): iniziale del nome come avatar; nel menu il ruolo, il tema, le proprie decisioni sulle schede (REQ-MOD-15), le preferenze delle
      notifiche, il pannello Django per gli amministratori e l'uscita. Senza accesso: «Accedi» e il tema.
      Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516). AGPL-3.0-or-later -->
 <script setup lang="ts">
 import { tr } from '../lingua'
-import { BellRing, LogIn, LogOut, Palette, Settings2 } from 'lucide-vue-next'
+import { BellRing, ListChecks, LogIn, LogOut, Palette, Settings2 } from 'lucide-vue-next'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { STATIC } from '../api'
+import { MIE_DECISIONI, STATIC } from '../api'
 import { sessione } from '../sessione'
 import { TEMI, applicaTema, tema, type Tema } from '../tema'
 
@@ -43,6 +43,8 @@ onBeforeUnmount(() => { document.removeEventListener('click', fuori); document.r
         </select>
       </label>
       <template v-if="sessione.autenticato">
+        <RouterLink class="voce" :to="MIE_DECISIONI" @click="aperto = false">
+          <ListChecks :size="18" aria-hidden="true" /> {{ tr('Le mie decisioni sulle schede') }}</RouterLink>
         <RouterLink class="voce" to="/amministrazione?scheda=notifiche" @click="aperto = false">
           <BellRing :size="18" aria-hidden="true" /> {{ tr('Preferenze delle notifiche') }}</RouterLink>
         <a v-if="sessione.amministratore" class="voce" href="/admin/"><Settings2 :size="18" aria-hidden="true" /> {{ tr('Pannello Django') }}</a>

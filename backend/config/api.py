@@ -1303,13 +1303,39 @@ class DecisioneViewSet(mixins.ListModelMixin, mixins.CreateModelMixin, mixins.De
     @action(detail=True, methods=["post"])
     def proponi(self, request, pk=None):
         """Propone la decisione per la base comune; la decide un amministratore."""
-        d = self.get_object()
-        if Proposta.objects.filter(autore=request.user, entita=d.entita, tipo=d.tipo, bersaglio=d.bersaglio,
-                                   stato=Proposta.Stato.IN_ATTESA).exists():
-            return Response({"errore": "c'è già una proposta in attesa per questa decisione"}, status=400)
-        p = Proposta.objects.create(autore=request.user, entita=d.entita, tipo=d.tipo, bersaglio=d.bersaglio,
-                                    nota=str(request.data.get("nota") or d.nota), avvisi=d.avvisi)
+        try:
+            p = self._proponi(self.get_object(), str(request.data.get("nota") or ""))
+        except DatiNonValidi as exc:
+            return Response({"errore": messaggio(exc)}, status=400)
         return Response(PropostaSerializer(p).data, status=201)
+
+    @action(detail=False, methods=["post"], url_path="proponi")
+    def proponi_insieme(self, request):
+        """Propone più decisioni insieme (``ids``, REQ-MOD-15). Ciascuna tiene la sua nota; ``nota`` vale per quelle che
+        non ne hanno. Una che non si può proporre (già in attesa) non ferma le altre: si dice quali e perché."""
+        ids = request.data.get("ids")
+        if not isinstance(ids, list) or not ids or not all(type(i) is int for i in ids):
+            return Response({"errore": "servono gli identificativi delle decisioni (ids)"}, status=400)
+        nota = str(request.data.get("nota") or "").strip()
+        mie = {d.pk: d for d in self.get_queryset().filter(pk__in=ids)}
+        proposte, errori = [], []
+        for i in dict.fromkeys(ids):
+            if (d := mie.get(i)) is None:
+                errori.append({"id": i, "errore": "decisione inesistente"})
+                continue
+            try:
+                proposte.append(PropostaSerializer(self._proponi(d, d.nota or nota)).data)
+            except DatiNonValidi as exc:
+                errori.append({"id": i, "errore": messaggio(exc)})
+        return Response({"proposte": proposte, "errori": errori})
+
+    @staticmethod
+    def _proponi(d: DecisionePersonale, nota: str) -> Proposta:
+        if Proposta.objects.filter(autore=d.utente, entita=d.entita, tipo=d.tipo, bersaglio=d.bersaglio,
+                                   stato=Proposta.Stato.IN_ATTESA).exists():
+            raise DatiNonValidi("c'è già una proposta in attesa per questa decisione")
+        return Proposta.objects.create(autore=d.utente, entita=d.entita, tipo=d.tipo, bersaglio=d.bersaglio,
+                                       nota=nota or d.nota, avvisi=d.avvisi)
 
 
 class PropostaViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):

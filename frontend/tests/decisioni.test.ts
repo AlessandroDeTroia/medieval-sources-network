@@ -54,6 +54,7 @@ describe('Le mie decisioni nella scheda', () => {
   it('REQ-MOD-08 unire: si cerca la scheda, i problemi si mostrano e si conferma', async () => {
     const { wrapper } = await monta(DecisioniScheda, { entity: CARLO })
     expect(wrapper.text()).toContain('Valgono solo per te')
+    expect(wrapper.find(`a[href="${api.MIE_DECISIONI}"]`).exists()).toBe(true)
     expect(wrapper.find('button').text()).toBe('Unisci a un\'altra scheda…')
     expect(wrapper.text()).not.toContain('Separa per me')                     // niente unione comune da separare
     await wrapper.findAll('button').find(b => b.text().startsWith('Unisci a'))!.trigger('click')
@@ -151,7 +152,7 @@ describe('Le mie decisioni nella scheda', () => {
 })
 
 describe('Esplora con le mie decisioni', () => {
-  it('REQ-MOD-09 interruttore della vista personale, nell\'indirizzo e nella sintesi', async () => {
+  it('REQ-MOD-09 REQ-MOD-15 interruttore della vista personale, nell\'indirizzo e nella sintesi', async () => {
     mie = [decisione({})]
     const base = get.getMockImplementation()!
     const chiamate: Record<string, string>[] = []
@@ -168,6 +169,7 @@ describe('Esplora con le mie decisioni', () => {
     await flushPromises()
     const interruttore = wrapper.findAll('label.check').find(l => l.text().includes('con le mie decisioni sulle schede'))!
     expect(interruttore.text()).toContain('(1)')
+    expect(wrapper.find('.mie-decisioni a').attributes('href')).toBe(api.MIE_DECISIONI)      // REQ-MOD-15
     await interruttore.find('input').setValue(true)
     await attendi(300)
     expect(chiamate.at(-1)).toEqual({ vista: 'personale' })

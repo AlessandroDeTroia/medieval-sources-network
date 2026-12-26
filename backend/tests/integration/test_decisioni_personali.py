@@ -204,6 +204,33 @@ def test_proposte_accettate_o_rifiutate_da_un_amministratore(codice, client_stud
     assert str(d).startswith("studioso · unisci")
 
 
+@pytest.mark.req("REQ-MOD-15")
+def test_piu_decisioni_proposte_insieme(client_studioso, studioso, altro):
+    s = {n: Entity.objects.create(kind="person", label=n) for n in ("Ugo", "Ugone", "Hugo", "Carlo")}
+    avviso = {"codice": "tempi_lontani", "livello": "alto", "messaggio": "lontane", "valore": 90}
+    d1 = DecisionePersonale.objects.create(utente=studioso, entita=s["Ugone"], tipo="unisci", bersaglio=s["Ugo"],
+                                           nota="stesso atto", avvisi=[avviso])
+    d2 = decidi(studioso, s["Hugo"], "escludi")
+    sua = decidi(altro, s["Carlo"], "escludi")
+    url = "/api/decisioni/proponi/"
+    for sbagliati in (None, [], ["1"], [True], "1"):
+        assert client_studioso.post(url, {"ids": sbagliati}, format="json").status_code == 400
+    r = client_studioso.post(url, {"ids": [d1.pk, d2.pk, d2.pk, sua.pk], "nota": "per tutti"}, format="json")
+    assert r.status_code == 200
+    # ciascuna tiene la sua nota, quella comune vale per chi non ne ha; le decisioni degli altri non si toccano
+    assert [(p["entita"], p["nota"], p["stato"]) for p in r.json()["proposte"]] == [
+        (s["Ugone"].pk, "stesso atto", "in attesa"), (s["Hugo"].pk, "per tutti", "in attesa")]
+    assert r.json()["proposte"][0]["avvisi"] == [avviso]
+    assert r.json()["errori"] == [{"id": sua.pk, "errore": "decisione inesistente"}]
+    # già in attesa: non si ripete; dopo un rifiuto si può riproporre
+    Proposta.objects.filter(entita=s["Hugo"]).update(stato="rifiutata", motivazione="perché?")
+    r = client_studioso.post(url, {"ids": [d1.pk, d2.pk]}, format="json").json()
+    assert [p["entita"] for p in r["proposte"]] == [s["Hugo"].pk]
+    assert r["errori"] == [{"id": d1.pk, "errore": "c'è già una proposta in attesa per questa decisione"}]
+    assert Proposta.objects.filter(autore=studioso).count() == 3 and not Proposta.objects.filter(autore=altro).exists()
+    assert APIClient().post(url, {"ids": [d1.pk]}, format="json").status_code in (401, 403)
+
+
 @pytest.mark.req("REQ-MOD-10")
 def test_proposte_filtrate_per_scheda_e_decise_insieme(client_amministratore, client_studioso, studioso):
     s = {n: Entity.objects.create(kind="person", label=n) for n in ("Ugo", "Ugone", "Hugo", "Pietro", "Petrus", "Carlo")}

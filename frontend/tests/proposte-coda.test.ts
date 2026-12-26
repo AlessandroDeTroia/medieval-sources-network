@@ -677,8 +677,62 @@ describe('Proposte e relazioni in Amministrazione (REQ-UI-36)', () => {
     const { wrapper } = await monta(MieDecisioni)
     expect(wrapper.find('tbody tr').text()).toContain('ricondotta a Karolus')
     expect(wrapper.find('tbody tr').text()).toContain('rifiutata · persone diverse')
+    expect(wrapper.find('.barra-proposta').exists()).toBe(false)
     get.mockRejectedValue(new Error('rete assente'))
     expect((await monta(MieDecisioni)).wrapper.find('.error').text()).toBe('rete assente')
+  })
+
+  it('REQ-MOD-15 le mie decisioni si filtrano, si propongono più insieme e si annullano', async () => {
+    const mia = (id: number, over: object = {}) => ({ id, entita: id, entita_scheda: breve(id, `Scheda ${id}`), tipo: 'escludi', bersaglio: null,
+      bersaglio_scheda: null, nota: '', avvisi: [], creata_il: '', aggiornata_il: '2026-12-26T10:00:00Z', proposta: null, ...over })
+    let mie = [mia(1), mia(2, { nota: 'regesti' }), mia(3, { proposta: { id: 7, stato: 'in attesa', motivazione: '' } }),
+      mia(4, { proposta: { id: 8, stato: 'rifiutata', motivazione: 'è storico' } })]
+    get.mockImplementation(async (path: string) => {
+      if (path === 'decisioni/') return mie
+      if (path === 'proposte/da-decidere/') return { schede: 3, citazioni: 0, date: 0, totale: 3 }
+      throw new Error(`404 – ${path}`)
+    })
+    const { wrapper } = await monta(MieDecisioni)
+    const filtri = () => wrapper.findAll('.filtri-decisioni button')
+    expect(filtri().map(b => b.text())).toEqual(['Tutte 4', 'Mai proposte 2', 'In attesa di risposta 1', 'Rifiutate 1'])
+    // quella in attesa non si sceglie; «tutte» prende le altre
+    expect(wrapper.findAll('tbody input')).toHaveLength(3)
+    await wrapper.find('thead input').trigger('change')
+    expect(pulsante(wrapper, 'Proponi 3 decisioni')).toBeTruthy()
+    // cambiando filtro la scelta riparte
+    await filtri()[1].trigger('click')
+    expect(wrapper.findAll('tbody tr')).toHaveLength(2)
+    expect(wrapper.find('.barra-proposta').exists()).toBe(false)
+    await wrapper.findAll('tbody input')[1].setValue(true)
+    expect(wrapper.find('.barra-proposta input').exists()).toBe(false)          // ha già la sua nota
+    await wrapper.findAll('tbody input')[0].setValue(true)
+    await wrapper.find('.barra-proposta input').setValue(' figure leggendarie ')
+    post.mockImplementationOnce(async () => {
+      mie = [mia(1, { proposta: { id: 9, stato: 'in attesa', motivazione: '' } }), ...mie.slice(1)]
+      return { proposte: [{}], errori: [{ id: 2, errore: 'c\'è già una proposta in attesa per questa decisione' }, { id: 99, errore: 'decisione inesistente' }] }
+    })
+    await pulsante(wrapper, 'Proponi 2')!.trigger('click'); await attendi()
+    expect(post).toHaveBeenCalledWith('decisioni/proponi/', { ids: [2, 1], nota: 'figure leggendarie' })
+    expect(wrapper.find('[role=status]').text()).toMatch(/^Proposta inviata: /)
+    expect(wrapper.findAll('[role=alert] li').map(l => l.text())).toEqual([
+      'Scheda 2 esclusa dalle reti: c\'è già una proposta in attesa per questa decisione', 'Decisione 99: decisione inesistente'])
+    expect(filtri()[2].text()).toBe('In attesa di risposta 2')
+    // annullare non ritira la proposta già inviata, e lo si dice
+    await filtri()[2].trigger('click')
+    mie = mie.filter(x => x.id !== 1)
+    await wrapper.find('tbody button').trigger('click'); await attendi()
+    expect(elimina).toHaveBeenCalledWith('decisioni/1/')
+    expect(wrapper.find('[role=status]').text()).toContain('resta all\'amministratore')
+    elimina.mockRejectedValueOnce(new Error('rete assente'))
+    await wrapper.find('tbody button').trigger('click'); await attendi()
+    expect(wrapper.find('.error').text()).toBe('rete assente')
+    await filtri()[3].trigger('click')
+    await wrapper.find('tbody input').setValue(true)
+    post.mockRejectedValueOnce(new Error('server occupato'))
+    await pulsante(wrapper, 'Proponi all\'amministratore')!.trigger('click'); await attendi()
+    expect(wrapper.find('.error').text()).toBe('server occupato')
+    mie = []
+    expect((await monta(MieDecisioni)).wrapper.text()).toContain('Si prendono dalla pagina di una scheda')
   })
 
   it('REQ-VAL-32 REQ-UI-36 una concordanza: i due documenti affiancati con le prove; accettando si può cambiare la relazione', async () => {

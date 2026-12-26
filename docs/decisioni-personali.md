@@ -1,6 +1,6 @@
 # Decisioni personali sulle schede
 
-Requisiti REQ-MOD-08, REQ-MOD-09 e REQ-MOD-10. Ogni utente può unire, separare ed escludere le schede nella propria
+Requisiti REQ-MOD-08, REQ-MOD-09, REQ-MOD-10 e REQ-MOD-15. Ogni utente può unire, separare ed escludere le schede nella propria
 vista. La base comune resta com'è, finché un amministratore non accetta una proposta.
 
 Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516).
@@ -57,9 +57,20 @@ scheda, le due risultano già la stessa.
   SHA-256. Si ricalcola uguale anche se poi cambi idea, e la sua impronta è diversa da quella della stessa rete nella
   base comune. Le reti salvate prima di questa funzione non cambiano.
 
+## L'elenco delle mie decisioni (REQ-MOD-15)
+
+Tutte le proprie decisioni sono in **Le mie decisioni sulle schede**. Ci si arriva da tre punti: in Esplora, sotto
+l'interruttore, con «Vedi le mie decisioni e proponile»; nella scheda, dal riquadro «Le mie decisioni»; ovunque, dal
+menu dell'utente in alto a destra. L'indirizzo è `/amministrazione?scheda=proposte&vista=decisioni`.
+
+Per ogni decisione si leggono la scheda, la nota, gli avvisi, la data e che cosa è successo alla proposta. Si filtrano
+quelle mai proposte, in attesa di risposta o rifiutate. Se ne scelgono una o più e si inviano con **Proponi
+all'amministratore**: ciascuna tiene la sua nota, e una nota comune vale per quelle che non ne hanno. Una proposta
+rifiutata si può rimandare. **Annulla** toglie la decisione dalla propria vista, ma non ritira una proposta già inviata.
+
 ## Dalla vista personale alla base comune
 
-Da ogni decisione, **Proponi per la base comune** crea una proposta, con la nota e gli avvisi. In *Amministrazione →
+Da ogni decisione, nella scheda o nell'elenco, si crea una proposta, con la nota e gli avvisi. In *Amministrazione →
 Proposte*, nella casella delle proposte (`proposte-coda.md`), con il tipo «Schede»:
 
 - ognuno vede le sue proposte, con l'esito; le sue decisioni sono in «Le mie decisioni sulle schede»;
@@ -90,6 +101,7 @@ lì, ma il loro esito si decide dall'interfaccia, che registra chi decide e quan
 | `POST /api/decisioni/` | `{entita, tipo, bersaglio?, nota?, conferma?}`; 409 con `avvisi` se ci sono problemi e manca `conferma: true` |
 | `DELETE /api/decisioni/<id>/` | annulla una decisione |
 | `POST /api/decisioni/<id>/proponi/` | propone la decisione per la base comune |
+| `POST /api/decisioni/proponi/` | `{ids, nota?}`: ne propone più insieme; risponde `{proposte, errori}` |
 | `GET /api/proposte/?stato=&tipo=&scheda=&ruolo=` | le mie proposte, o tutte per un amministratore; `scheda` comprende le schede ricondotte a essa, `ruolo` è `proposta`, `bersaglio` o (se manca) tutte e due |
 | `POST /api/proposte/<id>/esito/` | `{esito: accettata\|rifiutata, motivazione}`, solo amministratori |
 | `POST /api/proposte/esiti/` | `{ids, esito, motivazione}`: lo stesso esito per più proposte; risponde `{decise, errori}`. L'interfaccia usa ora `POST /api/proposte/coda/decidi/` (`proposte-coda.md`) |
