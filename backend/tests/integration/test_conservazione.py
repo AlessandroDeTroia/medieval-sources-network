@@ -60,11 +60,11 @@ def nuova_versione(fonte, tmp_path, *cambi, nome="nuova.xml"):
 def test_la_rilettura_conserva_le_relazioni_riviste_e_quelle_aggiunte(v, studioso):
     rivedi(v, studioso)
     prima, documenti = fotografia(v, con_numero=True), set(v.documents.values_list("pk", flat=True))
-    r = rielabora_versione(v)
+    r = rielabora_versione(v, completa=True)
     assert fotografia(v, con_numero=True) == prima                     # anche i numeri: le anomalie li nominano
     assert not documenti & set(v.documents.values_list("pk", flat=True))
     assert r["lavoro"] == {"conservati": {"relazioni": 3}, "non_ritrovati": {}}
-    rielabora_versione(v)
+    rielabora_versione(v, completa=True)
     assert fotografia(v, con_numero=True) == prima
 
 
@@ -98,7 +98,7 @@ def test_l_anomalia_di_una_relazione_resta_la_sua(v, studioso):
     a = Anomaly.objects.create(code="P1", rule="relazione_con_se_stessa", key=f"relazione_con_se_stessa|fattoide-{f.pk}",
                                target=f"fattoide-{f.pk}", level="base", severity="media", message="x", decision="rinviare")
     decidi(a, "rinviare", "da vedere", studioso)
-    rielabora_versione(v)
+    rielabora_versione(v, completa=True)
     f.refresh_from_db()
     assert f.status == ReviewStatus.DEFERRED and f.segment.document.version_id == v.pk
     decidi(a, "accettare", "va bene", studioso)
@@ -112,7 +112,7 @@ def test_lo_stato_torna_alla_menzione_giusta_tra_piu_uguali(v):
     qs = Mention.objects.filter(segment__document__version=v, surface="Gervasius").order_by("segment__index", "start")
     seconda = qs[1]
     Mention.objects.filter(pk=seconda.pk).update(status=ReviewStatus.REJECTED)
-    assert rielabora_versione(v)["stati_ripristinati"] == 1
+    assert rielabora_versione(v, completa=True)["stati_ripristinati"] == 1
     assert list(qs.values_list("status", flat=True)) == [ReviewStatus.UNREVIEWED, ReviewStatus.REJECTED]
 
 
@@ -126,7 +126,7 @@ def test_restano_i_nomi_non_marcati_e_le_voci_gia_inviate(v):
                                          provenance=Provenance.INFERENCE)
     invio = InvioTextor.objects.create(edizione="e", id_esterno="x", richiesta={})
     voce = VoceTextor.objects.create(invio=invio, edizione="e", posizione=0, origine="menzione", origine_id=m.pk, tipo="markup", voce={})
-    rielabora_versione(v)
+    rielabora_versione(v, completa=True)
     m.refresh_from_db()
     da_rivedere.refresh_from_db()
     voce.refresh_from_db()
@@ -152,7 +152,7 @@ def test_restano_le_date_e_le_concordanze(v, studioso, corpus_mezzogiorno):
     fuori = Document.objects.create(version=SourceVersion.objects.create(source=altra, sha256="a", file_path="a"), xml_id="d")
     c = Concordanza.objects.create(documento_a=s.document, documento_b=fuori, origine="proposta", stato="rifiutata",
                                    motivazione="altro atto", decisa_da=studioso)
-    r = rielabora_versione(v)
+    r = rielabora_versione(v, completa=True)
     for x in (si, no, c):
         x.refresh_from_db()
     assert si.segmento.document.version_id == no.segmento.document.version_id == v.pk
@@ -174,15 +174,15 @@ def test_la_rilettura_non_rifa_un_unione_rovesciata(v, amministratore, monkeypat
         fatto.canonical[nomi["Corradino"]] = nomi["Manfredi di Svevia"]
         return fatto
     monkeypatch.setattr(Validator, "run", con_rinvio)
-    rielabora_versione(v)
+    rielabora_versione(v, completa=True)
     a, b = Entity.objects.get(label="Corradino"), Entity.objects.get(label="Manfredi di Svevia")
     assert a.merged_into_id == b.pk
     inverti_unione(a, amministratore, "è il contrario")
-    rielabora_versione(v)
+    rielabora_versione(v, completa=True)
     a.refresh_from_db(), b.refresh_from_db()
     assert (a.merged_into_id, b.merged_into_id) == (None, a.pk)
     separa_comune(b, amministratore, "sono due")
-    rielabora_versione(v)
+    rielabora_versione(v, completa=True)
     a.refresh_from_db(), b.refresh_from_db()
     assert (a.merged_into_id, b.merged_into_id) == (None, None)
 
@@ -201,7 +201,7 @@ def test_la_versione_nuova_riceve_una_copia_delle_decisioni(v, fonte, studioso, 
     assert w.meta["lavoro_riportato"] == {"da": v.pk, "conservati": {"date": 1, "relazioni": 3}, "non_ritrovati": {}}
     conservazione.riporta(v, w)                                         # ripetere non raddoppia
     assert fotografia(w) == prima and DataNelTesto.objects.filter(segmento__document__version=w).count() == 1
-    rielabora_versione(w)
+    rielabora_versione(w, completa=True)
     assert fotografia(w) == prima
 
 
@@ -280,7 +280,7 @@ def test_le_formule_uguali_si_ritrovano_in_ordine(fonte):
 def test_il_controllo_delle_riletture_elenca_le_tracce_e_non_scrive(v, studioso, capsys):
     from django.core.management import call_command
     rivedi(v, studioso)
-    rielabora_versione(v)
+    rielabora_versione(v, completa=True)
     # com'era dopo una rilettura di prima: lo stato senza nota né autore, e una relazione che non c'è più
     Factoid.objects.filter(status=ReviewStatus.REJECTED).update(nota="", decisa_da=None, decisa_il=None)
     Anomaly.objects.create(code="P9", rule="x", key="x|fattoide-999999", target="fattoide-999999", level="base", severity="media",

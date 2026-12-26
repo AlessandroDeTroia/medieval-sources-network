@@ -70,7 +70,7 @@ def test_la_rilettura_non_le_raddoppia_e_conserva_le_decisioni(v, amministratore
     figlio = della_fonte(v).get(relation_type__code="figlio-di")
     ml.decidi(figlio, amministratore, "corretto", "è l'erede", "erede-di")
     for _ in range(2):
-        rielabora_versione(v)
+        rielabora_versione(v, completa=True)
         assert righe(v) == [("erede-di", "Riccardo de Trentenaria", "Iacopo", "corretto"), NON_RIVISTE[1]]
         assert della_fonte(v).get(status=ReviewStatus.CORRECTED).pk == figlio.pk
     assert not LavoroNonRitrovato.objects.exists()

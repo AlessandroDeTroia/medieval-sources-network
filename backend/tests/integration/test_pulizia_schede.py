@@ -173,7 +173,7 @@ def test_la_rielaborazione_e_una_transazione_sola(versione, monkeypatch):
         raise RuntimeError("guasto")
     monkeypatch.setattr(services, "_costruisci", guasto)
     with pytest.raises(RuntimeError):
-        rielabora_versione(versione)
+        rielabora_versione(versione, completa=True)
     assert Mention.objects.count() == prima > 0
 
 

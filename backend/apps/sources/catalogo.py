@@ -114,6 +114,12 @@ def _voce(ed: Edizione) -> VoceCatalogo:
     return VoceCatalogo(portale=ed.portale, codice=ed.codice, titolo=ed.titolo, url=ed.url)
 
 
+def _documenti(versione: SourceVersion) -> str:
+    """Quanti documenti la versione nuova cambia rispetto a quella che era in uso (REQ-AGG-04)."""
+    conti = ((versione.meta or {}).get("mirata") or {}).get("documenti")
+    return ": documenti " + ", ".join(f"{k} {n}" for k, n in conti.items()) if conti else ""
+
+
 def importa_edizione(ed: Edizione, fetch: Fetch | None = None, adesso=None) -> tuple[SourceVersion, bool]:
     """Scarica e importa; restituisce la versione e se è nuova. L'esito resta registrato sull'edizione.
 
@@ -147,7 +153,7 @@ def importa_edizione(ed: Edizione, fetch: Fetch | None = None, adesso=None) -> t
         raise
     nuova = versione.pk not in prima
     ed.fonte, ed.controllata_il = fonte, adesso
-    ed.esito = (f"nuova versione {versione.pk} ({versione.outcome})" if nuova
+    ed.esito = (f"nuova versione {versione.pk} ({versione.outcome}){_documenti(versione)}" if nuova
                 else f"versione {versione.pk} riletta con gli indici aggiornati ({versione.outcome})" if versione.riletta
                 else f"nessuna novità: il contenuto coincide con la versione {versione.pk}")
     if versione.riletta and versione.riletta["identificativi_cambiati"]:

@@ -23,6 +23,7 @@ Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-
 from __future__ import annotations
 
 from collections import Counter, OrderedDict, defaultdict
+from collections.abc import Iterable
 from contextlib import contextmanager
 from dataclasses import dataclass
 from difflib import SequenceMatcher
@@ -789,11 +790,11 @@ class _Trasferimento:
                 **({"superate": self.superate} if self.superate else {})}
 
 
-def sposta(version: SourceVersion, vecchi: list[int]) -> dict:
+def sposta(version: SourceVersion, vecchi: list[int], tenuti: Iterable[int] = ()) -> dict:
     """Durante una rilettura, quando la versione ha insieme i documenti di prima (``vecchi``) e quelli nuovi: il lavoro
-    passa ai nuovi, e i vecchi si eliminano."""
+    passa ai nuovi, e i vecchi si eliminano. I ``tenuti`` non sono stati rifatti e non si toccano (REQ-AGG-04)."""
     prima = Document.objects.filter(version=version, pk__in=vecchi)
-    esito = _Trasferimento(version, version, prima, Document.objects.filter(version=version).exclude(pk__in=vecchi),
+    esito = _Trasferimento(version, version, prima, Document.objects.filter(version=version).exclude(pk__in=[*vecchi, *tenuti]),
                            copia=False, in_uso=True).esegui()
     prima.delete()
     return esito
@@ -802,16 +803,16 @@ def sposta(version: SourceVersion, vecchi: list[int]) -> dict:
 @transaction.atomic
 def riporta(da: SourceVersion, a: SourceVersion) -> dict:
     """Copia nella versione ``a`` ciò che è stato deciso sulla versione ``da`` della stessa fonte. Si può ripetere: ciò
-    che c'è già non si raddoppia. Se ``da`` aveva il modulo delle relazioni, lo si applica anche ad ``a``."""
-    from apps.factoids import relazioni
+    che c'è già non si raddoppia. I moduli già passati su ``da`` lavorano in ``a`` solo sui documenti cambiati
+    (``apps.sources.mirata``)."""
+    from apps.sources import mirata
     from apps.networks.cache import invalida
     from apps.sources.versioni import in_uso
     usata = in_uso(a.source) == a
     esito = _Trasferimento(da, a, Document.objects.filter(version=da), Document.objects.filter(version=a), copia=True,
                            in_uso=usata).esegui()
-    if (da.meta or {}).get("relazioni") and not (a.meta or {}).get("relazioni"):
-        relazioni.applica(a)
-    a.meta = {**(a.meta or {}), "lavoro_riportato": {"da": da.pk, **esito}}
+    fatto = mirata.moduli(da, a)
+    a.meta = {**(a.meta or {}), "lavoro_riportato": {"da": da.pk, **esito}, "mirata": fatto}
     a.save(update_fields=["meta"])
     invalida(versioni=[a.pk])
     if usata:                                              # prima di entrare in uso non si decidono

@@ -2,7 +2,8 @@
 
 Requisiti: REQ-AGG-08 (versione in uso), REQ-VAL-16 (regressioni rispetto alla versione precedente),
 REQ-VAL-11 (validità rispetto allo schema dichiarato dalla fonte), REQ-AGG-02 (confronto tra versioni),
-REQ-AGG-07 (reti toccate dagli aggiornamenti), REQ-AGG-05 (conflitti tra fonte aggiornata e decisioni).
+REQ-AGG-07 (reti toccate dagli aggiornamenti), REQ-AGG-05 (conflitti tra fonte aggiornata e decisioni),
+REQ-AGG-04 (si rielaborano solo i documenti cambiati).
 
 ## Quale versione si usa
 
@@ -204,6 +205,39 @@ API:
 - `GET /api/versioni/<id>/`, con i campi `schema` e `confronto`;
 - `GET /api/versioni/<id>/rete-cambiata/`, i cambiamenti nella rete (`cambi`, vuoto per la prima versione).
 
+## Si rielaborano solo i documenti cambiati (REQ-AGG-04)
+
+Di ogni documento si conserva l'**impronta** di ciò che il connettore vi ha letto: testo dei passi, marcature con la scheda a
+cui portano, relazioni marcate, date e metadati (`backend/apps/sources/mirata.py`). Il file e i numeri progressivi non
+contano: una frase aggiunta all'inizio di una cronaca non cambia i libri che seguono.
+
+| Quando | Documenti uguali | Documenti cambiati o nuovi |
+|---|---|---|
+| **Rilettura** (`rielabora_versione`, indici nuovi) | restano dove sono, con i loro numeri e tutte le decisioni | si rifanno, e le decisioni seguono il testo |
+| **Versione nuova** | ciò che i moduli avevano trovato e nessuno ha ancora rivisto passa com'era | i moduli già usati sulla versione di prima li rileggono |
+
+I moduli sono: nomi noti e date non marcati, coreferenza, relazioni dalle formule con titoli e atti. Prima, nella versione
+nuova, nomi, date e coreferenza non rivisti andavano persi finché non si riavviava il modulo, e le relazioni si rileggevano
+su tutta l'edizione. Le decisioni degli studiosi si portano da tutti i documenti, come si dice qui sotto.
+
+Nel dubbio si rifà:
+- un documento letto prima che si conservasse l'impronta, o con la chiave ripetuta nella fonte, conta come cambiato;
+- se una voce della fonte porta ora a un'altra scheda, i documenti che la citano si rifanno;
+- se un modulo ha cambiato versione, rilegge tutta l'edizione;
+- `rielabora_versione --completa` rifà tutti i documenti.
+
+L'esito nel catalogo delle edizioni dice quanti documenti sono uguali, cambiati, nuovi e tolti; il riepilogo intero è nella
+versione (`meta.mirata`, `meta.rielaborazioni`).
+
+**Limiti.**
+- Il file si scarica, si legge e si controlla sempre per intero, e una versione nuova conserva tutti i suoi documenti: si
+  risparmia il lavoro sui documenti, non la lettura.
+- I nomi mai visti e le menzioni tra schede omonime non si cercano da soli nei documenti cambiati: per farlo rileggono tutto il
+  portale e le proposte portano il nome di chi avvia il modulo. Quelle in attesa seguono la versione in uso.
+- I risultati passati com'erano non tengono conto delle schede nate dopo: per quello si riavvia il modulo.
+- In Mezzogiorno medievale una persona senza chiave ha un identificativo che dipende da quante menzioni la precedono
+  nell'edizione: se cambia un documento prima, quelli dopo che ne contengono una contano come cambiati.
+
 ## Le decisioni seguono il testo
 
 Relazioni riviste o aggiunte dal Lettore, indizi delle appartenenze, partecipazioni agli eventi, menzioni riviste, date del testo, concordanze e proposte di marcatura stanno
@@ -218,7 +252,7 @@ attaccate a un passo. Quando il testo si rifà, ogni passo si ritrova nello stes
 
 Le soglie sono una scelta di partenza, non una misura fatta su versioni vere.
 
-- **Rilettura** (`rielabora_versione`, indici nuovi): le decisioni si spostano sul testo nuovo e restano le stesse righe.
+- **Rilettura** (`rielabora_versione`, indici nuovi): nei documenti rifatti le decisioni si spostano sul testo nuovo e restano le stesse righe.
 - **Versione nuova**: riceve una copia delle decisioni, e quella di prima resta com'è. La copia si aggiorna quando la
   versione in uso cambia (esito deciso, versione fissata), perché nel frattempo si può aver lavorato ancora su quella di
   prima. Se la stessa relazione è stata decisa in entrambe, vale la decisione più recente. Le proposte di marcatura
@@ -278,4 +312,3 @@ del 23 dicembre 2026, quando relazioni aggiunte o corrette, date, concordanze e 
 - Riancoraggio delle annotazioni ai passi molto cambiati, con una proposta da confermare (REQ-AGG-03): oggi restano
   nell'elenco delle decisioni non ritrovate.
 - Una data di un passo riscritta dalla fonte in un altro modo non diventa un conflitto: resta tra le decisioni non ritrovate.
-- Rielaborazione dei soli documenti cambiati (REQ-AGG-04).
