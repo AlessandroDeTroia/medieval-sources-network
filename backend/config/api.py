@@ -12,7 +12,7 @@ from rest_framework.response import Response
 
 from config import coda, pubblico, seo
 from config.accesso import PuoEsportareReti, visitatore
-from config.gruppi_ed_eventi import AppartenenzaViewSet, EventoViewSet
+from config.gruppi_ed_eventi import AppartenenzaViewSet, AttoViewSet, EventoViewSet
 
 from apps.networks.models import NetworkCheck, NetworkRun, NetworkSpec
 from apps.notifications.api import AttivitaViewSet, NotificaViewSet
@@ -20,7 +20,7 @@ from apps.networks import explore as exploration
 from apps.networks.esporta import VistaCambiata, esporta_vista
 from apps.networks.services import export_run
 from apps.networks.tasks import compute_network, verify_network
-from apps.factoids import attributi, citazioni, multilivello
+from apps.factoids import atti, attributi, citazioni, multilivello
 from apps.factoids.date_dei_fatti import certezze_dei_passi, data_a_mano, della_redazione, tre_date
 from apps.factoids.models import Factoid, Mention, PropostaMenzione
 from apps.prosopography import normansicily, schede
@@ -650,7 +650,7 @@ class SourceVersionViewSet(viewsets.ReadOnlyModelViewSet):
         """Testo per pagine di 50 documenti: ``pagina`` (da 1) oppure ``documento``, che apre la sua pagina.
 
         Ogni documento porta le sue concordanze (REQ-VAL-32) con i documenti delle altre fonti in uso: le accettate
-        per tutti, le proposte in attesa solo per chi amministra."""
+        per tutti, le proposte in attesa solo per chi amministra; e l'atto, con luogo e partecipanti per ruolo (REQ-ARR-14)."""
         version = self._da_leggere(request)
         if version is None:
             return self._chiusa()
@@ -672,12 +672,14 @@ class SourceVersionViewSet(viewsets.ReadOnlyModelViewSet):
         datazioni = per_documento(ids=[d.pk for d in pagina])          # data propria o ereditata (REQ-ARR-26)
         certezze = certezze_dei_passi([s.pk for d in pagina for s in d.segments.all() if s.date_not_before or s.date_not_after])
         gemelli = concordanze_dei_documenti([d.pk for d in pagina], bool(request.user.is_staff))
+        degli_atti = atti.dei_documenti([d.pk for d in pagina], visitatore(request))      # chi vi partecipa (REQ-ARR-14)
         for d in pagina:
             dz_ = datazioni.get(d.pk)
             out.append({"id": d.pk, "xml_id": d.xml_id, "title": d.title, "doc_type": d.doc_type,
                         "date_not_before": d.date_not_before, "date_not_after": d.date_not_after,
                         "date_cert": d.date_cert, "attrs": d.attrs,
-                        "datazione": dz_.come_dict() if dz_ else None, "concordanze": gemelli.get(d.pk, []), "segments": [
+                        "datazione": dz_.come_dict() if dz_ else None, "concordanze": gemelli.get(d.pk, []),
+                        "atto": degli_atti.get(d.pk), "segments": [
                 {"id": s.pk, "index": s.index, "paragraph": s.paragraph, "text": s.text, "mentions": menzioni_del_passo(s),
                  # la data dei fatti detti nel passo, quando ne ha una propria (REQ-MOD-06)
                  **({"data": {"da": s.date_not_before, "a": s.date_not_after, "certezza": certezze.get(s.pk, "")}}
@@ -2264,6 +2266,7 @@ def voci_coda(voci, request) -> list[dict]:
 router.register("relazioni", RelazioneViewSet, basename="relazioni")
 router.register("appartenenze", AppartenenzaViewSet, basename="appartenenze")
 router.register("eventi", EventoViewSet, basename="eventi")
+router.register("atti", AttoViewSet, basename="atti")
 router.register("arricchimenti", ArricchimentoViewSet, basename="arricchimenti")
 router.register("corpora", CorpusViewSet)
 router.register("fonti", SourceViewSet)

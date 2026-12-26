@@ -58,7 +58,7 @@ def _letture(e, v):
 def test_si_leggono_solo_gli_indirizzi_di_schede_e_fonti_e_solo_con_get(versione, ospite, settings):
     _licenza(versione, CC)
     e = _citata()
-    letture = [*_letture(e, versione), "/api/qualita/scheda/"]
+    letture = [*_letture(e, versione), "/api/atti/", "/api/qualita/scheda/"]
     assert len(letture) == len(PUBBLICABILI["schede"]) + len(PUBBLICABILI["fonti"])
     for path in letture:
         assert ospite.get(path).status_code == 200, path

@@ -198,7 +198,7 @@ def _relazioni():
 register(PluginInfo(
     kind="enricher", name="relazioni-formule", version="0.1.0", factory=_relazioni,
     description="Relazioni tipizzate dalle formule del testo (parentela, fedeltà, gruppi, uffici e signorie, origine, possesso e "
-                "presenza nei luoghi) e atto come evento con luogo di emissione e destinatario; inferenze con regola, certezza e passo",
+                "presenza nei luoghi) e atto come evento con luogo di emissione e partecipanti per ruolo; inferenze con regola, certezza e passo",
     references=["Bradley e Short 2005", "Pasin e Bradley 2015", "Chastang, Torres Aguilar e Tannier 2021",
                 "Opitz et al. 2026", "Moraes Costa, Kröger e Popp 2026", "Fernández-Aceves 2017"],
 ))
