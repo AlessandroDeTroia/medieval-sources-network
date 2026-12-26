@@ -135,15 +135,15 @@ TESTI = {
         "de": "Was die Korpora des Portals enthalten, wie vollständig sie sind und wo ihre Grenzen liegen: Indikatoren, Lizenzen und Versionen der Editionen.",
         "fr": "Ce que contiennent les corpus du portail, à quel point ils sont complets et avec quelles limites : indicateurs, licences et versions des éditions.",
     },
-    "Medieval Sources Network – reti sociali nelle fonti medievali": {
-        "en": "Medieval Sources Network – social networks in medieval sources",
-        "de": "Medieval Sources Network – soziale Netzwerke in mittelalterlichen Quellen",
-        "fr": "Medieval Sources Network – réseaux sociaux dans les sources médiévales",
+    "Medieval Sources Network · Reti sociali nelle fonti medievali di CESURA": {
+        "en": "Medieval Sources Network · Social networks in medieval sources, by CESURA",
+        "de": "Medieval Sources Network · Soziale Netzwerke in mittelalterlichen Quellen, von CESURA",
+        "fr": "Medieval Sources Network · Réseaux sociaux dans les sources médiévales, par CESURA",
     },
-    "Persone, luoghi e gruppi nelle cronache e nei documenti del Mezzogiorno medievale: chi compare con chi, dove e quando, in reti da esplorare e citare.": {
-        "en": "People, places and groups in the chronicles and documents of medieval southern Italy: who appears with whom, where and when, in networks to explore and cite.",
-        "de": "Personen, Orte und Gruppen in Chroniken und Urkunden des mittelalterlichen Süditalien: wer mit wem, wo und wann erscheint, in Netzwerken zum Erkunden.",
-        "fr": "Personnes, lieux et groupes dans les chroniques et documents de l’Italie méridionale médiévale : qui apparaît avec qui, où et quand, en réseaux à explorer.",
+    "Medieval Sources Network di CESURA: persone, luoghi e gruppi nelle cronache e nei documenti del Mezzogiorno medievale, chi compare con chi, dove e quando.": {
+        "en": "Medieval Sources Network by CESURA: people, places and groups in the chronicles and documents of medieval southern Italy, who appears with whom, where and when.",
+        "de": "Medieval Sources Network von CESURA: Personen, Orte und Gruppen in Chroniken und Urkunden des mittelalterlichen Süditalien, wer mit wem, wo und wann erscheint.",
+        "fr": "Medieval Sources Network, par CESURA : personnes, lieux et groupes des chroniques et documents de l’Italie du Sud médiévale, qui apparaît avec qui, où et quand.",
     },
     "Reti sociali nelle fonti medievali del Mezzogiorno: persone, luoghi e gruppi citati nelle edizioni digitali, con il testo, le schede e le reti esplorabili.": {
         "en": "Social networks in the medieval sources of southern Italy: people, places and groups mentioned in digital editions, with the text, the records and networks to explore.",

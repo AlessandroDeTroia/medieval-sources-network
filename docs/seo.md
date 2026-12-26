@@ -44,12 +44,14 @@ aggiunta in tutti e due. Una scheda o una fonte che non esiste risponde ancora 2
 compare con la prima pagina: prima il testo si spostava durante il caricamento (Cumulative Layout Shift, che Google
 considera buono fino a 0,1).
 
+Titoli e nome del sito seguono lo stile di Textor («Textor · Edizioni digitali di CESURA», nome del sito «Textor · CESURA») e di CESURA: prima il nome del portale, poi la pagina, separati da «·». Il nome del sito in Open Graph è «Medieval Sources Network · CESURA» e nei dati strutturati CESURA è l'editore del sito (richiesta del 26 dicembre 2026).
+
 | Pagina | Titolo | Dati strutturati | Indicizzata |
 |---|---|---|---|
-| `/` (il progetto) | Medieval Sources Network – reti sociali nelle fonti medievali | `AboutPage`, `WebSite` (autore Alessandro De Troia con ORCID, collaborazione del prof. Fulvio Delle Donne, progetto CESURA), `SoftwareSourceCode` con il DOI di tutte le versioni | sì |
-| `/fonti` | Fonti e corpus – Medieval Sources Network, con il numero delle fonti | `Dataset` con licenza CC BY-NC-SA 4.0 | sì |
-| `/schede/<id>` | *Nome* (persona/luogo/gruppo) – Medieval Sources Network; nella descrizione le fonti che lo citano | `WebPage` con `about`: `Person`, `Place` (con coordinate), `Organization`; varianti del nome; `sameAs` verso Wikidata se la scheda è identificata | sì, tranne le schede quasi vuote (vedi sotto); una scheda ricondotta a un'altra ha come canonico la principale |
-| `/lettore/<versione>` | *Titolo della fonte* – lettore del testo | `CreativeWork` con curatore, edizione digitale d'origine, licenza, DOI | sì; le versioni precedenti hanno come canonico la versione in uso |
+| `/` (il progetto) | Medieval Sources Network · Reti sociali nelle fonti medievali di CESURA | `AboutPage`, `WebSite` con editore CESURA (autore Alessandro De Troia con ORCID, collaborazione del prof. Fulvio Delle Donne, progetto CESURA), `SoftwareSourceCode` con il DOI di tutte le versioni | sì |
+| `/fonti` | Medieval Sources Network · Fonti e corpus, con il numero delle fonti | `Dataset` con licenza CC BY-NC-SA 4.0 | sì |
+| `/schede/<id>` | Medieval Sources Network · *Nome* (persona/luogo/gruppo); nella descrizione le fonti che lo citano | `WebPage` con `about`: `Person`, `Place` (con coordinate), `Organization`; varianti del nome; `sameAs` verso Wikidata se la scheda è identificata | sì, tranne le schede quasi vuote (vedi sotto); una scheda ricondotta a un'altra ha come canonico la principale |
+| `/lettore/<versione>` | Medieval Sources Network · *Titolo della fonte* · lettore del testo | `CreativeWork` con curatore, edizione digitale d'origine, licenza, DOI | sì; le versioni precedenti hanno come canonico la versione in uso |
 | `/schede`, `/esplora` | titolo e descrizione propri | – | sì |
 | `/privacy`, `/note-legali`, `/come-citare` | titolo e descrizione propri | – | no (`noindex, follow`) |
 | `/accedi`, `/amministrazione`, `/revisione`, indirizzi inesistenti | – | – | no (`noindex, follow`) |

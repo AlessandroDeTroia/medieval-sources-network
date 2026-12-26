@@ -44,6 +44,17 @@ from config.lingue import LINGUE, SOLO_CANONICO_ITALIANO, TRADOTTE, con_lingua, 
 from rfm.geo import qid
 
 PORTALE = "Medieval Sources Network"
+# come Textor («Textor · Edizioni digitali di CESURA») e CESURA: il nome del portale, poi la pagina, separati da «·»;
+# CESURA nel nome del sito e come editore, così i risultati di ricerca mostrano a quale centro il portale appartiene
+SEPARATORE = " · "
+ENTE = {"@type": "Organization", "name": "CESURA",
+        "alternateName": "Centro Europeo di Studi su Umanesimo e Rinascimento Aragonese", "url": "https://www.cesura.info/"}
+NOME_SITO = f"{PORTALE}{SEPARATORE}CESURA"
+
+
+def titolo_pagina(*parti: str) -> str:
+    """Titolo di una pagina nello stile di Textor e CESURA: «Medieval Sources Network · Esplora le reti»."""
+    return SEPARATORE.join([PORTALE, *parti])
 PER_FILE = 50_000          # limite del protocollo sitemaps.org per ogni file
 DESCRIZIONE_MAX = 160      # oltre, i motori di ricerca di solito tagliano la descrizione nei risultati
 # DOI di tutte le versioni del portale (CITATION.cff): porta sempre alla più recente, quindi non cambia a ogni rilascio
@@ -142,7 +153,7 @@ def _sito(radice: str, lingua: str = "it") -> dict:
         "contributor": {"@type": "Person", "name": p["collaborazione"]["nome"].removeprefix("prof. "),
                         "honorificPrefix": "prof.", "url": p["collaborazione"]["url"]},
         "isPartOf": {"@type": "ResearchProject", "name": p["progetto"]["nome"], "url": p["progetto"]["url"]},
-        "license": "https://www.gnu.org/licenses/agpl-3.0.html",
+        "publisher": ENTE, "license": "https://www.gnu.org/licenses/agpl-3.0.html",
     }
 
 
@@ -181,9 +192,9 @@ def _home(radice: str, lingua: str) -> Testata:
     """La pagina iniziale presenta il progetto (REQ-UI-49): nessun dato del portale, si legge anche se è riservato."""
     pagina = {"@type": "AboutPage", "name": tr("Il progetto", lingua), "url": f"{radice}{con_lingua('/', lingua)}",
               "inLanguage": lingua, "about": {"@id": f"{radice}/#sito"}, "mentions": {"@id": f"{radice}/#codice"}}
-    return Testata(tr(f"{PORTALE} – reti sociali nelle fonti medievali", lingua),
-                   _accorcia(tr("Persone, luoghi e gruppi nelle cronache e nei documenti del Mezzogiorno medievale: "
-                                "chi compare con chi, dove e quando, in reti da esplorare e citare.", lingua)), "/",
+    return Testata(tr(f"{PORTALE} · Reti sociali nelle fonti medievali di CESURA", lingua),
+                   _accorcia(tr("Medieval Sources Network di CESURA: persone, luoghi e gruppi nelle cronache e nei documenti "
+                                "del Mezzogiorno medievale, chi compare con chi, dove e quando.", lingua)), "/",
                    dati=[_sito(radice, lingua), pagina, _codice(radice)], intestazione=presentazione.TESTI[lingua]["titolo"],
                    testo=_presentazione(lingua),
                    collegamenti=_verso(lingua, "/esplora", "/fonti", "/schede"))
@@ -202,7 +213,7 @@ def _fonti(radice: str, lingua: str) -> Testata:
     }
     descr = tr(DESCRIZIONE_PORTALE, lingua)
     nome = tr("Fonti e corpus", lingua)
-    return Testata(f"{nome} – {PORTALE}", _accorcia(f"{descr} {tr('{0} fonti consultabili.', lingua, n)}" if n else descr),
+    return Testata(titolo_pagina(nome), _accorcia(f"{descr} {tr('{0} fonti consultabili.', lingua, n)}" if n else descr),
                    "/fonti", dati=[dataset], intestazione=nome, collegamenti=_verso(lingua, "/schede", "/esplora", "/"))
 
 
@@ -243,13 +254,13 @@ def _scheda(radice: str, pk: int, lingua: str) -> Testata:
     pagina = {"@type": "WebPage", "url": f"{radice}/schede/{e.pk}", "name": e.label, "inLanguage": lingua,
               "about": cosa, "isPartOf": {"@type": "WebSite", "name": PORTALE, "url": f"{radice}/"},
               "license": LICENZA_DATI, "creator": _autore()}
-    return Testata(f"{e.label} ({tipo}) – {PORTALE}", _accorcia(descr), f"/schede/{e.pk}", scheda_da_indicizzare(e),
+    return Testata(titolo_pagina(f"{e.label} ({tipo})"), _accorcia(descr), f"/schede/{e.pk}", scheda_da_indicizzare(e),
                    tipo_og="profile" if e.kind == "person" else "article", dati=[pagina],
                    intestazione=f"{e.label} ({tipo})", collegamenti=[(con_lingua("/schede", lingua), tr("Tutte le schede", lingua))])
 
 
 def _assente(titolo: str, descrizione: str, lingua: str) -> Testata:
-    return Testata(f"{tr(titolo, lingua)} – {PORTALE}", tr(descrizione, lingua), indicizza=False)
+    return Testata(titolo_pagina(tr(titolo, lingua)), tr(descrizione, lingua), indicizza=False)
 
 
 def _lettore(radice: str, pk: int, lingua: str) -> Testata:
@@ -275,7 +286,7 @@ def _lettore(radice: str, pk: int, lingua: str) -> Testata:
         opera["license"] = licenza
     if v.doi:
         opera["identifier"] = f"https://doi.org/{v.doi}"
-    return Testata(f"{nome} – {tr('lettore del testo', lingua)} – {PORTALE}", _accorcia(descr), canonico, tipo_og="article",
+    return Testata(titolo_pagina(nome, tr("lettore del testo", lingua)), _accorcia(descr), canonico, tipo_og="article",
                    dati=[opera], intestazione=nome, collegamenti=[(con_lingua("/fonti", lingua), tr("Tutte le fonti", lingua))])
 
 
@@ -298,7 +309,7 @@ def testata_per(percorso: str, radice: str) -> Testata:
 def _testata(percorso: str, radice: str, lingua: str) -> Testata:
     if percorso in SEMPRE_APERTE:
         nome, descrizione = (tr(x, lingua) for x in SEMPRE_APERTE[percorso])
-        return Testata(f"{nome} – {PORTALE}", _accorcia(descrizione), indicizza=False, intestazione=nome)
+        return Testata(titolo_pagina(nome), _accorcia(descrizione), indicizza=False, intestazione=nome)
     if not _aperta(percorso):
         return Testata(PORTALE, tr("Portale ad accesso riservato: la consultazione completa richiede un account.", lingua), indicizza=False)
     if percorso == "/":
@@ -307,24 +318,24 @@ def _testata(percorso: str, radice: str, lingua: str) -> Testata:
         return _fonti(radice, lingua)
     if percorso == "/qualita":
         nome = tr("Qualità dei dati", lingua)
-        return Testata(f"{nome} – {PORTALE}",
+        return Testata(titolo_pagina(nome),
                        _accorcia(tr("Che cosa contengono i corpus del portale, quanto sono completi e con quali limiti: "
                                     "indicatori, licenze e versioni delle edizioni.", lingua)), "/qualita",
                        intestazione=nome, collegamenti=_verso(lingua, "/fonti", "/"))
     if percorso == "/schede":
         nome = tr("Schede di persone, luoghi e gruppi", lingua)
-        return Testata(f"{nome} – {PORTALE}",
+        return Testata(titolo_pagina(nome),
                        _accorcia(tr("Le schede che riuniscono le menzioni di persone, luoghi, gruppi e istituzioni nelle "
                                     "fonti medievali: nomi, varianti, documenti e legami.", lingua)), "/schede",
                        intestazione=nome, collegamenti=_verso(lingua, "/"))
     if percorso == "/esplora":
-        return Testata(f"{tr('Esplora le reti sociali delle fonti', lingua)} – {PORTALE}",
+        return Testata(titolo_pagina(tr("Esplora le reti sociali delle fonti", lingua)),
                        _accorcia(tr("Chi compare con chi nelle fonti medievali: reti di co-presenza nei documenti, per "
                                     "periodo, luogo e fonte, con misure e mappa.", lingua)), "/esplora",
                        intestazione=tr("Esplora le reti", lingua),
                        collegamenti=_verso(lingua, "/"))
     if percorso == "/bibliografia":
-        return Testata(f"Bibliografia per temi – {PORTALE}",
+        return Testata(titolo_pagina("Bibliografia per temi"),
                        _accorcia("Gli studi su cui si fonda il portale, ordinati per temi: reti e storia, fonti "
                                  "medievali, prosopografia, diplomatica, misure e visualizzazione."), "/bibliografia",
                        intestazione="Bibliografia per temi", collegamenti=[("/", PORTALE)])
@@ -333,7 +344,7 @@ def _testata(percorso: str, radice: str, lingua: str) -> Testata:
     if m := re.fullmatch(r"/lettore/(\d{1,12})", percorso):
         return _lettore(radice, int(m.group(1)), lingua)
     privata = percorso.startswith(PRIVATE)
-    return Testata(f"{'Pagina di servizio' if privata else 'Pagina non trovata'} – {PORTALE}", DESCRIZIONE_PORTALE,
+    return Testata(titolo_pagina("Pagina di servizio" if privata else "Pagina non trovata"), DESCRIZIONE_PORTALE,
                    indicizza=False)
 
 
@@ -390,7 +401,7 @@ def html_testata(t: Testata, radice: str, iniziale: bool = False) -> str:
               *(f'<link rel="alternate" hreflang="{x}" href="{escape(u)}" />'
                 for x, u in (_versioni(t.percorso, radice) if t.tradotta else [])),
               f'<meta property="og:type" content="{t.tipo_og}" />',
-              f'<meta property="og:site_name" content="{PORTALE}" />',
+              f'<meta property="og:site_name" content="{NOME_SITO}" />',
               f'<meta property="og:title" content="{escape(t.titolo)}" />',
               f'<meta property="og:description" content="{escape(t.descrizione)}" />',
               f'<meta property="og:url" content="{escape(url)}" />',

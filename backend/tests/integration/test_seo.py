@@ -46,7 +46,7 @@ def citata(versione):
 def test_pagina_iniziale_con_sito_e_dati_e_crediti(versione, anonimo, settings):
     settings.MSN_URL_PUBBLICO = "https://network.cesura.info/"
     html = chiedi_testa(anonimo, "/")
-    assert "<title>Medieval Sources Network – reti sociali nelle fonti medievali</title>" in html
+    assert "<title>Medieval Sources Network · Reti sociali nelle fonti medievali di CESURA</title>" in html
     assert '<link rel="canonical" href="https://network.cesura.info/" />' in html
     assert 'property="og:locale" content="it_IT"' in html
     dati = json_ld(html)["@graph"]
@@ -80,7 +80,7 @@ def test_scheda_con_nome_fonte_e_dati_strutturati(versione, anonimo):
     ExternalId.objects.create(entity=e, scheme="wikidata", value="https://www.wikidata.org/wiki/Property:P31")
     ExternalId.objects.create(entity=e, scheme="wikidata", value="Q9", ignored=True)
     html = chiedi_testa(anonimo, f"/schede/{e.pk}")
-    assert f"<title>{e.label} (" in html and "Cronaca di prova" in html
+    assert f"<title>Medieval Sources Network · {e.label} (" in html and "Cronaca di prova" in html
     assert f'<link rel="canonical" href="http://network.cesura.info/schede/{e.pk}" />' in html
     pagina = json_ld(html)
     assert pagina["@type"] == "WebPage" and pagina["about"]["name"] == e.label
@@ -249,7 +249,7 @@ def test_installazione_riservata_con_esplora_pubblica_solo_esplora_negli_indici(
 @pytest.mark.req("REQ-UI-49", "REQ-NF-13")
 def test_pagina_del_progetto_negli_indici_solo_se_c_e_una_parte_pubblica(db, anonimo, settings):
     html = chiedi_testa(anonimo, "/")
-    assert "<title>Medieval Sources Network – reti sociali nelle fonti medievali</title>" in html and "noindex" not in html
+    assert "<title>Medieval Sources Network · Reti sociali nelle fonti medievali di CESURA</title>" in html and "noindex" not in html
     descrizione = re.search(r'name="description" content="([^"]*)"', html).group(1)
     assert "Mezzogiorno medievale" in descrizione and not descrizione.endswith("…")      # intera, non tagliata
     # il primo indirizzo della pagina rimanda alla pagina iniziale
@@ -330,7 +330,7 @@ def test_pagine_del_pie_di_pagina_con_la_loro_testata_anche_riservate_ma_non_ind
     for riservato in (False, True):
         settings.ACCESSO_RISERVATO = riservato
         html = chiedi_testa(anonimo, percorso)
-        assert f"<title>{titolo} – Medieval Sources Network</title>" in html and "noindex" in html
+        assert f"<title>Medieval Sources Network · {titolo}</title>" in html and "noindex" in html
 
 
 XHTML = "{http://www.w3.org/1999/xhtml}link"
@@ -344,7 +344,7 @@ def test_ogni_lingua_ha_il_suo_indirizzo_con_la_testata_tradotta_e_le_versioni_c
         db, anonimo, settings, lingua, locale, titolo):
     settings.MSN_URL_PUBBLICO = sito = "https://network.cesura.info"
     html = chiedi_testa(anonimo, f"/{lingua}/esplora")
-    assert f"<title>{titolo} – Medieval Sources Network</title>" in html
+    assert f"<title>Medieval Sources Network · {titolo}</title>" in html
     assert f'<link rel="canonical" href="{sito}/{lingua}/esplora" />' in html
     assert f'property="og:locale" content="{locale}"' in html
     versioni = dict(re.findall(r'<link rel="alternate" hreflang="([^"]+)" href="([^"]+)" />', html))
@@ -378,7 +378,7 @@ def test_schede_e_testi_si_leggono_in_ogni_lingua_ma_per_i_motori_vale_l_indiriz
 def test_fonti_e_schede_hanno_un_indirizzo_per_lingua(versione, anonimo):
     for percorso, titolo in (("/fonti", "Sources et corpus"), ("/schede", "Fiches de personnes, de lieux et de groupes")):
         html = chiedi_testa(anonimo, f"/fr{percorso}")
-        assert f"<title>{titolo} – Medieval Sources Network</title>" in html and html.count("hreflang") == 5
+        assert f"<title>Medieval Sources Network · {titolo}</title>" in html and html.count("hreflang") == 5
         assert f'<link rel="canonical" href="http://network.cesura.info/fr{percorso}" />' in html
     dati = json_ld(chiedi_testa(anonimo, "/fr/fonti"))
     assert dati["inLanguage"] == "fr" and dati["description"].startswith("Mentions de personnes")
@@ -391,7 +391,7 @@ def test_le_sezioni_non_tradotte_rimandano_all_indirizzo_italiano(db, anonimo):
     assert 'content="it_IT"' in html
     assert "noindex" in chiedi_testa(anonimo, "/en/accedi") and "noindex" in chiedi_testa(anonimo, "/es/esplora")
     html = chiedi_testa(anonimo, "/de/privacy")                          # si leggono in ogni lingua, senza entrare negli indici
-    assert "<title>Datenschutzerklärung – " in html and "noindex" in html and "hreflang" not in html
+    assert "<title>Medieval Sources Network · Datenschutzerklärung</title>" in html and "noindex" in html and "hreflang" not in html
 
 
 @pytest.mark.req("REQ-NF-22")
