@@ -106,6 +106,11 @@ il JavaScript, ogni dominio indicherebbe sé stesso.
 
 - Ricostruire l'interfaccia (`docker compose up -d --build`): cambiano `nginx.conf` e `index.html`.
 - Registrare il sito in Google Search Console e in Bing Webmaster Tools e indicare `https://…/sitemap.xml`.
+  Senza accesso al DNS del dominio si sceglie in Search Console la proprietà «Prefisso URL» (per esempio
+  `https://network.cesura.info/`) e la verifica con «tag HTML»: la riga `<meta name="google-site-verification" …>`
+  data da Google va in `.env` come `MSN_VERIFICA_GOOGLE='…'` (basta anche il solo codice), poi `docker compose up -d`
+  e «Verifica» in Search Console. Bing Webmaster Tools: lo stesso con `MSN_VERIFICA_BING` (riga `msvalidate.01`), oppure
+  importare il sito da Search Console. Le righe compaiono nella sola pagina iniziale, scritte dal server.
 - Controllare una scheda con lo strumento di test dei risultati multimediali di Google (dati strutturati) e con
   l'anteprima di un social (Open Graph).
 
