@@ -24,6 +24,7 @@ nelle citazioni di Esplora è quella di [CITATION.cff](CITATION.cff). Lo stato d
 - Conflitti con la fonte aggiornata: quando una versione nuova cambia proprio ciò su cui si era deciso, la casella delle proposte mette a confronto la fonte di prima, la decisione e la fonte di adesso, e si sceglie quale vale. La scelta resta nelle versioni seguenti ([docs/versioni-e-schema.md](docs/versioni-e-schema.md)). La base di dati va migrata.
 - Le sezioni di Esplora si allargano e si restringono trascinandone i bordi, e il browser ricorda le misure; al computer rete e mappa partono più grandi.
 - Nella rete di Esplora i legami diventano più trasparenti e sottili quando sono tanti; quelli più ripetuti nelle fonti, e quelli di chi si sceglie, restano leggibili.
+- I nomi nel grafo di Esplora non si sovrappongono più: ognuno cerca un posto libero attorno al suo nodo, ha un fondo che lo stacca dai legami e cresce avvicinandosi. Dove la rete è fitta si leggono i più importanti, gli altri compaiono con lo zoom.
 - Nelle reti grandi di Esplora i nodi al centro sono più distanziati e si coprono molto meno.
 - Sulla mappa di Esplora la «Rete tra luoghi» accesa non allarga più il riquadro dei legami: la soglia si cambia aprendolo.
 - Esplora sul telefono: la rete si vede subito, con la mappa appena sotto; filtri e scheda di chi si tocca si aprono in un foglio sopra il disegno, i nodi si scelgono col dito.

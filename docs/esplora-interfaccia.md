@@ -277,6 +277,26 @@ lo stesso grado tutti ne avevano 17. Ora (`raggioNodi` e `spessoreLegami` in `fr
   nemmeno prima. Dove lo spazio non basta, come sul telefono, i nodi si scostano solo in parte. Non succede se le forze si fermano a mano;
 - grandezze e nomi si ricalcolano quando cambia il riquadro. Le soglie sono scelte di disegno, non misure.
 
+## I nomi sul grafo (REQ-UI-66)
+
+Richiesta del 26 dicembre 2026: i nomi si sovrapponevano tra loro e si confondevano con nodi e legami. Sigma li scrive
+sempre a destra del nodo, senza guardare che cosa c'è. Ora li dispone il portale (`disponiNomi` in `frontend/src/nomi.ts`,
+disegno in `GraphCanvas.vue`), a ogni movimento della rete:
+
+- **un nome non ne copre mai un altro**, né finisce sotto i comandi o fuori dal riquadro. Si provano dodici posizioni attorno al
+  nodo; chi non trova posto non si scrive e compare avvicinandosi;
+- **sceglie per primo chi conta di più**: chi si indica o si è scelto (in grassetto), le persone cercate e i ponti, chi la domanda mette in
+  risalto, poi i nodi più grandi;
+- **un nome non copre i nodi**, salvo sfiorarne il bordo. Fanno eccezione le persone scelte o cercate e pochi nomi importanti (due sul
+  telefono, fino a cinque in un riquadro largo), che si leggono anche dove la rete è fitta e prendono il lato che copre meno; e, se i nomi
+  in vista sono pochi, i nodi più grandi, che possono coprirne in parte di più piccoli. I nodi in risalto non li copre nessuno. I nodi
+  in secondo piano non tolgono posto;
+- **dietro il nome c'è un fondo** del colore del riquadro, quasi pieno: i legami vi passano sotto e il testo si legge, anche nel
+  tema scuro;
+- **il testo cresce avvicinandosi**, da circa 12 a 17 punti; sul telefono si ferma a 14, perché nomi troppo larghi si
+  toglierebbero il posto a vicenda. Segue il corpo del testo della pagina;
+- un nome resta sul suo lato finché è libero, così non salta da una parte all'altra mentre si muove la rete.
+
 ## I livelli sullo stesso grafo (REQ-ANA-15)
 
 Il legame disegnato di partenza è la co-presenza: chi è citato con chi. Le relazioni dichiarate dalle fonti
