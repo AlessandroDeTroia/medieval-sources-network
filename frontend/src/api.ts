@@ -812,6 +812,15 @@ export async function post<T>(path: string, body: unknown): Promise<T> {
   return data as T
 }
 
+/** Le correzioni decise su un'edizione, per i suoi curatori (REQ-ARR-06) */
+export interface RiepilogoCorrezioni {
+  totale: number
+  /** decisioni in conflitto con la fonte aggiornata: non escono finché non si scioglie */
+  in_conflitto: number
+  inviate_a_textor: number
+  per_tipo: { tipo: string; nome: string; n: number }[]
+}
+
 /** Una rete da scaricare (REQ-ESP-01): la vista di Esplora com'è, o una rete salvata, con ciò che i filtri lasciano sul disegno. */
 export interface RichiestaRete {
   formato: string

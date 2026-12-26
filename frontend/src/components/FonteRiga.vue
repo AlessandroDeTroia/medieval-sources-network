@@ -1,11 +1,11 @@
 <!-- Una fonte nell'elenco di «Fonti e corpus» (REQ-UI-27): le informazioni generali per tutti (portale, tipo, curatori,
      periodo, versione in uso, contenuto) e lo stato della revisione come barra e numeri, con le azioni a icone.
      Chi visita un portale riservato vede le informazioni e, se la licenza lo permette, apre il testo (REQ-NF-23).
-     Le azioni degli amministratori (nome, gruppo, scollegare o eliminare) compaiono solo a loro.
+     Le azioni degli amministratori (correzioni per i curatori, nome, gruppo, scollegare o eliminare) compaiono solo a loro.
      Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516), AGPL-3.0-or-later -->
 <script setup lang="ts">
 import {
-  AtSign, BookOpen, CircleCheck, ClipboardCheck, ExternalLink, FileText, Flag, FolderInput, Gauge, Info, MapPin, OctagonAlert,
+  AtSign, BookOpen, CircleCheck, ClipboardCheck, ExternalLink, FileOutput, FileText, Flag, FolderInput, Gauge, Info, MapPin, OctagonAlert,
   Pencil, Pin, PowerOff, TriangleAlert, Unplug, User,
 } from 'lucide-vue-next'
 import { computed, ref } from 'vue'
@@ -13,6 +13,7 @@ import { post, type FonteInElenco, type GruppoFonti } from '../api'
 import { datazione, licenza, numero, quotaRivista, statoRevisione } from '../fonti'
 import { tr } from '../lingua'
 import { visitatore } from '../sessione'
+import CorrezioniCuratori from './CorrezioniCuratori.vue'
 import IconaAzione from './IconaAzione.vue'
 import RimuoviFonti from './RimuoviFonti.vue'
 import RinominaFonte from './RinominaFonte.vue'
@@ -27,12 +28,12 @@ const stato = computed(() => statoRevisione(f.value))
 const diritti = computed(() => licenza(f.value.licenza ?? ''))
 /** Periodo coperto e redazione con l'origine (REQ-ARR-30); la nota completa nel suggerimento. */
 const periodo = computed(() => datazione(f.value))
-const pannello = ref<'' | 'nome' | 'gruppo' | 'rimuovi'>('')
+const pannello = ref<'' | 'nome' | 'gruppo' | 'rimuovi' | 'correzioni'>('')
 const gruppoScelto = ref<number | ''>(f.value.gruppo ?? '')
 const errore = ref('')
 const occupato = ref(false)
 const fmt = numero
-const apri = (p: 'nome' | 'gruppo' | 'rimuovi') => { pannello.value = pannello.value === p ? '' : p; gruppoScelto.value = f.value.gruppo ?? '' }
+const apri = (p: 'nome' | 'gruppo' | 'rimuovi' | 'correzioni') => { pannello.value = pannello.value === p ? '' : p; gruppoScelto.value = f.value.gruppo ?? '' }
 
 async function sposta() {
   errore.value = ''; occupato.value = true
@@ -93,12 +94,14 @@ async function sposta() {
       <a v-if="f.indirizzo" class="esterno" :href="f.indirizzo" target="_blank" rel="noopener" :title="tr('Apri nel portale: {0}', { 0: f.portale })"
          :aria-label="tr('Apri «{0}» nel portale {1} (nuova scheda)', { 0: f.nome, 1: f.portale })"><ExternalLink :size="16" aria-hidden="true" /></a>
       <template v-if="amministra">
+        <IconaAzione v-if="f.in_uso" :icona="FileOutput" :etichetta="`Correzioni per i curatori: ${f.nome}`" lato="destra" :premuto="pannello === 'correzioni'" @click="apri('correzioni')" />
         <IconaAzione :icona="Pencil" :etichetta="`Cambia il nome: ${f.nome}`" lato="destra" :premuto="pannello === 'nome'" @click="apri('nome')" />
         <IconaAzione :icona="FolderInput" :etichetta="`Metti in un gruppo: ${f.nome}`" lato="destra" :premuto="pannello === 'gruppo'" @click="apri('gruppo')" />
         <IconaAzione :icona="Unplug" :etichetta="`Scollega o elimina: ${f.nome}`" lato="destra" :premuto="pannello === 'rimuovi'" @click="apri('rimuovi')" />
       </template>
     </div>
 
+    <CorrezioniCuratori v-if="pannello === 'correzioni'" :id="f.id" class="sotto" :nome="f.nome" @chiudi="pannello = ''" />
     <RimuoviFonti v-if="pannello === 'rimuovi'" class="sotto" tipo="fonte" :id="f.id" :nome="f.nome" @cambiata="emit('cambiata')" @chiudi="pannello = ''" />
     <RinominaFonte v-if="pannello === 'nome'" class="sotto" :fonte="f" @fatto="pannello = ''; emit('cambiata')" @chiudi="pannello = ''" />
     <form v-if="pannello === 'gruppo'" class="sotto sposta" @submit.prevent="sposta">

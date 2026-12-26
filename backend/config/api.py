@@ -280,6 +280,18 @@ class SourceViewSet(viewsets.ReadOnlyModelViewSet):
         return Response(versioni.stato(source))
 
 
+    @action(detail=True, permission_classes=[permissions.IsAdminUser])
+    def correzioni(self, request, pk=None):
+        """Le correzioni decise nel portale per i curatori dell'edizione (REQ-ARR-06): quante e di che tipo o, con
+        ``formato`` (csv, html), il file. Solo amministratori."""
+        from apps.sources import correzioni
+        try:
+            if formato := request.query_params.get("formato"):
+                return _allegato(*correzioni.esporta(self.get_object(), formato))
+            return Response(correzioni.riepilogo(self.get_object()))
+        except ValueError as exc:
+            return Response({"errore": messaggio(exc)}, status=400)
+
     @action(detail=False)
     def panoramica(self, request):
         """Elenco per tutti: informazioni generali e stato della revisione della versione in uso, con i gruppi (REQ-UI-27)."""
