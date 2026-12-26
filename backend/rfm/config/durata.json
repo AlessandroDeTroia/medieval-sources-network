@@ -1,0 +1,23 @@
+{
+  "description": "Durata dei legami (REQ-RET-10): da quando a quando vale una relazione, per tipo. Regole di partenza, che chi esplora può cambiare. Un tipo che non è elencato è un'interazione. Criteri e limiti in docs/durata-legami.md.",
+  "regole": {
+    "interazione": "solo gli anni in cui è attestata",
+    "fino-alla-fine": "dall'attestazione alla morte di uno dei due, o alla rottura",
+    "tutta-la-vita": "finché sono in vita entrambi"
+  },
+  "tipi": {
+    "parente-di": {"regola": "tutta-la-vita", "potenziale": true},
+    "consanguineo-di": {"regola": "tutta-la-vita", "potenziale": true},
+    "figlio-di": {"regola": "tutta-la-vita", "nascite": ["a"], "potenziale": true},
+    "fratello-di": {"regola": "tutta-la-vita", "potenziale": true},
+    "nipote-di": {"regola": "tutta-la-vita", "potenziale": true},
+    "coniuge-di": {"regola": "tutta-la-vita", "inizio": "fatto", "potenziale": true},
+    "affine-di": {"regola": "tutta-la-vita", "inizio": "fatto", "potenziale": true},
+    "vedova-di": {"regola": "tutta-la-vita", "inizio": "fatto", "nascite": ["a"], "morti": ["a"], "potenziale": true},
+    "fedele-di": {"regola": "fino-alla-fine"},
+    "cavaliere-di": {"regola": "fino-alla-fine"},
+    "giura-fedelta-a": {"regola": "fino-alla-fine"},
+    "origine-da": {"regola": "tutta-la-vita", "nascite": ["a"], "morti": ["a"]}
+  },
+  "rotture": ["si-ribella-a", "rifiuta-fedelta-a"]
+}

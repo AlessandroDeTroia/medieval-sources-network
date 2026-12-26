@@ -130,6 +130,11 @@ def collect_units(versions, kinds: list[str], unit: str = "sentence", include_in
         from apps.sources.datazione import per_documento
         eredi = per_documento(Document.objects.filter(version__in=versions))
     from apps.networks import vita
+    from apps.networks.durata import interazioni, prolunga
+    from rfm.durata import allarga
+    # quanto dura una co-presenza: l'anno dell'atto o, se chiesto, anche il seguente (REQ-RET-10)
+    quante = interazioni(filters) if period else 1
+    largo = allarga(period, quante)
     u.vita = vita.filtro(filters, vista, period)
     esclusi = vista.esclusi_comuni()
     canonico: dict[int, int] = {}
@@ -145,10 +150,10 @@ def collect_units(versions, kinds: list[str], unit: str = "sentence", include_in
         w = 1
         if period:
             if doc not in doc_weight:
-                doc_weight[doc] = aoristic_weight(dnb, dna, period)
+                doc_weight[doc] = aoristic_weight(dnb, dna, largo)
                 d = eredi.get(doc) if eredi is not None and doc_weight[doc] is None else None
                 if d is not None:
-                    doc_weight[doc] = aoristic_weight(d.da, d.a, period)
+                    doc_weight[doc] = aoristic_weight(d.da, d.a, largo)
                     if doc_weight[doc]:
                         u.ereditate[doc] = d.origine
             w = doc_weight[doc]
@@ -160,7 +165,8 @@ def collect_units(versions, kinds: list[str], unit: str = "sentence", include_in
                 continue
         if u.vita and kind == "person":
             d = eredi.get(doc) if eredi is not None and dnb is None and dna is None else None
-            if not u.vita.conta(eid, *((d.da, d.a) if d is not None else (dnb, dna))):
+            da, al = (d.da, d.a) if d is not None else (dnb, dna)
+            if not u.vita.conta(eid, da, prolunga(al or da, quante)):
                 continue
         if unit == "document":                          # fonti documentarie: co-presenza nello stesso atto
             key = f"d{doc}"
@@ -332,6 +338,8 @@ def analyse(spec: NetworkSpec, versions: list[SourceVersion], units: Units | Non
         params["concordanze"] = g.graph["concordanze"]
     if g.graph.get("date_di_vita"):                 # le date lette da Wikidata cambiano: l'impronta dice quali
         params["date_di_vita"] = g.graph["date_di_vita"]
+    if ((spec.filters or {}).get("durate") or {}).get("regole") is not None and g.graph.get("anni_dei_legami"):
+        params["anni_dei_legami"] = g.graph["anni_dei_legami"]      # idem per l'inizio e la fine dei legami (REQ-RET-10)
     edges = sorted([a, b, d["weight"]] for a, b, d in g.edges(data=True))
     nodes = [[n, d["label"], d["menzioni"], d["tipo"], d["menzioni_inferite"]] for n, d in g.nodes(data=True)]
     out = {"params": params, "stats": stats, "nodes": nodes, "edges": edges, "ridotta": ridotta,

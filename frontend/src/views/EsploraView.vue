@@ -22,7 +22,7 @@ import {
   testoAzione,
   EMPTY_QUERY, LIMITE_NODI, LIMITI_NODI, MIE_DECISIONI, NotPrecomputed, ORIGINI_RELAZIONE, STATIC, exploreKey, exploreParams, get, parseExplore,
   type Decisione, type Exploration, type ExploreQuery, type ModoVita, type NetworkRun, type Page,
-  type ArcoStrati, type PassiInsieme, type Relazione, type ScopeOptions, type SourceVersion, type Vocabolario,
+  type ArcoStrati, type DurateScelte, type LegamiGuardati, type PassiInsieme, type Relazione, type ScopeOptions, type SourceVersion, type Vocabolario,
 } from '../api'
 import { CREDITI_TESTO } from '../crediti'
 import { FORMATI, cita, type FormatoCitazione, type VistaCitata } from '../citazione'
@@ -43,6 +43,7 @@ import { ambitoDocumentato } from '../documentazione'
 import { ambitoDeiPassi, conBase, limitiLettura, passiInsieme as leggiPassiInsieme, relazioniTra } from '../prove'
 import BaseFrase from '../components/BaseFrase.vue'
 import { coppieDi, nomeRistretto } from '../tipi-relazione'
+import { ARCHIVI_MODERNI, descriviDurata, regoleInParole } from '../durata'
 import { NOMI_ARCHIVIO } from '../etichette'
 import TermineSpiegato from '../components/TermineSpiegato.vue'
 import ScegliFonti from '../components/ScegliFonti.vue'
@@ -61,6 +62,7 @@ import LivelliLegenda from '../components/LivelliLegenda.vue'
 import BordoMobile from '../components/BordoMobile.vue'
 import { altezzaTempo, entro, leggiSpazi, LIMITI, ricordaSpazi, TEMPO_INIZIALE } from '../spazi'
 import { conEstremo, type Periodo } from '../tempo'
+import DurataLegami from '../components/DurataLegami.vue'
 import PerSaperneDiPiu from '../components/PerSaperneDiPiu.vue'
 import ProfiloLivelli, { type GruppoProfilo, type VoceProfilo } from '../components/ProfiloLivelli.vue'
 import { aperta, caricaSessione, sessione, visitatore } from '../sessione'
@@ -621,12 +623,16 @@ function paramsOfRun(run: NetworkRun): Record<string, string> {
     dal: (f.dal as number) ?? null, al: (f.al as number) ?? null, raggio: (f.raggio as number) ?? 1,
     persone: f.persona == null ? [] : ([] as number[]).concat(f.persona as number | number[]),
     vita: (f.vita as ModoVita) ?? '',
+    ...durateDaFiltri(f.durate as FiltroDurate | undefined, (f.livelli as FiltriLivelli | undefined)?.legami),
     personale: !!f.decisioni, ereditate: f.date === 'ereditate', edizioniSeparate: f.concordanze === 'separate',
     ...(f.livelli ? livelliDaFiltri(f.livelli as FiltriLivelli) : {}),
   })
 }
 
-interface FiltriLivelli { accesi?: string[]; copresenza?: boolean; pesi?: Record<string, number>; relazioni?: Record<string, { tipo: string }> }
+interface FiltroDurate { interazioni?: number; scelte?: DurateScelte }
+const durateDaFiltri = (d: FiltroDurate | undefined, legami?: LegamiGuardati) =>
+  ({ durate: d?.scelte ?? {}, interazioni: d?.interazioni ?? 1, legami: legami ?? '' as LegamiGuardati })
+interface FiltriLivelli { legami?: LegamiGuardati; accesi?: string[]; copresenza?: boolean; pesi?: Record<string, number>; relazioni?: Record<string, { tipo: string }> }
 function livelliDaFiltri(l: FiltriLivelli) {
   return { livelli: l.accesi ?? [], copresenza: l.copresenza !== false, pesi: l.pesi ?? {},
     relazioni: Object.fromEntries(Object.entries(l.relazioni ?? {}).map(([k, v]) => [k, v.tipo])) }
@@ -802,7 +808,17 @@ function cambiaLivelli(v: { livelli: string[]; copresenza: boolean; pesi: Record
   q.copresenza = v.livelli.length ? v.copresenza : true
   q.pesi = v.pesi
   q.relazioni = v.relazioni ?? {}
+  // riaccesa la co-presenza, o spenti i livelli, non si guardano più le sole parentele
+  if (!v.livelli.length || (q.legami === 'potenziali' && v.copresenza)) q.legami = ''
 }
+// ------------------------------------------------------------------ durata dei legami (REQ-RET-10)
+/** Guardare le sole parentele toglie la co-presenza, che è un'interazione; tornando indietro si riaccende. */
+function cambiaLegami(v: LegamiGuardati) {
+  if (v === 'potenziali') q.copresenza = false
+  else if (q.legami === 'potenziali') q.copresenza = true
+  q.legami = v
+}
+const durateCambiate = computed(() => q.durate === 'nessuna' || !!Object.keys(q.durate ?? {}).length)
 /** La legenda dei legami dentro il riquadro della rete (REQ-UI-43): come sulla mappa, aperta con la sola rete e chiusa accanto
  *  alla mappa o su uno schermo stretto; chi la apre o la chiude decide per quella vista. */
 const pannelloRete = reactive<Record<string, boolean>>({})
@@ -831,7 +847,7 @@ const nomeTipo = (t: string) => tipiRelazione.value[t] ?? t.replace(/-/g, ' ')
 /** Disposizione ferma quando cambiano solo i livelli: il confronto si legge sullo stesso disegno (REQ-ANA-17). */
 const fissa = ref(false)
 let baseDisegno = ''
-const senzaLivelli = (p: Record<string, string>) => { const { livelli: _l, copresenza: _c, pesi: _p, relazioni: _t, ...resto } = p; return exploreKey(resto) }
+const senzaLivelli = (p: Record<string, string>) => { const { livelli: _l, copresenza: _c, pesi: _p, relazioni: _t, legami: _g, ...resto } = p; return exploreKey(resto) }
 
 // Relazioni della scheda scelta (persona, luogo o gruppo), come le registra la revisione
 const relazioniScelta = ref<Relazione[]>([])
@@ -916,6 +932,8 @@ const dettaglioLegame = computed(() => {
     tipi: (arco?.tipi ?? []).map(nomeTipo),
     origini: Object.entries(arco?.origini ?? {}).map(([k, n]) => `${ORIGINI_RELAZIONE[k] ?? k}${n > 1 ? ` (${n})` : ''}`),
     certezze: (arco?.certezze ?? []).map(c => CERTEZZA[c] ?? c), validato: arco?.validato ?? true, conRelazioni: !!arco,
+    durate: (arco?.durate ?? []).map(x => `${nomeTipo(x.tipo)}: ${descriviDurata(x)}`), potenziale: !!arco?.potenziale,
+    soloArchivi: !!arco && Object.keys(arco.origini).length > 0 && Object.keys(arco.origini).every(k => ARCHIVI_MODERNI.has(k)),
   }
 })
 const passiInsieme = ref<PassiInsieme | 'carico' | 'errore' | null>(null)
@@ -1103,6 +1121,12 @@ const etichette = computed<Etichetta[]>(() => {
   if (q.ereditate) out.push({ testo: tr('con date ereditate'), togli: () => { scegliEreditate(false) }, aria: tr('Solo date proprie'), tipo: 'ereditate' })
   if (q.vita) out.push({ testo: q.vita === 'note' ? tr('solo persone in vita, con date note') : tr('solo persone in vita'), togli: () => { q.vita = '' },
     aria: tr('Tieni anche chi non era in vita'), tipo: 'vita' })
+  if (q.interazioni === 2) out.push({ testo: tr('interazioni valide anche l\'anno dopo'), togli: () => { q.interazioni = 1 },
+    aria: tr('Conta le interazioni solo nel loro anno'), tipo: 'durata' })
+  if (durateCambiate.value) out.push({ testo: q.durate === 'nessuna' ? tr('legami solo negli anni attestati') : tr('durata dei legami cambiata'), togli: () => { q.durate = {} },
+    aria: tr('Torna alle durate di partenza'), tipo: 'durata' })
+  if (q.legami) out.push({ testo: q.legami === 'attivi' ? tr('solo legami attivi') : tr('solo parentele'), togli: () => cambiaLegami(''),
+    aria: tr('Mostra legami attivi e parentele'), tipo: 'legami' })
   if (q.edizioniSeparate) out.push({ testo: tr('edizioni contate da sé'), togli: () => { q.edizioniSeparate = false },
     aria: tr('Conta una volta lo stesso atto in più edizioni'), tipo: 'concordanze' })
   if (q.livelli?.length) out.push({
@@ -1179,6 +1203,7 @@ const scheda = computed(() => [
   [tr('Fonti'), fontiUsate.value.join('; ') || scopeLabel.value],
   [tr('Rete'), tr('{0}{1} citati {2}; {3} con legami, {4} legami disegnati; impronta {5}', { 0: KIND_LABEL[q.tipi[0]] ?? tr('nodi'), 1: q.tipi.length > 1 ? ` ${tr('e altri tipi')}` : '', 2: UNIT_LABEL[q.unita], 3: nodiConLegami.value, 4: archiVisibili.value, 5: graph.value?.sha256 ?? '–' })],
   [tr('Scelte'), descrizioneScelte.value],
+  ...(conPeriodo.value && q.livelli?.length && result.value?.durate ? [[tr('Durata dei legami'), regoleInParole(result.value.durate)]] : []),
   [tr('Lettura'), (letturaDomanda.value?.frasi ?? []).map(conBase).join(' ')],
   ...(limitiFrasi.value.length ? [[tr('Limiti della lettura'), limitiFrasi.value.join(' ')]] : []),
   ...(conMappa.value && significatiAccesi.value.length
@@ -1936,6 +1961,9 @@ onBeforeUnmount(() => {
               </PerSaperneDiPiu>
               <span v-if="vitaSenzaTempo" class="avviso"><PerSaperneDiPiu :testo="tr('Scegli un periodo')">{{ tr('Senza un periodo, chi è citato nei {0} documenti senza data resta sempre, anche se è morto da tempo. Stringere gli anni in vista sulla linea del tempo non basta.', { 0: num(avail.documenti.non_datati) }) }}</PerSaperneDiPiu></span>
             </span>
+            <DurataLegami v-if="!STATIC && result?.durate && (conPeriodo || q.livelli?.length)" :stato="result.durate" :con-periodo="conPeriodo" :con-livelli="!!q.livelli?.length"
+                          :durate="q.durate ?? {}" :interazioni="q.interazioni ?? 1" :legami="q.legami ?? ''"
+                          @durate="q.durate = $event" @interazioni="q.interazioni = $event" @legami="cambiaLegami" />
           </div>
         <TimeLine v-if="avail?.anni || avail?.anni_con_ereditate" :series="avail.linea_del_tempo" :persona="result?.persona_nel_tempo" :quante="q.persone.length" :dal="q.dal" :al="q.al" :ereditate="q.ereditate" :compatta="aSchermo && !telefono" :tocco="telefono" :fonti="avail.edizioni?.length" @period="setPeriod" @anteprima="anteprima = $event" />
         <p v-else-if="avail" class="muted small">{{ tr('Linea del tempo: le fonti scelte non hanno documenti datati. Nelle cronache il tempo è l\'ordine del racconto.') }}</p>
@@ -2001,8 +2029,11 @@ onBeforeUnmount(() => {
             <dl v-if="dettaglioLegame.conRelazioni" class="prove-legame small">
               <dt>{{ tr('Tipi') }}</dt><dd>{{ dettaglioLegame.tipi.join(', ') }}</dd>
               <dt>{{ tr('Origine') }}</dt><dd>{{ dettaglioLegame.origini.join(', ') }}<template v-if="!dettaglioLegame.validato">{{ ` ${tr('· inferita, da rivedere')}` }}</template></dd>
+              <template v-if="dettaglioLegame.durate.length"><dt>{{ tr('Durata') }}</dt><dd class="durate-legame"><span v-for="x in dettaglioLegame.durate" :key="x">{{ x }}</span></dd></template>
               <dt>{{ tr('Certezza') }}</dt><dd>{{ dettaglioLegame.certezze.join(', ') || '–' }}</dd>
             </dl>
+            <p v-if="dettaglioLegame.potenziale" class="avviso-blu small">{{ tr('Legame potenziale: una parentela, che da sola non prova un incontro o un rapporto attivo.') }}</p>
+            <p v-if="dettaglioLegame.soloArchivi" class="muted small">{{ tr('Non viene da un passo delle fonti scelte, ma da un archivio moderno.') }}</p>
             <p v-if="dettaglioLegame.conRelazioni && dettaglioLegame.testo === 0 && q.copresenza !== false" class="avviso-blu small">
               {{ tr('Mai citati insieme {0}: la sola co-presenza non vedrebbe questo legame.', { 0: UNIT_LABEL[q.unita] }) }}</p>
             <p v-if="proveInArrivo" class="small"><Rotella :testo="tr('Cerco i passi delle relazioni…')" /></p>
@@ -2310,6 +2341,7 @@ legend { font-size: .85rem; color: var(--muted); margin-bottom: .2rem; padding: 
 .pannello-mappa .corpo-pannello .campione { width: .7rem; height: .7rem; border: 0; }
 .campione.forte { border-top: 0; height: 4px; border-radius: 2px; }
 .legame-titolo .link { font-size: inherit; font-weight: inherit; }
+.durate-legame span { display: block; }
 .strati-legame { list-style: none; padding: 0; margin: .3rem 0; }
 .strati-legame li { margin: .15rem 0; }
 .prove-legame { display: grid; grid-template-columns: auto 1fr; gap: .1rem .6rem; margin: .4rem 0; }

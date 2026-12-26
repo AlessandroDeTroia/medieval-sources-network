@@ -187,7 +187,7 @@ def calcola(p: dict, versions, confini: list[int]) -> dict:
     atti, origini = _atti(versions, p)
     periodo = period_bounds(spec.filters)
     # le menzioni di tutto l'ambito, senza pesi: ogni periodo li ricalcola dalle date dei documenti
-    filtri = {k: v for k, v in spec.filters.items() if k not in ("dal", "al", "date", "livelli", "vita")}
+    filtri = {k: v for k, v in spec.filters.items() if k not in ("dal", "al", "date", "livelli", "vita", "durate")}
     tutte = collect_units(versions, spec.kinds, spec.unit, spec.include_inferred, filtri)
     u = _in_vita(tutte, atti, p, periodo)
     if p["persone"]:                                  # rete ego: contano gli atti che citano le persone scelte
