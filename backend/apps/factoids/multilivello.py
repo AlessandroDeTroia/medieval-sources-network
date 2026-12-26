@@ -30,6 +30,7 @@ from apps.networks.services import collect_units, graph_from_units, period_bound
 from apps.prosopography.models import DatoEsterno, Entity
 from apps.prosopography.schede import id_versioni_in_uso
 from apps.sources.models import Segment
+from rfm import azioni
 from rfm import multilivello as mm
 from rfm import relazioni as regole
 from rfm import tipi_relazione
@@ -298,8 +299,9 @@ def decidi(f: Factoid, utente, esito: str, nota: str, tipo: str | None = None) -
         if f.tipo_proposto_id is None:               # il primo tipo, quello del modulo: così non lo ripropone
             f.tipo_proposto = f.relation_type
         f.relation_type = rt
+        f.sign = _segno(rt)
     f.status, f.nota, f.decisa_da, f.decisa_il = esito, nota, utente, timezone.now()
-    f.save(update_fields=["status", "nota", "decisa_da", "decisa_il", "relation_type", "tipo_proposto"])
+    f.save(update_fields=["status", "nota", "decisa_da", "decisa_il", "relation_type", "tipo_proposto", "sign"])
     _invalida()
     return f
 
@@ -326,7 +328,7 @@ def aggiungi(utente, segmento: int, soggetto: int, oggetto: int, tipo: str, cert
     presenti = set(Mention.objects.filter(segment=seg).values_list("entity_id", flat=True))
     _deve(a.pk in presenti or b.pk in presenti, "almeno una delle due schede deve essere citata nel passo")
     f = Factoid(
-        kind=Factoid.Kind.RELATION, segment=seg, subject=a, obj=b, relation_type=rt,
+        kind=Factoid.Kind.RELATION, segment=seg, subject=a, obj=b, relation_type=rt, sign=_segno(rt),
         provenance=Provenance.INTERPRETATION, resp=f"studioso {utente.get_username()}", cert=certezza,
         status=ReviewStatus.VALIDATED, nota=(nota or "").strip(), decisa_da=utente, decisa_il=timezone.now())
     if data and (data.get("da") or data.get("a")):
@@ -338,6 +340,12 @@ def aggiungi(utente, segmento: int, soggetto: int, oggetto: int, tipo: str, cert
     f.save()
     _invalida()
     return f
+
+
+def _segno(tipo: RelationType) -> int:
+    """Il segno segue il tipo (REQ-ARR-22); i tipi che non sono azioni tengono il valore di sempre, 1."""
+    s = azioni.segno(tipo.code)
+    return 1 if s is None else s
 
 
 def _invalida() -> None:

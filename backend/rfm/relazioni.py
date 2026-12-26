@@ -20,6 +20,7 @@ Regole (rfm/config/relazioni.json):
 - gruppi: «Alaricus, rex Gothorum» e «rex Anglorum Henricus» → a capo del gruppo; «frater Iohannes
   de ordine Predicatorum» → appartiene al gruppo. Il nome del gruppo deve essere al genitivo;
 - possesso e presenza nei luoghi: ``rfm.persone_luoghi``;
+- chi fa che cosa a chi, nelle sole fonti narrative: ``rfm.azioni`` (REQ-ARR-22);
 - destinatario dell'atto: la prima persona dopo «Scriptum est» o «Mandatur», con in mezzo al più titoli
   («mag.», «nob. viro»); «Scriptum est eidem. Cum…» non dà destinatario.
 

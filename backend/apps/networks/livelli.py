@@ -33,6 +33,10 @@ from rfm.errori import DatiNonValidi
 
 COPRESENZA = mm.COPRESENZA
 PESO_MASSIMO = 10.0
+#: il livello delle opposizioni: legami negativi, da non sommare agli altri (Rosé 2016, REQ-RET-15)
+CONFLITTO = "conflitto"
+OSTILI = ("Il livello «giudiziario e conflittuale» contiene opposizioni: sommate ad altri legami, nelle misure due nemici risultano "
+          "vicini come due alleati. Per leggerle, accendi quel livello da solo.")
 #: archi con relazioni descritti uno per uno nella risposta (colore, tipi, prove); oltre, si dice quanti sono
 ELENCO_ARCHI = 20000
 #: quanti passi in comune si restituiscono per un legame di co-presenza
@@ -240,10 +244,14 @@ def archi(g: nx.Graph) -> tuple[list[dict], int]:
 
 
 def avvertenze(g: nx.Graph, conf: dict, nomi: dict[str, str]) -> list[str]:
-    """Quando la co-presenza è accesa insieme ad altri livelli, quanto pesa sugli altri nella rete mostrata."""
+    """Quando la co-presenza è accesa insieme ad altri livelli, quanto pesa sugli altri nella rete mostrata; e quando un livello di
+    opposizioni è sommato ad altri."""
     accesi = list(conf.get("accesi") or [])
+    ostili = []
+    if CONFLITTO in accesi and (len(accesi) > 1 or conf.get("copresenza", True)):
+        ostili = [OSTILI]
     if not accesi or not conf.get("copresenza", True):
-        return []
+        return ostili
     solo_testo = con_relazioni = 0
     peso_testo = peso_relazioni = 0.0
     pesi = conf.get("pesi") or {}
@@ -267,7 +275,7 @@ def avvertenze(g: nx.Graph, conf: dict, nomi: dict[str, str]) -> list[str]:
         quota = "più del 99" if quota == 100 and peso_relazioni else str(quota)
         testo += f" (qui porta {'il ' if quota[0].isdigit() else ''}{quota}% del peso)"
     return [testo + ": per leggere le relazioni da sole spegni la co-presenza, o abbassane il peso nella modalità "
-                    "avanzata."]
+                    "avanzata.", *ostili]
 
 
 # ------------------------------------------------------------------ prove di un legame (REQ-ANA-17)

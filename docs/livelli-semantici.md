@@ -16,7 +16,8 @@ matrimoniali con quelle economiche: chi sta al centro su un livello può essere 
 Il modello resta quello dei **fattoidi** (Bradley, Short 2005): ogni relazione è un'asserzione di una fonte, con passo,
 provenienza e certezza. Un livello raggruppa i tipi di relazione del vocabolario gerarchico (REQ-MOD-05, `gerarchia-relazioni.md`). Tra i
 livelli previsti ci sono parentela e matrimonio, politico-istituzionale, feudale e di dipendenza, economico e
-patrimoniale, ecclesiastico, militare, giudiziario e conflittuale, corrispondenza. La **co-presenza** resta un
+patrimoniale, ecclesiastico, militare, giudiziario e conflittuale, corrispondenza; dalle cronache vengono influenza e
+comunicazione ([relazioni-dalle-cronache.md](relazioni-dalle-cronache.md)). La **co-presenza** resta un
 livello a sé, mai confuso con gli altri.
 
 ## Rete a più livelli

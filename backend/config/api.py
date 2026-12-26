@@ -41,7 +41,7 @@ from apps.sources.conservazione import segue_la_versione_in_uso
 from apps.sources.concordanze import decidi as decidi_concordanza
 from apps.sources.non_marcate import avvisi_data, decidi_data
 from apps.sources.models import Concordanza, Corpus, DataNelTesto, Edizione, GruppoFonti, Segment, Source, SourceVersion
-from rfm import plugins
+from rfm import azioni, plugins
 from rfm.errori import DatiNonValidi, messaggio
 
 
@@ -1917,6 +1917,7 @@ class RelazioneSerializer(serializers.ModelSerializer):
     oggetto = SchedaMinima(source="obj", read_only=True)
     tipo = serializers.CharField(source="relation_type.code", read_only=True)
     tipo_etichetta = serializers.CharField(source="relation_type.label", read_only=True)
+    azione = serializers.SerializerMethodField()             # nelle cronache: che cosa fa, con che segno (REQ-ARR-22)
     livelli = serializers.ListField(source="relation_type.livelli", read_only=True)
     fonte = serializers.CharField(source="segment.document.version.source.title", read_only=True)
     documento = serializers.CharField(source="segment.document.__str__", read_only=True)
@@ -1933,7 +1934,7 @@ class RelazioneSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Factoid
-        fields = ["id", "segment", "soggetto", "oggetto", "tipo", "tipo_etichetta", "livelli", "fonte", "documento",
+        fields = ["id", "segment", "soggetto", "oggetto", "tipo", "tipo_etichetta", "azione", "livelli", "fonte", "documento",
                   "documento_id", "versione", "origine", "provenance", "resp", "cert", "status", "nota", "decisa_da", "decisa_il", "contesto",
                   "not_before", "not_after", "date", "date_nota", "date_da", "date_il"]
 
@@ -1942,6 +1943,9 @@ class RelazioneSerializer(serializers.ModelSerializer):
         if not hasattr(f, "_tre_date"):
             f._tre_date = tre_date(f)
         return f._tre_date
+
+    def get_azione(self, f) -> dict | None:
+        return azioni.descrivi(f.relation_type.code, f.value)
 
     def get_date(self, f):
         return self._tre(f)
@@ -2012,7 +2016,7 @@ class RelazioneViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
 class RelazioneEsploraSerializer(RelazioneSerializer):
     """Una relazione come la legge Esplora: senza chi l'ha decisa, le note di revisione e il responsabile."""
     class Meta(RelazioneSerializer.Meta):
-        fields = ["id", "segment", "soggetto", "oggetto", "tipo", "tipo_etichetta", "livelli", "fonte", "documento",
+        fields = ["id", "segment", "soggetto", "oggetto", "tipo", "tipo_etichetta", "azione", "livelli", "fonte", "documento",
                   "documento_id", "versione", "origine", "provenance", "cert", "status", "contesto",
                   "not_before", "not_after", "date"]
 

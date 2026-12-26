@@ -19,6 +19,7 @@ import {
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch, type Component } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
+  testoAzione,
   EMPTY_QUERY, LIMITE_NODI, LIMITI_NODI, NotPrecomputed, ORIGINI_RELAZIONE, STATIC, exploreKey, exploreParams, get, parseExplore,
   type Decisione, type Exploration, type ExploreQuery, type ModoVita, type NetworkRun, type Page,
   type ArcoStrati, type PassiInsieme, type Relazione, type ScopeOptions, type SourceVersion, type Vocabolario,
@@ -30,7 +31,7 @@ import SceltaDomanda from '../components/SceltaDomanda.vue'
 import { cssVar, tema } from '../tema'
 import { numero } from '../fonti'
 import { PONTI_IN_VISTA, analisiPonti, descriviPonte } from '../ponti'
-import { DEFINIZIONI, MISURE_EVIDENZA, NODI_MOLTI, evidenze, filtra, spiegazioni } from '../rete'
+import { DEFINIZIONI, MISURE_EVIDENZA, NODI_MOLTI, coloriDeiLivelli, evidenze, filtra, spiegazioni } from '../rete'
 import {
   Cronologia, DOMANDE, NOTE_MODO, VISTE, adiacenze, breve, connessioneComune, effettoSenza, esitoAggiornamento, improntaDi,
   COPRESENZA_LUOGO, descriviTipi, descriviVita, legamiPersonaLuogo, morteNelPeriodo, lettura, livelliDi, luoghiInVista, luoghiPerTipo, analisiAmmessa, matriceAmmessa, misuraDellaDomanda, personePerTipo,
@@ -726,11 +727,10 @@ const relazioni = computed<RelazioniAmbito | 'carico' | 'spenti' | 'assenti' | n
   }
 })
 const DEFAULT_PALETTE = '#7a2e1d,#1d5b7a,#2f6b3a,#a06a00,#5b3d7a,#7a5b1d,#1d7a6b,#7a1d4f'
-/** Un colore per livello, sempre lo stesso, dalla tavolozza del tema; il primo (il rosso delle evidenze) resta ai nodi. */
 const coloriLivello = computed<Record<string, string>>(() => {
   void tema.value
   const tavolozza = cssVar('--graph-palette', DEFAULT_PALETTE).split(',').map(x => x.trim())
-  return Object.fromEntries(disponibili.value.map((l, i) => [l.codice, tavolozza[(i + 1) % tavolozza.length]]))
+  return coloriDeiLivelli(disponibili.value.map(l => l.codice), tavolozza, cssVar('--graph-label', '#222222'))
 })
 const ordineLivelli = (k: string) => { const i = disponibili.value.findIndex(l => l.codice === k); return i < 0 ? 99 : i }
 /** Il primo livello acceso di un arco, nell'ordine del vocabolario: ne dà il colore. */
@@ -1944,6 +1944,7 @@ onBeforeUnmount(() => {
               <p class="muted small titolo-primi">{{ tr('Passi delle relazioni') }}</p>
               <ul class="primi passi-legame"><li v-for="r in proveRelazioni" :key="r.id">
                 <strong>{{ r.soggetto.label }}</strong>{{ ` ${r.tipo_etichetta} ` }}<strong>{{ r.oggetto.label }}</strong>
+                <small v-if="r.azione">{{ ` · ${testoAzione(r.azione)}` }}</small>
                 <small class="muted">{{ ` · ${ORIGINI_RELAZIONE[r.origine] ?? r.origine}, ${STATO_BREVE[r.status] ?? r.status}` }}</small>
                 <span v-if="inferita(r)" class="inferita">{{ tr('inferita') }}</span>
                 <p class="passo">«{{ r.contesto }}»</p>

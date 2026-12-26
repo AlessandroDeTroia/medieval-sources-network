@@ -44,9 +44,9 @@ def coda(versione, client_studioso, studioso):
     DatoEsterno.objects.create(entita=a, elemento="Q1", letto_il=timezone.now(), proprieta="P22", tipo="parentela",
                                rapporto="padre", oggetto=b, etichetta=b.label, stato=DatoEsterno.Stato.PROPOSTA)
     rel = [Factoid.objects.create(kind=Factoid.Kind.RELATION, segment=s, subject=a, obj=b, relation_type=tipi["fratello-di"],
-                                  provenance=Provenance.INFERENCE, resp="rfm.relazioni.formule v0.4"),
+                                  provenance=Provenance.INFERENCE, resp="rfm.relazioni.formule v0.5"),
            Factoid.objects.create(kind=Factoid.Kind.RELATION, segment=s, subject=a, obj=luogo, relation_type=tipi["origine-da"],
-                                  provenance=Provenance.INFERENCE, resp="rfm.relazioni.formule v0.4")]
+                                  provenance=Provenance.INFERENCE, resp="rfm.relazioni.formule v0.5")]
     return {"a": a, "b": b, "lancia": lancia, "relazioni": rel, "segmento": s, "tipi": tipi}
 
 

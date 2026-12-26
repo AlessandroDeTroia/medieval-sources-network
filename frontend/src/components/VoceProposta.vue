@@ -11,7 +11,7 @@
 <script setup lang="ts">
 import { BookOpen, Check, Filter, Pencil, Undo2, X } from 'lucide-vue-next'
 import { computed, ref, watch } from 'vue'
-import { ORIGINI_RELAZIONE, RELAZIONI_CONCORDANZA, type AttributoInCoda, type DataCorretta, type DocumentoBreve, type EsitoVoce, type SceltaTraOmonime, type SchedaBreve, type VoceCoda } from '../api'
+import { ORIGINI_RELAZIONE, RELAZIONI_CONCORDANZA, testoAzione, type AttributoInCoda, type DataCorretta, type DocumentoBreve, type EsitoVoce, type SceltaTraOmonime, type SchedaBreve, type VoceCoda } from '../api'
 import { NOMI_ARCHIVIO, SCHEMA_ID, TIPO_ENTITA, periodoEsterno, urlArchivio, urlIdentificativo } from '../etichette'
 import { DAL_PASSO, EFFETTI, MOTIVO_SEMPRE, NOME_TIPO, motivazioneNecessaria, titoloVoce, verbi } from '../proposte'
 import ConfrontoConflitto from './ConfrontoConflitto.vue'
@@ -188,6 +188,7 @@ defineExpose({ decidi, correggi, motiva: () => campoMotivo.value?.focus() })
       <template v-if="voce.tipo === 'relazione'">
         <dt>Origine</dt><dd>{{ ORIGINI_RELAZIONE[voce.dettaglio.origine] ?? voce.dettaglio.origine }} · {{ voce.dettaglio.resp }}</dd>
         <dt>Certezza</dt><dd>{{ CERTEZZA[voce.dettaglio.cert] ?? voce.dettaglio.cert }}</dd>
+        <template v-if="voce.dettaglio.azione"><dt>Azione</dt><dd>{{ testoAzione(voce.dettaglio.azione) }}</dd></template>
         <dt>Livelli</dt><dd>{{ voce.dettaglio.livelli.join(', ') || '—' }}</dd>
         <template v-if="voce.dettaglio.date"><dt>Date</dt><dd><TreDate :date="voce.dettaglio.date" /></dd></template>
       </template>
