@@ -225,7 +225,7 @@ describe('Guscio dell\'applicazione', () => {
     expect(w.findAll('nav.principale a')).toHaveLength(7)
     expect(w.find('.demo').exists()).toBe(false)
     // REQ-NF-13: pagina di servizio, titolo breve e fuori dagli indici
-    expect(document.title).toBe('Amministrazione – Medieval Sources Network')
+    expect(document.title).toBe('Medieval Sources Network · Amministrazione')
     expect(document.head.querySelector('meta[name="robots"]')?.getAttribute('content')).toBe('noindex, follow')
   })
 })

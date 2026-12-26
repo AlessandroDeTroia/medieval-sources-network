@@ -24,9 +24,10 @@ export function accorcia(testo: string, limite = DESCRIZIONE_MAX): string {
   return t.slice(0, limite - 1).replace(/\s+\S*$/, '').replace(/[ ,;:.]+$/, '') + '…'
 }
 
-/** Titolo completo: la pagina e il portale (la pagina iniziale ha già il nome del portale). */
+/** Titolo completo nello stile di Textor e CESURA: il portale, poi la pagina («Medieval Sources Network · Esplora le
+ *  reti»), come lo scrive il server (backend/config/seo.py). La pagina iniziale ha già il nome del portale. */
 export function titoloCompleto(titolo: string): string {
-  return titolo.includes(PORTALE) ? titolo : `${titolo} – ${PORTALE}`
+  return titolo.includes(PORTALE) ? titolo : `${PORTALE} · ${titolo}`
 }
 
 function meta(attributo: 'name' | 'property', chiave: string, valore: string | null) {

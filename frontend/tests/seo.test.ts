@@ -23,7 +23,7 @@ beforeEach(() => { get.mockReset(); document.head.innerHTML = ''; document.title
 describe('Testata della pagina', () => {
   it('REQ-NF-13 titolo, descrizione, canonico e Open Graph', () => {
     impostaTesta({ titolo: 'Schede di persone, luoghi e gruppi', descrizione: 'Le schede.', canonico: '/schede' })
-    expect(document.title).toBe('Schede di persone, luoghi e gruppi – Medieval Sources Network')
+    expect(document.title).toBe('Medieval Sources Network · Schede di persone, luoghi e gruppi')
     expect(metaDi('meta[name="description"]')).toBe('Le schede.')
     expect(metaDi('meta[property="og:title"]')).toBe(document.title)
     expect(metaDi('meta[property="og:description"]')).toBe('Le schede.')
@@ -57,7 +57,7 @@ describe('Testata della pagina', () => {
   })
 
   it('REQ-NF-13 la pagina iniziale ha già il nome del portale; descrizioni accorciate a parola intera', () => {
-    expect(titoloCompleto('Medieval Sources Network – reti sociali')).toBe('Medieval Sources Network – reti sociali')
+    expect(titoloCompleto('Medieval Sources Network · Reti sociali')).toBe('Medieval Sources Network · Reti sociali')
     expect(accorcia('breve')).toBe('breve')
     const lunga = accorcia('parola '.repeat(60))
     expect(lunga.length).toBeLessThanOrEqual(160)
@@ -70,7 +70,7 @@ describe('Testata della pagina', () => {
       'entita/12/': { ...d.manfredi, id: 12, label: 'Manfredi re di Sicilia', merged_into: null },
     })
     await monta(SchedaView, { id: '11' }, '/schede/11')
-    expect(document.title).toBe(`${d.manfredi.label} (persona) – Medieval Sources Network`)
+    expect(document.title).toBe(`Medieval Sources Network · ${d.manfredi.label} (persona)`)
     expect(metaDi('meta[name="description"]')).toContain('persona citata nelle fonti medievali')
     expect(canonico()).toBe(`${window.location.origin}/schede/12`)
   })
@@ -88,7 +88,7 @@ describe('Testata della pagina', () => {
   it('REQ-NF-13 scheda inesistente: non si indicizza', async () => {
     simulaApi(api as unknown as { get: ReturnType<typeof vi.fn> }, {})
     await monta(SchedaView, { id: '99' }, '/schede/99')
-    expect(document.title).toBe('Scheda non trovata – Medieval Sources Network')
+    expect(document.title).toBe('Medieval Sources Network · Scheda non trovata')
     expect(metaDi('meta[name="robots"]')).toBe('noindex, follow')
   })
 })
