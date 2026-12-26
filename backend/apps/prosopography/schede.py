@@ -18,6 +18,7 @@ from collections import Counter, defaultdict
 from django.core.cache import cache
 from django.db.models import Count, F, Max, Min, Q, QuerySet
 
+from apps.factoids import appartenenze, eventi
 from apps.factoids.attributi import atti_della_scheda, titoli_della_scheda
 from apps.factoids.date_dei_fatti import tre_date
 from apps.factoids.models import Factoid, Mention, Provenance
@@ -395,4 +396,5 @@ def profilo(entity: Entity, senza_rifiutate: bool = False) -> dict:
         **dalle_menzioni(ids, versioni),
         "relazioni": relazioni, "relazioni_totale": n_rel, "accettati": accettati,
         "titoli": titoli_della_scheda(ids, versioni), "atti": atti, "atti_totale": n_atti,
+        "appartenenze": appartenenze.della_scheda(ids, senza_rifiutate), "eventi": eventi.della_scheda(ids, senza_rifiutate),
     }

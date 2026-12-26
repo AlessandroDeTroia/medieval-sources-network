@@ -10,7 +10,9 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { X } from 'lucide-vue-next'
 import { useRoute, useRouter } from 'vue-router'
 import { STATIC, get, type DocIndexEntry, type Mention, type TextPage } from '../api'
+import NuovaAppartenenza from '../components/NuovaAppartenenza.vue'
 import NuovaRelazione from '../components/NuovaRelazione.vue'
+import NuovoEvento from '../components/NuovoEvento.vue'
 import ProponiCitazione from '../components/ProponiCitazione.vue'
 import Rotella from '../components/Rotella.vue'
 import TreDate from '../components/TreDate.vue'
@@ -223,7 +225,11 @@ watch(() => [route.query.pagina, route.query.documento], load)
           <template v-if="active.resp"><br>{{ tr('Responsabile:') }} {{ active.resp }}</template></p>
         <TreDate v-if="datePasso" class="date-passo" :date="datePasso" />
         <button v-if="puoProporre" type="button" class="secondary proponi-da" @click="daMenzione">{{ tr('Proponi una correzione') }}</button>
-        <NuovaRelazione v-if="!STATIC && sessione.amministratore && activeSeg" :segmento="activeSeg.id" :soggetto="active" :menzioni="activeSeg.mentions" />
+        <template v-if="!STATIC && sessione.amministratore && activeSeg">
+          <NuovaRelazione :segmento="activeSeg.id" :soggetto="active" :menzioni="activeSeg.mentions" />
+          <NuovaAppartenenza v-if="active.kind !== 'place'" :segmento="activeSeg.id" :soggetto="active" :menzioni="activeSeg.mentions" />
+          <NuovoEvento :segmento="activeSeg.id" :menzioni="activeSeg.mentions" />
+        </template>
       </template>
       <p v-else class="muted">{{ tr('Nessuna menzione selezionata.') }}</p>
       <div v-if="puoProporre && selezione && !proposta" class="selezionato">

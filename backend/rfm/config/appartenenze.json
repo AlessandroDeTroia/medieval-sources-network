@@ -1,0 +1,42 @@
+{
+  "ruoli": [
+    {"codice": "membro", "etichetta": "membro", "significato": "fa parte del gruppo, senza che si sappia di un compito preciso"},
+    {"codice": "guida", "etichetta": "guida", "significato": "lo dirige o lo comanda: maestro, abate, rettore, capitano"},
+    {"codice": "ufficiale", "etichetta": "ha un ufficio nel gruppo", "significato": "vi esercita un compito riconosciuto, sotto chi lo guida: priore, precettore, console, notaio del gruppo"},
+    {"codice": "esterno", "etichetta": "contribuisce dall'esterno", "significato": "lo aiuta senza farne parte: alleato, prestatore, protettore"}
+  ],
+  "indizi": [
+    {"codice": "dichiarazione", "etichetta": "il passo lo dice", "basta": true, "significato": "il passo dice in modo esplicito che la persona fa parte del gruppo, o che lo aiuta («frater ordinis Predicatorum»)"},
+    {"codice": "funzione", "etichetta": "agisce per il gruppo", "basta": false, "significato": "la persona decide, riceve, firma o tratta a nome del gruppo"},
+    {"codice": "servizio", "etichetta": "servizio prestato", "basta": false, "significato": "la persona serve il gruppo nei fatti: combatte con esso, ne amministra i beni, ne esegue gli ordini"},
+    {"codice": "titolo", "etichetta": "titolo", "basta": false, "significato": "la persona porta un titolo che si lega al gruppo; può essere solo onorifico, o già cessato"},
+    {"codice": "giuramento", "etichetta": "giuramento o omaggio", "basta": false, "significato": "la persona giura o rende omaggio; va cercato se fu seguito da un servizio"},
+    {"codice": "altro", "etichetta": "altro indizio", "basta": false, "significato": "un altro fatto preciso, da spiegare nella nota; comparire nello stesso passo non lo è"}
+  ],
+  "sostegni": [
+    {"codice": "dichiarata", "etichetta": "detta da un passo", "significato": "almeno un passo la dice in modo esplicito"},
+    {"codice": "concordi", "etichetta": "più indizi concordi", "significato": "nessun passo la dice, ma la sostengono indizi di natura diversa, in passi diversi"},
+    {"codice": "debole", "etichetta": "un solo tipo di indizio", "significato": "la sostiene un solo tipo di indizio, anche se ripetuto: è un'ipotesi, non una prova"},
+    {"codice": "senza", "etichetta": "senza indizi", "significato": "nessun passo delle versioni in uso la sostiene"}
+  ],
+  "eventi": [
+    {"codice": "battaglia", "etichetta": "battaglia"},
+    {"codice": "assedio", "etichetta": "assedio"},
+    {"codice": "assemblea", "etichetta": "assemblea o parlamento"},
+    {"codice": "concilio", "etichetta": "concilio o sinodo"},
+    {"codice": "giuramento", "etichetta": "giuramento collettivo"},
+    {"codice": "congiura", "etichetta": "congiura o rivolta"},
+    {"codice": "trattato", "etichetta": "trattato o pace"},
+    {"codice": "cerimonia", "etichetta": "cerimonia"},
+    {"codice": "processo", "etichetta": "processo"},
+    {"codice": "altro", "etichetta": "altro evento"}
+  ],
+  "ruoli_evento": [
+    {"codice": "partecipante", "etichetta": "partecipante", "significato": "vi prende parte"},
+    {"codice": "guida", "etichetta": "guida o promotore", "significato": "lo promuove, lo presiede o ne comanda una parte"},
+    {"codice": "mediatore", "etichetta": "mediatore", "significato": "tratta tra le parti"},
+    {"codice": "vittima", "etichetta": "vittima o prigioniero", "significato": "vi muore, vi è ferito o catturato"},
+    {"codice": "accusato", "etichetta": "accusato", "significato": "vi è accusato o giudicato"},
+    {"codice": "presente", "etichetta": "presente", "significato": "vi assiste, senza che si dica che cosa fa"}
+  ]
+}

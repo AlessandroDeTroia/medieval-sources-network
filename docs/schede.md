@@ -146,6 +146,8 @@ Le azioni sono icone con suggerimento:
 - **Relazioni.** Sono raggruppate per categoria (parentela, uffici e signorie, origine). Per ciascuna ci sono la lettura
   dal lato della scheda («fratello di», «castellano di», o il loro inverso), lo stato di verifica, la stella delle
   inferenze e il rimando al passo. Sotto, gli atti a cui la persona partecipa, con il ruolo.
+  In alto, le appartenenze ai gruppi (o i membri, per un gruppo) e gli eventi, scritti da uno studioso
+  ([gruppi-ed-eventi.md](gruppi-ed-eventi.md)).
 - **Archivi esterni.** In alto tutti gli identificatori con i collegamenti e le chiavi della fonte; sotto, affiancati, i dati di
   Wikidata, del Norman Sicily Project e i luoghi proposti da GeoNames; poi le presenze dai Regesta Imperii.
 - **Decisioni.** «Che cosa puoi fare qui» e le decisioni personali sulla scheda (unire, separare, escludere, proporre).
@@ -231,7 +233,7 @@ ogni verso. Come per la correzione delle unioni, serve il motivo.
 - Le menzioni restano quelle che sono. Cambiano le reti di Esplora (i nodi sono per tipo), le faccette e la mappa.
 - Una nuova versione della fonte non rimette il tipo di prima: la scheda si ritrova per chiave, non per tipo.
 - Il cambio è rifiutato se la scheda ha appartenenze che col nuovo tipo non avrebbero senso (per esempio una persona
-  membro di un gruppo che diventa luogo). Prima si tolgono le appartenenze.
+  membro di un gruppo che diventa luogo). Prima si ritirano le appartenenze.
 - Dopo il cambio la pagina dice che cosa conviene guardare:
   - decisioni personali di «unisci» e proposte in attesa che metterebbero insieme schede di tipo diverso;
   - un luogo senza coordinate, che compare sulla mappa quando lo si georeferenzia;

@@ -230,7 +230,7 @@ def _luoghi_e_gruppi(fonte: Source, versione, autore, op: dict, regola: dict, gi
             for i in membri:
                 if i in voci:
                     voci[i].compagni |= membri - {i}
-        for persona, gruppo in Membership.objects.values_list("person_id", "group_id"):
+        for persona, gruppo in Membership.objects.filter(stato=Membership.Stato.ATTIVA).values_list("person_id", "group_id"):
             v = voci.get(canon.get(gruppo))
             if v:
                 v.membri.add(persona)

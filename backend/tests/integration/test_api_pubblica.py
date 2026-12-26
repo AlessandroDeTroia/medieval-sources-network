@@ -225,7 +225,7 @@ def test_la_scheda_non_mostra_i_campi_di_lavoro_ne_le_relazioni_rifiutate(versio
 
 @pytest.mark.req("REQ-NF-15")
 def test_varianti_e_fonti_disattivate(versione, fonte, esterno):
-    a, b = Entity.objects.filter(mentions__isnull=False).distinct()[:2]
+    a, b = Entity.objects.filter(mentions__isnull=False).order_by("pk").distinct()[:2]
     prima = esterno.get(f"{V1}schede/{a.pk}/").json()["menzioni"]
     b.merged_into = a
     b.save()

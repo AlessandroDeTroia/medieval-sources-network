@@ -6,7 +6,7 @@ from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import models
 
-from apps.prosopography.models import Entity
+from apps.prosopography.models import Entity, Membership
 from apps.sources.models import Document, Segment, SourceVersion
 
 
@@ -94,9 +94,10 @@ class RelationType(models.Model):
 
 
 class Event(models.Model):
-    """Evento con più partecipanti (battaglia, atto con testimoni).
+    """Evento con più partecipanti: un atto, oppure una battaglia, un'assemblea, un giuramento (REQ-MOD-04).
 
-    Un atto della cancelleria è un evento legato al suo documento, con il luogo di emissione e i
+    Un evento che non è un atto lo registra uno studioso (``apps.factoids.eventi``) e non ha documento: i suoi passi, anche
+    di fonti diverse, sono quelli dei partecipanti. Un atto della cancelleria è un evento legato al suo documento, con il luogo di emissione e i
     partecipanti con il loro ruolo (fattoidi di partecipazione); chi l'ha prodotto lo dichiara.
     """
     event_type = models.CharField(max_length=100)
@@ -155,6 +156,31 @@ class Factoid(models.Model):
 
     def clean(self):
         check_interval(self.not_before, self.not_after)
+
+
+class Indizio(models.Model):
+    """Un passo che sostiene un'appartenenza, o che la contraddice (REQ-MOD-04, ``apps.factoids.appartenenze``).
+
+    Segue il passo nella versione in uso della fonte. Se una lettura nuova non lo contiene più resta scritto con il testo
+    di quando fu scelto, e non conta."""
+    appartenenza = models.ForeignKey(Membership, on_delete=models.CASCADE, related_name="indizi")
+    tipo = models.CharField(max_length=20, help_text="Voce di rfm/config/appartenenze.json")
+    contrario = models.BooleanField(default=False, help_text="Il passo la contraddice")
+    segment = models.ForeignKey(Segment, null=True, blank=True, on_delete=models.SET_NULL, related_name="indizi")
+    fattoide = models.ForeignKey(Factoid, null=True, blank=True, on_delete=models.SET_NULL, related_name="indizi",
+                                 help_text="La relazione letta nel passo da cui viene, se c'è: rifiutata, l'indizio non conta")
+    passo = models.TextField(help_text="Il testo del passo quando fu scelto")
+    riferimento = models.CharField(max_length=500, help_text="Fonte e documento quando fu scelto")
+    nota = models.TextField(help_text="Che cosa prova il passo")
+    aggiunto_da = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    aggiunto_il = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name_plural = "indizi"
+        ordering = ["pk"]
+
+    def __str__(self):
+        return f"{self.tipo}{' (contrario)' if self.contrario else ''}: {self.riferimento}"
 
 
 class PropostaMenzione(models.Model):

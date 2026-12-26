@@ -31,7 +31,7 @@ from difflib import SequenceMatcher
 from django.db import transaction
 from django.db.models import Q
 
-from apps.factoids.models import Conflitto, DateOrigine, Event, Factoid, Mention, PropostaMenzione, Provenance, ReviewStatus
+from apps.factoids.models import Conflitto, DateOrigine, Event, Factoid, Indizio, Mention, PropostaMenzione, Provenance, ReviewStatus
 from apps.prosopography.divisioni import DIVISA_DA
 from apps.sources import conflitti
 from apps.sources.conflitti import MODULI_SUI_NOMI
@@ -553,14 +553,19 @@ class _Trasferimento:
     def _copia_relazioni(self, copie, decise) -> None:
         from apps.factoids.relazioni import chiave_del_modulo
         from apps.quality.models import Anomaly
+
+
+        def evento(x: Factoid) -> int | None:
+            """L'evento fa parte della chiave solo se non è un atto: l'atto è un altro in ogni versione (REQ-MOD-04)."""
+            return x.event_id if x.event_id and x.event.document_id is None else None
         presenti: dict[tuple, Factoid] = {}
         for pezzo in _a_blocchi({p.pk for _, p, _ in copie}):
-            for x in Factoid.objects.filter(segment_id__in=pezzo).order_by("pk"):
-                presenti.setdefault((chiave_del_modulo(x, scheda=self._scheda), x.provenance), x)
+            for x in Factoid.objects.filter(segment_id__in=pezzo).select_related("event").order_by("pk"):
+                presenti.setdefault((chiave_del_modulo(x, scheda=self._scheda), x.provenance, evento(x)), x)
         nate: dict[int, int] = {}
         eventi: dict[tuple, Event] = {}
         for f, p, dubbio in copie:
-            k = (chiave_del_modulo(f, segmento=p.pk, scheda=self._scheda), f.provenance)
+            k = (chiave_del_modulo(f, segmento=p.pk, scheda=self._scheda), f.provenance, evento(f))
             campi = {c: getattr(f, c) for c in ("status", "nota", "decisa_da_id", "decisa_il", "relation_type_id",
                                                 "tipo_proposto_id", "valore_proposto", "role", "value", "cert")}
             x = presenti.get(k)
@@ -577,7 +582,9 @@ class _Trasferimento:
                         self._conflitto_di_relazione(f, x, p, dubbio)
                 continue
             ev = None
-            if f.event_id:
+            if evento(f):
+                ev = f.event
+            elif f.event_id:
                 chi = (f.event_id, p.documento)
                 if chi not in eventi:
                     e = f.event
@@ -601,6 +608,28 @@ class _Trasferimento:
             a.evidence = {**(a.evidence or {}), "fattoide": nuovo}
             if not Anomaly.objects.filter(version=a.version_id, key=a.key).exists():
                 a.save(force_insert=True)
+
+    # ---- indizi delle appartenenze (REQ-MOD-04)
+    def indizi(self) -> None:
+        """L'appartenenza è una sola per tutte le versioni: i suoi indizi seguono il passo in quella in uso."""
+        if self.copia and not self.in_uso:
+            return
+        cambiati = []
+        for i in Indizio.objects.filter(segment__document__in=self.vecchi).select_related(
+                "segment__document", "fattoide", "appartenenza__person", "appartenenza__group").order_by("pk"):
+            p = self.passi.trova(i.segment_id, i.segment.document_id, anche_simile=True)
+            if p is None:
+                m = i.appartenenza
+                self._perso("indizio", i.segment, f"{m.person.label} – {m.group.label}: {i.tipo}", "il passo non c'è più",
+                            {"appartenenza": m.pk, "indizio": i.pk, "tipo": i.tipo, "contrario": i.contrario, "nota": i.nota})
+                continue
+            i.segment_id = p.pk
+            if self.copia and (f := i.fattoide):           # la stessa relazione, nella versione nuova
+                i.fattoide = Factoid.objects.filter(
+                    segment_id=p.pk, kind=f.kind, subject_id=f.subject_id, obj_id=f.obj_id, relation_type_id=f.relation_type_id).first()
+            cambiati.append(i)
+            self.conti["indizi"] += 1
+        Indizio.objects.bulk_update(cambiati, ["segment", "fattoide"], batch_size=A_BLOCCHI)
 
     # ---- date trovate nel testo
     def date(self) -> None:
@@ -740,6 +769,7 @@ class _Trasferimento:
         self.menzioni()
         self._voci("menzione", self.menzioni_di)
         self.relazioni()
+        self.indizi()
         self.date()
         self.concordanze()
         self.proposte()

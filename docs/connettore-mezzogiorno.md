@@ -175,7 +175,7 @@ Il sorteggio non ha incluso codici diplomatici: la tipologia *charta* è coperta
 2. Strato «formulario» per i luoghi dell'intitolazione e della datazione.
 3. Conversione degli stili dell'anno e controllo dell'anno di regno accanto all'indizione (REQ-ARR-15).
 4. Esportazione delle anomalie per i curatori del portale (REQ-ARR-06): le persone-luogo e l'indizione di
-   ra38-0-p2-477 sono correzioni utili alla fonte.
+   ra38-0-p2-477 sono correzioni utili alla fonte. *Fatto, per le anomalie riviste: `correzioni-curatori.md`.*
 
 ## L'edizione IV, importata intera il 2 dicembre 2026
 

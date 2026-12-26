@@ -12,6 +12,7 @@ from rest_framework.response import Response
 
 from config import coda, pubblico, seo
 from config.accesso import PuoEsportareReti, visitatore
+from config.gruppi_ed_eventi import AppartenenzaViewSet, EventoViewSet
 
 from apps.networks.models import NetworkCheck, NetworkRun, NetworkSpec
 from apps.notifications.api import AttivitaViewSet, NotificaViewSet
@@ -279,6 +280,18 @@ class SourceViewSet(viewsets.ReadOnlyModelViewSet):
             return Response({"errore": messaggio(exc)}, status=400)
         return Response(versioni.stato(source))
 
+
+    @action(detail=True, permission_classes=[permissions.IsAdminUser])
+    def correzioni(self, request, pk=None):
+        """Le correzioni decise nel portale per i curatori dell'edizione (REQ-ARR-06): quante e di che tipo o, con
+        ``formato`` (csv, html), il file. Solo amministratori."""
+        from apps.sources import correzioni
+        try:
+            if formato := request.query_params.get("formato"):
+                return _allegato(*correzioni.esporta(self.get_object(), formato))
+            return Response(correzioni.riepilogo(self.get_object()))
+        except ValueError as exc:
+            return Response({"errore": messaggio(exc)}, status=400)
 
     @action(detail=False)
     def panoramica(self, request):
@@ -2223,6 +2236,8 @@ def voci_coda(voci, request) -> list[dict]:
 
 
 router.register("relazioni", RelazioneViewSet, basename="relazioni")
+router.register("appartenenze", AppartenenzaViewSet, basename="appartenenze")
+router.register("eventi", EventoViewSet, basename="eventi")
 router.register("arricchimenti", ArricchimentoViewSet, basename="arricchimenti")
 router.register("corpora", CorpusViewSet)
 router.register("fonti", SourceViewSet)
