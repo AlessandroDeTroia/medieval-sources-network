@@ -41,6 +41,7 @@ from dataclasses import dataclass, field
 import networkx as nx
 
 from rfm import tipi_relazione
+from rfm.durata import Durata
 
 MODULO = "rfm.multilivello"
 VERSIONE = "0.1"
@@ -84,6 +85,7 @@ class Legame:
     peso: float = 1.0
     regola: str = ""
     validato: bool = True             # falso per le inferenze non ancora riviste
+    durata: Durata | None = None      # da quando a quando vale, se lo si è chiesto (REQ-RET-10)
 
 
 def _min_cert(*cs: str) -> str:

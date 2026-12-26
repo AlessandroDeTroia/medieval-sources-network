@@ -1,7 +1,9 @@
 """Modulo delle relazioni: applica le regole di ``rfm.relazioni`` a una versione importata.
 
 Produce fattoidi di relazione (parentela, fedeltà, gruppi, uffici e signorie, origine, possesso e presenza nei luoghi) e, per i documenti, l'atto
-come evento con il luogo di emissione e il destinatario. Tutto ciò che produce è un'inferenza
+come evento con il luogo di emissione e chi vi partecipa: il destinatario e, nelle fonti che non sono racconti, autore,
+esecutore, beneficiario, giudice, notaio, cancelliere e testimoni (REQ-ARR-12, regole in ``rfm.ruoli``). Di un testimone il
+valore del fattoide dice la cerchia, dell'autore o del beneficiario, quando si sa. Tutto ciò che produce è un'inferenza
 (provenienza «prov-inference»), con il modulo e la sua versione come responsabile, la regola e la
 certezza; non tocca le menzioni né i dati della fonte.
 
@@ -32,7 +34,7 @@ from apps.factoids import date_dei_fatti
 from apps.factoids.models import Event, Factoid, Provenance, RelationType, ReviewStatus
 from apps.prosopography.models import Entity
 from apps.sources.models import Document, Segment, Source, SourceVersion
-from rfm import azioni, titoli
+from rfm import azioni, ruoli, titoli
 from rfm import relazioni as regole
 from rfm.avanzamento import ciclo
 
@@ -44,7 +46,9 @@ DALLA_FONTE = "marcata dalla fonte"
 
 #: ciò che il modulo riscrive su un fattoide non rivisto che ritrova
 AGGIORNATI = ["subject_id", "obj_id", "event_id", "not_before", "not_after", "date_cert", "date_origine", "resp", "cert",
-              "sign"]
+              "sign", "value"]
+#: le relazioni di un atto che dicono di chi è la cerchia di un testimone
+LEGAMI_DI_CERCHIA = ("parentela", "fedelta", "emittente")
 
 
 def resp_di(cfg: dict) -> str:
@@ -87,6 +91,8 @@ def chiave_del_modulo(f: Factoid, segmento: int | None = None, scheda: Callable[
     """La chiave di un fattoide con il tipo che gli aveva dato chi l'ha prodotto, prima di una correzione. ``scheda`` dà la
     scheda principale: la stessa relazione resta la stessa anche dopo un'unione."""
     ruolo, valore = f.role, f.value
+    if f.kind == Factoid.Kind.PARTICIPATION and f.resp.startswith(MODULO):   # è la cerchia di un testimone: può cambiare
+        valore = ""
     if f.valore_proposto and f.kind == Factoid.Kind.PARTICIPATION:
         ruolo = f.valore_proposto
     elif f.valore_proposto:
@@ -117,9 +123,9 @@ def crea_dalla_fonte(corpus, passi: dict[str, Segment], schede: dict[str, Entity
 
 
 def e_attuale(usato: dict) -> bool:
-    """Il modulo che ha dato ``usato`` (``SourceVersion.meta["relazioni"]``) è quello di adesso, titoli compresi?"""
+    """Il modulo che ha dato ``usato`` (``SourceVersion.meta["relazioni"]``) è quello di adesso, con titoli e ruoli?"""
     resp = resp_di(regole.carica())
-    return (usato.get("modulo"), usato.get("modulo_titoli")) == (resp, titoli.resp(resp))
+    return (usato.get("modulo"), usato.get("modulo_titoli"), usato.get("modulo_ruoli")) == (resp, titoli.resp(resp), ruoli.resp(resp))
 
 
 def date_del_documento(doc: Document) -> tuple:
@@ -149,6 +155,7 @@ def applica(version: SourceVersion, path: str | Path = regole.CONFIG,
     corretti_senza_origine: set[tuple] = set()       # corretti prima che si ricordasse il tipo del modulo
     da_rivedere: dict[tuple, list[Factoid]] = defaultdict(list)
     titoli_rivisti: set[tuple] = set()               # documento, scheda, titolo: valgono per tutto il documento
+    ruoli_rivisti: set[tuple] = set()                # lo stesso per documento, scheda, ruolo
     for f in prodotti.select_related("segment").order_by("pk"):
         k = chiave_del_modulo(f, scheda=scheda)
         if f.status == ReviewStatus.UNREVIEWED:
@@ -157,6 +164,8 @@ def applica(version: SourceVersion, path: str | Path = regole.CONFIG,
         rivisti.add(k)
         if f.kind == Factoid.Kind.ATTRIBUTE:
             titoli_rivisti.add((f.segment.document_id, scheda(f.subject_id), f.valore_proposto or f.value))
+        elif f.kind == Factoid.Kind.PARTICIPATION:
+            ruoli_rivisti |= {(f.segment.document_id, scheda(f.subject_id), x) for x in (f.role, f.valore_proposto) if x}
         if f.status == ReviewStatus.CORRECTED and f.tipo_proposto_id is None:
             corretti_senza_origine.add((*k[:4], *k[5:]))
     ritrovati: list[Factoid] = []
@@ -211,7 +220,8 @@ def applica(version: SourceVersion, path: str | Path = regole.CONFIG,
     segmenti = (Segment.objects.filter(document__in=scelti).select_related("document")
                 .prefetch_related("mentions").order_by("document_id", "index"))
     per_documento: dict[int, list[tuple[Segment, list[regole.M]]]] = {}
-    resp_titoli = titoli.resp(resp)
+    legami: dict[int, set[tuple[int, int]]] = defaultdict(set)
+    resp_titoli, resp_ruoli = titoli.resp(resp), ruoli.resp(resp)
     detti: set[tuple] = set()                        # titoli già letti: uno per persona e documento
     for seg in ciclo(segmenti.iterator(chunk_size=2000), totale=segmenti.count(), fase="frasi"):
         ms = [regole.M(m.start, m.end, kinds.get(m.entity_id, ""), m.entity_id) for m in seg.mentions.all()
@@ -222,6 +232,8 @@ def applica(version: SourceVersion, path: str | Path = regole.CONFIG,
         asserzioni = regole.asserzioni_segmento(seg.text, ms, cfg)
         for a in asserzioni:
             relazione(seg, a)
+            if a.regola in LEGAMI_DI_CERCHIA:
+                legami[seg.document_id].add((a.soggetto, a.oggetto))
         if narrativa:
             for x in azioni.azioni(seg.text, ms):
                 if scheda(x.soggetto) != scheda(x.oggetto):          # due voci della fonte per la stessa persona
@@ -252,12 +264,15 @@ def applica(version: SourceVersion, path: str | Path = regole.CONFIG,
             for seg, ms in passi:
                 for a in regole.fedeli_dell_emittente(seg.text, ms, chi, cfg):
                     relazione(seg, a)
+                    legami[doc.pk].add((a.soggetto, a.oggetto))
         for seg, ms in passi:
             d = regole.destinatario(seg.text, ms, cfg["atto"])
             if d:
                 dest = (seg, d)
                 break
-        if luogo is None and dest is None:
+        # chi altro partecipa: un racconto non è un atto, e lì «Ego» e «presentibus» sono parole dei personaggi (REQ-ARR-12)
+        altri = [] if narrativa else ruoli.partecipazioni([(seg.text, ms) for seg, ms in passi], chi, legami[doc.pk])
+        if luogo is None and dest is None and not altri:
             continue
         ev = atti_esistenti.get(doc.pk)
         if ev is None:
@@ -272,12 +287,25 @@ def applica(version: SourceVersion, path: str | Path = regole.CONFIG,
         conteggi["atti"] += 1
         if luogo:
             conteggi["luogo_di_emissione"] += 1
+        presi: set[tuple] = set()
+
+        def partecipa(seg: Segment, soggetto: int, ruolo: str, certezza: str, di_chi: str, cerchia: str = "") -> None:
+            """Una persona ha un ruolo una volta sola in un atto, anche se due voci della fonte sono la stessa scheda."""
+            k = (doc.pk, scheda(soggetto), ruolo)
+            if k in presi:
+                return
+            presi.add(k)
+            if k in ruoli_rivisti:
+                conteggi["gia_rivisti"] += 1
+                return
+            aggiungi(Factoid(kind=Factoid.Kind.PARTICIPATION, segment=seg, subject_id=soggetto, event=ev, role=ruolo, value=cerchia,
+                             not_before=doc.date_not_before, not_after=doc.date_not_after, date_cert=doc.date_cert or "",
+                             provenance=Provenance.INFERENCE, resp=di_chi, cert=certezza), ruolo)
+
         if dest:
-            seg, d = dest
-            aggiungi(Factoid(kind=Factoid.Kind.PARTICIPATION, segment=seg, subject_id=d.soggetto, event=ev,
-                             role="destinatario", not_before=doc.date_not_before, not_after=doc.date_not_after,
-                             date_cert=doc.date_cert or "", provenance=Provenance.INFERENCE, resp=resp,
-                             cert=d.certezza), "destinatario")
+            partecipa(dest[0], dest[1].soggetto, "destinatario", dest[1].certezza, resp)
+        for p in altri:
+            partecipa(passi[p.segmento][0], p.soggetto, p.ruolo, p.certezza, resp_ruoli, p.cerchia)
 
     Factoid.objects.bulk_update(ritrovati, [c.removesuffix("_id") for c in AGGIORNATI], batch_size=2000)
     Factoid.objects.bulk_create(nuovi, batch_size=2000)
@@ -290,8 +318,8 @@ def applica(version: SourceVersion, path: str | Path = regole.CONFIG,
     from apps.networks.cache import invalida
     invalida(versioni=())                                       # bulk_create non manda i segnali
     version.meta = {**(version.meta or {}), "relazioni": (
-        {"modulo": resp, "modulo_titoli": resp_titoli, **dict(conteggi)} if documenti is None else
-        {**((version.meta or {}).get("relazioni") or {}), "modulo": resp, "modulo_titoli": resp_titoli,
+        {"modulo": resp, "modulo_titoli": resp_titoli, "modulo_ruoli": resp_ruoli, **dict(conteggi)} if documenti is None else
+        {**((version.meta or {}).get("relazioni") or {}), "modulo": resp, "modulo_titoli": resp_titoli, "modulo_ruoli": resp_ruoli,
          "ultima_mirata": {"documenti": len(documenti), **dict(conteggi)}})}
     version.save(update_fields=["meta"])
     return {"modulo": resp, **dict(conteggi)}

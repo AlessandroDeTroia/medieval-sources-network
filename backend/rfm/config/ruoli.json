@@ -1,0 +1,63 @@
+{
+ "description": "Ruoli negli atti (REQ-ARR-12): formule che dicono chi dà un atto, chi lo esegue, chi vi assiste, davanti a chi è fatto e chi lo scrive. Metodo, misure e limiti in docs/titoli-e-ruoli.md.",
+ "version": "0.1",
+ "titoli_in_piu": ["ser", "sire", "kyri", "kiri", "nomine", "uidelicet", "scilicet", "quidem", "qui", "supra", "suprascriptus", "supranominatus", "nominatus", "prenominatus", "supradictus", "supradicti", "supradicto", "supranominati", "prenominati", "prenominato", "prephatus", "prefate", "regalis", "imperialis", "imperialem", "regius", "puplicus", "puplici", "puplicum", "sire", "iaconus", "iacono", "uiuentis", "uir", "honestus", "honesti", "primus", "comes", "indignus", "humilis", "infrascriptus", "infrascripto", "infrascripti", "infrascriptis", "discretis", "nobilibus", "uiris", "dominis", "dompnus", "dompni", "dompno", "dopnus", "domni", "domnus", "clericus", "clerici", "clerico", "item", "similiter", "ibidem", "subscriptis", "subscripto", "uen", "strenuus", "strenui", "strenuo", "prouidus", "prouidi", "prouido", "prudens", "prudenti", "ciuis"],
+ "autore": {
+  "certezza": "medium",
+  "mai_dopo": ["testis", "teste", "testi", "testor", "interfui", "scripsi", "subscripsi", "rogatus", "iudex", "iudices", "notarius", "notarii"],
+  "certo_e": "\\b(?:cert[ua]m\\s+est\\s+(?:enim\\s+)?me|certi\\s+sumus\\s+nos|constat\\s+(?:me|nos))\\s+",
+  "sovrano": "^(?:(?!\\b(?:regnante|imperante|anno|mense)\\b)[^†]){0,220}?\\b(?:dei|diuina|divina)\\b(?:(?!\\bregnante\\b).){0,60}?\\b(?:rex|imperator|regina|imperatrix)\\b|\\bseruus\\s+seruorum|\\bservus\\s+servorum",
+  "non_apre": "\\b(?:recog?n+[ou][uv]i|recongnovi|subscripsi|relegi|vice\\s+domini)\\b",
+  "testo_minimo": 150,
+  "finestra": 70
+ },
+ "sottoscrizione": {
+  "apre": "[†+✠☩]|(?:^|(?<=[.;)—])\\s*)(?=(?:Ego|Hoc\\s+(?:est\\s+)?signum|Signum)\\b)",
+  "forma": "[†+✠☩\\s]*(?:(?:Hoc\\s+(?:est\\s+)?)?signu[mn]?\\s+(?:[†+✠]\\s*)?(?:sancte\\s+)?(?:crucis\\s+)?(?:propri[aeę]+\\s+)?(?:man(?:us|u|um|i)\\s+)?(?:me[aeę]+\\s+|propri[aeę]+\\s+)?|Ego\\s+)",
+  "lunghezza_massima": 170,
+  "testimone": "\\b(?:tes{1,2}t(?:is|e|i|es|or)|testificor|attestor)\\b|\\bt\\.\\s*[se]\\.",
+  "scrive": "\\b(?:scripsi|scripsit|exemplaui|exemplavi|compleui|complevi)\\b",
+  "acconsente": "\\b(?:consensi\\w*|consentio|concedo|concessi|confirmo|affirmo|subscripsi|subscripsit|monach\\w+|prior\\w*|laudo|laudaui|laudavi|rogau\\w+|rogav\\w+|rogab\\w+|rogatrix|qui\\s+hoc\\s+fieri|fieri\\s+feci)\\b",
+  "annunciati": "\\b(?:subscript\\w+|subsignat\\w+|infrascript\\w+)\\s+test\\w+|\\btest(?:ium|ibus|es|imonio)\\b[^.]{0,25}\\b(?:subscript|subsignat|infrascript)\\w+"
+ },
+ "elenco": {
+  "nominativo": "\\b(?:Hii|Hi|Isti)\\s+sunt\\s+testes\\s*:?|\\bTestes(?:\\s*:|(?:\\s+(?:autem|uero|vero|etiam|quoque|huius|hujus|hii|hi|isti|sunt|fuerunt|interfuerunt|affuerunt|aderant|qui|rei|facti|inde|et)\\b){1,7}\\s*:?)|\\b(?:testes|testibus)\\s+(?:autem\\s+)?(?:hii|hi)?\\s*(?:sunt|fuerunt)\\b\\s*:?|\\bInterfuerunt\\s+(?:autem\\s+)?testes\\s*:?",
+  "ablativo": "\\b(?:coram|presentibus|sub)?\\s*(?:hiis|his|istis|infrascriptis|subscriptis)?\\s*testibus\\s*(?::|(?:infrascriptis|subscriptis|uidelicet|videlicet|scilicet)\\s*:?)|\\bcoram\\s+(?:hiis|his)\\s+testibus\\b",
+  "presenti": "\\b(?:[Pp]resentibus|testibus)\\s+(?!quam\\b|et\\s+futuris|tam\\b|litteris\\b|scriptis\\b)",
+  "chiude": "\\b(?:una\\s+cum|pro\\s+parte|ex\\s+parte)\\b|\\bet\\s+(?:quam\\s+)?(?:alii\\w*|aliis)\\b|\\balii\\s+quamplures|\\b(?:quam\\s*plur\\w+|quampluribus)\\b|\\bet\\s+(?:pluribus|multis|multi|plures|nonnullis)\\b|\\b(?:Dat|Datum|Data|Acta|Actum|Signum|Ego|Acta\\s+sunt)\\b|[†;]|(?<=\\w{4})\\.(?=\\s|$)|(?<=\\w{4})\\.$",
+  "massimo": 1800,
+  "segmenti_di_seguito": 3,
+  "parentela": ["filius", "filii", "filio", "frater", "fratris", "fratre", "nepos", "nepotis", "nepote", "pater", "auunculus", "auunculi", "patruus", "patrui", "gener", "uxor", "uxoris", "relicta", "quondam", "condam", "miles", "homo", "domus", "ecclesie", "sancti", "sancte", "ordinis", "de"],
+  "di_luogo": ["dux", "marchio", "rex", "dominus", "landgrauius", "burcgrauius", "burgrauius", "ducem", "duce", "comes palatinus", "episcopus", "archiepiscopus", "abbas", "prepositus"],
+  "nostri": ["noster", "nostri", "nostro", "nostris", "meus", "mei", "meo"]
+ },
+ "giudice": {
+  "certezza": "high",
+  "davanti": "\\b(?:in\\s+pre?sen[ct]iam?|coram|ante|presente|presentibus)\\s+(?:(?:me|nobis|nos|nostri)\\s+)?",
+  "parole": ["iudex", "iudicis", "iudici", "iudice", "iudicem", "iudicum", "iudicibus"]
+ },
+ "scrittore": {
+  "certezza": "high",
+  "notaio": ["notarius", "notarii", "notario", "notarium", "not.", "scriniarius", "scriniarii", "scriniario", "scriniarium", "scriba", "scribe", "scribam", "tabellio", "tabellionis", "tabellionem", "protonotarius", "protonotarium", "protonotarii"],
+  "te": "\\b(?:te|tibi)\\s+",
+  "dopo_te": "\\b(?:scribere|scriuere|scrivere)\\s+(?:rogau|rogav|rogab|precepi|preceppi|iussi|feci)\\w*",
+  "scripsit": "\\b(?:scripsit|scripsi\\s+ego|scriptum\\s+est\\s+per\\s+manus)\\s+",
+  "mani": "\\bper\\s+man(?:us|um)\\s+",
+  "dopo_mani": "\\b(?:scribi|conscribi|scriptum|scripta|confectum|exemplatum|fieri)\\b"
+ },
+ "datario": {
+  "certezza": "high",
+  "prima": "\\b(?:Dat|Data|Datum|Actum)\\b[^;]{0,140}?\\bper\\s+man(?:us|um)\\s+"
+ },
+ "esecutore": {
+  "certezza": "medium",
+  "mandato": "\\bmandatum\\s+(?:est\\s+)?(?:quod|ut|quatenus|de)\\b(?!\\s+\\w+(?:a|e|i)tur\\b)",
+  "nominati": "\\b(?:executor|exequtor|exsecutor)(?:es|em|ibus|i|e)?\\b"
+ },
+ "beneficiario": {
+  "certezza": "medium",
+  "concesso": "\\b(?:ex(?:s)?e[cq]utori[ae]\\s+concessionis|donatur|donantur|conceditur|conceduntur)\\b",
+  "a_te": "(?<!\\bcoram )(?<!\\bastante )(?<!\\bastantibus )(?<!\\bante )(?<!\\bpresente )(?<!\\bab )(?<!\\ba )(?<!\\bcum )(?<!\\bpro )\\b(?:tibi|vobis|uobis)\\s+",
+  "mai_dopo": "\\b(?:scribere|scriuere|scrivere)\\b"
+ }
+}

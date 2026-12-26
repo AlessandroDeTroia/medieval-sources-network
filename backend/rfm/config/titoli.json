@@ -108,9 +108,11 @@
   {"codice": "autore", "etichetta": "autore", "significato": "chi dà l'atto, in nome proprio"},
   {"codice": "destinatario", "etichetta": "destinatario", "significato": "a chi l'atto è indirizzato"},
   {"codice": "beneficiario", "etichetta": "beneficiario", "significato": "chi riceve il bene o il diritto di cui l'atto dispone"},
-  {"codice": "intermediario", "etichetta": "intermediario", "significato": "chi chiede, presenta o esegue l'atto per altri"},
+  {"codice": "intermediario", "etichetta": "intermediario", "significato": "chi chiede o presenta l'atto per altri"},
+  {"codice": "esecutore", "etichetta": "esecutore", "significato": "chi è incaricato di eseguire ciò che l'atto ordina o dispone"},
   {"codice": "testimone", "etichetta": "testimone", "significato": "chi assiste all'atto o lo sottoscrive come testimone"},
   {"codice": "giudice", "etichetta": "giudice", "significato": "il giudice davanti a cui l'atto è fatto"},
-  {"codice": "scrittore", "etichetta": "notaio o scrittore", "significato": "chi scrive o fa scrivere l'atto"}
+  {"codice": "scrittore", "etichetta": "notaio o scrittore", "significato": "chi scrive o fa scrivere l'atto"},
+  {"codice": "datario", "etichetta": "cancelliere o datario", "significato": "la persona per le cui mani l'atto è dato, che risponde della spedizione"}
  ]
 }

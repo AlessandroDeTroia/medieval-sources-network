@@ -75,7 +75,7 @@ export const conBase = (f: Frase) => {
 // ------------------------------------------------------------------ i passi di un legame
 /** I parametri di Esplora che scelgono i passi: fonti, periodo, unità, inferenze. Rete ego, limite e livelli riguardano il disegno. */
 export function ambitoDeiPassi(q: ExploreQuery): Record<string, string> {
-  const { persona: _p, raggio: _r, limite: _l, livelli: _v, copresenza: _c, pesi: _w, relazioni: _t, ...ambito } = exploreParams(q)
+  const { persona: _p, raggio: _r, limite: _l, livelli: _v, copresenza: _c, pesi: _w, relazioni: _t, durate: _d, legami: _g, ...ambito } = exploreParams(q)
   return ambito
 }
 /** I passi in cui le due schede sono citate nella stessa unità. */

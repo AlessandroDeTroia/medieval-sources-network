@@ -34,6 +34,7 @@ from rfm import azioni
 from rfm import multilivello as mm
 from rfm import relazioni as regole
 from rfm import tipi_relazione
+from rfm.durata import SENZA_DATA, scegli
 from rfm.errori import DatiNonValidi
 
 #: rapporto di un archivio esterno (Wikidata, Norman Sicily Project) -> (tipo, la scheda del dato è il soggetto?)
@@ -87,24 +88,22 @@ def parametri(query, utente=None) -> dict:
     return p
 
 
-def _nel_periodo(dnb, dna, periodo) -> bool | None:
-    if not periodo:
-        return True
-    if dnb is None and dna is None:
-        return None
-    da, a = dnb or dna, dna or dnb
-    return not (a < periodo[0] or da > periodo[1])
-
-
 def dichiarate(versioni, tipi_schede, inferenze: bool, periodo, vista, esterni: str = "accettati",
                ristretto: bool = False, fuori: Counter | None = None,
-               fuori_livelli: Counter | None = None, vivi=None) -> tuple[list[mm.Legame], dict[int, str]]:
+               fuori_livelli: Counter | None = None, vivi=None, durate: dict | None = None,
+               fuori_durata: Counter | None = None, da_rivedere: Counter | None = None) -> tuple[list[mm.Legame], dict[int, str]]:
     """Le relazioni dichiarate (passi e parentele esterne) delle ``versioni``, tra schede canoniche della ``vista``.
 
     ``ristretto``: le parentele esterne solo tra schede citate nelle versioni (l'ambito non è tutto il portale).
     ``fuori`` conta ciò che resta fuori e perché; ``fuori_livelli`` conta per livello le relazioni lasciate fuori
     dai tipi di scheda scelti (un livello che lega persone e luoghi resta vuoto se i luoghi non sono nella rete).
+
+    ``durate`` (REQ-RET-10, ``apps.networks.durata``): nel periodo contano i legami che allora esistevano, e ogni legame
+    dice da quando a quando vale; senza, come nelle reti salvate prima, contano gli anni in cui il fatto è attestato.
+    ``fuori_durata`` conta per motivo e tipo chi resta fuori dal periodo; ``da_rivedere`` per tipo le inferenze non riviste
+    che nel periodo entrerebbero.
     """
+    from apps.networks.durata import Tempo
     _, tipi = vocabolario()
     # con ``vivi`` (un ``FiltroVita``, REQ-ANA-35) contano solo le relazioni tra persone che potevano essere in vita
     fuori = fuori if fuori is not None else Counter()
@@ -125,6 +124,7 @@ def dichiarate(versioni, tipi_schede, inferenze: bool, periodo, vista, esterni: 
              .values_list("pk", "subject_id", "subject__kind", "obj_id", "obj__kind", "relation_type__code",
                           "provenance", "cert", "status", "date_origine", "not_before", "not_after",
                           "segment__document__date_not_before", "segment__document__date_not_after"))
+    candidati = []
     for pk, s, sk, o, ok, codice, prov, cert, stato, origine, nb, na, dnb, dna in fatti.iterator(chunk_size=5000):
         nb, na = date_dei_fatti.vale(origine, nb, na, dnb, dna)
         t = tipi.get(codice, {})
@@ -136,22 +136,39 @@ def dichiarate(versioni, tipi_schede, inferenze: bool, periodo, vista, esterni: 
         validato = stato != ReviewStatus.UNREVIEWED or prov != Provenance.INFERENCE
         if not validato and not inferenze:
             fuori["inferenze_non_riviste"] += 1
-            continue
-        dentro = _nel_periodo(nb, na, periodo)
-        if not dentro:
-            fuori["non_datate" if dentro is None else "fuori_periodo"] += 1
-            continue
+            if da_rivedere is None:
+                continue
         a, b = scheda(s), scheda(o)
         if a is None or b is None:
             fuori["schede_escluse"] += 1
             continue
-        if vivi and not all(vivi.ammette(e, nb, na) for e, k in ((a, sk), (b, ok)) if k == "person"):
+        candidati.append((pk, a, sk, b, ok, codice, prov, cert, validato, origine, nb, na))
+
+    tempo = Tempo(periodo, vista, durate, vivi)
+    # l'ultima attestazione e le rotture servono tutte, anche fuori dal periodo: dicono quando un legame finisce
+    tempo.impara((codice, a, b, bool(tipi.get(codice, {}).get("simmetrico")), nb, na)
+                 for _, a, _, b, _, codice, _, _, validato, _, nb, na in candidati if validato or inferenze)
+    for pk, a, sk, b, ok, codice, prov, cert, validato, origine, nb, na in candidati:
+        t = tipi.get(codice, {})
+        persone = [e if k == "person" else None for e, k in ((a, sk), (b, ok))]
+        quando = tempo.di_un_fatto(codice, a, b, persone, bool(t.get("simmetrico")), origine, nb, na)
+        if not validato and not inferenze:                   # non entra: si dice quante entrerebbero
+            if quando.motivo is None:
+                da_rivedere[codice] += 1
+            continue
+        if quando.motivo is not None:
+            fuori["non_datate" if quando.motivo == SENZA_DATA else "fuori_periodo"] += 1
+            if fuori_durata is not None:
+                fuori_durata[quando.motivo, codice] += 1
+            continue
+        if vivi and not all(vivi.ammette(e, quando.da, quando.a) for e in persone if e is not None):
             fuori["non_in_vita"] += 1
             continue
         tipo_scheda[a], tipo_scheda[b] = sk, ok
         legami.append(mm.Legame(a=a, b=b, tipo=codice, livelli=tuple(t.get("livelli") or ["altro"]),
                                 origine=ORIGINE.get(prov, "fonte"), certezza=cert or Cert.MEDIUM,
-                                simmetrico=bool(t.get("simmetrico")), prova=(f"f{pk}",), validato=validato))
+                                simmetrico=bool(t.get("simmetrico")), prova=(f"f{pk}",), validato=validato,
+                                durata=quando.durata))
 
     if esterni != "no" and "person" in tipi_schede:
         nell_ambito = None
@@ -165,20 +182,17 @@ def dichiarate(versioni, tipi_schede, inferenze: bool, periodo, vista, esterni: 
             [DatoEsterno.Stato.ACCETTATO, DatoEsterno.Stato.PROPOSTA, DatoEsterno.Stato.INFORMATIVO]
         dati = (DatoEsterno.objects.filter(tipo=DatoEsterno.Tipo.PARENTELA, oggetto__isnull=False, stato__in=stati,
                                            entita__kind="person", oggetto__kind="person")
-                .values_list("pk", "entita_id", "oggetto_id", "rapporto", "stato", "archivio"))
+                .values_list("pk", "entita_id", "oggetto_id", "rapporto", "stato", "archivio", "anno_da", "anno_a"))
         # la stessa parentela in due archivi conta una volta: prima quella accettata, a parità quella di Wikidata
         dati = sorted(dati, key=lambda d: (d[4] != DatoEsterno.Stato.ACCETTATO, d[5] != "wikidata", d[0]))
         visti = set()
-        for pk, e, o, rapporto, stato, archivio in dati:
+        for pk, e, o, rapporto, stato, archivio, anno_da, anno_a in dati:
             if rapporto not in WIKIDATA:
                 continue
             a, b = scheda(e), scheda(o)
             if a is None or b is None or {e, o, a, b} & spente \
                     or (nell_ambito is not None and (a not in nell_ambito or b not in nell_ambito)):
                 fuori["esterni_fuori_ambito"] += 1
-                continue
-            if vivi and not (vivi.ammette(a, None, None) and vivi.ammette(b, None, None)):
-                fuori["non_in_vita"] += 1            # una parentela non ha data: conta il periodo scelto
                 continue
             codice, soggetto = WIKIDATA[rapporto]
             if not soggetto:
@@ -187,10 +201,19 @@ def dichiarate(versioni, tipi_schede, inferenze: bool, periodo, vista, esterni: 
             if k in visti:                                   # padre di A e figlio di B: la stessa parentela due volte
                 continue
             visti.add(k)
+            quando = tempo.di_un_archivio(codice, a, b, anno_da, anno_a)
+            if quando.motivo is not None:
+                fuori["non_datate" if quando.motivo == SENZA_DATA else "fuori_periodo"] += 1
+                if fuori_durata is not None:
+                    fuori_durata[quando.motivo, codice] += 1
+                continue
+            if vivi and not (vivi.ammette(a, quando.da, quando.a) and vivi.ammette(b, quando.da, quando.a)):
+                fuori["non_in_vita"] += 1            # senza una durata conta il periodo scelto
+                continue
             tipo_scheda[a] = tipo_scheda[b] = "person"
             legami.append(mm.Legame(a=a, b=b, tipo=codice, livelli=tuple(tipi[codice]["livelli"]), origine=archivio,
                                     certezza=Cert.MEDIUM, simmetrico=tipi[codice]["simmetrico"], prova=(f"w{pk}",),
-                                    validato=stato == DatoEsterno.Stato.ACCETTATO))
+                                    validato=stato == DatoEsterno.Stato.ACCETTATO, durata=quando.durata))
     return legami, tipo_scheda
 
 
@@ -204,7 +227,10 @@ def raccogli(p: dict) -> tuple[list[mm.Legame], dict[int, str], dict, dict]:
     from apps.networks.vita import filtro
     legami, tipo_scheda = dichiarate(versioni, p["tipi"], p["inferenze"], periodo, p["vista"], p["esterni"],
                                      any(p[k] for k in esplora.SCOPE_KEYS), fuori,
-                                     vivi=filtro({"vita": p["vita"]}, p["vista"], periodo))
+                                     vivi=filtro({"vita": p["vita"]}, p["vista"], periodo), durate=p["durate"])
+    if p["legami"]:                                          # solo i rapporti attivi, o le sole parentele (REQ-RET-10)
+        restano = set(scegli({x.tipo for x in legami}, p["legami"]))
+        legami = [x for x in legami if x.tipo in restano]
 
     unita = None
     pronti: dict = {}
@@ -234,10 +260,10 @@ def valuta(query, utente=None) -> dict:
     from apps.networks.cache import memorizza
     p = parametri(query, utente)
     chiave = {**{k: p[k] for k in ("fonti", "portale", "tipo_fonte", "raccolta", "tipi", "unita", "dal", "al",
-                                   "date", "vita", "inferenze", "livelli", "relazioni", "esterni", "deduzioni", "copresenza")},
+                                   "date", "vita", "durate", "legami", "inferenze", "livelli", "relazioni", "esterni", "deduzioni", "copresenza")},
               "vista": None if p["vista"].vuota else p["vista"].impronta(),
               "versioni": sorted(v.pk for v in esplora.latest_versions(esplora.scope_sources(p))),
-              "formato": 4}                                  # 4: con i tipi in gerarchia
+              "formato": 5}                                  # 5: con la durata dei legami
     risultato, in_cache = memorizza("multilivello", chiave, lambda: _valuta(p))
     return {**risultato, "dalla_cache": in_cache}
 

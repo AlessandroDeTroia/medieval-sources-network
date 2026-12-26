@@ -4,12 +4,14 @@
      Chi ha un account può proporre una marcatura (REQ-MOD-13): selezionando un tratto del testo, o partendo da una
      menzione, e scegliendo la scheda; decide un amministratore.
      Sotto il titolo di un documento, gli altri documenti che una concordanza dice essere lo stesso atto, una copia,
-     un regesto o un rinvio (REQ-VAL-32): le accettate per tutti, le proposte in attesa per chi amministra. -->
+     un regesto o un rinvio (REQ-VAL-32): le accettate per tutti, le proposte in attesa per chi amministra; e l'atto,
+     con il luogo e chi vi partecipa, ruolo per ruolo (REQ-ARR-14). -->
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { X } from 'lucide-vue-next'
 import { useRoute, useRouter } from 'vue-router'
 import { STATIC, get, type DocIndexEntry, type Mention, type TextPage } from '../api'
+import AttoPartecipanti from '../components/AttoPartecipanti.vue'
 import NuovaAppartenenza from '../components/NuovaAppartenenza.vue'
 import NuovaRelazione from '../components/NuovaRelazione.vue'
 import NuovoEvento from '../components/NuovoEvento.vue'
@@ -205,6 +207,7 @@ watch(() => [route.query.pagina, route.query.documento], load)
                         :to="{ name: 'amministrazione', query: { scheda: 'proposte', tipi: 'concordanza' } }">da decidere</RouterLink>
           </li>
         </ul>
+        <AttoPartecipanti v-if="d.atto" :atto="d.atto" />
         <p v-for="s in d.segments" :key="s.id" class="testo-fonte" :data-segmento="s.id">
           <template v-for="(p, i) in pieces(s.text, s.mentions)" :key="i">
             <span v-if="p.m" :class="[p.m.kind === 'place' ? 'm-place' : 'm-person', p.m.provenance === 'prov-inference' && 'm-inferred']"

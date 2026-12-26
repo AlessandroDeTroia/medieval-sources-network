@@ -137,8 +137,10 @@ def test_parentela_da_wikidata_e_valutazione_per_livelli(atti):
                                tipo="parentela", rapporto="padre", oggetto=atti["Federico"], stato="accettato")
     q = "dal=1255&al=1255&livelli=parentela"
     assert "Federico" in nomi(esplora(q)) and "Federico" not in nomi(esplora(q + "&vita=possibili"))
-    assert valuta(QueryDict(q))["legami_totale"] == 1
-    assert valuta(QueryDict(q + "&vita=possibili"))["legami_totale"] == 0
+    # la parentela vale finché sono in vita entrambi (REQ-RET-10): nel 1240 c'è, nel 1255 il padre è morto
+    for anno, quanti in ((1240, 1), (1255, 0)):
+        q = f"dal={anno}&al={anno}&livelli=parentela"
+        assert valuta(QueryDict(q))["legami_totale"] == valuta(QueryDict(q + "&vita=possibili"))["legami_totale"] == quanti
 
 
 def test_rete_salvata_riproducibile_con_le_date_usate(atti):

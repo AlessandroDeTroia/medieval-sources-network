@@ -21,6 +21,7 @@ import CorreggiUnione from '../components/CorreggiUnione.vue'
 import CosaPuoiFare from '../components/CosaPuoiFare.vue'
 import DatiWikidata from '../components/DatiWikidata.vue'
 import DecisioniScheda from '../components/DecisioniScheda.vue'
+import AttiScheda from '../components/AttiScheda.vue'
 import EventiScheda from '../components/EventiScheda.vue'
 import IconaAzione from '../components/IconaAzione.vue'
 import LineaVita from '../components/LineaVita.vue'
@@ -498,17 +499,7 @@ const gruppiVicini = computed<{ titolo: string; voci: VicinoScheda[]; classe: st
             </li>
           </ul>
         </section>
-        <section v-if="profilo?.atti?.length" class="card">
-          <h2>{{ tr('Partecipazione agli atti') }}</h2>
-          <ul class="relazioni lunga">
-            <li v-for="x in profilo.atti" :key="x.id">
-              <span class="lettura">{{ x.etichetta }}</span>
-              <RouterLink v-if="aperta('lettore')" :to="{ name: 'lettore', params: { version: x.versione }, query: { documento: String(x.documento) } }">{{ x.atto }}</RouterLink><span v-else>{{ x.atto }}</span>
-              <span class="muted small"><template v-if="anniDi(x)">{{ `${anniDi(x)} · ` }}</template>{{ tr(x.stato) }}<template v-if="inferita(x.provenienza)"> · <Sparkles :size="13" class="inferita" aria-hidden="true" /> {{ tr('inferita') }}</template> · {{ x.fonte }}</span>
-            </li>
-          </ul>
-          <p v-if="(profilo.atti_totale ?? 0) > profilo.atti.length" class="muted small">{{ tr('Si mostrano i primi {0} atti di {1}.', { 0: profilo.atti.length, 1: profilo.atti_totale ?? 0 }) }}</p>
-        </section>
+        <AttiScheda v-if="profilo?.atti?.length" :scheda="entity.id" :voci="profilo.atti" :totale="profilo.atti_totale ?? 0" />
         <p v-if="!profilo && caricoProfilo"><Rotella :testo="tr('Carico le relazioni…')" /></p>
         <p v-else-if="!profilo?.relazioni.length" class="muted">{{ tr('Nessuna relazione letta nelle fonti per questa scheda.') }}</p>
         <p v-else-if="profilo.relazioni_totale > profilo.relazioni.length" class="muted small">{{ tr('Si mostrano le prime {0} di {1}.', { 0: profilo.relazioni.length, 1: profilo.relazioni_totale }) }}</p>

@@ -230,6 +230,18 @@ export interface AttoScheda {
   id: number; ruolo: string; etichetta: string; atto: string; documento: number; versione: number; fonte: string
   da: number | null; a: number | null; provenienza: string; stato: string
 }
+/** Chi partecipa a un atto (REQ-ARR-12); ``cerchia`` è di un testimone: autore, beneficiario o vuota se non è nota. */
+export interface PartecipanteAtto {
+  id: number; scheda: SchedaBreve; ruolo: string; etichetta: string; cerchia: string; provenienza: string; certezza: string
+  /** manca a chi non ha un account */
+  stato?: string; segmento: number
+}
+/** Un atto con luogo, partecipanti per ruolo e persone soltanto nominate (REQ-ARR-14). */
+export interface Atto {
+  id: number; documento: number; versione: number; titolo: string; fonte: string; da: string | null; a: string | null
+  luogo: SchedaBreve | null; partecipanti: PartecipanteAtto[]; nominati: SchedaBreve[]
+}
+export interface ElencoAtti { atti: Atto[]; totale: number; pagina: number; pagine: number; per_ruolo: { ruolo: string; etichetta: string; atti: number }[] }
 /** Profilo della scheda (REQ-UI-25): conteggi nelle versioni in uso, vicini negli stessi passi, relazioni. */
 export interface ProfiloScheda {
   scheda: number; ricondotte: { id: number; label: string }[]
@@ -405,6 +417,19 @@ export interface NetworkRun extends NetworkRunSummary {
   nodes: [number, string, number, string, number][]
   edges: [number, number, number][]
 }
+/** Quanto dura un tipo di legame (REQ-RET-10): negli anni attestati, fino alla morte o alla rottura, tutta la vita. */
+export type RegolaDurata = 'interazione' | 'fino-alla-fine' | 'tutta-la-vita'
+/** Le regole cambiate rispetto a quelle di partenza, per tipo; «nessuna»: ogni legame solo negli anni attestati. */
+export type DurateScelte = Record<string, RegolaDurata> | 'nessuna'
+export type LegamiGuardati = '' | 'attivi' | 'potenziali'
+/** Le regole dei tipi in vista e quante relazioni il periodo lascia fuori, e perché. */
+export interface StatoDurate {
+  interazioni: number; legami: LegamiGuardati
+  regole: { tipo: string; etichetta: string; regola: RegolaDurata; predefinita: RegolaDurata }[]
+  fuori: { non_ancora: number; finito: number; senza_data: number }
+}
+/** Anni in cui vale una relazione: null dove non si sa; `fino` è l'ultimo in cui conta. */
+export interface DurataLegame { tipo: string; da: number | null; a: number | null; fino: number; inizio: string; fine: string }
 export type ModoVita = '' | 'possibili' | 'note'
 /** Parametri dell'esplorazione, come nell'indirizzo e nell'API /api/esplora/. */
 export interface ExploreQuery {
@@ -434,13 +459,21 @@ export interface ExploreQuery {
   /** il tipo a cui è ristretto un livello acceso, con i più specifici (REQ-MOD-05); nell'indirizzo
    *  «relazioni=parentela:consanguineo-di» */
   relazioni?: Record<string, string>
+  /** quanto durano i legami (REQ-RET-10), solo ciò che cambia: «durate=fedele-di:interazione» o «durate=nessuna» */
+  durate?: DurateScelte
+  /** 2: un'interazione vale anche nell'anno seguente; nell'indirizzo «interazioni=2» */
+  interazioni?: number
+  /** solo i legami attivi, o le sole parentele; nell'indirizzo «legami=potenziali» */
+  legami?: LegamiGuardati
 }
 /** Nodi mostrati per impostazione: oltre, la rete si riduce ai più legati (REQ-NF-06). */
 export const LIMITE_NODI = 1500
 export const LIMITI_NODI = [500, 1500, 3000, 5000] as const
+export const REGOLE_DURATA: RegolaDurata[] = ['interazione', 'fino-alla-fine', 'tutta-la-vita']
 export const EMPTY_QUERY: ExploreQuery = {
   fonti: [], portale: '', tipo_fonte: '', raccolta: '', tipi: ['person'], unita: 'sentence', inferenze: false,
   dal: null, al: null, persone: [], raggio: 1, personale: false, ereditate: false, vita: '', livelli: [], copresenza: true, pesi: {}, relazioni: {},
+  durate: {}, interazioni: 1, legami: '',
 }
 /** Il livello della co-presenza nel testo, accanto a quelli delle relazioni (REQ-ANA-15). */
 export const COPRESENZA = 'copresenza'
@@ -494,6 +527,8 @@ export interface Exploration {
   livelli?: StatoLivelli
   /** con livelli accesi: gli archi che hanno relazioni dichiarate, con peso per livello, tipi, origini e certezza */
   strati?: { archi: ArcoStrati[]; totale: number }
+  /** quanto durano i legami, e chi il periodo lascia fuori (REQ-RET-10) */
+  durate?: StatoDurate
 }
 /** Un fondo di provenienza: registro perduto o archivio dichiarati dall'edizione, altrimenti l'edizione stessa. */
 export interface FondoAtti { nome: string; origine: 'registro' | 'archivio' | 'edizione'; atti: number; quota: number; quota_legami: number }
@@ -526,6 +561,8 @@ export interface StatoLivelli {
 /** Un arco con relazioni: peso per livello (co-presenza compresa), tipi, origini, certezze, almeno una non inferita. */
 export interface ArcoStrati {
   a: number; b: number; strati: Record<string, number>; tipi: string[]; origini: Record<string, number>; certezze: string[]; validato: boolean
+  /** da quando a quando valgono le relazioni; una parentela senza altro è un legame potenziale (REQ-RET-10) */
+  durate?: DurataLegame[]; potenziale?: boolean
 }
 /** I passi in cui due schede sono citate nella stessa unità: le prove della co-presenza (REQ-ANA-17). */
 export interface PassiInsieme {
@@ -574,6 +611,12 @@ export function exploreParams(q: ExploreQuery): Record<string, string> {
   // conta solo con un periodo: senza, la rete è la stessa e la combinazione non deve cambiare chiave
   if (q.ereditate && (q.dal !== null || q.al !== null)) out.date = 'ereditate'
   if (q.vita) out.vita = q.vita
+  if (q.dal !== null || q.al !== null) {                 // la durata conta solo con un periodo
+    if (q.interazioni === 2) out.interazioni = '2'
+    const durate = q.durate === 'nessuna' ? q.durate
+      : Object.entries(q.durate ?? {}).sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => `${k}:${v}`).join(',')
+    if (durate) out.durate = durate
+  }
   if (q.edizioniSeparate) out.concordanze = 'separate'
   if (q.limite && q.limite !== LIMITE_NODI) out.limite = String(q.limite)
   const livelli = [...new Set(q.livelli ?? [])].filter(l => l && l !== COPRESENZA).sort()
@@ -589,6 +632,7 @@ export function exploreParams(q: ExploreQuery): Record<string, string> {
     const relazioni = Object.entries(q.relazioni ?? {}).filter(([k, v]) => livelli.includes(k) && v)
       .sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => `${k}:${v}`)
     if (relazioni.length) out.relazioni = relazioni.join(',')
+    if (q.legami) out.legami = q.legami
   }
   return Object.fromEntries(Object.entries(out).sort(([a], [b]) => a.localeCompare(b)))
 }
@@ -610,7 +654,11 @@ export function parseExplore(raw: Record<string, unknown>): ExploreQuery {
     ...(str('concordanze') === 'separate' ? { edizioniSeparate: true } : {}),
     ...(num('limite') ? { limite: num('limite')! } : {}),
     livelli: [...new Set((str('livelli') ?? '').split(',').map(x => x.trim()).filter(x => x && x !== COPRESENZA))],
-    copresenza: str('copresenza') !== '0',
+    copresenza: str('copresenza') !== '0' && !(str('legami') === 'potenziali' && str('livelli')),
+    durate: str('durate') === 'nessuna' ? 'nessuna' : Object.fromEntries((str('durate') ?? '').split(',').map(x => x.split(':').map(y => y.trim()))
+      .filter(([k, v]) => k && (REGOLE_DURATA as string[]).includes(v))) as Record<string, RegolaDurata>,
+    interazioni: num('interazioni') === 2 ? 2 : 1,
+    legami: str('livelli') ? (['attivi', 'potenziali'] as const).find(v => v === str('legami')) ?? '' : '',
     pesi: Object.fromEntries((str('pesi') ?? '').split(',').map(x => x.split(':'))
       .filter(([k, v]) => k && v !== undefined && Number(v) > 0).map(([k, v]) => [k.trim(), Number(v)])),
     relazioni: Object.fromEntries((str('relazioni') ?? '').split(',').map(x => x.split(':').map(y => y.trim()))
@@ -651,7 +699,7 @@ export interface Gemello {
   id: number; relazione: string; relazione_etichetta: string; stato: 'proposta' | 'accettata'; origine: 'tavola' | 'proposta'
   tavola: string; documento: number; versione: number; titolo: string; fonte: string
 }
-export interface TextDocument { id: number; xml_id: string; title: string; date_not_before?: string | null; date_not_after?: string | null; date_cert?: string; doc_type?: string; datazione?: Datazione | null; concordanze?: Gemello[]; segments: { id: number; index: number; paragraph: number; text: string; mentions: Mention[]; data?: DataConCertezza }[] }
+export interface TextDocument { id: number; xml_id: string; title: string; date_not_before?: string | null; date_not_after?: string | null; date_cert?: string; doc_type?: string; datazione?: Datazione | null; concordanze?: Gemello[]; atto?: Atto | null; segments: { id: number; index: number; paragraph: number; text: string; mentions: Mention[]; data?: DataConCertezza }[] }
 export interface Project {
   name: string; author: string; email: string; orcid: string; license: string
   plugins: { tipo: string; nome: string; versione: string; descrizione: string; riferimenti: string[] }[]

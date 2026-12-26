@@ -34,6 +34,8 @@ Prima era sempre una copia di quella del documento. Ora ogni relazione dice da d
 
 **Nelle reti.** Dove si sceglie un periodo, una relazione conta negli anni del fatto, se ne ha una data propria; altrimenti
 in quelli del documento. Vale per i livelli e per i legami con i luoghi di Esplora, e per «solo persone in vita».
+Da quella data la relazione può durare: la fedeltà fino alla morte o alla rottura, la parentela per tutta la vita
+([durata-legami.md](durata-legami.md)).
 La co-presenza resta agli anni del documento: dice chi è nominato insieme, non quando accadde il fatto.
 
 ## La certezza della redazione
