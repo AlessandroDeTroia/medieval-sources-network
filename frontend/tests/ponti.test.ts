@@ -52,14 +52,14 @@ describe('Ponti tra gruppi', () => {
     expect(a.metodo).toBe('betweenness')
     expect(a.ponti.map(p => [p.id, p.coppie])).toEqual([[1, null]])
     expect(a.ponti[0].valore).toBeCloseTo(.1)
-    expect(lettura('ponte', stella, { unita: 'sentence', persone: true, ponti: a }).frasi[0])
+    expect(lettura('ponte', stella, { unita: 'sentence', persone: true, ponti: a }).frasi[0].testo)
       .toBe('Il primo ponte tra gruppi è N1: con 3 legami mette in contatto 2 gruppi e sta a un passo da N0.')
   })
 
   it('REQ-ANA-36 la lettura usa le porte quando nessuno unisce gruppi', () => {
     const l = lettura('ponte', { ...stella, measures: {} }, { unita: 'sentence', persone: true })
-    expect(l.frasi[0]).toMatch(/^Nessun ponte tra gruppi/)
-    expect(l.frasi[1]).toBe('N1 è la prima porta verso il centro: 2 persone arrivano a un nodo centrale, in due passi, solo da lì.')
+    expect(l.frasi[0].testo).toMatch(/^Nessun ponte tra gruppi/)
+    expect(l.frasi[1].testo).toBe('N1 è la prima porta verso il centro: 2 persone arrivano a un nodo centrale, in due passi, solo da lì.')
     expect(l.titoloPrimi).toBe('Porte verso il centro (in rosso nel grafo)')
     expect(l.primi.map(p => p.id)).toEqual([1, 2])
   })

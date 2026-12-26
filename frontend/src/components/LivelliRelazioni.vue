@@ -7,7 +7,7 @@ import { decimali, LOCALE, tr } from '../lingua'
 import { computed, reactive, ref, watch } from 'vue'
 import { ORIGINI_RELAZIONE, STATIC, get, type Multilivello } from '../api'
 import { CERTEZZA } from '../etichette'
-import { divisiNotevoli, letturaConfronto, letturaDiviso } from '../comunita'
+import { SOGLIE, divisiNotevoli, letturaConfronto, letturaDiviso } from '../comunita'
 import Rotella from './Rotella.vue'
 
 const props = defineProps<{ parametri: Record<string, string> }>()
@@ -127,7 +127,7 @@ const divisi = computed(() => comunita.value ? divisiNotevoli(comunita.value) : 
           <ul v-if="divisi.length" class="letture small">
             <li v-for="d in divisi" :key="`${d.livello}-${d.altro}-${d.gruppo}`">{{ letturaDiviso(d, etichetta) }}</li>
           </ul>
-          <p class="muted small">{{ tr('Gruppi di Louvain (Blondel et al. 2008) calcolati su ogni livello, chiamati con la scheda più collegata. Il confronto usa solo le schede presenti in entrambi i livelli: informazione mutua normalizzata (Danon et al. 2005; 0 = i gruppi di un livello non dicono nulla dell\'altro, 1 = uguali) e indice di Rand corretto (Hubert, Arabie 1985; 0 = come per caso). Con molti gruppi piccoli l\'informazione mutua sale anche per caso (Vinh, Epps, Bailey 2010): la frase segue il più prudente dei due indici, con soglie indicative. Un livello con pochi legami dà gruppi fragili.') }}</p>
+          <p class="muted small">{{ tr('Gruppi di Louvain (Blondel et al. 2008) calcolati su ogni livello, chiamati con la scheda più collegata. Il confronto usa solo le schede presenti in entrambi i livelli: informazione mutua normalizzata (Danon et al. 2005; 0 = i gruppi di un livello non dicono nulla dell\'altro, 1 = uguali) e indice di Rand corretto (Hubert, Arabie 1985; 0 = come per caso). Con molti gruppi piccoli l\'informazione mutua sale anche per caso (Vinh, Epps, Bailey 2010): la frase segue il più prudente dei due indici. I gruppi coincidono da {0} e {1}, si sovrappongono in parte da {2} e {3}: soglie scelte dal portale. Un livello con pochi legami dà gruppi fragili.', { 0: decimali(SOGLIE.nmi[0], 2), 1: decimali(SOGLIE.ari[0], 2), 2: decimali(SOGLIE.nmi[1], 2), 3: decimali(SOGLIE.ari[1], 2) }) }}</p>
         </template>
 
         <template v-if="opzioni.deduzioni && dati.deduzioni_totale">

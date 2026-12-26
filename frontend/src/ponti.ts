@@ -29,6 +29,8 @@ export interface AnalisiPonti {
   valori: Map<number, number>    // il valore di ponte di ogni nodo, centri compresi
   /** «coppie»: conteggio esatto; «betweenness»: rete troppo fitta, betweenness divisa per il grado (Everett e Valente 2016) */
   metodo: 'coppie' | 'betweenness'
+  /** falso se nessun nodo supera la soglia: il centro è solo quello con più legami */
+  oltreSoglia: boolean
 }
 /** Soglia degli hub di Guimerà e Amaral (2005). */
 export const Z_CENTRO = 2.5
@@ -38,7 +40,7 @@ export const PASSI_MASSIMI = 20_000_000
 export const PONTI_IN_VISTA = 10
 
 /** I nodi con molti più legami degli altri: dentro il proprio gruppo o nell'intera rete. */
-function nodiCentrali(vicini: number[][], gruppo: number[], forza: number[]): Set<number> {
+function nodiCentrali(vicini: number[][], gruppo: number[], forza: number[]): { centri: Set<number>; oltreSoglia: boolean } {
   const conLegami = vicini.flatMap((v, i) => (v.length ? [i] : []))
   const centri = new Set<number>()
   const segna = (nodi: number[], valore: (i: number) => number) => {
@@ -46,7 +48,7 @@ function nodiCentrali(vicini: number[][], gruppo: number[], forza: number[]): Se
     const scarto = Math.sqrt(nodi.reduce((s, i) => s + (valore(i) - media) ** 2, 0) / nodi.length)
     if (scarto > 0) for (const i of nodi) if ((valore(i) - media) / scarto >= Z_CENTRO) centri.add(i)
   }
-  if (!conLegami.length) return centri
+  if (!conLegami.length) return { centri, oltreSoglia: false }
   segna(conLegami, i => vicini[i].length)
   const perGruppo = new Map<number, number[]>()
   for (const i of conLegami) {
@@ -55,9 +57,10 @@ function nodiCentrali(vicini: number[][], gruppo: number[], forza: number[]): Se
   }
   const interni = vicini.map((v, i) => v.reduce((s, j) => s + (gruppo[j] === gruppo[i] ? 1 : 0), 0))
   for (const nodi of perGruppo.values()) segna(nodi, i => interni[i])
-  if (!centri.size) centri.add(conLegami.reduce((m, i) =>
+  const oltreSoglia = centri.size > 0
+  if (!oltreSoglia) centri.add(conLegami.reduce((m, i) =>
     vicini[i].length > vicini[m].length || (vicini[i].length === vicini[m].length && forza[i] > forza[m]) ? i : m))
-  return centri
+  return { centri, oltreSoglia }
 }
 
 export function analisiPonti(rete: GraphData, passiMassimi = PASSI_MASSIMI): AnalisiPonti {
@@ -71,7 +74,7 @@ export function analisiPonti(rete: GraphData, passiMassimi = PASSI_MASSIMI): Ana
   }
   const vicini = insiemi.map(s => [...s])
   const gruppo = rete.nodes.map((_, i) => misura(i, 'comunita'))
-  const centri = nodiCentrali(vicini, gruppo, rete.nodes.map((_, i) => misura(i, 'forza')))
+  const { centri, oltreSoglia } = nodiCentrali(vicini, gruppo, rete.nodes.map((_, i) => misura(i, 'forza')))
 
   const valore = new Array<number>(n).fill(0)
   const sole = new Array<number>(n).fill(0)
@@ -116,7 +119,7 @@ export function analisiPonti(rete: GraphData, passiMassimi = PASSI_MASSIMI): Ana
   return {
     centri: [...centri].sort(perGrado).map(i => ({ id: rete.nodes[i][0], label: rete.nodes[i][1] })),
     ponti: ordina(valore), porte: ordina(soli, porta),
-    valori: new Map(rete.nodes.map(([id], i) => [id, valore[i]])), metodo: esatto ? 'coppie' : 'betweenness',
+    valori: new Map(rete.nodes.map(([id], i) => [id, valore[i]])), metodo: esatto ? 'coppie' : 'betweenness', oltreSoglia,
   }
 }
 

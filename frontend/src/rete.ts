@@ -4,7 +4,8 @@
 // betweenness, closeness, eigenvector, comunità) sono quelle calcolate dal server e qui si ordinano soltanto.
 import { formatoNumeri, LOCALE, percento, tr } from './lingua'
 import type { GraphData } from './api'
-import { analisiPonti, centriVicini, elenca, type AnalisiPonti } from './ponti'
+import { analisiPonti, centriVicini, elenca, Z_CENTRO, type AnalisiPonti } from './ponti'
+import { LEGAMI_PER_FRASE, legamiDi, legamiForti, menzioniInferite, type Base, type Coppia } from './prove'
 
 export type Nodo = GraphData['nodes'][number]          // [id, etichetta, menzioni, tipo, inferite]
 export type Arco = GraphData['edges'][number]          // [a, b, peso]
@@ -152,7 +153,10 @@ export interface Evidenze {
   ponti: AnalisiPonti                             // ponti tra gruppi e porte verso il centro, senza i nodi centrali (REQ-ANA-36)
   legami: { a: VoceEvidenza; b: VoceEvidenza; peso: number }[]
   comunita: { numero: number; grandi: { comunita: number; nodi: number; guida: VoceEvidenza }[] }
+  /** i legami da cui vengono le quattro spiegazioni, e le menzioni inferite dei nodi che nominano (REQ-CMP-10) */
+  prove: Record<TemaSpiegato, Pick<Base, 'coppie' | 'incerto'>>
 }
+export type TemaSpiegato = 'coesione' | 'centro' | 'ponti' | 'gruppi'
 export const MISURE_EVIDENZA = ['grado', 'forza', 'betweenness', 'closeness', 'eigenvector'] as const
 
 /** Oltre questo lavoro (somma, sui legami, del grado minore dei due estremi) la transitività non si calcola nel browser. */
@@ -215,20 +219,43 @@ export function evidenze(rete: GraphData, quanti = 3, ponti: AnalisiPonti = anal
     isolati: rete.nodes.filter(([id]) => !conLegami.has(id)).length,
     centralizzazione: n > 2 ? scarto / ((n - 1) * (n - 2)) : 0, transitivita,
     conInferenze: rete.nodes.filter(n => n[4] > 0).length,
-    primi, ponti, legami, comunita: { numero: perComunita.size, grandi },
+    primi, ponti, legami, comunita: { numero: perComunita.size, grandi }, prove: proveDi(rete, primi, ponti, comps, grandi),
+  }
+}
+
+function proveDi(rete: GraphData, primi: Evidenze['primi'], ponti: AnalisiPonti, comps: Set<number>[], grandi: Evidenze['comunita']['grandi']): Evidenze['prove'] {
+  const nominati = (...voci: ({ id: number } | undefined)[]) => [...new Set(voci.flatMap(v => (v ? [v.id] : [])))]
+  const di = (ids: number[], tieni?: (altro: number, id: number) => boolean): Pick<Base, 'coppie' | 'incerto'> => {
+    const viste = new Set<string>(), coppie: Coppia[] = []
+    // a turno il primo legame di ognuno, poi il secondo: nessuno dei nodi nominati resta senza passi
+    const elenchi = ids.map(id => legamiDi(rete, id, tieni && (x => tieni(x, id))))
+    for (let i = 0; i < LEGAMI_PER_FRASE; i++) for (const e of elenchi) {
+      const c = e[i], k = c && [...c].sort((x, y) => x - y).join('-')
+      if (c && !viste.has(k) && coppie.length < LEGAMI_PER_FRASE) { viste.add(k); coppie.push(c) }
+    }
+    return { coppie, incerto: menzioniInferite(rete, ids) }
+  }
+  const comunita = (id: number) => rete.measures[String(id)]?.comunita ?? 0
+  return {
+    // con più parti separate, il legame più forte di ognuna delle maggiori
+    coesione: { coppie: comps.length > 1 ? comps.slice(0, LEGAMI_PER_FRASE).flatMap(p => legamiForti(rete, a => p.has(a), 1)) : legamiForti(rete) },
+    centro: di(nominati(primi.grado[0], primi.forza[0], primi.eigenvector[0])),
+    ponti: di(nominati(primi.betweenness[0], ponti.ponti[0], ponti.porte[0])),
+    gruppi: di(nominati(grandi[0]?.guida), (x, id) => comunita(x) === comunita(id)),
   }
 }
 
 // ------------------------------------------------------------------ spiegazioni in parole (REQ-ANA-14, REQ-CMP-02, REQ-CMP-10)
 // Frasi fisse con i valori della rete inseriti: le soglie scelgono la formulazione, non c'è testo generato.
 // Ogni termine tecnico porta con sé il valore e la definizione, che l'interfaccia mostra al passaggio o al tocco.
-// Le soglie sono indicative (Wasserman e Faust 1994; Freeman 1978; Newman 2006 per la modularità): non sono test
-// statistici. Per dire se una struttura è più marcata del caso serve il modello nullo (manage.py verifica_rete).
+// Le soglie sono in SOGLIE e si leggono accanto alla frase (REQ-CMP-10): le sceglie il portale, non sono test statistici.
+// Le misure sono di Wasserman e Faust (1994), Freeman (1978) e Newman (2006, modularità). Le frasi si fermano a ciò che i
+// numeri dicono: che cosa voglia dire nella storia spetta allo studioso (Lundgard e Satyanarayan 2022). Per dire se una struttura è più marcata del caso serve il modello nullo (manage.py verifica_rete).
 
 /** Un termine con il suo valore e una definizione breve, mostrati insieme. */
 export interface Termine { t: string; valore: string; spiega: string }
 export type Pezzo = string | Termine
-export interface Spiegazione { tema: string; pezzi: Pezzo[] }
+export interface Spiegazione extends Base { tema: string; pezzi: Pezzo[] }
 export interface Contesto { unita?: string; modularita?: number; persone?: boolean }
 
 const n0 = formatoNumeri({ maximumFractionDigits: 0 })
@@ -257,10 +284,30 @@ export const DEFINIZIONI: Record<string, string> = {
   comunita: tr('gruppi di nodi più legati tra loro che con il resto, trovati con il metodo di Louvain'),
 }
 
+/** I valori da cui una parola vale, dal più alto; sotto l'ultimo vale la parola più bassa. */
+export const SOGLIE = {
+  densita: [0.3, 0.1, 0.03], centralizzazione: [0.5, 0.2], modularita: [0.4, 0.3], transitivita: [0.5, 0.2],
+} as const
+/** Quota di nodi con menzioni inferite oltre la quale «Gruppi e cerchie» lo dice in testo. */
+export const QUOTA_INFERITE = 0.5
+/** La parola che tocca a un valore, e la scala intera da cui viene: «densità 0,05: «rada» da 0,03, «abbastanza densa» da 0,10». */
+function scala(misura: string, valore: number, soglie: readonly number[], parole: string[]): { parola: string; soglia: string } {
+  const i = soglie.findIndex(s => valore >= s), k = i < 0 ? soglie.length : i
+  const vicine = [
+    k < soglie.length ? tr('«{0}» da {1}', { 0: parole[k], 1: n2(soglie[k]) }) : tr('«{0}» sotto {1}', { 0: parole[k], 1: n2(soglie[k - 1]) }),
+    k > 0 && k < soglie.length ? tr('«{0}» da {1}', { 0: parole[k - 1], 1: n2(soglie[k - 1]) }) : '',
+  ].filter(Boolean).join(', ')
+  return { parola: parole[k], soglia: tr('{0} {1}: {2}', { 0: misura, 1: n2(valore), 2: vicine }) }
+}
+const scalaModularita = (m: number) => scala(tr('modularità'), m, SOGLIE.modularita, [tr('ben separate'), tr('riconoscibili'), tr('poco separate')])
+/** Quanto sono separate le comunità, con la soglia. */
+export const sogliaModularita = (m: number) => scalaModularita(m).soglia
+
 function coesione(e: Evidenze, c: Contesto): Spiegazione {
   const dens: Termine = { t: '', valore: tr('densità {0}', { 0: n2(e.densita) }), spiega: DEFINIZIONI.densita }
-  const fitta = e.densita >= 0.3
-  dens.t = fitta ? tr('molto densa') : e.densita >= 0.1 ? tr('abbastanza densa') : e.densita >= 0.03 ? tr('rada') : tr('molto rada')
+  const fitta = e.densita >= SOGLIE.densita[0]
+  const s = scala(tr('densità'), e.densita, SOGLIE.densita, [tr('molto densa'), tr('abbastanza densa'), tr('rada'), tr('molto rada')])
+  dens.t = s.parola
   const gm: Termine = { t: tr('{0} altri', { 0: n1(e.gradoMedio) }), valore: tr('grado medio {0}', { 0: n1(e.gradoMedio) }), spiega: DEFINIZIONI.gradoMedio }
   const pezzi: Pezzo[] = [`${tr('La rete è')} `, dens, `${tr(': ogni nodo è legato in media a')} `, gm, '. ']
   const comp: Termine = { t: '', valore: tr('{0} componenti', { 0: e.componenti }), spiega: DEFINIZIONI.componenti }
@@ -272,16 +319,17 @@ function coesione(e: Evidenze, c: Contesto): Spiegazione {
     pezzi.push(`${tr('È divisa in')} `, comp, `${tr('; la maggiore raccoglie il {0} dei nodi.', { 0: pc(e.quotaPrincipale) })} `)
   }
   const dove = DOVE[c.unita ?? ''] ?? tr('nella stessa unità')
-  if (fitta) pezzi.push(tr('Vuol dire che molti compaiono {dove} con molti altri: un ambiente ristretto, in cui quasi tutti si incontrano.', { dove }))
-  else if (e.componenti > 1 && e.quotaPrincipale < 0.5) pezzi.push(tr('Vuol dire che le fonti descrivono cerchie che non compaiono mai {dove}: conviene guardarle una per una, o cercare chi potrebbe collegarle.', { dove }))
+  if (fitta) pezzi.push(tr('Vuol dire che molti compaiono {dove} con molti altri.', { dove }))
+  else if (e.componenti > 1 && e.quotaPrincipale < 0.5) pezzi.push(tr('Vuol dire che le parti non compaiono mai {dove}: conviene guardarle una per una.', { dove }))
   else if (e.componenti > 1) pezzi.push(tr('Le parti staccate sono figure che le fonti non mettono mai {dove} con il gruppo principale.', { dove }))
-  else pezzi.push(tr('Ognuno compare {dove} con pochi altri: chi collega gruppi diversi conta molto.', { dove }))
-  return { tema: tr('Coesione'), pezzi }
+  else pezzi.push(tr('Ognuno compare {dove} con pochi altri.', { dove }))
+  return { tema: tr('Coesione'), pezzi, soglia: s.soglia, ...e.prove.coesione }
 }
 
 function centro(e: Evidenze): Spiegazione {
   const cz: Termine = { t: '', valore: tr('centralizzazione {0}', { 0: n2(e.centralizzazione) }), spiega: DEFINIZIONI.centralizzazione }
-  cz.t = e.centralizzazione >= 0.5 ? tr('accentrata') : e.centralizzazione >= 0.2 ? tr('raccolta attorno ad alcuni centri') : tr('diffusa, senza un centro netto')
+  const s = scala(tr('centralizzazione'), e.centralizzazione, SOGLIE.centralizzazione, [tr('accentrata'), tr('raccolta attorno ad alcuni centri'), tr('diffusa, senza un centro netto')])
+  cz.t = s.parola
   const pezzi: Pezzo[] = [`${tr('La rete è')} `, cz, '. ']
   const g = e.primi.grado[0], f = e.primi.forza[0], ei = e.primi.eigenvector[0]
   if (g) {
@@ -294,15 +342,15 @@ function centro(e: Evidenze): Spiegazione {
       { t: tr('forza'), valore: tr('forza {0}', { 0: n1(f.valore) }), spiega: DEFINIZIONI.forza }, '). ')
   }
   if (ei && ei.id !== g?.id) {
-    pezzi.push(`${tr('{0} ha meno legami ma con figure a loro volta centrali: è il più', { 0: ei.label })} `,
-      { t: tr('prestigioso'), valore: tr('eigenvector {0}', { 0: n2(ei.valore) }), spiega: DEFINIZIONI.eigenvector }, ` ${tr('della rete.')} `)
+    pezzi.push(`${tr('{0} ha meno legami ma con nodi a loro volta centrali: è il primo per', { 0: ei.label })} `,
+      { t: tr('eigenvector'), valore: tr('eigenvector {0}', { 0: n2(ei.valore) }), spiega: DEFINIZIONI.eigenvector }, '. ')
   } else if (ei) {
-    pezzi.push(`${tr('Lo stesso nodo è anche il più')} `, { t: tr('prestigioso'), valore: tr('eigenvector {0}', { 0: n2(ei.valore) }), spiega: DEFINIZIONI.eigenvector },
-      `${tr(', legato a figure a loro volta centrali.')} `)
+    pezzi.push(`${tr('Lo stesso nodo è anche il primo per')} `, { t: tr('eigenvector'), valore: tr('eigenvector {0}', { 0: n2(ei.valore) }), spiega: DEFINIZIONI.eigenvector },
+      `${tr(', cioè legato a nodi a loro volta centrali.')} `)
   }
-  if (e.centralizzazione >= 0.5) pezzi.push(tr('Nelle fonti, quasi tutto passa da qui: è il segno di un potere personale o di un punto di vista della fonte che ruota attorno a una figura.'))
-  else if (e.centralizzazione < 0.2) pezzi.push(tr('Nessuno domina: il potere, se c\'è, va cercato nelle posizioni di collegamento più che nel numero di legami.'))
-  return { tema: tr('Chi sta al centro'), pezzi }
+  if (e.centralizzazione >= SOGLIE.centralizzazione[0]) pezzi.push(tr('I legami si concentrano su pochi nodi.'))
+  else if (e.centralizzazione < SOGLIE.centralizzazione[1]) pezzi.push(tr('Nessun nodo raccoglie molti più legami degli altri.'))
+  return { tema: tr('Chi sta al centro'), pezzi, soglia: s.soglia, ...e.prove.centro }
 }
 
 function ponti(e: Evidenze): Spiegazione {
@@ -311,7 +359,7 @@ function ponti(e: Evidenze): Spiegazione {
   const pezzi: Pezzo[] = [`${tr('L\'intermediario principale è {0}: da lì passa il', { 0: b.label })} `,
     { t: tr('{0} dei percorsi più brevi', { 0: pc(b.valore) }), valore: tr('betweenness {0}', { 0: n2(b.valore) }), spiega: DEFINIZIONI.betweenness }, ` ${tr('tra gli altri nodi.')} `]
   const g = e.primi.grado[0]
-  if (g && g.id === b.id) pezzi.push(`${tr('È lo stesso nodo con più legami: centro e intermediazione coincidono, chi vuole raggiungere altri passa da lì.')} `)
+  if (g && g.id === b.id) pezzi.push(`${tr('È lo stesso nodo con più legami: centro e intermediazione coincidono.')} `)
   const p = e.ponti.ponti[0], porta = e.ponti.porte[0]
   if (p) {
     const vicino = centriVicini(e.ponti, p)
@@ -326,33 +374,39 @@ function ponti(e: Evidenze): Spiegazione {
       { t: tr('porta verso il centro'), valore: tr('porta {0}', { 0: n1(porta.porta) }), spiega: DEFINIZIONI.porta },
       porta.soli ? `${tr(': {0}, in due passi, solo da lì.', { 0: porta.soli === 1 ? tr('un nodo ci arriva') : tr('{0} nodi ci arrivano', { 0: n0(porta.soli) }) })} ` : '. ')
   }
-  if (p || porta) pezzi.push(tr('Una posizione così può dare influenza o esporre a pressioni dalle due parti: lo dicono le fonti, non la rete.'))
-  return { tema: tr('Chi fa da ponte'), pezzi }
+  if (p || porta) pezzi.push(tr('Che cosa voglia dire questa posizione lo dicono le fonti, non la rete.'))
+  return { tema: tr('Chi fa da ponte'), pezzi, ...e.prove.ponti, soglia: !p ? undefined : e.ponti.oltreSoglia
+    ? tr('«centrale» da z del grado {0} (Guimerà e Amaral 2005)', { 0: n1(Z_CENTRO) })
+    : tr('«centrale» da z del grado {0} (Guimerà e Amaral 2005): qui nessuno la supera e vale il nodo con più legami', { 0: n1(Z_CENTRO) }) }
 }
 
 function gruppi(e: Evidenze, c: Contesto): Spiegazione {
-  const pezzi: Pezzo[] = []
+  const pezzi: Pezzo[] = [], soglie: string[] = []
   const com: Termine = { t: tr('{0} comunità', { 0: e.comunita.numero }), valore: tr('{0} comunità', { 0: e.comunita.numero }), spiega: DEFINIZIONI.comunita }
   const g = e.comunita.grandi[0]
   if (e.comunita.numero === 1) pezzi.push(`${tr('Tutti i nodi stanno in una sola')} `, { ...com, t: tr('comunità') })
   else pezzi.push(`${tr('Si distinguono')} `, com)
   if (c.modularita !== undefined && e.comunita.numero > 1) {
-    const m = c.modularita
-    pezzi.push(', ', { t: m >= 0.4 ? tr('ben separate') : m >= 0.3 ? tr('riconoscibili') : tr('poco separate'), valore: tr('modularità {0}', { 0: n2(m) }), spiega: DEFINIZIONI.modularita })
+    const m = c.modularita, s = scalaModularita(m)
+    soglie.push(s.soglia)
+    pezzi.push(', ', { t: s.parola, valore: tr('modularità {0}', { 0: n2(m) }), spiega: DEFINIZIONI.modularita })
   }
   pezzi.push(g && e.comunita.numero > 1 ? `${tr('; la maggiore, con {0} nodi, ruota attorno a {1}.', { 0: n0(g.nodi), 1: g.guida.label })} ` : '. ')
   if (e.transitivita !== null) {
     const tri: Termine = { t: '', valore: tr('transitività {0}', { 0: n2(e.transitivita) }), spiega: DEFINIZIONI.transitivita }
-    tri.t = e.transitivita >= 0.5 ? tr('molti triangoli chiusi') : e.transitivita >= 0.2 ? tr('una parte dei triangoli chiusi') : tr('pochi triangoli chiusi')
-    pezzi.push(`${tr('Ci sono')} `, tri, e.transitivita >= 0.5
-      ? `${tr(': gli amici degli amici si conoscono. Con la co-presenza è in parte atteso, perché chi compare nella stessa unità è legato a tutti gli altri.')} `
+    const s = scala(tr('transitività'), e.transitivita, SOGLIE.transitivita, [tr('molti triangoli chiusi'), tr('una parte dei triangoli chiusi'), tr('pochi triangoli chiusi')])
+    tri.t = s.parola
+    soglie.push(s.soglia)
+    pezzi.push(`${tr('Ci sono')} `, tri, e.transitivita >= SOGLIE.transitivita[0]
+      ? `${tr(': chi è legato allo stesso nodo spesso è legato anche tra sé. Con la co-presenza è in parte atteso, perché chi compare nella stessa unità è legato a tutti gli altri.')} `
+      : e.transitivita >= SOGLIE.transitivita[1] ? '. '
       : `${tr(': i legami non formano cerchie chiuse, ma catene che si possono seguire.')} `)
   }
-  if (e.nodi && e.conInferenze / e.nodi >= 0.5) {
+  if (e.nodi && e.conInferenze / e.nodi >= QUOTA_INFERITE) {
     pezzi.push(`${tr('Attenzione:')} `, { t: tr('il {0} dei nodi', { 0: pc(e.conInferenze / e.nodi) }), valore: tr('{0} nodi con menzioni inferite', { 0: n0(e.conInferenze) }), spiega: DEFINIZIONI.inferite },
       ` ${tr('ha menzioni inferite, quindi la rete dipende dalle identificazioni fatte dalla fonte o dal portale.')}`)
   }
-  return { tema: tr('Gruppi e cerchie'), pezzi }
+  return { tema: tr('Gruppi e cerchie'), pezzi, soglia: soglie.join('; ') || undefined, ...e.prove.gruppi }
 }
 
 /** Le spiegazioni della rete mostrata: coesione, centro, ponti, gruppi. Sempre le stesse frasi, con i valori dentro. */

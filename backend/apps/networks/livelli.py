@@ -41,6 +41,7 @@ OSTILI = ("Il livello «giudiziario e conflittuale» contiene opposizioni: somma
 ELENCO_ARCHI = 20000
 #: quanti passi in comune si restituiscono per un legame di co-presenza
 PASSI = 20
+PASSO_MASSIMO = 300                       # caratteri di un passo mostrato come prova
 
 
 class LivelliError(DatiNonValidi):
@@ -279,6 +280,36 @@ def avvertenze(g: nx.Graph, conf: dict, nomi: dict[str, str]) -> list[str]:
 
 
 # ------------------------------------------------------------------ prove di un legame (REQ-ANA-17)
+def estratto(testo: str, tratti: list[tuple[int, int, int]], massimo: int = PASSO_MASSIMO) -> str:
+    """Il passo, accorciato se è lungo in modo che si leggano le due menzioni che lo rendono una prova (REQ-CMP-10).
+
+    ``tratti``: inizio, fine e lato (0 o 1) delle menzioni. Si tengono le due di lato diverso più vicine tra loro; se
+    sono troppo lontane per stare in un pezzo solo, un pezzo attorno a ognuna."""
+    if len(testo) <= massimo:
+        return testo
+    x, y = ([t for t in tratti if t[2] == lato and 0 <= t[0] < t[1] <= len(testo)] for lato in (0, 1))
+    if x and y:
+        prima, dopo = sorted(min(((i, j) for i in x for j in y), key=lambda c: (abs(c[0][0] - c[1][0]), c[0][0])))
+    elif x or y:
+        prima = dopo = min(x or y)
+    else:
+        return testo[:massimo] + "…"
+
+    def pezzo(da: int, a: int, largo: int) -> tuple[int, int]:
+        margine = max(0, largo - (a - da)) // 2
+        da, a = max(0, da - margine), min(len(testo), a + margine)
+        while 0 < da < len(testo) and not testo[da - 1].isspace():      # parole intere
+            da -= 1
+        while a < len(testo) and not testo[a].isspace():
+            a += 1
+        return da, a
+    fine = max(prima[1], dopo[1])
+    pezzi = [pezzo(prima[0], fine, massimo)] if fine - prima[0] <= massimo else \
+        [pezzo(prima[0], prima[1], massimo // 2), pezzo(dopo[0], dopo[1], massimo // 2)]
+    out = " … ".join(testo[da:a].strip() for da, a in pezzi)
+    return ("…" if pezzi[0][0] else "") + out + ("…" if pezzi[-1][1] < len(testo) else "")
+
+
 def passi_insieme(query, utente=None) -> dict:
     """I passi in cui due schede sono citate nella stessa unità (frase, paragrafo, documento), nell'ambito e nel
     periodo di Esplora: le prove di un legame di co-presenza. Le schede si leggono con i loro alias nella vista."""
@@ -333,10 +364,12 @@ def passi_insieme(query, utente=None) -> dict:
     comuni = sorted((k for k, (x, y) in unita.items() if x and y), key=lambda k: primo[k])
     segmenti = [min(unita[k][0] | unita[k][1]) for k in comuni[:PASSI]]
     righe = {s.pk: s for s in Segment.objects.filter(pk__in=segmenti).select_related("document__version__source")}
+    tratti: dict[int, list[tuple[int, int, int]]] = {}
+    for sid, da, al, ent in qs.filter(segment_id__in=segmenti).values_list("segment_id", "start", "end", "entity_id"):
+        tratti.setdefault(sid, []).append((da, al, lato[ent]))
     passi = []
     for sid in segmenti:
         s = righe[sid]
-        t = s.text if len(s.text) <= 300 else s.text[:300] + "…"
-        passi.append({"segmento": s.pk, "testo": t, "documento": str(s.document), "documento_id": s.document_id,
+        passi.append({"segmento": s.pk, "testo": estratto(s.text, tratti.get(sid, [])), "documento": str(s.document), "documento_id": s.document_id,
                       "versione": s.document.version_id, "fonte": s.document.version.source.title})
     return {"a": a, "b": b, "unita": p["unita"], "totale": len(comuni), "passi": passi}
