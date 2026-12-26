@@ -94,11 +94,17 @@ def parse(query, utente=None) -> dict:
     vita = str(query.get("vita") or "").strip()
     if vita and vita not in MODI_VITA:
         raise ScopeError(f"«vita» vuole {' o '.join(MODI_VITA)}")
-    from apps.networks import livelli
+    from apps.networks import durata, livelli
     try:
         strati = livelli.leggi(query)               # livelli semantici accesi sopra la co-presenza (REQ-ANA-15)
-    except livelli.LivelliError as exc:
+        durate = durata.leggi(query)                # quanto dura un legame, per tipo (REQ-RET-10)
+    except DatiNonValidi as exc:
         raise ScopeError(exc.messaggio) from exc
+    if not strati["livelli"]:
+        durate["legami"] = ""                       # la sola co-presenza è tutta di interazioni
+    elif durate["legami"] == "potenziali":
+        strati["copresenza"] = False                # essere citati insieme è un'interazione, non una parentela
+        strati["pesi"].pop(livelli.COPRESENZA, None)
     return {
         "fonti": ints("fonti"), "portale": (query.get("portale") or "").strip(), "tipo_fonte": tipo_fonte,
         "raccolta": (query.get("raccolta") or "").strip(), "tipi": kinds, "unita": unit,
@@ -112,7 +118,7 @@ def parse(query, utente=None) -> dict:
         "dal": year("dal"), "al": year("al"),
         # una persona resta un numero, come nelle reti salvate prima: stessa combinazione, stessa impronta
         "persona": (persone[0] if len(persone) == 1 else persone) or None, "raggio": radius,
-        "persone": persone, "limite": limite, **strati,
+        "persone": persone, "limite": limite, **strati, **durate,
         "vista": Vista.di_utente(utente) if str(query.get("vista", "")) == "personale" else Vista.comune(),
     }
 
@@ -148,7 +154,8 @@ def spec_for(p: dict, name: str = "Esplorazione") -> NetworkSpec:
         filters["vita"] = p["vita"]                 # solo se chiesto: le impronte di prima restano
     filters["ambito"] = {k: p[k] for k in SCOPE_KEYS if p[k]}       # nell'impronta: stessa rete, stesso ambito
     filters.update(p["vista"].filtri())                              # decisioni personali: nell'impronta anche loro
-    from apps.networks import livelli
+    from apps.networks import durata, livelli
+    filters.update(durata.filtri(p))                                 # quanto durano i legami, se il periodo li conta
     filters.update(livelli.filtri(p))                                # livelli accesi: vuoto con la sola co-presenza
     return NetworkSpec(name=name, unit=p["unita"], kinds=p["tipi"], include_inferred=p["inferenze"], filters=filters)
 
@@ -345,18 +352,18 @@ def _livelli_disponibili(versions, p: dict, raccolta=None) -> list[dict]:
     spec = spec_for(p)
     chiave = {"versioni": sorted((v.pk, v.sha256) for v in versions), "tipi": p["tipi"], "inferenze": p["inferenze"],
               "dal": p["dal"], "al": p["al"], "ambito": bool(spec.filters.get("ambito")), "vita": p["vita"],
-              "formato": 2,                                         # 2: con i tipi di relazione in gerarchia
+              "durate": p["durate"], "formato": 3,                  # 3: con la durata dei legami
               "vista": None if p["vista"].vuota else p["vista"].impronta()}
 
     def conta():
-        r = raccolta or livelli.raccogli(versions, spec.kinds, spec.include_inferred, spec.filters)
+        r = raccolta or livelli.raccogli(versions, spec.kinds, spec.include_inferred, spec.filters, p["durate"])
         return livelli.disponibili(r, p["tipi"], [])
     righe = memorizza("livelli", chiave, conta)[0]
     return [{**x, "acceso": x["codice"] in p["livelli"]} for x in righe]
 
 
 def _explore(p: dict, versions) -> dict:
-    from apps.networks import livelli
+    from apps.networks import durata, livelli
     from apps.networks.luoghi import legami_luoghi
     spec = spec_for(p)
     u = collect_units(versions, spec.kinds, spec.unit, spec.include_inferred, spec.filters)
@@ -372,6 +379,7 @@ def _explore(p: dict, versions) -> dict:
         "disponibili": _livelli_disponibili(versions, p, r),
         "avvertenze": result.get("strati", {}).pop("avvertenze", []),
     }
+    result["durate"] = durata.riassunto(p, r.fuori_durata if r else Counter())
     in_rete = {n[0] for n in result["nodes"]}
     labels = dict(Entity.objects.filter(pk__in=p["persone"]).values_list("pk", "label"))
     persone = [{"id": i, "label": labels.get(i, str(i)), "nella_rete": i in in_rete} for i in p["persone"]]

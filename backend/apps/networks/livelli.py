@@ -27,6 +27,8 @@ from dataclasses import dataclass, field
 
 import networkx as nx
 
+from apps.networks.durata import descrivi as descrivi_durata, impronta, interazioni, prolunga
+from rfm import durata
 from rfm import multilivello as mm
 from rfm import tipi_relazione
 from rfm.errori import DatiNonValidi
@@ -41,6 +43,8 @@ OSTILI = ("Il livello «giudiziario e conflittuale» contiene opposizioni: somma
 ELENCO_ARCHI = 20000
 #: quanti passi in comune si restituiscono per un legame di co-presenza
 PASSI = 20
+#: quante durate diverse si restituiscono per un legame, al più
+DURATE = 10
 PASSO_MASSIMO = 300                       # caratteri di un passo mostrato come prova
 
 
@@ -116,6 +120,8 @@ def filtri(p: dict) -> dict:
     out = {"accesi": list(p["livelli"]), "copresenza": bool(p["copresenza"]), "pesi": dict(p["pesi"])}
     if p.get("relazioni"):                              # solo se chiesto: le impronte di prima restano
         out["relazioni"] = dict(p["relazioni"])
+    if p.get("legami"):                                 # solo i rapporti attivi, o le sole parentele (REQ-RET-10)
+        out["legami"] = p["legami"]
     return {"livelli": out}
 
 
@@ -125,20 +131,25 @@ class Raccolta:
     legami: list[mm.Legame] = field(default_factory=list)
     tipo_scheda: dict[int, str] = field(default_factory=dict)
     fuori_livelli: Counter = field(default_factory=Counter)
+    fuori_durata: Counter = field(default_factory=Counter)      # (motivo, tipo) → relazioni che il periodo esclude (REQ-RET-10)
 
 
-def raccogli(versions, kinds: list[str], include_inferred: bool, filters: dict | None) -> Raccolta:
-    """Le relazioni dichiarate nell'ambito di una specifica: stesse versioni, tipi di scheda, periodo e vista."""
+def raccogli(versions, kinds: list[str], include_inferred: bool, filters: dict | None, durate: dict | None = None) -> Raccolta:
+    """Le relazioni dichiarate nell'ambito di una specifica: stesse versioni, tipi di scheda, periodo e vista.
+
+    La durata dei legami (REQ-RET-10) è quella dei filtri, o ``durate``. Con un periodo e senza durata, come nelle reti
+    salvate prima, contano gli anni attestati; senza un periodo serve solo a dire da quando a quando vale un legame."""
     from apps.factoids import multilivello
     from apps.networks.services import period_bounds
     from apps.prosopography.vista import Vista
     from apps.networks.vita import filtro
     filters = filters or {}
     vista, periodo = Vista.da_filtri(filters), period_bounds(filters)
+    durate = filters.get("durate") or durate or (None if periodo else {})
     r = Raccolta()
     r.legami, r.tipo_scheda = multilivello.dichiarate(
         versions, kinds or ["person"], include_inferred, periodo, vista, "accettati", bool(filters.get("ambito")),
-        fuori_livelli=r.fuori_livelli, vivi=filtro(filters, vista, periodo))
+        fuori_livelli=r.fuori_livelli, vivi=filtro(filters, vista, periodo), durate=durate, fuori_durata=r.fuori_durata)
     return r
 
 
@@ -188,18 +199,25 @@ def sovrapponi(g: nx.Graph, units, r: Raccolta, conf: dict) -> nx.Graph:
     pesi = {k: float(v) for k, v in (conf.get("pesi") or {}).items()}
     pc = pesi.get(COPRESENZA, 1.0)
     rel: dict[tuple[int, int], dict] = {}
+    solo = conf.get("legami") or ""
+    anni: set[tuple] = set()
     for x in tipi_relazione.restringi(r.legami, conf.get("relazioni")):
         livelli = [liv for liv in x.livelli if liv in accesi]
-        if x.a == x.b or not livelli:
+        if x.a == x.b or not livelli or not durata.scegli([x.tipo], solo):
             continue
         k = (min(x.a, x.b), max(x.a, x.b))
-        d = rel.setdefault(k, {"strati": {}, "tipi": set(), "origini": Counter(), "certezze": set(), "validato": False})
+        d = rel.setdefault(k, {"strati": {}, "tipi": set(), "origini": Counter(), "certezze": set(), "validato": False, "durate": []})
         for liv in livelli:
             d["strati"][liv] = d["strati"].get(liv, 0) + x.peso
         d["tipi"].add(x.tipo)
         d["origini"][x.origine] += 1
         d["certezze"].add(x.certezza)
         d["validato"] = d["validato"] or x.validato
+        if x.durata is not None:
+            anni.add((x.tipo, x.a, x.b, x.durata.primo, x.durata.fino))
+            voce = descrivi_durata(x.tipo, x.durata)
+            if voce not in d["durate"]:
+                d["durate"].append(voce)
     out = g if copresenza else nx.Graph(**g.graph)
     for (a, b), d in rel.items():
         strati = {k: _arrotonda(v) for k, v in d["strati"].items()}
@@ -208,7 +226,10 @@ def sovrapponi(g: nx.Graph, units, r: Raccolta, conf: dict) -> nx.Graph:
         w = _arrotonda(sum(pesi.get(liv, 1.0) * v for liv, v in strati.items()))
         out.add_edge(a, b, weight=w, distanza=1.0 / w, strati=dict(sorted(strati.items())), tipi=sorted(d["tipi"]),
                      origini=dict(sorted(d["origini"].items())), certezze=[c for c in mm.CERTEZZE if c in d["certezze"]],
-                     validato=d["validato"])
+                     validato=d["validato"], durate=d["durate"],
+                     potenziale=COPRESENZA not in strati and all(durata.potenziale(t) for t in d["tipi"]))
+    if anni:
+        out.graph["anni_dei_legami"] = impronta(anni)
     if copresenza and pc != 1:                                  # gli archi di sola co-presenza, col loro peso
         for _, _, d in out.edges(data=True):
             if "strati" not in d:
@@ -239,7 +260,8 @@ def archi(g: nx.Graph) -> tuple[list[dict], int]:
             continue
         righe.append({"a": min(a, b), "b": max(a, b), "strati": dict(s), "tipi": d.get("tipi", []),
                       "origini": d.get("origini", {}), "certezze": d.get("certezze", []),
-                      "validato": bool(d.get("validato"))})
+                      "validato": bool(d.get("validato")), "potenziale": bool(d.get("potenziale")),
+                      "durate": sorted(d.get("durate", []), key=lambda x: (x["tipo"], x["da"] or x["fino"], x["fino"]))[:DURATE]})
     righe.sort(key=lambda r: (r["a"], r["b"]))
     return righe[:ELENCO_ARCHI], len(righe)
 
@@ -337,6 +359,8 @@ def passi_insieme(query, utente=None) -> dict:
         from apps.sources.models import Document
         eredi = per_documento(Document.objects.filter(version__in=versions))
     pesi: dict[int, float | None] = {}
+    quante = interazioni(explore.spec_for(p).filters)             # la co-presenza dura quanto nella rete (REQ-RET-10)
+    largo = durata.allarga(periodo, quante)
     from apps.networks.vita import filtro
     vivi = filtro({"vita": p["vita"]}, vista, periodo)            # le stesse menzioni che conta la rete (REQ-ANA-35)
     persone = set(Entity.objects.filter(pk__in={a, b}, kind="person").values_list("pk", flat=True)) if vivi else set()
@@ -347,16 +371,17 @@ def passi_insieme(query, utente=None) -> dict:
                                                          "segment__document__date_not_after").iterator(chunk_size=5000):
         if periodo:
             if doc not in pesi:
-                pesi[doc] = aoristic_weight(dnb, dna, periodo)
+                pesi[doc] = aoristic_weight(dnb, dna, largo)
                 d = eredi.get(doc) if eredi is not None and pesi[doc] is None else None
                 if d is not None:
-                    pesi[doc] = aoristic_weight(d.da, d.a, periodo)
+                    pesi[doc] = aoristic_weight(d.da, d.a, largo)
             if not pesi[doc]:
                 continue
         chi = (a, b)[lato[ent]]
         if vivi and chi in persone:
             d = eredi.get(doc) if eredi is not None and dnb is None and dna is None else None
-            if not vivi.ammette(chi, *((d.da, d.a) if d is not None else (dnb, dna))):
+            da, al = (d.da, d.a) if d is not None else (dnb, dna)
+            if not vivi.ammette(chi, da, prolunga(al or da, quante)):
                 continue
         k = f"d{doc}" if p["unita"] == "document" else str(seg) if p["unita"] == "sentence" else f"{doc}|{par}"
         unita.setdefault(k, [set(), set()])[lato[ent]].add(seg)

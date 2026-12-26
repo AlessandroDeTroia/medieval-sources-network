@@ -55,7 +55,8 @@ restano quelli dedotti da un genitore comune.
 ## Dati e codice
 
 La gerarchia è in `rfm/config/gerarchia_relazioni.json`: i tipi generali e il padre di ogni tipo di `relazioni.json`. Un
-tipo nuovo va scritto anche lì, con `null` se sta da sé: una prova lo controlla. Un generale senza tipi sotto non si mostra.
+tipo nuovo va scritto anche lì, con `null` se sta da sé: una prova lo controlla. Se dura più di un'interazione va anche in
+`rfm/config/durata.json` ([durata-legami.md](durata-legami.md)). Un generale senza tipi sotto non si mostra.
 `GET /api/livelli/` dà per ogni tipo `padre`, `generale` e `assegnabile`.
 
 Nel modello il padre è `RelationType.parent`, scritto quando gira «Relazioni dalle formule». Filtri, conteggi e reti

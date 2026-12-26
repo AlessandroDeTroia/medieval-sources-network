@@ -16,10 +16,11 @@ from __future__ import annotations
 from collections import Counter, defaultdict
 from datetime import date
 
-from apps.factoids.date_dei_fatti import vale
-from apps.factoids.models import Factoid, Mention, Provenance, ReviewStatus
+from apps.factoids.models import Mention, Provenance
+from apps.networks.durata import prolunga
 from apps.networks.vita import filtro as filtro_vita
 from apps.prosopography.models import DatoEsterno, Entity
+from rfm.durata import allarga
 
 #: tipo dei dati esterni di presenza
 PRESENZA = "presenza"
@@ -84,18 +85,16 @@ def raccogli(versions, p: dict) -> dict:
             x[2].append(prova)
 
     vivi = filtro_vita(spec.filters, vista, periodo)             # «solo persone in vita» (REQ-ANA-35)
-    legami, tipo_scheda = dichiarate(versions, [*soggetti, "place"], p["inferenze"], periodo, vista, esterni="no",
-                                     vivi=vivi)
     fuori: Counter = Counter()
+    da_rivedere: Counter = Counter()
+    legami, tipo_scheda = dichiarate(versions, [*soggetti, "place"], p["inferenze"], periodo, vista, esterni="no",
+                                     vivi=vivi, durate=p["durate"], da_rivedere=da_rivedere)
+    quante = p["durate"]["interazioni"] if periodo else 1          # una presenza dura quanto le altre interazioni (REQ-RET-10)
+    largo = allarga(periodo, quante)
     if not p["inferenze"]:
         # i legami trovati dal modulo delle relazioni e non ancora rivisti: si dice quanti sono, per includerli;
         # solo quelli che entrerebbero davvero, cioè del periodo scelto e tra i tipi di scheda della rete
-        da_rivedere = Factoid.objects.filter(
-            kind=Factoid.Kind.RELATION, relation_type__code__in=list(tipi_luogo), segment__document__version__in=versions,
-            subject__kind__in=[*soggetti, "place"], obj__kind__in=[*soggetti, "place"],
-            provenance=Provenance.INFERENCE, status=ReviewStatus.UNREVIEWED).values_list(
-            "date_origine", "not_before", "not_after", "segment__document__date_not_before", "segment__document__date_not_after")
-        fuori["inferenze_non_riviste"] = sum(_nel_periodo(*vale(*r), periodo) for r in da_rivedere)
+        fuori["inferenze_non_riviste"] = sum(n for t, n in da_rivedere.items() if t in tipi_luogo)
     for x in legami:
         if x.tipo not in tipi_luogo:
             continue
@@ -119,7 +118,7 @@ def raccogli(versions, p: dict) -> dict:
         if not p["inferenze"]:
             menzioni = menzioni.exclude(provenance=Provenance.INFERENCE)
         coppie_menzioni = menzioni.values_list("entity_id", "segment__document_id").distinct()
-        nel_periodo = _documenti_nel_periodo(versions, periodo, p["date"] == "ereditate") if periodo else None
+        nel_periodo = _documenti_nel_periodo(versions, largo, p["date"] == "ereditate") if periodo else None
         citati = {vista.canonico(e) for e, doc in coppie_menzioni if nel_periodo is None or doc in nel_periodo}
         for pk, e, o, stato, tempo, anno_da, anno_a in presenze:
             a, b = canon[e], canon[o]
@@ -127,10 +126,10 @@ def raccogli(versions, p: dict) -> dict:
                 continue
             da = _data((tempo or {}).get("da")) or (date(anno_da, 1, 1) if anno_da else None)
             al = _data((tempo or {}).get("a")) or (date(anno_a, 12, 31) if anno_a else None)
-            if not _nel_periodo(da, al, periodo):
+            if not _nel_periodo(da, al, largo):
                 fuori["presenze_fuori_periodo"] += 1
                 continue
-            if vivi and not vivi.ammette(a, da, al):
+            if vivi and not vivi.ammette(a, da, prolunga(al or da, quante)):
                 fuori["non_in_vita"] += 1
                 continue
             aggiungi(a, b, PRESENZA, stato == DatoEsterno.Stato.ACCETTATO, f"e{pk}")
@@ -159,6 +158,6 @@ def legami_luoghi(versions, p: dict) -> dict:
     """:func:`raccogli` dalla cache: non dipende da persone scelte, raggio e limite."""
     from apps.networks.cache import memorizza
     chiave = {"versioni": sorted((v.pk, v.sha256) for v in versions), "tipi": p["tipi"], "inferenze": p["inferenze"],
-              "dal": p["dal"], "al": p["al"], "date": p["date"], "vita": p["vita"], "regola": 2,       # 2: presenze con i filtri della rete
+              "dal": p["dal"], "al": p["al"], "date": p["date"], "vita": p["vita"], "durate": p["durate"], "regola": 3,       # 3: con la durata dei legami
               "vista": None if p["vista"].vuota else p["vista"].impronta()}
     return memorizza("legami-luoghi", chiave, lambda: raccogli(versions, p))[0]
