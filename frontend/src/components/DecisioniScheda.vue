@@ -6,7 +6,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import {
-  ErroreApi, STATIC, TIPI_DECISIONE, elimina, get, post,
+  ErroreApi, MIE_DECISIONI, STATIC, TIPI_DECISIONE, elimina, get, post, proponibile,
   type Avviso, type Decisione, type Entity, type Page, type TipoDecisione,
 } from '../api'
 import { usaAttesa } from '../attesa'
@@ -104,7 +104,8 @@ function annullaUnione() { unendo.value = false; cerca.value = ''; trovate.value
       scheda nella tua vista, senza cambiare la base comune.</p>
     <template v-else>
       <p class="muted small">Valgono solo per te, nelle schede e in Esplora con «le mie decisioni». La base comune non cambia:
-        se pensi che una decisione valga per tutti, proponila a un amministratore.</p>
+        se pensi che una decisione valga per tutti, proponila a un amministratore.
+        <RouterLink :to="MIE_DECISIONI">Vedi tutte le mie decisioni</RouterLink></p>
       <p v-if="attesa.di('elenco') && !decisioni.length"><Rotella testo="Carico le tue decisioni…" /></p>
       <ul v-if="decisioni.length" class="elenco">
         <li v-for="d in decisioni" :key="d.id">
@@ -113,8 +114,8 @@ function annullaUnione() { unendo.value = false; cerca.value = ''; trovate.value
           <span v-for="a in d.avvisi" :key="a.codice" class="tag avviso-tag" :title="a.messaggio">{{ a.messaggio }}</span>
           <span class="azioni">
             <button type="button" class="secondary" :disabled="attesa.qualcuna.value" :aria-busy="attesa.di(`annulla-${d.id}`)" @click="annulla(d)">Annulla</button>
-            <button v-if="!d.proposta || d.proposta.stato === 'rifiutata'" type="button" class="secondary" :disabled="attesa.qualcuna.value" :aria-busy="attesa.di(`proponi-${d.id}`)" @click="proponi(d)">Proponi per la base comune</button>
-            <span v-else class="tag">proposta {{ d.proposta.stato }}</span>
+            <button v-if="proponibile(d)" type="button" class="secondary" :disabled="attesa.qualcuna.value" :aria-busy="attesa.di(`proponi-${d.id}`)" @click="proponi(d)">Proponi per la base comune</button>
+            <span v-else class="tag">proposta {{ d.proposta?.stato }}</span>
             <span v-if="d.proposta?.stato === 'rifiutata'" class="muted small"> (rifiutata: {{ d.proposta.motivazione }})</span>
           </span>
         </li>

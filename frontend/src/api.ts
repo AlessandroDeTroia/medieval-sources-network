@@ -972,6 +972,10 @@ export interface Decisione {
   creata_il: string; aggiornata_il: string
   proposta: { id: number; stato: StatoProposta; motivazione: string } | null
 }
+/** Dove si vedono tutte le proprie decisioni sulle schede e si propongono agli amministratori (REQ-MOD-15). */
+export const MIE_DECISIONI = '/amministrazione?scheda=proposte&vista=decisioni'
+/** Si può proporre se non è già in attesa. Una proposta accettata toglie la decisione: se la decisione c'è ancora è stata ripresa dopo, e si ripropone. */
+export const proponibile = (d: Decisione) => d.proposta?.stato !== 'in attesa'
 export type StatoProposta = 'in attesa' | 'accettata' | 'rifiutata'
 export interface Proposta {
   id: number; autore_nome: string; entita: number; entita_scheda: SchedaBreve; tipo: TipoDecisione
