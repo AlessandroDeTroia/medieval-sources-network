@@ -230,6 +230,18 @@ export interface AttoScheda {
   id: number; ruolo: string; etichetta: string; atto: string; documento: number; versione: number; fonte: string
   da: number | null; a: number | null; provenienza: string; stato: string
 }
+/** Chi partecipa a un atto (REQ-ARR-12); ``cerchia`` è di un testimone: autore, beneficiario o vuota se non è nota. */
+export interface PartecipanteAtto {
+  id: number; scheda: SchedaBreve; ruolo: string; etichetta: string; cerchia: string; provenienza: string; certezza: string
+  /** manca a chi non ha un account */
+  stato?: string; segmento: number
+}
+/** Un atto con luogo, partecipanti per ruolo e persone soltanto nominate (REQ-ARR-14). */
+export interface Atto {
+  id: number; documento: number; versione: number; titolo: string; fonte: string; da: string | null; a: string | null
+  luogo: SchedaBreve | null; partecipanti: PartecipanteAtto[]; nominati: SchedaBreve[]
+}
+export interface ElencoAtti { atti: Atto[]; totale: number; pagina: number; pagine: number; per_ruolo: { ruolo: string; etichetta: string; atti: number }[] }
 /** Profilo della scheda (REQ-UI-25): conteggi nelle versioni in uso, vicini negli stessi passi, relazioni. */
 export interface ProfiloScheda {
   scheda: number; ricondotte: { id: number; label: string }[]
@@ -687,7 +699,7 @@ export interface Gemello {
   id: number; relazione: string; relazione_etichetta: string; stato: 'proposta' | 'accettata'; origine: 'tavola' | 'proposta'
   tavola: string; documento: number; versione: number; titolo: string; fonte: string
 }
-export interface TextDocument { id: number; xml_id: string; title: string; date_not_before?: string | null; date_not_after?: string | null; date_cert?: string; doc_type?: string; datazione?: Datazione | null; concordanze?: Gemello[]; segments: { id: number; index: number; paragraph: number; text: string; mentions: Mention[]; data?: DataConCertezza }[] }
+export interface TextDocument { id: number; xml_id: string; title: string; date_not_before?: string | null; date_not_after?: string | null; date_cert?: string; doc_type?: string; datazione?: Datazione | null; concordanze?: Gemello[]; atto?: Atto | null; segments: { id: number; index: number; paragraph: number; text: string; mentions: Mention[]; data?: DataConCertezza }[] }
 export interface Project {
   name: string; author: string; email: string; orcid: string; license: string
   plugins: { tipo: string; nome: string; versione: string; descrizione: string; riferimenti: string[] }[]

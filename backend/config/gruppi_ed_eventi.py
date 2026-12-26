@@ -1,4 +1,4 @@
-"""API delle appartenenze ai gruppi e degli eventi con più partecipanti (REQ-MOD-04).
+"""API delle appartenenze ai gruppi, degli eventi con più partecipanti (REQ-MOD-04) e degli atti (REQ-ARR-14).
 
 Le legge chi ha accesso al portale; le scrive un amministratore. Un visitatore le trova nel profilo delle schede.
 
@@ -12,14 +12,15 @@ from rest_framework import permissions, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
 
-from apps.factoids import appartenenze, eventi
+from apps.factoids import appartenenze, atti, eventi
 from apps.prosopography.models import Membership
+from config.accesso import visitatore
 from rfm import appartenenze as regole
 from rfm.errori import DatiNonValidi
 
 
 class ScriveChiAmministra(permissions.BasePermission):
-    message = "solo gli amministratori registrano appartenenze ed eventi"
+    message = "solo gli amministratori registrano appartenenze, eventi e cerchie dei testimoni"
 
     def has_permission(self, request, view):
         return request.method in permissions.SAFE_METHODS or bool(request.user and request.user.is_staff)
@@ -119,3 +120,16 @@ class EventoViewSet(viewsets.GenericViewSet):
             resta = eventi.togli(e, request.data.get("partecipazione"))
             return {"evento": eventi.voce(resta) if resta else None}
         return _esito(fai)
+
+
+class AttoViewSet(viewsets.ViewSet):
+    """Gli atti con luogo e partecipanti per ruolo: ``?versione=``, ``?scheda=``, ``?ruolo=``, ``?q=`` (titolo), ``?pagina=``."""
+    permission_classes = [ScriveChiAmministra]
+
+    def list(self, request):
+        return _esito(lambda: atti.cerca(request.query_params, visitatore(request)))
+
+    @action(detail=False, methods=["post"], url_path=r"partecipazioni/(?P<partecipazione>[0-9]{1,12})/cerchia")
+    def cerchia(self, request, partecipazione=None):
+        """Di chi è la cerchia di un testimone (``cerchia``: autore, beneficiario o vuota); risponde con l'atto."""
+        return _esito(lambda: atti.scrivi_cerchia(int(partecipazione), request.user, _corpo(request).get("cerchia")))

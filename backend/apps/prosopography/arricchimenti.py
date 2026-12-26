@@ -143,7 +143,7 @@ MODULI: dict[str, Modulo] = {m.nome: m for m in [
            produce="proposte"),
     Modulo("relazioni-formule", "Relazioni dalle formule",
            "Parentele, uffici e signorie, origine, possesso e presenza nei luoghi, titoli delle persone, atti con luogo "
-           "di emissione e destinatario e, nelle cronache, chi fa che cosa a chi, letti dalle formule del testo nell'ultima versione di ogni fonte. Conserva ciò che è già stato rivisto.",
+           "di emissione, autore, destinatario, esecutore e testimoni e, nelle cronache, chi fa che cosa a chi, letti dalle formule del testo nell'ultima versione di ogni fonte. Conserva ciò che è già stato rivisto.",
            _relazioni, documentazione="docs/relazioni-dalle-fonti.md",
            gruppo=TUTTE, breve="Legge parentele, uffici, origini, possessi, presenze e titoli dalle formule del testo.",
            produce="relazioni e titoli inferiti"),

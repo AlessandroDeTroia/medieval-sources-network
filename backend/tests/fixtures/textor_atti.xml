@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Edizione sintetica per i test dei ruoli negli atti: struttura di un'esportazione Textor, testo inventato sul formulario degli atti. -->
+<teiCorpus xmlns="http://www.tei-c.org/ns/1.0">
+ <teiHeader>
+  <fileDesc>
+   <titleStmt><title>Atti di prova</title><editor>Curatore di prova</editor></titleStmt>
+   <publicationStmt><p>Generato da Textor 1.0.94 il 2026-12-01</p></publicationStmt>
+   <sourceDesc><p>Testo sintetico per i test automatici.</p></sourceDesc>
+  </fileDesc>
+ </teiHeader>
+ <standOff>
+  <listPerson>
+   <person xml:id="persona-1"><persName>Roberto Franco</persName></person>
+   <person xml:id="persona-2"><persName>Paolo presbitero</persName></person>
+   <person xml:id="persona-3"><persName>Leone giudice</persName></person>
+   <person xml:id="persona-4"><persName>Giovanni notaio</persName></person>
+   <person xml:id="persona-5"><persName>Maraldo</persName></person>
+   <person xml:id="persona-6"><persName>Bisanzio</persName></person>
+   <person xml:id="persona-7"><persName>Guglielmo II</persName></person>
+   <person xml:id="persona-8"><persName>Pasquale</persName></person>
+   <person xml:id="persona-9"><persName>Tommaso Franco</persName></person>
+  </listPerson>
+  <listPlace>
+   <place xml:id="luogo-1"><placeName>Troia</placeName></place>
+  </listPlace>
+ </standOff>
+ <TEI xml:id="testo">
+  <teiHeader><fileDesc><titleStmt><title>Testo</title></titleStmt><publicationStmt><p/></publicationStmt><sourceDesc><p/></sourceDesc></fileDesc></teiHeader>
+  <text>
+   <body>
+    <div type="act" n="1">
+     <head>Atto 1</head>
+     <p>Regnante domino nostro <persName key="Guglielmo II" ref="#persona-7">Guillelmo</persName> rege. Ego <persName key="Roberto Franco" ref="#persona-1">Robbertus</persName> Francus civis <placeName key="Troia" ref="#luogo-1">Troie</placeName> declaro quod bona mea voluntate ante presentiam bonorum hominum vendidi unam petiam de terra iuxta terram <persName key="Pasquale" ref="#persona-8">Pascalis</persName> cum omnibus pertinentiis suis pro remedio anime mee et parentum meorum. Et vendidi tibi <persName key="Paolo presbitero" ref="#persona-2">Paulo</persName> presbitero. In presentia <persName key="Leone giudice" ref="#persona-3">Leonis</persName> iudicis et subscriptorum testium. Quam te <persName key="Giovanni notaio" ref="#persona-4">Iohannem</persName> notarium scribere rogavi. † Ego qui supra <persName key="Leone giudice" ref="#persona-3">Leo</persName> iudex. † Ego <persName key="Tommaso Franco" ref="#persona-9">Thomas</persName> frater <persName key="Roberto Franco" ref="#persona-1">Robberti</persName> testis sum. † Ego <persName key="Maraldo" ref="#persona-5">Maraldus</persName> testis sum.</p>
+    </div>
+    <div type="act" n="2">
+     <head>Atto 2</head>
+     <p>Ego <persName key="Paolo presbitero" ref="#persona-2">Paulus</persName> presbiter declaro quod bona mea voluntate ante presentiam bonorum hominum donavi unam vineam cum omnibus pertinentiis suis pro remedio anime mee et omnium parentum meorum defunctorum. † Ego <persName key="Maraldo" ref="#persona-5">Maraldus</persName> testis sum. † Ego <persName key="Bisanzio" ref="#persona-6">Bisantius</persName> testis sum.</p>
+    </div>
+   </body>
+  </text>
+ </TEI>
+</teiCorpus>

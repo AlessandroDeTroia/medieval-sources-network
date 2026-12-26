@@ -10,7 +10,7 @@ from rfm import plugins
 
 class Command(BaseCommand):
     help = ("Relazioni dalle formule del testo (parentela, fedeltà, gruppi, uffici e signorie, origine, possesso, presenza) e atti con luogo di "
-            "emissione e destinatario. Riapplicabile: conserva ciò che è già stato rivisto.")
+            "emissione e partecipanti per ruolo. Riapplicabile: conserva ciò che è già stato rivisto.")
 
     def add_arguments(self, parser):
         parser.add_argument("versione", type=int)

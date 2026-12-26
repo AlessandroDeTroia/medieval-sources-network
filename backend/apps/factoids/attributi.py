@@ -18,6 +18,7 @@ from apps.factoids.date_dei_fatti import vale
 from apps.factoids.models import Factoid, Mention, ReviewStatus
 from apps.sources.versioni import id_in_uso
 from rfm import titoli as regole
+from rfm.ruoli import CERCHIE, TESTIMONE
 
 #: i due tipi della casella: genere del fattoide e campo che porta la lettura da correggere
 GENERI = {"partecipazione": (Factoid.Kind.PARTICIPATION, "role"), "titolo": (Factoid.Kind.ATTRIBUTE, "value")}
@@ -54,7 +55,9 @@ def significato(f: Factoid) -> str:
     """Che cosa vuol dire un ruolo, detto a chi decide; per un titolo niente."""
     if f.kind != Factoid.Kind.PARTICIPATION:
         return ""
-    return next((r["significato"] for r in regole.ruoli() if r["codice"] == f.role), "")
+    detto = next((r["significato"] for r in regole.ruoli() if r["codice"] == f.role), "")
+    cerchia = CERCHIE.get(f.value) if f.role == TESTIMONE else None
+    return f"{detto}; il testo lo dice {cerchia}" if cerchia else detto
 
 
 def tratti(voci: list[Factoid]) -> dict[int, list[tuple[int, int, str]]]:

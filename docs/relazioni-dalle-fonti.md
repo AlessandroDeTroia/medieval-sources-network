@@ -260,7 +260,7 @@ I titoli senza luogo né gruppo e i ruoli negli atti li produce lo stesso modulo
 - **Relazioni fuori dal vocabolario** incontrate nei campioni: procuratore, nunzio, socio, cittadino di, re di un luogo, familiare, liberto.
 - **Presenza**: il soggetto lontano dal verbo o sottinteso; i testimoni e le parti di un atto; i testi in volgare.
 - **Possesso**: più persone insieme («possident»), confini delle terre, inventari e cedole.
-- **Altri ruoli nell'atto**: autore, esecutore, testimone.
+- **Ruoli negli atti in terza persona** e parti di un elenco dopo la prima ([titoli-e-ruoli.md](titoli-e-ruoli.md)).
 - **Inferenze su inversi e composizioni** (REQ-ARR-19): fratelli per genitore comune e affinità per matrimonio
   calcolate nell'analisi a più livelli, non salvate (`docs/relazioni-multilivello.md`).
 
