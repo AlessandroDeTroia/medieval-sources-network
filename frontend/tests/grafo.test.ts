@@ -68,7 +68,8 @@ describe('Grafo: stile senza ridisegnare', () => {
 
   it('REQ-ANA-35 chi muore nel periodo ha l\'anno nel nome e un cerchio attorno; tolto il periodo torna com\'era', async () => {
     const archi: number[][] = []
-    const tela = { scale: vi.fn(), setLineDash: vi.fn(), beginPath: vi.fn(), stroke: vi.fn(), arc: (...a: number[]) => { archi.push(a) } }
+    const tela = { scale: vi.fn(), setLineDash: vi.fn(), beginPath: vi.fn(), stroke: vi.fn(), arc: (...a: number[]) => { archi.push(a) },
+      measureText: () => ({ width: 100 }), roundRect: vi.fn(), fill: vi.fn(), fillText: vi.fn() }
     const spia = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(tela as never)
     const w = monta(d.rete, { morti: new Map([[12, '1268']]) })
     const s = ultima(), quante = istanze().length
@@ -82,6 +83,28 @@ describe('Grafo: stile senza ridisegnare', () => {
     expect(archi).toHaveLength(1)
     expect(s.graph.getNodeAttributes('12').label).toBe(nome)
     expect(istanze().length).toBe(quante)                          // stesso grafo, nessuna nuova disposizione
+    spia.mockRestore()
+  })
+
+  it('REQ-UI-66 i nomi hanno un fondo, non si coprono e chi è scelto è in grassetto; Sigma non scrive i suoi', async () => {
+    const testi: { t: string; font: string }[] = [], fondi: number[][] = []
+    const tela: Record<string, unknown> = { scale: vi.fn(), beginPath: vi.fn(), fill: vi.fn(), measureText: (t: string) => ({ width: t.length * 50 }),
+      roundRect: (...q: number[]) => { fondi.push(q) }, fillText: (t: string) => { testi.push({ t, font: String(tela.font) }) } }
+    const spia = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(tela as never)
+    const w = monta()
+    const s = ultima()
+    expect((s.settings as Record<string, unknown>).renderLabels).toBe(false)
+    d.rete.nodes.forEach(([id], i) => Object.assign(s.graph.getNodeAttributes(String(id)), { x: 3, y: 2 + i * .05 }))   // quasi uno sull'altro
+    await w.setProps({ selected: '12' })
+    testi.length = fondi.length = 0
+    s.handlers.afterRender(undefined)
+    expect(testi[0].t).toBe(d.rete.nodes.find(n => n[0] === 12)![1])          // chi è scelto prende posto per primo
+    expect(testi[0].font).toMatch(/^700 /)
+    expect(testi.slice(1).every(t => t.font.startsWith('400 '))).toBe(true)
+    expect(fondi).toHaveLength(testi.length)
+    expect(testi.length).toBeGreaterThan(1)
+    fondi.forEach(([x, y, l, h], i) => fondi.slice(i + 1).forEach(([x2, y2, l2, h2]) =>
+      expect(x < x2 + l2 && x2 < x + l && y < y2 + h2 && y2 < y + h).toBe(false)))
     spia.mockRestore()
   })
 

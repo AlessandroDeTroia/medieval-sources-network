@@ -22,6 +22,7 @@ import noverlap from 'graphology-layout-noverlap'
 import { CircleHelp } from 'lucide-vue-next'
 import type { GraphData } from '../api'
 import { allargaCentro, mescola, opacitaLegami, raggioNodi, spessoreLegami, velato } from '../rete'
+import { corpoNomi, disponiNomi, type Cerchio, type NomeDaPorre, type Riquadro } from '../nomi'
 import { cssVar, tema } from '../tema'
 
 const props = defineProps<{
@@ -122,11 +123,8 @@ function stile() {
     }
   })
   tingiLegami()
-  // i nomi compaiono per i nodi più grandi di questa rete, qualunque sia la scala; la griglia di Sigma evita che si coprano
-  renderer?.setSetting('labelRenderedSizeThreshold', sogliaNomi(massimo))
   massimoRaggio = massimo
   evidenzia()
-  renderer?.setSetting('labelColor', { color: c.label })
 }
 /** Colore, opacità e spessore dei legami. */
 function tingiLegami() {
@@ -172,6 +170,7 @@ function preparaVicini(n: string | null | undefined) {
 /** Opacità delle relazioni dichiarate, secondo quante ne sono accese. */
 let opacitaRelazioni = 1
 let massimoRaggio = 0
+/** I nomi compaiono per i nodi più grandi di questa rete, qualunque sia la scala; avvicinandosi anche per gli altri. */
 const sogliaNomi = (massimo: number) => Math.min(8, massimo * .55)
 /** Il colore di un gruppo: la tavolozza ricomincia quando i gruppi sono più dei colori. */
 const tinta = (comunita?: number) => c.palette[(comunita ?? 0) % c.palette.length]
@@ -263,18 +262,23 @@ function nominaMorti() {
     return { ...a, label: anno ? `${a.nome} †${anno}` : a.nome }
   })
 }
-/** Un cerchio tratteggiato attorno al nodo, su un piano sotto i nomi: colore e grandezza restano alle misure. */
-function cerchiaMorti(r: Sigma, tela: HTMLCanvasElement) {
+/** Il piano pronto per un disegno nuovo, alla misura del riquadro e alla finezza dello schermo. */
+function pulisci(r: Sigma, tela: HTMLCanvasElement) {
   const x = tela.getContext('2d')
-  if (!x) return
+  if (!x) return null
   const scala = window.devicePixelRatio || 1
   const { width, height } = r.getDimensions()
   tela.width = width * scala                     // assegnare la misura pulisce anche il disegno di prima
   tela.height = height * scala
   tela.style.width = `${width}px`
   tela.style.height = `${height}px`
-  if (!g || !props.morti?.size) return
   x.scale(scala, scala)
+  return x
+}
+/** Un cerchio tratteggiato attorno al nodo, su un piano sotto i nomi: colore e grandezza restano alle misure. */
+function cerchiaMorti(r: Sigma, tela: HTMLCanvasElement) {
+  const x = pulisci(r, tela)
+  if (!x || !g || !props.morti?.size) return
   x.strokeStyle = c.label
   x.lineWidth = 1.5
   x.setLineDash([3, 2.5])
@@ -286,6 +290,89 @@ function cerchiaMorti(r: Sigma, tela: HTMLCanvasElement) {
     x.arc(p.x, p.y, r.scaleSize(a.size) + 3, 0, 2 * Math.PI)
     x.stroke()
   }
+}
+
+// ------------------------------------------------------------------ i nomi (REQ-UI-66)
+/** Quanti nomi si leggono anche dove i nodi sono fitti, oltre a chi si è scelto o cercato: secondo lo spazio, due sul
+ *  telefono e fino a cinque in un riquadro largo. */
+const nomiSempre = (larghezza: number, altezza: number) => Math.max(2, Math.min(5, Math.floor((larghezza * altezza) / 50000)))
+/** Margini del riquadro dietro il nome. */
+const BORDO_X = 4, BORDO_Y = 1.5
+/** Il lato su cui stava ogni nome nel disegno precedente. */
+let lati = new Map<string, number>()
+/** Larghezza dei nomi già misurati, per un corpo di 100 pixel; vale finché non cambia il carattere. */
+let larghezze = new Map<string, number>(), carattereMisurato = ''
+/** I comandi che stanno sopra il disegno: un nome lì sotto non si leggerebbe. */
+function comandiSopra(): Riquadro[] {
+  const base = el.value?.getBoundingClientRect()
+  if (!base) return []
+  return [...wrap.value?.querySelectorAll('.riempi .zoom, .tela > :not(.grafo-canvas)') ?? []].map(e => {
+    const q = e.getBoundingClientRect()
+    return { x: q.left - base.left, y: q.top - base.top, larghezza: q.width, altezza: q.height }
+  }).filter(q => q.larghezza && q.altezza)
+}
+/** I nomi con un fondo del colore del riquadro, disposti perché non si coprano (nomi.ts). Sigma da solo li scrive sempre a
+ *  destra del nodo, senza guardare che cosa c'è. */
+function scriviNomi(r: Sigma, tela: HTMLCanvasElement) {
+  const x = pulisci(r, tela)
+  if (!x || !g) return
+  const { width, height } = r.getDimensions(), soglia = sogliaNomi(massimoRaggio)
+  const corpo = corpoNomi(r.getCamera().getState().ratio, parseFloat(getComputedStyle(document.body).fontSize) || 16, width)
+  const carattere = (forte: boolean, quanto: number) => `${forte ? 700 : 400} ${quanto}px ${c.font}`
+  if (carattereMisurato !== c.font) { larghezze = new Map(); carattereMisurato = c.font }
+  const misura = (nome: string, forte: boolean) => {
+    const k = `${forte ? 'f' : ''}|${nome}`
+    let l = larghezze.get(k)
+    if (l === undefined) { x.font = carattere(forte, 100); larghezze.set(k, l = x.measureText(nome).width) }
+    return l * corpo / 100
+  }
+  const primi = new Set(props.colorBy === 'evidenza' ? (props.primi ?? []).map(String) : [])
+  const nodi: Cerchio[] = []
+  const candidati: (NomeDaPorre & { nome: string; grado: number; grandezza: number; forte: boolean })[] = []
+  // tra tutti i nodi, non solo quelli in vista: spostando la rete i nomi di sempre restano gli stessi
+  const grandi = new Set(g.mapNodes((n, a) => ({ n, s: (primi.has(n) ? 1e3 : 0) + (Number(a.size) || 0) }))
+    .sort((a, b) => b.s - a.s).slice(0, nomiSempre(width, height)).map(v => v.n))
+  g.forEachNode((n, a) => {
+    const p = r.graphToViewport({ x: a.x, y: a.y }), raggio = r.scaleSize(a.size), spento = attenuato(n)
+    if (p.x < -raggio || p.y < -raggio || p.x > width + raggio || p.y > height + raggio) return
+    nodi.push({ id: n, x: p.x, y: p.y, r: raggio, spento, risalto: primi.has(n) })
+    if (spento || !a.label) return
+    const forte = n === sopra.value || n === props.selected
+    // prima chi si indica o si è scelto, poi le persone cercate e i ponti, poi chi la domanda mette in risalto e i più grandi
+    const grado = n === sopra.value ? 4 : n === props.selected ? 3 : a.forceLabel ? 2 : grandi.has(n) ? 1 : 0
+    if (!grado && raggio < soglia) return
+    candidati.push({ id: n, x: p.x, y: p.y, r: raggio + (forte || a.highlighted ? 3 : props.morti?.has(Number(n)) ? 4 : 0), nome: a.label, forte, grado, sempre: grado > 0,
+      grandezza: Number(a.size) || 0, larghezza: misura(a.label, forte) + 2 * BORDO_X, altezza: corpo * 1.15 + 2 * BORDO_Y })
+  })
+  // a pari grandezza decide l'id: l'ordine non cambia da un disegno all'altro
+  candidati.sort((a, b) => b.grado - a.grado || b.grandezza - a.grandezza || Number(b.id) - Number(a.id))
+  const posti = disponiNomi(candidati, nodi, { larghezza: width, altezza: height }, { occupati: comandiSopra(), prima: lati, almeno: Math.round((width * height) / 14000) })
+  lati = new Map(posti.map(p => [p.id, p.lato]))
+  const chi = new Map(candidati.map(n => [n.id, n]))
+  x.textBaseline = 'middle'
+  for (const p of posti) {
+    const n = chi.get(p.id)!
+    x.globalAlpha = .86
+    x.fillStyle = c.surface
+    x.beginPath()
+    x.roundRect(p.x, p.y, p.larghezza, p.altezza, 4)
+    x.fill()
+    x.globalAlpha = 1
+    x.fillStyle = c.label
+    x.font = carattere(n.forte, corpo)
+    x.fillText(n.nome, p.x + BORDO_X, p.y + p.altezza / 2 + corpo * .04)
+  }
+}
+/** Attorno a chi si indica o si è scelto resta un alone; il nome lo scrive scriviNomi, con i colori del tema. */
+function alone(x: CanvasRenderingContext2D, d: { x: number; y: number; size: number }) {
+  x.save()
+  x.fillStyle = c.surface
+  x.shadowBlur = 8
+  x.shadowColor = c.label
+  x.beginPath()
+  x.arc(d.x, d.y, d.size + 2, 0, 2 * Math.PI)
+  x.fill()
+  x.restore()
 }
 
 // ------------------------------------------------------------------ relazioni dichiarate sopra la co-presenza
@@ -368,7 +455,7 @@ function costruisci() {
   }
   try {
     renderer = new Sigma(g, el.value, {
-      labelRenderedSizeThreshold: sogliaNomi(massimoRaggio), labelFont: c.font, labelColor: { color: c.label }, zIndex: true,
+      renderLabels: false, defaultDrawNodeHover: alone, zIndex: true,
       hideEdgesOnMove: g.size > MOLTI_ARCHI, nodeReducer, edgeReducer, enableEdgeEvents: g.size <= ARCHI_CLICCABILI,
     })
     senzaWebgl.value = false
@@ -378,7 +465,8 @@ function costruisci() {
   }
   collegaEventi(renderer)
   const r = renderer, tela = r.createCanvas('morti', { beforeLayer: 'labels', style: { pointerEvents: 'none' } })
-  r.on('afterRender', () => cerchiaMorti(r, tela))
+  const nomi = r.createCanvas('nomi', { beforeLayer: 'hovers', style: { pointerEvents: 'none' } })
+  r.on('afterRender', () => { cerchiaMorti(r, tela); scriviNomi(r, nomi) })
   if (mancanti && !ferma && g.order > 1 && g.order <= SUBITO) staccaNodi()
   salvaPosizioni()
   if (mancanti && !ferma && g.order > SUBITO) forze({ maxIter: 300, maxMs: 8000, poiDistanzia: true })
@@ -787,6 +875,8 @@ onMounted(() => {
   costruisci()
   if (typeof ResizeObserver !== 'undefined' && el.value) { osserva = new ResizeObserver(riquadroCambiato); osserva.observe(el.value) }
   document.addEventListener('fullscreenchange', suSchermo)
+  // un carattere arrivato dopo il primo disegno cambia la larghezza dei nomi
+  void document.fonts?.ready.then(() => { larghezze = new Map(); renderer?.refresh({ schedule: true, skipIndexation: true }) })
 })
 // rete e relazioni cambiano spesso insieme (livelli accesi o spenti): con una rete nuova si ricostruisce tutto, relazioni
 // comprese; aggiungerle prima al grafo vecchio farebbe ridisegnare a Sigma archi che non ci sono più

@@ -65,7 +65,10 @@ describe('Temi tipografici', () => {
   })
 
   it('REQ-UI-09 REQ-ANA-02 il grafo prende colori ed etichette dal tema e si ridisegna quando cambia', async () => {
-    const Sigma = (await import('sigma')).default as unknown as { istanze: { graph: { getNodeAttributes: (n: string) => Record<string, unknown> }; settings: Record<string, unknown> }[] }
+    const Sigma = (await import('sigma')).default as unknown as { istanze: { graph: { getNodeAttributes: (n: string) => Record<string, unknown> }; handlers: Record<string, () => void> }[] }
+    const inchiostri: unknown[] = []
+    const tela: Record<string, unknown> = { scale: vi.fn(), beginPath: vi.fn(), roundRect: vi.fn(), fill: vi.fn(), measureText: () => ({ width: 100 }), fillText: () => { inchiostri.push(tela.fillStyle) } }
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(tela as never)
     const t = await import('../src/tema')
     const GraphCanvas = (await import('../src/components/GraphCanvas.vue')).default
     const root = document.documentElement.style
@@ -75,13 +78,15 @@ describe('Temi tipografici', () => {
     let s = Sigma.istanze.at(-1)!
     expect(s.graph.getNodeAttributes('11').color).toBe('#111111')
     expect(s.graph.getNodeAttributes('21').color).toBe('#222222')
-    expect(s.settings.labelColor).toEqual({ color: '#eeeeee' })
+    s.handlers.afterRender()
+    expect(inchiostri.at(-1)).toBe('#eeeeee')
     // cambiare tema o colore aggiorna gli attributi dello stesso grafo: niente nuovo disegno, niente nuova disposizione
     const prima = Sigma.istanze.length
     root.setProperty('--graph-label', '#dddddd')
     t.applicaTema('notturno'); await flushPromises()
     expect(Sigma.istanze.length).toBe(prima)
-    expect((s as unknown as { impostazioni: Record<string, unknown> }).impostazioni.labelColor).toEqual({ color: '#dddddd' })
+    s.handlers.afterRender()
+    expect(inchiostri.at(-1)).toBe('#dddddd')
     await w.setProps({ colorBy: 'tipo' })
     expect(Sigma.istanze.length).toBe(prima)
     expect(s.graph.getNodeAttributes('11').color).toBe('#ff8f70')
