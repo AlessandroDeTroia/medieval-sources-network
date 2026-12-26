@@ -292,6 +292,17 @@ in uso. Gli amministratori ricevono una notifica quando la versione entra in uso
   proposta risulta rifiutata; una relazione convalidata è rifiutata e una rifiutata torna da rivedere; la data del passo si
   toglie. La versione di prima resta com'era.
 
+**Chi mette a posto il punto altrove ha già scelto.** Il conflitto si chiude da sé, con lo stato «risolto altrove» e il motivo,
+e si ritrova tra gli «Accettati» della casella, quando (`chiudi_superati`):
+- le parole sono state marcate di nuovo dal Lettore, con la scheda decisa, quella della fonte o una terza;
+- la scheda decisa e quella che dà la fonte sono state unite;
+- la relazione è stata convalidata, corretta o rifiutata di nuovo, o il passo cita di nuovo le sue schede e il testo non è cambiato;
+- la data del passo e quella del documento non si contraddicono più.
+
+Per una relazione conta solo ciò che marca la fonte: i nomi aggiunti dal portale (proposte accettate, coreferenze) tornano sul
+passo dopo le relazioni, e fino al 26 dicembre 2026 a ogni rilettura parevano spariti e aprivano un conflitto che non c'era. La
+migrazione `factoids.0012` chiude quelli rimasti.
+
 La scelta resta dopo una rilettura e nelle versioni seguenti: si torna a chiedere solo se la fonte cambia ancora in quel
 punto. Un conflitto ancora aperto passa alla versione dopo, con ciò che la fonte diceva all'inizio.
 

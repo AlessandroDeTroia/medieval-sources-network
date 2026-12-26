@@ -131,6 +131,8 @@ def _riconduci(v: Entity, p: Entity, chi: str, motivo: str, **voce) -> None:
     v.save()
     _storia(p, tipo="riceve", da_scheda=v.pk, da=chi, motivo=motivo, forme=nuove, **voce)
     p.save()
+    from apps.sources.conflitti import schede_unite
+    schede_unite(p, motivo)
 
 
 def _sotto(x: Entity, y: Entity) -> bool:

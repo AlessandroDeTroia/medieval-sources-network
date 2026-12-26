@@ -260,6 +260,7 @@ class Conflitto(models.Model):
         APERTO = "da decidere"
         TENUTA = "tenuta la decisione"
         SEGUITA = "seguita la fonte"
+        ALTROVE = "risolto altrove"      # corretto dal Lettore, dalle relazioni o unendo due schede: non c'è più nulla da scegliere
 
     versione = models.ForeignKey(SourceVersion, on_delete=models.CASCADE, related_name="conflitti",
                                  help_text="La versione che dice un'altra cosa")

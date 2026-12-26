@@ -348,6 +348,7 @@ def rielabora_versione(version: SourceVersion, completa: bool = False) -> dict:
             "lavoro": lavoro}
     version.meta = {**version.meta, "rielaborazioni": storia + [voce], "rielaborata_il": voce["quando"]}
     version.save(update_fields=["meta"])
+    conflitti.chiudi_superati(versione=version)
     if conflitti.aperti(version).count() > in_conflitto:
         conflitti.avvisa(version)
     return voce

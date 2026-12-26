@@ -77,6 +77,9 @@ Le regole di ogni tipo restano quelle di prima:
 | Relazioni | «convalida», nota facoltativa | nota obbligatoria | il tipo giusto e una nota |
 | Partecipazioni, titoli | «convalida», nota facoltativa | nota obbligatoria | il ruolo o il titolo giusto, dal vocabolario, e una nota |
 
+Un conflitto esce dall'elenco anche senza deciderlo qui, se il punto è stato messo a posto altrove: il Lettore, le relazioni,
+l'unione di due schede ([versioni-e-schema.md](versioni-e-schema.md)). Deciso un conflitto escono con lui quelli che ne dipendevano.
+
 Una relazione si corregge solo con un tipo adatto al suo oggetto (persona o luogo), diverso da quello che ha.
 
 ### Correggere una data

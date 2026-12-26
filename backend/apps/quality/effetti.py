@@ -230,6 +230,8 @@ def _su_documento(a: Anomaly, d, decisione: str, motivo: str, altre) -> bool:
     d.save(update_fields=["attrs", "date_not_before", "date_not_after", "date_cert"])
     from apps.factoids.date_dei_fatti import ridata
     ridata(segment__document=d.pk)                         # le relazioni «prima del documento» ne seguono la data
+    from apps.sources.conflitti import chiudi_superati
+    chiudi_superati(None, f"anomalia {a.code}", data__segmento__document=d)
     return True
 
 
@@ -260,6 +262,8 @@ def _su_fattoide(a: Anomaly, f, decisione: str, altre) -> bool:
         return False
     f.status = nuovo
     f.save(update_fields=["status"])
+    from apps.sources.conflitti import chiudi_superati
+    chiudi_superati(None, f"anomalia {a.code}", fattoide=f)
     return True
 
 
