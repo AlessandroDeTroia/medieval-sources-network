@@ -146,6 +146,10 @@ SEZIONI_PUBBLICHE = env.list("MSN_SEZIONI_PUBBLICHE", default=[])
 MSN_URL_PUBBLICO = env("MSN_URL_PUBBLICO", default="")
 # da quante menzioni una scheda non identificata e non rivista si propone ai motori di ricerca (REQ-NF-23, docs/seo.md)
 INDICE_MENZIONI = env.int("MSN_INDICE_MENZIONI", default=2)
+# codici di verifica della proprietà del sito (Google Search Console, Bing Webmaster Tools), scritti nella pagina
+# iniziale: il solo codice o l'intera riga <meta> che danno i servizi; più codici separati da virgole (docs/seo.md)
+VERIFICA_GOOGLE = env.list("MSN_VERIFICA_GOOGLE", default=[])
+VERIFICA_BING = env.list("MSN_VERIFICA_BING", default=[])
 
 # API pubblica delle schede (REQ-NF-15): richieste ammesse a ogni chiave, se non ne ha di sue (docs/api-pubblica.md)
 API_LIMITE_MINUTO = env.int("MSN_API_LIMITE_MINUTO", default=60)

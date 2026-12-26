@@ -349,9 +349,36 @@ def _versioni(percorso: str, radice: str) -> list[tuple[str, str]]:
     return [*((x, f"{radice}{con_lingua(percorso, x)}") for x in LINGUE), ("x-default", f"{radice}{percorso}")]
 
 
-def html_testata(t: Testata, radice: str) -> str:
+def _codici_verifica(voci) -> list[str]:
+    """Codici di verifica da MSN_VERIFICA_*: si accetta il codice o l'intera riga <meta> copiata dal servizio."""
+    codici = []
+    for v in voci or []:
+        v = str(v).strip().strip("'\"").strip()
+        if m := re.search(r'content\s*=\s*["\']([^"\']*)', v):
+            v = m.group(1).strip()
+        # i codici di Google e Bing sono fatti di lettere, cifre, «-» e «_»: il resto è un errore di copia
+        if re.fullmatch(r"[A-Za-z0-9_-]{8,200}", v) and v not in codici:
+            codici.append(v)
+    return codici
+
+
+def html_verifica() -> list[str]:
+    """Righe <meta> con cui Google Search Console e Bing Webmaster Tools verificano chi gestisce il sito.
+
+    Il metodo «tag HTML» chiede la riga nella pagina iniziale, nell'HTML mandato dal server: la si scrive qui e non
+    nell'interfaccia, che parte con JavaScript.
+    """
+    return ([f'<meta name="google-site-verification" content="{c}" />'
+             for c in _codici_verifica(getattr(settings, "VERIFICA_GOOGLE", []))]
+            + [f'<meta name="msvalidate.01" content="{c}" />'
+               for c in _codici_verifica(getattr(settings, "VERIFICA_BING", []))])
+
+
+def html_testata(t: Testata, radice: str, iniziale: bool = False) -> str:
     righe = [f"<title>{escape(t.titolo)}</title>",
              f'<meta name="description" content="{escape(t.descrizione)}" />']
+    if iniziale:
+        righe += html_verifica()
     if getattr(settings, "MSN_URL_PUBBLICO", ""):
         # l'interfaccia riscrive il canonico mentre si naviga: senza questo userebbe il dominio con cui si è entrati
         righe.append(f'<meta name="msn-indirizzo-pubblico" content="{escape(radice)}" />')
@@ -398,8 +425,11 @@ def html_corpo(t: Testata) -> str:
 def testa(request):
     """Frammento HTML per nginx: ``?percorso=/schede/12`` (``&parte=corpo`` per il contenuto senza JavaScript)."""
     radice = base(request)
-    t = testata_per(request.GET.get("percorso", "/")[:300], radice)
-    corpo = html_corpo(t) if request.GET.get("parte") == "corpo" else html_testata(t, radice)
+    percorso = request.GET.get("percorso", "/")[:300]
+    t = testata_per(percorso, radice)
+    # i codici di verifica dei motori di ricerca vanno nella sola pagina iniziale, dove i servizi li cercano
+    iniziale = percorso.split("?", 1)[0].strip("/") in ("", "index.html")
+    corpo = html_corpo(t) if request.GET.get("parte") == "corpo" else html_testata(t, radice, iniziale=iniziale)
     r = HttpResponse(corpo, content_type="text/html; charset=utf-8")
     r["Cache-Control"] = "no-cache"
     r["X-Robots-Tag"] = "noindex"     # il frammento in sé non è una pagina

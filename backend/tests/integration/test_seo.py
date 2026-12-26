@@ -431,3 +431,18 @@ def test_testate_e_interfaccia_con_le_stesse_lingue_e_gli_stessi_testi():
     assert f"~^/(?<l>{'|'.join(x for x in LINGUE if x != 'it')})(/|$|\\?)" in nginx
     assert "sub_filter '<html lang=\"it\">' '<html lang=\"$msn_lingua\">';" in nginx
     assert '<html lang="it">' in (ROOT / "frontend" / "index.html").read_text(encoding="utf-8")
+
+
+@pytest.mark.req("REQ-NF-13")
+@pytest.mark.django_db
+def test_codici_di_verifica_dei_motori_nella_pagina_iniziale(client, settings):
+    """Search Console e Bing Webmaster Tools verificano il sito con una riga <meta> nell'HTML della pagina iniziale."""
+    settings.VERIFICA_GOOGLE = ['<meta name="google-site-verification" content="AbC-123_xyzXYZ987" />']
+    settings.VERIFICA_BING = ["0123456789ABCDEF0123456789ABCDEF", 'x" /><script>alert(1)</script>']
+    html = chiedi_testa(client, "/")
+    assert '<meta name="google-site-verification" content="AbC-123_xyzXYZ987" />' in html
+    assert '<meta name="msvalidate.01" content="0123456789ABCDEF0123456789ABCDEF" />' in html
+    assert "<script>alert" not in html and html.count("msvalidate.01") == 1     # ciò che non è un codice si scarta
+    assert "google-site-verification" not in chiedi_testa(client, "/esplora")  # solo nella pagina iniziale
+    settings.VERIFICA_GOOGLE, settings.VERIFICA_BING = [], []
+    assert "verification" not in chiedi_testa(client, "/") and "msvalidate" not in chiedi_testa(client, "/")
