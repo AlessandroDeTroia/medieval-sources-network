@@ -223,21 +223,24 @@ def _altra_versione(fonte, tmp_path, cambia):
 
 def test_indizi_ed_eventi_seguono_il_passo_in_una_rilettura(v, client_amministratore, gervasio, ordine, battaglia, relazione):
     m = nuova(client_amministratore, gervasio, ordine, indizio={"fattoide": relazione.pk})
-    rielabora_versione(v)
+    prima = Indizio.objects.get().segment_id
+    rielabora_versione(v, completa=True)
     i = Indizio.objects.get()
-    assert i.segment.document.version_id == v.pk and i.fattoide.segment_id == i.segment_id
+    assert i.segment_id not in (None, prima) and i.fattoide.segment_id == i.segment_id
     ora = client_amministratore.get(URL, {"scheda": gervasio.pk}).json()[0]
     assert (ora["id"], ora["sostegno"]) == (m["id"], "dichiarata")
     e = client_amministratore.get(EVENTI, {"scheda": gervasio.pk}).json()
     assert [(x["id"], len(x["partecipanti"])) for x in e] == [(battaglia["id"], len(battaglia["partecipanti"]))]
 
 
-def test_una_versione_nuova_non_raddoppia_ne_perde(fonte, tmp_path, client_amministratore, gervasio, ordine, battaglia, relazione, v):
+@pytest.mark.parametrize("dove", [("heredes <persName", "heredes quidam <persName"), (" venit. Ibi", " venit subito. Ibi")],
+                         ids=["documento uguale", "documento cambiato"])
+def test_una_versione_nuova_non_raddoppia_ne_perde(dove, fonte, tmp_path, client_amministratore, gervasio, ordine, battaglia, relazione, v):
     # due eventi nello stesso passo, con la stessa persona e lo stesso ruolo, restano due
     s = passi(gervasio)[0]
     manda(client_amministratore, EVENTI, 201, tipo="assedio", nome="Assedio di prova", segmento=s.pk, partecipanti=[{"scheda": gervasio.pk, "ruolo": "guida", "parte": "Svevi"}])
     nuova(client_amministratore, gervasio, ordine, indizio={"fattoide": relazione.pk})
-    v2 = _altra_versione(fonte, tmp_path, lambda t: t.replace("heredes <persName", "heredes quidam <persName"))
+    v2 = _altra_versione(fonte, tmp_path, lambda t: t.replace(*dove))
     assert in_uso(fonte) == v2 and v2.pk != v.pk
     i = Indizio.objects.get()
     assert i.segment.document.version_id == v2.pk and i.fattoide.segment_id == i.segment_id
