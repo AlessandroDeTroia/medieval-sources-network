@@ -7,6 +7,7 @@ nelle citazioni di Esplora è quella di [CITATION.cff](CITATION.cff). Lo stato d
 
 ## Dopo la 0.5.0
 
+- Esplora, periodo: le due caselle e la linea del tempo sono la stessa scelta. Le maniglie della striscia in basso sono l'inizio e la fine del periodo e scrivono gli anni nelle caselle, e viceversa. Una casella vuota non mette limiti da quel lato. Dove quasi tutti i documenti hanno solo una data ereditata, il periodo comprende anche quelli, con un avviso: prima restava un solo nodo.
 - Gli arricchimenti non ripropongono più ciò che si è già deciso. In un passo con più date si accettano tutte: la prima è la data del passo, le altre restano registrate come lette bene. Le decisioni sulle relazioni, lette nel testo o da Wikidata, valgono anche dopo l'unione di due schede. La casella mostra le date delle sole versioni in uso. La base di dati va migrata.
 - Sul telefono notifiche e attività in corso si aprono in un foglio in basso, largo quanto lo schermo: prima uscivano dal bordo sinistro. Si chiudono con la X o toccando fuori, e i pulsanti per interrompere un lavoro si toccano col dito.
 - Esplora: scelta una persona dall'elenco di un luogo, o da un altro elenco del riquadro, il grafo la porta al centro invece di restare vuoto. Se la rete ridotta non la disegna, le si stringe intorno.

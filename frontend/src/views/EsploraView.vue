@@ -58,6 +58,7 @@ import LivelliRelazioni from '../components/LivelliRelazioni.vue'
 import LivelliLegenda from '../components/LivelliLegenda.vue'
 import BordoMobile from '../components/BordoMobile.vue'
 import { altezzaTempo, entro, leggiSpazi, LIMITI, ricordaSpazi, TEMPO_INIZIALE } from '../spazi'
+import { conEstremo, type Periodo } from '../tempo'
 import PerSaperneDiPiu from '../components/PerSaperneDiPiu.vue'
 import ProfiloLivelli, { type GruppoProfilo, type VoceProfilo } from '../components/ProfiloLivelli.vue'
 import { aperta, caricaSessione, sessione, visitatore } from '../sessione'
@@ -224,9 +225,24 @@ const inferredShare = computed(() => {
   const m = avail.value?.menzioni
   return m && m.totali ? m.inferite / m.totali : 0
 })
-function setPeriod(dal: number | null, al: number | null) { q.dal = dal; q.al = al }
-/** L'anno scritto in un campo del periodo; vuoto: nessun limite. */
-const annoScritto = (ev: Event) => { const v = (ev.target as HTMLInputElement).value; return v === '' ? null : Number(v) }
+function setPeriod(dal: number | null, al: number | null) {
+  q.dal = dal; q.al = al
+  periodoDaQui = true
+  forseEreditate(avail.value)
+}
+/** Gli anni che si stanno trascinando sulla linea del tempo: le caselle li scrivono prima del rilascio (REQ-UI-65). */
+const anteprima = ref<Periodo | null>(null)
+const nelleCaselle = computed<Periodo>(() => anteprima.value ?? { dal: q.dal, al: q.al })
+/** L'anno scritto in una casella del periodo; vuota: nessun limite da quel lato. Ciò che non è un anno non cambia niente. */
+function scriviAnno(quale: 'dal' | 'al', ev: Event) {
+  const campo = ev.target as HTMLInputElement
+  const anno = campo.value === '' ? null : Number(campo.value)
+  if (!campo.validity?.badInput && (anno === null || (Number.isInteger(anno) && anno >= 1 && anno <= 9999))) {
+    const p = conEstremo({ dal: q.dal, al: q.al }, quale, anno)
+    if (p.dal !== q.dal || p.al !== q.al) setPeriod(p.dal, p.al)
+  }
+  campo.value = String(q[quale] ?? '')
+}
 
 // ------------------------------------------------------------------ date ereditate (REQ-ARR-26, REQ-ANA-26)
 // Un documento senza data propria può prendere quella della fonte (periodo coperto dall'opera) o della raccolta.
@@ -234,7 +250,28 @@ const annoScritto = (ev: Event) => { const v = (ev.target as HTMLInputElement).v
 // docs/date-ereditate.md.
 const riepilogoDate = computed(() => avail.value?.documenti.date_ereditate)
 const conEreditate = computed(() => (riepilogoDate.value?.origini.fonte ?? 0) + (riepilogoDate.value?.origini.raccolta ?? 0))
-const anniPeriodo = computed(() => (q.ereditate && avail.value?.anni_con_ereditate) || avail.value?.anni || avail.value?.anni_con_ereditate || null)
+/** Gli stessi anni della linea del tempo, che comprende sempre le date ereditate. */
+const anniPeriodo = computed(() => avail.value?.anni_con_ereditate || avail.value?.anni || null)
+/** Se quasi tutti i documenti con una data l'hanno ereditata, un periodo sulle sole date proprie svuota la rete: sul
+    portale restava un nodo su 894. Allora entrano anche le ereditate, e lo si dice (REQ-UI-65). Vale per un periodo scelto
+    qui, non per un indirizzo aperto, che deve dare la rete di chi l'ha condiviso; chi le toglie resta con la sua scelta. */
+const ereditateToccate = ref(false)
+const ereditateAutomatiche = ref(false)
+let periodoDaQui = false
+function scegliEreditate(v: boolean) { ereditateToccate.value = true; ereditateAutomatiche.value = false; q.ereditate = v }
+function forseEreditate(d: Exploration['disponibili'] | undefined) {
+  if (q.dal === null && q.al === null) {
+    if (ereditateAutomatiche.value) { ereditateAutomatiche.value = false; q.ereditate = false }
+    return
+  }
+  if (!periodoDaQui || q.ereditate || ereditateToccate.value || !d) return
+  const o = d.documenti.date_ereditate?.origini
+  if ((o?.fonte ?? 0) + (o?.raccolta ?? 0) > d.documenti.datati) { ereditateAutomatiche.value = true; q.ereditate = true }
+}
+watch(() => [q.fonti.join(), q.portale, q.tipo_fonte, q.raccolta], () => {
+  ereditateToccate.value = false
+  if (ereditateAutomatiche.value) { ereditateAutomatiche.value = false; q.ereditate = false }
+})
 const DEFINIZIONE_EREDITATE = tr('Un documento senza data propria prende quella del livello sopra: il periodo coperto dalla fonte (i fatti narrati o gli atti registrati, mai l\'anno di redazione o dell\'edizione moderna), altrimenti quello della raccolta. Vale per tutta l\'opera, non per il singolo passo.')
 const PROBLEMI_EREDITATE = [
   tr('La data di un\'opera si spalma uniforme su tutti i suoi anni: una cronaca di cinquant\'anni mette le stesse persone in ogni anno e appiattisce i picchi.'),
@@ -257,7 +294,7 @@ const conPeriodo = computed(() => q.dal !== null || q.al !== null)
 /** Senza periodo i testi senza data non si confrontano con le vite: chi vi è citato resta, anche se morto da tempo. */
 const vitaSenzaTempo = computed(() => !!q.vita && !conPeriodo.value && (avail.value?.documenti.non_datati ?? 0) > 0)
 /** Con un periodo i testi senza data restano fuori: le cronache si leggono nel tempo solo con le date ereditate. */
-const vitaSenzaCronache = computed(() => !!q.vita && conPeriodo.value && !q.ereditate && conEreditate.value > 0 && !!result.value?.esclusi.documenti_non_datati)
+const periodoSenzaCronache = computed(() => conPeriodo.value && !q.ereditate && conEreditate.value > 0 && !!result.value?.esclusi.documenti_non_datati)
 /** Chi muore dentro il periodo resta, perché vi è stato in vita per una parte, ma si segna nel grafo con l'anno. */
 const mortiNelPeriodo = computed(() => {
   const out = new Map<number, string>()
@@ -313,6 +350,7 @@ function vai(extra: Record<string, string> = {}) {
 }
 function assign(next: ExploreQuery) {
   inferenzeAutomatiche.value = false
+  ereditateAutomatiche.value = false; ereditateToccate.value = false; periodoDaQui = false
   Object.assign(q, next)
   applied = keyOf(q)
 }
@@ -416,6 +454,7 @@ async function explore() {
       chiudiEsito(e.fase === 'uguale' ? 9000 : 6000)
     } else fase.value = 'fermo'
     forseInferenze(r)
+    forseEreditate(r.disponibili)
     if (selected.value && !r.nodes.some(n => String(n[0]) === selected.value)) selected.value = null
     if (luogo.value !== null && !r.luoghi.some(l => l.id === luogo.value)) luogo.value = null
     if (senza.value !== null && !r.nodes.some(n => n[0] === senza.value)) senza.value = null
@@ -1044,7 +1083,7 @@ const etichette = computed<Etichetta[]>(() => {
   if (luogoScelto.value) out.push({ testo: tr('luogo: {0}', { 0: luogoScelto.value.label }), togli: () => { luogo.value = null }, aria: tr('Togli il luogo {0}', { 0: luogoScelto.value.label }), tipo: 'luogo' })
   if (senza.value !== null) out.push({ testo: tr('senza {0}', { 0: breve(nomeDi(senza.value)) }), togli: () => { senza.value = null }, aria: tr('Rimetti {0}', { 0: nomeDi(senza.value) }), tipo: 'senza' })
   if (q.inferenze) out.push({ testo: tr('con menzioni inferite'), togli: () => scegliInferenze(false), aria: tr('Togli le menzioni inferite'), tipo: 'inferite' })
-  if (q.ereditate) out.push({ testo: tr('con date ereditate'), togli: () => { q.ereditate = false }, aria: tr('Solo date proprie'), tipo: 'ereditate' })
+  if (q.ereditate) out.push({ testo: tr('con date ereditate'), togli: () => { scegliEreditate(false) }, aria: tr('Solo date proprie'), tipo: 'ereditate' })
   if (q.vita) out.push({ testo: q.vita === 'note' ? tr('solo persone in vita, con date note') : tr('solo persone in vita'), togli: () => { q.vita = '' },
     aria: tr('Tieni anche chi non era in vita'), tipo: 'vita' })
   if (q.edizioniSeparate) out.push({ testo: tr('edizioni contate da sé'), togli: () => { q.edizioniSeparate = false },
@@ -1840,9 +1879,9 @@ onBeforeUnmount(() => {
           <div v-if="avail" class="comandi-tempo" role="group" :aria-label="tr('Periodo e date')">
             <template v-if="anniPeriodo">
               <span class="campi-periodo"><strong>{{ tr('Periodo') }}</strong>
-                <input :value="q.dal ?? ''" type="number" :aria-label="tr('Periodo: dal')" :min="anniPeriodo.min" :max="anniPeriodo.max" :placeholder="String(anniPeriodo.min)"
-                       @change="q.dal = annoScritto($event)" /><span aria-hidden="true">–</span><input :value="q.al ?? ''" type="number" :aria-label="tr('Periodo: al')"
-                       :min="anniPeriodo.min" :max="anniPeriodo.max" :placeholder="String(anniPeriodo.max)" @change="q.al = annoScritto($event)" />
+                <input :value="nelleCaselle.dal ?? ''" type="number" :aria-label="tr('Periodo: dal')" :min="anniPeriodo.min" :max="anniPeriodo.max" :placeholder="String(anniPeriodo.min)"
+                       @change="scriviAnno('dal', $event)" /><span aria-hidden="true">–</span><input :value="nelleCaselle.al ?? ''" type="number" :aria-label="tr('Periodo: al')"
+                       :min="anniPeriodo.min" :max="anniPeriodo.max" :placeholder="String(anniPeriodo.max)" @change="scriviAnno('al', $event)" />
                 <button v-if="conPeriodo" type="button" class="link" :title="tr('Togli il periodo: tutti gli anni')" @click="setPeriod(null, null)">{{ tr('tutto') }}</button></span>
             </template>
             <PerSaperneDiPiu class="spiega-documenti" solo-icona :testo="avail.anni ? tr('{0} documenti datati su {1}', { 0: num(avail.documenti.datati), 1: num(avail.documenti.totale) }) : tr('Nessun documento datato')">
@@ -1850,7 +1889,7 @@ onBeforeUnmount(() => {
               <template v-else>{{ tr('Nessun documento con data propria nell\'ambito') }}<template v-if="!conEreditate">{{ tr(': il periodo non si può applicare. Le cronache di Textor non hanno date per capitolo') }}</template>.</template></PerSaperneDiPiu>
             <span v-if="conEreditate" class="gruppo-tempo">
               <SceltaInFiltro class="periodo-ereditate" :attiva="!!q.ereditate" :testo="tr('con date ereditate')" :aggiungi="tr('date ereditate')" :togli="tr('Togli le date ereditate: solo date proprie')"
-                              @cambia="q.ereditate = $event">{{ tr('con') }} <TermineSpiegato :t="tr('date ereditate')" :valore="tr('{conEreditate} documenti', { conEreditate })" :spiega="DEFINIZIONE_EREDITATE" /></SceltaInFiltro>
+                              @cambia="scegliEreditate">{{ tr('con') }} <TermineSpiegato :t="tr('date ereditate')" :valore="tr('{conEreditate} documenti', { conEreditate })" :spiega="DEFINIZIONE_EREDITATE" /></SceltaInFiltro>
               <PerSaperneDiPiu class="spiega-ereditate" solo-icona :testo="q.ereditate ? tr('Che cosa cambia con le date ereditate') : tr('Che cosa sono le date ereditate')">
                 <p>{{ tr('{conEreditate} documenti senza data propria hanno la data della fonte o della raccolta', { conEreditate }) }}<template
                   v-if="riepilogoDate?.ampiezza_media_ereditate_anni">{{ tr(', larga in media {0} anni', { 0: riepilogoDate.ampiezza_media_ereditate_anni.toLocaleString(LOCALE) }) }}</template>.
@@ -1859,6 +1898,8 @@ onBeforeUnmount(() => {
                 <p><a href="https://github.com/AlessandroDeTroia/medieval-sources-network/blob/main/docs/date-ereditate.md" rel="noopener" target="_blank">{{ tr('Perché, con gli esempi') }}</a></p>
               </PerSaperneDiPiu>
             </span>
+            <span v-if="ereditateAutomatiche && q.ereditate && conPeriodo" class="avviso ereditate-automatiche"><PerSaperneDiPiu :testo="tr('Date ereditate incluse')">{{ tr('Nell\'ambito solo {0} documenti hanno una data propria; altri {1} la ereditano dalla fonte o dalla raccolta. Senza questi il periodo lascerebbe fuori quasi tutto.', { 0: num(avail.documenti.datati), 1: num(conEreditate) }) }} <button type="button" class="link" @click="scegliEreditate(false)">{{ tr('Usa solo le date proprie') }}</button></PerSaperneDiPiu></span>
+            <span v-if="periodoSenzaCronache" class="avviso periodo-cronache"><PerSaperneDiPiu :testo="tr('{0} testi fuori', { 0: num(result!.esclusi.documenti_non_datati) })">{{ tr('Documenti senza data, fuori dal periodo con le persone che citano.') }} <button type="button" class="link" @click="scegliEreditate(true)">{{ tr('Aggiungi le date ereditate') }}</button> {{ tr('per far entrare quelli che ne hanno una.') }}</PerSaperneDiPiu></span>
             <!-- solo persone in vita (REQ-ANA-35): le date sono degli archivi esterni, chi non le ha resta finché non si chiede altro -->
             <span v-if="!STATIC && (conDateVita || q.vita)" class="gruppo-tempo">
               <SceltaInFiltro class="solo-in-vita" :attiva="!!q.vita" :testo="tr('solo persone in vita')" :aggiungi="tr('solo persone in vita')"
@@ -1874,10 +1915,9 @@ onBeforeUnmount(() => {
                 <p>{{ tr('Senza questa scelta restano tutti: di una persona si parla, e la sua influenza dura, anche dopo la morte.') }}</p>
               </PerSaperneDiPiu>
               <span v-if="vitaSenzaTempo" class="avviso"><PerSaperneDiPiu :testo="tr('Scegli un periodo')">{{ tr('Senza un periodo, chi è citato nei {0} documenti senza data resta sempre, anche se è morto da tempo. Stringere gli anni in vista sulla linea del tempo non basta.', { 0: num(avail.documenti.non_datati) }) }}</PerSaperneDiPiu></span>
-              <span v-if="vitaSenzaCronache" class="avviso vita-cronache"><PerSaperneDiPiu :testo="tr('{0} testi fuori', { 0: num(result!.esclusi.documenti_non_datati) })">{{ tr('Documenti senza data, fuori dal periodo con le persone che citano.') }} <button type="button" class="link" @click="q.ereditate = true">{{ tr('Aggiungi le date ereditate') }}</button> {{ tr('per far entrare quelli che ne hanno una.') }}</PerSaperneDiPiu></span>
             </span>
           </div>
-        <TimeLine v-if="avail?.anni || avail?.anni_con_ereditate" :series="avail.linea_del_tempo" :persona="result?.persona_nel_tempo" :quante="q.persone.length" :dal="q.dal" :al="q.al" :ereditate="q.ereditate" :compatta="aSchermo && !telefono" :tocco="telefono" :fonti="avail.edizioni?.length" @period="setPeriod" />
+        <TimeLine v-if="avail?.anni || avail?.anni_con_ereditate" :series="avail.linea_del_tempo" :persona="result?.persona_nel_tempo" :quante="q.persone.length" :dal="q.dal" :al="q.al" :ereditate="q.ereditate" :compatta="aSchermo && !telefono" :tocco="telefono" :fonti="avail.edizioni?.length" @period="setPeriod" @anteprima="anteprima = $event" />
         <p v-else-if="avail" class="muted small">{{ tr('Linea del tempo: le fonti scelte non hanno documenti datati. Nelle cronache il tempo è l\'ordine del racconto.') }}</p>
         </div>
       </div>

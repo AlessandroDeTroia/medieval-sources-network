@@ -3,7 +3,8 @@
 import { mount, type VueWrapper } from '@vue/test-utils'
 import { describe, expect, it } from 'vitest'
 import TimeLine from '../src/components/TimeLine.vue'
-import { dentro, ingrandisci, intorno, passoTacche, sposta } from '../src/tempo'
+import { parseExplore } from '../src/api'
+import { aperto, conEstremo, dentro, ingrandisci, intorno, passoTacche, sposta } from '../src/tempo'
 
 const arco = { da: 900, a: 1400 }
 
@@ -27,6 +28,17 @@ describe('Finestra di anni', () => {
     expect(intorno({ da: 901, a: 901 }, arco)).toEqual({ da: 900, a: 904 })
     expect(dentro({ da: 1000, a: 1300 }, { da: 1250, a: 1252 })).toEqual({ da: 1250, a: 1252 })
     expect([1.5, 4, 9, 25, 60].map(p => passoTacche(p))).toEqual([50, 20, 5, 2, 1])
+  })
+})
+
+describe('Periodo: le due caselle (REQ-UI-65)', () => {
+  it('REQ-UI-65 una casella vuota non mette limiti; un estremo che scavalca l\'altro se lo porta dietro', () => {
+    expect(conEstremo({ dal: null, al: null }, 'al', 1250)).toEqual({ dal: null, al: 1250 })
+    expect(conEstremo({ dal: 1240, al: 1250 }, 'al', null)).toEqual({ dal: 1240, al: null })
+    expect(conEstremo({ dal: 1240, al: 1250 }, 'dal', 1260)).toEqual({ dal: 1260, al: 1260 })
+    expect(conEstremo({ dal: 1240, al: 1250 }, 'al', 1200)).toEqual({ dal: 1200, al: 1200 })
+    expect(aperto({ da: 900, a: 1300 }, { da: 900, a: 1400 })).toEqual({ dal: null, al: 1300 })
+    expect(parseExplore({ dal: '1250', al: '1200' })).toMatchObject({ dal: 1200, al: 1250 })
   })
 })
 
@@ -90,28 +102,46 @@ describe('Linea del tempo: zoom', () => {
     expect(w.emitted('period')!.at(-1)).toEqual([1000, 1000])      // senza trascinare, il clic sceglie l'anno
   })
 
-  it('REQ-ANA-31 striscia d\'insieme: i bordi stringono la finestra, il centro la sposta, da sola ne apre una', async () => {
+  it('REQ-UI-65 striscia d\'insieme: le maniglie sono gli estremi del periodo, il centro lo sposta, fuori se ne traccia uno', async () => {
     const w = monta()
     const s = w.find('svg.insieme')
     const trascina = async (da: number, a: number) => {
       await s.trigger('pointerdown', { clientX: da, button: 0 }); await s.trigger('pointermove', { clientX: a }); await s.trigger('pointerup')
+      const [dal, al] = w.emitted('period')!.at(-1) as [number | null, number | null]
+      await w.setProps({ dal, al })
+      return [dal, al]
     }
-    await trascina(28, px(1100))
-    expect(vista(w)).toEqual([1100, 1400])
-    await trascina(872, px(1300))
-    expect(vista(w)).toEqual([1100, 1300])
-    await trascina(px(1200), px(1150))
-    expect(vista(w)).toEqual([1050, 1250])
-    await s.trigger('dblclick')
+    expect(await trascina(872, px(1300))).toEqual([null, 1300])                  // solo la fine: l'inizio resta senza limite
+    expect(w.find('.letto').text()).toContain('periodo scelto fino al 1300')
+    expect(w.emitted('anteprima')).toEqual([[{ dal: null, al: 1300 }], [null]])  // le caselle lo scrivono mentre si trascina
+    expect(await trascina(28, px(1100))).toEqual([1100, 1300])
+    expect(await trascina(px(1200), px(1150))).toEqual([1050, 1250])
+    expect(await trascina(px(1050) - 1, px(1300))).toEqual([1250, 1250])         // non scavalca l'altra maniglia
+    expect(await trascina(px(1000), px(1020))).toEqual([1000, 1020])             // fuori dal periodo: uno nuovo
+    expect(await trascina(px(1020), px(1400))).toEqual([1000, null])
+    expect(w.find('.letto').text()).toContain('periodo scelto dal 1000 in poi')
+    expect(await trascina(px(1000) - 1, px(900))).toEqual([null, null])          // tutte e due ai bordi: nessun periodo
     expect(vista(w)).toEqual([900, 1400])
-    await trascina(px(1200), px(1260))
-    expect(vista(w)).toEqual([1200, 1260])
-    expect(w.emitted('period')).toBeUndefined()
-    // stringere la finestra non cambia la rete: il passo per farlo è scritto accanto
+    const quanti = w.emitted('period')!.length
+    await s.trigger('pointerdown', { clientX: px(1200), button: 0 }); await s.trigger('pointerup')
+    expect(w.emitted('period')).toHaveLength(quanti)                             // un tocco non sceglie niente
+  })
+
+  it('REQ-UI-65 con la linea ingrandita: «Usa questi anni», un estremo scritto fuori vista si raggiunge, un tocco sulla striscia porta lì la vista', async () => {
+    const w = monta({ dal: 1200, al: 1250 })
+    await bottone(w, 'Ingrandisci sul periodo').trigger('click')
     await w.find('.usa-vista button, button.usa-vista').trigger('click')
-    expect(w.emitted('period')).toEqual([[1200, 1260]])
-    await w.setProps({ dal: 1200, al: 1260 })
+    expect(w.emitted('period')).toEqual([[1192, 1258]])
+    await w.setProps({ dal: 1192, al: 1258 })
     expect(w.find('.usa-vista').exists()).toBe(false)
+    await w.setProps({ dal: 1192, al: 1300 })
+    expect(vista(w)[1]).toBeGreaterThanOrEqual(1300)
+    const [da, a] = vista(w)
+    const s = w.find('svg.insieme')
+    await s.trigger('pointerdown', { clientX: px(1000), button: 0 }); await s.trigger('pointerup')
+    expect(vista(w)[1] - vista(w)[0]).toBe(a - da)
+    expect(vista(w)[0]).toBeLessThan(1000)
+    expect(w.emitted('period')).toHaveLength(1)
   })
 
   it('REQ-ANA-31 le altezze si misurano sugli anni in vista', async () => {
