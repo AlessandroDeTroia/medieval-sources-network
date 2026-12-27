@@ -82,6 +82,9 @@ a:hover { text-decoration: underline; }
 :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; border-radius: 2px; }
 code, pre { font-family: var(--font-data); font-size: .86em; }
 img, svg, canvas { max-width: 100%; }
+/* le icone hanno una misura loro: con max-width in percentuale, dentro un pulsante flessibile e senza testo visibile,
+   Safari e altri browser le riducevano a zero e le schede dell'Amministrazione sul telefono restavano vuote (REQ-UI-68) */
+svg.lucide { max-width: none; flex: none; }
 
 .attribution { background: var(--band); color: var(--band-ink); font-size: .82rem; padding: .35rem 1rem; text-align: center; }
 .attribution a { color: var(--band-link); }
@@ -204,6 +207,8 @@ button:disabled { opacity: .5; cursor: default; }
     background: var(--surface); border-top: 1px solid var(--line); padding: .15rem 0 calc(.15rem + env(safe-area-inset-bottom)); }
   nav.principale a { border-bottom: 0; border-top: 3px solid transparent; border-radius: 0; flex: 1; min-width: 0; }
   nav.principale a.attiva { border-top-color: var(--rubric); }
+  /* il numero sta sull'angolo dell'icona, senza coprirla né uscire dallo schermo */
+  .contatore-voce { top: -8px; right: auto; left: 12px; min-width: .95rem; height: .95rem; padding: 0 .15rem; font-size: .6rem; line-height: .95rem; }
   body { padding-bottom: 3.6rem; --sotto: calc(3.6rem + env(safe-area-inset-bottom)); }
 }
 /* testo per i lettori di schermo, nascosto alla vista */

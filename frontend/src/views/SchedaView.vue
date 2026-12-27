@@ -581,6 +581,7 @@ const gruppiVicini = computed<{ titolo: string; voci: VicinoScheda[]; classe: st
 .schede button { display: inline-flex; align-items: center; gap: .35rem; border: 0; border-bottom: 3px solid transparent; background: transparent;
   color: var(--muted); padding: .5rem .8rem; font: inherit; cursor: pointer; white-space: nowrap; }
 .schede button[aria-selected='true'] { color: var(--ink); border-bottom-color: var(--rubric); font-weight: 700; }
+.schede button { flex: none; }
 .schede button:hover { color: var(--ink); }
 .schede .n { font-family: var(--font-data); font-size: .75rem; background: var(--highlight); border-radius: 999px; padding: 0 .4rem; }
 .pannello { padding-top: .9rem; }
