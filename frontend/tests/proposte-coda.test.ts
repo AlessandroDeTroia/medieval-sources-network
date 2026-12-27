@@ -797,3 +797,21 @@ describe('REQ-ARR-11 una menzione tra schede omonime', () => {
     expect(altra.wrapper.find('.omonime').exists()).toBe(false)
   })
 })
+
+describe('REQ-ARR-36 una citazione con il tipo sbagliato', () => {
+  it('REQ-ARR-36 dice che cosa indica il nome, con le prove e Wikidata', async () => {
+    if (CITAZIONE.tipo !== 'citazione') throw new Error('serve una citazione')
+    const avviso: api.TipoDellaCitazione = {
+      codice: 'tipo-citazioni', livello: 'info', messaggio: '', modulo: 'tipo-citazioni 0.1', certezza: 'high', tipo: 'group',
+      prove: ['desinenza del plurale «-orum»'], wikidata: [{ id: 'Q142', scheda: 'Francia', tipo: 'place' }],
+    }
+    const voce: api.VoceCoda = { ...CITAZIONE, avvisi: [], dettaglio: { ...CITAZIONE.dettaglio, avvisi: [avviso], entita: null, entita_scheda: null, nuova_label: 'Francesi', nuova_kind: 'group' } }
+    const { wrapper } = await monta(VoceProposta, { voce, amministratore: true })
+    const fatti = wrapper.find('.fatti').text()
+    expect(fatti).toContain('un popolo o un gruppo · certezza alta')
+    expect(fatti).toContain('desinenza del plurale «-orum»')
+    expect(fatti).toContain('Francesi (gruppo)')
+    const collegamento = wrapper.find('.fatti a[href*="Q142"]')
+    expect(collegamento.attributes('target')).toBe('_blank')
+  })
+})

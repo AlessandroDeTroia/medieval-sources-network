@@ -1075,6 +1075,11 @@ export interface SceltaTraOmonime extends AvvisoCitazione {
   codice: 'disambiguazione'; modulo: string; certezza: string; probabilita: number; nessuna: number
   candidate: { id: number; label: string; probabilita: number; prove: { nome: string; valore: string; peso: number }[] }[]
 }
+/** Perché una citazione indica un gruppo, un luogo o una persona, dal modulo «tipo-citazioni» (REQ-ARR-36). */
+export interface TipoDellaCitazione extends AvvisoCitazione {
+  codice: 'tipo-citazioni'; modulo: string; certezza: string; tipo: string; prove: string[]
+  wikidata: { id: string; scheda: string; tipo: string }[]
+}
 /** Proposta di marcatura su un passo (REQ-MOD-13): un tratto del testo e la scheda, esistente o nuova, a cui ricondurlo. */
 export interface PropostaCitazione {
   id: number; autore_nome: string; mia: boolean; versione: number; fonte: string; documento: number | null; documento_xml_id: string

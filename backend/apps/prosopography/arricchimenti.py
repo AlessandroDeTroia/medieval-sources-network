@@ -109,6 +109,11 @@ def _disambiguazione(lavoro: Arricchimento) -> dict:
     return disambigua(lavoro)
 
 
+def _tipo_citazioni(lavoro: Arricchimento) -> dict:
+    from apps.sources.tipo_citazioni import controlla
+    return controlla(lavoro)
+
+
 # I gruppi compaiono nell'ordine in cui conviene avviarli, e così i moduli dentro ciascuno
 UNA_FONTE, TUTTE, PERSONE, LUOGHI = ("Una fonte alla volta", "Tutte le fonti insieme", "Persone, da archivi esterni",
                                      "Luoghi, da archivi esterni")
@@ -140,6 +145,16 @@ MODULI: dict[str, Modulo] = {m.nome: m for m in [
            "confronto della fonte con le schede, quando le schede doppie sono già unite.",
            _disambiguazione, parametri=(Parametro("fonte", "fonte", "Fonte"),), documentazione="docs/disambiguazione.md",
            gruppo=UNA_FONTE, breve="Tra schede con lo stesso nome, propone quella giusta per ogni menzione.",
+           produce="proposte"),
+    Modulo("tipo-citazioni", "Gruppi, luoghi e persone nelle citazioni",
+           "Guarda ogni citazione della fonte e dice se indica un popolo, un luogo o una persona: «Gallicorum» sono i "
+           "Francesi, «Francie» è la Francia, anche quando l'edizione li marca tutti e due come il luogo. Usa la forma "
+           "latina, le parole vicine e l'identificativo Wikidata della scheda, che dice che cosa è e come si chiamano "
+           "gli abitanti. Ogni correzione è una proposta su una citazione sola, da decidere in Amministrazione → "
+           "Proposte; se la scheda del gruppo non c'è, nasce con la prima accettata. I titoli («rex Francorum») "
+           "restano come sono.",
+           _tipo_citazioni, parametri=(Parametro("fonte", "fonte", "Fonte"),), documentazione="docs/tipo-citazioni.md",
+           gruppo=UNA_FONTE, breve="Trova i popoli marcati come luoghi, e il contrario, citazione per citazione.",
            produce="proposte"),
     Modulo("relazioni-formule", "Relazioni dalle formule",
            "Parentele, uffici e signorie, origine, possesso e presenza nei luoghi, titoli delle persone, atti con luogo "
