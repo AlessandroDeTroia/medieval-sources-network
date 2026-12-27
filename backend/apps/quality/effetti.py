@@ -70,33 +70,51 @@ SPIEGAZIONI_SCHEDE = {
 
 def oggetto(a: Anomaly) -> dict:
     """Che cosa indica l'anomalia: ``{"tipo": scheda | coppia | documento | fattoide | nessuno, "ids": [...]}``."""
+    return oggetti([a])[0]
+
+
+def oggetti(anomalie: list[Anomaly]) -> list[dict]:
+    """Che cosa indica ciascuna anomalia, nello stesso ordine. Le letture sono sempre le stesse poche, quante che siano le
+    anomalie: con una lettura per anomalia l'elenco verso Textor superava il tempo massimo di una richiesta."""
     from apps.prosopography.models import Entity, ExternalId
     from apps.sources.models import Document
-    t = (a.target or "").strip()
-    if m := _FATTOIDE.match(t):
-        return {"tipo": "fattoide", "ids": [int(m.group(1))]}
-    if t.startswith(("rete-", "schema:", "voce:")):
-        return {"tipo": "nessuno", "ids": []}
-    ids: list[int] = []
-    for m in _ENTITA.finditer(t):
-        ids += [int(x) for x in m.groups() if x]
-    if not ids:
-        parti = [p.strip() for p in t.split(",") if p.strip()]
-        trovate = dict(ExternalId.objects.filter(scheme="source", value__in=parti).values_list("value", "entity_id"))
-        ids = [trovate[p] for p in parti if p in trovate]
-    ids = [i for i in dict.fromkeys(ids) if Entity.objects.filter(pk=i).exists()]
-    if len(ids) == 1:
-        return {"tipo": "scheda", "ids": ids}
-    if len(ids) == 2:
-        return {"tipo": "coppia", "ids": ids}
-    if ids:
-        return {"tipo": "nessuno", "ids": ids}               # tre o più schede: si guarda, si decide scheda per scheda
-    if a.version_id and t:
-        doc = (Document.objects.filter(version_id=a.version_id).filter(Q(xml_id=t) | Q(segments__division=t))
-               .distinct().first())
-        if doc:
-            return {"tipo": "documento", "ids": [doc.pk]}
-    return {"tipo": "nessuno", "ids": []}
+    esiti: list[dict | None] = [None] * len(anomalie)
+    citate: dict[int, list[int]] = {}
+    parti: dict[int, list[str]] = {}
+    for i, a in enumerate(anomalie):
+        t = (a.target or "").strip()
+        if m := _FATTOIDE.match(t):
+            esiti[i] = {"tipo": "fattoide", "ids": [int(m.group(1))]}
+        elif t.startswith(("rete-", "schema:", "voce:")):
+            esiti[i] = {"tipo": "nessuno", "ids": []}
+        else:
+            citate[i] = [int(x) for m in _ENTITA.finditer(t) for x in m.groups() if x]
+            if not citate[i]:
+                parti[i] = [p.strip() for p in t.split(",") if p.strip()]
+    if chiavi := {p for x in parti.values() for p in x}:
+        trovate = dict(ExternalId.objects.filter(scheme="source", value__in=chiavi).values_list("value", "entity_id"))
+        for i, x in parti.items():
+            citate[i] = [trovate[p] for p in x if p in trovate]
+    tutte = {e for x in citate.values() for e in x}
+    esistono = set(Entity.objects.filter(pk__in=tutte).values_list("pk", flat=True)) if tutte else set()
+    da_cercare: dict[int, set[str]] = {}                       # versione -> documenti o partizioni da riconoscere
+    for i, x in citate.items():
+        ids = [e for e in dict.fromkeys(x) if e in esistono]
+        if ids:                                 # tre o più schede: si guarda, si decide scheda per scheda
+            esiti[i] = {"tipo": {1: "scheda", 2: "coppia"}.get(len(ids), "nessuno"), "ids": ids}
+        elif anomalie[i].version_id and (t := (anomalie[i].target or "").strip()):
+            da_cercare.setdefault(anomalie[i].version_id, set()).add(t)
+    documenti: dict[tuple[int, str], int] = {}
+    for v, nomi in da_cercare.items():
+        trovati = [*Document.objects.filter(version=v, xml_id__in=nomi).values_list("xml_id", "pk"),
+                   *Document.objects.filter(version=v, segments__division__in=nomi).values_list("segments__division", "pk").distinct()]
+        for nome, pk in trovati:
+            documenti[v, nome] = min(pk, documenti.get((v, nome), pk))
+    for i, a in enumerate(anomalie):
+        if esiti[i] is None:
+            doc = documenti.get((a.version_id, (a.target or "").strip()))
+            esiti[i] = {"tipo": "documento", "ids": [doc]} if doc else {"tipo": "nessuno", "ids": []}
+    return esiti
 
 
 def _dalla_fonte(chiavi: list[str]) -> dict:

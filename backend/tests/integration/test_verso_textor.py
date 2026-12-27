@@ -438,3 +438,27 @@ def test_mostra_la_forma_della_risposta_senza_chiave_ne_testi(decise, amministra
     assert [r[2] for r in textor.richieste][1:] == [{"ext": "msn-0a1b"}, {"id": "msn-0a1b"}, {"id": "7"}]
     assert {r[0] for r in textor.richieste} == {"GET"}
     assert VoceTextor.objects.get().esito == "" and InvioTextor.objects.get().risposta_stato is None
+
+
+@pytest.mark.req("REQ-CON-11", "REQ-ARR-06")
+def test_le_letture_non_crescono_con_le_segnalazioni_riviste(decise, client_amministratore, textor, django_assert_max_num_queries):
+    """Con una lettura per segnalazione l'elenco superava il tempo massimo di una richiesta e la pagina restava su «Carico…»."""
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+    from apps.quality.models import Anomaly
+    v = decise["rex"].segment.document.version
+    doc = decise["rex"].segment.document.xml_id
+
+    def riviste(quante, da=0):
+        Anomaly.objects.bulk_create([Anomaly(
+            version=v, code="PROVA", rule=regola, severity="bassa", target=indica, message=f"caso {i}", decision=decisione,
+            decision_status=Anomaly.DecisionStatus.REVIEWED) for i in range(da, da + quante) for regola, indica, decisione in (
+                ("riferimento_rotto", "cronaca-prova#persona-3", Anomaly.Decision.ACCEPT),
+                ("indizione_discordante", doc, Anomaly.Decision.REJECT))])
+    filtro = {"origine": "anomalia", "quante": 1}
+    riviste(1)
+    with CaptureQueriesContext(connection) as poche:
+        assert client_amministratore.get(LISTA, filtro).json()["totale"] >= 2
+    riviste(30, da=1)
+    with django_assert_max_num_queries(len(poche)):
+        assert client_amministratore.get(LISTA, filtro).json()["totale"] >= 62

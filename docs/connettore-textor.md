@@ -240,6 +240,9 @@ lento, la pagina poteva superare il tempo massimo di una richiesta (120 secondi)
 citazione di una riga si cerca solo quando la riga si mostra o si invia. I tipi che vengono dalle correzioni per i curatori
 si leggono edizione per edizione: su 20 edizioni sintetiche con 24.000 schede e 120.000 menzioni l'elenco passa da 0,13 a
 1,6 s (26 dicembre 2026, base di prova).
+Le segnalazioni riviste si leggono insieme e non una alla volta: con 80 edizioni sintetiche, 48.000 schede e 3.200
+segnalazioni riviste l'elenco passa da 31 a circa 7 s (27 dicembre 2026, base di prova). Prima bastavano molte segnalazioni
+riviste per superare i 120 secondi su un server più lento.
 
 ### L'esito delle proposte (REQ-CON-13)
 
