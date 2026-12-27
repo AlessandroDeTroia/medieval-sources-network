@@ -58,7 +58,7 @@ contratti e capaci di nascondere il resto della società contadina
 ([Boulet et al. 2008](https://arxiv.org/abs/0801.0848)). Nei registri angioini il caso corrispondente è il re con i suoi
 ufficiali. Toglierli può essere utile, ma è una scelta di chi analizza e va vista.
 
-→ REQ-RET-13 (nuovo).
+→ REQ-RET-13 (nuovo; realizzato: [presenze-ufficio.md](presenze-ufficio.md)).
 
 ### La rete trova gli errori della base di dati
 

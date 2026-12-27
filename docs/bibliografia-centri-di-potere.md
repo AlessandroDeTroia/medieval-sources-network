@@ -341,7 +341,7 @@ esso è nota solo la scheda bibliografica.
 | 1. Confine dichiarato | REQ-ANA-09, REQ-RET-06; chi ha prodotto la fonte: REQ-CON-16 | ambito e parametri realizzati, il resto previsto |
 | 2. Tasso di ricorrenza | REQ-ANA-39 | previsto; senza soglia fissa |
 | 3. Classifiche per tipo di nodo | REQ-ANA-10, REQ-ANA-27 | filtro realizzato, fasce e gruppi previsti |
-| 4. Semi della fonte | REQ-RET-13 | previsto |
+| 4. Semi della fonte | REQ-RET-13 | implementato ([presenze-ufficio.md](presenze-ufficio.md)) |
 | 5. Varianti di nome | REQ-VAL-22, REQ-VAL-51 | realizzato |
 | 6. Ruoli come archi | REQ-ARR-12, REQ-RET-02, REQ-ANA-16 | livelli realizzati, ruoli in parte |
 | 7. Rimozione simulata | REQ-ANA-19, REQ-SIM-02 | una persona alla volta realizzata, il resto previsto |

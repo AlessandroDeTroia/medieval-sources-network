@@ -1180,6 +1180,18 @@ def explore_documentation(request):
 
 @api_view(["GET"])
 @permission_classes([permissions.AllowAny])
+def explore_office(request):
+    """Le presenze d'ufficio (REQ-RET-13): chi compare negli atti per la sua funzione, da quale ruolo o frequenza lo si
+    riconosce, e la rete con e senza di loro. Parametri di ``explore``."""
+    from apps.networks.ufficio import confronto
+    try:
+        return Response(confronto(request.query_params, request.user))
+    except exploration.ScopeError as exc:
+        return Response({"errore": messaggio(exc)}, status=400)
+
+
+@api_view(["GET"])
+@permission_classes([permissions.AllowAny])
 def explore_pair(request):
     """Le prove di un legame di co-presenza (REQ-ANA-17): i passi in cui le schede ``a`` e ``b`` sono citate nella
     stessa unità, con l'ambito, il periodo e la vista di Esplora."""

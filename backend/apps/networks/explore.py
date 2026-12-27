@@ -22,6 +22,7 @@ from django.db.models import Count, Max, Min, Q
 
 from apps.factoids.models import Mention, Provenance
 from apps.networks.models import NetworkSpec
+from apps.networks.ufficio import MAX_A_MANO, SENZA as SENZA_UFFICIO
 from apps.networks.vita import MODI as MODI_VITA, riassunto as riassunto_vita, vite
 from apps.prosopography.vista import Vista
 from apps.networks.services import aoristic_weight, analyse, collect_units, period_bounds
@@ -94,6 +95,12 @@ def parse(query, utente=None) -> dict:
     vita = str(query.get("vita") or "").strip()
     if vita and vita not in MODI_VITA:
         raise ScopeError(f"«vita» vuole {' o '.join(MODI_VITA)}")
+    ufficio = str(query.get("ufficio") or "").strip()
+    if ufficio not in ("", SENZA_UFFICIO):
+        raise ScopeError(f"«ufficio» vuole {SENZA_UFFICIO}")
+    a_mano = {k: ints(k) for k in ("ufficio_tieni", "ufficio_togli")}
+    if max(map(len, a_mano.values())) > MAX_A_MANO:
+        raise ScopeError(f"al massimo {MAX_A_MANO} persone da tenere o da togliere a mano")
     from apps.networks import durata, livelli
     try:
         strati = livelli.leggi(query)               # livelli semantici accesi sopra la co-presenza (REQ-ANA-15)
@@ -115,6 +122,8 @@ def parse(query, utente=None) -> dict:
         "concordanze": "separate" if str(query.get("concordanze", "")) == "separate" else "unite",
         # solo chi poteva essere in vita, dalle date di Wikidata (REQ-ANA-35): «possibili» tiene chi non ha date
         "vita": vita,
+        # senza chi compare negli atti per la sua funzione (REQ-RET-13), con le persone da tenere e da togliere a mano
+        "ufficio": ufficio, **a_mano,
         "dal": year("dal"), "al": year("al"),
         # una persona resta un numero, come nelle reti salvate prima: stessa combinazione, stessa impronta
         "persona": (persone[0] if len(persone) == 1 else persone) or None, "raggio": radius,
@@ -154,7 +163,8 @@ def spec_for(p: dict, name: str = "Esplorazione") -> NetworkSpec:
         filters["vita"] = p["vita"]                 # solo se chiesto: le impronte di prima restano
     filters["ambito"] = {k: p[k] for k in SCOPE_KEYS if p[k]}       # nell'impronta: stessa rete, stesso ambito
     filters.update(p["vista"].filtri())                              # decisioni personali: nell'impronta anche loro
-    from apps.networks import durata, livelli
+    from apps.networks import durata, livelli, ufficio
+    filters.update(ufficio.filtri(p))                                # chi è tolto, per numero: nell'impronta anche lui
     filters.update(durata.filtri(p))                                 # quanto durano i legami, se il periodo li conta
     filters.update(livelli.filtri(p))                                # livelli accesi: vuoto con la sola co-presenza
     return NetworkSpec(name=name, unit=p["unita"], kinds=p["tipi"], include_inferred=p["inferenze"], filters=filters)
@@ -319,7 +329,7 @@ def person_timeline(versions, p: dict) -> list[dict]:
 # ------------------------------------------------------------------ esplorazione
 def _chiave(p: dict, versions) -> dict:
     """Ciò che determina un'esplorazione: parametri, versioni in uso e decisioni della vista (REQ-NF-06)."""
-    return {**{k: v for k, v in p.items() if k != "vista"}, "versioni": sorted((v.pk, v.sha256) for v in versions),
+    return {**{k: v for k, v in p.items() if k != "vista" and not k.startswith("_")}, "versioni": sorted((v.pk, v.sha256) for v in versions),
             "vista": None if p["vista"].vuota else p["vista"].impronta()}
 
 
@@ -353,6 +363,7 @@ def _livelli_disponibili(versions, p: dict, raccolta=None) -> list[dict]:
     chiave = {"versioni": sorted((v.pk, v.sha256) for v in versions), "tipi": p["tipi"], "inferenze": p["inferenze"],
               "dal": p["dal"], "al": p["al"], "ambito": bool(spec.filters.get("ambito")), "vita": p["vita"],
               "durate": p["durate"], "formato": 3,                  # 3: con la durata dei legami
+              "ufficio": spec.filters.get("ufficio"),
               "vista": None if p["vista"].vuota else p["vista"].impronta()}
 
     def conta():
@@ -363,7 +374,7 @@ def _livelli_disponibili(versions, p: dict, raccolta=None) -> list[dict]:
 
 
 def _explore(p: dict, versions) -> dict:
-    from apps.networks import durata, livelli
+    from apps.networks import durata, livelli, ufficio
     from apps.networks.luoghi import legami_luoghi
     spec = spec_for(p)
     u = collect_units(versions, spec.kinds, spec.unit, spec.include_inferred, spec.filters)
@@ -387,13 +398,14 @@ def _explore(p: dict, versions) -> dict:
         **result,
         "ambito": {k: p[k] for k in SCOPE_KEYS},
         "filtri": {k: p[k] for k in ("tipi", "unita", "inferenze", "dal", "al", "persona", "persone", "raggio", "date",
-                                     "concordanze", "limite", "livelli", "copresenza", "pesi", "relazioni", "vita")},
+                                     "concordanze", "limite", "livelli", "copresenza", "pesi", "relazioni", "vita", "ufficio", "ufficio_tieni", "ufficio_togli")},
         "disponibili": _faccette(versions, p),
         "esclusi": {"documenti_non_datati": len(u.excluded["non_datati"]),
                     "documenti_fuori_periodo": len(u.excluded["fuori_periodo"]),
                     "periodo": period_bounds(spec.filters) is not None},
         "date": date_usate(u, p),
         "vita": riassunto_vita(u.vita, p["vista"], result["nodes"], set(u.counts) | in_rete),
+        "ufficio": ufficio.riassunto(p),
         "persona": persone[0] if persone else None,      # la prima, per chi legge ancora un solo campo
         "persone": persone,
         "persona_nel_tempo": person_timeline(versions, p),

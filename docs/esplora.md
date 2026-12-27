@@ -172,6 +172,12 @@ cambia ambito. L'indirizzo registra `inferenze=1`, quindi la combinazione citata
 Accanto al periodo, «+ solo persone in vita» toglie chi, secondo le date di Wikidata, non era in vita negli anni scelti.
 È spenta all'inizio e chi non ha date resta (`docs/persone-in-vita.md`, REQ-ANA-35).
 
+## Senza presenze d'ufficio
+
+«+ senza presenze d'ufficio» toglie sovrani, notai, giudici e cancellieri che compaiono negli atti per la loro funzione. È
+spento all'inizio; chi esce è nominato e la modalità avanzata dà i motivi, permette di tenerlo e confronta la rete con e senza
+(`docs/presenze-ufficio.md`, REQ-RET-13).
+
 ## Mappa dei luoghi
 
 I luoghi georeferenziati stanno su una mappa Leaflet. L'area di ogni cerchio è proporzionale al peso del luogo rispetto
