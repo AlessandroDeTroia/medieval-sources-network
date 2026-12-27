@@ -7,11 +7,8 @@ nelle citazioni di Esplora è quella di [CITATION.cff](CITATION.cff). Lo stato d
 
 ## Dopo la 0.5.0
 
-<<<<<<< Updated upstream
 - Tutti i moduli di arricchimento tengono conto delle decisioni già prese, delle unioni e delle divisioni: un'unione rifiutata, una separazione, un tipo scelto a mano o una citazione rivista valgono anche dopo che una scheda è stata ricondotta a un'altra. Le proposte dei moduli che una decisione ha superato escono da sole dalla casella; quelle scritte da una persona restano. Si ripropone solo ciò che cambia nel testo di una versione nuova ([docs/decisioni-e-moduli.md](docs/decisioni-e-moduli.md)). La base di dati non cambia; basta ricostruire il backend.
-=======
 - Amministrazione sul telefono: le schede si vedono tutte, con icona e nome, su più righe. In alcuni browser le icone si riducevano a niente e la fila restava vuota. Il numero delle proposte nella barra in basso non copre più l'ingranaggio. Basta ricostruire l'interfaccia.
->>>>>>> Stashed changes
 - Esplora torna a disegnare la rete quando tra le schede ci sono parentele di persone vissute avanti Cristo: la durata dei legami si fermava sugli anni negativi di Wikidata, con un errore 500 anche senza periodo. Basta ricostruire il backend; la base di dati non cambia.
 - Pagina «Suggerimenti», aperta a tutti: si scrive a chi cura il portale con nome, cognome, indirizzo email e, se si vuole, istituto. Una protezione antispam senza immagini da riconoscere né servizi esterni ferma gli invii automatici. Gli amministratori ricevono una notifica e li leggono in Amministrazione → Suggerimenti ([docs/suggerimenti.md](docs/suggerimenti.md)). La base di dati va migrata; interfaccia e backend vanno ricostruiti insieme.
 - Esplora, periodo: le due caselle e la linea del tempo sono la stessa scelta. Le maniglie della striscia in basso sono l'inizio e la fine del periodo e scrivono gli anni nelle caselle, e viceversa. Una casella vuota non mette limiti da quel lato. Dove quasi tutti i documenti hanno solo una data ereditata, il periodo comprende anche quelli, con un avviso: prima restava un solo nodo.
