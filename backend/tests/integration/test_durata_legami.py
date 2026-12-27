@@ -6,13 +6,14 @@ from datetime import date
 
 import pytest
 from django.http import QueryDict
+from django.utils import timezone
 
 from apps.factoids.models import DateOrigine, Factoid, Mention, Provenance, ReviewStatus
 from apps.factoids.multilivello import valuta
 from apps.factoids.relazioni import assicura_vocabolario
 from apps.networks import explore, livelli
 from apps.networks.services import compute
-from apps.prosopography.models import Entity
+from apps.prosopography.models import DatoEsterno, Entity
 from rfm import relazioni
 from tests.integration.test_persone_in_vita import atti, data_esterna, legami, nomi  # noqa: F401
 
@@ -160,3 +161,23 @@ def test_impronte_di_prima_e_reti_salvate(atti):  # noqa: F811
     del spec.filters["durate"]
     spec.save()
     assert compute(spec, versioni).edges == []
+
+
+def test_le_parentele_avanti_cristo_non_fermano_esplora(atti):  # noqa: F811
+    """Le cronache citano anche gli antichi: Wikidata dà loro anni negativi, che le date di Python non hanno."""
+    antichi = {}
+    for nome, nascita, morte in (("Cesare", -100, -44), ("Ottaviano", -63, 14), ("Azia", -85, -43)):
+        e = antichi[nome] = Entity.objects.create(kind="person", label=nome)
+        data_esterna(e, "nascita", nascita, nascita)
+        data_esterna(e, "morte", morte, morte)
+        Mention.objects.create(segment=atti["segmenti"][0], entity=e, start=0, end=4, surface="Cesa", provenance=Provenance.EDITION)
+    DatoEsterno.objects.create(entita=antichi["Ottaviano"], oggetto=antichi["Azia"], elemento="Q0", letto_il=timezone.now(),
+                               tipo=DatoEsterno.Tipo.PARENTELA, rapporto="madre", stato=DatoEsterno.Stato.ACCETTATO)
+    DatoEsterno.objects.create(entita=antichi["Cesare"], oggetto=antichi["Ottaviano"], elemento="Q0", letto_il=timezone.now(),
+                               tipo=DatoEsterno.Tipo.PARENTELA, rapporto="figlio o figlia", stato=DatoEsterno.Stato.ACCETTATO)
+    coppia = frozenset(("Ottaviano", "Azia"))
+    assert esplora("")["nodes"]                                                # senza livelli né periodo: la pagina che si apre
+    parentela = "livelli=parentela&copresenza=0"
+    assert legami(esplora(parentela))[coppia] == 1
+    assert legami(esplora(parentela + "&vita=possibili"))[coppia] == 1          # senza periodo non c'è con che confrontare
+    assert legami(esplora(parentela + "&dal=1240&al=1250")) == {}

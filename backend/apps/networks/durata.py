@@ -80,6 +80,15 @@ def prolunga(giorno: date | None, anni: int) -> date | None:
     return date(giorno.year + anni - 1, 12, 31) if giorno is not None and anni > 1 else giorno
 
 
+def _giorni(da: int, a: int) -> tuple[date | None, date | None]:
+    """Il primo e l'ultimo giorno degli anni ``da``–``a``. Gli anni avanti Cristo, che le cronache portano con gli antichi
+    e Wikidata scrive negativi, non hanno una data in Python: un legame tutto prima dell'anno 1 resta senza giorni (gli
+    anni veri stanno nella ``Durata``), uno a cavallo comincia dall'anno 1."""
+    if a < 1:
+        return None, None
+    return date(max(da, 1), 1, 1), date(a, 12, 31)
+
+
 @dataclass(frozen=True)
 class Quando:
     """Gli anni in cui un legame conta e, se il periodo lo lascia fuori, perché."""
@@ -141,7 +150,7 @@ class Tempo:
         if d is None:
             return Quando(None, regole.SENZA_DATA if self.periodo else None)
         motivo = d.fuori(*self.anni) if self.anni else None
-        return Quando(d, motivo, date(d.primo, 1, 1), date(d.fino, 12, 31))
+        return Quando(d, motivo, *_giorni(d.primo, d.fino))
 
     def di_un_fatto(self, tipo: str, a: int, b: int, persone, simmetrico: bool, origine: str,
                     nb: date | None, na: date | None) -> Quando:

@@ -64,6 +64,8 @@ Con un periodo e un livello acceso le regole usate stanno nei filtri della rete 
 - Un ufficio attestato nel 1240 e nel 1244 non risulta nel 1242, se non si cambia la regola.
 - «Rete o documentazione» conta sempre un anno per atto.
 - I file esportati non riportano ancora gli anni di ogni legame.
+- Gli anni avanti Cristo sono numeri negativi, come in Wikidata. Un legame finito prima dell'anno 1 non entra in nessun
+  periodo; senza un periodo resta, anche con «solo persone in vita», perché non c'è con che confrontarlo.
 
 ## Codice e prove
 
