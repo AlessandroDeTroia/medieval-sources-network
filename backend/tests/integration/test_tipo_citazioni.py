@@ -155,3 +155,40 @@ def test_dal_pannello(fonte, saba, client_amministratore, client_studioso):
     r = client_amministratore.post("/api/arricchimenti/", {"modulo": "tipo-citazioni", "fonte": fonte.pk})
     lavoro = Arricchimento.objects.get(pk=r.json()["id"])
     assert lavoro.stato == "finito" and lavoro.esito["proposte"] == 4, lavoro.errore
+
+
+# ------------------------------------------------------------------ la causa, nell'importazione (REQ-ARR-37)
+def _voce(kind, chiave="edizione#greci"):
+    from types import SimpleNamespace
+    return SimpleNamespace(id=chiave, kind=kind, label="Greci (Bizantini)", attrs={},
+                           external_ids=["https://www.wikidata.org/wiki/Q12544"])
+
+
+@pytest.mark.req("REQ-ARR-37")
+@pytest.mark.parametrize("nel_portale,nella_fonte,riusa", [
+    ("place", "group", False), ("group", "place", False), ("person", "group", False), ("place", "person", False),
+    ("place", "place", True), ("group", "group", True), ("institution", "place", True), ("group", "institution", True)])
+def test_lo_stesso_wikidata_non_unisce_tipi_diversi(db, nel_portale, nella_fonte, riusa):
+    from apps.sources.services import _resolve_entity
+    scheda = Entity.objects.create(kind=nel_portale, label="Impero bizantino")
+    voce = _voce(nella_fonte)
+    trovata, nuova = _resolve_entity(voce, "textor", {}, {voce.external_ids[0]: [scheda]}, set())
+    assert nuova is not riusa and (trovata == scheda) is riusa
+    assert trovata.kind == (nel_portale if riusa else nella_fonte)
+
+
+@pytest.mark.req("REQ-ARR-37")
+def test_si_preferisce_la_scheda_dello_stesso_tipo(db):
+    from apps.sources.services import _resolve_entity
+    curia, greci = (Entity.objects.create(kind=k, label=k) for k in ("institution", "group"))
+    voce = _voce("group")
+    assert _resolve_entity(voce, "textor", {}, {voce.external_ids[0]: [curia, greci]}, set()) == (greci, False)
+
+
+@pytest.mark.req("REQ-ARR-37")
+def test_una_rilettura_non_divide_le_schede_gia_unite(db):
+    """La voce della fonte resta legata alla scheda che ha già: si corregge con le proposte, non da sé."""
+    from apps.sources.services import _resolve_entity
+    impero = Entity.objects.create(kind="place", label="Impero bizantino")
+    voce = _voce("group")
+    assert _resolve_entity(voce, "textor", {voce.id: impero}, {voce.external_ids[0]: [impero]}, set()) == (impero, False)
