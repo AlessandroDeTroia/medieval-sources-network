@@ -29,6 +29,7 @@ from apps.networks import explore as esplora
 from apps.networks.services import collect_units, graph_from_units, period_bounds
 from apps.prosopography.models import DatoEsterno, Entity
 from apps.prosopography.schede import id_versioni_in_uso
+from apps.prosopography.vista import Vista
 from apps.sources.models import Segment
 from rfm import azioni
 from rfm import multilivello as mm
@@ -225,9 +226,11 @@ def raccogli(p: dict) -> tuple[list[mm.Legame], dict[int, str], dict, dict]:
     periodo = period_bounds({k: p[k] for k in ("dal", "al") if p[k] is not None})
     fuori = Counter()
     from apps.networks.vita import filtro
-    legami, tipo_scheda = dichiarate(versioni, p["tipi"], p["inferenze"], periodo, p["vista"], p["esterni"],
+    spec = esplora.spec_for(p)
+    vista = Vista.da_filtri(spec.filters)                    # con le presenze d'ufficio tolte, se chiesto (REQ-RET-13)
+    legami, tipo_scheda = dichiarate(versioni, p["tipi"], p["inferenze"], periodo, vista, p["esterni"],
                                      any(p[k] for k in esplora.SCOPE_KEYS), fuori,
-                                     vivi=filtro({"vita": p["vita"]}, p["vista"], periodo), durate=p["durate"])
+                                     vivi=filtro({"vita": p["vita"]}, vista, periodo), durate=p["durate"])
     if p["legami"]:                                          # solo i rapporti attivi, o le sole parentele (REQ-RET-10)
         restano = set(scegli({x.tipo for x in legami}, p["legami"]))
         legami = [x for x in legami if x.tipo in restano]
@@ -235,7 +238,6 @@ def raccogli(p: dict) -> tuple[list[mm.Legame], dict[int, str], dict, dict]:
     unita = None
     pronti: dict = {}
     if p["copresenza"]:
-        spec = esplora.spec_for(p)
         u = collect_units(versioni, p["tipi"], p["unita"], p["inferenze"], spec.filters)
         g = graph_from_units(u)
         g.graph["origini"] = g.graph["tipi"] = {mm.COPRESENZA: g.number_of_edges()} if g.number_of_edges() else {}
@@ -260,7 +262,7 @@ def valuta(query, utente=None) -> dict:
     from apps.networks.cache import memorizza
     p = parametri(query, utente)
     chiave = {**{k: p[k] for k in ("fonti", "portale", "tipo_fonte", "raccolta", "tipi", "unita", "dal", "al",
-                                   "date", "vita", "durate", "legami", "inferenze", "livelli", "relazioni", "esterni", "deduzioni", "copresenza")},
+                                   "date", "vita", "ufficio", "ufficio_tieni", "ufficio_togli", "persone", "durate", "legami", "inferenze", "livelli", "relazioni", "esterni", "deduzioni", "copresenza")},
               "vista": None if p["vista"].vuota else p["vista"].impronta(),
               "versioni": sorted(v.pk for v in esplora.latest_versions(esplora.scope_sources(p))),
               "formato": 5}                                  # 5: con la durata dei legami
@@ -400,7 +402,6 @@ def relazioni(filtri: dict):
     if f := filtri.get("fonte"):
         qs = qs.filter(segment__document__version__source_id=f)
     if e := filtri.get("entita"):
-        from apps.prosopography.vista import Vista
         try:
             uno = Vista.comune().alias({int(e)})            # anche le schede ricondotte a questa
             altro = Vista.comune().alias({int(filtri["con"])}) if filtri.get("con") else None

@@ -3,7 +3,7 @@ from django.contrib import admin
 from django.urls import include, path
 
 from config.accesso import accedi, esci, sessione
-from config.api import (explore, explore_documentation, explore_export, explore_pair, explore_persons, explore_relations,
+from config.api import (explore, explore_documentation, explore_export, explore_office, explore_pair, explore_persons, explore_relations,
                         explore_save, explore_scope, health,
                         livelli_view, modulo, moduli, multilivello_view, project, router)
 from config.api_qualita import qualita, scheda_corpus, scheda_esplorazione, scheda_rete
@@ -33,6 +33,7 @@ urlpatterns = [
     path("api/esplora/ambito/", explore_scope, name="esplora-ambito"),
     path("api/esplora/persone/", explore_persons, name="esplora-persone"),
     path("api/esplora/documentazione/", explore_documentation, name="esplora-documentazione"),
+    path("api/esplora/ufficio/", explore_office, name="esplora-ufficio"),
     path("api/esplora/scheda/", scheda_esplorazione, name="esplora-scheda"),
     # indicatori d'insieme e schede di qualità (REQ-QUA-08, REQ-QUA-09)
     path("api/qualita/", qualita, name="qualita"),

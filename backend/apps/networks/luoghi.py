@@ -20,6 +20,7 @@ from apps.factoids.models import Mention, Provenance
 from apps.networks.durata import prolunga
 from apps.networks.vita import filtro as filtro_vita
 from apps.prosopography.models import DatoEsterno, Entity
+from apps.prosopography.vista import Vista
 from rfm.durata import allarga
 
 #: tipo dei dati esterni di presenza
@@ -70,7 +71,7 @@ def raccogli(versions, p: dict) -> dict:
 
     spec = spec_for(p)
     periodo = period_bounds(spec.filters)
-    vista = p["vista"]
+    vista = Vista.da_filtri(spec.filters)                        # con le presenze d'ufficio tolte, se chiesto (REQ-RET-13)
     _, vocab = vocabolario()
     tipi_luogo = {c: t for c, t in vocab.items() if t.get("oggetto") == "luogo" and not t.get("generale")}
     soggetti = [k for k in p["tipi"] if k != "place"] or ["person"]
@@ -157,7 +158,9 @@ def raccogli(versions, p: dict) -> dict:
 def legami_luoghi(versions, p: dict) -> dict:
     """:func:`raccogli` dalla cache: non dipende da persone scelte, raggio e limite."""
     from apps.networks.cache import memorizza
+    from apps.networks.explore import spec_for
     chiave = {"versioni": sorted((v.pk, v.sha256) for v in versions), "tipi": p["tipi"], "inferenze": p["inferenze"],
               "dal": p["dal"], "al": p["al"], "date": p["date"], "vita": p["vita"], "durate": p["durate"], "regola": 3,       # 3: con la durata dei legami
+              "ufficio": spec_for(p).filters.get("ufficio"),
               "vista": None if p["vista"].vuota else p["vista"].impronta()}
     return memorizza("legami-luoghi", chiave, lambda: raccogli(versions, p))[0]

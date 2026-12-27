@@ -465,6 +465,10 @@ export interface ExploreQuery {
   interazioni?: number
   /** solo i legami attivi, o le sole parentele; nell'indirizzo «legami=potenziali» */
   legami?: LegamiGuardati
+  /** senza chi compare negli atti per la sua funzione (REQ-RET-13); nell'indirizzo «ufficio=senza» */
+  ufficio?: boolean
+  /** presenze riconosciute da tenere, e persone da togliere anche se le regole non le riconoscono */
+  ufficioTieni?: number[]; ufficioTogli?: number[]
 }
 /** Nodi mostrati per impostazione: oltre, la rete si riduce ai più legati (REQ-NF-06). */
 export const LIMITE_NODI = 1500
@@ -473,7 +477,7 @@ export const REGOLE_DURATA: RegolaDurata[] = ['interazione', 'fino-alla-fine', '
 export const EMPTY_QUERY: ExploreQuery = {
   fonti: [], portale: '', tipo_fonte: '', raccolta: '', tipi: ['person'], unita: 'sentence', inferenze: false,
   dal: null, al: null, persone: [], raggio: 1, personale: false, ereditate: false, vita: '', livelli: [], copresenza: true, pesi: {}, relazioni: {},
-  durate: {}, interazioni: 1, legami: '',
+  durate: {}, interazioni: 1, legami: '', ufficio: false, ufficioTieni: [], ufficioTogli: [],
 }
 /** Il livello della co-presenza nel testo, accanto a quelli delle relazioni (REQ-ANA-15). */
 export const COPRESENZA = 'copresenza'
@@ -529,6 +533,29 @@ export interface Exploration {
   strati?: { archi: ArcoStrati[]; totale: number }
   /** quanto durano i legami, e chi il periodo lascia fuori (REQ-RET-10) */
   durate?: StatoDurate
+  /** con «senza presenze d'ufficio»: chi è stato tolto, chi è rimasto e perché (REQ-RET-13) */
+  ufficio?: { attivo: boolean; persone: PresenzaUfficio[] }
+}
+/** Chi compare negli atti per la sua funzione, con i numeri che lo dicono (docs/presenze-ufficio.md). */
+export interface PresenzaUfficio {
+  id: number; label: string
+  /** ruolo negli atti, autore di molti atti, titolo, sola frequenza, o scelta di chi guarda. Un codice: non si chiama
+   *  «motivo» perché quel campo, nelle altre lingue, si traduce (src/lingue/server.ts) */
+  segno: 'ruolo' | 'autore' | 'titolo' | 'frequenza' | 'mano'
+  ruolo: string; atti: number; con_ruolo: number
+  /** l'edizione in cui è nominata più spesso: in quanti documenti e su quanti */
+  edizione: string; documenti: number; su: number; quota: number; nominata: number
+  /** con il comando acceso: tolta, tenuta a mano, o rimasta perché la rete è intorno a lei */
+  stato: 'tolta' | 'tenuta' | 'scelta'
+}
+export interface RiepilogoUfficio { nodi: number; legami: number; senza_legami: number; densita: number; componenti: number; principale: number }
+interface PostoUfficio { legami: number; posto: number | null; ponte: number | null }
+export interface RigaUfficio { id: number; label: string; tolta: boolean; con: PostoUfficio; senza: PostoUfficio | null }
+/** Le presenze d'ufficio dell'ambito e la stessa rete con e senza di loro. */
+export interface ConfrontoUfficio {
+  persone: PresenzaUfficio[]; edizioni: number; narrative: number
+  soglie: { atti_minimi: number; quota_ruolo: number; quota_titolo: number; quota_insieme: number; quota_frequenza: number; documenti_minimi: number }
+  confronto: { con: RiepilogoUfficio; senza: RiepilogoUfficio; soli: number; stima: boolean; persone: RigaUfficio[]; entrano: RigaUfficio[] } | null
 }
 /** Un fondo di provenienza: registro perduto o archivio dichiarati dall'edizione, altrimenti l'edizione stessa. */
 export interface FondoAtti { nome: string; origine: 'registro' | 'archivio' | 'edizione'; atti: number; quota: number; quota_legami: number }
@@ -618,6 +645,12 @@ export function exploreParams(q: ExploreQuery): Record<string, string> {
     if (durate) out.durate = durate
   }
   if (q.edizioniSeparate) out.concordanze = 'separate'
+  if (q.ufficio) {
+    out.ufficio = 'senza'
+    const numeri = (x?: number[]) => [...new Set(x ?? [])].sort((a, b) => a - b).join(',')
+    if (q.ufficioTieni?.length) out.ufficio_tieni = numeri(q.ufficioTieni)
+    if (q.ufficioTogli?.length) out.ufficio_togli = numeri(q.ufficioTogli)
+  }
   if (q.limite && q.limite !== LIMITE_NODI) out.limite = String(q.limite)
   const livelli = [...new Set(q.livelli ?? [])].filter(l => l && l !== COPRESENZA).sort()
   if (livelli.length) {
@@ -640,6 +673,7 @@ export function exploreParams(q: ExploreQuery): Record<string, string> {
 export function parseExplore(raw: Record<string, unknown>): ExploreQuery {
   const str = (k: string) => (Array.isArray(raw[k]) ? raw[k][0] : raw[k]) as string | undefined
   const num = (k: string) => { const v = str(k); return v !== undefined && v !== '' && !isNaN(Number(v)) ? Number(v) : null }
+  const numeri = (k: string) => [...new Set((str(k) ?? '').split(',').filter(Boolean).map(Number).filter(n => !isNaN(n)))]
   let dal = num('dal'), al = num('al')
   if (dal !== null && al !== null && dal > al) [dal, al] = [al, dal]        // come il server: un periodo al contrario si raddrizza
   return {
@@ -648,7 +682,8 @@ export function parseExplore(raw: Record<string, unknown>): ExploreQuery {
     tipi: (str('tipi') ?? 'person').split(',').filter(Boolean), unita: str('unita') || 'sentence',
     inferenze: ['1', 'true'].includes(str('inferenze') ?? ''),
     dal, al, raggio: num('raggio') ?? 1,
-    persone: [...new Set((str('persona') ?? '').split(',').filter(Boolean).map(Number).filter(n => !isNaN(n)))],
+    persone: numeri('persona'),
+    ufficio: str('ufficio') === 'senza', ufficioTieni: numeri('ufficio_tieni'), ufficioTogli: numeri('ufficio_togli'),
     personale: str('vista') === 'personale', ereditate: str('date') === 'ereditate',
     vita: (['possibili', 'note'] as const).find(v => v === str('vita')) ?? '',
     ...(str('concordanze') === 'separate' ? { edizioniSeparate: true } : {}),

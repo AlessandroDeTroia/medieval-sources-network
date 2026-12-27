@@ -38,6 +38,9 @@ class Vista:
     separa: frozenset[int] = frozenset()
     escludi: frozenset[int] = frozenset()
     includi: frozenset[int] = frozenset()
+    #: le presenze d'ufficio che la rete toglie (REQ-RET-13): non sono decisioni sulle schede e non entrano nell'impronta
+    #: della vista; stanno per numero nei filtri della rete
+    tolte: frozenset[int] = frozenset()
     _padri: dict[int, int] | None = field(default=None, repr=False, compare=False)
 
     # ---------------------------------------------------------------- costruzione
@@ -64,7 +67,9 @@ class Vista:
 
     @classmethod
     def da_filtri(cls, filters: dict | None) -> "Vista":
-        return cls.da_operazioni((filters or {}).get("decisioni", {}).get("operazioni"))
+        vista = cls.da_operazioni((filters or {}).get("decisioni", {}).get("operazioni"))
+        vista.tolte = frozenset((filters or {}).get("ufficio", {}).get("tolte", ()))
+        return vista
 
     # ---------------------------------------------------------------- descrizione
     @property
@@ -134,7 +139,7 @@ class Vista:
     def esclusa_id(self, eid: int, canonico: int, esclusi_comuni: set[int]) -> bool:
         """Come :meth:`esclusa`, con le esclusioni comuni già lette. Se è esclusa la scheda principale restano fuori
         anche le varianti ricondotte a lei, altrimenti rientrerebbe nelle reti con le loro menzioni (REQ-VAL-D7)."""
-        if eid in self.escludi or canonico in self.escludi:
+        if eid in self.escludi or canonico in self.escludi or canonico in self.tolte:
             return True
         if eid in self.includi or canonico in self.includi:
             return False
