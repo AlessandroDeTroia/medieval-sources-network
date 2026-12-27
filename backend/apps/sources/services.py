@@ -78,16 +78,28 @@ def current_thresholds(corpus_ids: list[int] | None = None) -> list[dict]:
     return list(by_code.values())
 
 
+def _stesso_tipo(a: str, b: str) -> bool:
+    """Un'istituzione può essere un luogo o un gruppo per un'altra edizione (un'abbazia, una curia); una persona, un
+    luogo e un gruppo non sono mai la stessa scheda, anche se l'edizione dà loro lo stesso elemento Wikidata."""
+    return a == b or {a, b} in ({"institution", "place"}, {"institution", "group"})
+
+
 def _resolve_entity(e, connector: str, existing_by_source: dict, existing_by_wikidata: dict, ignored: set[str]):
-    """Riusa un'entità già nel portale: stessa voce della fonte, regola di mappatura, poi Wikidata (adattare)."""
+    """Riusa un'entità già nel portale: stessa voce della fonte, regola di mappatura, poi Wikidata (adattare).
+
+    Con Wikidata conta anche il tipo (REQ-ARR-37): i «Greci», gruppo, con l'elemento dell'Impero bizantino non
+    finiscono sul luogo. Tra più schede con lo stesso elemento si preferisce quella dello stesso tipo."""
     if e.id in existing_by_source:
         return existing_by_source[e.id], False
     rule = MappingRule.objects.filter(connector=connector, source_key=e.id).select_related("entity").first()
     if rule:
         return rule.entity, False
     for qid in _wikidata(e.external_ids):
-        if qid not in ignored and qid in existing_by_wikidata:
-            return existing_by_wikidata[qid], False
+        if qid in ignored:
+            continue
+        schede = [x for x in existing_by_wikidata.get(qid, ()) if _stesso_tipo(x.kind, e.kind)]
+        if schede:
+            return next((x for x in schede if x.kind == e.kind), schede[0]), False
     return Entity(kind=e.kind, label=e.label, attrs=dict(e.attrs)), True
 
 
@@ -175,8 +187,9 @@ def _costruisci(version: SourceVersion, corpus, connector, stored: Path, trigger
 
     # entità: riuso o creazione, con identificativi esterni e scelte della validazione
     existing_by_source = {x.value: x.entity for x in ExternalId.objects.filter(scheme="source").select_related("entity")}
-    existing_by_wikidata = {x.value: x.entity for x in
-                            ExternalId.objects.filter(scheme="wikidata", ignored=False).select_related("entity")}
+    existing_by_wikidata = defaultdict(list)                         # la più recente per prima
+    for x in ExternalId.objects.filter(scheme="wikidata", ignored=False).select_related("entity").order_by("-pk"):
+        existing_by_wikidata[x.value].append(x.entity)
     entity_map: dict[str, Entity] = {}
     for e in corpus.entities.values():
         ignored = validator.ignored_ids.get(e.id, set())

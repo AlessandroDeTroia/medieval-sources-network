@@ -96,15 +96,26 @@ Quattro edizioni scaricate dai portali in una base di prova.
 
 ## Limiti
 
-- L'importazione riconosce una scheda dal solo identificativo Wikidata, senza guardare il tipo. In Goffredo Malaterra
-  l'edizione marca «Greci (Bizantini)» come gruppo, ma con l'identificativo dell'Impero bizantino: nella base di prova,
-  dove quel luogo c'era già, le 36 citazioni sono finite sul luogo. Il modulo propone di riportarle al gruppo; la causa
-  resta nell'importazione.
 - Legge il latino. Per le edizioni in volgare o in italiano riconosce poco, e i nomi di più parole si saltano.
 - «Gallici» senza un verbo al plurale vicino può essere un genitivo singolare: per questo la certezza è media.
 - Il gruppo nuovo nasce senza identificativo: quello di Wikidata resta al luogo, e l'elemento del popolo va cercato a mano.
 - «Franci» e «Francesi» restano due schede finché qualcuno non decide di unirle.
 - Le persone si riconoscono solo nei casi stretti detti sopra: «Gallicus» da solo non dice chi è.
+
+## La causa nell'importazione (REQ-ARR-37)
+
+Fino al 27 dicembre 2026 l'importazione riconosceva una scheda dal solo elemento Wikidata, senza guardare il tipo. In
+Goffredo Malaterra l'edizione marca «Greci (Bizantini)» come gruppo, ma con l'elemento dell'Impero bizantino: dove quel
+luogo c'era già, le 36 citazioni finivano sul luogo. Nelle quattro edizioni narrative di Textor controllate (anche Amato di Montecassino) è l'unico elemento con due tipi.
+
+Ora una persona, un luogo e un gruppo non si uniscono mai per l'elemento Wikidata. Un'istituzione può ancora essere
+ricondotta a un luogo o a un gruppo: un'abbazia è l'una o l'altra cosa secondo l'edizione.
+
+- **Schede già unite.** Restano unite, anche rileggendo la fonte o importandone una versione nuova: la voce dell'edizione
+  è già legata a quella scheda. Le citazioni si riportano al gruppo con le proposte di questo modulo.
+- **Decisioni già prese a mano.** Non cambiano. La correzione vale solo quando una voce dell'edizione entra per la prima
+  volta; unioni, divisioni, citazioni riviste e regole di mappatura vengono prima.
+- **Voci nuove.** Un gruppo che prima sarebbe finito su un luogo nasce ora come scheda sua, con lo stesso elemento Wikidata.
 
 ## Codice
 
