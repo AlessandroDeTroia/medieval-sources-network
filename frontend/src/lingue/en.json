@@ -2189,7 +2189,6 @@
  "Con": "With",
  "Con queste fonti e questo periodo le regole non riconoscono nessuna presenza d'ufficio.": "With these sources and this period the rules recognise no presence by office.",
  "Entrano tra i primi dieci": "They enter the top ten",
- "Il portale li riconosce dal ruolo e dalla frequenza negli atti. Restano nella rete finché non chiedi di toglierli; poi vedi chi è uscito, perché, e che cosa cambia.": "The portal recognises them from their role and frequency in the deeds. They stay in the network until you ask to remove them; then you see who left, why, and what changes.",
  "La stessa rete con e senza di loro": "The same network with and without them",
  "Le fonti scelte sono narrative: qui le presenze d'ufficio non si cercano.": "The chosen sources are narrative: presences by office are not looked for here.",
  "Metodo e prove": "Method and tests",
@@ -2224,5 +2223,9 @@
  "tolta a mano": "removed by hand",
  "tolta · tieni": "removed · keep",
  "{0} in {1} atti sui {2} in cui ha un ruolo noto": "{0} in {1} of the {2} deeds in which they have a known role",
- "{0} nodi avevano legami solo con loro e ne restano senza.": "{0} nodes had ties only with them and are left without any."
+ "{0} nodi avevano legami solo con loro e ne restano senza.": "{0} nodes had ties only with them and are left without any.",
+ "Il portale li riconosce dal ruolo e dalla frequenza negli atti. Restano nella rete finché non chiedi di toglierli. Motivi e confronto sono nella modalità avanzata.": "The portal recognises them from their role and frequency in the deeds. They stay in the network until you ask to remove them. Reasons and comparison are in advanced mode.",
+ "Fuori dalla rete per la loro funzione: {0}.": "Outside the network because of their function: {0}.",
+ "Motivi e confronto": "Reasons and comparison",
+ "e un'altra": "and one more"
 }

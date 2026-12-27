@@ -299,6 +299,10 @@ const tolteVita = computed(() => (vitaAttiva.value?.tolte_totale ?? 0) + (vitaAt
 // Senza le presenze d'ufficio (REQ-RET-13): si accende solo a comando, e chi manca è sempre nominato
 const ufficioRete = computed(() => q.ufficio && result.value?.ufficio?.attivo ? result.value.ufficio.persone : null)
 const tolteUfficio = computed(() => (ufficioRete.value ?? []).filter(x => x.stato === 'tolta'))
+const tolteInBreve = computed(() => {
+  const nomi = tolteUfficio.value.map(x => x.label), resto = nomi.length - 3
+  return nomi.slice(0, 3).join(', ') + (resto > 0 ? ` ${resto === 1 ? tr('e un\'altra') : tr('e altre {0}', { 0: num(resto) })}` : '')
+})
 function togliDUfficio(id: number) {
   const tenuta = q.ufficioTieni?.includes(id)
   if (tenuta) q.ufficioTieni = q.ufficioTieni!.filter(x => x !== id)
@@ -1624,7 +1628,7 @@ onBeforeUnmount(() => {
                           :togli="tr('Rimetti le presenze d\'ufficio')" @cambia="q.ufficio = $event" />
           <PerSaperneDiPiu class="spiega-ufficio" solo-icona :testo="tr('Che cosa sono le presenze d\'ufficio')">
             <p>{{ tr('Sovrani, notai, giudici e cancellieri compaiono in molti atti per la loro funzione. Possono occupare il centro della rete anche senza un rapporto personale con chi vi è nominato.') }}</p>
-            <p>{{ tr('Il portale li riconosce dal ruolo e dalla frequenza negli atti. Restano nella rete finché non chiedi di toglierli; poi vedi chi è uscito, perché, e che cosa cambia.') }}</p>
+            <p>{{ tr('Il portale li riconosce dal ruolo e dalla frequenza negli atti. Restano nella rete finché non chiedi di toglierli. Motivi e confronto sono nella modalità avanzata.') }}</p>
           </PerSaperneDiPiu>
         </div>
         <SceltaInFiltro v-if="(avail && avail.menzioni.inferite) || q.inferenze" :attiva="q.inferenze" :testo="tr('con menzioni inferite')"
@@ -1916,7 +1920,7 @@ onBeforeUnmount(() => {
               {{ tr('{0}. Restano perché in quegli anni sono stati in vita; nel grafo hanno un cerchio tratteggiato e l\'anno della morte.', { 0: elencoMorti.join('; ') }) }}</details></div>
           <div v-if="ufficioRete" class="muted small nota-ufficio"><template v-if="tolteUfficio.length">{{ tr('Senza presenze d\'ufficio: {0} dalla rete.', { 0: volte(tolteUfficio.length, tr('persona tolta'), tr('persone tolte')) }) }}
             <details class="perche"><summary>{{ tr('chi è stato tolto?') }}</summary>
-              {{ tolteUfficio.map(x => `${x.label} (${perchePresenza(x)})`).join('; ') }}.</details></template>
+              {{ tolteUfficio.map(x => avanzata ? `${x.label} (${perchePresenza(x)})` : x.label).join('; ') }}.</details></template>
             <template v-else>{{ tr('Nessuna presenza d\'ufficio da togliere: la rete non cambia.') }}</template></div>
           <p v-if="stats.atti_concordanti" class="muted small concordanti">
             {{ tr('{0} documenti di edizioni diverse sono {1} {2} secondo le concordanze accettate: la co-presenza che attestano conta una volta.', { 0: stats.documenti_concordanti, 1: stats.atti_concordanti, 2: stats.atti_concordanti === 1 ? tr('atto') : tr('atti') }) }}
@@ -2026,7 +2030,11 @@ onBeforeUnmount(() => {
             <p v-if="guidaDomanda" class="guida-domanda small">{{ guidaDomanda }}</p>
             <DocumentazioneRete v-if="(vs.domanda === 'tempo' || vs.domanda === 'centro') && !saved" :parametri="exploreParams(q)" :periodi="vs.domanda === 'tempo'"
                                 @scegli="scegliNodo(String($event))" @periodo="setPeriod" @centri="centriPeriodi = $event" />
-            <PresenzeUfficio v-if="!STATIC && !saved && (q.ufficio || (vs.domanda === 'centro' && !narrativa))" :parametri="exploreParams(q)" :attivo="!!q.ufficio"
+            <!-- nella base solo chi manca, in una riga; elenco, motivi e confronto sono dell'avanzata (scelta di chi cura il portale) -->
+            <p v-if="!avanzata && ufficioRete" class="small ufficio-in-breve"><template v-if="tolteUfficio.length">{{ tr('Fuori dalla rete per la loro funzione: {0}.', { 0: tolteInBreve }) }}
+              <a href="#" @click.prevent="scegliModo('avanzata')">{{ tr('Motivi e confronto') }}</a></template>
+              <template v-else>{{ tr('Nessuna presenza d\'ufficio da togliere: la rete non cambia.') }}</template></p>
+            <PresenzeUfficio v-if="avanzata && !STATIC && !saved && (q.ufficio || (vs.domanda === 'centro' && !narrativa))" :parametri="exploreParams(q)" :attivo="!!q.ufficio"
                              :tieni="q.ufficioTieni ?? []" :togli="q.ufficioTogli ?? []" @scegli="scegliNodo(String($event))"
                              @comando="q.ufficio = $event" @tieni="q.ufficioTieni = $event" @togli="q.ufficioTogli = $event" />
             <template v-for="(f, i) in letturaDomanda.frasi" :key="`${vs.domanda}-${i}`">
@@ -2125,7 +2133,7 @@ onBeforeUnmount(() => {
               <button v-else-if="q.persone.includes(selectedRow.id)" type="button" class="secondary"
                       @click="togliPersona(selectedRow.id)">{{ tr('Allarga: togli {0}', { 0: breve(selectedRow.label) }) }}</button>
               <button type="button" class="secondary" @click="alternaSenza(selectedRow.id)">{{ senza === selectedRow.id ? tr('Rimetti {0}', { 0: breve(selectedRow.label) }) : tr('Che cosa succede senza {0}', { 0: breve(selectedRow.label) }) }}</button>
-              <button v-if="q.ufficio && !saved && selectedRow.tipo === 'person' && !q.persone.includes(selectedRow.id)" type="button" class="secondary togli-ufficio"
+              <button v-if="avanzata && q.ufficio && !saved && selectedRow.tipo === 'person' && !q.persone.includes(selectedRow.id)" type="button" class="secondary togli-ufficio"
                       :title="tr('Compare per la sua funzione, ma le regole non lo riconoscono: esce dalla rete con le altre presenze d\'ufficio')"
                       @click="togliDUfficio(selectedRow.id)">{{ tr('Togli come presenza d\'ufficio') }}</button>
             </div>

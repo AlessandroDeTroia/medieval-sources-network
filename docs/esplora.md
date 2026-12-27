@@ -175,7 +175,7 @@ Accanto al periodo, «+ solo persone in vita» toglie chi, secondo le date di Wi
 ## Senza presenze d'ufficio
 
 «+ senza presenze d'ufficio» toglie sovrani, notai, giudici e cancellieri che compaiono negli atti per la loro funzione. È
-spento all'inizio; chi esce è nominato e si può tenere, e la lettura di «Centro» confronta la rete con e senza
+spento all'inizio; chi esce è nominato e la modalità avanzata dà i motivi, permette di tenerlo e confronta la rete con e senza
 (`docs/presenze-ufficio.md`, REQ-RET-13).
 
 ## Mappa dei luoghi

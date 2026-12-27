@@ -2189,7 +2189,6 @@
  "Con": "Mit",
  "Con queste fonti e questo periodo le regole non riconoscono nessuna presenza d'ufficio.": "Bei diesen Quellen und diesem Zeitraum erkennen die Regeln keine Amtspräsenz.",
  "Entrano tra i primi dieci": "Sie rücken unter die ersten zehn",
- "Il portale li riconosce dal ruolo e dalla frequenza negli atti. Restano nella rete finché non chiedi di toglierli; poi vedi chi è uscito, perché, e che cosa cambia.": "Das Portal erkennt sie an Rolle und Häufigkeit in den Urkunden. Sie bleiben im Netzwerk, bis Sie sie entfernen lassen; dann sehen Sie, wer fehlt, warum, und was sich ändert.",
  "La stessa rete con e senza di loro": "Dasselbe Netzwerk mit und ohne sie",
  "Le fonti scelte sono narrative: qui le presenze d'ufficio non si cercano.": "Die gewählten Quellen sind erzählend: Hier wird nicht nach Amtspräsenzen gesucht.",
  "Metodo e prove": "Methode und Prüfungen",
@@ -2224,5 +2223,9 @@
  "tolta a mano": "von Hand entfernt",
  "tolta · tieni": "entfernt · behalten",
  "{0} in {1} atti sui {2} in cui ha un ruolo noto": "{0} in {1} der {2} Urkunden mit bekannter Rolle",
- "{0} nodi avevano legami solo con loro e ne restano senza.": "{0} Knoten hatten nur zu ihnen Verbindungen und bleiben ohne."
+ "{0} nodi avevano legami solo con loro e ne restano senza.": "{0} Knoten hatten nur zu ihnen Verbindungen und bleiben ohne.",
+ "Il portale li riconosce dal ruolo e dalla frequenza negli atti. Restano nella rete finché non chiedi di toglierli. Motivi e confronto sono nella modalità avanzata.": "Das Portal erkennt sie an Rolle und Häufigkeit in den Urkunden. Sie bleiben im Netzwerk, bis Sie sie entfernen lassen. Gründe und Vergleich stehen im erweiterten Modus.",
+ "Fuori dalla rete per la loro funzione: {0}.": "Wegen ihrer Funktion nicht im Netzwerk: {0}.",
+ "Motivi e confronto": "Gründe und Vergleich",
+ "e un'altra": "und eine weitere"
 }

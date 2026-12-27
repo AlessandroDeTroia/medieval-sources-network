@@ -10,11 +10,13 @@ questo ([Boulet et al. 2008](https://arxiv.org/abs/0801.0848)). Qui toglierli è
 ## Che cosa fa Esplora
 
 - **All'inizio non cambia nulla.** La rete comprende tutti.
-- Nella lettura di «Centro», «Chi è al centro per la sua funzione negli atti?» elenca le persone riconosciute, ognuna con i
+- Nella **modalità base** c'è solo il filtro «+ senza presenze d'ufficio». Acceso, una riga nella lettura nomina chi è
+  fuori e porta all'avanzata.
+- Nella **modalità avanzata**, nella lettura di «Centro», «Chi è al centro per la sua funzione negli atti?» elenca le persone riconosciute, ognuna con i
   numeri che lo dicono, e mette a confronto la stessa rete con e senza di loro.
-- «+ senza presenze d'ufficio», nei filtri, o «Togli dalla rete» le toglie. La scelta sta tra i filtri attivi,
+- «Togli dalla rete» fa ciò che fa il filtro. La scelta sta tra i filtri attivi,
   nell'indirizzo, nella citazione e nel foglio esportato; i nomi di chi manca si leggono sotto il grafo.
-- Ogni persona si può **tenere**. Una che le regole non riconoscono si può **togliere a mano**: con il comando acceso si
+- Sempre nell'avanzata, ogni persona si può **tenere**. Una che le regole non riconoscono si può **togliere a mano**: con il comando acceso si
   sceglie nel grafo e si preme «Togli come presenza d'ufficio».
 - Le persone scelte per la rete ego restano sempre.
 

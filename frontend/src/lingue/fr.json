@@ -2189,7 +2189,6 @@
  "Con": "Avec",
  "Con queste fonti e questo periodo le regole non riconoscono nessuna presenza d'ufficio.": "Avec ces sources et cette période, les règles ne reconnaissent aucune présence d’office.",
  "Entrano tra i primi dieci": "Elles entrent parmi les dix premiers",
- "Il portale li riconosce dal ruolo e dalla frequenza negli atti. Restano nella rete finché non chiedi di toglierli; poi vedi chi è uscito, perché, e che cosa cambia.": "Le portail les reconnaît à leur rôle et à leur fréquence dans les actes. Ils restent dans le réseau tant que vous ne demandez pas de les retirer ; vous voyez alors qui est sorti, pourquoi, et ce qui change.",
  "La stessa rete con e senza di loro": "Le même réseau avec et sans elles",
  "Le fonti scelte sono narrative: qui le presenze d'ufficio non si cercano.": "Les sources choisies sont narratives : on n’y cherche pas les présences d’office.",
  "Metodo e prove": "Méthode et essais",
@@ -2224,5 +2223,9 @@
  "tolta a mano": "retirée à la main",
  "tolta · tieni": "retirée · garder",
  "{0} in {1} atti sui {2} in cui ha un ruolo noto": "{0} dans {1} des {2} actes où un rôle est connu",
- "{0} nodi avevano legami solo con loro e ne restano senza.": "{0} nœuds n’avaient de liens qu’avec elles et restent sans lien."
+ "{0} nodi avevano legami solo con loro e ne restano senza.": "{0} nœuds n’avaient de liens qu’avec elles et restent sans lien.",
+ "Il portale li riconosce dal ruolo e dalla frequenza negli atti. Restano nella rete finché non chiedi di toglierli. Motivi e confronto sono nella modalità avanzata.": "Le portail les reconnaît à leur rôle et à leur fréquence dans les actes. Ils restent dans le réseau tant que vous ne demandez pas de les retirer. Raisons et comparaison se trouvent dans le mode avancé.",
+ "Fuori dalla rete per la loro funzione: {0}.": "Hors du réseau en raison de leur fonction : {0}.",
+ "Motivi e confronto": "Raisons et comparaison",
+ "e un'altra": "et une autre"
 }

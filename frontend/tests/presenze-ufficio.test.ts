@@ -113,7 +113,7 @@ describe('presenze d\'ufficio, in Esplora', () => {
 
   it('REQ-RET-13 spento all\'inizio; acceso sta nell\'indirizzo, nelle scelte e nel foglio esportato, con i nomi di chi manca', async () => {
     simulaApi(api as never, risposte)
-    const { wrapper, router } = await monta(EsploraView, {}, '/esplora')
+    const { wrapper, router } = await monta(EsploraView, {}, '/esplora?modo=avanzata')
     expect(ultima().ufficio).toBeUndefined()
     expect(wrapper.find('.nota-ufficio').exists()).toBe(false)
     await wrapper.find('.senza-ufficio.aggiungi').trigger('click')
@@ -134,12 +134,29 @@ describe('presenze d\'ufficio, in Esplora', () => {
 
   it('REQ-RET-13 con il comando acceso si toglie a mano chi le regole non riconoscono', async () => {
     simulaApi(api as never, risposte)
-    const { wrapper, router } = await monta(EsploraView, {}, '/esplora?ufficio=senza')
+    const { wrapper, router } = await monta(EsploraView, {}, '/esplora?modo=avanzata&ufficio=senza')
     await vi.waitFor(() => expect(wrapper.find('.presenze-ufficio .riconosciute').exists()).toBe(true))
     await wrapper.findAll('.riconosciute li > .link:first-child')[1].trigger('click')
     await vi.waitFor(() => expect(wrapper.find('.togli-ufficio').exists()).toBe(true))
     await wrapper.find('.togli-ufficio').trigger('click')
     await vi.waitFor(() => expect(router.currentRoute.value.query.ufficio_togli).toBe('12'))
+  })
+
+  it('REQ-RET-13 nella base il filtro e una riga con chi manca; motivi e confronto si aprono nell\'avanzata', async () => {
+    simulaApi(api as never, risposte)
+    const { wrapper, router } = await monta(EsploraView, {}, '/esplora')
+    expect(wrapper.find('.presenze-ufficio').exists()).toBe(false)
+    expect(wrapper.find('.ufficio-in-breve').exists()).toBe(false)
+    await wrapper.find('.senza-ufficio.aggiungi').trigger('click')
+    await vi.waitFor(() => expect(wrapper.find('.ufficio-in-breve').text()).toContain('Fuori dalla rete per la loro funzione: Dragone.'))
+    expect(wrapper.find('.nota-ufficio').text()).toContain('Dragone.')
+    expect(wrapper.find('.nota-ufficio').text()).not.toContain('atti')
+    expect(wrapper.find('.presenze-ufficio').exists()).toBe(false)
+    expect(get.mock.calls.some(c => c[0] === 'esplora/ufficio/')).toBe(false)                // la base non fa il conto del confronto
+    await wrapper.find('.ufficio-in-breve a').trigger('click')
+    await vi.waitFor(() => expect(wrapper.find('.presenze-ufficio .riconosciute').exists()).toBe(true))
+    expect(wrapper.find('.ufficio-in-breve').exists()).toBe(false)
+    await vi.waitFor(() => expect(router.currentRoute.value.query.modo).toBe('avanzata'))
   })
 
   it('REQ-RET-13 dall\'indirizzo e ritorno; i passi di un legame non cambiano', () => {
