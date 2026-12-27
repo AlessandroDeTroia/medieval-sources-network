@@ -146,6 +146,7 @@ voce sono aggettivi ricondotti alla città, per esempio *Romanus* → *Roma* e *
 
 Leggere «i Francesi» come il luogo Francia cambia le reti. Un etnonimo indica un gruppo di persone, non un
 luogo: per questo il confronto lo mostra e un amministratore decide. Intanto può fissare la versione 5.
+Le citazioni si correggono una per una con il modulo «Gruppi, luoghi e persone nelle citazioni» ([tipo-citazioni.md](tipo-citazioni.md)).
 
 Pseudo-Iamsilla, versione 4 rispetto alla 1: stesso testo e 910 menzioni nuove.
 

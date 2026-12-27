@@ -144,6 +144,19 @@ def _marca(p: PropostaMenzione, segmento: Segment, amministratore_nome: str) -> 
         resp=f"proposta {p.pk} di {p.autore.get_username()}, accettata da {amministratore_nome}"[:200]), fotografate
 
 
+def _stesso_gruppo(p: PropostaMenzione) -> None:
+    """La scheda di gruppo nata dalla prima citazione accettata vale per le altre proposte del modulo «tipo-citazioni» con
+    lo stesso gruppo (REQ-ARR-36): cento citazioni dei Francesi danno una scheda, non cento."""
+    da = next((a["da_scheda"] for a in p.avvisi if a.get("codice") == "tipo-citazioni" and a.get("da_scheda")), None)
+    if da is None:
+        return
+    p.entita.attrs["popolo_di"] = da                       # la scheda da cui vengono le citazioni: serve a ritrovare il gruppo
+    p.entita.save(update_fields=["attrs"])
+    PropostaMenzione.objects.filter(
+        stato=PropostaMenzione.Stato.IN_ATTESA, entita__isnull=True, nuova_label=p.nuova_label, nuova_kind=p.nuova_kind,
+        avvisi__contains=[{"codice": "tipo-citazioni", "da_scheda": da}]).exclude(pk=p.pk).update(entita=p.entita)
+
+
 @transaction.atomic
 def decidi(p: PropostaMenzione, amministratore, accetta: bool, motivazione: str = "") -> PropostaMenzione:
     """Esito della proposta. Rifiutare chiede il motivo, che chi ha proposto legge. Accettando, se la scheda è
@@ -165,6 +178,7 @@ def decidi(p: PropostaMenzione, amministratore, accetta: bool, motivazione: str 
                                              attrs={"storia": [{"creata_da_proposta": p.pk, "da": p.autore.get_username(),
                                                                 "accettata_da": amministratore.get_username(),
                                                                 "il": timezone.now().isoformat(timespec="seconds")}]})
+            _stesso_gruppo(p)
         else:
             p.entita = principale(p.entita)
         p.segmento = segmento

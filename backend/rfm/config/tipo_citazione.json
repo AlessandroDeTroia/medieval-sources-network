@@ -1,0 +1,27 @@
+{
+  "versione": "0.1",
+  "descrizione": "Parole con cui si decide se un nome citato indica un popolo o un gruppo, un luogo o altro (REQ-ARR-36). Le grafie si riconducono come nell'abbinamento (th/t, y/i, u/v, doppie).",
+  "riferimenti": ["TEI Consortium, P5 Guidelines, §13.2 (orgName, placeName)", "Stotz 1996-2004"],
+  "etnici": ["Gallici", "Franci", "Francigene", "Theutonici", "Alemanni", "Alamanni", "Germani", "Romani", "Greci", "Lombardi", "Longobardi", "Veneti", "Tusci", "Syculi", "Siculi", "Apuli", "Calabri", "Yspani", "Hispani", "Angli", "Anglici", "Normanni", "Northmanni", "Catalani", "Aragonenses", "Provinciales", "Pisani", "Ianuenses", "Genuenses", "Messanenses", "Panormitani", "Neapolitani", "Itali", "Ytalici", "Latini", "Sarraceni", "Saraceni", "Arabes", "Mauri", "Hungari", "Ungari", "Burgundi", "Bulgari", "Sclavi", "Armeni", "Tartari", "Turci", "Judei", "Hebrei", "Campani", "Marchiani", "Picardi", "Flandrenses", "Saxones", "Brittones", "Guelfi", "Gebellini", "Gibellini"],
+  "terza_declinazione": ["Provinciales", "Arabes", "Saxones", "Brittones"],
+  "titoli": ["rex", "regis", "regi", "regem", "rege", "reges", "regum", "regibus", "regina", "regine", "reginam", "regnum", "regni", "regno", "imperator", "imperatoris", "imperatori", "imperatorem", "imperatore", "imperatrix", "imperium", "imperii", "imperio", "augustus", "princeps", "principis", "principi", "principem", "principe", "principatus", "dux", "ducis", "duci", "ducem", "duce", "ducatus", "ducatum", "comes", "comitis", "comiti", "comitem", "comite", "comitatus", "comitatum", "marchio", "marchionis", "senator", "senatoris", "patricius", "episcopus", "episcopi", "archiepiscopus", "archiepiscopi"],
+  "citta": ["civitas", "civitatis", "civitatem", "civitate", "urbs", "urbis", "urbem", "urbe"],
+  "tra_titolo_e_popolo": ["et", "ac", "atque", "semper", "augustus", "augusti"],
+  "collettivi": {
+    "gens": ["a", "ensis"], "gentis": ["e", "ensis"], "genti": ["e", "ensi"], "gentem": ["am", "ensem"], "gente": ["a", "ensi"], "gentes": ["as", "e", "enses"],
+    "plebs": ["a", "ensis"], "plebis": ["e", "ensis"], "plebi": ["e", "ensi"], "plebem": ["am", "ensem"], "plebe": ["a", "ensi"],
+    "natio": ["a", "ensis"], "nationem": ["am", "ensem"],
+    "populus": ["us", "ensis"], "populi": ["i", "ensis"], "populo": ["o", "ensi"], "populum": ["um", "ensem"]
+  },
+  "persone_al_singolare": ["homo", "hominis", "homini", "hominem", "homine", "miles", "militis", "militi", "militem", "milite", "civis", "civem", "cive", "iuvenis", "natione", "nationis"],
+  "persone_al_plurale": ["milites", "militum", "militibus", "cives", "civium", "civibus", "homines", "hominum", "hominibus", "barones", "baronum", "baronibus", "nobiles", "nobilium", "nobilibus", "viri", "virorum", "viris", "viros", "equites", "equitum", "equitibus", "pedites", "peditum", "peditibus", "pirate", "piratarum", "piratis", "piratas", "mercatores", "mercatorum", "mercatoribus", "nautae", "naute", "nautis", "comites", "comitum", "comitibus", "populi", "populorum", "populis", "populos", "hostes", "hostium", "hostibus", "proceres", "procerum", "proceribus", "stipendiarii", "stipendiariorum", "stipendiariis", "stipendiarios", "exules", "exulum", "exulibus", "bellatores", "bellatorum", "bellatoribus", "pugnatores", "pugnatorum", "pugnatoribus", "marinarii", "marinariorum", "marinariis", "marinarios", "soldati", "consules", "consulum", "consulibus", "ambaxiatores", "clerici", "clericorum", "clericis", "clericos"],
+  "cose": ["equi", "equos", "equis", "equorum", "mores", "moribus", "morum", "fines", "finibus", "finium", "montes", "montibus", "muri", "muros", "muris", "murorum", "campi", "campos", "campis", "agri", "agros", "agris", "denarii", "denarios", "denariis", "denariorum", "solidi", "solidos", "solidis", "solidorum", "nummi", "nummos", "nummis", "ludi", "ludos", "ludis", "libri", "libros", "libris", "librorum", "naves", "navibus", "navium", "galeis", "galearum", "partibus", "partes", "partium", "armis", "armorum", "legibus", "leges", "legum", "gladiis", "gladios", "ensibus", "enses", "vexillis", "vexillorum", "terris", "litoribus", "oris", "carminibus", "verbis", "verborum", "vinis", "vinorum", "pannis", "pannos", "pannorum"],
+  "davanti_alle_persone": ["a", "ab", "cum", "contra", "inter", "adversus", "de", "pro", "apud", "omnes", "omnibus", "omnium", "quidam", "quibusdam", "quosdam", "quorundam", "aliqui", "aliquibus", "aliquos", "multi", "multis", "multos", "multorum", "ipsi", "ipsis", "ipsos", "ipsorum", "illi", "illis", "illos", "illorum", "dicti", "dictis", "dictos", "dictorum", "predicti", "predictis", "predictos", "predictorum", "ceteri", "ceteris", "ceteros", "ceterorum", "alii", "aliis", "alios", "aliorum", "plures", "pluribus", "plurium", "pauci", "paucis", "paucos", "paucorum", "suis", "suos", "suorum", "supradictis", "singuli", "singulis", "singulos", "nonnulli", "nonnullis", "nonnullos", "utrique", "utrisque"],
+  "wikidata": {
+    "persona": ["Q5"],
+    "gruppo": ["Q41710", "Q4204501", "Q33829", "Q231002", "Q2472587", "Q133311", "Q4533081", "Q8436", "Q13417114", "Q58804331", "Q164950", "Q1156073", "Q474717", "Q2311325", "Q3355750", "Q95993050", "Q2738074", "Q6857706"],
+    "luogo_senza_coordinate": ["Q183366", "Q82794", "Q3502482", "Q1620908"],
+    "plurale": ["Q146786", "Q47088292"],
+    "femminile": ["Q1775415", "Q47088295", "Q6581072"]
+  }
+}

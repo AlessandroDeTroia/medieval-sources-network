@@ -6,12 +6,13 @@
      Di una data si possono correggere il tratto di testo e l'intervallo, e poi accettarla corretta (REQ-UI-41).
      Di un conflitto con la fonte aggiornata (REQ-AGG-05) si vedono la fonte di prima, la decisione e la fonte di adesso.
      Di una menzione scelta tra schede omonime dal modulo (REQ-ARR-11) si vedono certezza, candidate e prove.
+     Di una citazione con il tipo sbagliato (REQ-ARR-36) si vede che cosa indica il nome, perché, e che cos'è la scheda in Wikidata.
      Di una partecipazione a un atto si corregge il ruolo, di un titolo il titolo, dal vocabolario (REQ-MOD-03).
      Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516). AGPL-3.0-or-later -->
 <script setup lang="ts">
 import { BookOpen, Check, Filter, Pencil, Undo2, X } from 'lucide-vue-next'
 import { computed, ref, watch } from 'vue'
-import { ORIGINI_RELAZIONE, RELAZIONI_CONCORDANZA, testoAzione, type AttributoInCoda, type DataCorretta, type DocumentoBreve, type EsitoVoce, type SceltaTraOmonime, type SchedaBreve, type VoceCoda } from '../api'
+import { ORIGINI_RELAZIONE, RELAZIONI_CONCORDANZA, testoAzione, type AttributoInCoda, type DataCorretta, type DocumentoBreve, type EsitoVoce, type SceltaTraOmonime, type SchedaBreve, type TipoDellaCitazione, type VoceCoda } from '../api'
 import { NOMI_ARCHIVIO, SCHEMA_ID, TIPO_ENTITA, periodoEsterno, urlArchivio, urlIdentificativo } from '../etichette'
 import { DAL_PASSO, EFFETTI, MOTIVO_SEMPRE, NOME_TIPO, motivazioneNecessaria, titoloVoce, verbi } from '../proposte'
 import ConfrontoConflitto from './ConfrontoConflitto.vue'
@@ -84,6 +85,9 @@ const coppia = computed(() => {
 /** La scelta tra schede omonime fatta dal modulo «disambiguazione», se la proposta viene da lì (REQ-ARR-11). */
 const omonime = computed(() => props.voce.tipo !== 'citazione' ? null
   : props.voce.dettaglio.avvisi.find((a): a is SceltaTraOmonime => a.codice === 'disambiguazione' && 'candidate' in a) ?? null)
+/** Che cosa indica il nome in questo passo, se la proposta viene dal modulo «tipo-citazioni» (REQ-ARR-36). */
+const tipoCitazione = computed(() => props.voce.tipo !== 'citazione' ? null
+  : props.voce.dettaglio.avvisi.find((a): a is TipoDellaCitazione => a.codice === 'tipo-citazioni' && 'prove' in a) ?? null)
 const peso = (x: number) => (x > 0 ? '+' : '−') + Math.abs(x).toLocaleString('it-IT', { maximumFractionDigits: 1 })
 const percento = (x: number | undefined) => (x == null ? '' : `${Math.round(x * 100)}%`)
 
@@ -256,6 +260,15 @@ defineExpose({ decidi, correggi, motiva: () => campoMotivo.value?.focus() })
               <span class="muted">{{ c.prove.map(p => `${p.nome}: ${p.valore} (${peso(p.peso)})`).join('; ') }}</span></li>
             <li>Nessuna di queste {{ percento(omonime.nessuna) }}</li>
           </ul></dd>
+        </template>
+        <template v-if="tipoCitazione">
+          <dt>Qui indica</dt><dd>{{ tipoCitazione.tipo === 'group' ? 'un popolo o un gruppo' : tipoCitazione.tipo === 'place' ? 'un luogo' : 'una persona' }} · certezza {{ CERTEZZA[tipoCitazione.certezza] ?? tipoCitazione.certezza }}</dd>
+          <dt>Prove</dt><dd>{{ tipoCitazione.prove.join('; ') }}</dd>
+          <template v-if="tipoCitazione.wikidata.length">
+            <dt>In Wikidata</dt>
+            <dd><span v-for="w in tipoCitazione.wikidata" :key="w.id" class="prima">{{ w.scheda }}: {{ TIPO_ENTITA[w.tipo] ?? w.tipo }}
+              (<a :href="urlIdentificativo('wikidata', w.id) ?? undefined" target="_blank" rel="noopener">{{ w.id }}</a>)</span></dd>
+          </template>
         </template>
         <template v-if="!voce.dettaglio.entita_scheda">
           <dt>Scheda nuova</dt><dd>{{ voce.dettaglio.nuova_label }} ({{ TIPO_ENTITA[voce.dettaglio.nuova_kind] ?? voce.dettaglio.nuova_kind }})</dd>

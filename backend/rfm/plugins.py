@@ -409,6 +409,31 @@ register(PluginInfo(
 ))
 
 
+def _tipo_citazioni():
+    from apps.sources.tipo_citazioni import controlla   # import tardivo: rfm non dipende da Django
+    return controlla
+
+
+register(PluginInfo(
+    kind="enricher", name="tipo-citazioni", version="0.1.0", factory=_tipo_citazioni,
+    description="Per ogni citazione dice se il nome indica un gruppo, un luogo o una persona, dalla forma latina, dalle "
+                "parole vicine e da ciò che l'elemento Wikidata della scheda è; dove il tipo della scheda è un altro, "
+                "propone la scheda giusta per quella citazione",
+    references=["TEI P5 §13.2 (orgName, placeName)", "Vrandečić e Krötzsch 2014", "Shenoy et al. 2022"],
+    documentazione="docs/tipo-citazioni.md",
+    opzioni=[
+        Opzione("certezza_minima", "scelta", "Certezza minima per proporre", "medium",
+                "Sotto questa certezza la citazione si conta tra le incerte e resta com'è.",
+                scelte={"high": "alta", "medium": "media", "low": "bassa"}),
+        Opzione("titoli", "si/no", "Proporre anche i popoli nei titoli", False,
+                "«Rex Francorum» nomina un popolo, ma indica il regno: di norma non si tocca."),
+        Opzione("wikidata", "si/no", "Leggere gli elementi Wikidata delle schede", True,
+                "Dice che cosa è ogni scheda e come si chiamano gli abitanti. Senza, il modulo guarda solo il testo e "
+                "chiama i gruppi nuovi con il nome latino."),
+    ],
+))
+
+
 def _concordanze():
     from apps.sources.concordanze import proponi   # import tardivo: rfm non dipende da Django
     return proponi
