@@ -32,6 +32,7 @@ from apps.prosopography.regesta import tappe_da_presenze
 from apps.sources.datazione import per_documento
 from apps.prosopography.wikidata import avvisi as avvisi_dato
 from apps.prosopography.wikidata import decidi as decidi_dato
+from apps.prosopography.decisioni import togli_superate
 from apps.prosopography.tipo import cambia_tipo
 from apps.prosopography.vista import Vista, applica_proposta, inverti_unione, separa_comune, verifica
 from apps.quality.models import Anomaly, Segnalazione, ValidationRun
@@ -754,6 +755,7 @@ class EntityViewSet(viewsets.ReadOnlyModelViewSet):
             e = separa_comune(self.get_object(), request.user, request.data.get("motivo") or "")
         except ValueError as err:
             return Response({"errore": messaggio(err)}, status=400)
+        togli_superate()
         return Response(EntitySerializer(e).data)
 
     @action(detail=True, methods=["post"], permission_classes=[permissions.IsAdminUser])
@@ -774,6 +776,7 @@ class EntityViewSet(viewsets.ReadOnlyModelViewSet):
                                     request.data.get("motivo") or "")
         except ValueError as err:
             return Response({"errore": messaggio(err)}, status=400)
+        togli_superate()
         return Response({**EntitySerializer(e).data, "avvisi": avvisi})
 
     @action(detail=False)
@@ -993,6 +996,7 @@ class AnomalyViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.
                 continue
             decidi(a, decision, reason, request.user)
             decise += 1
+        togli_superate()
         return Response({"decise": decise, "saltate": saltate, "edizioni": len(versioni)})
 
     @action(detail=True, methods=["post"], permission_classes=[permissions.IsAuthenticated])
@@ -1032,6 +1036,7 @@ class AnomalyViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.
             esito = decidi(anomaly, decision, reason, request.user)
         except ValueError as exc:
             return Response({"errore": messaggio(exc)}, status=400)
+        togli_superate()
         return Response({**AnomalySerializer(anomaly).data, "effetto": esito})
 
     @action(detail=True, url_path="effetto-rete")
@@ -1411,6 +1416,7 @@ class PropostaViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
                     decise.append(PropostaSerializer(applica_proposta(p, request.user, esito == "accettata", motivazione)).data)
             except ValueError as exc:
                 errori.append({"id": i, "errore": messaggio(exc)})
+        togli_superate()                       # alla fine: le altre scelte insieme si decidono tutte
         return Response({"decise": decise, "errori": errori})
 
     @action(detail=True, methods=["post"])
@@ -1428,7 +1434,9 @@ class PropostaViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
             return Response({"errore": "per rifiutare serve una motivazione"}, status=400)
         try:
             with transaction.atomic():
-                return Response(PropostaSerializer(applica_proposta(p, request.user, esito == "accettata", motivazione)).data)
+                p = applica_proposta(p, request.user, esito == "accettata", motivazione)
+                togli_superate()
+                return Response(PropostaSerializer(p).data)
         except ValueError as exc:
             return Response({"errore": messaggio(exc)}, status=400)
 
@@ -1590,6 +1598,7 @@ class PropostaMenzioneViewSet(mixins.ListModelMixin, mixins.CreateModelMixin, mi
             p = citazioni.decidi(self.get_object(), request.user, esito == "accettata", request.data.get("motivazione") or "")
         except citazioni.PropostaError as err:
             return Response({"errore": messaggio(err)}, status=400)
+        togli_superate()
         return Response(self.get_serializer(p).data)
 
 
@@ -1641,6 +1650,7 @@ class DatoEsternoViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
             dato = decidi_dato(dato, request.user, esito == "accettato", motivazione)
         except DatiNonValidi as exc:
             return Response({"errore": messaggio(exc)}, status=400)
+        togli_superate()
         return Response(DatoEsternoSerializer(dato).data)
 
 

@@ -13,6 +13,7 @@ from __future__ import annotations
 from collections import Counter, defaultdict
 
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from apps.prosopography.models import DatoEsterno, ExternalId
@@ -29,13 +30,19 @@ def identificativi(ids: list[int]) -> dict[int, list[dict]]:
     """Scheda → identificativi nel progetto, nella forma di ``ExternalId`` (REQ-UI-47).
 
     Si ricavano dai dati già letti, senza copiarli tra gli identificativi: il riconoscimento passa da Wikidata, quindi
-    ne porta la certezza, e se l'identificativo Wikidata è messo da parte non vale più neanche questo."""
+    ne porta la certezza (anche di quello portato da una scheda unita a questa), e se l'identificativo Wikidata è messo da parte non vale più neanche questo."""
     codici: dict[int, set[str]] = defaultdict(set)
     for pk, codice in (DatoEsterno.objects.filter(archivio=ARCHIVIO, entita_id__in=ids).order_by()
                        .values_list("entita_id", "elemento").distinct()):
         codici[pk].add(codice)
-    certezze = dict(ExternalId.objects.filter(entity_id__in=codici, scheme__iexact="wikidata", ignored=False)
-                    .order_by("-pk").values_list("entity_id", "cert"))
+    certezze = {}
+    for e, principale, cert in (ExternalId.objects.filter(
+            Q(entity_id__in=codici) | Q(entity__merged_into__in=codici), scheme__iexact="wikidata", ignored=False)
+            .order_by("-pk").values_list("entity_id", "entity__merged_into_id", "cert")):
+        if e in codici:
+            certezze[e] = cert
+        else:
+            certezze.setdefault(principale, cert)
     return {pk: [{"scheme": ARCHIVIO, "value": c, "cert": certezze[pk], "ignored": False} for c in sorted(codici[pk])]
             for pk in certezze}
 

@@ -6,6 +6,8 @@ Due controlli che si somigliano: la stessa **persona** in due fonti (REQ-VAL-51)
 edizioni (REQ-VAL-32). Nessuno dei due unisce nulla da solo: propone, scrive perché, e decide un
 amministratore.
 
+Le decisioni già prese, le unioni e le divisioni valgono per tutti i moduli: [decisioni-e-moduli.md](decisioni-e-moduli.md).
+
 ## Perché conta per le reti
 
 Una persona divisa in due schede divide anche i suoi legami: nessuna delle due metà sembra centrale quanto la
@@ -307,7 +309,7 @@ confronto con «Cronaca di prova»: probabile, probabilità 0,97: nome uguale (L
 (0,7 km) +2,5».
 
 **Ciò che è già deciso conta.** Non tornano:
-- le coppie già proposte, in attesa, accettate o rifiutate;
+- le coppie già proposte, in attesa, accettate o rifiutate, separate o divise, anche se una delle due è stata poi unita a un'altra;
 - i duplicati candidati che un amministratore ha deciso nella revisione senza unirli («tenere entrambi»,
   «rifiutare»…).
 

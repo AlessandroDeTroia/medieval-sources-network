@@ -32,7 +32,7 @@ from django.db.models import Count
 
 from apps.factoids.models import Mention
 from apps.networks.models import NetworkRun
-from apps.prosopography.divisioni import coppie_divise
+from apps.prosopography.decisioni import Decisioni
 from apps.prosopography.models import Entity, ExternalId
 from apps.quality.controls import Finding
 from apps.quality.deposito import Deposito
@@ -89,7 +89,7 @@ def _vicini(person_ids) -> dict[int, set[int]]:
     return out
 
 
-def _persone(entities, sources, ext, params) -> Iterator[Finding]:
+def _persone(entities, sources, ext, params, decisioni: Decisioni) -> Iterator[Finding]:
     persone = [e for e in entities if e.kind == "person"]
     nomi = {e.pk: abbinamento.analizza(e.label) for e in persone}
     chiavi = {pk: n.chiave for pk, n in nomi.items()}
@@ -100,11 +100,10 @@ def _persone(entities, sources, ext, params) -> Iterator[Finding]:
     giudizi, modello = abbinamento.giudizi(
         schede, float(params.get("soglia_probabile", .9)), float(params.get("soglia_possibile", .5)),
         abbinamento.stima(schede, params.get("m")), params.get("nomi_nudi", "esclusi"))
-    divise = coppie_divise()
     for g in giudizi:
         a, b = sorted((g.a.id, g.b.id))
-        if frozenset((a, b)) in divise:
-            continue                                     # nate da una scheda divisa: persone diverse (REQ-VAL-22)
+        if decisioni.decisa_altrove(a, b, "duplicato_candidato"):
+            continue                                     # qualcuno le ha rifiutate, separate o divise: persone diverse
         if ext.get(a) and ext.get(b) and not (ext[a] & ext[b]):
             continue                                     # identificativi esterni diversi: persone diverse
         la, lb = (g.a.etichetta, g.b.etichetta) if g.a.id == a else (g.b.etichetta, g.a.etichetta)
@@ -135,7 +134,8 @@ def duplicati(params: dict) -> Iterator[Finding]:
                        .values_list("entity_id", "value")):
         ext[eid].add(value)
     by_id = {e.pk: e for e in entities}
-    yield from _persone(entities, sources, ext, params)
+    decisioni = Decisioni()
+    yield from _persone(entities, sources, ext, params, decisioni)
     for kind in sorted({e.kind for e in entities} - {"person"}):
         # un elemento per ogni fonte dell'entità: si confrontano solo entità di fonti diverse
         items = [(e.pk, src, e.label) for e in entities if e.kind == kind for src in sorted(sources.get(e.pk) or {"?"})]
@@ -145,6 +145,8 @@ def duplicati(params: dict) -> Iterator[Finding]:
                 continue                                 # stessa fonte: le voci distinte dell'indice sono volute
             if ext.get(a) and ext.get(b) and not (ext[a] & ext[b]):
                 continue                                 # identificativi esterni diversi: entità diverse
+            if decisioni.decisa_altrove(a, b, "duplicato_candidato"):
+                continue
             pair = tuple(sorted((a, b)))
             pairs[pair] = max(score, pairs.get(pair, 0))
         for (a, b), score in sorted(pairs.items()):
@@ -308,12 +310,14 @@ def portal_findings(policy: dict) -> Deposito:
     """Tutti i controlli dell'intera base. Le opzioni del modulo «abbinamento-persone» (pannello «Moduli», REQ-UI-30)
     prevalgono sui parametri della politica; con l'unione automatica accesa, le coppie molto probabili si uniscono
     prima di diventare anomalie (REQ-ARR-28). I risultati si scrivono su disco man mano (``Deposito``)."""
+    from apps.prosopography.decisioni import togli_superate
     from apps.prosopography.unioni import unioni_automatiche
     from apps.sources.opzioni import valori
     params = {**policy.get("parametri", {}).get("duplicati", {}), **valori("rule", "abbinamento-persone")}
     trovate = Deposito(duplicati(params))
     if unioni_automatiche(trovate):                    # dopo le unioni le coppie si ricalcolano sulle schede rimaste
         trovate = Deposito(duplicati(params))
+        togli_superate()                               # le proposte di unire ciò che è appena stato unito
     from apps.quality.doppioni import identificativi_in_contrasto, stessa_fonte
     trovate.aggiungi(stessa_fonte(params))
     from apps.quality.unite import piu_persone

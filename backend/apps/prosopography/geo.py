@@ -15,6 +15,7 @@ from datetime import date
 
 from django.db import transaction
 
+from apps.prosopography.decisioni import identificativi
 from apps.prosopography.models import Entity
 from rfm import geo
 
@@ -23,13 +24,15 @@ VERSION = "0.1.0"
 
 
 def candidates():
-    """Luoghi con QID senza coordinate, o con coordinate scritte da questo modulo."""
+    """Luoghi con QID senza coordinate, o con coordinate scritte da questo modulo e non ancora convalidate."""
     out = []
-    for e in Entity.objects.filter(kind="place", merged_into__isnull=True).prefetch_related("external_ids"):
-        mine = (e.attrs.get("coordinate") or {}).get("modulo", "").startswith(MODULE)
+    noti = identificativi(["wikidata"])                 # anche quelli delle schede unite (REQ-ARR-38)
+    for e in Entity.objects.filter(kind="place", merged_into__isnull=True):
+        scritte = e.attrs.get("coordinate") or {}
+        mine = scritte.get("modulo", "").startswith(MODULE) and not scritte.get("convalidate_da")
         if e.latitude is not None and not mine:
             continue                                    # coordinate della fonte: non si toccano
-        qids = [geo.qid(x.value) for x in e.external_ids.all() if x.scheme == "wikidata" and not x.ignored]
+        qids = [geo.qid(x.value) for x in noti.get(e.pk, ())]
         qids = [q for q in qids if q]
         if qids:
             out.append((e, qids[0]))

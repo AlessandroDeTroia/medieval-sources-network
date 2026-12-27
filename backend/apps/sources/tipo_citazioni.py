@@ -29,10 +29,12 @@ from django.db import transaction
 
 from apps.factoids.citazioni import foto
 from apps.factoids.models import Mention, PropostaMenzione, Provenance, ReviewStatus
+from apps.prosopography.decisioni import Decisioni
 from apps.prosopography.models import Arricchimento, Entity, ExternalId
 from apps.prosopography.schede import id_versioni_in_uso
+from apps.sources.decisioni import DecisioniSulPasso
 from apps.sources.models import Segment, Source
-from apps.sources.non_marcate import TIPI, _canoniche
+from apps.sources.non_marcate import TIPI
 from rfm import abbinamento
 from rfm import tipo_citazione as tc
 from rfm.avanzamento import ciclo, fasi
@@ -63,8 +65,9 @@ def leggi_wikidata(qids, pausa: float = 1.0) -> tuple[dict[str, dict], str]:
 class Base:
     """Le schede del portale, le forme con cui le fonti in uso le citano e ciò che ne dice Wikidata."""
 
-    def __init__(self, versione):
-        self.canon = _canoniche()
+    def __init__(self, versione, autore=None):
+        self.decisioni = Decisioni(autore)
+        self.canon = self.decisioni.canon
         self.schede = {pk: (kind, label, attrs or {}) for pk, kind, label, attrs in Entity.objects.filter(
             kind__in=TIPI, merged_into__isnull=True).values_list("pk", "kind", "label", "attrs")}
         self.escluse = {pk for pk, (_, _, attrs) in self.schede.items() if attrs.get("escluso_dalle_reti")}
@@ -91,14 +94,25 @@ class Base:
         self.gruppi: dict[str, set[int]] = defaultdict(set)              # radice dell'etnico → schede di gruppo
         self.per_nome: dict[str, set[int]] = defaultdict(set)            # nome → schede di gruppo
         self.nati_da: dict[int, set[int]] = defaultdict(set)             # scheda di partenza → gruppo nato da una proposta
+        self.popoli_di: dict[int, set[int]] = defaultdict(set)           # gruppo → schede da cui è nato, sue o delle varianti
+        self.senza_gruppo: set[int] = set()                              # il loro gruppo è stato escluso dalle reti
         self.luoghi: dict[str, Counter] = defaultdict(Counter)           # forma → luoghi che indica, con quante citazioni
+        # il gruppo nato da una proposta può essere stato unito a un altro: vale quello a cui è ricondotto (REQ-ARR-38)
+        for pk, da in Entity.objects.filter(attrs__has_key="popolo_di").values_list("pk", "attrs__popolo_di"):
+            g, da = self.canon.get(pk, pk), self.canon.get(da, da)
+            if self.schede.get(g, ("",))[0] != "group":
+                continue
+            self.popoli_di[g].add(da)
+            if g in self.escluse:
+                self.senza_gruppo.add(da)
+            else:
+                self.nati_da[da].add(g)
         for pk, (kind, label, attrs) in self.schede.items():
             if pk in self.escluse:
                 continue
             if kind == "group":
-                self.per_nome[abbinamento.ortografia(label)].add(pk)
-                if da := attrs.get("popolo_di"):
-                    self.nati_da[self.canon.get(da, da)].add(pk)
+                for f in (label, *(attrs.get("forme") or [])):          # anche i nomi delle schede unite a questa
+                    self.per_nome[abbinamento.ortografia(f)].add(pk)
                 for f in {label, *self.forme[pk]}:
                     if r := self.etnici.radice(f):
                         self.gruppi[r].add(pk)
@@ -129,13 +143,20 @@ class Base:
         return None, not tutti
 
     def diversi(self, a: int, b: int) -> bool:
-        """Due schede di cui si sa che sono cose diverse, dall'identificativo di Wikidata."""
-        return a != b and a in self.qid and b in self.qid and self.qid[a] != self.qid[b]
+        """Due schede di cui si sa che sono cose diverse, dall'identificativo di Wikidata o da una decisione."""
+        return a != b and (self.decisioni.tenute_distinte(a, b)
+                           or a in self.qid and b in self.qid and self.qid[a] != self.qid[b])
 
     def _vale(self, gruppo: int, da: int) -> bool:
         """Un gruppo nato per un altro luogo non vale per questo: i Romani dell'Impero bizantino non sono quelli di Roma."""
-        altro = self.schede[gruppo][2].get("popolo_di")
-        return not altro or not self.diversi(self.canon.get(altro, altro), da)
+        altri = self.popoli_di.get(gruppo)
+        return not altri or any(not self.diversi(altro, da) for altro in altri)
+
+    def tipo_gia_deciso(self, e: int, tipo: str) -> bool:
+        """Qualcuno ha già risposto sul tipo della scheda: non è ``tipo`` (glielo ha tolto), oppure è proprio quello che ha,
+        o la scheda è stata esclusa dalle reti e le sue citazioni non si propongono per altro."""
+        d = self.decisioni
+        return d.tipo_gia_scartato(e, tipo) or e in d.escluse or (e in d.confermate and self.schede[e][0] == "person")
 
     def gruppo(self, da: int, radice: str) -> tuple[int | None, bool]:
         """(scheda del gruppo o None se non c'è, se la scelta è chiara)."""
@@ -211,7 +232,7 @@ def controlla(lavoro: Arricchimento) -> dict:
              "per_certezza": {}, "gruppi_nuovi_proposti": 0, "incerte": 0, "con_piu_schede_possibili": 0, "popoli_in_un_titolo": 0,
              "popoli_al_singolare": 0, "aggettivi": 0, "gia_proposte_o_rifiutate": 0, "proposte_rifatte": 0, "wikidata": "non letto"}
     with fasi("schede e forme", "elementi di Wikidata", "citazioni", pesi=(2, 3, 2)) as fase:
-        base = Base(versione)
+        base = Base(versione, autore)
         fase("elementi di Wikidata")
         menzioni = list(Mention.objects.filter(segment__document__version=versione, entity__kind__in=TIPI)
                         .exclude(status=ReviewStatus.REJECTED).select_related("entity").order_by("segment_id", "start"))
@@ -228,7 +249,7 @@ def controlla(lavoro: Arricchimento) -> dict:
         with transaction.atomic():
             _proponi(base, versione, autore, menzioni, op, esito)
     contrasti = [f"{base.schede[e][1]} (qui {NOMI[base.schede[e][0]]}, in Wikidata {NOMI[t]})" for e in sorted(qui & base.schede.keys())
-                 if (t := base.tipo_wikidata(e)) and t != base.schede[e][0]]
+                 if (t := base.tipo_wikidata(e)) and t != base.schede[e][0] and not base.tipo_gia_deciso(e, t)]
     esito["schede_con_un_altro_tipo_in_wikidata"] = len(contrasti)
     if contrasti:
         esito["da_guardare"] = "; ".join(contrasti[:30]) + ("…" if len(contrasti) > 30 else "")
@@ -238,13 +259,7 @@ def controlla(lavoro: Arricchimento) -> dict:
 def _proponi(base: Base, versione, autore, menzioni, op, esito) -> None:
     proprie = PropostaMenzione.objects.filter(versione=versione, avvisi__contains=[{"codice": NOME}])
     esito["proposte_rifatte"] = proprie.filter(stato=PropostaMenzione.Stato.IN_ATTESA).delete()[0]
-    aspettano, rifiutate = defaultdict(list), defaultdict(list)
-    for p in PropostaMenzione.objects.filter(versione=versione).exclude(stato=PropostaMenzione.Stato.ACCETTATA).select_related("entita"):
-        posto = (p.documento_xml_id, p.indice_segmento)
-        if p.stato == PropostaMenzione.Stato.IN_ATTESA:
-            aspettano[posto].append((p.start, p.end))
-        else:
-            rifiutate[posto].append((p.start, p.end, p.entita.kind if p.entita else p.nuova_kind))
+    decisi = DecisioniSulPasso(versione.pk, base.canon)
     segmenti = {s["pk"]: s for s in Segment.objects.filter(document__version=versione).values(
         "pk", "index", "text", "document__xml_id")}
     minima = tc.ORDINE.index(op["certezza_minima"])
@@ -274,8 +289,8 @@ def _proponi(base: Base, versione, autore, menzioni, op, esito) -> None:
             esito["incerte"] += 1
             continue
         posto = (seg["document__xml_id"], seg["index"])
-        if any(m.start < b and a < m.end for a, b in aspettano[posto]) or any(
-                m.start < b and a < m.end and t == tipo for a, b, t in rifiutate[posto]):
+        if base.tipo_gia_deciso(e, tipo) or tipo == "group" and e in base.senza_gruppo or decisi.gia_deciso(
+                posto, m.start, m.end, scheda, tipo):
             esito["gia_proposte_o_rifiutate"] += 1
             continue
         trovate.append((m, e, seg, posto, tipo, scheda, x))
@@ -307,6 +322,9 @@ def _proponi(base: Base, versione, autore, menzioni, op, esito) -> None:
             if not chiaro:
                 esito["con_piu_schede_possibili"] += 1
                 continue
+            if scheda is not None and decisi.gia_deciso(posto, m.start, m.end, scheda):
+                esito["gia_proposte_o_rifiutate"] += 1
+                continue
             if scheda is None:
                 nome, da_wikidata, da = nomi[e]
                 gruppi_nuovi.add(da)
@@ -317,9 +335,7 @@ def _proponi(base: Base, versione, autore, menzioni, op, esito) -> None:
             nota=_nota(base, m, e, tipo, x, nome, da_wikidata)))
         passaggi[f"da {TIPI_BREVI[base.schede[e][0]]} a {TIPI_BREVI[tipo]}"] += 1
         certezze[tc.CERTEZZE[x.certezza]] += 1
-    # bulk_create non manda i segnali: una notifica sola, quella dell'arricchimento finito, e non una per proposta
-    PropostaMenzione.objects.bulk_create(nuove, batch_size=1000)
-    esito.update(proposte=len(nuove), proposte_per_passaggio=dict(passaggi), per_certezza=dict(certezze),
+    esito.update(proposte=len(decisi.salva(nuove)), proposte_per_passaggio=dict(passaggi), per_certezza=dict(certezze),
                  gruppi_nuovi_proposti=len(gruppi_nuovi))
 
 

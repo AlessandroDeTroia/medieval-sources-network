@@ -9,6 +9,8 @@ con la tastiera e, dopo ogni decisione, si apre da sola la voce seguente.
 
 Il vecchio indirizzo `?scheda=relazioni` porta alla casella con le sole relazioni.
 
+Le decisioni già prese, le unioni e le divisioni valgono per tutti i moduli: [decisioni-e-moduli.md](decisioni-e-moduli.md).
+
 ## Che cosa c'è
 
 | Tipo | Che cosa si propone | Da chi | Documento |

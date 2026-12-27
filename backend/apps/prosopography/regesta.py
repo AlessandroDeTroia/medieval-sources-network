@@ -24,9 +24,11 @@ from collections.abc import Iterable
 from datetime import date
 
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from apps.prosopography import wikidata as wdp
+from apps.prosopography.decisioni import canoniche, codice, identificativi, messi_da_parte
 from apps.prosopography.models import DatoEsterno, Entity, ExternalId
 from rfm import geo
 from rfm.avanzamento import ciclo
@@ -41,11 +43,10 @@ VERSIONE = "0.1.0"
 def luoghi() -> list[ri.Luogo]:
     """Luoghi del portale (non ricondotti) con nomi normalizzati, coordinate e GeoNames."""
     out = []
-    qs = Entity.objects.filter(kind=Entity.Kind.PLACE, merged_into__isnull=True).prefetch_related(
-        "variants", "external_ids")
-    for e in qs:
+    noti = identificativi(["geonames"])                          # anche quelli delle schede unite (REQ-ARR-38)
+    for e in Entity.objects.filter(kind=Entity.Kind.PLACE, merged_into__isnull=True).prefetch_related("variants"):
         nomi = {ri.normalizza(e.label), *(ri.normalizza(v.form) for v in e.variants.all())}
-        gn = {ri.geonames_id(x.value) for x in e.external_ids.all() if x.scheme.lower() == "geonames" and not x.ignored}
+        gn = {ri.geonames_id(x.value) for x in noti.get(e.pk, ())}
         gn.discard("")
         out.append(ri.Luogo(e.pk, frozenset(n for n in nomi if n), e.latitude, e.longitude, frozenset(gn)))
     return out
@@ -123,10 +124,16 @@ def importa(regesti: Iterable[ri.Regesto], da: int | None = None, a: int | None 
 
 @transaction.atomic
 def collega_geonames(fetch: geo.Fetch = geo.http_fetch, pause: float = 1.0, today: date | None = None) -> dict:
-    """GeoNames (P1566) da Wikidata per i luoghi con QID; si aggiorna solo ciò che il modulo ha scritto."""
+    """GeoNames (P1566) da Wikidata per i luoghi con QID; si aggiorna solo ciò che il modulo ha scritto.
+
+    Un codice che qualcuno ha messo da parte, o rifiutato come proposta, non torna (REQ-ARR-38)."""
     luoghi_qid = []
-    for e in Entity.objects.filter(kind=Entity.Kind.PLACE, merged_into__isnull=True).prefetch_related("external_ids"):
-        qids = [geo.qid(x.value) for x in e.external_ids.all() if x.scheme == "wikidata" and not x.ignored]
+    di_wikidata = identificativi(["wikidata"])
+    canon = canoniche()
+    scartati = messi_da_parte("geonames") | {(canon.get(e, e), x) for e, x in DatoEsterno.objects.filter(
+        tipo=DatoEsterno.Tipo.LUOGO, archivio="geonames", stato=DatoEsterno.Stato.RIFIUTATO).values_list("entita_id", "elemento")}
+    for e in Entity.objects.filter(kind=Entity.Kind.PLACE, merged_into__isnull=True):
+        qids = [geo.qid(x.value) for x in di_wikidata.get(e.pk, ())]
         qids = [q for q in qids if q]
         if qids:
             luoghi_qid.append((e, qids[0]))
@@ -135,9 +142,10 @@ def collega_geonames(fetch: geo.Fetch = geo.http_fetch, pause: float = 1.0, toda
     for e, q in luoghi_qid:
         vecchi = (e.attrs.get("geonames") or {}).get("aggiunti", [])
         if vecchi:                                   # si tolgono solo quelli che il modulo stesso aveva aggiunto
-            e.external_ids.filter(scheme="geonames", value__in=vecchi).delete()
-        della_fonte = {ri.geonames_id(x.value) for x in e.external_ids.filter(scheme__iexact="geonames")}
-        valori = letti.get(q) or []
+            e.external_ids.filter(scheme="geonames", value__in=vecchi, ignored=False).delete()
+        della_fonte = {ri.geonames_id(x.value) for x in ExternalId.objects.filter(
+            Q(entity=e) | Q(entity__merged_into=e), scheme__iexact="geonames")}
+        valori = [v for v in letti.get(q) or [] if (e.pk, codice("geonames", v)) not in scartati]
         aggiunti = [v for v in valori if v not in della_fonte]
         if not valori:
             stats["senza_P1566"] += 1

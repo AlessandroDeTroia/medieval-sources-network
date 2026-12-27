@@ -25,6 +25,7 @@ from dataclasses import dataclass, field
 from django.db.models import Max, Min
 from django.utils import timezone
 
+from apps.prosopography.decisioni import CONFRONTO
 from apps.prosopography.models import DecisionePersonale, Entity, ExternalId, Proposta
 from rfm.errori import DatiNonValidi
 
@@ -223,6 +224,14 @@ def applica_proposta(proposta: Proposta, amministratore, accetta: bool, motivazi
         if proposta.tipo == "unisci":
             # niente cerchi: il bersaglio non può essere (o essere ricondotto a) la scheda stessa
             # (letto dal database: in una decisione a più proposte la precedente può averlo appena ricondotto)
+            if any(a.get("modulo") == CONFRONTO for a in proposta.avvisi):
+                # la propone un modulo, sulle schede di allora: se intanto una è stata ricondotta a un'altra vale quella,
+                # e l'unione già fatta non si disfa (REQ-ARR-38)
+                from apps.factoids.citazioni import principale
+                proposta.entita = e = Entity.objects.get(pk=principale(e).pk)
+                proposta.bersaglio = principale(Entity.objects.get(pk=proposta.bersaglio_id))
+                if e.pk == proposta.bersaglio_id:
+                    raise DatiNonValidi(f"le due schede sono già la stessa, «{e.label}»: non c'è niente da unire")
             b, visti = proposta.bersaglio_id, set()
             while b is not None and b not in visti:
                 if b == e.pk:
@@ -231,7 +240,7 @@ def applica_proposta(proposta: Proposta, amministratore, accetta: bool, motivazi
                 b = Entity.objects.filter(pk=b).values_list("merged_into_id", flat=True).first()
             e.merged_into = proposta.bersaglio
         elif proposta.tipo == "separa":
-            e.merged_into = None
+            prima, e.merged_into = e.merged_into_id, None
         elif proposta.tipo == "escludi":
             e.attrs["escluso_dalle_reti"] = True
             e.attrs["motivo_esclusione"] = f"proposta {proposta.pk}: {proposta.nota or motivazione}".strip()
@@ -241,6 +250,7 @@ def applica_proposta(proposta: Proposta, amministratore, accetta: bool, motivazi
             e.attrs.pop("esclusa_da_anomalia", None)
         storia = e.attrs.setdefault("storia", [])
         storia.append({"proposta": proposta.pk, "tipo": proposta.tipo, "bersaglio": proposta.bersaglio_id,
+                       **({"da_scheda": prima} if proposta.tipo == "separa" and prima else {}),   # così nessuno le riunisce
                        "da": proposta.autore.get_username(), "accettata_da": amministratore.get_username(),
                        "il": timezone.now().isoformat(timespec="seconds")})
         e.save()

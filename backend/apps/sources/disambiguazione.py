@@ -28,12 +28,14 @@ from django.db import transaction
 
 from apps.factoids.citazioni import foto
 from apps.factoids.models import Mention, PropostaMenzione, Provenance, ReviewStatus
+from apps.prosopography.decisioni import Decisioni
 from apps.prosopography.gerarchia import date_di_vita
-from apps.prosopography.models import Arricchimento, Entity, ExternalId, Proposta
+from apps.prosopography.models import Arricchimento, Entity, ExternalId
 from apps.prosopography.schede import id_versioni_in_uso
 from apps.quality.portal import POSTUMO, VICINI
+from apps.sources.decisioni import DecisioniSulPasso
 from apps.sources.models import Document, Segment, Source
-from apps.sources.non_marcate import TIPI, _canoniche
+from apps.sources.non_marcate import TIPI
 from rfm import abbinamento
 from rfm import disambiguazione as dis
 from rfm.avanzamento import ciclo, fasi
@@ -61,9 +63,10 @@ def _vite(canon: dict[int, int]) -> dict[int, tuple[int | None, int | None]]:
 class Base:
     """Ciò che il portale sa delle schede omonime, letto una volta per tutta l'esecuzione."""
 
-    def __init__(self, versione):
+    def __init__(self, versione, autore=None):
         self.cfg = abbinamento.carica()
-        self.canon = _canoniche()
+        self.decisioni = Decisioni(autore)
+        self.canon = self.decisioni.canon
         self.schede = {pk: (kind, label, attrs or {}, lat, lon) for pk, kind, label, attrs, lat, lon in
                        Entity.objects.filter(kind__in=TIPI, merged_into__isnull=True)
                        .values_list("pk", "kind", "label", "attrs", "latitude", "longitude")
@@ -135,24 +138,18 @@ class Base:
                     c.accanto.setdefault(y, set()).add(doc)
 
     def _distinte(self) -> None:
-        """Le coppie che si sanno distinte e quelle di cui si è già proposta l'unione."""
+        """Gli identificativi esterni, che dicono quali schede sono distinte anche se nessuno lo ha deciso."""
         self.esterni: dict[int, dict[str, set[str]]] = defaultdict(lambda: defaultdict(set))
         for e, schema, valore in ExternalId.objects.filter(ignored=False, scheme__in=ESTERNI_CERTI).values_list(
                 "entity_id", "scheme", "value"):
             e = self.canon.get(e, e)
             if e in self.candidate:
                 self.esterni[e][schema].add(geonames_id(valore) or valore if schema == "geonames" else valore)
-        self.rifiutate, self.da_unire = set(), set()
-        for a, b, stato in Proposta.objects.filter(tipo="unisci", bersaglio__isnull=False).values_list(
-                "entita_id", "bersaglio_id", "stato"):
-            coppia = frozenset((self.canon.get(a, a), self.canon.get(b, b)))
-            if stato == Proposta.Stato.RIFIUTATA:
-                self.rifiutate.add(coppia)
-            elif stato == Proposta.Stato.IN_ATTESA:
-                self.da_unire.add(coppia)
+        # unione già proposta, o già fatta nella vista di chi avvia il modulo: forse sono la stessa cosa
+        self.da_unire = self.decisioni.in_attesa | self.decisioni.unite_per_me
 
     def distinte(self, a: int, b: int) -> bool:
-        if frozenset((a, b)) in self.rifiutate:
+        if self.decisioni.tenute_distinte(a, b):
             return True
         x, y = self.esterni.get(a, {}), self.esterni.get(b, {})
         return any(not (x[s] & y[s]) for s in x.keys() & y.keys())
@@ -205,17 +202,9 @@ def disambigua(lavoro: Arricchimento) -> dict:
     rifatte = in_attesa.filter(avvisi__contains=[{"codice": NOME}]).delete()[0]
 
     with fasi("schede omonime", "menzioni e contesto", pesi=(2, 3)) as fase:
-        base = Base(versione)
+        base = Base(versione, autore)
         canon = base.canon
-        # tratti con una proposta di qualcuno in attesa, e tratti rifiutati per una scheda; dal documento e dal posto
-        # del passo, che restano gli stessi anche dopo una rielaborazione
-        aspettano, rifiutate = defaultdict(list), defaultdict(list)
-        for p in PropostaMenzione.objects.filter(versione=versione).exclude(stato=PropostaMenzione.Stato.ACCETTATA):
-            posto = (p.documento_xml_id, p.indice_segmento)
-            if p.stato == PropostaMenzione.Stato.IN_ATTESA:
-                aspettano[posto].append((p.start, p.end))
-            else:
-                rifiutate[posto].append((p.start, p.end, canon.get(p.entita_id, p.entita_id)))
+        decisi = DecisioniSulPasso(versione.pk, canon)
         per_passo = defaultdict(list)
         for m in Mention.objects.filter(segment__document__version=versione).select_related("entity"):
             per_passo[m.segment_id].append(m)
@@ -259,12 +248,14 @@ def disambigua(lavoro: Arricchimento) -> dict:
                 return                                                # la marcatura della fonte regge
             if m:
                 ora = next(y for y in e.voti if y.scheda.id == attuale)
+                if frozenset((attuale, v.scheda.id)) in base.decisioni.divise:
+                    esito["gia_proposte_o_rifiutate"] += 1            # chi ha diviso ha già dato a ognuna le sue citazioni
+                    return
                 if not diverse(e, attuale):
                     esito["forse_schede_doppie"] += 1
                     return
             posto = (seg["document__xml_id"], seg["index"])
-            if any(start < b and a < end for a, b in aspettano[posto]) or any(
-                    start < b and a < end and s == v.scheda.id for a, b, s in rifiutate[posto]):
+            if decisi.gia_deciso(posto, start, end, v.scheda.id):
                 esito["gia_proposte_o_rifiutate"] += 1
                 return
             nota = (f"Proposta dal modulo «{NOME}»: {dis.descrivi(e)}. "
@@ -292,9 +283,7 @@ def disambigua(lavoro: Arricchimento) -> dict:
                     if k in base.ambigue:
                         esito["nomi_non_marcati_ambigui"] += 1
                         scegli(seg, start, end, k, None)
-        # bulk_create non manda i segnali: una notifica sola, quella dell'arricchimento finito, e non una per proposta
-        PropostaMenzione.objects.bulk_create(nuove, batch_size=1000)
-        esito["proposte"], esito["per_certezza"] = len(nuove), dict(per_certezza)
+        esito["proposte"], esito["per_certezza"] = len(decisi.salva(nuove)), dict(per_certezza)
     return esito
 
 

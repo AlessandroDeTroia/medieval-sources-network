@@ -30,8 +30,10 @@ def apply_coreference_rule(version: SourceVersion, rule_path: str | Path, docume
     rule = json.loads(Path(rule_path).read_text(encoding="utf-8"))
     resp = f"{rule['module']} v{rule['version']}"
     source_mentions = Mention.objects.filter(segment__document__version=version)
-    target = (source_mentions.filter(source_key=rule["target_key"]).values_list("entity", flat=True).first()
-              or source_mentions.filter(entity__label=rule["target_key"]).values_list("entity", flat=True).first())
+    # la scheda si cerca dove la marcatura vale ancora: una menzione rifiutata o spostata porterebbe a un'altra (REQ-ARR-38)
+    buone = source_mentions.exclude(status__in=(ReviewStatus.REJECTED, ReviewStatus.CORRECTED))
+    target = next((e for qs in (buone, source_mentions) for filtro in ("source_key", "entity__label")
+                   if (e := qs.filter(**{filtro: rule["target_key"]}).values_list("entity", flat=True).first())), None)
     if target is None:
         raise ValueError(f"Entità «{rule['target_key']}» non trovata nella versione {version.pk}")
 

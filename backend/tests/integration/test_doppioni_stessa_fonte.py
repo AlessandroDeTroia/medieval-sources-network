@@ -62,7 +62,7 @@ def test_dal_controllo_alla_decisione(registro, client_amministratore):
 
 
 def test_una_coppia_si_decide_una_volta_sola(registro, amministratore):
-    from apps.prosopography.confronto import _gia_decise
+    from apps.prosopography.decisioni import Decisioni
     k = (registro.a.pk, registro.b.pk)
     assert k in _coppie()
     p = Proposta.objects.create(autore=amministratore, entita=registro.a, bersaglio=registro.b, tipo="unisci")
@@ -73,7 +73,7 @@ def test_una_coppia_si_decide_una_volta_sola(registro, amministratore):
     p.delete()
     validate_portal()                                                               # tenute distinte in revisione:
     Anomaly.objects.filter(rule="doppione_stessa_fonte").update(decision="accettare", decision_status="rivista")
-    assert k in _gia_decise()                                                       # il confronto non le ripropone
+    assert Decisioni().gia_decisa(*k)                                                       # il confronto non le ripropone
 
 
 def test_opzione_e_possibili(registro, amministratore):

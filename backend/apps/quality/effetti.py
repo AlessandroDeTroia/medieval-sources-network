@@ -511,6 +511,9 @@ def decidi_molte(ids: list[int], decisione: str, motivo: str, utente, *, prova: 
             Segnalazione.objects.update_or_create(anomaly=a, autore=utente,
                                                   defaults={"decision": decisione, "reason": motivo})
         fatte += 1
+    if fatte and amministratore:
+        from apps.prosopography.decisioni import togli_superate
+        togli_superate()
     fattore = len(ids) / len(guardate) if guardate else 1
     stima = lambda n: round(n * fattore)
     return {

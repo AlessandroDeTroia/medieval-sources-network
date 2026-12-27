@@ -43,6 +43,7 @@ from django.utils import timezone
 from apps.factoids import attributi, citazioni, multilivello
 from apps.factoids.models import Conflitto, Factoid, PropostaMenzione, ReviewStatus
 from apps.factoids.relazioni import tipo_del_vocabolario
+from apps.prosopography.decisioni import togli_superate
 from apps.prosopography.models import DatoEsterno, Entity, Proposta
 from apps.prosopography.vista import Vista, applica_proposta
 from apps.prosopography.wikidata import decidi as decidi_dato
@@ -68,6 +69,9 @@ ESITI = ("accetta", "rifiuta", "correggi")
 MASSIMO_IN_BLOCCO = 20_000
 #: chi decide deve sempre motivare per questi tipi (anche accettando); per gli altri solo rifiutando o correggendo
 MOTIVO_SEMPRE = frozenset({"conflitto", "data", "wikidata", "concordanza"})
+
+#: i tipi che, decisi, possono superare le proposte dei moduli ancora in attesa
+SUPERANO = ("conflitto", "scheda", "citazione", "wikidata", "relazione")
 
 _STATI_FATTOIDE = {"attesa": [ReviewStatus.UNREVIEWED, ReviewStatus.DEFERRED], "rifiutata": [ReviewStatus.REJECTED],
                    "accettata": [ReviewStatus.VALIDATED, ReviewStatus.CORRECTED]}
@@ -267,6 +271,8 @@ def queryset(tipo: str, f: Filtri, utente):
         if t:
             qs = qs.filter(Q(subject__label__icontains=t) | Q(obj__label__icontains=t)
                            | Q(relation_type__label__icontains=t))
+        if f.stato == "attesa":
+            qs = multilivello.tra_schede_diverse(qs)
     if not staff:
         qs = qs.filter(autore=utente)
     if f.stato:
@@ -443,7 +449,10 @@ class Decisione:
         if relazioni_cambiate and not prova:
             multilivello._invalida()
         # rimesso a posto un punto se ne chiudono altri, che non sono tra le voci decise: chi guarda l'elenco li vede uscire
-        chiuse = {chiave("conflitto", pk) for pk in conflitti_aperti - _conflitti_aperti()} - set(decise) if conflitti_aperti else ()
+        chiuse = {chiave("conflitto", pk) for pk in conflitti_aperti - _conflitti_aperti()} - set(decise) if conflitti_aperti else set()
+        # e le proposte dei moduli che queste decisioni hanno superato (REQ-ARR-38): alla fine, perché possono essere tra le voci
+        if not prova and any(per_tipo.get(t, {}).get("decise") for t in SUPERANO):
+            chiuse |= {chiave(tipo, pk) for tipo, ids in togli_superate().items() for pk in ids}
         return {"decise": decise, "errori": errori, "per_tipo": per_tipo, "prova": prova, "chiuse": sorted(chiuse)}
 
     def _uno(self, tipo: str, o) -> None:
@@ -530,7 +539,7 @@ def da_decidere() -> dict:
     out["conflitti"] = Conflitto.objects.filter(stato=Conflitto.Stato.APERTO, versione_id__in=in_uso).count()
     out["concordanze"] = Concordanza.objects.filter(stato=Concordanza.Stato.PROPOSTA, documento_a__version_id__in=in_uso,
                                                     documento_b__version_id__in=in_uso).count()
-    out["relazioni"] = multilivello.relazioni({}).filter(status__in=_STATI_DI["relazione"]["attesa"]).count()
+    out["relazioni"] = multilivello.tra_schede_diverse(multilivello.relazioni({})).filter(status__in=_STATI_DI["relazione"]["attesa"]).count()
     for nome, tipo in (("partecipazioni", "partecipazione"), ("titoli", "titolo")):
         out[nome] = attributi.fattoidi(tipo).filter(status__in=_STATI_FATTOIDE["attesa"]).count()
     return {**out, "totale": sum(out.values())}

@@ -10,6 +10,8 @@ per ogni fonte, per persone, luoghi e gruppi. Non cambia nulla da solo: ogni sce
 Si avvia da Amministrazione → Moduli, scegliendo la fonte. Le proposte arrivano in Amministrazione → Proposte, tipo
 «Citazioni» (`proposte-coda.md`).
 
+Le decisioni già prese, le unioni e le divisioni valgono per tutti i moduli: [decisioni-e-moduli.md](decisioni-e-moduli.md).
+
 ## Che differenza c'è con gli altri moduli
 
 | Modulo | Domanda |

@@ -27,7 +27,7 @@ from __future__ import annotations
 import re
 
 from django.db import transaction
-from django.db.models import Count, Q
+from django.db.models import Count
 from django.utils import timezone
 
 from apps.prosopography.models import Entity, ExternalId
@@ -225,28 +225,16 @@ def tieni_distinte(v: Entity, p: Entity, chi: str, motivo: str, unione: dict | N
     return True
 
 
-def _tenute_distinte() -> set[frozenset[int]]:
-    """Le coppie che un amministratore ha rivisto senza unirle, o ha tenuto distinte per qualunque anomalia: l'unione
-    automatica non le tocca."""
-    from apps.quality.models import Anomaly
-    D = Anomaly.Decision
-    prove = (Anomaly.objects.filter(decision_status=Anomaly.DecisionStatus.REVIEWED)
-             .filter(Q(decision=D.KEEP_BOTH) | Q(rule__in=["duplicato_candidato", "doppione_stessa_fonte"]))
-             .exclude(decision=D.MERGE).values_list("evidence", flat=True))
-    coppie = [ids for ev in prove if len(ids := (ev or {}).get("entita") or []) == 2]
-    schede = Entity.objects.select_related("merged_into").in_bulk({i for c in coppie for i in c})
-    return {frozenset(_canonica(schede[i]).pk for i in c) for c in coppie if all(i in schede for i in c)}
-
-
 def unioni_automatiche(findings) -> list[dict]:
     """Con l'opzione accesa, unisce le coppie di persone con nome pieno sopra la soglia; restituisce le unioni fatte.
-    Le altre coppie restano duplicati candidati da decidere."""
+    Le altre coppie restano duplicati candidati da decidere, e quelle che qualcuno sa distinte non si toccano."""
+    from apps.prosopography.decisioni import Decisioni
     from apps.sources.opzioni import valori
     op = valori("rule", "abbinamento-persone")
     if not op.get("unione_automatica"):
         return []
     fatte = []
-    distinte: set[frozenset[int]] | None = None
+    decisioni: Decisioni | None = None
     for f in findings:
         ev = f.evidence or {}
         ids = ev.get("entita") or []
@@ -257,11 +245,10 @@ def unioni_automatiche(findings) -> list[dict]:
         a, b = Entity.objects.filter(pk=ids[0]).first(), Entity.objects.filter(pk=ids[1]).first()
         if not a or not b or _canonica(a).pk == _canonica(b).pk:
             continue
-        if distinte is None:                            # dopo ogni unione le forme canoniche cambiano: si rilegge
-            distinte = _tenute_distinte()
-        if frozenset((_canonica(a).pk, _canonica(b).pk)) in distinte:
+        decisioni = decisioni or Decisioni()
+        if decisioni.tenute_distinte(a.pk, b.pk):
             continue
         p, v, criterio = unisci(a, b, "regola", f"unione automatica: probabilità {ev['probabilita']:.3f}", op)
-        distinte = None
+        decisioni.unite(v.pk, p.pk)                      # le decisioni sulla variante valgono ora per la principale
         fatte.append({"principale": p.pk, "variante": v.pk, "criterio": criterio, "probabilita": ev["probabilita"]})
     return fatte

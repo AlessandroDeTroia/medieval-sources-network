@@ -163,7 +163,9 @@ def decidi(p: PropostaMenzione, amministratore, accetta: bool, motivazione: str 
     nuova la si crea (provvisoria, da rivedere come quelle delle importazioni) e la marcatura cambia."""
     from apps.networks.cache import invalida
 
-    p = PropostaMenzione.objects.select_for_update().get(pk=p.pk)
+    p = PropostaMenzione.objects.select_for_update().filter(pk=p.pk).first()
+    if p is None:
+        raise PropostaError("la proposta non c'è più: una decisione presa nel frattempo l'ha superata")
     if p.stato != PropostaMenzione.Stato.IN_ATTESA:
         raise PropostaError(f"la proposta è già {p.stato}")
     motivazione = str(motivazione or "").strip()

@@ -19,7 +19,8 @@ from collections import Counter
 from dataclasses import asdict
 
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import F, Q
+from django.db.models.functions import Coalesce
 from django.utils import timezone
 
 from apps.factoids import date_dei_fatti
@@ -381,6 +382,14 @@ def _segno(tipo: RelationType) -> int:
 def _invalida() -> None:
     from apps.networks.cache import invalida
     invalida(versioni=())
+
+
+def tra_schede_diverse(qs):
+    """Senza le relazioni tra due schede che nel frattempo sono state unite: non c'è più niente da decidere (REQ-ARR-38).
+    Non si cancellano: se l'unione si annulla, tornano."""
+    return qs.annotate(
+        _soggetto=Coalesce("subject__merged_into", "subject"), _oggetto=Coalesce("obj__merged_into", "obj")).exclude(
+        _soggetto=F("_oggetto"))
 
 
 def relazioni(filtri: dict):

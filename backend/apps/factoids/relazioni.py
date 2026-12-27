@@ -153,6 +153,7 @@ def applica(version: SourceVersion, path: str | Path = regole.CONFIG,
     prodotti = Factoid.objects.filter(segment__document__in=scelti, resp__startswith=modulo)
     rivisti: set[tuple] = set()
     corretti_senza_origine: set[tuple] = set()       # corretti prima che si ricordasse il tipo del modulo
+    simmetrici = set(RelationType.objects.filter(symmetric=True).values_list("pk", flat=True))
     da_rivedere: dict[tuple, list[Factoid]] = defaultdict(list)
     titoli_rivisti: set[tuple] = set()               # documento, scheda, titolo: valgono per tutto il documento
     ruoli_rivisti: set[tuple] = set()                # lo stesso per documento, scheda, ruolo
@@ -162,6 +163,8 @@ def applica(version: SourceVersion, path: str | Path = regole.CONFIG,
             da_rivedere[k].append(f)
             continue
         rivisti.add(k)
+        if f.obj_id and k[4] in simmetrici:          # «A fratello di B» deciso vale anche per «B fratello di A»
+            rivisti.add((*k[:2], k[3], k[2], *k[4:]))
         if f.kind == Factoid.Kind.ATTRIBUTE:
             titoli_rivisti.add((f.segment.document_id, scheda(f.subject_id), f.valore_proposto or f.value))
         elif f.kind == Factoid.Kind.PARTICIPATION:
@@ -203,6 +206,8 @@ def applica(version: SourceVersion, path: str | Path = regole.CONFIG,
         conteggi[regola] += 1
 
     def relazione(seg: Segment, a: regole.Asserzione) -> None:
+        if scheda(a.soggetto) == scheda(a.oggetto):  # due voci della fonte che ora sono una scheda sola (REQ-ARR-38)
+            return
         doc = seg.document
         aggiungi(Factoid(kind=Factoid.Kind.RELATION, segment=seg, subject_id=a.soggetto, obj_id=a.oggetto,
                          relation_type=tipi[a.tipo], value=a.valore,

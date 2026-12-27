@@ -26,6 +26,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from apps.factoids.models import Mention, ReviewStatus
+from apps.prosopography.decisioni import canoniche, identificativi, messi_da_parte
 from apps.prosopography.models import DatoEsterno, Entity, ExternalId
 from apps.prosopography.schede import id_versioni_in_uso
 from rfm import geonames as gn
@@ -70,16 +71,18 @@ def _scrivi_coordinate(e: Entity, lat: float, lon: float, **dettagli) -> None:
     e.save(update_fields=["latitude", "longitude", "attrs"])
 
 
-def _identificativi(e: Entity) -> list[str]:
-    """Identificativi GeoNames non messi da parte, prima i più certi (quelli della fonte)."""
-    voci = sorted((x for x in e.external_ids.all() if x.scheme.lower() == "geonames" and not x.ignored),
-                  key=lambda x: (CERTEZZE.get(x.cert, 3), x.pk))
+def _identificativi(e: Entity, noti: dict[int, list[ExternalId]]) -> list[str]:
+    """Identificativi GeoNames non messi da parte, prima quelli della scheda e poi quelli delle schede unite a lei; tra
+    questi, prima i più certi (quelli della fonte)."""
+    voci = sorted((x for x in noti.get(e.pk, ()) if x.scheme.lower() == "geonames"),
+                  key=lambda x: (x.entity_id != e.pk, CERTEZZE.get(x.cert, 3), x.pk))
     return list(dict.fromkeys(i for x in voci if (i := geonames_id(x.value))))
 
 
-def _da_identificativo(luoghi: list[Entity], fetch: gn.Fetch, rileggi: bool, oggi: date, stats: Counter) -> None:
+def _da_identificativo(luoghi: list[Entity], fetch: gn.Fetch, rileggi: bool, oggi: date, stats: Counter,
+                       noti: dict[int, list[ExternalId]]) -> None:
     da_leggere = [(e, ids) for e in luoghi if (e.latitude is None or (rileggi and _nostre(e)))
-                  and (ids := _identificativi(e))]
+                  and (ids := _identificativi(e, noti))]
     stats["con_identificativo"] = len(da_leggere)
     for e, ids in ciclo(da_leggere, fase="coordinate da GeoNames"):
         v = next((v for i in ids if (v := gn.leggi(i, fetch))), None)
@@ -130,18 +133,6 @@ class _Passi:
         return None, [], ""
 
 
-def _canoniche() -> dict[int, int]:
-    padre = dict(Entity.objects.filter(kind=Entity.Kind.PLACE, merged_into__isnull=False).values_list("pk", "merged_into_id"))
-    out = {}
-    for i in padre:
-        j, viste = i, set()
-        while j in padre and j not in viste:
-            viste.add(j)
-            j = padre[j]
-        out[i] = j
-    return out
-
-
 def _nomi(e: Entity, forme: Counter) -> list[str]:
     """La forma preferita e poi le più citate, senza doppioni; non i nomi comuni («castrum») né le sigle."""
     out: dict[str, str] = {}
@@ -153,17 +144,18 @@ def _nomi(e: Entity, forme: Counter) -> list[str]:
     return list(out.values())[:FORME_PER_LUOGO]
 
 
-def _dal_nome(luoghi: list[Entity], fetch: gn.Fetch, rileggi: bool, oggi: date, raggio: float, stats: Counter) -> None:
+def _dal_nome(luoghi: list[Entity], fetch: gn.Fetch, rileggi: bool, oggi: date, raggio: float, stats: Counter,
+              noti: dict[int, list[ExternalId]]) -> None:
     cercati = {e.pk: e for e in luoghi if e.latitude is None and not (e.attrs or {}).get("escluso_dalle_reti")
-               and not any(x.scheme.lower() in IDENTIFICANO and not x.ignored for x in e.external_ids.all())}
-    canon = _canoniche()
+               and e.pk not in noti}
+    canon = canoniche()
     passi = _Passi(set(cercati), {e.pk: (e.latitude, e.longitude) for e in luoghi
                                   if e.latitude is not None and e.longitude is not None}, canon)
     citati = [pk for pk, _ in sorted(passi.menzioni.items(), key=lambda x: (-x[1], x[0]))]
     da_cercare = [pk for pk in citati if rileggi or "geonames_ricerca" not in cercati[pk].attrs]
     nomi_di = {e.pk: e.label for e in luoghi}
     rifiutati = {(canon.get(e, e), x) for e, x in DatoEsterno.objects.filter(
-        archivio=ARCHIVIO, stato=DatoEsterno.Stato.RIFIUTATO).values_list("entita_id", "elemento")}
+        archivio=ARCHIVIO, stato=DatoEsterno.Stato.RIFIUTATO).values_list("entita_id", "elemento")} | messi_da_parte("geonames")
     stats["senza_identificativo"] = len(citati)
     stats["nomi_da_cercare"] = len(da_cercare)
     for pk in ciclo(da_cercare, fase="ricerca dei nomi su GeoNames"):
@@ -211,13 +203,14 @@ def localizza(cerca_nomi: bool = True, rileggi: bool = False, fetch: gn.Fetch | 
     stats: Counter = Counter(con_coordinate=0, proposte=0)
     fermato = ""
 
-    luoghi = list(Entity.objects.filter(kind=Entity.Kind.PLACE, merged_into__isnull=True).prefetch_related("external_ids"))
+    luoghi = list(Entity.objects.filter(kind=Entity.Kind.PLACE, merged_into__isnull=True))
+    noti = identificativi(IDENTIFICANO)               # anche quelli delle schede unite (REQ-ARR-38)
     try:
         with fasi("coordinate da GeoNames", "ricerca dei nomi", pesi=(1, 3)) as fase:
-            _da_identificativo(luoghi, leggi, rileggi, oggi, stats)
+            _da_identificativo(luoghi, leggi, rileggi, oggi, stats, noti)
             fase("ricerca dei nomi")
             if cerca_nomi:
-                _dal_nome(luoghi, leggi, rileggi, oggi, float(op["raggio_km"]), stats)
+                _dal_nome(luoghi, leggi, rileggi, oggi, float(op["raggio_km"]), stats, noti)
     except _Basta:
         fermato = "numero massimo di richieste per avvio: riavvia tra un'ora per continuare"
     except gn.Fermata as e:

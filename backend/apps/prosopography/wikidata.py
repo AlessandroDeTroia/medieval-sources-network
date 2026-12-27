@@ -21,6 +21,7 @@ from django.db.models import Q
 from django.utils import timezone
 
 from apps.factoids.models import Factoid, ReviewStatus
+from apps.prosopography.decisioni import canoniche, identificativi
 from apps.prosopography.models import DatoEsterno, Entity, ExternalId
 from rfm import geo
 from rfm.avanzamento import ciclo
@@ -45,14 +46,18 @@ def _proponi(dato: DatoEsterno, conteggi: Counter) -> None:
 
 
 def identificate() -> dict[str, int]:
-    """QID → scheda canonica delle persone identificate."""
+    """QID → scheda principale delle persone identificate.
+
+    Vale anche l'identificativo portato da una scheda unita a questa, se la principale non ne ha uno suo (REQ-ARR-38)."""
     out = {}
-    for pk, value in (ExternalId.objects.filter(scheme__iexact="wikidata", ignored=False,
-                                                entity__kind=Entity.Kind.PERSON, entity__merged_into__isnull=True)
-                      .values_list("entity_id", "value")):
-        q = geo.qid(value)
-        if q:
-            out.setdefault(q, pk)
+    persone = set(Entity.objects.filter(kind=Entity.Kind.PERSON, merged_into__isnull=True).values_list("pk", flat=True))
+    for pk, voci in sorted(identificativi(["wikidata"]).items()):
+        if pk not in persone:
+            continue
+        propri = [x for x in voci if x.entity_id == pk]
+        for x in propri or voci[:1]:
+            if q := geo.qid(x.value):
+                out.setdefault(q, pk)
     return out
 
 
@@ -74,8 +79,7 @@ def gia_nota(entita: int, altra: int, codice: str, soggetto: bool) -> bool:
 
 def scheda_principale() -> Callable[[int], int]:
     """La scheda a cui ognuna è ricondotta: le decisioni prese su una variante valgono per la principale."""
-    from apps.sources.non_marcate import _canoniche
-    canon = _canoniche()
+    canon = canoniche()
     return lambda pk: canon.get(pk, pk)
 
 
@@ -128,7 +132,8 @@ def aggiorna(fetch=wd.http_fetch, pause: float = 1.0) -> dict:
     scheda = scheda_principale()
     decisi = {d.chiave(scheda): d for d in DatoEsterno.objects.filter(
         archivio="wikidata", stato__in=[DatoEsterno.Stato.ACCETTATO, DatoEsterno.Stato.RIFIUTATO])}
-    DatoEsterno.objects.filter(archivio="wikidata", entita_id__in=schede.values()).exclude(
+    # anche i dati letti quando la scheda era un'altra, o di un'identificazione messa da parte
+    DatoEsterno.objects.filter(archivio="wikidata").exclude(
         stato__in=[DatoEsterno.Stato.ACCETTATO, DatoEsterno.Stato.RIFIUTATO]).delete()
 
     conteggi: Counter = Counter()
@@ -137,6 +142,9 @@ def aggiorna(fetch=wd.http_fetch, pause: float = 1.0) -> dict:
     # archivio, non torna in coda da nessuna delle due schede
     proposte_viste = parentele_viste("wikidata", scheda)
     noti = identificativi_noti(schede.values())
+    # un codice già deciso vale per la scheda, anche se allora si leggeva da un altro elemento
+    codici_decisi = {(scheda(d.entita_id), d.rapporto, d.etichetta) for d in decisi.values()
+                     if d.tipo == DatoEsterno.Tipo.IDENTIFICATIVO}
     # una carica o un evento già deciso non torna in coda se in Wikidata ne cambia solo la datazione
     fatti_decisi = defaultdict(list)
     for d in decisi.values():
@@ -162,10 +170,11 @@ def aggiorna(fetch=wd.http_fetch, pause: float = 1.0) -> dict:
                 tempo={k: d[k] for k in ("tempo", "inizio", "fine") if k in d},
                 rango=d["rango"], riferimenti=d["riferimenti"])
             chiave = None
-            if d["tipo"] == "parentela" and oggetto and d["proprieta"] in CORRISPONDENZE:
+            if d["tipo"] == "parentela" and oggetto and oggetto != entita and d["proprieta"] in CORRISPONDENZE:
                 codice, soggetto = CORRISPONDENZE[d["proprieta"]]
                 chiave = chiave_parentela(d["proprieta"], entita, oggetto)
-            if dato.chiave(scheda) in decisi:
+            if dato.chiave(scheda) in decisi or (d["tipo"] == "identificativo"
+                                                 and (entita, d["rapporto"], d["codice"]) in codici_decisi):
                 conteggi["gia_decisi"] += 1
                 continue
             if d["tipo"] == "identificativo":
