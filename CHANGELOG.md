@@ -7,6 +7,7 @@ nelle citazioni di Esplora è quella di [CITATION.cff](CITATION.cff). Lo stato d
 
 ## Dopo la 0.5.0
 
+- Esplora torna a disegnare la rete quando tra le schede ci sono parentele di persone vissute avanti Cristo: la durata dei legami si fermava sugli anni negativi di Wikidata, con un errore 500 anche senza periodo. Basta ricostruire il backend; la base di dati non cambia.
 - Pagina «Suggerimenti», aperta a tutti: si scrive a chi cura il portale con nome, cognome, indirizzo email e, se si vuole, istituto. Una protezione antispam senza immagini da riconoscere né servizi esterni ferma gli invii automatici. Gli amministratori ricevono una notifica e li leggono in Amministrazione → Suggerimenti ([docs/suggerimenti.md](docs/suggerimenti.md)). La base di dati va migrata; interfaccia e backend vanno ricostruiti insieme.
 - Esplora, periodo: le due caselle e la linea del tempo sono la stessa scelta. Le maniglie della striscia in basso sono l'inizio e la fine del periodo e scrivono gli anni nelle caselle, e viceversa. Una casella vuota non mette limiti da quel lato. Dove quasi tutti i documenti hanno solo una data ereditata, il periodo comprende anche quelli, con un avviso: prima restava un solo nodo.
 - Gli arricchimenti non ripropongono più ciò che si è già deciso. In un passo con più date si accettano tutte: la prima è la data del passo, le altre restano registrate come lette bene. Le decisioni sulle relazioni, lette nel testo o da Wikidata, valgono anche dopo l'unione di due schede. La casella mostra le date delle sole versioni in uso. La base di dati va migrata.
