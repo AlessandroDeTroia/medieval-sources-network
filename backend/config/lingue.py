@@ -14,7 +14,7 @@ import re
 LINGUE = {"it": "it_IT", "en": "en_GB", "de": "de_DE", "fr": "fr_FR"}
 
 # pagine che esistono in ogni lingua; le altre sono solo in italiano, anche sotto un prefisso
-TRADOTTE = ("/", "/fonti", "/qualita", "/schede", "/esplora", "/come-citare", "/note-legali", "/privacy")
+TRADOTTE = ("/", "/fonti", "/qualita", "/schede", "/esplora", "/come-citare", "/note-legali", "/privacy", "/suggerimenti")
 # una scheda o un testo: nomi e passi sono gli stessi in ogni lingua e cambia solo la cornice. Si leggono in ogni lingua,
 # ma per i motori vale l'indirizzo italiano: quattro copie di ogni scheda sarebbero pagine quasi uguali
 SOLO_CANONICO_ITALIANO = re.compile(r"/(schede|lettore)/\d{1,12}")
@@ -169,6 +169,16 @@ TESTI = {
         "en": "Who appears with whom in medieval sources: co-occurrence networks in documents, by period, place and source, with measures and a map.",
         "de": "Wer mit wem in mittelalterlichen Quellen vorkommt: Kookkurrenz-Netzwerke in Dokumenten, nach Zeitraum, Ort und Quelle, mit Maßen und Karte.",
         "fr": "Qui apparaît avec qui dans les sources médiévales : réseaux de cooccurrence dans les documents, par période, lieu et source, avec mesures et carte.",
+    },
+    "Suggerimenti": {
+        "en": "Suggestions",
+        "de": "Anregungen",
+        "fr": "Suggestions",
+    },
+    "Scrivere a chi cura Medieval Sources Network per segnalare un errore, proporre una fonte o un miglioramento.": {
+        "en": "Write to the people behind Medieval Sources Network to report an error or suggest a source or an improvement.",
+        "de": "An die Verantwortlichen von Medieval Sources Network schreiben, um einen Fehler zu melden oder eine Quelle oder Verbesserung vorzuschlagen.",
+        "fr": "Écrire aux responsables de Medieval Sources Network pour signaler une erreur, proposer une source ou une amélioration.",
     },
     "Come citare": {
         "en": "How to cite",

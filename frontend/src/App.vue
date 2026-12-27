@@ -5,7 +5,7 @@
 // sugli schermi larghi perché icone con etichetta si imparano e si ricordano meglio delle sole icone
 // (Wiedenbeck 1999, doi:10.1080/014492999119129); la pagina attiva è sempre evidente (Nielsen e Molich 1990).
 import { LINGUA, TRADOTTE, tr } from './lingua'
-import { BookMarked, ClipboardCheck, Info, Library, Network, Settings, Users } from 'lucide-vue-next'
+import { BookMarked, ClipboardCheck, Info, Library, MessageSquare, Network, Settings, Users } from 'lucide-vue-next'
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AttributionBand from './components/AttributionBand.vue'
@@ -21,7 +21,7 @@ import { navigando } from './attesa'
 import { avviaAttivita, fermaAttivita } from './attivita'
 import { avviaControllo, fermaControllo } from './notifiche'
 import { avviaDaDecidere, cifra, daDecidere, descrivi, fermaDaDecidere } from './proposte'
-import { esci, sessione, sezionePubblica } from './sessione'
+import { esci, sessione, sezionePubblica, visitatore } from './sessione'
 
 // l'icona accanto al nome è la stessa della scheda del browser (REQ-UI-53): un file solo, public/favicon.svg
 const ICONA = `${import.meta.env.BASE_URL}favicon.svg`
@@ -38,7 +38,14 @@ const VOCI = [
 
 // con il portale riservato, chi non ha fatto l'accesso vede solo le sezioni aperte a tutti (REQ-NF-14) e «Il progetto»
 const NOMI: Record<string, string> = { '/': 'progetto', '/fonti': 'fonti', '/schede': 'schede', '/esplora': 'esplora', '/bibliografia': 'bibliografia', '/revisione': 'revisione', '/amministrazione': 'amministrazione' }
-const voci = computed(() => VOCI.filter(v => sezionePubblica(sessione.value, NOMI[v.a])))
+// e la voce «Suggerimenti» (REQ-UI-67); chi ha un account, con il menu già pieno, la trova nel piè di pagina
+const SUGGERIMENTI = { a: '/suggerimenti', nome: tr('Suggerimenti'), titolo: tr('Suggerimenti'), icona: MessageSquare, esatto: true }
+const voci = computed(() => {
+  const aperte = VOCI.filter(v => sezionePubblica(sessione.value, NOMI[v.a]))
+  return visitatore.value && aperte.length ? [...aperte, SUGGERIMENTI] : aperte
+})
+/** nel piè di pagina solo se non è già nel menu, perché sul telefono resti di una riga (REQ-UI-52) */
+const suggerimentiNelPie = computed(() => !STATIC && !voci.value.includes(SUGGERIMENTI))
 const router = useRouter()
 const route = useRoute()
 watch(() => sessione.value.autenticato, a => (a ? avviaControllo() : fermaControllo()), { immediate: true })
@@ -96,6 +103,7 @@ async function chiudiSessione() {
     <CitazioneRiga />
     <nav :aria-label="tr('Informazioni sul portale')">
       <a :href="CREDITI.progettoUrl">{{ CREDITI.progetto }}</a>
+      <RouterLink v-if="suggerimentiNelPie" :to="{ name: 'suggerimenti' }">{{ tr('Suggerimenti') }}</RouterLink>
       <RouterLink :to="{ name: 'come-citare' }">{{ tr('Come citare') }}</RouterLink>
       <RouterLink :to="{ name: 'note-legali' }">{{ tr('Note legali') }}</RouterLink>
       <RouterLink :to="{ name: 'privacy' }">{{ tr('Privacy') }}</RouterLink>

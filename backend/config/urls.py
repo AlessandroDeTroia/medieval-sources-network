@@ -57,6 +57,8 @@ urlpatterns = [
     path("api/textor/riferimenti/", textor_riferimenti, name="textor-riferimenti"),
     # API pubblica delle schede con chiave, e gestione delle chiavi (REQ-NF-15)
     path("api/", include("apps.publicapi.urls")),
+    # suggerimenti di chi consulta il portale (REQ-UI-67)
+    path("api/", include("apps.feedback.urls")),
     path("api/", include(router.urls)),
     path("api-auth/", include("rest_framework.urls")),
 ]

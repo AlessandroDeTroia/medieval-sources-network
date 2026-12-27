@@ -77,6 +77,8 @@ SEMPRE_APERTE = {
     "/privacy": ("Informativa sulla privacy", "Quali dati personali tratta Medieval Sources Network, perché, per quanto "
                                               "tempo e come esercitare i propri diritti."),
     "/note-legali": ("Note legali", "Crediti e licenze di codice, dati, mappe e caratteri di Medieval Sources Network."),
+    "/suggerimenti": ("Suggerimenti", "Scrivere a chi cura Medieval Sources Network per segnalare un errore, proporre "
+                                      "una fonte o un miglioramento."),
     "/come-citare": ("Come citare", "La forma da usare per citare Medieval Sources Network."),
 }
 

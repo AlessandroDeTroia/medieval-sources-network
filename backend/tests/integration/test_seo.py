@@ -226,7 +226,7 @@ def test_installazione_riservata_con_esplora_pubblica_solo_esplora_negli_indici(
                    "Allow: /api/livelli/$", "Allow: /anteprima.png$"):
         assert aperto in robots
     # le pagine collegate da ogni pagina si leggono, per trovarvi il «noindex»
-    for servizio in ("/accedi", "/privacy", "/note-legali", "/come-citare"):
+    for servizio in ("/accedi", "/privacy", "/note-legali", "/come-citare", "/suggerimenti"):
         assert f"Allow: {servizio}$\nAllow: {servizio}?\n" in robots and "noindex" in chiedi_testa(anonimo, servizio)
     assert "/api/fonti/" not in robots and "Allow: /api/\n" not in robots and "Allow: /schede" not in robots
     assert "Sitemap: https://network.cesura.info/sitemap.xml" in robots
@@ -325,7 +325,7 @@ def test_nginx_risponde_404_agli_indirizzi_che_l_interfaccia_non_conosce():
 
 @pytest.mark.req("REQ-UI-51", "REQ-UI-52", "REQ-NF-13")
 @pytest.mark.parametrize("percorso,titolo", [("/privacy", "Informativa sulla privacy"), ("/note-legali", "Note legali"),
-                                             ("/come-citare", "Come citare")])
+                                             ("/come-citare", "Come citare"), ("/suggerimenti", "Suggerimenti")])
 def test_pagine_del_pie_di_pagina_con_la_loro_testata_anche_riservate_ma_non_indicizzate(db, anonimo, settings, percorso, titolo):
     for riservato in (False, True):
         settings.ACCESSO_RISERVATO = riservato

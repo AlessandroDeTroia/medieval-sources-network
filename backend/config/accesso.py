@@ -18,6 +18,7 @@ nomi dei revisori, proposte non decise, stato della revisione): vedi config.pubb
 
 La pagina «Il progetto» (REQ-UI-49) si apre insieme alle sezioni pubbliche e le pagine del piè di pagina (privacy, note
 legali, come citare: REQ-UI-51, REQ-UI-52) si leggono sempre, ma non leggono nulla dall'API: qui non compaiono.
+La pagina «Suggerimenti» (REQ-UI-67) si apre sempre e usa due soli indirizzi, che sono tra i LIBERI.
 
 Gli account dei tester si creano con `manage.py crea_tester` o dall'amministrazione. I tentativi di
 accesso sono limitati per indirizzo (MSN_TENTATIVI_ACCESSO, 10 al minuto se non indicato).
@@ -39,8 +40,10 @@ from rest_framework.throttling import SimpleRateThrottle
 
 # percorsi dell'API raggiungibili senza accesso anche quando l'accesso è riservato
 # (la testata per i motori di ricerca, REQ-NF-13, con accesso riservato non mostra dati e chiede di non indicizzare)
+# (i suggerimenti, REQ-UI-67, si inviano sempre; per leggerli serve un amministratore, apps/feedback)
 # (l'API pubblica, REQ-NF-15, non passa dall'accesso: ogni suo indirizzo chiede una chiave, apps/publicapi)
-LIBERI = ("/api/salute/", "/api/progetto/", "/api/sessione/", "/api/seo/testa/", "/api/pubblica/")
+LIBERI = ("/api/salute/", "/api/progetto/", "/api/sessione/", "/api/seo/testa/", "/api/pubblica/",
+          "/api/suggerimenti/prova/", "/api/suggerimenti/invia/")
 
 # sezioni che si possono aprire a chi non ha fatto l'accesso: indirizzi esatti dell'API, solo in lettura (<id>: un numero)
 PUBBLICABILI = {

@@ -19,7 +19,7 @@ export const sessione = ref<Sessione>({ ...ANONIMA })
 /** Visitatore di un portale riservato che consulta una sezione aperta a tutti (REQ-NF-14, REQ-NF-23): legge e cerca,
  *  senza collegamenti alle sezioni riservate, senza comandi e senza ciò che riguarda la revisione. */
 export const visitatore = computed(() => !STATIC && sessione.value.accesso_riservato && !sessione.value.autenticato)
-const SEMPRE_APERTE = ['privacy', 'note-legali', 'come-citare']
+const SEMPRE_APERTE = ['privacy', 'note-legali', 'come-citare', 'suggerimenti']
 /** Le pagine che si aprono con la sezione a cui appartengono (REQ-NF-23): la scheda con le schede, il lettore e la qualità dei dati con le fonti. */
 const SEZIONE_DI: Record<string, string> = { scheda: 'schede', lettore: 'fonti', qualita: 'fonti' }
 /** La sezione si apre anche senza accesso. «Il progetto» (REQ-UI-49) non legge dati: si apre insieme a qualunque

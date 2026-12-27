@@ -52,6 +52,7 @@ INSTALLED_APPS = [
     "apps.networks",
     "apps.notifications",
     "apps.publicapi",
+    "apps.feedback",
 ]
 
 MIDDLEWARE = [
@@ -118,7 +119,9 @@ REST_FRAMEWORK = {
     # tentativi di accesso per indirizzo (config.accesso)
     "DEFAULT_THROTTLE_RATES": {"accesso": env("MSN_TENTATIVI_ACCESSO", default="10/min"),
                                # letture delle sezioni pubbliche per indirizzo, senza accesso (config.accesso)
-                               "pubblica": env("MSN_LETTURE_PUBBLICHE", default="300/min")},
+                               "pubblica": env("MSN_LETTURE_PUBBLICHE", default="300/min"),
+                               # suggerimenti inviati per indirizzo (apps.feedback)
+                               "suggerimenti": env("MSN_LIMITE_SUGGERIMENTI", default="10/hour")},
     # proxy davanti a Django: 1 = solo l'nginx dell'interfaccia; 2 = nginx più un proxy HTTPS (Caddy…).
     # Serve a riconoscere l'indirizzo vero di chi tenta l'accesso da X-Forwarded-For.
     "NUM_PROXIES": env.int("MSN_PROXY_INTERMEDI", default=1),

@@ -2,7 +2,7 @@
      collegamento al punto del portale, «segna tutte come lette». Esc o un clic fuori chiudono il pannello.
      Medieval Sources Network – opera di Alessandro De Troia (ORCID 0009-0004-0661-6516). AGPL-3.0-or-later -->
 <script setup lang="ts">
-import { Bell, CheckCheck, ClipboardCheck, Download, Flag, GitMerge, History, Sparkles, TriangleAlert } from 'lucide-vue-next'
+import { Bell, CheckCheck, ClipboardCheck, Download, Flag, GitMerge, History, MessageSquare, Sparkles, TriangleAlert } from 'lucide-vue-next'
 import { computed, ref, type Component } from 'vue'
 import { useRouter } from 'vue-router'
 import type { Notifica, TipoNotifica } from '../api'
@@ -14,7 +14,7 @@ import Rotella from './Rotella.vue'
 
 const ICONE: Record<TipoNotifica, Component> = {
   arricchimento: Sparkles, importazione: Download, segnalazione: Flag, anomalie: TriangleAlert,
-  proposta: GitMerge, versione: History,
+  proposta: GitMerge, versione: History, suggerimento: MessageSquare,
 }
 const router = useRouter()
 const aperto = ref(false)

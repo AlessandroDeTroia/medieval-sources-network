@@ -1,7 +1,7 @@
 # Portale in più lingue (REQ-UI-57, REQ-NF-22)
 
 La parte pubblica del portale si legge in italiano, inglese, tedesco e francese: «Il progetto», Fonti e corpus, Qualità dei dati, lettore,
-Schede, Esplora, Come citare, Note legali, Privacy e la pagina di accesso. Bibliografia, Revisione e Amministrazione
+Schede, Esplora, Suggerimenti, Come citare, Note legali, Privacy e la pagina di accesso. Bibliografia, Revisione e Amministrazione
 restano in italiano: sotto un indirizzo in un'altra lingua un avviso lo dice, e il contenuto è dichiarato in italiano ai
 lettori di schermo. Restano in italiano anche i comandi di chi ha un account nelle sezioni tradotte (correggere, proporre,
 decidere, raggruppare le fonti): un visitatore non li vede. Il riquadro per scaricare la rete, che un visitatore vede con il

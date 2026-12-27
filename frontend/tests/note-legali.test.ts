@@ -47,7 +47,7 @@ describe('Pagine del piè di pagina', () => {
 
   it('REQ-UI-52 si leggono senza accesso anche con il portale del tutto riservato', () => {
     const chiuso = { autenticato: false, utente: null, amministratore: false, accesso_riservato: true, sezioni_pubbliche: [] }
-    for (const nome of ['come-citare', 'note-legali', 'privacy']) expect(sezionePubblica(chiuso, nome), nome).toBe(true)
+    for (const nome of ['come-citare', 'note-legali', 'privacy', 'suggerimenti']) expect(sezionePubblica(chiuso, nome), nome).toBe(true)
     expect(sezionePubblica(chiuso, 'fonti')).toBe(false)
   })
 })

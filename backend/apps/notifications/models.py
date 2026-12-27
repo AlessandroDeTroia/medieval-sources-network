@@ -20,6 +20,7 @@ class Notifica(models.Model):
         PROPOSTA = "proposta", "Proposte sulle schede"
         VERSIONE = "versione", "Versioni"
         ATTIVITA = "attivita", "Attività fermate"
+        SUGGERIMENTO = "suggerimento", "Suggerimenti di chi consulta il portale"
 
     class Esito(models.TextChoices):
         INFO = "info"

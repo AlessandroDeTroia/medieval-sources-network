@@ -212,7 +212,7 @@ describe('Portale riservato', () => {
 
     const app = mount(App, { global: { plugins: [router], stubs: { RouterView: true } } })
     await flushPromises()
-    expect(app.findAll('nav.principale a').map(v => v.attributes('aria-label'))).toEqual(['Il progetto', 'Esplora le reti'])
+    expect(app.findAll('nav.principale a').map(v => v.attributes('aria-label'))).toEqual(['Il progetto', 'Esplora le reti', 'Suggerimenti'])
     expect(app.find('.accedi').text()).toBe('Accedi')
     expect(app.find('.campanella').exists()).toBe(false)
     // un 401 mentre si è in Esplora non porta via il visitatore

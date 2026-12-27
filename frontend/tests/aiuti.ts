@@ -16,6 +16,7 @@ export const routes = [
   { path: '/come-citare', name: 'come-citare', component: { template: '<div/>' } },
   { path: '/note-legali', name: 'note-legali', component: { template: '<div/>' } },
   { path: '/privacy', name: 'privacy', component: { template: '<div/>' } },
+  { path: '/suggerimenti', name: 'suggerimenti', component: { template: '<div/>' } },
   { path: '/revisione', name: 'revisione', component: { template: '<div/>' } },
   { path: '/amministrazione', name: 'amministrazione', component: { template: '<div/>' } },
   { path: '/accedi', name: 'accedi', component: { template: '<div/>' } },
