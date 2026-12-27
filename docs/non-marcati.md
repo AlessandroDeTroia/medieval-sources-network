@@ -10,6 +10,8 @@ proposte finché un amministratore non le decide.
 
 Si avvia da Amministrazione → Moduli, scegliendo la fonte; si tara in Moduli → opzioni.
 
+Le decisioni già prese, le unioni e le divisioni valgono per tutti i moduli: [decisioni-e-moduli.md](decisioni-e-moduli.md).
+
 ## Nomi noti
 
 **Il metodo.** È un riconoscimento a dizionario (*gazetteer*): si cerca nel testo ogni forma con cui una scheda è

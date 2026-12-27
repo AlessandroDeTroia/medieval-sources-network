@@ -26,6 +26,7 @@ from django.db.models import Sum
 from django.db.models.functions import Length
 
 from apps.factoids.models import Mention, PropostaMenzione, ReviewStatus
+from apps.sources.decisioni import DecisioniSulPasso
 from apps.sources.models import Segment
 from rfm import abbinamento, disambiguazione, non_marcate
 from rfm import nomi_nuovi as nn
@@ -200,8 +201,7 @@ def _salva(versione, autore, scelte: list[tuple], misure: dict[str, nn.Misura]) 
     posti = {pk: (doc, i) for pk, doc, i in Segment.objects.filter(document__version=versione).values_list(
         "pk", "document__xml_id", "index")}
     nomi = dict(Entity.objects.filter(pk__in={e for _, _, e, _ in scelte if e}).values_list("pk", "label"))
-    per_tipo: Counter = Counter()
-    nuove = []
+    nuove, tipi = [], []
     for seg, x, e, passi in scelte:
         quota = misure[x.tipo].quota(x.punteggio)
         certezza = next(c for minimo, c in CERTEZZE if quota >= minimo)
@@ -212,8 +212,8 @@ def _salva(versione, autore, scelte: list[tuple], misure: dict[str, nn.Misura]) 
             nuova_kind="" if e else x.tipo, nota=_nota(certezza, quota, passi, nomi.get(e)),
             avvisi=[{"codice": NOME, "livello": "info", "messaggio": "", "modulo": f"non-marcati {nn.VERSIONE}",
                      "certezza": certezza, "quota": round(quota, 2), "passi": passi}]))
-        per_tipo[TIPI[x.tipo]] += 1
-    # bulk_create non manda i segnali: una notifica sola, quella dell'arricchimento finito
-    PropostaMenzione.objects.bulk_create(nuove, batch_size=1000)
-    return {"nomi_nuovi_proposti": len(nuove), "di_cui_per_schede_esistenti": sum(e is not None for _, _, e, _ in scelte),
+        tipi.append(TIPI[x.tipo])
+    salvate = DecisioniSulPasso(versione.pk).salva(nuove)
+    per_tipo = Counter(t for p, t in zip(nuove, tipi) if p.pk)          # le altre erano già decise in quel passo
+    return {"nomi_nuovi_proposti": len(salvate), "di_cui_per_schede_esistenti": sum(p.entita_id is not None for p in salvate),
             "per_tipo": dict(per_tipo)}

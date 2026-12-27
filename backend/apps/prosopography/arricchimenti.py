@@ -16,6 +16,7 @@ from pathlib import Path
 from django.conf import settings
 from django.utils import timezone
 
+from apps.prosopography.decisioni import togli_superate
 from apps.prosopography.models import Arricchimento
 from rfm import plugins
 from rfm.errori import DatiNonValidi
@@ -304,6 +305,7 @@ def esegui(lavoro: Arricchimento, task_id: str = "") -> Arricchimento:
     try:
         with avanzamento.segui(av.registro(task_id)), transaction.atomic():
             lavoro.esito = MODULI[lavoro.modulo].esegui(lavoro)
+            togli_superate()                            # ciò che era in attesa e che questo modulo ha reso inutile
             avanzamento.controlla()                     # l'ultima occasione di fermarlo prima di confermare
         lavoro.stato = Arricchimento.Stato.FINITO
     except avanzamento.Interrotto:

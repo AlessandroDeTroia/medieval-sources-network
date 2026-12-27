@@ -56,13 +56,18 @@ def test_rieseguire_aggiorna_e_toglie_solo_le_coordinate_del_modulo():
     assert lucera.latitude is None and "coordinate" not in lucera.attrs
 
 
-def test_identificativi_ignorati_e_luoghi_ricondotti_restano_fuori():
+def test_identificativi_ignorati_restano_fuori_e_quello_di_una_scheda_unita_vale():
     luogo("Luceria", "Q51300", ignored=True)
     madre = luogo("Lucera")
-    luogo("Lucera (variante)", "Q51300", merged_into=madre)
+    variante = luogo("Lucera (variante)", "Q51300", merged_into=madre)
     persona = Entity.objects.create(kind="person", label="Q-persona")
     ExternalId.objects.create(entity=persona, scheme="wikidata", value="Q5")
-    assert enrichment.enrich(fake({"Q51300": (41.5, 15.33), "Q5": (1, 1)}), pause=0)["candidati"] == 0
+    assert enrichment.enrich(fake({"Q51300": (41.5, 15.33), "Q5": (1, 1)}), pause=0)["candidati"] == 1
+    madre.refresh_from_db(), variante.refresh_from_db()
+    assert madre.latitude == 41.5 and variante.latitude is None            # va alla scheda principale (REQ-ARR-38)
+    ExternalId.objects.filter(entity=variante).update(ignored=True)
+    Entity.objects.filter(pk=madre.pk).update(latitude=None, longitude=None)
+    assert enrichment.enrich(fake({"Q51300": (1, 1)}), pause=0)["candidati"] == 0
 
 
 def test_comando_e_plugin(monkeypatch):

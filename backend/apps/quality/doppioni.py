@@ -16,8 +16,8 @@ from __future__ import annotations
 from collections import defaultdict
 
 from apps.factoids.models import Mention, ReviewStatus
-from apps.prosopography.divisioni import coppie_divise
-from apps.prosopography.models import Entity, ExternalId, Proposta
+from apps.prosopography.decisioni import Decisioni
+from apps.prosopography.models import Entity, ExternalId
 from apps.quality.controls import Finding
 from apps.quality.portal import BASE, _canonica
 from rfm import abbinamento, abbinamento_luoghi, doppioni
@@ -105,9 +105,7 @@ def stessa_fonte(params: dict) -> list[Finding]:
               .only("pk", "kind", "label", "attrs", "latitude", "longitude") if not e.attrs.get("escluso_dalle_reti")}
     esterni = {pk: {a: set(c) for a, c in per.items()} for pk, per in _identificativi(padri).items()}
     nomi = {pk: abbinamento.analizza(e.label) for pk, e in schede.items() if e.kind == "person"}
-    gia = {frozenset((_canonica(a, padri), _canonica(b, padri))) for a, b in
-           Proposta.objects.filter(tipo="unisci", bersaglio__isnull=False).exclude(stato=Proposta.Stato.ACCETTATA)
-           .values_list("entita_id", "bersaglio_id")} | coppie_divise()
+    decisioni = Decisioni()
     trovate: dict[tuple[int, int], tuple] = {}                   # la stessa coppia in più fonti: la prova più forte
     fonti: dict[tuple[int, int], list[str]] = defaultdict(list)
     for v in versioni_in_uso():
@@ -123,7 +121,7 @@ def stessa_fonte(params: dict) -> list[Finding]:
             if g.esito != "probabile" and quali != "tutte":
                 continue
             k = tuple(sorted((g.a.id, g.b.id)))
-            if frozenset(k) in gia:
+            if frozenset(k) in decisioni.in_attesa or decisioni.decisa_altrove(*k, "doppione_stessa_fonte"):
                 continue
             fonti[k].append(v.source.title)
             if k not in trovate or g.probabilita > trovate[k][1].probabilita:

@@ -4,6 +4,8 @@
 
 Nota per REQ-ARR-20, REQ-ARR-21, REQ-VAL-G7 e REQ-UI-11. Il progetto generale è in `docs/livelli-semantici.md`.
 
+Le decisioni già prese, le unioni e le divisioni valgono per tutti i moduli: [decisioni-e-moduli.md](decisioni-e-moduli.md).
+
 ## Che cosa dice la letteratura
 
 **Wikidata è un archivio collaborativo, non una fonte.** Le dichiarazioni hanno un rango: «deprecato» segna dati

@@ -12,6 +12,8 @@ citazione. Le altre citazioni della scheda restano dove sono.
 Si avvia da Amministrazione → Moduli, scegliendo la fonte. Le proposte arrivano in Amministrazione → Proposte, tipo
 «Citazioni» ([proposte-coda.md](proposte-coda.md)). Nulla cambia prima della decisione.
 
+Le decisioni già prese, le unioni e le divisioni valgono per tutti i moduli: [decisioni-e-moduli.md](decisioni-e-moduli.md).
+
 ## Perché Wikidata da solo non basta
 
 L'identificativo sta sulla scheda, ed è lo stesso per tutte le sue citazioni: Q142 è uno Stato sia per «Francie», dove è
@@ -99,7 +101,7 @@ Quattro edizioni scaricate dai portali in una base di prova.
 - Legge il latino. Per le edizioni in volgare o in italiano riconosce poco, e i nomi di più parole si saltano.
 - «Gallici» senza un verbo al plurale vicino può essere un genitivo singolare: per questo la certezza è media.
 - Il gruppo nuovo nasce senza identificativo: quello di Wikidata resta al luogo, e l'elemento del popolo va cercato a mano.
-- «Franci» e «Francesi» restano due schede finché qualcuno non decide di unirle.
+- «Franci» e «Francesi» restano due schede finché qualcuno non decide di unirle; dopo, le proposte vanno alla scheda unita.
 - Le persone si riconoscono solo nei casi stretti detti sopra: «Gallicus» da solo non dice chi è.
 
 ## La causa nell'importazione (REQ-ARR-37)

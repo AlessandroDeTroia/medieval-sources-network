@@ -25,7 +25,9 @@ from django.utils import timezone
 from apps.factoids.date_dei_fatti import ridata
 from apps.factoids.models import Cert, Mention, Provenance, ReviewStatus
 from apps.networks.cache import invalida
+from apps.prosopography.decisioni import canoniche as _canoniche
 from apps.prosopography.models import Arricchimento, Entity
+from apps.sources.decisioni import DecisioniSulPasso
 from apps.sources.models import DataNelTesto, Document, Segment, Source
 from rfm import date_nel_testo, non_marcate, stili_anno
 from rfm.avanzamento import ciclo, fasi
@@ -36,22 +38,10 @@ NOME = "non-marcati"
 TIPI = ("person", "place", "group")
 
 
-def _canoniche() -> dict[int, int]:
-    padre = dict(Entity.objects.filter(merged_into__isnull=False).values_list("pk", "merged_into"))
-    out = {}
-    for i in padre:
-        j, vista = i, set()
-        while j in padre and j not in vista:
-            vista.add(j)
-            j = padre[j]
-        out[i] = j
-    return out
-
-
 def forme_note(escluse: bool = False) -> dict[int, tuple[str, set[str]]]:
     """Tipo e forme di tutte le schede principali: etichetta, forme registrate e forme marcate nelle fonti attive.
 
-    Le schede escluse dalle reti restano fuori, salvo ``escluse``: sono spesso errori di individuazione."""
+    Le schede escluse dalle reti e le marcature rifiutate restano fuori, salvo ``escluse``: sono errori di individuazione."""
     canon = _canoniche()
     schede = {pk: (kind, label, attrs or {}) for pk, kind, label, attrs in
               Entity.objects.filter(kind__in=TIPI, merged_into__isnull=True).values_list("pk", "kind", "label", "attrs")}
@@ -61,6 +51,8 @@ def forme_note(escluse: bool = False) -> dict[int, tuple[str, set[str]]]:
             forme[pk] |= {label, *(attrs.get("forme") or [])}
     marcate = (Mention.objects.filter(entity__kind__in=TIPI, segment__document__version__source__attiva=True)
                .exclude(provenance=Provenance.INFERENCE).values_list("entity_id", "surface").distinct())
+    if not escluse:                                  # rifiutata: lì la fonte non parlava di quella scheda
+        marcate = marcate.exclude(status=ReviewStatus.REJECTED)
     for e, forma in marcate:
         pk = canon.get(e, e)
         if pk in forme:
@@ -107,6 +99,13 @@ def nomi(versione, segmenti, documenti: list[int] | None = None) -> dict:
             rifiutati[seg].append((a, b, canon.get(e, e)))
         else:
             occupati[seg].append((a, b))
+    # e nemmeno la scheda rifiutata in una proposta su quel tratto, di chiunque fosse (REQ-ARR-38)
+    decisi = DecisioniSulPasso(versione.pk, canon)
+    if decisi.rifiutate:
+        for seg, doc, i in Segment.objects.filter(document__version=versione, document__xml_id__in={
+                doc for doc, _ in decisi.rifiutate}).values_list("pk", "document__xml_id", "index"):
+            if qui_no := decisi.rifiutati((doc, i)):
+                rifiutati[seg] = qui_no
     nuove, per_tipo = [], defaultdict(int)
     for seg_id, testo in ciclo(segmenti, fase="nomi nei passi"):
         for t in diz.trova(testo, occupati.get(seg_id, ()), rifiutati.get(seg_id, ())):

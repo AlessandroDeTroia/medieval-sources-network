@@ -5,6 +5,8 @@
 Nota per REQ-ARR-16. Il modulo «Luoghi da GeoNames» (`geo-geonames`) interroga direttamente GeoNames. Si aggiunge alle
 coordinate della fonte e a quelle di Wikidata, che non tocca mai.
 
+Le decisioni già prese, le unioni e le divisioni valgono per tutti i moduli: [decisioni-e-moduli.md](decisioni-e-moduli.md).
+
 ## Che cosa serve
 
 Un **nome utente di GeoNames**, gratuito:

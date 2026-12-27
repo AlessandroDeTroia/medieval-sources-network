@@ -9,7 +9,7 @@ from types import SimpleNamespace
 import pytest
 
 from apps.factoids.models import Factoid, Mention, PropostaMenzione
-from apps.prosopography.confronto import _gia_decise
+from apps.prosopography.decisioni import Decisioni
 from apps.prosopography.divisioni import coppie_divise, dividi, riunisci
 from apps.prosopography.models import DatoEsterno, Entity
 from apps.quality import unite
@@ -98,7 +98,7 @@ def test_dal_controllo_alla_divisione_e_ritorno(omonimi, client_amministratore):
     x.refresh_from_db()
     assert not x.active and x.decision == "dividere" and x.evidence["divisione"]
     assert not Anomaly.objects.filter(rule__in=["duplicato_candidato", "doppione_stessa_fonte"], active=True).exists()
-    assert (e.pk, nuova.pk) in _gia_decise() and frozenset((e.pk, nuova.pk)) in coppie_divise()
+    assert Decisioni().gia_decisa(e.pk, nuova.pk) and frozenset((e.pk, nuova.pk)) in coppie_divise()
 
     effetti = {s["decisione"]: s["effetto"] for s in client_amministratore.get(url).data["scelte"]}
     assert "tornano una sola" in effetti["accettare"] and "tornano una sola" not in effetti["dividere"]

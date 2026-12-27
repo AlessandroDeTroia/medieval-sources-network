@@ -17,7 +17,9 @@ from pathlib import Path
 from django.db import transaction
 from django.utils import timezone
 
-from apps.factoids.models import Mention
+from apps.factoids.models import Mention, ReviewStatus
+from apps.prosopography.decisioni import canoniche
+from apps.prosopography.models import Entity
 from apps.sources.models import Concordanza, Document, Segment, Source
 from rfm import abbinamento, concordanze
 from rfm.avanzamento import ciclo, fasi
@@ -71,9 +73,13 @@ def _atti(versioni: list[int]) -> list[concordanze.Atto]:
     docs = list(Document.objects.filter(version_id__in=versioni).select_related("version__source"))
     persone: dict[int, set[str]] = defaultdict(set)
     chiavi: dict[str, str] = {}
+    # due schede unite sono la stessa persona anche se nei due documenti hanno nomi diversi (REQ-ARR-38)
+    canon = canoniche()
+    nomi = dict(Entity.objects.filter(kind="person", merged_into__isnull=True).values_list("pk", "label"))
     menzioni = (Mention.objects.filter(segment__document__in=docs, entity__kind="person")
-                .values_list("segment__document_id", "entity__label"))
-    for doc_id, label in ciclo(menzioni.iterator(chunk_size=5000), totale=menzioni.count(), fase="persone negli atti"):
+                .exclude(status=ReviewStatus.REJECTED).values_list("segment__document_id", "entity_id", "entity__label"))
+    for doc_id, e, label in ciclo(menzioni.iterator(chunk_size=5000), totale=menzioni.count(), fase="persone negli atti"):
+        label = nomi.get(canon.get(e, e), label)
         if label not in chiavi:                       # lo stesso nome torna in molte menzioni: si analizza una volta
             chiavi[label] = abbinamento.analizza(label).chiave
         persone[doc_id].add(chiavi[label])
