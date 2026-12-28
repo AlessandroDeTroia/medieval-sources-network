@@ -29,7 +29,7 @@ from apps.factoids.models import Conflitto, Factoid, Mention, PropostaMenzione, 
 from apps.factoids.relazioni import DALLA_FONTE
 from apps.prosopography.divisioni import DIVISA_DA
 from apps.prosopography.models import Entity, ExternalId
-from apps.quality.effetti import D, oggetto
+from apps.quality.effetti import D, oggetti
 from apps.quality.models import Anomaly
 from apps.sources import conflitti
 from apps.sources.models import DataNelTesto, Document, Segment, Source, SourceVersion, VoceTextor
@@ -102,9 +102,9 @@ class _Raccolta:
 
     def _carica_schede(self) -> None:
         """Le schede che l'edizione cita o elenca, con quelle unite a loro."""
-        citate = set(Mention.objects.filter(segment__document__version=self.v).values_list("entity_id", flat=True))
+        citate = set(Mention.objects.filter(segment__document__version=self.v).values_list("entity_id", flat=True).distinct())
         elencate = set(ExternalId.objects.filter(scheme="source", value__startswith=f"{self.slug}#").values_list("entity_id", flat=True))
-        della_fonte = set(self._della_fonte().values_list("entity_id", flat=True))
+        della_fonte = set(self._della_fonte().values_list("entity_id", flat=True).distinct())
         self.dell_edizione = della_fonte | elencate
         tutte = {x for pk in citate | elencate for x in self.gruppo(pk)}
         self.schede = Entity.objects.in_bulk(tutte)
@@ -124,6 +124,13 @@ class _Raccolta:
         for m in conflitti.MODULI_SUI_NOMI:
             moduli |= Q(resp__startswith=m)
         return Mention.objects.filter(segment__document__version=self.v).exclude(moduli)
+
+    def _primi_passi(self, schede: set[int]) -> dict[int, Mention]:
+        """Per ogni scheda, il primo passo in cui la fonte la marca."""
+        if not schede:
+            return {}
+        return {m.entity_id: m for m in self._della_fonte().filter(entity_id__in=schede).select_related(
+            "segment__document").order_by("entity_id", "segment__index", "start").distinct("entity_id")}
 
     def voce(self, pk: int) -> str:
         """La voce dell'indice dell'edizione, o dell'indice comune del portale d'origine, che sta su questa scheda. Le chiavi
@@ -274,8 +281,7 @@ class _Raccolta:
                          motivo=d.get("motivo") or proposte.get(d.get("proposta"), ""), decisa_il=(d.get("il") or "")[:10],
                          origine="unita nel portale a una scheda già identificata", textor=[("wikidata", n)])
         # il passo d'esempio, il primo in cui l'edizione cita la voce, si legge solo per le righe che ci sono
-        esempi = {m.entity_id: m for m in self._della_fonte().filter(entity_id__in={pk for pk, _, _ in righe}).select_related(
-            "segment__document").order_by("entity_id", "segment__index", "start").distinct("entity_id")} if righe else {}
+        esempi = self._primi_passi({pk for pk, _, _ in righe})
         for pk, cosa, altro in righe:
             m = esempi.get(pk)
             self.aggiungi(*cosa, **({"seg": m.segment, "tratto": (m.start, m.end)} if m else {}), **altro)
@@ -307,11 +313,16 @@ class _Raccolta:
                           origine="rivista nel portale")
 
     def anomalie(self) -> None:
-        for a in Anomaly.objects.filter(version=self.v, active=True, decision_status=Anomaly.DecisionStatus.REVIEWED,
-                                        rule__in=[*SE_DECISO, *DIFETTI]):
-            if a.decision == D.DEFER or a.decision not in SE_DECISO.get(a.rule, {a.decision}):
-                continue
-            ogg = oggetto(a)
+        riviste = [a for a in Anomaly.objects.filter(version=self.v, active=True, decision_status=Anomaly.DecisionStatus.REVIEWED,
+                                                     rule__in=[*SE_DECISO, *DIFETTI])
+                   if a.decision != D.DEFER and a.decision in SE_DECISO.get(a.rule, {a.decision})]
+        if not riviste:
+            return
+        # che cosa indicano, i documenti e i passi d'esempio si leggono insieme, non un'anomalia alla volta
+        indicano = oggetti(riviste)
+        documenti = Document.objects.in_bulk({o["ids"][0] for o in indicano if o["tipo"] == "documento"})
+        esempi = self._primi_passi({x for o in indicano if o["tipo"] != "documento" for x in o["ids"]})
+        for a, ogg in zip(riviste, indicano):
             casi = [str(x) for k, v in (a.evidence or {}).items() if isinstance(v, list) and k != "voci" for x in v
                     if isinstance(x, (str, int, float))]
             comune = {"motivo": _EREDITATA.sub("", a.reason), "decisa_il": _giorno(a.decided_at),
@@ -329,13 +340,13 @@ class _Raccolta:
                 proposta = "la marcatura non regge: da rivedere"
             seg = tratto = documento = None
             if ogg["tipo"] == "documento":
-                doc = Document.objects.get(pk=ogg["ids"][0])
+                doc = documenti[ogg["ids"][0]]
                 letta = doc.attrs.get("date_originali") or [doc.date_not_before, doc.date_not_after]
                 detto += f" Data nell'edizione: {_periodo(*letta)}." if any(letta) else ""
                 comune |= {"documento": doc.xml_id, "titolo": doc.title}
                 documento = doc.pk
             elif ogg["ids"]:
-                m = self._della_fonte().filter(entity_id__in=ogg["ids"]).select_related("segment__document").order_by("segment__index", "start").first()
+                m = min((esempi[x] for x in ogg["ids"] if x in esempi), key=lambda m: (m.segment.index, m.start), default=None)
                 seg, tratto = (m.segment, (m.start, m.end)) if m else (None, None)
             self.aggiungi("segnalazione", "anomalia", a.pk, detto, proposta, seg, tratto, doc=documento, **comune)
 

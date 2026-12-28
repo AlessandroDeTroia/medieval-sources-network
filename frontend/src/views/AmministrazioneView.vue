@@ -181,7 +181,10 @@ onMounted(async () => { try { project.value = await get<Project>('progetto/') } 
 
 .link { background: none; border: 0; color: var(--link); cursor: pointer; font: inherit; padding: 0; text-decoration: underline; min-height: 0; }
 @media (max-width: 899px) {
-  .schede .nome { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
-  .schede button { padding: .6rem .75rem; }
+  /* tutte le schede in vista, con icona e nome, su più righe: undici icone in fila uscivano dallo schermo (REQ-UI-68) */
+  .schede { display: grid; grid-template-columns: repeat(auto-fill, minmax(4.4rem, 1fr)); gap: .2rem; overflow: visible; padding-bottom: .3rem; }
+  .schede button { position: relative; flex-direction: column; justify-content: center; gap: .15rem; min-width: 0; padding: .45rem .1rem .35rem; }
+  .schede .nome { font-size: .72rem; line-height: 1.2; }
+  .schede .contatore-scheda { position: absolute; top: .15rem; left: calc(50% + 8px); min-width: .95rem; height: .95rem; padding: 0 .2rem; font-size: .6rem; line-height: .95rem; }
 }
 </style>

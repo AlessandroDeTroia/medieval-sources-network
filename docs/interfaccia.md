@@ -84,6 +84,11 @@ Ognuno vede solo le schede che il suo ruolo può usare. Agli amministratori la v
 scheda Proposte mostrano il numero delle proposte ancora da decidere (REQ-UI-32,
 [proposte-citazioni.md](proposte-citazioni.md)).
 
+**Sul telefono (REQ-UI-68).** Sotto i 900 punti le schede stanno su più righe, tutte in vista, ciascuna con icona e nome.
+Prima erano una fila di sole icone: in WebKit, il motore di Safari, si riducevano a zero, perché una larghezza massima in
+percentuale toglie all'icona la misura minima dentro un pulsante flessibile; dove si vedevano, metà usciva dallo schermo.
+Ora le icone del portale hanno sempre la loro misura (`svg.lucide` in `style.css`).
+
 | Scheda | Chi | Contenuto |
 |---|---|---|
 | Panoramica | amministratori | riquadri con che cosa chiede attenzione (edizioni importate, seguite e con una versione fissata, arricchimenti in corso o in errore, proposte in attesa); ultime attività |
